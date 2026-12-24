@@ -281,7 +281,7 @@ export function Cell({ k, kn, value, label, readOnly, time = false, placeholder,
       <textarea
         ref={ref}
         rows={1}
-        className={cx(s.cell, time && s.time, breakKey && s.cellBreak, className)}
+        className={cx(s.cell, time && !notATime(draft) && s.time, breakKey && s.cellBreak, className)}
         value={draft}
         readOnly={readOnly}
         aria-label={label}
@@ -308,7 +308,7 @@ export function Cell({ k, kn, value, label, readOnly, time = false, placeholder,
         maxLength={CELL_MAX}
       />
       {wheelAt && (
-        <WheelPopover anchor={wheelAt} initial={wheelInitial()} onClose={() => setWheelAt(null)}
+        <WheelPopover anchor={wheelAt} initial={wheelInitial()} onClose={() => setWheelAt(null)} returnFocus={ref}
           onCommit={(v) => commitWheel(`${pad2(v.h)}:${pad2(v.mi)}`)}
           onClear={draft ? () => commitWheel('') : undefined} />
       )}
@@ -830,9 +830,13 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
     // proportions and scrolls. With one minimum for all, `fr` did nothing on a phone – the grid
     // was exactly cols × 104px wide, «Funktion/Standort/Name» as narrow as «Kanal».
     const minScale = colMinScale(cols)
+    // the first typed cell (or the Bereich menu): the row's grip stands at its left edge
+    const firstCol = cols.find((c) => !(c.fixed && (c.type === 'symbol' || c.type === 'index')) && c.type !== 'trend')?.id
     const grid: CSSProperties = {
       gridTemplateColumns: [
-        ...cols.map((c, i) => `minmax(${isPhone ? `calc(var(--tafel-col-min) * ${minScale[i]})` : '0'}, ${c.w ?? 1}fr)`),
+        // …and beside a phone a «Wann» is as wide as its HH:MM (and its grip), the rest is the words'
+        ...cols.map((c, i) => !isPhone && c.type === 'time' ? (c.id === firstCol ? 'calc(var(--tafel-time-w) + var(--tafel-grip-w))' : 'var(--tafel-time-w)')
+          : `minmax(${isPhone ? `calc(var(--tafel-col-min) * ${minScale[i]})` : '0'}, ${c.w ?? 1}fr)`),
         ...(sec.done ? ['auto'] : []),
         ...(bins ? ['var(--tap)'] : []),
       ].join(' '),
@@ -877,8 +881,7 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
       const a: Addr = { kind: 'cell', sec: sec.id, row: r.id, col: c.id }
       const k = keyOf(sec.id, undefined, r.id, c.id)
       const writtenRow = i >= 0
-      // the grip stands at the row's left edge, in its first typed cell (or the Bereich menu)
-      const first = c.id === cols.find((x) => !(x.fixed && (x.type === 'symbol' || x.type === 'index')) && x.type !== 'trend')?.id
+      const first = c.id === firstCol
       const gripped = writtenRow && first && order.length > 1 && !readOnly
       if (c.type === 'area') {
         const v = r.cells[c.id] ?? ''
@@ -910,7 +913,7 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
       <div className={s.table} role="table" aria-label={labelText(sec.title) || labelText(page.title)} style={minH(sec.height)}>
         <div className={cx(s.tr, s.thead)} role="row" style={grid}>
           {/* a head may break after a slash («Funktion/ Standort/ Name»), never inside a word */}
-          {cols.map((c) => <span key={c.id} className={s.th} role="columnheader">{labelText(c.label).replace(/\//g, '/\u200b')}</span>)}
+          {cols.map((c) => <span key={c.id} className={cx(s.th, c.type === 'time' && s.thTime)} role="columnheader">{labelText(c.label).replace(/\//g, '/\u200b')}</span>)}
           {sec.done && <span className={s.th} role="columnheader"><span className={s.srOnly}>{t.done}</span></span>}
           {bins && <span className={s.th} role="columnheader"><span className={s.srOnly}>{t.deleteRow}</span></span>}
         </div>
@@ -1004,6 +1007,7 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
     </div>
   )
 
+  // two columns only while the page is wide enough for them (TafelFormPage.module.css · .two)
   const cols = isPhone ? 1 : page.columns ?? 1
   const printGlyph = printing ? <ShellLoader /> : <Icon id="printer" />
   return (
@@ -1049,7 +1053,7 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
             })}
           </div>
         )}
-        <div className={s.grid} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        <div className={cx(s.grid, cols === 2 && s.two)}>
           {sections.map((sec) => (
             <section key={sec.id} className={cx(s.sec, sec.type === 'text' && s.secText)} data-sec={sec.id}
               style={{ gridColumn: cols > 1 && sec.span === 2 ? '1 / -1' : undefined }}>

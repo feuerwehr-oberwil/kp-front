@@ -52,17 +52,16 @@ describe('placedTrupps', () => {
     expect(out).toHaveLength(0)
   })
 
-  it('borrows members and status from the Atemschutz Trupp behind the marker', () => {
+  it('borrows the members from the Atemschutz Trupp behind the marker', () => {
     const out = placedTrupps(objs([ent({ id: 'e1', label: 'Müller Hans', truppId: 'tr1' })], {}), PLANS, TRUPPS)
     expect(out[0].members).toEqual(['Müller Hans', 'Schmid Peter'])
-    expect(out[0].status).toBe('angemeldet')
   })
 
   it('sinks a Trupp that has come back out, and counts past nine', () => {
     const raus = [{ ...TRUPPS[0], id: 'tr2', status: 'raus' } as Trupp]
     const out = placedTrupps(objs([ent({ id: 'a', label: 'Trupp 10' }), ent({ id: 'b', label: 'Trupp 2' }), ent({ id: 'c', label: 'Trupp 1', truppId: 'tr2' })], {}), PLANS, raus,
     )
-    expect(out.map((t) => t.name)).toEqual(['Trupp 2', 'Trupp 10', 'Trupp 1'])
+    expect(out.map((t) => [t.name, t.out])).toEqual([['Trupp 2', false], ['Trupp 10', false], ['Trupp 1', true]])
   })
 
   it('still lists a marker nobody named', () => {

@@ -62,7 +62,7 @@ import { buildingChips, buildingSources, fmtDay, noteLines } from '../../lib/bui
 import type { BuildingInfo } from '../../lib/api/building'
 import type { StationObject } from '../../lib/api/stationReference'
 import type { NearRow } from '../../lib/karte/places'
-import { objectHeadSub, objectRowSub, splitAddress, streetKey } from '../../lib/karte/places'
+import { NEARBY_MAX, objectHeadSub, objectRowSub, splitAddress, streetKey } from '../../lib/karte/places'
 import { titleUnderObject, type ViewerPlanDoc } from '../../lib/karte/plans'
 import { planKey, type ObjectAvailability } from '../../lib/karte/availability'
 import type { VisitSummary } from '../../objectVisits/types'
@@ -123,7 +123,8 @@ export type HydrantCue = 'enter' | 'leave' | 'tap'
 export function KartePanel(p: {
   sel: PanelSel
   register: RegisterState
-  nearby: NearRow[]
+  /** null: still being asked – the section stands as tall as a full list */
+  nearby: NearRow[] | null
   /** the hydrant shown on the map (a row hovered or tapped, or the hydrant under the mouse) */
   litHydrant?: string | null
   onHydrant?: (id: string, cue: HydrantCue) => void
@@ -238,7 +239,7 @@ export function KartePanel(p: {
     const title = sel.nearState === 'loading' ? null
       : sel.near ? (sel.near.distanceM != null ? fillTemplate(C.pinNear, { a: sel.near.label, m: Math.round(sel.near.distanceM) }) : fillTemplate(C.pinLabelNear, { a: sel.near.label }))
         : sel.nearState === 'offline' ? C.pinOffline : C.pinNoAddress
-    const empty = sel.nearState === 'none' && !sel.onBuilding && !p.nearby.length
+    const empty = sel.nearState === 'none' && !sel.onBuilding && p.nearby?.length === 0
     head = (
       <>
         <span className={cx(s.glyph, s.pin)}><Icon id="pin" /></span>
@@ -320,6 +321,11 @@ function HeadSkeleton({ sub = false }: { sub?: boolean }) {
       {sub && <div className={cx(s.skeleton, s.skSub)} aria-hidden />}
     </div>
   )
+}
+
+/** A list row still being asked: a row's height, a bar where its words will stand. */
+function SkeletonRow() {
+  return <ListRow title={<span className={cx(s.skeleton, s.skRow)} />} />
 }
 
 /** The actions, LAST (owner R2: the facts first, what to do about them after): «Objektbesuch»
@@ -409,6 +415,10 @@ function PlanTiles({ docs, objectName, onOpenDoc, avail }: {
   )
 }
 
+/** The register's bars while it is asked: one line each for what it says of nearly every house –
+ *  its kind, Geschosse, Wohnungen, Baujahr, Heizung – so what stands under it stays put. */
+const REGISTER_BARS = ['62%', '38%', '70%', '44%', '54%']
+
 /** Gebäude laut Register, as bullets — the hazards first, each with ⚠ and its word (owner,
  *  27.10.2026: bullet lists instead of tag chips). «Registereintrag …, nicht …» stands right under
  *  them when the register's building is another address's (owner, review round 4). «Register-
@@ -422,7 +432,7 @@ function Register({ reg, address, onRetry }: { reg: RegisterState; address: stri
   let inner: ReactNode
   let source: ReactNode = null
   if (reg.state === 'loading') {
-    inner = <><div className={s.skeleton} style={{ width: '70%' }} /><div className={s.skeleton} style={{ width: '45%' }} /></>
+    inner = <div className={s.skLines} data-testid="register-loading">{REGISTER_BARS.map((width) => <div key={width} className={s.skeleton} style={{ width }} />)}</div>
   } else if (!info) {
     inner = reg.state === 'offline'
       ? <Quiet>{C.registerOffline}</Quiet>
@@ -488,12 +498,16 @@ function LevelSwitch({ level }: { level: PanelLevel }) {
 /** In der Nähe: ONE list by distance (lib/karte/places · nearbyPlaces). An object row opens it; a
  *  hydrant row is not a place to open — the mouse over it (or a tap, on touch) shows that hydrant
  *  on the map with its distance (KarteApp). No «Nächster» tag: the order says it (owner 20.10.2026). */
-function Nearby({ rows, lit, onHydrant, onSelectObject }: { rows: NearRow[]; lit: string | null; onHydrant?: (id: string, cue: HydrantCue) => void; onSelectObject: (id: string) => void }) {
+function Nearby({ rows, lit, onHydrant, onSelectObject }: { rows: NearRow[] | null; lit: string | null; onHydrant?: (id: string, cue: HydrantCue) => void; onSelectObject: (id: string) => void }) {
   const C = appConfig.copy.karte
   return (
     <div className={s.sec} data-section="nearby">
       <div className={s.secHead}><span className={s.eyebrow}>{C.nearTitle}</span></div>
-      {rows.length > 0 ? (
+      {!rows ? (
+        <ListCard look="quiet" className={s.nearList} aria-busy data-testid="nearby-loading">
+          {Array.from({ length: NEARBY_MAX }, (_, i) => <SkeletonRow key={i} />)}
+        </ListCard>
+      ) : rows.length > 0 ? (
         <ListCard look="quiet" className={s.nearList}>
           {rows.map((r) => r.kind === 'object' ? (
             <ListRow key={r.item.id} lead={<Icon id="footprint" />} title={r.item.name} sub={objectRowSub(r.item, C.kind[r.item.kind])}
@@ -530,7 +544,8 @@ function Visits({ visits, canCapture, empty, onOpenVisit, offline, last }: {
   return (
     <div className={s.sec} data-section="visits">
       <div className={s.secHead}><span className={s.eyebrow}>{C.visitsTitle}</span></div>
-      {visits.state === 'loading' ? <div className={s.skeleton} style={{ width: '60%' }} />
+      {/* the catalogue already says whether there was a visit: a row for the last one, else a line */}
+      {visits.state === 'loading' ? last ? <ListCard aria-busy><SkeletonRow /></ListCard> : <div className={cx(s.skeleton, s.skQuiet)} />
         : visits.state === 'error' ? (
           <Quiet>
             {offline ? C.visitsOffline : C.visitsUnavailable}

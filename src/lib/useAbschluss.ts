@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { AttendanceState, MittelEntry, Trupp } from '../types'
 import { closeTimeOf, isIncidentRunning, type IncidentMeta } from './api/incidents'
+import { useLatest } from './useLatest'
 import type { ReportMeta } from './workspace'
 import type { MediaQueueApi } from './useMediaQueue'
 import { abschlussFacts, missingSteps, type AbschlussStep } from './abschluss'
@@ -10,6 +11,7 @@ import { serverNowIso } from './serverClock'
 import { truppInNotfall, truppLogName, truppStillDeployed, truppStillRegistered } from './atemschutz'
 import { fieldWhen, fillTemplate } from './format'
 import { mittelLineCount } from './mittel'
+import { paperMadeAt } from './reportPaper'
 import { confirmDialog, toast } from './ui'
 import { isDemoMode } from './deploymentConfig'
 import { einsatzSubject } from './einsatzSubject'
@@ -36,9 +38,10 @@ interface Args {
   /** the paper predates the Nachtrag of this reopened Einsatz (lib/reportNachtrag) – the close
    *  names it like a missing Rapport (owner pick UX journeys B3·18, 25.11.2026) */
   reportBeforeNachtrag: boolean
-  /** …and `title` / `started_at` / `is_exercise` for the line that names the Einsatz above every
-   *  close button (lib/einsatzSubject, LISTS.11) */
-  incidentMeta: Pick<IncidentMeta, 'is_archived' | 'status' | 'closed_at' | 'last_closed_at'> & Partial<Pick<IncidentMeta, 'title' | 'started_at' | 'is_exercise'>>
+  /** …the Einsatzdaten for «is the paper still current» (lib/reportPaper), and of them `title` /
+   *  `started_at` / `is_exercise` for the line that names the Einsatz above every close button
+   *  (lib/einsatzSubject, LISTS.11) */
+  incidentMeta: Pick<IncidentMeta, 'is_archived' | 'status' | 'closed_at' | 'last_closed_at'> & Partial<Pick<IncidentMeta, 'title' | 'type' | 'address' | 'started_at' | 'is_exercise'>>
   media: MediaQueueApi
   /** App's handover: stamp report_done_at + close. TRUE only when the close really happened. */
   onCompleteRapport: (known: CloseKnown) => Promise<boolean>
@@ -100,6 +103,7 @@ export function useAbschluss({
 }: Args) {
   // the Rapport's own «closed» (RapportSurface · `!running`), so its chip and every door count alike
   const closedNow = !isIncidentRunning(incidentMeta)
+  const madeAt = paperMadeAt(reportMeta, incidentMeta)
   /** the Kroki's Einsatzleiter while the Rapport names none – the field shows it, so every door
    *  counts it as the Rapport's own form does (ReportPreflight · `meta`), and the close stores it */
   const pendingEl = (!reportMeta.einsatzleiter?.trim() && shownEinsatzleiter?.trim()) || undefined
@@ -152,7 +156,7 @@ export function useAbschluss({
   const azMonitoring = running
   /** Resolves TRUE when the Einsatz was actually handed over for closing — the Rapport uses that
    *  to decide whether to forget its scroll position, and a cancelled confirm must not. */
-  const confirmAndComplete = useCallback(async (): Promise<boolean> => {
+  const confirmNow = useCallback(async (): Promise<boolean> => {
     const A = appConfig.copy.abschluss
     const P = appConfig.copy.preflight
     /* ⚠️ Crews still INSIDE are their own, FIRST question (staging walk-through 25.09.2026). They
@@ -245,8 +249,8 @@ export function useAbschluss({
     // a Trupp still out counts as open for the WORDING, the way a missing Angabe does: the
     // message and the button both have to say that something is being closed over
     const { items, anyOpen } = abschlussSheet(abschlussOpenPoints(abschlussMissing, inside.length > 0 ? 0 : truppsStillOut, media.pendingCount, {
-      noReport: !reportMeta.reportMadeAt,
-      reportBeforeNachtrag: reportBeforeNachtrag ? reportMeta.reportMadeAt : undefined,
+      noReport: !madeAt,
+      reportBeforeNachtrag: reportBeforeNachtrag ? madeAt : undefined,
       pendenzen: pendenzenRef.current,
     }), go,
       pendingEnde ? { zeiten: abschlussEndeItem(pendingEnde, () => go.step('zeiten')) } : undefined)
@@ -382,10 +386,16 @@ export function useAbschluss({
     // the Einsatzende kept or just written, and the paper's time (none when it predates the Nachtrag)
     return onCompleteRapport({
       endedAt: reportMeta.endedAt ?? pendingEnde ?? undefined,
-      reportMadeAt: reportBeforeNachtrag ? undefined : reportMeta.reportMadeAt,
+      reportMadeAt: reportBeforeNachtrag ? undefined : madeAt,
     }).finally(() => markClosing?.(false))
   // requestReportStep is a module-level loader of the caller's — stable, so naming it changes nothing
-  }, [abschlussMissing, incidentMeta, reportMeta.endedAt, reportMeta.reportMadeAt, reportBeforeNachtrag, truppsStillOut, showVerlaufRow, media, onCompleteRapport, setMode, setPanel, setOfflineReadyOpen, requestReportStep, standDownTrupps, noteInsideAtClose, noteNotfallAtClose, flushOutboxes, markClosing, patchReportMeta, pendingEl, fileEinsatzleiterAtClose])
+  }, [abschlussMissing, incidentMeta, reportMeta.endedAt, madeAt, reportBeforeNachtrag, truppsStillOut, showVerlaufRow, media, onCompleteRapport, setMode, setPanel, setOfflineReadyOpen, requestReportStep, standDownTrupps, noteInsideAtClose, noteNotfallAtClose, flushOutboxes, markClosing, patchReportMeta, pendingEl, fileEinsatzleiterAtClose])
+
+  // ⚠️ One identity that always asks about the Einsatz as it stands NOW (23.12.2026): the print's
+  // toast keeps the door of the press for minutes, and that one still knew a paper which a
+  // correction had made old – its sheet did not list «Rapport noch nicht erstellt».
+  const latest = useLatest(confirmNow)
+  const confirmAndComplete = useCallback(() => latest.current(), [latest])
 
   return { abschlussMissing, truppsStillOut, azFrozenAt, azMonitoring, confirmAndComplete }
 }

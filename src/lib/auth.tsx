@@ -80,6 +80,10 @@ interface AuthContextValue {
    *  clears it, and a refusal ends the session outright (see the listener below). Cleared by a
    *  fresh login or a logout. */
   sessionExpired: boolean
+  /** the server did not confirm the last «Abmelden» on this page: this device is locked, but the
+   *  session may still stand there, and then the next start with network opens the app without a PIN.
+   *  Said on the login screen, read by nothing else (owner pick, 22.12.2026). Cleared by a login. */
+  signOutOpen: boolean
   login: (userId: string, pin: string) => Promise<void>
   logout: () => Promise<void>
 }
@@ -128,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [probeUnreachable, setProbeUnreachable] = useState(false)
   const [sessionExpired, setSessionExpired] = useState(false)
+  const [signOutOpen, setSignOutOpen] = useState(false)
 
   /** Set the session AND tell the offline caches whose it is, in ONE step. Deliberately not an
    *  effect: App mounts INSIDE this provider, so its own effects (opening the boot Einsatz off
@@ -422,22 +427,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isNativeApp()) setPushSession(u.id)
     adoptUser(u)
     setSessionExpired(false)
+    setSignOutOpen(false)
     writeCachedUser(u)
   }
 
   const logout = async () => {
-    // Native logout revokes the token in the same transaction. The browser removes its endpoint separately.
+    // This browser stops receiving alarms for the account it leaves. Beside the logout, not
+    // awaited: the POST leaves at once with the cookies of the session being ended, as always.
+    // A phone app awaits it: the logout ends its token in the same transaction.
     const cleanup = forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
     const token = isNativeApp() ? await cleanup : undefined
-    try { await withAuthLock(() => apiPost('/api/auth/logout', token ? { token } : undefined)) } catch { /* clear locally even without a reply */ }
+    let open = false
+    try { await withAuthLock(() => apiPost('/api/auth/logout', token ? { token } : undefined)) }
+    catch (e) { open = !(e instanceof ApiError && e.status === 401) } // clear locally regardless; a 401 says there is no session left to end
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()
     setSessionExpired(false)
+    setSignOutOpen(open)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, probeUnreachable, sessionExpired, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, probeUnreachable, sessionExpired, signOutOpen, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

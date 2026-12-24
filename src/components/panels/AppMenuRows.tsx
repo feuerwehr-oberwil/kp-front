@@ -7,7 +7,7 @@
 // What it renders, top to bottom: the «Einsätze» group (the running ones as rows, the alarms
 // waiting to be opened, a hidden «Alarm aktualisiert» – `FoldedRow` –,
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
-// the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
+// the «App» group (Objektbesuche, «Geräte», «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
 // Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
 // Installieren, in the phone apps «Station wechseln»), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
@@ -35,6 +35,7 @@ import { useDeviceName } from '../../lib/deviceName'
 import { clipsBase, clipsHref } from '../../lib/lernen'
 import { PHONE_APP } from '../../lib/appOrigin'
 import { PRIVACY_URL, stationCopy } from '../../config/copy/de/station'
+import { useInventory } from '../../lib/inventory'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
 
@@ -82,9 +83,19 @@ export function FoldedRow({ row }: { row: FoldedMenuRow }) {
  *  `<Icon /> {label}` spacing was never the space it looked like — it was the row's `gap`. */
 const ActLabel = ({ children }: { children: ReactNode }) => <span className="ip-menu-actlabel">{children}</span>
 
+/** «Geräte»: where a tool lies on which vehicle – only on a station that has loaded its lists. */
+function InventoryRow({ onOpen }: { onOpen: () => void }) {
+  if (!useInventory().length) return null
+  return (
+    <button type="button" className="ip-menu-act" onClick={onOpen}>
+      <Icon id="box" /><ActLabel>{appConfig.copy.inventory.launcher}</ActLabel>
+    </button>
+  )
+}
+
 export function AppMenuRows({
   activeId, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
-  onObjectVisits, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
+  onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
@@ -109,6 +120,9 @@ export function AppMenuRows({
   /** «Einsatz eröffnen» — editors only */
   onCreate?: () => void
   onObjectVisits?: () => void
+  /** «Geräte» — absent for an Einsatz-Link session; the row draws itself only where the station has
+   *  tool lists (lib/inventory) */
+  onInventory?: () => void
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
    *  «Auf diesem Gerät». */
@@ -249,6 +263,7 @@ export function AppMenuRows({
           <Icon id="clipboard" /><ActLabel>{appConfig.copy.objectVisits.launcher}</ActLabel>
         </button>
       )}
+      {onInventory && <InventoryRow onOpen={onInventory} />}
       {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="rotate" /><ActLabel>{appConfig.copy.karte.offlineScreen.title}</ActLabel></button>}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>

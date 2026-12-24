@@ -292,14 +292,29 @@ describe('… und «Trupps · bedienen»', () => {
   it('offers nothing to press while a door’s state is still unknown', async () => {
     let answer!: (l: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>((r) => { answer = r }))
-    render(<ShareIncident incidentId="i1" />)
+    render(<ShareIncident incidentId="i-new" />)
     // «noch nicht gefragt» is not «gibt es keinen»: no mint button, no address, no claim either way
     expect(screen.getByText(C.shareLoading)).toBeTruthy()
     expect(screen.queryByText(C.shareCreate)).toBeNull()
-    expect(screen.queryByText(C.shareLede)).toBeNull()
+    // the sentences keep their room only (22.12.2026): unseen, and out of reach
+    expect(screen.getByText(C.shareLede).closest('[inert]')).not.toBeNull()
 
     answer(off)
     await screen.findByText(C.shareCreate)
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('waits in the size of the link where one was running last time', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    const first = render(<ShareIncident incidentId="i-known" />)
+    await screen.findByText(/\/l\/tok123$/)
+    first.unmount()
+
+    vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>(() => {}))
+    render(<ShareIncident incidentId="i-known" />)
+    expect(screen.getByText(C.shareLiveLede).closest('[inert]')).not.toBeNull()
+    // its room, never its address: another device may have revoked it since
+    expect(screen.queryByText(/\/l\/tok123$/)).toBeNull()
   })
 })
 
@@ -339,6 +354,22 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     expect(screen.queryByText(C.shareCreate)).toBeNull()
   })
 
+  // the sheet opened on a loading line, grew to the question and grew again to the QR (22.12.2026)
+  it('waits in the size of the link, not on a question it answers itself', async () => {
+    let made!: (l: ShareLink) => void
+    vi.mocked(createShareLink).mockReturnValue(new Promise<ShareLink>((r) => { made = r }))
+    render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
+    await waitFor(() => expect(createShareLink).toHaveBeenCalled())
+    expect(screen.getByText(C.shareLoading)).toBeTruthy()
+    expect(screen.queryByText(C.shareCreate)).toBeNull()
+    expect(screen.getByText(C.shareAsWarn).closest('[inert]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: C.shareRevoke })).toBeNull()
+
+    made(on)
+    await screen.findByRole('button', { name: C.shareRevoke })
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
   it('leaves a link that already exists alone', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
@@ -349,7 +380,7 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
   it('never restores a receipt from a poll that finishes after revocation', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
-    await screen.findByText(appConfig.copy.atemschutz.handoverWaiting)
+    await screen.findByRole('button', { name: C.shareRevoke }) // the link is there, not its waiting copy
     let answer!: (link: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValueOnce(new Promise<ShareLink>((resolve) => { answer = resolve }))
     fireEvent(window, new Event('online'))
@@ -409,10 +440,10 @@ describe('«Link aufheben» – one confirmation from every door', () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     confirmDialog.mockResolvedValue(true)
     render(<ShareIncident incidentId="i1" {...props} />)
-    await screen.findByText(C.shareRevoke)
+    await screen.findByRole('button', { name: C.shareRevoke })
     if (opens !== kind) fireEvent.click(screen.getByText(tab))
 
-    fireEvent.click(await screen.findByText(C.shareRevoke))
+    fireEvent.click(await screen.findByRole('button', { name: C.shareRevoke }))
     await screen.findByText(C.shareCreate)
     expect(screen.getByText(lede)).toBeTruthy()
     expect(confirmDialog).toHaveBeenCalledTimes(1)

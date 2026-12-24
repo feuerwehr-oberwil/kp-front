@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import Map, { Layer, Source, type MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { mapLocale } from '../lib/mapLocale'
 import { usePickedBuilding } from '../lib/usePickedBuilding'
 import { polyFeat } from '../lib/mapView'
 import { uiBlue } from '../lib/themeToken'
@@ -71,6 +72,7 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
       <div className="mp-map">
         <Map
           ref={mapRef}
+          locale={mapLocale()}
           initialViewState={{ longitude: start[0], latitude: start[1], zoom: initial ? 17 : station ? 15.5 : 8 }}
           mapStyle={style}
           attributionControl={false}

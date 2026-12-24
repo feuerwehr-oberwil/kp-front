@@ -582,6 +582,8 @@ export const atemschutzCopy = {
     watchNote: 'Für das Gerät, das überwacht: klingelt auch stumm, mit Uhr auf dem Sperrbildschirm.',
     watchAlarm: '{name}: Kontakt überfällig',
     watchDenied: 'Der Alarm ist für KP Front nicht erlaubt.',
+    watchDeniedClock: 'Der Alarm ist für KP Front nicht erlaubt. Dieses Gerät zeigt nur die Uhr.',
+    watchOffer: 'Überwachst du mit diesem Gerät? Dann klingelt es auch gesperrt.',
     // the server ended the session: the phone says it, the app is on the login screen by then
     watchLostTitle: 'Alarm beendet: KP Front ist abgemeldet',
     watchLostText: 'Dieses Gerät klingelt nicht mehr für überfällige Trupps. Bitte neu anmelden.',
@@ -920,6 +922,8 @@ export const atemschutzCopy = {
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
     removeInsideTitle: 'Trupp {name} ist drin – erst rausmelden?',
     removeInsideMsg: 'Entfernen nimmt den Trupp aus der Überwachung und aus jedem Alarm. Meist ist gemeint: Der Trupp ist draussen.',
+    // «war nicht im Einsatz» beantwortet, während ein anderes Gerät den Trupp in den Einsatz gab
+    wentInMeanwhile: '{name} ist inzwischen im Einsatz – nichts geändert',
     // der Weg hinein für einen Trupp, der nie drin war («Wieder» wäre falsch)
     actEnterFirst: 'In den Einsatz',
     contactDone: 'Bestätigt',

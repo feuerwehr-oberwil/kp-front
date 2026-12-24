@@ -8,6 +8,7 @@
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
+import { mapLocale } from '../lib/mapLocale'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
@@ -58,6 +59,7 @@ import { WeatherRadarSource } from './weatherLazy'
 import { useNodeHold } from '../lib/nodeHold'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import { useGlRecovery } from '../lib/useGlRecovery'
+import { useMapOffScreen } from '../lib/useMapOffScreen'
 import { useNightTheme } from '../lib/useNightTheme'
 import { themeToken, uiBlue } from '../lib/themeToken'
 import { fillTemplate } from '../lib/format'
@@ -84,6 +86,7 @@ import { toast } from '../lib/ui'
 import { locateFailedText } from '../lib/permissionPath'
 import { trailingClickGuard } from '../lib/trailingClick'
 import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
+import { truppOut } from '../lib/truppPhase'
 
 /** The ink a ghost «Spur» is drawn in — neutral grey, not the Trupp's colour: colour means
  *  IDENTITY on this map (lib/teamColors), and a trail whose marker is gone must not claim that a
@@ -334,6 +337,9 @@ export function subPathInsert(coords: LngLat[], a: number, b: number): { index: 
  *  data-protection line as the demo's notification ask, and Musterdorf is nobody's Standort
  *  anyway. «Mein Standort» stays: a tap is intent, demo or not (locateNonce path). */
 export const autoCoarseFixWanted = (): boolean => !isDemoMode()
+
+/** `offScreen` for the map it is mounted in. */
+function MapOffScreen({ on }: { on: boolean }) { useMapOffScreen(on); return null }
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
@@ -1400,7 +1406,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     .filter((e) => e.kind === 'team' && isVisible(effectiveLayer(e)) && (e.trail?.length ?? 0) >= 2 && !hiddenTrails.has(e.id))
     .map((e) => lineFeat((e.trail ?? []).map((p) => p.coord), {
       color: shownTeamColor(e.color),
-      done: !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus'),
+      done: !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t)),
     }))), [entities, isVisible, hiddenTrails, trupps])
   const doneOpacity = Number(themeToken('--done-opacity', '.5')) || 0.5
   // …and the same dashed line for a ghost trail, in the neutral ink: the marker is gone, so the
@@ -1419,6 +1425,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // A changed key rebuilds the whole map — the ONLY way back from a lost WebGL context.
       key={gl.generation}
       ref={ref}
+      locale={mapLocale()}
       // Reading a ref during render is exactly right here and nowhere else: `initialViewState`
       // is consumed ONCE per map instance (on mount), so on a context-loss remount it must see
       // the view as it stood a moment ago — resuming the operator's framing instead of snapping
@@ -1560,6 +1567,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     >
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
+      <MapOffScreen on={offScreen} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} />
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen
@@ -2012,7 +2020,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       {nativeDrawingChrome && endpointDrag && !endpointDrag.carry && entities
         .filter((e) => e.kind === 'team' && !!e.truppId && Array.isArray(e.coord) && isVisible(effectiveLayer(e))
           && endpointDrag.candidate?.key !== `object:${e.id}`
-          && (trupps ?? []).some((t) => t.id === e.truppId && !t.removedAt && t.status !== 'raus'))
+          && (trupps ?? []).some((t) => t.id === e.truppId && !t.removedAt && !truppOut(t)))
         .map((e) => (
           <Marker key={`ts${e.id}`} longitude={e.coord[0]} latitude={e.coord[1]} anchor="center" style={{ zIndex: MARKER_Z.tag }}>
             <span className="free-coupling team-socket" style={{ '--line': e.color || 'var(--blue)' } as CSSProperties} />

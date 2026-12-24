@@ -24,15 +24,15 @@ import { useSteadyFns } from './lib/useSteadyFns'
 import { useViewportPan } from './lib/useViewportPan'
 import { useScrollFocusIntoView } from './lib/useScrollFocusIntoView'
 import { SharePositionSheet } from './components/SharePosition'
-import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved } from './lib/workspace'
+import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved, type SaveReportMeta } from './lib/workspace'
 import { themeToken } from './lib/themeToken'
 import { UNDERGROUND_LAYER_ID, undergroundOverlay, useUnderground } from './lib/underground'
 import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
-import { navStops } from './lib/navRail'
-import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
+import { namedSurface, navStops } from './lib/navRail'
+import { incident as demoIncident, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
 import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TafelPhotoRef, TimelineEvent, Trupp } from './types'
@@ -54,6 +54,7 @@ import { isBottomSheet, rectCenter, visibleWorkRect, type NudgeBox } from './lib
 import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
+import { useShownStack } from './lib/useShownStack'
 import { recordKey, type RecordedField, type RecordKey } from './lib/undoKeys'
 import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
@@ -130,7 +131,8 @@ import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib
 import { leitungOptions } from './lib/truppLines'
 import { useIncidentSync } from './lib/useIncidentSync'
 import { useTruppActions, LAGE_TARGET } from './lib/useTruppActions'
-import { useObjectPlans, isSelectOnlySurface, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
 import { PlanPicker } from './components/PlanPicker'
@@ -156,9 +158,10 @@ import { primeKeyboard } from './lib/keyboardPrime'
 import { createPortal, flushSync } from 'react-dom'
 import type { NoteSize } from './types'
 import { TruppFinder } from './components/TruppFinder'
-import { counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
+import { chipSheet, counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
 import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
+import { useReopenBoundary } from './lib/useReopenBoundary'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
@@ -271,6 +274,8 @@ interface WorkspaceProps {
   onOpenHistory: () => void
   /** opens the Objektbesuche surface (App · enterObjectVisits); undefined = module off */
   onOpenObjectVisits?: (objectId?: string | null) => void
+  /** opens «Geräte» (App · overlay); undefined = a link session */
+  onOpenInventory?: () => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays
@@ -331,7 +336,7 @@ export const IncidentWorkspace = memo(IncidentWorkspaceView)
 
 function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, takeUndoable = false, onUndoTake, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const tabLockLost = tabLockAnswerLost || sync.lockLost
@@ -365,7 +370,7 @@ function IncidentWorkspaceView({
   useViewportPan()
   // …and the field you are actually typing in stays above it (one listener for the whole app)
   useScrollFocusIntoView()
-  const { active: replayActive, setActive: setReplayActive, ws: replayWs, at: replayAt, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: replayBoard, building: replayBuilding } = useReplay()
+  const { active: replayActive, setActive: setReplayActive, ws: replayWs, at: replayAt, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: recordedBoard, building: replayBuilding } = useReplay()
   // Seed all state slices once from this incident's workspace (the component is keyed
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
@@ -407,6 +412,9 @@ function IncidentWorkspaceView({
    *  derived through those fits, and a ref is invisible to a memo — this is the one value that
    *  tells the store a corrected georeference moved every projection on that sheet. */
   const [fitsVersion, setFitsVersion] = useState(0)
+  /** the building whose plans fill the module slots – known further down (useObjectPlans), read by
+   *  the store above it: a mark stands on ITS building's Modul 1 (lib/sheetHome) */
+  const [shownBuilding, setShownBuilding] = useState<ShownBuilding>(undefined)
   /** the caption the NEXT store checkpoint carries, when its writer knows a better word than
    *  the domain's — see `onCheckpoint` below */
   const stepLabel = useRef<string | null>(null)
@@ -425,21 +433,24 @@ function IncidentWorkspaceView({
     for (const d of init.doc.drawings) pts.push(...drawingExtent(d))
     return pts.length >= 2 ? pts : undefined  // <2 → MapView keeps the incident-centred default
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  const incidentView: Incident = useMemo(() => ({
-    type: incidentMeta.type ?? '',
-    title: incidentMeta.title,
-    address: incidentMeta.address ?? '',
-    // center precedence: this incident's own coordinate → the deployment's configured
-    // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
-    // converted to WGS84 — the backend rejects both being set) → the neutral bundled
-    // fallback center (Switzerland centroid; only hit by a config-less/public build).
-    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — fall back
-    // like a missing coordinate instead of centring map + weather on Null Island.
-    center: (incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
-      ? [incidentMeta.lng, incidentMeta.lat]
-      : deploymentDefaultCenter() ?? demoIncident.center) as LngLat,
-    startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
-  }), [incidentMeta])
+  const incidentView: Incident = useMemo(() => {
+    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — treated like a
+    // missing coordinate instead of centring map + weather on Null Island.
+    const own: LngLat | null = incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
+      ? [incidentMeta.lng, incidentMeta.lat] : null
+    return {
+      type: incidentMeta.type ?? '',
+      title: incidentMeta.title,
+      address: incidentMeta.address ?? '',
+      // center precedence: this incident's own coordinate → the deployment's configured
+      // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
+      // converted to WGS84 — the backend rejects both being set) → the neutral bundled
+      // fallback center (Switzerland centroid; only hit by a config-less/public build).
+      center: own ?? deploymentDefaultCenter() ?? demoIncident.center,
+      located: own != null,
+      startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
+    }
+  }, [incidentMeta])
 
   // Cross-visibility QR → KP: the QR-usage counters live on the incident meta, and the
   // FRESHEST copy comes from the 30 s incident-list watch (`incidents`) — `incidentMeta`
@@ -540,6 +551,7 @@ function IncidentWorkspaceView({
     init.objects,
     readOnly,
     {
+      shownBuilding,
       getFits,
       fitsVersion,
       defaultLayer: appConfig.defaults.operationalLayerId,
@@ -607,8 +619,8 @@ function IncidentWorkspaceView({
     },
   )
   const {
-    objects, doc, board, setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag, endDrag, dropDrag, steppedOver, gestureOpen, rebake,
-    undo: undoDoc, redo: redoDoc, rebaseObjects, replaceObjects, liveObjects, liveViews, stepKeys: storeStepKeys,
+    objects, storedObjects, doc, board, setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag, endDrag, dropDrag, steppedOver, gestureOpen, rebake,
+    undo: undoDoc, redo: redoDoc, rebaseObjects, replaceObjects, liveObjects, liveStoredObjects, liveViews, boardOf, stepKeys: storeStepKeys,
   } = store
   // ⚠️ Through refs: the entry outlives the render that pushed it, and `undoDoc` closes over that
   // render's `past`/`future`. Calling the captured one would step a stack that has moved on.
@@ -718,7 +730,7 @@ function IncidentWorkspaceView({
   const {
     incidentSettings, setIncidentSettings, checklists, setChecklists,
     trupps: allTrupps, setTrupps, attendance, setAttendance, mittel, setMittel, shifts, setShifts, bands, setBands, cameraViews, setCameraViews, trails, setTrails, attachments, setAttachments, reportSignatures, setReportSignatures,
-    planScale, setPlanScale, reportMeta, setReportMeta, building, setBuilding,
+    planScale, setPlanScale, reportMeta, setReportMeta, building: storedBuilding, setBuilding,
     planBindings, setPlanBindings,
     activePlanId, setActivePlanId, pickedObjectId, setPickedObjectId,
     intakeReviewedAt, setIntakeReviewedAt,
@@ -726,6 +738,8 @@ function IncidentWorkspaceView({
   // The bindings register as the georef home for `incident:` keys (pairing mode, Passung,
   // reset all route through it) and their corrections join the shared undo timeline.
   useIncidentPlanBindings(incidentMeta.id, planBindings, setPlanBindings, readOnly, undoHist)
+  // the Gebäude every surface shows; `storedBuilding` is only what is saved and merged
+  const { building, follows: stackFollows, seedStack, keepStack, stackOpen } = useShownStack(storedBuilding, setBuilding, { objects, trails, planBindings, shownBuilding })
   /** The synced slices AS THIS RENDER HOLDS THEM — what a merge is diffed against to learn which
    *  records it changed (applyWorkspace · workspaceChanges). The objects are read live instead. */
   const liveWs = useRef<Partial<Record<keyof Saved, unknown>>>({})
@@ -733,7 +747,7 @@ function IncidentWorkspaceView({
   // are the one exception, read live from the store)
   const liveSlices: Record<Exclude<RecordedField, 'objects'>, unknown> = {
     trupps: allTrupps, mittel, shifts, bands, cameraViews, trails, attachments, reportSignatures, vehicleOverrides, checklists,
-    attendance, planScale, settings: incidentSettings, reportMeta, planBindings, building, pickedObjectId, intakeReviewedAt,
+    attendance, planScale, settings: incidentSettings, reportMeta, planBindings, building: storedBuilding, pickedObjectId, intakeReviewedAt,
   }
   liveWs.current = liveSlices
   // ⚠️ The board list, filtered ONCE at the source. A deleted Trupp is stamped rather than
@@ -822,13 +836,13 @@ function IncidentWorkspaceView({
   // A step is pressed long after the render that recorded it, so nothing there may close over
   // this render's `board`, `activePlanId` or plan titles (filled in below, with the plan catalog).
   const boardRef = useRef(board); boardRef.current = board
-  const activePlanIdRef = useRef(activePlanId); activePlanIdRef.current = activePlanId
+  const activePlanIdRef = useRef(activePlanId)
   const planLabelRef = useRef<(id: string) => string>(() => '')
   // the Plan's per-document undo stacks on the one timeline, and the handles the Whiteboard reports
   // up for the top bar and the keys (workspace/usePlanStacks)
   const planStacks = usePlanStacks({
     undoHist, histStep, beginSheetStep, endSheetStep, setBoard, boardRef, activePlanIdRef, planLabelRef,
-    planStepLabelRef: planStepLabel, stepLabelRef: stepLabel, planStepLinkRef: planStepLink,
+    planStepLabelRef: planStepLabel, stepLabelRef: stepLabel, planStepLinkRef: planStepLink, shownBuilding,
     // the act's one store step, laid before the sheet's write lands
     takeIntoStore: (label) => compound.takeIntoStore(() => { stepLabel.current = label; commit((d) => d) }),
     incidentId: incidentMeta.id, setActivePlanId,
@@ -1141,14 +1155,19 @@ function IncidentWorkspaceView({
     () => !bootGate.ws?.planBindings?.length && hasLegacyAlignmentContext(bootGate.ws),
     [],  // eslint-disable-line react-hooks/exhaustive-deps
   )
-  const objectPlans = useObjectPlans(incidentMeta.id, incidentView.center, setActivePlanId, pickedObjectId, setPickedObjectId, {
+  const objectPlans = useObjectPlans(incidentMeta, incidentView.center, setActivePlanId, pickedObjectId, setPickedObjectId, {
     bindings: planBindings,
     // a machine seed of a key outside the record slice – see `canWriteBlob`
     onBind: (proposed) => { if (canWriteBlob) setPlanBindings((prev) => fillBindingFloors(addPlanBindings(prev, proposed), proposed)) },
     legacyPlanIds,
     preserveLegacy,
+    building,
   }, undoHist)
   const { plansSettled, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
+  // set while rendering, not in an effect: no commit ever shows one building's marks on another's plan
+  if (shownBuilding !== objectPlans.shownBuilding) setShownBuilding(objectPlans.shownBuilding)
+  const replayBoard = useMemo(() => recordedBoard && seatBoard(recordedBoard, [...storedObjects, ...(replayWs?.objects ?? [])], shownBuilding),
+    [recordedBoard, storedObjects, replayWs, shownBuilding])
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
   // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
@@ -1187,13 +1206,18 @@ function IncidentWorkspaceView({
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
+  // …and another building's sheets that carry marks (lib/sheetHome), a Wiedergabe's too: by id, so
+  // an edit is no new list
+  const markedSheets = [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})]
+  const otherSheets = [...new Set(markedSheets.filter(isOtherBuildingSheet))].sort().join('|')
   const planDocs = useMemo(() => {
-    if (!effBuilding) return photoDocs.length ? [...resolvedPlanDocs, ...photoDocs] : resolvedPlanDocs
+    const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
+    if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
     const out = [...resolvedPlanDocs]
     const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
-    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, gebaeudeDoc)
-    return [...out, ...photoDocs]
-  }, [effBuilding, resolvedPlanDocs, photoDocs])
+    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
+    return [...out, ...photoDocs, ...others]
+  }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const readingPoints = useMemo(() => measuredPoints(objects, {
@@ -1201,13 +1225,18 @@ function IncidentWorkspaceView({
     storey: floorLabel,
     karte: appConfig.copy.building.readingsOnMap,
   }), [objects, planDocs])
+  // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
+  // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
+  // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
+  const openPlanId = activePlanId === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : activePlanId
+  activePlanIdRef.current = openPlanId
   // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
   // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
   // first and worked on the second, and the first stayed in the rail forever afterwards doing
   // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
-  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, activePlanId), [planDocs, activePlanId])
+  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, openPlanId), [planDocs, openPlanId])
   // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
-  const railPlanId = isPhotoSheet(activePlanId) ? TAFEL_ID : activePlanId
+  const railPlanId = isPhotoSheet(openPlanId) ? TAFEL_ID : openPlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1226,7 +1255,7 @@ function IncidentWorkspaceView({
   // A plan surface that shows no tool bar at all: an admin-configured module viewer, or the
   // select-only Umrisse (23.08.) — different reasons, same consequence for the phone's lanes.
   const activePlanNoTools = mode === 'plans' && (() => {
-    const d = planDocs.find((p) => p.id === activePlanId)
+    const d = planDocs.find((p) => p.id === openPlanId)
     return d?.viewer === true || isSelectOnlySurface(d)
   })()
   // a LOCKED surface now carries a bar too (the slim rail: Auswahl · Messen on the map,
@@ -1269,18 +1298,17 @@ function IncidentWorkspaceView({
     if (next.mode === 'plans') { setMode('plans'); setActivePlanId(next.planId) }
     else setMode(next.mode)
   }
-  // if the active plan vanished, fall back to the first available plan so the sidebar stays
-  // in sync — BUT don't bump away from a remembered plan that's merely still loading: module
-  // PDFs are filtered out of planDocs until their backend URL arrives, so a restored 'modul6'
-  // would otherwise get reset to osm before the module loads. Only reset truly-unknown ids.
-  useEffect(() => {
-    if (!planDocs.length) return
-    if (planDocs.some((p) => p.id === activePlanId)) return // valid + present
-    const stillLoading = planDocuments.some((p) => p.id === activePlanId) || activePlanId === gebaeudeDoc.id
-    if (stillLoading) return // known plan, just not loaded yet — keep it
+  // if the open plan vanished, fall back to the first available plan: the Plan surface shows
+  // that one, and what is drawn on it must be filed under it. BUT a module only goes once its
+  // building is known: until then (still loading, or the server not reached) a restored 'modul6'
+  // may still come, and the Umrisse shown meanwhile take no ink. A building without that module
+  // = the Einsatzort was corrected, or another device picked another object.
+  // Set while rendering, not in an effect: no commit ever shows a sheet under another one's id.
+  if (mode === 'plans' && planDocs.length && activePlanId !== gebaeudeDoc.id && !planDocs.some((p) => p.id === activePlanId)
+    && (isPhotoSheet(activePlanId) || (plansSettled && activeObjectId))) {
     // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
     setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
-  }, [planDocs, activePlanId])
+  }
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
   const [journalOpen, setJournalOpen] = useState(false)
@@ -1476,7 +1504,10 @@ function IncidentWorkspaceView({
   // …except the RECORD vocabulary, which a closed Einsatz still takes: a signature after the
   // close emits its `report.` event like any other (canSignRapport).
   const emit = useCallback<typeof emitAudit>((...args) => {
-    if (running || EL_EVENT_PREFIXES.some((p) => args[0].startsWith(p))) emitAudit(...args)
+    // the record names the module: which building is shown is this device's (lib/sheetHome)
+    const [op, payload, opts] = args
+    const said = typeof payload?.planId === 'string' ? { ...payload, planId: sheetSlot(payload.planId) } : payload
+    if (running || EL_EVENT_PREFIXES.some((p) => op.startsWith(p))) emitAudit(op, said, opts)
   }, [emitAudit, running])
 
   // Weather for the incident location — polled for the badge only. The RECORD of it (the
@@ -1491,8 +1522,8 @@ function IncidentWorkspaceView({
 
   // The opening cover (lib/bootCover): the boot Splash's snail stays over the whole workspace
   // until its first screen is whole — the symbol pack, the Karte framed with its first view drawn
-  // (when the Karte is the surface it opens on), the rail's plan tiles and the weather in the
-  // top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
+  // (when the Karte is the surface it opens on), the rail's plan tiles, the weather and the open
+  // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
   const coverPhase = useBootCover(!!openCover, {
@@ -1500,6 +1531,8 @@ function IncidentWorkspaceView({
     map: mode !== 'map' || mapSettled,
     plans: plansSettled,
     wx: !liveFeeds || !!liveWeather.data || !!liveWeather.error,
+    // «Verlauf · 1 offen»: the count came a second after the bar and pushed «Eintrag» along
+    log: journal.loaded,
   }, onOpenCoverDone)
   // The Gebäude card opens by itself the first time THIS device shows the Karte of this Einsatz
   // whose building has anything to show (lib/buildingFirstOpen): after the cover
@@ -1537,10 +1570,10 @@ function IncidentWorkspaceView({
     bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides, setChecklists,
     setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails, setPlanScale,
     setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
-    setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
+    setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
-    objects, recent,
-    activePlanId, pickedObjectId, building, vehicleOverrides, checklists, allTrupps, attendance, mittel,
+    objects: storedObjects, recent,
+    activePlanId, pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
     shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
   })
@@ -1681,8 +1714,10 @@ function IncidentWorkspaceView({
    * reaches the workspace; it simply lays no step down.
    */
   const reportSetRef = useRef<UndoableSlice<ReportMeta>['set']>((u) => { setReportMeta(u); return false })
-  const saveReportMeta = useCallback((next: ReportMeta) => {
+  const saveReportMeta = useCallback<SaveReportMeta>((write) => {
     reportSetRef.current((prev) => {
+      const next = typeof write === 'function' ? write(prev) : write
+      if (next === prev) return prev // an updater that found nothing to write
       // «Entfällt» and a value are two answers to the same question — resolve the contradiction
       // on EVERY meta write, here where all of them funnel through (lib/report ·
       // normalizeReportMeta; the QR poster's path does the same in CaptureApp).
@@ -1812,17 +1847,15 @@ function IncidentWorkspaceView({
     return () => { abschlussRef.current = null }
   }, [abschlussRef, canCloseHere, confirmAndComplete])
   // --- the Atemschutz clocks across «Wieder öffnen» (staging r3, F4; lib/reopenClocks) ----------
-  // The newest close/reopen boundary in the Verlauf, the server's own rows. Right after a reopen
-  // the meta can say «running» a moment before the Verlauf has the reopen row: the alarm HOLDS
-  // for that moment, and once the row is there it counts every crew still inside from the
-  // reopen — never across the closed interval, which rang «Überfällig» the instant it ran again.
-  const reopenPending = running && lifecycleBoundary?.kind === 'closed'
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, running ? lifecycleBoundary : null), [trupps, running, lifecycleBoundary])
-  const azAlarmActive = azMonitoring && !reopenPending
+  // Every crew still inside is counted from the newest reopen — never across the closed interval,
+  // which rang «Überfällig» the instant it ran again. Until the Verlauf has the reopen row, from the
+  // moment this device saw the Einsatz run (useReopenBoundary).
+  const reopened = useReopenBoundary(running, lifecycleBoundary)
+  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
   // the phone apps: this device rings for them, also locked (the board's bell)
   const truppWatch = useTruppWatch({
     incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
-    trupps: alarmTrupps, active: azAlarmActive, intervalMin: azIntervalMin, graceSec: azGraceSec,
+    trupps: alarmTrupps, active: azMonitoring, intervalMin: azIntervalMin, graceSec: azGraceSec,
   })
   // …and a replayed PICTURE (the Karte's and the Plan's hose tags, drawn off `effTrupps`) is not
   // tinted by it: those are the past's Trupps, the alarm is about the live ones
@@ -1852,9 +1885,9 @@ function IncidentWorkspaceView({
   // (an ENDED one is forgotten, so ↶ bringing it back with its original trigger arms it again —
   // lib/notfall · freshNotfallKeys)
   useEffect(() => {
-    if (!azAlarmActive) return
+    if (!azMonitoring) return
     if (freshNotfallKeys(notfallMet.current, notfallKeys ? notfallKeys.split('|') : []).length) armAtemschutz()
-  }, [notfallKeys, azAlarmActive, armAtemschutz])
+  }, [notfallKeys, azMonitoring, armAtemschutz])
 
   /** the one-shot pusher, ref-held: the Beilagen handlers are `useCallback`s per mount and the
    *  timeline helper is created much further down — the same shape `reportSetRef` uses. */
@@ -1950,7 +1983,7 @@ function IncidentWorkspaceView({
   useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, activePlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
-  useWarmUps({ coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
+  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
 
   // Layers the MAP renders: during replay, apply the reconstructed layerState so
   // `layer.toggle` history (which layer was on/off at that moment) is faithful too.
@@ -2012,9 +2045,9 @@ function IncidentWorkspaceView({
   // ⚠️ Called HERE, where the block stood: its effects must keep their place after the store's and
   // the hydrate's. `log` is declared below and reaches it through `histSide` (assigned under it).
   const georefFits = useGeorefFits({
-    planDocs, planScale, building, setBuilding, planBindings, activeObjectId, board, objects, rebake,
-    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
-    twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
+    planDocs, planScale, building, seedStack, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
+    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canSeed: canWriteBlob || stackFollows, tacticalLocked, replayActive,
+    twinLayers, twinLayerOpacity, activePlanId: openPlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
   const { linkedPlans, georefPlanRasters } = georefFits
 
@@ -2054,7 +2087,7 @@ function IncidentWorkspaceView({
     pushEvent({ icon, text, kind, audioUrl, entityId, subjectId: opts?.subjectId, surface: 'map' }, opts?.rowId)
   // plan events carry document + (optional) team / coordinate context for jump-back
   const logPlan = (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; subjectId?: string; planId?: string }) =>
-    pushEvent({ icon, text, kind: extra?.kind ?? 'symbol', surface: 'plan', planId: extra?.planId ?? activePlanId, annoId: extra?.annoId, px: extra?.x, py: extra?.y, floor: extra?.floor, subjectId: extra?.subjectId })
+    pushEvent({ icon, text, kind: extra?.kind ?? 'symbol', surface: 'plan', planId: sheetSlot(extra?.planId ?? activePlanId), annoId: extra?.annoId, px: extra?.x, py: extra?.y, floor: extra?.floor, subjectId: extra?.subjectId })
   // Rapport signatures (15.10.2026, lib/reportSignature). Appended through the functional setter
   // and NOT through undo: a step that takes a signature away again would be the one edit the lock
   // exists to prevent. Nothing voids one by hand any more: a signature holds, open or closed, while
@@ -2452,6 +2485,7 @@ function IncidentWorkspaceView({
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
     queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
     uploadPhotoForRow, uploadAudioForRow, player, timeline, running, undoHist, journal,
+    live: journalLive,
   })
   // the phone apps: what another app shared into this one
   const sharedIn = useSharedIn({
@@ -2486,8 +2520,9 @@ function IncidentWorkspaceView({
   const truppPositionWords = (t: Trupp): string | undefined => {
     const nf = appConfig.copy.atemschutz.notfall
     if (t.annoId && t.planId) {
-      const plan = planDocs.find((p) => p.id === t.planId)
-      const anno = (board[t.planId] ?? []).find((a) => a.id === t.annoId)
+      const sheet = chipSheet(board, t.planId, t.annoId)
+      const plan = planDocs.find((p) => p.id === sheet)
+      const anno = (board[sheet] ?? []).find((a) => a.id === t.annoId)
       const floor = t.planId === gebaeudeDoc.id && anno ? floorLabel(anno.floor ?? 0) : ''
       return [plan?.code ?? '', floor].filter(Boolean).join(' · ') || undefined
     }
@@ -2500,7 +2535,7 @@ function IncidentWorkspaceView({
   }
   const crewSlotsRef = useRef<((t: Trupp) => CrewSlot[]) | undefined>(undefined)
   const truppActions = useTruppActions({
-    trupps, drawings, entities, objects, setTrupps, board, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus,
+    trupps, drawings, entities, objects, setTrupps, board, building, keepStack, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus,
     // The Atemschutz-Tafel joins the one global timeline (08.09.2026): every Kontakt, Druck,
     // Statuswechsel, Bearbeitung, Wieder-Einrücken, Anmeldung and Löschen records itself there,
     // so ↶ in the header reaches the board — including from the handed-over Link-Tafel, which
@@ -2563,8 +2598,11 @@ function IncidentWorkspaceView({
   // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
   // (useAtemschutzAlarm · recoverLines)
-  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
-    : replayActive && canEndAzAlarm ? { logHeld: true, journal: journal.rows } : {}
+  // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
+  // a row's id names its clock, and every device must write the one of the server's reopen row
+  const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
+  const alarmLog = canEditTrupps && !ownReopenClock ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
+    : canEditTrupps || (replayActive && canEndAzAlarm) ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
    *  off – editor and el (owner, 22.10.2026); viewers and every link see the due row silently */
   const remindersAlert = isEditor || isEl
@@ -2640,7 +2678,8 @@ function IncidentWorkspaceView({
     // (isSelectOnlySurface) is where a Gebäude is CHOSEN — the Gebäude itself is in `planDocs` the
     // moment it exists, and that is the one to stand on.
     // A Tafel photo page only once its picture is on the server (`placeablePhotos`).
-    ...planDocs.filter((p) => !p.viewer && !isSelectOnlySurface(p) && (!p.photo || placeablePhotos.split('\n').includes(p.id))).map((p) => ({ id: p.id, label: p.code })),
+    // …and only on the shown building's (another one's sheet is there for the marks it has)
+    ...planDocs.filter((p) => !p.viewer && !isOtherBuildingSheet(p.id) && !isSelectOnlySurface(p) && (!p.photo || placeablePhotos.split('\n').includes(p.id))).map((p) => ({ id: p.id, label: p.code })),
   ], [planDocs, placeablePhotos])
   // one placement dispatcher for the AtemschutzView picker: Lage target → map, else plan
   const placeTrupp = (id: string, targetId?: string) =>
@@ -2831,7 +2870,7 @@ function IncidentWorkspaceView({
   // the Gebäude's own acts on the Plan — pick, storeys, Drehung (workspace/useGebaeudeActions)
   const gebaeude = useGebaeudeActions({
     tacticalLocked, building, setBuilding, board, setBoard, objects, objectsRef, boardRef, floorPack: georefFits.floorPack,
-    planBindings, activeObjectId, setActivePlanId, rememberGebaeudeStep, logPlan,
+    planBindings, activeObjectId, shownBuilding, setActivePlanId, rememberGebaeudeStep, logPlan,
   })
 
   /* ── «Spur»: der abgesuchte Bereich überlebt seinen Marker (18.09.2026) ─────────────────────
@@ -3157,7 +3196,10 @@ function IncidentWorkspaceView({
       focusTruppOnPlan={focusTruppOnPlan}
       recordContact={recordContact}
       recordPressure={recordPressure}
-      setTruppStatus={setTruppStatus}
+      setTruppStatus={(id, status, ...rest) => {
+        setTruppStatus(id, status, ...rest)
+        if (status === 'aktiv') truppWatch?.offer()
+      }}
       // the Atemschutznotfall (F1, 08.10.2026) — the same slice an Atemschutz-Link writes
       triggerNotfall={triggerNotfall}
       endNotfall={endNotfall}
@@ -3199,7 +3241,7 @@ function IncidentWorkspaceView({
       // the board's own sync/clock line (safety review 01.09.): the Tafel says itself whether
       // its Stand is saved and its clock is right — on the handed-over board there is no
       // top-bar pill to say it, and on the tablet nobody watching Trupps watches the top bar
-      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} clockSkewMs={clockSkewMs}
+      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} lageFrom={saved.lageFrom} clockSkewMs={clockSkewMs}
       // «Tafel pur»: the whole app for this session, so the subtitle has to name the Einsatz —
       // nothing else on that screen does.
       // …and the two halves apart as well: the phone's one-row head cuts the joined line and
@@ -3239,7 +3281,7 @@ function IncidentWorkspaceView({
   // functions keep one identity (lib/useSteadyFns) and the pill gets only the fields it shows.
   const topBarFns = useSteadyFns({
     onTakeOverTab, startVoiceMemo, startQuickPhoto, onHistoryPress, openWeatherDetails, onShareChangeName,
-    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
+    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
     onReactivateActive, confirmAndComplete, syncNow, logout,
     stopVoice: voice.stop,
     startPresentation: presentation.start,
@@ -3272,7 +3314,7 @@ function IncidentWorkspaceView({
     const goToTrupp = (id: string) => { toBoard(); setTruppFocus({ id, nonce: Date.now() }) }
     return (
       <>
-        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
           {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
         <RemindersHost {...reminders.host} alert={remindersAlert} />
         <AtemschutzAlarmMeldungen
@@ -3285,7 +3327,7 @@ function IncidentWorkspaceView({
           live={replayActive}
         />
         <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
-        {azAlarmActive && (
+        {azMonitoring && (
           <AtemschutzNotfallMeldungen
             trupps={trupps}
             placeOf={truppPlace}
@@ -3296,7 +3338,7 @@ function IncidentWorkspaceView({
             live={replayActive}
           />
         )}
-        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
+        {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
       </>
     )
   }
@@ -3320,7 +3362,7 @@ function IncidentWorkspaceView({
             that looked read-only for no reason. The Meldeleiste is mounted at App root, so the
             row paints here too. */}
         {tabLockLost && <TabLockBanner onTakeOver={onTakeOverTab} />}
-        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
           {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
         {/* the due row only – a link's phone never rings for a Wiedervorlage (RemindersHost) */}
         <RemindersHost {...reminders.host} alert={false} />
@@ -3342,7 +3384,7 @@ function IncidentWorkspaceView({
             stands in its place (AtemschutzNotfall) */}
         <AtemschutzNotfallMeldungen trupps={trupps} onBoard onGoToTrupp={(id) => setTruppFocus({ id, nonce: Date.now() })} />
         {/* «Kein Sicherungstrupp bereit» – the person at the door is who most needs it (FEEDBACK.1) */}
-        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
+        {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
       </div>
     )
   }
@@ -3451,7 +3493,7 @@ function IncidentWorkspaceView({
         <Splash sub={appConfig.copy.incidentLink.opening} leaving={coverPhase === 'leaving'} />,
         document.body,
       )}
-      <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+      <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
         {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
       <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
       {/* the reminder clock, hosted for the same reason as the alarm above (10 s ≠ 1 Hz, same shape);
@@ -3502,7 +3544,7 @@ function IncidentWorkspaceView({
         setAzRowsShown, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
-        readOnly, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
+        readOnly, onEditMeta, onReviewDone, azAlarmActive: azMonitoring, truppPlace, setTruppStatus,
         saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
       }} />
 
@@ -3580,9 +3622,9 @@ function IncidentWorkspaceView({
 
       <PlansSurface {...{
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
-        linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
+        linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
-        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
+        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
@@ -3656,7 +3698,7 @@ function IncidentWorkspaceView({
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
         confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures,
-        canSignRapport, onReactivateActive, replayActive,
+        canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
       }} />

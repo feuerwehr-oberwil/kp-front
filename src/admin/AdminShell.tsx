@@ -30,6 +30,7 @@ import { ChecklistsView } from './ChecklistsView'
 import { CredentialsView } from './CredentialsView'
 import { ObjectVisitsView } from './ObjectVisitsView'
 import { BoardTemplatesView } from './BoardTemplatesView'
+import { VehiclePhotosView } from './VehiclePhotosView'
 
 /** A nav entry's resolved label/title/lede/tip from the active locale's copy catalogue.
  *  ⚠️ The lede is OPTIONAL: a page whose surfaces already say what they are (Objektpläne) drops
@@ -51,7 +52,7 @@ function initialSection(): SectionId {
 // Station pages that read the shared config document — they get the ConfigGate (draft-loading state).
 // 'mannschaft' is on the list for ONE config field (the station's name order); the rest of that
 // page talks to the personnel API directly.
-const CONFIG_SECTIONS = new Set<SectionId>(['identitaet', 'doktrin', 'rapport', 'alarme', 'fahrzeuge', 'material', 'ebenen', 'objektplaene', 'mannschaft', 'objektbesuche'])
+const CONFIG_SECTIONS = new Set<SectionId>(['identitaet', 'doktrin', 'rapport', 'alarme', 'fahrzeuge', 'material', 'fahrzeugfotos', 'ebenen', 'objektplaene', 'mannschaft', 'objektbesuche'])
 // Of those, only the genuinely-editable pages get the sticky autosave bar. Objektpläne is a
 // read-only viewer — edited via the CLI — so no save bar. 'fahrzeuge' IS on the list: its vehicle
 // list is edited in place (ConfigSections · FleetVehiclesEditor), and a page that autosaves
@@ -82,6 +83,7 @@ function renderSection(id: SectionId, navigate: (id: SectionId) => void) {
     // it is a viewer, like Objektpläne. The Mittel catalogue is written by the Arbeitsmappe
     // alone, so this page only links there — it never forks that write path.
     case 'material': return <MaterialView onNavigate={go} />
+    case 'fahrzeugfotos': return <VehiclePhotosView />
     case 'ebenen': return <LayersSection />
     case 'objektplaene': return <ModulesSection />
     // Not a CONFIG_SECTION: checklist templates are reference datasets, not config-document

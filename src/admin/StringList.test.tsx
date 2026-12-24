@@ -9,13 +9,13 @@ const C = appConfig.copy.admin.stringList
 afterEach(cleanup)
 
 describe('StringList — a chip is deleted by the bin and a confirm, never by one tap', () => {
-  it('the bin only arms; «Ja» removes the chip', () => {
+  it('the bin only arms; «Löschen» removes the chip', () => {
     const onChange = vi.fn()
     render(<StringList value={['Polizei', 'Sanität']} onChange={onChange} ariaLabel="Partner" />)
     fireEvent.click(screen.getByLabelText(fillTemplate(C.removeItem, { item: 'Polizei' })))
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByText(fillTemplate(C.removeItemConfirm, { item: 'Polizei' }))).toBeTruthy()
-    fireEvent.click(screen.getByText(appConfig.copy.admin.common.confirmYes))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.remove }))
     expect(onChange).toHaveBeenCalledWith(['Sanität'])
   })
 })

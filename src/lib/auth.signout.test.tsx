@@ -17,6 +17,7 @@ const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: v
 vi.mock('./push', () => ({ forgetPushRegistration }))
 
 import * as deploymentConfig from './deploymentConfig'
+import { ApiError } from './api'
 import { AuthProvider, useAuth } from './auth'
 
 const EDITOR_USER = { id: 'ed-1', username: 'fu', display_name: 'FU', role: 'editor', color: null, last_login: null }
@@ -63,5 +64,43 @@ describe('AuthProvider — «Abmelden» and this browser’s push registration',
 
     expect(sent).toEqual(['POST /api/auth/logout'])
     expect(app.current.user).toBeNull()
+  })
+})
+
+// owner pick 22.12.2026 (backlog): without network the session stays on the server, and the login
+// screen says so (LoginScreen · signOutOpen)
+describe('AuthProvider — an «Abmelden» the server never got', () => {
+  const answer = (status: number) => apiPost.mockImplementation(async (path: string) => {
+    if (path === '/api/auth/logout') throw new ApiError(status, 'x')
+    return EDITOR_USER
+  })
+
+  it('locks the device, stays open until the next login', async () => {
+    const app = await signedIn()
+    answer(0)
+
+    await act(() => app.current.logout())
+    expect(app.current.user).toBeNull()
+    expect(app.current.signOutOpen).toBe(true)
+
+    await act(() => app.current.login('ed-1', '123456'))
+    expect(app.current.signOutOpen).toBe(false)
+  })
+
+  it('is open too when something on the way refused it: the session was not ended', async () => {
+    const app = await signedIn()
+    answer(403)
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(true)
+  })
+
+  it('is not open once the server ended the session, or says there is none', async () => {
+    const app = await signedIn()
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(false)
+
+    answer(401)
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(false)
   })
 })

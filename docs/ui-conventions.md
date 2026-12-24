@@ -293,6 +293,15 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   A STATE is a switch, not a button (the Leitung's «Pumpen auf Karte»): a second tap of «An»
   changes nothing by construction. Tools meant for repeated placement (the palette, «Mehrere
   platzieren») are not one-time actions.
+- **Nothing moves on its own** (layout-shift sweep, 22.12.2026): what arrives late – a font, a
+  read, a badge – or swaps in place finds its room already there.
+  - a **skeleton is as tall as its usual answer** (the Karte panel's register: five lines, «In der
+    Nähe»: `NEARBY_MAX` rows), and an empty state is said only after the read has answered;
+  - a **word that swaps** keeps the room of the longest: `data-holds="<longest word>"` (02-base);
+    a badge or row that comes and goes keeps its place empty, or stands where nothing follows it;
+  - an **Admin page of independent cards** shows them together, once the first read of each has
+    settled (`ReadTogether`, admin/ui · `lib/firstReads`) – not one by one, each pushing the next;
+  - a **figure that counts** is tabular (`tabular-nums`; after a `font:` shorthand, which resets it).
 
 ## Overlays
 
@@ -576,7 +585,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     its column, and «Rückgängig» + ✕ stay beside it. The column has a floor of 10em (05.10.2026):
     only an action too wide to leave the sentence that much wraps under it, right-aligned. On
     the launcher the lane is the card's own column. There is no standing «Offline» row
-    (removed 05.10.2026 — the head's «● Offline» chip says it), and «Jetzt synchronisieren» is
+    (removed 05.10.2026 — the amber bar with «Offline» under the name says it), and «Jetzt synchronisieren» is
     never offered while the device is offline. While a MODAL bottom sheet is open on a phone the lane stands ON the sheet, one `--float-gap`
     above its top edge (`lib/toastLane` · `useToastLane` → `.toaster[data-lane]`); only a sheet
     that leaves no room for a pill above it sends the lane to the top of the screen, never over
@@ -854,7 +863,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
     instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
-    armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
+    armed answer («Löschen», never a bare «Ja») wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,
     the audio player's marker row `.ap-row-del` all wear it; `.btn.warn-solid` is gone). ✕ only
     ever closes or clears — a ✕ that deletes is a bug. **Red is for what nothing brings back**
@@ -1009,7 +1018,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     prefix («almost invisible»), with stripes strong enough to read at a glance, not as flat grey. Amber
     on the Einsatz card is the COUNT of open points alone; «Abgeschlossen» is the grey tag «Archiv»
     wears, «Nicht synchronisiert» a cloud and the word, «Offline» the cloud struck through
-    (`#cloud-off`, round 2b: a plain cloud reads «online»), «Abschliessen» a normal tile. The
+    (`#cloud-off`, round 2b: a plain cloud reads «online») on an amber bar (22.12.2026), «Abschliessen» a normal tile. The
     Einsatz head shows a state mark only for a problem (round 2b, owner's pick «Only show
     problems»): no ✓ while all is saved – that lives in the card's pill – and «Nicht
     synchronisiert» only after 10 s (a normal save is pending for ~3 s). Status words in a picker row
@@ -1073,7 +1082,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     on a phone like a nav tile (duck sweep ELEM.13, 17.11.2026 – the Anwesenheit was worded on the
     phone only, the Mittel on the tablet only). **Every list filter is that tile** (button sweep
     HEADS.2/.8, 17.11.2026): framed, `--ink` (dim is `:disabled` only), a 16px glyph – Anwesenheit,
-    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste N» and the Verlauf's «Art». **A list's search
+    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste» and the Verlauf's «Art». **A list's search
     and filters sit in its LIST ROW under the head, never in the head** (owner pick 25 B,
     17.11.2026): the field always in view and taking the slack, the filter tiles after it – the
     Anwesenheit's, the Mittel's and the Verlauf's row (a lens and an ⓘ «Legende» in the Verlauf's
@@ -1123,8 +1132,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     Entwicklung toggles are drawn `#spread-*` arrows with their `#grenze-*` bar on the tip side,
     one capsule per direction (sweep G.10).
     (11) **Anwesend = the green tint, nothing else** (29.09.2026, owner pick B): no status dot, no
-    green border – on the QR-Bogen too (15.11.2026), whose state chip carries the Ort button's
-    glyph in its inks. Not colour alone: present rows are the ones with the Ort + Uhr buttons, gone
+    green border. On the QR-Bogen the Ort glyph has a visible word beside it. A recorded
+    name expands its controls. Only an explicit action changes the status or location.
+    In the tablet's Anwesenheit, present rows have Ort + Uhr buttons, gone
     rows are `--done-opacity`, and the state word is in the row button's accessible name
     (`.sr-only`). The filter menu shows each state as a small row swatch (plain · tint · dimmed),
     the look the row has.

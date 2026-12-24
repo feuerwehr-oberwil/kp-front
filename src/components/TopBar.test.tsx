@@ -2,6 +2,7 @@
 import { Profiler, type ComponentProps } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { appConfig } from '../config/appConfig'
 import { fmtWhen, formatTime } from '../lib/format'
 import { fmtClock } from '../lib/atemschutz'
 import { TopBar, WeatherBadge, windArrowRotation } from './TopBar'
@@ -17,7 +18,7 @@ afterEach(() => {
 })
 
 const INCIDENT: Incident = {
-  type: 'Brand', title: 'Brand Hauptstrasse', address: 'Hauptstrasse 1', center: [7.55, 47.51],
+  type: 'Brand', title: 'Brand Hauptstrasse', address: 'Hauptstrasse 1', center: [7.55, 47.51], located: true,
   startedAt: '2026-11-06T10:00:00Z', durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
 }
 const STARTED = '2026-11-06T10:00:00Z'
@@ -170,24 +171,39 @@ describe('windArrowRotation', () => {
   })
 })
 
+const WIND: WeatherData = {
+  wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
+  weather_code: null, observed_at: null, source: 'test', station: null,
+}
+
+describe('WeatherBadge · without a wind direction to show', () => {
+  it.each([['no reading yet', null], ['a reading without one', { ...WIND, wind_dir_deg: null }]])('holds its room and offers nothing: %s', (_, weather) => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    render(<WeatherBadge weather={weather} camera={camera} />)
+    expect(document.querySelector('[aria-hidden] > .tb-weather.waiting')).not.toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+// the Karte lays «Offline» over the chip: details nobody can place any more must not stay up
+describe('WeatherBadge · covered', () => {
+  it('closes its open details, and does not open them again by itself', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    const badge = (covered: boolean) => <WeatherBadge weather={WIND} camera={camera} covered={covered} />
+    const details = () => screen.queryByRole('dialog', { name: appConfig.copy.weather.details })
+    const { rerender } = render(badge(false))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.weather.label }))
+    expect(details()).not.toBeNull()
+    rerender(badge(true))
+    expect(details()).toBeNull()
+    rerender(badge(false))
+    expect(details()).toBeNull()
+  })
+})
+
 // review of #902: an error boundary takes the Karte and leaves the top bar – the arrow then fell
 // back to north-up and pointed the wrong way on a rotated map.
 describe('WeatherBadge · the wind arrow', () => {
-  const WIND: WeatherData = {
-    wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
-    weather_code: null, observed_at: null, source: 'test', station: null,
-  }
-  it('dates an earlier observation on the cached wind badge and hides undated wind', () => {
-    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
-    const stamp = '2025-03-09T14:00:00Z'
-    const view = render(<WeatherBadge weather={WIND} camera={camera} cached />)
-    expect(screen.queryByRole('button')).toBeNull()
-    view.rerender(<WeatherBadge weather={{ ...WIND, observed_at: stamp }} camera={camera} cached />)
-    const badge = screen.getByRole('button')
-    expect(badge.textContent).toContain(fmtWhen(stamp, { todayShort: true }))
-    expect(badge.getAttribute('aria-label')).toContain(fmtWhen(stamp, { todayShort: true }))
-  })
-
   const arrow = () => document.querySelector<HTMLElement>('.tb-wind-arr')!.style.transform
 
   it('keeps the map\'s last bearing once the Karte is gone', () => {

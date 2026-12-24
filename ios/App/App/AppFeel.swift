@@ -6,11 +6,12 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
+            Notices.clear()
             ShareBox.clear()
         }
         // the start screen's ground, until the page paints its own

@@ -17,6 +17,7 @@ import { ShellLoader } from './ShellLoader'
 import { ClosedStrip } from './ClosedStrip'
 import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
+import { lastDispatchText, readDispatchText } from '../lib/dispatchText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
 import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
@@ -40,8 +41,8 @@ import { editorPrintTransport, prewarmPrint } from '../lib/printRelay'
 import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
-import { closeTimeOf, getIncidentMeta, type IncidentMeta } from '../lib/incidents'
-import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
+import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
+import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
@@ -58,7 +59,8 @@ import { EF_PAGE_ID, RAPPORT_PAGE_ID, tafelKindPrints, tafelMenuKinds, tafelPrin
 import { isDrawnBoardKind } from '../lib/workspace'
 import { abschlussFacts, missingSteps, nextOpenStep, stepDone, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { abschlussOpenItems, abschlussSheet, controlChipLabel } from '../lib/abschlussOpen'
-import { reportStep } from '../lib/reportUndo'
+import { changedReportFields, withoutOldPaper } from '../lib/reportUndo'
+import { einsatzKey, paperMadeAt } from '../lib/reportPaper'
 import { hoursRows, unresolvedHoursRows } from '../lib/attendanceHours'
 import { openConflicts, sideLabel, sideValue, type OpenConflict } from '../lib/attendanceConflict'
 import { incidentDays, isOtherDay } from '../lib/zeitplanFormat'
@@ -197,11 +199,6 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
  *  Alarmierung (owner pick C1, 05.11.2026): «Nicht erfasst» in the head chip's warning ink with
  *  its ⚠, so the gap shows where it stands, not only through «4 offen». Optional facts (the
  *  Alarmmeldung, which nobody writing is the common case) stay on faint ink. */
-/** The dispatch text this device last read per Einsatz id — what ReportPreflight shows while a
- *  new read fails (Astra hunt kp-front-6). Per page load; the text is the server's, never edited
- *  here, so a stale copy is at worst the message before an Einsatzdaten correction. */
-const lastDispatchText = new Map<string, string>()
-
 function MissingFact() {
   return <span className="report-meta-missing"><Icon id="warn" />{appConfig.copy.preflight.notRecorded}</span>
 }
@@ -267,7 +264,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 
 export function ReportPreflight({
   incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -338,7 +335,7 @@ export function ReportPreflight({
   onCaptionAttachment?: (id: string, caption: string) => void
   onRemoveAttachment?: (id: string) => void
   /** persist the inline Rapportangaben edits (after-arrival fields) into the workspace */
-  onSaveMeta: (next: ReportMeta) => void
+  onSaveMeta: SaveReportMeta
   /** does this session keep this Rapport (workspace/access · canEditRapport || canSignRapport)?
    *  False for a viewer: the fields render, filled in and readable, but nothing in them can be
    *  changed. On a CLOSED Einsatz the fields are read-only for everybody and a keeper only signs
@@ -381,6 +378,8 @@ export function ReportPreflight({
   reportSignatures?: ReportSignature[]
   /** append a signature; omit where this session may not sign */
   onSign?: (sig: ReportSignature) => void
+  /** send what this device has not saved yet, before a signed paper (useReportOutput) */
+  saveNow?: () => Promise<void>
 }) {
   const closedAt = closeTimeOf(incident)
   // ⚠️ `canEditIn` is «this session keeps this Rapport». On a closed Einsatz that is no longer
@@ -535,8 +534,8 @@ export function ReportPreflight({
   const { proof, checking } = useAuditProof(incident.id)
   // the alarm text auto-fills from the incident's dispatch text when none was typed in the
   // Einsatzdaten panel — display + print fallback only, never persisted into the report blob.
-  // Seeded from the last text this device read for the Einsatz (lastDispatchText), so the sheet
-  // opened again during an outage keeps the message; `alarmLoad` says whether the read failed.
+  // Seeded from the last text this device read for the Einsatz (lib/dispatchText, warmed when the
+  // Einsatz opens), so the sheet stands whole at once and one opened during an outage keeps the message; `alarmLoad` says whether the read failed.
   const [alarmFallback, setAlarmFallback] = useState(() => lastDispatchText.get(incident.id) ?? '')
   const [alarmLoad, setAlarmLoad] = useState<'loading' | 'ok' | 'failed'>(() => (lastDispatchText.has(incident.id) ? 'ok' : 'loading'))
   const [alarmTry, setAlarmTry] = useState(0)
@@ -601,12 +600,10 @@ export function ReportPreflight({
   useEffect(() => {
     if (reportMeta.alarmText) return
     let alive = true
-    // without the workspace blob: only `text` is read here (Astra hunt kp-front-6)
-    getIncidentMeta(incident.id)
-      .then((full) => {
+    readDispatchText(incident.id)
+      .then((text) => {
         if (!alive) return
-        lastDispatchText.set(incident.id, full.text ?? '')
-        setAlarmFallback(full.text ?? '')
+        setAlarmFallback(text)
         setAlarmLoad('ok')
       })
       // ⚠️ A failed read is NOT «Nicht erfasst» (Astra hunt kp-front-6, 12.12.2026): that is the
@@ -625,8 +622,8 @@ export function ReportPreflight({
    *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
    *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
    *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
-   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
-   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  ⚠️ The PDF prints the Alarmmeldung only when there is one (backend report/compose.py). A read
+   *  that failed has none, or the text of the last good read: nothing is made up (Sol r1 S1).
    *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
   const alarmOpen = alarmState === 'failed' || alarmRetrying
 
@@ -675,13 +672,11 @@ export function ReportPreflight({
   // ⚠️ An operator's edit makes the paper STALE (M5 · A, 17.11.2026): it drops `reportMadeAt`, so
   // the close sheet lists «Rapport noch nicht erstellt» again and the head offers the PDF, not
   // the green close, as if the Rapport were current – after «Wieder öffnen» + a corrected time
-  // the green «Abschliessen» stood there at once over the old paper. Only the operator's fields
-  // count (lib/reportUndo · reportStep): the app's bookkeeping (the Kroki framing) does not.
+  // the green «Abschliessen» stood there at once over the old paper. Only what the paper prints
+  // counts (lib/reportUndo · withoutOldPaper): the app's bookkeeping (the Kroki framing) does not.
   const persist = (over: Partial<ReportMeta>) => {
     if (!canEdit) return false
-    const next: ReportMeta = { ...metaRef.current, ...dirtyMeta(), ...over }
-    if (next.reportMadeAt && reportStep(metaRef.current, next)) delete next.reportMadeAt
-    return onSaveMeta(next)
+    return onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, ...dirtyMeta(), ...over }))
   }
 
   // ⚠️ OPENING THE RAPPORT WRITES NOTHING (owner, sign-off of UX journeys, 25.11.2026 – «Opening
@@ -825,7 +820,7 @@ export function ReportPreflight({
       if (role === 'el' && canRecord && !anyValid && slot.name !== (meta.einsatzleiter ?? '')) {
         setEinsatzleiter(slot.name)
         // not `persist`, which is the form's and so off on a closed Einsatz, where signing still happens
-        onSaveMeta({ ...metaRef.current, einsatzleiter: slot.name })
+        onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, einsatzleiter: slot.name }))
         onRolePicked?.(slot.personId, 'el', appConfig.copy.anwesenheit.roleEinsatzleiter)
         m = { ...meta, einsatzleiter: slot.name }
       }
@@ -857,8 +852,17 @@ export function ReportPreflight({
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
     return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
+  /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
+   *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
+   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none.
+   *  `reportEinsatz`: the Einsatzdaten it prints, which are no field of the record. */
+  const saidByPaper = (): ReportMeta => {
+    const shown = formToMeta(form)
+    const behind = changedReportFields(formToMeta(remote), shown)
+    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])), reportEinsatz: einsatzKey(incident) }
+  }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
-    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.
@@ -925,8 +929,8 @@ export function ReportPreflight({
     // time. What is left of the old onConfirm is the REMEMBERING: the framing rides the workspace
     // blob so the second print comes out of the same window as the first, from any device. Written
     // here rather than on every pan, because «the last print's framing» is what it claims to be —
-    // and a persist per map frame would be a workspace write per frame. Cleared for a read-only
-    // surface by `persist` itself.
+    // and a persist per map frame would be a workspace write per frame. A closed Rapport's form
+    // writes nothing (`persist`), but the framing of its paper is still kept until it is signed.
     const framing: Partial<ReportMeta> = krokiPanel && options.krokiView
       ? {
         krokiPrint: {
@@ -936,10 +940,9 @@ export function ReportPreflight({
         },
       }
       : {}
-    if (framing.krokiPrint) persist(framing)
-    // …and it rides along to the stamp that follows a successful export: that write lands after
-    // this one, merges onto its own snapshot of the blob, and would otherwise drop the framing
-    // that was just saved.
+    if (framing.krokiPrint && canEdit) persist(framing)
+    else if (framing.krokiPrint && canRecord) onSaveMeta((cur) => ({ ...cur, ...framing }))
+    // …and it goes to the paper: this render's record does not hold it yet
     if (action === 'pdf') void downloadPdf(framing)
     else void sendToPrinter(framing)
   }
@@ -983,12 +986,9 @@ export function ReportPreflight({
       kurzbericht: meta.summary,
       wehr: deploymentName(),
     }))
-    // ⚠️ A blocked popup returns null, and saying «geöffnet» then offering to tick it off would
-    // let the checklist record a form that never came up. Say what actually happened instead.
-    if (!window.open(url, '_blank', 'noopener,noreferrer')) {
-      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'fail' })
-      return
-    }
+    // ⚠️ Its answer says nothing: with `noopener` it is null for a page that opened too (every form
+    // said «liess sich nicht öffnen» while it stood there), and no browser holds back a tap's page.
+    window.open(url, '_blank', 'noopener,noreferrer')
     // The app cannot see whether the form was submitted, so it asks — but only once the
     // operator is BACK. A toast raised now would sit on a tab that just lost focus and expire
     // (6 s) long before anyone finished filling anything in.
@@ -1131,8 +1131,9 @@ export function ReportPreflight({
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
   // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
-  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
-  const paperCurrent = !!meta.reportMadeAt && !paperOld
+  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again. Nor is one
+  // with other Einsatzdaten than the Einsatz has now (lib/reportPaper).
+  const paperCurrent = !!paperMadeAt(reportMeta, incident) && !paperOld
   const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
@@ -1419,7 +1420,7 @@ export function ReportPreflight({
               { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
               { kind: 'sep' as const },
               { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
-              // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
+              // the internal Beilage (lib/auswertung): key figures, swimlanes on the
               // LAST sheet, after everything that gets signed — so it comes off the stack
               // before the rapport leaves the station
               { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
@@ -1628,7 +1629,8 @@ export function ReportPreflight({
                             retryAlarm()
                           }}>{P.alarmReload}</span>
                       </>
-                    : alarmState === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
+                    : alarmState === 'ok' ? <span className="report-meta-empty">{P.notRecorded}</span>
+                      : '\u00a0' /* the line is there while the read is out, so the form does not move */)}</dd>
                 </div>
                 {alarm.vehicleOrder && (
                   <div><dt>{P.vehicleOrder}</dt><dd>{alarm.vehicleOrder}</dd></div>

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { PlanAlignmentMetadata } from '../api/reference'
 import type { StationPlan } from '../api/stationReference'
 import { floorPackOf, packBuildingDoc } from '../floorPackBinding'
-import { objectPlanGeorefKey } from '../useObjectPlans'
 import { planKey } from './availability'
-import { objectFloorBinding, sheetBindingId } from './gebaeude'
+import { objectFloorBinding } from './gebaeude'
 
 // Synthetic station data only (the mockup's Musterdorf).
 const plan = (module: string, version = 1): StationPlan => ({
@@ -28,7 +27,6 @@ const meta = (p: StationPlan, o: Partial<PlanAlignmentMetadata> = {}): PlanAlign
 // review round 4
 describe('the Karte\'s Gebäude is the Einsatz\'s', () => {
   it('binds the floor pack the way an Einsatz does, under the same sheet id', () => {
-    expect(sheetBindingId('o1', 'modul6')).toBe(objectPlanGeorefKey('o1', 'modul6'))
     const metas = new Map([
       [planKey(M1), meta(M1)],
       [planKey(M6), meta(M6, { floors: FLOORS, alignments: [{ id: 7, page: 0, pairs, aspect: 1.414, approved_at: '2026-10-01' }] })],
@@ -48,6 +46,13 @@ describe('the Karte\'s Gebäude is the Einsatz\'s', () => {
   it('no floors anywhere → no Gebäude; metadata not known (offline, never asked) → none either', () => {
     expect(objectFloorBinding({ id: 'o1', plans: [M1, M6] }, new Map([[planKey(M1), meta(M1)]]))).toBeNull()
     expect(objectFloorBinding({ id: 'o1', plans: [M1, M6] }, new Map())).toBeNull()
+  })
+
+  it('Modul 1 is the overview, never the Gebäude – also with storeys tagged on it', () => {
+    const tagged = meta(M1, { floors: FLOORS, alignments: [{ id: 6, page: 0, pairs, aspect: 1.414, approved_at: '2026-10-01' }] })
+    const m6 = meta(M6, { floors: FLOORS, alignments: [{ id: 7, page: 0, pairs, aspect: 1.414, approved_at: '2026-10-01' }] })
+    expect(objectFloorBinding({ id: 'o1', plans: [M1] }, new Map([[planKey(M1), tagged]]))).toBeNull()
+    expect(objectFloorBinding({ id: 'o1', plans: [M1, M6] }, new Map([[planKey(M1), tagged], [planKey(M6), m6]]))?.planId).toBe('modul6')
   })
 
   it('a pack without an approved fit reads its page size instead — or shows nothing', () => {

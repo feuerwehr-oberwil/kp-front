@@ -214,7 +214,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Via **Layers** you show the utility and hazard data – ordered by type.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: the incident’s own content. When Taktische Zeichen, Fahrzeuge or Skizzen & Notizen are hidden, the **Layers** button carries a dot.',
+            '**Content** – Tactical symbols, Vehicles, Vehicle tracks, People (live), Sketches & notes: the incident’s own content. When Tactical symbols, Vehicles or Sketches & notes are hidden, the **Layers** button carries a dot.',
             '**Station** – underground structures (garages, shelters, tunnels) from the official survey, dashed from street zoom; shown by default.',
             'Which layers exist depends on this brigade’s geodata – none of it ships with the app. Common ones are:',
             '**Sewer** – foul/combined, storm/clean, manholes / gullies.',
@@ -380,6 +380,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'What was used – from the brigade’s catalogue or recorded freely. The report prints the material list from it.' },
           { kind: 'list', items: [
             'The **catalogue** comes from the administration, with unit and source («on the TLF», «Pio»). **+** raises the amount; the row stays.',
+            'The **search** also shows **where a tool lies**: the vehicle, the compartment and a photo of it. The same search is in the menu under **Equipment**, also without an incident. Both appear once the brigade has loaded its inventory list.',
             '**Other material** records something the catalogue does not know – a name and an amount are enough.',
             'Where a symbol on the map or a plan stands for a material (fan, oil binder) that is not logged yet, a **strip above the list** says so: «Placed, but not logged». **Apply** records everything missing with the source from the stock – one tap instead of recording the same thing twice. When there is more than one option, the button reads **Log …** and asks.',
             'Setting an amount to **0** does not remove the row from the record – the report shows what was used and what was taken back.',
@@ -392,7 +393,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'The second and third view of the attendance: not «who is here» but **who is available when** – for an incident that outlasts one shift.' },
           { kind: 'list', items: [
             'In the **Schedule** every person has a row; dragging (or the pen) plans an availability window. It is a **plan**, not a record: it writes no attendance – that only happens when somebody actually taps.',
-            '**Available** (pale fill) or **assigned** (outline) — the difference between «could come» and «is booked». Who was actually there sits underneath in **filled green**, from the attendance.',
+            '**Available** (pale fill) or **assigned** (outline) – the difference between «could come» and «is booked». Who was actually there sits underneath in **filled green**, from the attendance.',
             'The **Window** on top decides how many hours are visible at once.',
             'In **Shifts** the same windows are grouped into named bands («night 22–06»): creating a band writes no shift, and deleting a row deletes no availability.',
             'Both views print: **To paper** (the printer in the header) – **Availability**, and as soon as there are bands **Shift plan**; as a PDF or straight to the station printer.',
@@ -480,8 +481,10 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Links & access»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet.' },
           { kind: 'list', items: [
-            'You pick a running incident, or one whose report is still open; on your own phone you can capture **attendance**, **material**, times, details, partner organisations and photos.',
-            'A name is stepped on by tapping it: **absent → station → on scene → left**. The **ⓘ** next to the search says so again, including what the time beside it means (from = arrival, to = departure).',
+            'Select the incident. **Attendance**, **Material**, **Report** and **Wrap-up** appear at the bottom on a phone and on the left on a tablet.',
+            'Choose **Station** or **On scene** beside the name. The first arrival defaults to the alarm time. Tap the time to correct it.',
+            'Tap the name to change the location or select **Left**. **Back again** starts another time block. The arrow next to the count undoes the last change.',
+            '**Report** includes the summary, alarm and turnout times, partners and photos. Under **Wrap-up**, tap a missing item to open its field. You can print with fields left blank.',
             'The entries flow into the **same incident** as the command-post tablet and are merged (with a note to check where they disagree).',
             'As a fallback there is the **Blank capture sheet (PDF)** to print and fill in by hand.',
           ] },

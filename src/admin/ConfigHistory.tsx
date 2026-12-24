@@ -202,7 +202,7 @@ export function ConfigHistory({ onRestored }: { onRestored: (cfg: DeploymentConf
   }
 
   if (error) return <EmptyState tone="err" message={error} />
-  if (!rows) return null
+  if (!rows) return <EmptyState loading message={appConfig.copy.admin.common.configLoading} />
 
   return (
     <>

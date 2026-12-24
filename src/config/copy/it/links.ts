@@ -30,6 +30,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedAt: 'Chiuso alle {time}.',
     closedHint: 'Se l’intervento viene riaperto, ricompare qui da solo.',
     unavailable: 'Questo intervento non è raggiungibile al momento. Ricarica la pagina appena hai di nuovo rete.',
+    invalidHintShared: 'Chiedere un nuovo link al PC.',
   },
   standingLink: {
     idleTitle: 'Nessun intervento in corso',
@@ -53,6 +54,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     askWho: 'Visibile solo al posto comando. Gli altri che hanno il link dell\'intervento non vedono la tua posizione.',
     askHowLong: 'Solo finché questo intervento è in corso. Alla chiusura la posizione viene cancellata.',
     askBackground: 'Se blocchi il telefono non viene più trasmesso nulla – l\'ultima posizione resta, con la sua ora.',
+    askBackgroundPhone: 'Continua anche con il telefono bloccato – finché lo termini o finisce l’intervento.',
     askAgain: 'Devi attivare la condivisione tu stesso a ogni intervento – non parte mai da sola.',
     pickTitle: 'Chi sei?',
     pickHint: 'Così il tuo punto sulla carta ha un nome.',
@@ -70,6 +72,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     starting: 'Ricerca della posizione …',
     paused: 'Posizione in pausa',
     pausedHint: 'Il telefono non trasmette nulla finché l\'app è in secondo piano o lo schermo è bloccato. Riapri l\'app e riprende.',
+    pausedHintPhone: 'Il telefono non trova la posizione o non raggiunge la caserma. Riprende da solo.',
     denied: 'Posizione bloccata',
     deniedHint: 'L\'accesso alla posizione è bloccato. Riautorizzarlo tramite {path}.',
     taken: 'Nome già in uso',

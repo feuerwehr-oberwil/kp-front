@@ -7,12 +7,12 @@ import { useScreenBack } from '../useScreenBack'
 
 const app = vi.hoisted(() => ({
   addListener: vi.fn<(name: string, cb: (event: { canGoBack: boolean }) => void) => void>(),
-  exitApp: vi.fn(),
+  minimizeApp: vi.fn(),
 }))
 vi.mock('@capacitor/app', () => ({ App: app }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' } }))
 
-it('closes the sheet, leaves the plan, walks history, then exits at the root', async () => {
+it('closes the sheet, leaves the plan, walks history, then puts the app away at the root', async () => {
   await import('./backButton')
   const [name, back] = app.addListener.mock.calls[0]
   expect(name).toBe('backButton')
@@ -27,18 +27,18 @@ it('closes the sheet, leaves the plan, walks history, then exits at the root', a
   sheet.unmount()
   act(() => back({ canGoBack: false }))
   expect(plan).toHaveBeenCalledOnce()
-  expect(app.exitApp).not.toHaveBeenCalled()
+  expect(app.minimizeApp).not.toHaveBeenCalled()
   back({ canGoBack: true })
   expect(history).toHaveBeenCalledOnce()
   back({ canGoBack: false })
-  expect(app.exitApp).toHaveBeenCalledOnce()
+  expect(app.minimizeApp).toHaveBeenCalledOnce()
   history.mockRestore()
 })
 
 it('an Einsatz tab steps back to its Karte before Android leaves the app', async () => {
   await import('./backButton')
   const [, back] = app.addListener.mock.calls[0]
-  app.exitApp.mockClear()
+  app.minimizeApp.mockClear()
   const toKarte = vi.fn()
   const tab = renderHook(() => useScreenBack(toKarte, { root: true }))
   const chapter = vi.fn()
@@ -49,8 +49,8 @@ it('an Einsatz tab steps back to its Karte before Android leaves the app', async
   screen.unmount()
   act(() => back({ canGoBack: false }))
   expect(toKarte).toHaveBeenCalledOnce()
-  expect(app.exitApp).not.toHaveBeenCalled()
+  expect(app.minimizeApp).not.toHaveBeenCalled()
   tab.unmount()
   act(() => back({ canGoBack: false }))
-  expect(app.exitApp).toHaveBeenCalledOnce()
+  expect(app.minimizeApp).toHaveBeenCalledOnce()
 })

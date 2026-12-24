@@ -388,7 +388,7 @@ required and is the fallback.
 | `id`, `title` | The page's id and title. |
 | `code` | Optional. A sheet number, kept as metadata only; the app never shows it. |
 | `paper` | `portrait` or `landscape`. |
-| `columns` | `1` or `2`. A phone always uses one column. |
+| `columns` | `1` or `2`. A phone always uses one column, and so does a wider screen while the page has less than 1000 px for itself (an iPad held upright; `TafelFormPage.module.css` · `.two`). |
 | `header` | Switch for the Einsatz · Adresse · Alarm · Einsatzleiter line. |
 | `hidden` | When true, the page is not offered. |
 | `repeatable` | When true, the page may be added more than once (see «+ Seite» above). |
@@ -420,7 +420,7 @@ required and is the fallback.
 | `type` | `text`, `time` (Wann), `trend`, `symbol` (a printed Signatur, see below), `index` (a numbered disc) or `area` (a problem's Bereich: a menu of `options`). |
 | `options` | An `area` column's choices: `[{ "id", "label" }]`, the ids of the problem quad's boxes. Required with `area`, refused without. |
 | `fixed` | The value is pre-printed by the row. |
-| `w` | Relative width. On a phone it also scales a text column's minimum: by its weight over the table's narrowest text column, between 1.25× and 2.5× the width a head needs; time, trend, Signatur and index columns keep 1×. The table scrolls sideways (28.10.2026, `boardTemplate · colMinScale`). |
+| `w` | Relative width; beside a phone a `time` column ignores it and is as wide as its HH:MM. On a phone it also scales a text column's minimum: by its weight over the table's narrowest text column, between 1.25× and 2.5× the width a head needs; time, trend, Signatur and index columns keep 1×. The table scrolls sideways (28.10.2026, `boardTemplate · colMinScale`). |
 | `hidden` | When true, the column is not shown. |
 
 **Text fields**

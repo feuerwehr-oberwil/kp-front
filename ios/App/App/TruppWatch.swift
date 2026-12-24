@@ -41,10 +41,11 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     @objc func set(_ call: CAPPluginCall) {
         let alarms = (call.getArray("alarms") ?? []).compactMap { $0 as? JSObject }.compactMap(Due.init)
         let status = call.getObject("status")
+        let lost = call.getObject("lost")?["title"] as? String
         let before = last
         last = Task {
             await before?.value
-            if #available(iOS 26.1, *) { await Self.schedule(alarms) }
+            if #available(iOS 26.1, *) { await Self.schedule(alarms, lost: lost) }
             if #available(iOS 16.2, *) { await Self.show(status) }
             if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
             call.resolve()
@@ -55,7 +56,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     static func clear() {
         UserDefaults.standard.removeObject(forKey: "watch.opened")
         Task {
-            if #available(iOS 26.1, *) { await schedule([]) }
+            if #available(iOS 26.1, *) { await schedule([]); cancelLost() }
             if #available(iOS 16.2, *) { await show(nil) }
         }
     }
@@ -86,8 +87,12 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         fileprivate static func trupp(of id: String) -> String? { all.first { $0.id.uuidString == id }?.due.trupp }
     }
 
+    /// `lost`: the station refused this phone's sign-in, so its alarms go (owner, 23.12.2026: the phone must
+    /// say so). Said only where at least one was planned. An empty picture that follows leaves it alone.
     @available(iOS 26.1, *)
-    private static func schedule(_ wanted: [Due]) async {
+    private static func schedule(_ wanted: [Due], lost: String? = nil) async {
+        let had = !Scheduled.all.isEmpty
+        if !wanted.isEmpty { cancelLost() }
         var kept: [Scheduled] = []
         for alarm in Scheduled.all {
             if wanted.contains(alarm.due) { kept.append(alarm) }
@@ -95,20 +100,39 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         }
         Scheduled.all = kept
         guard AlarmManager.shared.authorizationState == .authorized else { return }
+        if had, wanted.isEmpty, let lost {
+            cancelLost()
+            let id = UUID()
+            UserDefaults.standard.set(id.uuidString, forKey: lostKey)
+            // a moment ahead: iOS takes no alarm in the past
+            do { try await ring(id, at: Date().addingTimeInterval(2), title: lost) }
+            catch { UserDefaults.standard.removeObject(forKey: lostKey) }
+        }
         for due in wanted where due.at > Date() && !kept.contains(where: { $0.due == due }) {
             let id = UUID()
-            let open = AlarmButton(text: "Öffnen", textColor: .white, systemImageName: "arrow.up.forward.app")
-            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: due.title),
-                                                secondaryButton: open, secondaryButtonBehavior: .custom)
-            let attributes = AlarmAttributes<TruppAlarmData>(presentation: AlarmPresentation(alert: alert), metadata: TruppAlarmData(), tintColor: .red)
             // noted first: the tap on «Öffnen» must find its Trupp
             Scheduled.all += [Scheduled(id: id, due: due)]
-            do {
-                _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(
-                    schedule: .fixed(due.at), attributes: attributes,
-                    stopIntent: StopAlarmIntent(alarmID: id.uuidString), secondaryIntent: OpenTruppIntent(alarmID: id.uuidString)))
-            } catch { Scheduled.all.removeAll { $0.id == id } }
+            do { try await ring(id, at: due.at, title: due.title) } catch { Scheduled.all.removeAll { $0.id == id } }
         }
+    }
+
+    @available(iOS 26.1, *)
+    private static func ring(_ id: UUID, at: Date, title: String) async throws {
+        let open = AlarmButton(text: "Öffnen", textColor: .white, systemImageName: "arrow.up.forward.app")
+        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title),
+                                            secondaryButton: open, secondaryButtonBehavior: .custom)
+        let attributes = AlarmAttributes<TruppAlarmData>(presentation: AlarmPresentation(alert: alert), metadata: TruppAlarmData(), tintColor: .red)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(
+            schedule: .fixed(at), attributes: attributes,
+            stopIntent: StopAlarmIntent(alarmID: id.uuidString), secondaryIntent: OpenTruppIntent(alarmID: id.uuidString)))
+    }
+
+    private static let lostKey = "watch.lost"
+    @available(iOS 26.1, *)
+    private static func cancelLost() {
+        guard let id = UserDefaults.standard.string(forKey: lostKey).flatMap(UUID.init) else { return }
+        UserDefaults.standard.removeObject(forKey: lostKey)
+        try? AlarmManager.shared.cancel(id: id); try? AlarmManager.shared.stop(id: id)
     }
 
     // MARK: The clock on the lock screen

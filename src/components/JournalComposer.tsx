@@ -11,8 +11,9 @@ import { Menu, Overlay } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { fillTemplate, fmtFileSize, formatTime, hhmm, pad2, stripUnprintable, formatLocale } from '../lib/format'
-import { toast } from '../lib/ui'
-import { micFailedText } from '../lib/permissionPath'
+import { confirmDialog, toast } from '../lib/ui'
+import type { MicClip, MicTake } from '../lib/micTake'
+import { useMicTake } from '../lib/useMicTake'
 import { ApiError } from '../lib/api'
 import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
 import { forgetPhotoGeo, givePhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
@@ -103,6 +104,14 @@ type KeptRest = {
   /** the share whose text and pictures are in this draft */
   shared: string | null
 }
+/** A recording that still runs (memory only, under `take:<draftKey>`). A sheet that closes over it
+ *  gets the clip a moment later, in the kept draft, and may be open again by then: `show` puts it on
+ *  that sheet too, and a save of it waits for `ended`. `clearAllDrafts` drops the record, so the
+ *  clip never reaches another Einsatz. */
+type RunningTake = { show?: (c: MicClip) => void } & Pick<MicTake, 'ended'>
+/** The pictures of this session that came from the camera button: nobody else has them, so their ✕
+ *  asks first. A picked picture is still where it was picked from. */
+const takenPhotos = new Set<string>()
 const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [], shared: null }
 /** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
  *  and the useMemo deps the same one, not a new `[]` each time */
@@ -281,6 +290,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // opens on; null = closed. Anchored to the «Pendenz» button, which `dueWrapRef` holds.
   const [exact, setExact] = useState<{ day: string; hhmm: string; anchor: DOMRect } | null>(null)
   const dueWrapRef = useRef<HTMLSpanElement>(null)
+  const dueBtnRef = useRef<HTMLButtonElement>(null)
   /** the imported memo's «Startzeit» row – what a blocked «Erfassen» points at */
   const importStartRef = useRef<HTMLDivElement>(null)
   // ── whether it stays open: aus → offen → dringend (the «Pendenz» button, B2·40) ──────────
@@ -365,9 +375,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       setRingByKind(false)
     }
   }
-  const [recording, setRecording] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
-  const [clip, setClip] = useState<{ url: string; secs: number; startedAt: string } | null>(rest0.clip)
+  const [clip, setClip] = useState<MicClip | null>(rest0.clip)
   // SEVERAL photos per entry: one damage is rarely one picture, and the picker used to REPLACE
   // what was already attached — the second pick silently threw the first away.
   const [photos, setPhotos] = useState<string[]>(rest0.photos)
@@ -383,13 +391,19 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // canvas, which keeps no metadata (lib/photoGeo). The row picks it up when it is saved.
     // The phone apps' camera brings the place along.
     picked.forEach((f, i) => { if (!place || !givePhotoGeo(urls[i], place)) void rememberPhotoGeo(urls[i], f) })
+    return urls
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
   /** the share this draft holds – kept with it, so a sheet opened again does not take it twice */
   const [sharedId, setSharedId] = useState(rest0.shared)
-  useEffect(() => { keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos, shared: sharedId }) },
-    [restKey, dueSel, openState, entryType, clip, photos, sharedId])
+  // whether the row was filed: from then on nothing here is a draft any more. (Not after a failed
+  // save: there the sheet stays open with everything on it.)
+  const filedRef = useRef(false)
+  useEffect(() => {
+    if (filedRef.current) return // the clip of a recording «Erfassen» ended lands with the filing
+    keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos, shared: sharedId })
+  }, [restKey, dueSel, openState, entryType, clip, photos, sharedId])
   // Generic Beilagen picked with the upload button — anything that is neither picture nor
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
@@ -410,6 +424,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // a picture picked a moment ago is still having its position read (lib/photoGeo): «Erfassen»
   // waits for it, BUSY – it used to stay pressable for those up to 1.5 s and file the row twice
   const [locating, setLocating] = useState(false)
+  // «Erfassen» while the recording runs ends it first and waits for its clip (`withClip`)
+  const [ending, setEnding] = useState(false)
+  // the documents go into the phone's own queue first (`fileDraft`)
+  const [savingFiles, setSavingFiles] = useState(false)
+  const saving = uploading || locating || ending || savingFiles
   const [clipPlaying, setClipPlaying] = useState(false)
   const clipAudio = useRef<HTMLAudioElement | null>(null)
   // recorded clip and imported memo are exclusive, so one preview player serves both
@@ -423,7 +442,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     a.onpause = () => setClipPlaying(false)
     void a.play().then(() => setClipPlaying(true)).catch(() => setClipPlaying(false))
   }
-  const recRef = useRef<{ rec: MediaRecorder; startedAt: number } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const focusedOnAttach = useRef(false)
   // ⚠️ STABLE (useCallback): an inline ref is detached and re-attached on every render, which
@@ -463,11 +481,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // the staged Beilagen, for the same cleanup — they hold a File, so they cannot be kept either
   const filesRef = useRef<{ name: string }[]>([])
   useEffect(() => { filesRef.current = files.map((f) => ({ name: f.name })) }, [files])
-  // …and whether the row was actually filed. The memo is the one piece of the draft that cannot
-  // be kept (see restKey), so closing with one staged loses it — and a loss nobody is told about
-  // is exactly the failure the draft guard exists to end. Not after a save, and not after a
-  // failed upload either: there the sheet stays open with the memo still on it.
-  const filedRef = useRef(false)
+  // The memo is the one piece of the draft that cannot be kept (see restKey), so closing with one
+  // staged loses it — and a loss nobody is told about is exactly the failure the draft guard exists
+  // to end. Not after a save (`filedRef`).
   useEffect(() => {
     alive.current = true
     return () => {
@@ -489,15 +505,43 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // In-app voice-to-text dictation was removed — use the native OS keyboard dictation
   // (e.g. iPadOS mic key) to fill the text field instead.
 
-  // live recording timer
-  useEffect(() => {
-    if (!recording) return
-    const id = setInterval(() => { const s = recRef.current; if (s) setElapsed(Math.round((Date.now() - s.startedAt) / 1000)) }, 250)
-    return () => clearInterval(id)
-  }, [recording])
+  /** the newest picked memo – an older one still being read does not come back */
+  const pickSeq = useRef(0)
+  const discardImport = () => {
+    clipAudio.current?.pause(); setClipPlaying(false)
+    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
+    setStartConfirmed(false)
+  }
 
-  // stop any in-flight recording + release the stream when the composer unmounts
-  useEffect(() => () => { try { recRef.current?.rec.stop() } catch { /* already stopped */ } }, [])
+  // the recording (lib/useMicTake). One that ends because the sheet CLOSED lands a moment after
+  // the unmount: it joins the kept draft, like the sentence and the photos beside it – or the sheet,
+  // when that is open again already (RunningTake). Dropped only with the draft itself, on a change
+  // of Einsatz.
+  const takeKey = `take:${draftKey}`
+  const ownTake = useRef<RunningTake | null>(null)
+  const landClip = (c: MicClip) => {
+    const take = ownTake.current
+    ownTake.current = null
+    const kept = take != null && readDraft<RunningTake | null>(takeKey, null) === take
+    if (kept) {
+      // the draft first: a sheet that closes before it has rendered the clip loses nothing
+      keepDraft<KeptRest>(restKey, { ...readDraft(restKey, EMPTY_REST), clip: c })
+      clearDraft(takeKey)
+    }
+    // one audio per entry: an attached memo, or a pick still being read, goes only now
+    if (alive.current) { pickSeq.current++; discardImport(); setClip(c) }
+    else if (kept) take.show?.(c)
+    else URL.revokeObjectURL(c.url)
+  }
+  const mic = useMicTake(landClip)
+  // …and one the sheet BEFORE this one closed over comes here
+  useEffect(() => {
+    const take = readDraft<RunningTake | null>(takeKey, null)
+    if (!take) return
+    take.show = (c) => { if (!filedRef.current) setClip(c) }
+    return () => { take.show = undefined }
+  }, [takeKey])
+  const { recording } = mic
 
   // ⚠️ «Anhang» and the stop control REPLACE each other (see the row below), and a focused
   // control that leaves takes the focus with it: started from the menu by keyboard, the focus
@@ -542,25 +586,30 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
 
   const toggleRecord = async () => {
-    if (recording) { recRef.current?.rec.stop(); return }
-    discardImport() // one audio per entry — a fresh recording replaces an imported memo
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const rec = new MediaRecorder(stream); const chunks: Blob[] = []
-      const startedAt = Date.now()
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-        setClip({ url, secs: Math.max(1, Math.round((Date.now() - startedAt) / 1000)), startedAt: new Date(startedAt).toISOString() })
-        setRecording(false); setElapsed(0)
-      }
-      recRef.current = { rec, startedAt }; setRecording(true); rec.start()
-    } catch (e) {
-      // no recording, so nothing took «Anhang»'s place – its focus goes back to it
-      if (handFocusRef.current) { markHandFocus(false); if (focusIsAdrift()) attachBtnRef.current?.focus() }
-      toast(micFailedText(e), { icon: 'mic', tone: 'fail' })
+    if (recording) { void mic.stop(); return }
+    // a finished recording is replaced only on an answer – one the sheet before this one closed
+    // over and that is still on its way (RunningTake) counts. An attached memo goes unasked: its
+    // file is still on the device
+    const before = readDraft<RunningTake | null>(takeKey, null)
+    const wanted = !(clip || before) || await askReplace()
+    // …and lands first: if the new one brings nothing, the entry still has it. «Erfassen» waits
+    // meanwhile, or the microphone would start under a sheet that is being filed; a memo picked
+    // meanwhile (pickSeq) is the newer wish
+    const seq = pickSeq.current
+    if (wanted && before) { setEnding(true); await before.ended; setEnding(false) }
+    const take = wanted && alive.current && seq === pickSeq.current ? await mic.start() : null
+    if (take) {
+      // what the entry already carries – a recording, an attached memo – stays until this one lands
+      // (landClip): a refused microphone or a dropped take replaces nothing
+      const own: RunningTake = { ended: take.ended }
+      ownTake.current = own
+      keepDraft<RunningTake>(takeKey, own)
+      // one that brought nothing is not on its way any more (a clip clears this itself, landClip)
+      void take.ended.then((c) => { if (!c && readDraft<RunningTake | null>(takeKey, null) === own) clearDraft(takeKey) })
+      return
     }
+    // no recording, so nothing took «Anhang»'s place – its focus goes back to it
+    if (handFocusRef.current) { markHandFocus(false); if (focusIsAdrift()) attachBtnRef.current?.focus() }
   }
   // …and the «Anhang» menu's (AttachMenu)
   const attachActs = useStableHandlers({
@@ -572,7 +621,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         try {
           const taken = await Capture.photo()
           const file = await nativeFile(taken)
-          if (alive.current) addPhotos([file], taken)
+          if (alive.current) for (const url of addPhotos([file], taken)) takenPhotos.add(url)
         } catch (e) { sayRefused(e, C.photoNotAllowed, C.photoFailed) }
       })()
     },
@@ -586,21 +635,33 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
   })
 
-  const discardClip = () => { clipAudio.current?.pause(); setClipPlaying(false); if (clip) URL.revokeObjectURL(clip.url); setClip(null) }
-  const discardImport = () => {
+  /** Nothing brings a spoken report or the moment in a picture back, so these two ask first. */
+  const askDiscard = (what: 'audio' | 'photo') => confirmDialog({
+    title: what === 'audio' ? C.discardAudioAsk : C.discardPhotoAsk,
+    message: what === 'audio' ? C.discardAudioMsg : C.discardPhotoMsg,
+    confirmLabel: C.discardYes, danger: true, bin: true,
+  })
+  const askReplace = () => confirmDialog({
+    title: C.replaceAudioAsk, message: C.replaceAudioMsg, confirmLabel: C.replaceAudioYes, danger: true,
+  })
+  /** Drops `asked` alone, or without it the clip there is NOW: a memo replaces a recording that
+   *  landed while the question stood too. */
+  const discardClip = (asked?: MicClip) => {
     clipAudio.current?.pause(); setClipPlaying(false)
-    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
-    setStartConfirmed(false)
+    setClip((c) => { if (!c || (asked && c !== asked)) return c; URL.revokeObjectURL(c.url); return null })
   }
 
-  const pickSeq = useRef(0)
   const importAudioFile = async (f: File) => {
     const v = validateAudioImport(f)
     if (!v.ok) {
       sayAttach(v.reason === 'size' ? fillTemplate(C.audioTooLarge, { max: MAX_AUDIO_UPLOAD_MB }) : C.audioUnsupported)
       return
     }
-    discardClip(); discardImport() // one audio per entry — the new pick replaces both
+    // a recording the sheet before this one closed over is still on its way (RunningTake): it counts
+    if ((clip || recording || readDraft<RunningTake | null>(takeKey, null)) && !(await askDiscard('audio'))) return
+    if (!alive.current) return
+    // one audio per entry — the new pick replaces all of them, a recording still on its way included
+    mic.drop(); clearDraft(takeKey); discardClip(); discardImport()
     const seq = ++pickSeq.current
     const url = URL.createObjectURL(f)
     const durationSec = await probeAudioDuration(url)
@@ -674,7 +735,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const pickedDocuments = () => files.length ? files.map(({ file, name, contentType }) =>
     file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
 
-  const [savingFiles, setSavingFiles] = useState(false)
   const fileDraft = async (draft: JournalDraft) => {
     if (draft.files?.length) setSavingFiles(true)
     try {
@@ -741,37 +801,55 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
-    if (picked.length) addPhotos(picked)
+    if (picked.length) for (const url of addPhotos(picked)) takenPhotos.add(url)
   }
-  const discardPhoto = (url: string) => {
+  const discardPhoto = async (url: string) => {
+    if (takenPhotos.has(url) && !(await askDiscard('photo'))) return
+    takenPhotos.delete(url)
     forgetLocalThumb(url)
     forgetPhotoGeo(url)
     URL.revokeObjectURL(url)
     setPhotos((ps) => ps.filter((p) => p !== url))
   }
 
-  const canSend = imported != null
-    // hard gate: an imported memo saves only with a confirmed, valid start time
+  const canSend = imported != null && !recording
+    // hard gate: an imported memo saves only with a confirmed, valid start time (the recording
+    // that is about to replace it has its own)
     ? startConfirmed && importStartAt != null && !uploading
-    : text.trim().length > 0 || clip != null || photos.length > 0 || files.length > 0
-  const submit = () => {
-    if (!canSend || savingFiles || uploading || locating) return
-    sayAttach(null) // this attempt answers for itself
-    if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
-    submitRow()
+    : text.trim().length > 0 || clip != null || recording || photos.length > 0 || files.length > 0
+  /** Every way to file the sheet goes through here: a recording that still runs ends first, and
+   *  the row takes its clip along – it used to be filed without it, with nothing said. So does one
+   *  the sheet before this one closed over: its clip is a moment away (RunningTake). */
+  const withClip = (file: (audio: MicClip | null) => void) => {
+    if (!recording) mic.drop() // a microphone prompt still open must not start one under the filing
+    const ended = recording ? mic.stop() : readDraft<RunningTake | null>(takeKey, null)?.ended
+    if (!ended) { file(clip); return }
+    setEnding(true)
+    void ended.then((c) => { if (!alive.current) return; setEnding(false); file(c ?? clip) })
   }
-  const submitRow = (geoSettled = false) => {
+  const submit = () => {
+    if (!canSend || saving) return
+    sayAttach(null) // this attempt answers for itself
+    if (imported && !recording) { mic.drop(); void submitImported(); return } // …which clears the draft once the upload lands
+    withClip((audio) => {
+      // the take brought nothing: the memo beside it is not filed without its start time, and an
+      // entry that was the recording alone is not filed empty
+      if (!audio && (imported || !(text.trim() || photos.length || files.length))) return
+      submitRow(audio)
+    })
+  }
+  const submitRow = (audio: MicClip | null, geoSettled = false) => {
     // a one-time action's busy state (docs/ui-conventions.md · One-time actions): the press is
     // taken at once and the button cannot be pressed again until the row is filed (the wait ends
     // at PHOTO_GEO_WAIT_MS at the latest – a row without its position beats no row)
     const geoWait = geoSettled ? null : photoGeoSettled(photos)
     if (geoWait) {
       setLocating(true)
-      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(true) })
+      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(audio, true) })
       return
     }
     void fileDraft({
-      text: text.trim(), audioUrl: clip?.url, secs: clip?.secs, photoUrls: photos.length ? photos : undefined,
+      text: text.trim(), audioUrl: audio?.url, secs: audio?.secs, photoUrls: photos.length ? photos : undefined,
       files: pickedDocuments(),
       entryType: writtenType,
       dueAt,
@@ -782,7 +860,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       ...(noteOn
         ? { noteFor: { id: noteOn.id } }
         : openState > 0 ? { pendenz: { urgent: openState === 2 } } : {}),
-      audioMeta: clip ? { source: 'recorded', startedAt: clip.startedAt, durationSec: clip.secs } : undefined,
+      audioMeta: audio ? { source: 'recorded', startedAt: audio.startedAt, durationSec: audio.secs } : undefined,
     })
   }
   /** closed without a row: the draft stays, and so does a share it holds */
@@ -941,7 +1019,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           )}
           </div>
 
-          {/* A single ranked band; its empty row keeps the phone sheet steady while typing. */}
+          {/* A single ranked band; its empty row keeps the sheet steady while typing. */}
           {(suggestions.length === 0 && pendenzHits.length === 0)
             ? <div className="jc-phrases is-empty" aria-hidden /> : (
             // Keep the keyboard focused on mousedown (the chips' own onMouseDown); the row itself
@@ -1041,7 +1119,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   field it belongs to under the keyboard. The minutes read as a scale, short to
                   long, whichever way the popup opens. */}
               <div className="useg jc-track jc-when">
-                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
+                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} buttonRef={dueBtnRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
                   openState={openState} openPendenzen={openPendenzen} canLink={canLink}
                   dueTime={dueAt ? formatTime(new Date(dueAt)) : null} name={pendenzName} on={pendenzActs} />
               </div>
@@ -1060,11 +1138,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                     onClick={(e) => { markHandFocus(document.activeElement === e.currentTarget); void toggleRecord() }}
                     className="jc-rec on" title={C.recordStop} aria-label={C.recordStop}
                   >
-                    <span className="tb-stop" /><span className="jc-rec-time">{elapsed}s</span>
+                    <span className="tb-stop" /><span className="jc-rec-time">{mic.elapsed}s</span>
                   </button>
                 )
                 : (
-                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} on={attachActs} />
+                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} disabled={saving} on={attachActs} />
                 )}
             </div>
             {/* a recorded clip: its readout on a line of its own under the row */}
@@ -1075,7 +1153,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   <strong>{C.audioClipLabel}</strong>
                   <em>{clip.secs}s</em>
                 </span>
-                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={discardClip}><Icon id="close" /></button>
+                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={() => { void askDiscard('audio').then((yes) => { if (yes) discardClip(clip) }) }}><Icon id="close" /></button>
               </span>
             )}
           </div>
@@ -1125,7 +1203,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                 <div className="jc-photo" key={url}>
                   {/* the session thumbnail, not the camera file (see addPhotos) */}
                   <img src={thumbUrl(url)} alt="" decoding="async" />
-                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => discardPhoto(url)}><Icon id="close" /></button>
+                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => void discardPhoto(url)}><Icon id="close" /></button>
                 </div>
               ))}
             </div>
@@ -1156,12 +1234,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         <div className="jc-foot">
           {/* `aria-disabled` while it waits on input (ui-conventions · F2, duck sweep ELEM.4): the tap
               points at what is missing – an imported memo's start time, else the text – instead of
-              being swallowed. Only a save in flight (upload, position) is natively disabled. */}
-          <Button variant="primary" block aria-disabled={!canSend} disabled={savingFiles || uploading || locating}
+              being swallowed. Only a save in flight (the recording's end, upload, position) is
+              natively disabled. */}
+          <Button variant="primary" block aria-disabled={!canSend} disabled={saving}
             onClick={canSend ? submit : () => (imported
               ? pointAtField(importStartRef.current)
               : pointAtField(textRef.current, { focus: textRef.current }))}
-            icon={uploading || locating ? <ShellLoader /> : <Icon id="check" />}>
+            icon={saving ? <ShellLoader /> : <Icon id="check" />}>
             {uploading ? C.audioUploading : locating ? C.photoLocating : C.send}
           </Button>
         </div>
@@ -1198,7 +1277,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
               ? { text: C.duePast, blocks: true }
               : { text: `${dayLabel(sel.day)} · ${sel.hhmm}` }
           }}
-          onClose={() => setExact(null)}
+          onClose={() => setExact(null)} returnFocus={dueBtnRef}
           onCommit={(v: WheelValue) => {
             setExact(null)
             setDue({ kind: 'at', day: `${v.y}-${pad2(v.mo)}-${pad2(v.d)}`, hhmm: `${pad2(v.h)}:${pad2(v.mi)}` })
@@ -1238,11 +1317,12 @@ const keepCaret = (phone: boolean, textRef: RefObject<HTMLTextAreaElement | null
  *  layers re-rendered on every keystroke of the sentence (KP phone, 29.11.2026: 28 components a
  *  key for both menus). `dueTime` and `name` are strings, so a ticking «+10 min» moves them only
  *  when the minute shown changes. */
-const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
+const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, buttonRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   /** the button's wrapper – what the «Uhrzeit …» wheels anchor to */
   wrapRef: RefObject<HTMLSpanElement | null>
+  buttonRef: RefObject<HTMLButtonElement | null>
   dueSel: DueSel
   /** the Pendenz this sheet writes a Meldung on, if it does */
   noteId: string | null
@@ -1293,6 +1373,7 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
         // handler opened it again on the same tap.
         trigger={(
           <button
+            ref={buttonRef}
             type="button"
             onMouseDown={keepCaret(phone, textRef)}
             className="useg-btn jc-open"
@@ -1317,12 +1398,14 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
 
 /** The paper-clip and its «Anhang» menu (the composer's row – the WHY is at its mount). `memo`
  *  for the same reason as PendenzMenu: inline it re-rendered on every keystroke. */
-const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, on }: {
+const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, disabled, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   buttonRef: RefObject<HTMLButtonElement | null>
   /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
   handFocus: boolean
+  /** the entry is being filed: what is added now would not be in it, and the sheet closes over it */
+  disabled: boolean
   on: { record: () => void; upload: () => void; photo: () => void; scan: () => void; opened: () => void }
 }) {
   const C = appConfig.copy.journal
@@ -1348,6 +1431,7 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
         <button
           ref={buttonRef}
           type="button"
+          disabled={disabled}
           // the caret and the keyboard stay, as on the «Pendenz» button beside it
           onMouseDown={keepCaret(phone, textRef)}
           className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}

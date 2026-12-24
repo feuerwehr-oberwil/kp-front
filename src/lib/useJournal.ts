@@ -106,10 +106,10 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   const rowShown = useCallback((id: string) => store.rowShown(id), [store])
 
   // refusedCount: rows the CLOSED Einsatz refused (journalStore · refused) — for the notice that
-  // says why; unsentIds: the rows still only on this device — the delivery notice counts them,
+  // says why; loaded: the first pull is over (the opening cover waits for it); unsentIds: the rows still only on this device — the delivery notice counts them,
   // the Verlauf marks them
-  const { blobTimeline, syncStatus, pendingCount, rejectedCount, refusedCount, unsentIds } = view
+  const { blobTimeline, syncStatus, pendingCount, rejectedCount, refusedCount, unsentIds, loaded } = view
   return { rows, blobTimeline, append, appendPatch, overlaySession, swapPhoto, swapFile, ingestLegacy,
     retry, flush, requeueRefused, recoveryData, getStatus, rowShown, syncStatus,
-    pendingCount, rejectedCount, refusedCount, unsentIds }
+    pendingCount, rejectedCount, refusedCount, unsentIds, loaded }
 }

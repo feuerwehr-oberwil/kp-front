@@ -16,7 +16,7 @@ const sheet = (georefKey: string): PlanDocument => ({
 const render = (georefKey: string) => renderHook(({ key }) => usePlanGeoref({
   plans: [sheet(key)], active: sheet(key), activeId: 'modul2', activeGeorefKey: key,
   georef: georefSnapshot(), georefArmed: true, georefPairs: [], georefFit: null, canGeoref: true, readOnly: false,
-  linkViewer: false, measureAR: 1.4, boardRef: { current: null },
+  linkViewer: false, measureAR: 1.4, replay: false, boardRef: { current: null },
 }), { initialProps: { key: georefKey } })
 
 describe('usePlanGeoref · the sheet under the Modul slot', () => {

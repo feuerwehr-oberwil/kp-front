@@ -86,8 +86,9 @@ const fmtHours = (h: number): string =>
 const keptOnlyPresent = incidentSlot<boolean>('kp-front-anwesenheit-present-only', 'session')
 
 
-/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable */
-const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(ms) : undefined)
+/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable. Whole
+ *  minutes, cut like the Rapport's (attendanceIntervals · totalMinutes): 35:30 reads «35 min» on both */
+const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(Math.floor(ms / 60_000) * 60_000) : undefined)
 
 /**
  * Every recorded block of one person, opened from the row's «+».
@@ -419,7 +420,9 @@ const PersonRow = memo(function PersonRow({
             forgotten — and it took the width away from the NAME («Anna Me…»), which is
             the one thing this list exists to show. The remark lives in the person's
             sheet; a dot on the clock button says there IS one. */}
-        {locked && <Icon id="gauge" />}
+        {/* «in a Trupp», with or without Atemschutz: the Trupps' own glyph, grey. The amber gauge is
+            the Atemschutz alarm's */}
+        {locked && <Icon id="stopwatch" />}
       </button>
       {/* NO time on the row. It carried a whole editor — and once a start sitting on the
           alarm time read «ab Beginn», that word alone took most of the width and crushed

@@ -780,7 +780,11 @@ export interface Incident {
   type: string
   title: string
   address: string
+  /** the incident's own coordinate, or a fallback (the station's default view) when it has none */
   center: LngLat
+  /** `center` is the incident's own coordinate – false while it has no pin (none yet, or
+   *  «Adresse nicht eindeutig» took the guess back): nothing may then mark it as the Einsatzort */
+  located: boolean
   startedAt: string
   durationSec: number
   offline: boolean
@@ -874,6 +878,10 @@ export interface BuildingDoc {
      *  the whole page (one floor per page) */
     frame?: [number, number, number, number]
   }
+  /** the Einsatzobjekt this stack was picked for, or whose stack somebody drew on: it stays that
+   *  one's after a corrected address (lib/useShownStack). Absent on a pack that only came up by
+   *  itself, and on every stack from before 23.12.2026. */
+  objectId?: string
   rings?: [number, number][][]
   /** the footprint(s) in ISOTROPIC 0..1 board space (true proportions) — the source the
    *  Gebäudeview rotates. Present on buildings picked since auto-orientation shipped;

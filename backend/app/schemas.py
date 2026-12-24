@@ -190,6 +190,10 @@ IncidentPriority = Literal["HIGH", "LOW"]
 Latitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-90, le=90)]
 Longitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-180, le=180)]
 
+#: The longest alarm text («Meldung») an Einsatz holds. A person or `POST /api/alarms` is told when
+#: a text is longer (422); an alarm from Divera is cut to it instead (`DiveraWebhookPayload`).
+ALARM_TEXT_MAX = 10_000
+
 
 class _IncidentInput(BaseModel):
     """What both the create and the patch body take. INPUT only: the read models
@@ -199,7 +203,7 @@ class _IncidentInput(BaseModel):
 
     type: str | None = Field(default=None, max_length=100)
     priority: IncidentPriority | None = None
-    text: str | None = Field(default=None, max_length=10_000)
+    text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
     address: str | None = Field(default=None, max_length=255)
     lat: Latitude | None = None
     lng: Longitude | None = None
@@ -737,6 +741,20 @@ class DiveraWebhookPayload(BaseModel):
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
 
+    @field_validator("number", "title", "text", "address")
+    @classmethod
+    def _drop_what_no_database_stores(cls, v: str | None) -> str | None:
+        """A zero byte or half an emoji (a lone surrogate) is dropped: PostgreSQL stores neither, and
+        one of them in any of these fields kept the whole alarm out."""
+        return v and v.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+
+    @field_validator("text")
+    @classmethod
+    def _cut_long_text(cls, v: str | None) -> str | None:
+        """A text past the limit is CUT, never refused: the alarm must come in whatever it says.
+        Both ways in build this payload, the webhook and the poll (`divera.parse_alarms_response`)."""
+        return v if v is None or len(v) <= ALARM_TEXT_MAX else v[: ALARM_TEXT_MAX - 1] + "…"
+
 
 class DiveraEmergencyOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -806,7 +824,7 @@ class AlarmIn(BaseModel):
     # not a one-sided edit. 1000 still stops megabyte-scale garbage. Text is real dispatch
     # prose and legitimately long, so its cap is generous.
     title: str = Field(min_length=1, max_length=1000)
-    text: str | None = Field(default=None, max_length=10_000)
+    text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
     address: str | None = Field(default=None, max_length=255)
     lat: float | None = None
     lng: float | None = None

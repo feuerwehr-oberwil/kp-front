@@ -100,6 +100,15 @@ PIN-kiosk flow issuing JWTs as **httpOnly cookies** (single-origin, so no tokens
 
 The exact request/response shapes are in [`openapi.json`](openapi.json) / the live `/docs`.
 
+For attendance changes, the poster can send an operation ID in `X-Capture-Op` on
+`PUT /api/capture/incidents/{incident_id}/workspace`. A `GET` with the same header adds
+`receipt` to the response. It is `current` if the change still stands, `superseded` if a later
+save touched the same person or role, and `missing` if the server has no matching save.
+The receipt reflects the returned workspace revision. The poster checks it before undoing
+a change or retrying an attendance or role write after a lost reply. Without the header,
+the response omits `receipt`. Only a workspace write produces a `workspace.save` event.
+The event batch endpoint ignores that reserved type, as it does `weather.observe`.
+
 **Three routes outside `/api/*`**, all unauthenticated because the caller has no session to
 offer – a container runtime, a monitor, or the browser itself:
 
@@ -186,6 +195,7 @@ mode parameter to add one to. What it does and does not cover:
 | `GET /api/station-workbook/export` | – | the `.xlsx` bytes (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), `Content-Disposition: attachment; filename="stationsdaten-<YYYY-MM-DD>.xlsx"`. ⚠️ `openapi.json` types this `200` as JSON with an empty schema – that is FastAPI's default for a bare `Response`, not the contract |
 | `POST /api/station-workbook/preview` | `multipart/form-data`, `file` | `WorkbookPreview` – **writes nothing** |
 | `POST /api/station-workbook/import` | `multipart/form-data`, `file` + optional `digest` | `WorkbookImportResult` |
+| `POST /api/station-workbook/inventory` | `multipart/form-data`, `file` – the station's own inventory Excel, one sheet per vehicle | the lists as read, per vehicle and compartment – **writes nothing** ([`CONFIGURATION.md` §9i](CONFIGURATION.md#9i-geräte--the-inventory-excel-and-the-vehicle-photos)) |
 
 `WorkbookPreview` is the confirmation screen's whole payload: `sheets[]`, `errors[]`,
 `warnings[]`, `emptied[]`, `digest`, `ok`. One `SheetImpact` per sheet carries `sheet`,

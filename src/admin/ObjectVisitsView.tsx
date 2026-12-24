@@ -16,6 +16,7 @@ import { fold } from '../lib/search'
 import { downloadUrl } from '../lib/download'
 import { Icon } from '../lib/icons'
 import { DEFAULT_VISIT_LOCK_HOURS, type DeploymentObjectVisits, type ObjectVisitDestination } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import {
   adminDeliveries, adminExportUrl, adminListVisits, adminNotify, adminRetryDeliveries, adminSetNotify,
   adminTestDestination, getCatalogue, INTEGRATION_KEY_CREDENTIAL, mintIntegrationKey, OV_ROUTES,
@@ -28,8 +29,8 @@ import { tooLongNote } from './tooLongNote'
 import { useStoredRows } from './useStoredRows'
 import { apiErrorText } from './apiErrors'
 import {
-  Card, ConfirmButton, CopyChip, EmptyState, RecordRows, RecordTable, ResultChip, SettingRow, SettingsNote,
-  SettingsSheet, StatusBadge, Table, fmtDateTime,
+  Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, RecordRows, RecordTable, ResultChip, SettingRow,
+  SettingsNote, SettingsSheet, StatusBadge, Table, fmtDateTime,
 } from './ui'
 import './objectVisits.css'
 
@@ -44,7 +45,7 @@ const fieldSlug = (s: string) => fold(s).replace(/[^a-z0-9]+/g, '_').replace(/^_
 
 export function ObjectVisitsView({ onNavigate }: { onNavigate: (id: string) => void }) {
   return (
-    <>
+    <ReadTogether>
       <VisitsCard />
       <NotifyCard onNavigate={onNavigate} />
       <ModuleSheet onNavigate={onNavigate} />
@@ -52,7 +53,7 @@ export function ObjectVisitsView({ onNavigate }: { onNavigate: (id: string) => v
       <DestinationCard onNavigate={onNavigate} />
       <DeliveriesCard />
       <IntegrationKeyCard />
-    </>
+    </ReadTogether>
   )
 }
 
@@ -72,14 +73,15 @@ function ModuleSheet({ onNavigate }: { onNavigate: (id: string) => void }) {
   const roles: Role[] = Array.isArray(ov.captureRoles) ? ov.captureRoles : ['editor', 'el']
   const [templates, setTemplates] = useState<VisitTemplate[] | null | 'failed'>(null)
   const [noRole, setNoRole] = useState(false)
+  const firstRead = useFirstRead()
   useEffect(() => {
     let alive = true
     // the admin session may read the catalogue even while the module is off
-    getCatalogue()
+    firstRead(getCatalogue()
       .then((c) => { if (alive) setTemplates((c.templates ?? []).filter((t) => t.kind === 'visit')) })
-      .catch(() => { if (alive) setTemplates('failed') })
+      .catch(() => { if (alive) setTemplates('failed') }))
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
 
   const toggleRole = (r: Role, on: boolean) => {
     const next = on ? [...new Set([...roles, r])] : roles.filter((x) => x !== r)
@@ -351,15 +353,14 @@ function DeliveriesCard() {
   const T = C()
   const [rows, setRows] = useState<DeliveryRow[] | null | 'failed'>(null)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
-  const reload = useCallback(() => {
-    adminDeliveries().then(setRows).catch(() => setRows('failed'))
-  }, [])
-  useEffect(reload, [reload])
+  const reload = useCallback(() => adminDeliveries().then(setRows).catch(() => setRows('failed')), [])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
   const retry = async (destination: string, visitId?: string) => {
     try {
       await adminRetryDeliveries(destination, visitId)
       setResult({ tone: 'ok', text: T.retried })
-      reload()
+      void reload()
     } catch (e) {
       setResult({ tone: 'err', text: e instanceof ApiError ? `${T.retryFailed} · ${apiErrorText(e)}` : T.retryFailed })
     }
@@ -421,12 +422,12 @@ function IntegrationKeyCard() {
   const [shown, setShown] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const reload = useCallback(() => {
-    apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
+  const firstRead = useFirstRead()
+  useEffect(() => {
+    firstRead(apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
       .then((list) => setConfigured(!!list.find((c) => c.name === INTEGRATION_KEY_CREDENTIAL)?.configured))
-      .catch(() => setConfigured(false))
-  }, [])
-  useEffect(reload, [reload])
+      .catch(() => setConfigured(false)))
+  }, [firstRead])
   const generate = async () => {
     setBusy(true)
     setError(null)
@@ -495,11 +496,12 @@ function VisitsCard() {
   const T = C()
   const L = appConfig.copy.objectVisits.lifecycle
   const [rows, setRows] = useState<VisitSummary[] | null | 'failed'>(null)
+  const firstRead = useFirstRead()
   useEffect(() => {
     let alive = true
-    adminListVisits({ limit: 200 }).then((r) => { if (alive) setRows(r) }).catch(() => { if (alive) setRows('failed') })
+    firstRead(adminListVisits({ limit: 200 }).then((r) => { if (alive) setRows(r) }).catch(() => { if (alive) setRows('failed') }))
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
   return (
     <Card
       title={T.visits}
@@ -549,11 +551,12 @@ function NotifyCard({ onNavigate }: { onNavigate: (id: string) => void }) {
   const [state, setState] = useState<NotifyState | null | 'failed'>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+  const firstRead = useFirstRead()
   useEffect(() => {
     let alive = true
-    adminNotify().then((r) => { if (alive) setState(r) }).catch(() => { if (alive) setState('failed') })
+    firstRead(adminNotify().then((r) => { if (alive) setState(r) }).catch(() => { if (alive) setState('failed') }))
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
   const toggle = async (id: string, on: boolean) => {
     if (!state || state === 'failed') return
     const ids = state.accounts.filter((a) => (a.id === id ? on : a.notify)).map((a) => a.id)

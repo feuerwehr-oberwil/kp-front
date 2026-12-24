@@ -7,8 +7,8 @@ import type { PlacedTrupp } from '../lib/placedTrupps'
 afterEach(cleanup)
 
 const TRUPPS: PlacedTrupp[] = [
-  { key: 'e1', name: 'Trupp 1', where: 'Lage', members: ['Müller Hans', 'Schmid Peter'], target: { kind: 'map', entityId: 'e1', coord: [7.57, 47.52] } },
-  { key: 'a1', name: 'Trupp 2', where: 'Gebäude · 2. OG', members: ['Weber Marco'], status: 'raus', target: { kind: 'plan', planId: 'gebaeude', annoId: 'a1', x: 0.5, y: 0.5, floor: 2 } },
+  { key: 'e1', name: 'Trupp 1', where: 'Lage', members: ['Müller Hans', 'Schmid Peter'], out: false, target: { kind: 'map', entityId: 'e1', coord: [7.57, 47.52] } },
+  { key: 'a1', name: 'Trupp 2', where: 'Gebäude · 2. OG', members: ['Weber Marco'], out: true, target: { kind: 'plan', planId: 'gebaeude', annoId: 'a1', x: 0.5, y: 0.5, floor: 2 } },
 ]
 
 function open(trupps = TRUPPS) {

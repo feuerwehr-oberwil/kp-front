@@ -24,7 +24,7 @@ import { bootDeploymentConfig, applyDeploymentBranding, deploymentName } from '.
 import { loadStationPlanScales, refreshStationPlanScales } from './lib/stationPlanScale'
 import { migrateLocalStorageToIdb } from './lib/storageMigration'
 import { requestPersistentStorage } from './lib/idb'
-import { applyLocale } from './config/copy'
+import { applyBootLocale } from './lib/demoLocale'
 import { whenIdle } from './lib/idle'
 import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
@@ -182,12 +182,12 @@ void (async () => {
     })
     window.addEventListener('focus', () => { void refreshStationPlanScales() })
     // Resolve the UI language now that the deployment config is in: deployment locale →
-    // de-CH. Awaited before first render, so appConfig.copy.* (a getter delegating to
+    // de-CH (the public demo alone lets a device pick its own – lib/demoLocale). Awaited before first render, so appConfig.copy.* (a getter delegating to
     // config/copy · getCopy) is already in the right language from the first paint. A
     // non-German locale loads its overlay as its own chunk (precached, so offline too) —
     // budgeted like everything on the boot path: past the budget the app renders German
     // and the overlay applies when it lands (a reload picks it up fully).
-    await withBudget(applyLocale(cfg.identity?.locale), BOOT_BUDGET_MS, undefined)
+    await withBudget(applyBootLocale(cfg.identity), BOOT_BUDGET_MS, undefined)
     // Tiles cached by releases before 08.11.2026 move from Cache Storage into the worker's tile
     // store (public/sw-tile-store.js), asked on every launch until it is done – well after the boot.
     setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ type: 'kp-tile-migrate' }), 10_000)

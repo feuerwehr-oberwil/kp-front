@@ -41,7 +41,7 @@ export const reportCopy = {
     legendMilestone: 'Meilenstein',
     legendPhase: 'Phase: erster bis letzter Haken',
     footnotesHead: 'Definitionen',
-    lehrenSeePage1: 'Lehren / Sicherheit: siehe Seite 1',
+    lehrenSeeSignoff: 'Lehren / Sicherheit: siehe unter den Unterschriften',
     graceMin: '{n} min',
     graceSec: '{n} s',
   },
@@ -174,6 +174,8 @@ export const reportCopy = {
     // ⚠️ Verlauf-Zeilen und die Zeile unter der Unterschrift auf dem Papier: kein «→» (Helvetica)
     logSigned: 'Rapport unterschrieben: {role} {name} (Prüfsumme {sum})',
     failed: 'Unterschrift nicht gespeichert – erneut versuchen',
+    // the server found no stored signature for this content: the line on the paper is empty
+    leftOff: 'Rapport ohne Unterschrift {roles} – noch nicht gespeichert oder nicht mehr gültig',
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Einsatzende fehlt – beim Abschluss wird es gesetzt, die Unterschrift wird dann ungültig.',
     endNow: 'Jetzt eintragen',
@@ -504,7 +506,6 @@ export const reportCopy = {
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
-    linksOpenFailed: '{title} konnte nicht geöffnet werden – der Browser hat das Fenster blockiert.',
     toggleDetailedAudit: 'Detaillierter Prüfnachweis',
     toggleAuswertung: 'Auswertung (intern)',
     // «Detaillierter Prüfnachweis» doesn't say what is being ticked – nobody ticks what they

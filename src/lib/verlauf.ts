@@ -1,6 +1,7 @@
 import { appConfig } from '../config/appConfig'
 import { formatDate, formatTime } from './format'
 import { alarmTwinRows } from './atemschutzAlarmRows'
+import { isOtherBuildingSheet, sheetSlot } from './sheetHome'
 import type { BoardDoc, JournalEntryType, TimelineEvent } from '../types'
 
 /**
@@ -30,22 +31,28 @@ export interface LiveTargets {
   entity: (id: string) => boolean
   /** a plan document in this Einsatz's catalog (the Gebäude only while its stack exists) */
   plan: (planId: string) => boolean
-  /** an object still standing on that plan */
-  anno: (planId: string, annoId: string) => boolean
+  /** the sheet an object of that plan still stands on – another building's, when the plan's slot
+   *  shows a new one since (lib/sheetHome) */
+  anno: (planId: string, annoId: string) => string | undefined
 }
 
 /** The `LiveTargets` of a workspace: its Karte objects and drawings, its plan catalog and its
  *  plans' objects. */
 export function liveTargets(mapObjects: readonly { id: string }[], plans: readonly { id: string }[], board: BoardDoc): LiveTargets {
   let ents: Set<string> | undefined, planIds: Set<string> | undefined
-  const annos = new Map<string, Set<string>>()
+  let sheets: Map<string, string> | undefined
   return {
     entity: (id) => (ents ??= new Set(mapObjects.map((x) => x.id))).has(id),
     plan: (id) => (planIds ??= new Set(plans.map((p) => p.id))).has(id),
     anno: (planId, annoId) => {
-      let on = annos.get(planId)
-      if (!on) annos.set(planId, on = new Set((board[planId] ?? []).map((a) => a.id)))
-      return on.has(annoId)
+      if (!sheets) {
+        sheets = new Map()
+        // the slot's own sheet last, so it wins over another building's
+        for (const id of Object.keys(board).sort((a, b) => Number(isOtherBuildingSheet(b)) - Number(isOtherBuildingSheet(a)))) {
+          for (const a of board[id]) sheets.set(`${sheetSlot(id)} ${a.id}`, id)
+        }
+      }
+      return sheets.get(`${planId} ${annoId}`)
     },
   }
 }
@@ -87,8 +94,9 @@ export const rowTarget = (e: TimelineEvent, live: LiveTargets): 'map-entity' | '
   if (e.coord) return 'map-pin'
   if (e.entityId) return null
   const placedOnPlan = e.annoId != null || e.px != null || e.kind === 'symbol' || e.kind === 'team'
-  if (e.surface !== 'plan' || !e.planId || !placedOnPlan || !live.plan(e.planId)) return null
-  return e.annoId == null || live.anno(e.planId, e.annoId) ? 'plan' : null
+  if (e.surface !== 'plan' || !e.planId || !placedOnPlan) return null
+  const sheet = e.annoId == null ? e.planId : live.anno(e.planId, e.annoId)
+  return sheet && live.plan(sheet) ? 'plan' : null
 }
 
 /** appended after the Einsatzende (closed_at) → renders as a Nachtrag — and so does a row the

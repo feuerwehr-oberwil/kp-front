@@ -14,7 +14,7 @@ import { mittelLineCount } from '../lib/mittel'
 import type { AssignableRole } from '../lib/roleAssignment'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useSymbols } from '../lib/useSymbols'
-import type { ReportMeta } from '../lib/workspace'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { ReportSignature } from '../lib/reportSignature'
 import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, MapCamera, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
@@ -62,7 +62,7 @@ export interface RapportSurfaceProps {
   running: boolean
   assignRole: (personId: string | undefined, role: AssignableRole, note?: string) => void
   assignTypedName: (name: string, role: AssignableRole, note?: string) => string | undefined
-  saveReportMeta: (next: ReportMeta) => void
+  saveReportMeta: SaveReportMeta
   canEditMeta: boolean
   onEditMeta: () => void
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
@@ -81,6 +81,8 @@ export interface RapportSurfaceProps {
   showVerlaufRow: (rowId: string) => void
   reportSignatures: ReportSignature[]
   signRapport?: (sig: ReportSignature) => void
+  /** send what this device has not saved yet (useIncidentSync · syncNow) */
+  saveNow: () => Promise<void>
 }
 
 export function RapportSurface({
@@ -90,7 +92,7 @@ export function RapportSurface({
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
-  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport,
+  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, saveNow,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -150,6 +152,7 @@ export function RapportSurface({
           onReopen={onReactivateActive}
           reportSignatures={reportSignatures}
           onSign={signRapport}
+          saveNow={saveNow}
           onRolePicked={assignRole}
           // the Einsatzleiter / Rückmeldung pickers: a typed name is a Gast, so the EL named on
           // the front page of the rapport is on the Anwesenheit behind it even for a Nachbarwehr

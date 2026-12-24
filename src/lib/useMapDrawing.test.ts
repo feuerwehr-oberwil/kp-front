@@ -101,6 +101,18 @@ describe('settleDraft (leaving an open drawing)', () => {
     expect(result.current.draft).toEqual([])
   })
 
+  it('locked while the question stood open: «Speichern» writes nothing, and a toast says so', async () => {
+    const deps = makeDeps({ tool: 'area' })
+    const { result, rerender } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.setDraft(ring) })
+    answer(true)
+    act(() => { result.current.settleDraft() })
+    rerender({ ...deps, tacticalLocked: true })
+    await act(async () => { await Promise.resolve() })
+    expect(deps.commit).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
   it('«Verwerfen» commits nothing and says nothing', async () => {
     const deps = makeDeps({ tool: 'area' })
     const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })

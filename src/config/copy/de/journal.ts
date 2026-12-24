@@ -161,7 +161,7 @@ export const journalCopy = {
     correctHint: 'Der ursprüngliche Wortlaut bleibt im Protokoll.',
     // die Zeile kam über den Atemschutz-Link herein — von einem Handy, das nur die Tafel
     // bedient und darum bewusst nach keinem Namen gefragt wurde (types · TimelineEvent.via)
-    viaAtemschutzLink: 'Atemschutz-Link',
+    viaAtemschutzLink: 'Trupps-Link',
     viaAtemschutzLinkTitle: 'Eingetragen über den Trupps-Link.',
     // ── the row's detail sheet (owner's pick 8, sweep E.4): the message is the title, a meta line
     // under it «16:30:56 · Sofortmassnahme · von Hand erfasst» (time · Art/Bereich · Quelle), then a
@@ -409,6 +409,15 @@ export const journalCopy = {
     detailTimeWritten: 'erfasst {t}',
     // the row's footnotes and its detail line name the device that wrote it (B3·47, lib/deviceName)
     detailDevice: 'auf {device}',
+    // the ✕ on a recording or a photo just taken asks: nothing brings either back
+    discardAudioAsk: 'Aufnahme verwerfen?',
+    discardAudioMsg: 'Eine verworfene Aufnahme lässt sich nicht zurückholen.',
+    discardPhotoAsk: 'Foto verwerfen?',
+    discardPhotoMsg: 'Ein verworfenes Foto lässt sich nicht zurückholen.',
+    discardYes: 'Verwerfen',
+    replaceAudioAsk: 'Neu aufnehmen?',
+    replaceAudioMsg: 'Die neue Aufnahme ersetzt die bisherige, sobald sie fertig ist.',
+    replaceAudioYes: 'Neu aufnehmen',
   },
   // ── The Tafel's «Aufträge / Pendenzen» page (05.11.2026, lib/pendenzenPage) ────────────────
   // A view on the Verlauf's Pendenzen and Erinnerungen: every act on the page appends a Verlauf

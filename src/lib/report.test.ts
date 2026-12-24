@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
+import { applyLocale, getCopy, inGerman, loadRecordCopy } from '../config/copy'
 import type { BoardDoc, Drawing, Entity, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 
 // The Zeiten grid is built from the deployment's Gruppen/Fahrzeuge, so the rows have to come
 // from a config. Oberwil's shape in miniature: two groups (one with a colour), two vehicles.
 const deployment = {
+  identity: undefined as { demoMode: boolean } | undefined,
   alarms: { groups: [{ id: 'g1', label: 'Gr. 1', color: 'Rot' }, { id: 'tgp', label: 'Gr. 9' }] },
   fleet: { vehicles: [{ id: 'tlf', label: 'TLF' }, { id: 'pio', label: 'Pio' }] },
 }
@@ -22,12 +24,15 @@ import {
   changedReportMetaLines,
   einsatzleiterFromScene,
   einsatzleiterSuccession,
+  EINSATZLEITER_WORDS,
   eventIso,
   normalizeReportMeta,
   hasVisiblePlanAnnotation,
   journalArea,
   journalDisc,
+  journalPhotos,
   journalRows,
+  withoutAreaPrefix,
   pendenzRows,
   metaExtrasForPdf,
   missingTranscriptCount,
@@ -310,6 +315,64 @@ describe('report journal rows', () => {
     expect(journalRows([old], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
     const fresh: TimelineEvent = { ...old, id: 'u2', icon: 'people' }
     expect(journalRows([fresh], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
+  })
+
+  // Owner pick 3A, 21.12.2026: the QR poster's attendance and material rows follow the tablet's
+  // print rule – off the default Einsatzjournal, in the detailed audit and the Verlauf. The
+  // poster is known by the server's `via: 'capture'` stamp, or by its `qr<ms>-` id on rows from
+  // before that stamp; never by the wording.
+  describe('QR poster bookkeeping (owner pick 3A, 21.12.2026)', () => {
+    const at = (m: number) => `2026-12-21T17:${String(m).padStart(2, '0')}:00.000Z`
+    const qr = (id: string, m: number, icon: string, text: string, extra: Partial<TimelineEvent> = {}): TimelineEvent =>
+      ({ id, t: `18:${String(m).padStart(2, '0')}`, at: at(m), icon, text, surface: 'map', via: 'capture', ...extra })
+    // Frei Anna straight to the scene, Bieri Luca stays in the Magazin and leaves at 18:57 –
+    // the noisy tap sequence of the round, plus every other routine row the poster writes
+    const noise: TimelineEvent[] = [
+      qr('qr1', 1, 'user', 'Frei Anna im Magazin'),
+      qr('qr2', 2, 'user', 'Frei Anna vor Ort'),
+      qr('qr3', 3, 'user', 'Bieri Luca im Magazin'),
+      qr('qr4', 4, 'user', 'Frei Anna – Bemerkung: Einsatzleiter'),
+      qr('qr5', 5, 'clock', 'Zeiten von Bieri Luca korrigiert (QR)'),
+      qr('qr6', 6, 'user', 'Gast Peter als weitere Person erfasst'),
+      qr('qr7', 7, 'box', 'Ölbinder: 3 Sack (QR)'),
+      qr('qr8', 8, 'user', 'Gast Peter aus der Anwesenheit entfernt (QR)'),
+      qr('qr9', 9, 'user', 'Gast Peter wiederhergestellt (QR)'),
+      qr('qr10', 57, 'user', 'Bieri Luca gegangen (QR)'),
+      // a legacy poster row: written before the server stamped `via`, known by its id alone
+      qr('qr1755000000000-3', 10, 'user', 'Huber Sarah anwesend (QR)', { via: undefined }),
+    ]
+    const kept: TimelineEvent[] = [
+      // the poster's role assignment and Rapport facts, and a Beilage under both glyphs
+      qr('qrMeta', 11, 'clipboard', 'Rapportangaben geändert (QR): Einsatzleiter Frei Anna'),
+      qr('qrPartner', 12, 'clipboard', 'Rapportangaben (QR): Partnerorganisation Polizei ergänzt'),
+      qr('qrAttach', 13, 'attach', 'Rapport-Foto hinzugefügt (QR)', { photoUrl: '/api/media/1' }),
+      qr('qr1755000000000-4', 14, 'photo', 'Rapport-Foto entfernt (QR)', { via: undefined }),
+      // the tablet's and the server's own rows, and a divergence the merge raised
+      { id: 'note', t: '18:15', at: at(15), icon: 'type', text: 'Frei Anna anwesend', kind: 'journal' },
+      { id: 'sys1', t: '18:16', at: at(16), icon: 'lock', text: 'Rapport abgeschlossen' },
+      { id: 'warn', t: '18:17', at: at(17), icon: 'warn', text: 'Funkkontakt Trupp 1 überfällig', kind: 'team' },
+      { id: 'c1', t: '18:18', at: at(18), icon: 'warn', text: 'Anwesenheit Frei Anna: bitte prüfen', kind: 'team',
+        conflict: { op: 'raised', sig: 'p1:ort', key: 'p1' } },
+      // a 'user' / 'clock' row from somewhere else is not the poster's – no id, no stamp, no rule
+      { id: 'e1', t: '18:19', at: at(19), icon: 'user', text: 'Bieri Luca im Magazin' },
+      { id: 'snooze', t: '18:20', at: at(20), icon: 'clock', text: 'Wiedervorlage Pikett 18:30', reminder: { op: 'snoozed', id: 'r1', dueAt: at(30) } },
+    ]
+    const events = [...noise, ...kept]
+
+    it('keeps the routine attendance, times, remarks and amounts off the default print', () => {
+      const ids = journalRows(events, plans).map((r) => r.id)
+      expect(ids.filter((id) => noise.some((e) => e.id === id))).toEqual([])
+      expect(ids).toEqual(kept.map((e) => e.id))
+    })
+
+    it('prints every one of them in the detailed audit', () => {
+      const ids = journalRows(events, plans, undefined, null, { includeBookkeeping: true }).map((r) => r.id)
+      expect(ids).toEqual([...noise, ...kept].sort((a, b) => a.at!.localeCompare(b.at!)).map((e) => e.id))
+    })
+
+    it('still lists the poster’s Beilage among the Rapport photos', () => {
+      expect(journalPhotos(events).map((p) => p.rowId)).toEqual(['qrAttach'])
+    })
   })
 
   it('drops a prefix the Bereich column already says', () => {
@@ -1303,6 +1366,61 @@ describe('einsatzleiterSuccession (who led, since when)', () => {
       row('e1', '2026-08-29T12:00:00.000Z', 'Einsatzleiter noch nicht bestimmt'),
     ]
     expect(einsatzleiterSuccession(events)).toEqual([])
+  })
+})
+
+// the demo holds German rows (its seed, its German visitors) and French ones side by side, and
+// its paper is composed in German whatever the screen shows
+describe('a Verlauf written in two languages', () => {
+  const row = (id: string, at: string, text: string, icon = 'clipboard'): TimelineEvent => ({ id, t: at.slice(11, 16), at, icon, text })
+  const events = [
+    row('e2', '2026-08-29T14:20:00.000Z', 'Données du rapport : Chef d’intervention «Meier Hans»'),
+    row('e1', '2026-08-29T12:00:00.000Z', 'Rapportangaben: Einsatzleiter «Widmer Céline»'),
+  ]
+  afterEach(() => applyLocale('de-CH'))
+
+  // the signature covers who led and since when: no device of the demo may read it differently
+  it('the demo names every Einsatzleiter on every device; a station reads its own language', async () => {
+    const names = () => einsatzleiterSuccession(events).map((s) => s.name)
+    expect(names()).toEqual(['Widmer Céline'])
+    deployment.identity = { demoMode: true }
+    try {
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      await applyLocale('fr')
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      expect(inGerman(names)).toEqual(['Widmer Céline', 'Meier Hans'])
+    } finally { deployment.identity = undefined }
+    expect(names()).toEqual(['Meier Hans'])
+  })
+
+  it('files a row under its Bereich and drops the doubled prefix, whichever language wrote it', async () => {
+    await applyLocale('fr')
+    const { anwesenheit, journal } = getCopy()
+    const undone = row('e3', '2026-08-29T15:00:00.000Z', anwesenheit.undone.replace(/\{\w+\}/, 'Meier Hans'), 'undo')
+    expect(inGerman(() => journalArea(undone, []))).toBe('Anwesenheit')
+    expect(inGerman(() => withoutAreaPrefix(`${journal.entryTypes.auftrag} · Halle`))).toBe('Halle')
+    expect(withoutAreaPrefix('Auftrag · Halle')).toBe('Halle')
+  })
+
+  it('EINSATZLEITER_WORDS are the words the catalogues write', async () => {
+    const words: string[] = []
+    for (const locale of ['de-CH', 'en', 'fr', 'it']) {
+      await applyLocale(locale)
+      words.push(getCopy().report.metaFieldLabels.einsatzleiter)
+      expect(getCopy().preflight.metaValue).toBe('{label} «{value}»')
+    }
+    expect(words).toEqual(EINSATZLEITER_WORDS)
+  })
+
+  // last in this file: a loaded record language stays for the life of the page
+  it('a German device that loaded the French record reads the French rows too', async () => {
+    const move = row('e4', '2026-08-29T15:10:00.000Z', 'Symbole «Feu» déplacé', 'hex')
+    const note = row('e6', move.at!, 'Note «PC déplacé au dépôt»', 'hex')
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e4', 'e6'])
+    await loadRecordCopy('fr')
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e6'])
+    const undone = (e: TimelineEvent): TimelineEvent => ({ ...e, id: `${e.id}u`, icon: 'undo', kind: 'history', text: `${e.text} annulé` })
+    expect(journalRows([move, undone(move), undone(row('e5', move.at!, 'Mesure Keller : CO 180 ppm'))], [])).toEqual([])
   })
 })
 

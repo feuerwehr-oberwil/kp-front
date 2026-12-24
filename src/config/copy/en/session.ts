@@ -20,6 +20,8 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     unsentLogin: 'Sign in as {name}',
     unsentMore: 'and {n} more',
     unsentBody: 'They exist only on this device and are synced once this account signs in here.',
+    signOutOpenTitle: 'Please sign out again once there is network.',
+    signOutOpenBody: 'The server did not confirm the sign-out: when the network is back, the app may open on this device without a PIN.',
     loginFailed: 'Not signed in – enter the PIN again',
     pinForgotten: 'Forgot your PIN? The administration resets it.',
     configFailed: 'Station data not loaded – enter the PIN again',
@@ -154,6 +156,9 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     ribbon: 'DEMO',
     ariaLabel: 'Demo instance with synthetic data',
     actionBlocked: 'Not possible in the demo.',
+    language: 'Demo language',
+    languageHint: 'Only in the demo and only on this device. Sample data and the report PDF stay German.',
+    unverified: 'This translation has not yet been checked by firefighters – some fire-service terms may still be off.',
     welcome: {
       title: 'Welcome to KP Front',
       intro: 'A prepared incident with invented data. Draw, run teams and try the situation management freely.',

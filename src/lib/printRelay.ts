@@ -73,7 +73,7 @@ export async function fetchPrintStatus(t: PrintTransport): Promise<PrintRelaySta
 }
 
 /** Queue the rapport on the station printer; resolves to the job id (for Rückgängig). */
-export async function enqueuePrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<string> {
+export async function enqueuePrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<{ jobId: string; leftOff: string[] }> {
   const form = new FormData()
   form.append('payload', JSON.stringify(payload))
   const res = await fetch(t.enqueueUrl(incidentId), {
@@ -85,9 +85,9 @@ export async function enqueuePrint(t: PrintTransport, incidentId: string, payloa
   })
   // localized message (read at call time, not module load) — callers surface it in a toast
   if (!res.ok) throw new Error(`${appConfig.copy.printRelay.failed} (${res.status})`)
-  const body = await res.json()
+  const body: { job_id?: string; signatures_left_off?: string[] } = await res.json()
   if (!body.job_id) throw new Error(appConfig.copy.printRelay.failed)
-  return body.job_id as string
+  return { jobId: body.job_id, leftOff: body.signatures_left_off ?? [] }
 }
 
 /** Job lifecycle the client polls after enqueue to drive the live status toast. */

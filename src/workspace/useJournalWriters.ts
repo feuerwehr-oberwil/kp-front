@@ -11,6 +11,7 @@ import type { JournalDraft } from '../components/JournalComposer'
 import { appConfig } from '../config/appConfig'
 import { gebaeudeDoc } from '../data/demoIncident'
 import { ensureNotifyPermission } from '../lib/alarm'
+import { askForNotices } from '../lib/native/notices'
 import { formatAudioDuration } from '../lib/audioImport'
 import { fillTemplate, formatTime, timeOfDay } from '../lib/format'
 import { newRowId, newId } from '../lib/ids'
@@ -27,6 +28,7 @@ import type { useJournal } from '../lib/useJournal'
 import { useLatest } from '../lib/useLatest'
 import { useReminders } from '../lib/useReminders'
 import { useVoiceMemo } from '../lib/useVoiceMemo'
+import type { LiveTargets } from '../lib/verlauf'
 import type { Doc } from '../lib/workspace'
 import type { BuildingDoc, LngLat, Incident, TimelineEvent } from '../types'
 import type { WorkspaceMode, PhotoRow } from './types'
@@ -71,6 +73,8 @@ export interface UseJournalWritersInputs {
   running: boolean
   undoHist: UndoTimeline
   journal: ReturnType<typeof useJournal>
+  /** what still stands in the Einsatz, and on which sheet (lib/verlauf · liveTargets) */
+  live: LiveTargets
 }
 
 export function useJournalWriters({
@@ -78,14 +82,14 @@ export function useJournalWriters({
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
   uploadPhotoForRow, uploadAudioForRow, queueFiles, player, timeline, running,
-  undoHist, journal,
+  undoHist, journal, live,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
   // the drawer. Plan rows switch surface + document and (when located) recenter.
   const focusEvent = (e: TimelineEvent) => {
     if (e.surface === 'plan' && e.planId) {
       if (e.planId === gebaeudeDoc.id && !building) { setJournalOpen(false); return } // floor-stack gone
-      setMode('plans'); setPanel(null); setActivePlanId(e.planId)
+      setMode('plans'); setPanel(null); setActivePlanId((e.annoId && live.anno(e.planId, e.annoId)) || e.planId)
       if (e.px != null && e.py != null) setPlanFocus({ x: e.px, y: e.py, floor: e.floor ?? 0, annoId: e.annoId, nonce: Date.now() })
     } else if (e.coord) {
       setMode('map'); flyToMapVisible(e.coord, 18)
@@ -254,7 +258,7 @@ export function useJournalWriters({
     else if (d.noteFor) emit('reminder.note', { id: d.noteFor.id, ...(d.dueAt ? { dueAt: d.dueAt } : {}) })
     // …and only a row that will actually ring asks for the OS permission — on this submit gesture,
     // which is the only moment a browser grants it.
-    if (d.dueAt) void ensureNotifyPermission()
+    if (d.dueAt) { void ensureNotifyPermission(); askForNotices() }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -342,6 +346,7 @@ export function useJournalWriters({
     emit('reminder.create', { id, dueAt })
     // a row that will ring asks for the OS permission on this gesture, like the composer does
     void ensureNotifyPermission()
+    askForNotices()
     undoToast(fillTemplate(appConfig.copy.journal.againToast, { mins: String(mins) }), () => {
       if (!openRef.current.some((r) => r.id === id)) return // closed meanwhile: nothing to take back
       pushEvent({

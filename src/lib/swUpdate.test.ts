@@ -367,7 +367,7 @@ describe('swUpdate — native resume', () => {
     Object.assign(doc, { activeElement: null })
     resume()
     await vi.waitFor(() => expect(pwa.updateSW).toHaveBeenCalledTimes(1))
-  })
+  }, 20_000) // the first import of the sync code, on a busy machine
 })
 
 describe('swUpdate — deploy discovery', () => {

@@ -9,6 +9,11 @@
  * already references via --body / --mono, so no app.css change is needed.
  * Variable woff2 (one file per font) covers all weights the app uses
  * (Sora 400/500/600/700, Spline Sans Mono 400/500).
+ *
+ * `swap` paints text in a system face until the woff2 is here. The «Fallback» families at the end
+ * are those system faces cut to our fonts' metrics (width by `size-adjust`, line box by the
+ * overrides), so the swap changes the letterforms and moves nothing (22.12.2026). --body / --mono
+ * name them right behind the real face. No preload: it put 34 KB ahead of the start's own code.
  */
 
 /* Sora — body. Latin + latin-ext subsets. */
@@ -53,4 +58,41 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
     U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
     U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Sora's metrics on the Arial-width faces every platform has. Measured on German UI text: Sora 400
+   is 114 % as wide as Arial, Sora 700 108 % as wide as Arial Bold; ascent 970 / descent 290 of 1000,
+   divided by the same factor. */
+@font-face {
+  font-family: 'Sora Fallback';
+  font-weight: 100 599;
+  src: local('Arial'), local('ArialMT'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 114%;
+  ascent-override: 85.1%;
+  descent-override: 25.4%;
+  line-gap-override: 0%;
+  /* only what our fonts draw themselves: an arrow or a ✓ keeps the system's own glyph */
+  unicode-range: U+0020-007E, U+00A0-0192, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201E, U+2022, U+2026,
+    U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Sora Fallback';
+  font-weight: 600 800;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Roboto'), local('Liberation Sans Bold');
+  size-adjust: 108%;
+  ascent-override: 89.8%;
+  descent-override: 26.9%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-0192, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201E, U+2022, U+2026,
+    U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212;
+}
+/* The mono faces share Spline Sans Mono's 0.6 em advance; only the line box differs. */
+@font-face {
+  font-family: 'Spline Sans Mono Fallback';
+  src: local('Menlo'), local('Menlo-Regular'), local('Roboto Mono'), local('Courier New'), local('Liberation Mono');
+  ascent-override: 96.4%;
+  descent-override: 23.7%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-0192, U+02C6, U+02DA, U+02DC, U+2013-2014, U+2018-201E, U+2022, U+2026,
+    U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212;
 }

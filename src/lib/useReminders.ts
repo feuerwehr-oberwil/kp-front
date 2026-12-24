@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TimelineEvent } from '../types'
 import { deriveReminders, isDue, type OpenReminder } from './reminders'
 import { chime, notify } from './alarm'
+import { useNotices } from './native/notices'
 import type { UndoTimeline } from './undoTimeline'
 
 /** payload App turns into an appended timeline row (keeps all timeline writes in one place) */
@@ -210,6 +211,9 @@ export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt 
   }, [])
 
   const due = useMemo(() => (enabled ? open.filter((r) => isDue(r, now, closedAt)) : []), [open, now, enabled, closedAt])
+
+  // the phone apps: the phone itself says it, also locked or closed
+  useNotices(open, { wanted: enabled && alert, title: dueTitle, closedAt })
 
   // alert once per reminder as it crosses into due
   const fired = useRef<Set<string>>(new Set())

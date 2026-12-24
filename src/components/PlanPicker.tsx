@@ -3,6 +3,7 @@ import Map, { Marker, type MapRef } from 'react-map-gl/maplibre'
 import { QuietAttributionControl } from './MapAttribution'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { mapLocale } from '../lib/mapLocale'
 import { useGeoPosition } from '../lib/useGeoPosition'
 import { useIsPhone } from '../lib/useIsPhone'
 import { Icon } from '../lib/icons'
@@ -169,6 +170,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
                 // lost context — the same remount MapView uses (lib/useGlRecovery)
                 key={gl.generation}
                 ref={mapRef}
+                locale={mapLocale()}
                 initialViewState={{ longitude: center[0], latitude: center[1], zoom: 16 }}
                 mapStyle={style}
                 attributionControl={false}

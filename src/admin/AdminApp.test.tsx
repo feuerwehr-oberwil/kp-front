@@ -30,7 +30,7 @@ describe('AdminApp and a language that lands late', () => {
 
     await applyLocale('fr')
 
-    expect(await screen.findByText('Déverrouiller l\'administration')).toBeTruthy()
+    expect(await screen.findByText('Déverrouiller l’administration')).toBeTruthy()
     await waitFor(() => expect(document.title).toBe('KP Front — Administration'))
   })
 })

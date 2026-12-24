@@ -16,6 +16,7 @@ import type { Trupp } from '../../types'
 type Picture = Parameters<TruppWatchPlugin['set']>[0]
 const NOTHING: Picture = { alarms: [], status: null }
 const KEY = 'kp.atemschutz.watch'
+const OFFERED_KEY = 'kp.atemschutz.watch.offered'
 const readKey = () => { try { return localStorage.getItem(KEY) } catch { return null } }
 
 /** The alarms and the clock for these Trupps. `ahead`: this device's clock minus the station's, ms. */
@@ -73,20 +74,32 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
     const say = appConfig.copy.atemschutz
     if (next) {
       const got = await TruppWatch.allow().catch((e: unknown) => ({ alarm: refusal(e), status: refusal(e) }))
-      if (got.alarm === 'denied' && has('PhoneSettings')) {
-        toast(say.watchDenied, { icon: 'bell-off', tone: 'fail', action: { label: appConfig.copy.openSettings, onClick: () => void PhoneSettings.open() } })
-        return
-      }
       if (got.alarm !== 'ok') {
-        // an older system: the clock alone, said as such
-        toast(got.status === 'ok' ? say.watchClockOnly : say.watchDenied, { icon: 'bell-off', tone: 'fail' })
-        if (got.status !== 'ok') return
+        // refused, or an older system: the clock alone still helps, said as such
+        const clock = got.status === 'ok'
+        const denied = got.alarm === 'denied'
+        toast(!clock ? say.watchDenied : denied ? say.watchDeniedClock : say.watchClockOnly, {
+          icon: 'bell-off', tone: 'fail',
+          action: denied && has('PhoneSettings') ? { label: appConfig.copy.openSettings, onClick: () => void PhoneSettings.open() } : undefined,
+        })
+        if (!clock) return
       }
       setLimit(limitOf(got.alarm))
     }
     try { if (next) localStorage.setItem(KEY, incidentId); else localStorage.removeItem(KEY) } catch { /* this session only */ }
     setChosen(next ? incidentId : null)
   }, [incidentId])
+
+  /** A Trupp was sent in on this device: whoever does that often does the Überwachung too. Asked once
+   *  per Einsatz, because nobody finds the bell's switch in time (owner, 24.12.2026). */
+  const offer = useCallback(() => {
+    try {
+      if (on || localStorage.getItem(OFFERED_KEY) === incidentId) return
+      localStorage.setItem(OFFERED_KEY, incidentId)
+    } catch { return }
+    const say = appConfig.copy.atemschutz
+    toast(say.watchOffer, { icon: 'bell', duration: 12_000, action: { label: say.watchWord, onClick: () => void turn(true) } })
+  }, [on, incidentId, turn])
 
   // the phone's settings can change while the app sleeps: the bell says what is true
   useEffect(() => {
@@ -105,7 +118,7 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   useEffect(() => { if (offered) send(JSON.parse(picture) as Picture) }, [offered, picture])
   useEffect(() => offered ? end : undefined, [offered])
 
-  return useMemo(() => offered ? { on, limit: on ? limit : null, turn } : undefined, [offered, on, limit, turn])
+  return useMemo(() => offered ? { on, limit: on ? limit : null, turn, offer } : undefined, [offered, on, limit, turn, offer])
 }
 export type TruppWatchSwitch = NonNullable<ReturnType<typeof useTruppWatch>>
 

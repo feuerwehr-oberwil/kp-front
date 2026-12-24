@@ -106,10 +106,18 @@ class TestDueTrupps:
             "Notfall ausgelöst – Sicherungstrupp einsetzen.",
         )
 
-    def test_a_removed_card_or_a_work_squad_raises_no_notfall(self):
+    def test_a_removed_card_raises_no_notfall(self):
         removed = trupp("r", "2026-07-02T14:09:50Z", notfallAt="2026-07-02T14:08:00Z", removedAt="2026-07-02T14:09:00Z")
-        plain = trupp("p", "2026-07-02T14:09:50Z", kind="einfach", notfallAt="2026-07-02T14:08:00Z")
-        assert due_trupps({"trupps": [removed, plain]}, {}, NOW) == []
+        assert due_trupps({"trupps": [removed]}, {}, NOW) == []
+
+    def test_a_notfall_is_due_whatever_the_kind_says(self):
+        """Only a crew under Atemschutz can be put into a Notfall, so an ``einfach`` one that has one
+        was switched by another device meanwhile. The app rings for it (truppAlarm), so the push must
+        too (state-machine survey, 22.12.2026) – and for nothing else of that Trupp."""
+        plain = trupp("p", "2026-07-02T13:00:00Z", kind="einfach", entryPressureBar=0, notfallAt="2026-07-02T14:08:00Z")
+        assert due_trupps({"trupps": [plain]}, {}, NOW) == [
+            {"id": "p", "name": "Trupp p", "since": ms("2026-07-02T14:08:00Z"), "reason": "notfall"}
+        ]
 
     def test_contact_falls_back_to_entry(self):
         ws = {"trupps": [trupp("a", None)]}  # entered 14:00, never a contact → due at 14:06
@@ -1227,12 +1235,12 @@ class TestNotfallOnSave:
             trupp("a", None, notfallAt=n),  # raised
             trupp("b", None),  # ended
             trupp("c", None, notfallAt=n),  # running — a re-save raises nothing
-            trupp("d", None, notfallAt=n, kind="einfach"),  # never for a work squad
-            trupp("e", None, notfallAt=n, removedAt=n),  # nor for a card off the board
+            trupp("d", None, notfallAt=n, kind="einfach"),  # raised, whatever the kind says
+            trupp("e", None, notfallAt=n, removedAt=n),  # never for a card off the board
             trupp("f", None, notfallAt=n, kind="atemschut"),  # an unknown kind stays monitored (F01)
         ]
         raised, ended = notfall_changes(before, after)
-        assert [a["id"] for a in raised] == ["a", "f"]
+        assert [a["id"] for a in raised] == ["a", "d", "f"]
         assert raised[0] == {
             "id": "a",
             "name": "Trupp a",

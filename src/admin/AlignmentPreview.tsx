@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { appConfig } from './adminAppConfig'
+import { mapLocale } from '../lib/mapLocale'
 import { cartoRasterTiles } from '../lib/carto'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { alignmentBounds, alignmentCorners } from '../lib/planAlignmentReview'
@@ -54,7 +55,7 @@ export default function AlignmentPreview({ item, pairs, imageUrl, opacity }: {
 
   return <div className="adm-align-preview">
     <div className="adm-align-map" aria-label={C.mapPreview}>
-      <Map ref={mapRef} mapStyle={style} initialViewState={{ longitude: bounds ? (bounds[0][0] + bounds[1][0]) / 2 : 8.2275, latitude: bounds ? (bounds[0][1] + bounds[1][1]) / 2 : 46.8182, zoom: bounds ? 16 : 7 }}
+      <Map ref={mapRef} locale={mapLocale()} mapStyle={style} initialViewState={{ longitude: bounds ? (bounds[0][0] + bounds[1][0]) / 2 : 8.2275, latitude: bounds ? (bounds[0][1] + bounds[1][1]) / 2 : 46.8182, zoom: bounds ? 16 : 7 }}
         attributionControl={false} onLoad={() => setLoaded(true)} onError={() => setMapError(true)} cursor="grab">
         <QuietAttributionControl /><NavigationControl position="top-right" />
         {corners && <Source id="admin-align-image" type="image" url={imageUrl} coordinates={corners}><Layer id="admin-align-image-layer" type="raster" paint={{ 'raster-opacity': opacity / 100, 'raster-fade-duration': 0 }} /></Source>}

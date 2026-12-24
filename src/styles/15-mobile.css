@@ -549,7 +549,10 @@
   /* the Atemschutz chip is the last thing in the bar, so its own trailing margin is what tips it
      over the edge on a 390px phone — and the name floor that keeps it readable on a tablet is
      wider than a phone can spare. Both give here; the countdown still never truncates. */
-  .tb-az { margin-right: 0; }
+  /* …and it stands FIRST here (22.12.2026): this bar is as wide as the screen and its actions end on
+     its right edge, so a chip that came last pushed ↶ and «Verlauf» 76px to the left – under the
+     thumb that was on its way to them. The Einsatz pill gives the room instead. */
+  .tb-az { margin-right: 0; order: -1; }
   .tb-az-name { min-width: 3.5rem; }
   /* tighten the right cluster (wind · locate/fit · Verlauf) so it reads as one group —
      the vertical separators are dropped entirely: on a bar this narrow they read as
@@ -809,18 +812,6 @@
   .jr-pinned-row .jr-when { width: 40px; }
   .jr-pinned-row .jr-pin-tick { width: 24px; }
   .jr-pinned-row button.jr-pin-tick { width: var(--tap); margin-inline: -10px; }
-
-  /* The suggestion row keeps its space even when it has nothing to suggest. The composer is
-     bottom-anchored here, so a row that comes and goes between the field and the chips moves
-     the FIELD — and matches come and go on nearly every keystroke, which is what made typing
-     with a photo attached feel like the text was hopping under the caret. One reserved row
-     (its own height, no border, no fill) costs nothing and holds the field still.
-     ⚠️ QUALIFIED with .journal-composer, and that is the whole rule. As a bare
-     `.jc-phrases.is-empty` it tied with the `display: none` in 18-audio.css — which is imported
-     AFTER this file, so the later one won and this row has never been reserved on a phone. The
-     hop it was written to stop was still there, silently, and no amount of reading either rule
-     showed it: only the load order in app.css does. */
-  .journal-composer .jc-phrases.is-empty { display: block; min-height: 44px; }
 
   /* journal composer → full-width bottom sheet that lifts above the keyboard (the inline
      marginBottom = keyboard height keeps the actions + send reachable).
@@ -1117,12 +1108,14 @@
   /* the Gebäude's «+ UG» above the floating row (08-toasts · --stack-foot-lift): here the row's
      reserve already clears the chips, so the lift is only the pill's own band. On :root, like the
      other reserves, because THE message lane below is computed there. */
-  :root:has(.wb-floor-add-down) { --stack-foot-lift: 64px; } /* = lib/whiteboard · STACK_VPAD */
+  :root:has(.wb-floor-add-down:not(.wb-floor-beside)) { --stack-foot-lift: 64px; } /* = lib/whiteboard · STACK_VPAD */
   /* …and the docked tab strip (Rapport · Anwesenheit, PhoneTabBar) is one more fixed piece of
      bottom chrome, on whichever page shows one. `:has`, like every other lane state here, because
      the host is a root sibling of `.app`. Inside this media query a rendered strip is always
      shown (13-incident.css turns it on here), so the element itself is the whole condition. */
-  :root:has(.app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
+  /* …and the Rapport's lane is there from the first frame, before its page has loaded: the FAB
+     dropped onto the nav bar and climbed back up when the strip arrived (22.12.2026) */
+  :root:has(.app.mode-rapport, .app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
   /* ── THE floating row (26.09.2026) ── the one line just above the bars where the phone's small
      floating pieces stand: the plan's chips (09-whiteboard · .wb-botleft) and the Eintrag FAB. They stood at three heights of their own (6px,
      14px and 14px above the tool bar) in three looks; now they are ONE family (01-tokens ·
@@ -1470,15 +1463,38 @@
   .tb-act-add { display: flex; }
   /* drawing a line or an area: its options (Linie · Freihand · Punkte · Info · Abbrechen) take the
      tool bar's place instead of a third bar above it. «Abbrechen», or the finished line handing
-     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte only. */
-  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail { display: none; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock {
+     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte and a plan
+     (Whiteboard · .wb-drawing). */
+  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail, .phone-tools .wb-drawing .wb-tools { display: none; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock {
     bottom: var(--tools-bottom); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
     transform: none; width: auto; max-width: none; justify-content: space-between; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
+  .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
   /* the Rapport's head scrolls with the form (ReportPreflight · `head`): as the scroller's first
      child it stands where it stood, edge to edge over the body's own inset, 16px above the form */
   .report-preflight-body > .rp-head { margin: -16px calc(-1 * var(--content-pad-x)) 16px; }
   /* …and what floats over the bars counts two of them, not three */
-  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock) { --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock) {
+    --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+  /* over a PLAN the head is ONE line (owner's mock pick, 22.12.2026): the street beside the clock, a
+     glyph beside its word, no air above and below. The buttons keep their --tap height, the bar's
+     own; only their fill is 3px shorter at the top and the foot. The sheet gets the height
+     (lib/whiteboard · TOP_INSET_SIDEWAYS). Not while «Karte verknüpfen» shares the screen. */
+  :root:has(.app.mode-plans:not(.georef-mode)) { --bar-foot: calc(var(--bar-top) + var(--tap) + 2px); }
+  :root { --replay-w: 368px; }
+  /* the Wiedergabe stands LEFT of the plan (ReplayBar.module.css · --replay-w): the sheet, the
+     Tafel with its row of pages and a document take the room beside it */
+  :root:has([data-replay-bar]) :is(.whiteboard, .wb-botleft) { left: calc(max(8px, env(safe-area-inset-left)) + var(--replay-w) + var(--float-gap)); }
+  :root:has([data-replay-bar]) .whiteboard { right: env(safe-area-inset-right); }
+  /* …and its chip row ends where the sheet begins (Whiteboard · beside): the name truncates and the
+     Tafel's pages scroll, neither lies on the plan */
+  .wb-botleft.wb-beside { right: auto; max-width: calc(var(--chip-lane) - max(8px, env(safe-area-inset-left)) - 8px); }
+  /* «Messungen» gives its word up first, down to a tile: the row's name truncates last, as everywhere */
+  .wb-beside > :not(.wb-join):has(> .wb-tile) { flex: 0 1000 auto; min-width: var(--float-h); }
+  .app.mode-plans:not(.georef-mode) > .topbar { padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar .ip-switch-lines { flex-direction: row; align-items: center; gap: var(--sp-3); }
+  .app.mode-plans:not(.georef-mode) > .topbar :is(.tb-act, .ip-switch-btn, .tb-az) {
+    border-block: 3px solid transparent; background-clip: padding-box; padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar[data-tiles] .tb-act { flex-direction: row; gap: var(--sp-2); padding-inline: var(--sp-3); }
 }

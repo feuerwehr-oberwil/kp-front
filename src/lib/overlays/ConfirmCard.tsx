@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 // Dialog, not AlertDialog. The two differ in exactly two things: the role, and whether a click
 // outside closes — and AlertDialog does not merely default the latter off, it `Omit`s
 // `disablePointerDismissal` from its props so it cannot be turned on. Dialog with the alert role
@@ -7,6 +7,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Icon } from '../icons'
 import { usePopoverGuard } from './popoverGuard'
 import { useBackLayer } from './layer'
+import { useScrollEdges } from './useScrollEdges'
 
 /**
  * What a confirm ASKS. One declaration for all three places the same question travels through:
@@ -49,7 +50,8 @@ export interface ConfirmSpec {
    *  Rückmeldung ELZ. Trotzdem abschliessen? …» is a paragraph nobody reads to the end — and
    *  it is the one part of the sentence somebody has to act on, item by item. */
   items?: (string | ConfirmItem | ConfirmLine)[]
-  /** the sentence AFTER the list — what happens if you go ahead anyway */
+  /** the sentence AFTER the list — what happens if you go ahead anyway. It never scrolls: it stands
+   *  above the buttons however long the list is */
   note?: string
   /** …and the ONE consequence that must not drown in that note: its own line above it, in ink
    *  («Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.», FLOW.5) */
@@ -77,6 +79,14 @@ export interface ConfirmSpec {
    *  Eingangsdruck («180 bestätigen» / «Ändern»), the Abschluss's «Zur Tafel». It is NOT `danger`:
    *  nothing is destroyed, so no red. Every dismissal still resolves `false`. */
   safeAnswer?: 'cancel' | 'alt'
+}
+
+/** The scrolling part of the card; an end that hides something is faded (08-toasts). A component of
+ *  its own because it exists only while the card is open. */
+function ConfirmBody({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const edges = useScrollEdges(ref)
+  return <div ref={ref} className={`confirm-body${edges}`} tabIndex={0}>{children}</div>
 }
 
 /**
@@ -129,7 +139,33 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, subje
     : safeAnswer === 'alt' ? [cancelBtn, confirmBtn, altBtn]
     : [cancelBtn, altBtn, confirmBtn]
   const safeRow = safeAnswer === 'alt' && !!altLabel
-  const hasBody = !!(message || items?.length || noteLead || note)
+  // the open points as a LIST, not as a comma-separated run-on — this is the part somebody has to act
+  // on, item by item, and a paragraph is read to the end by nobody at 3am
+  const list = !!items?.length && (
+    <ul className="confirm-list">
+      {items.map((it) => typeof it === 'string'
+        ? <li key={it}>{it}</li>
+        : !('onClick' in it)
+          ? (
+            <li key={it.head ?? it.text} className="confirm-line">
+              {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+            </li>
+          )
+          : (
+          <li key={it.label} className="confirm-list-go">
+            {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
+                3am, and the whole line is the target rather than the word alone */}
+            <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
+              <span>{it.label}{it.sub && <span className="confirm-list-sub">{it.sub}</span>}</span>
+              {it.end && <span className="confirm-list-end">{it.end}</span>}
+              {it.done
+                ? <Icon id="check" className="confirm-list-done" />
+                : <span className="confirm-list-chev" aria-hidden="true">›</span>}
+            </button>
+          </li>
+        ))}
+    </ul>
+  )
   return (
     // every route out of here — backdrop, Esc, ✕-less cancel — resolves FALSE. There is no path
     // by which not answering counts as yes.
@@ -143,50 +179,21 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, subje
             back. Going ahead is still one tap away. */}
         <Dialog.Popup role="alertdialog" className={`confirm-card ui-dialog${altLabel ? ' confirm-card-three' : ''}${safeRow ? ' confirm-card-safe' : ''}`} initialFocus={safeAnswer === 'alt' && altLabel ? altRef : danger || safeAnswer === 'cancel' ? cancelRef : confirmRef} aria-label={title ?? message}>
           {title && <Dialog.Title className="confirm-title" render={<h3 />}>{title}</Dialog.Title>}
-          {/* ⚠️ Only the BODY scrolls (UI sweep 29.11.2026): «Trupps noch drin» on a phone is taller
-              than the screen, and with the whole card scrolling the focus on the safe answer at its
-              foot scrolled the question itself out of view. The title stands above, the answers
-              below, and so does the subject – WHICH Einsatz is closed stays beside the button that
-              closes it. The focus lands on an answer that is already in view. A Tab stop of its own:
-              the answers stand outside it, so the arrow keys of a tablet's keyboard reach it only
-              here. A confirm with nothing to scroll («Stationsdrucker offline») has no body. */}
-          {hasBody && <div className="confirm-body" tabIndex={0}>
-            {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
-                confirms are a title and two buttons («Stationsdrucker offline» — the title already
-                is the whole statement, and the paragraph under it was an explanation nobody needed
-                to read twice). */}
-            {message && <p className="confirm-msg">{message}</p>}
-            {/* the open points as a LIST, not as a comma-separated run-on — this is the part
-                somebody has to act on, item by item, and a paragraph is read to the end by
-                nobody at 3am */}
-            {!!items?.length && (
-              <ul className="confirm-list">
-                {items.map((it) => typeof it === 'string'
-                  ? <li key={it}>{it}</li>
-                  : !('onClick' in it)
-                    ? (
-                      <li key={it.head ?? it.text} className="confirm-line">
-                        {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
-                      </li>
-                    )
-                    : (
-                    <li key={it.label} className="confirm-list-go">
-                      {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
-                          3am, and the whole line is the target rather than the word alone */}
-                      <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
-                        <span>{it.label}{it.sub && <span className="confirm-list-sub">{it.sub}</span>}</span>
-                        {it.end && <span className="confirm-list-end">{it.end}</span>}
-                        {it.done
-                          ? <Icon id="check" className="confirm-list-done" />
-                          : <span className="confirm-list-chev" aria-hidden="true">›</span>}
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-            )}
-            {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
-            {note && <p className="confirm-note">{note}</p>}
-          </div>}
+          {/* ⚠️ Only the BODY scrolls – the open points, or a message with no list (UI sweep
+              29.11.2026): «Trupps noch drin» on a phone is taller than the screen, and with the
+              whole card scrolling the focus on the safe answer at its foot scrolled the question
+              itself out of view. Above it the title and the message, below it the answers and what
+              must be read before one is pressed: the consequence (`noteLead`, `note` – it was cut in
+              the middle of «Der Einsatz wird abgeschlossen und das …» on a phone, 22.12.2026) and
+              WHICH Einsatz it is about (`subject`). The focus lands on an answer that is already in
+              view. A Tab stop of its own: the answers stand outside it, so the arrow keys of a
+              tablet's keyboard reach it only here. An empty message renders NOTHING, not an empty
+              paragraph with its own margin: some confirms are a title and two buttons
+              («Stationsdrucker offline»), and those have no body. */}
+          {message && list && <p className="confirm-msg">{message}</p>}
+          {(message || list) && <ConfirmBody>{list || <p className="confirm-msg">{message}</p>}</ConfirmBody>}
+          {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
+          {note && <p className="confirm-note">{note}</p>}
           {subject && <p className="confirm-subject">{subject.head && <b>{subject.head}</b>}{subject.head && ' – '}{subject.text}</p>}
           <div className="confirm-actions">{actions}</div>
         </Dialog.Popup>

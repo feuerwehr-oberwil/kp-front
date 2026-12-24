@@ -2,14 +2,18 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_REFUSED_EVENT } from '../api'
-import { truppPicture, useTruppWatchLost, useTruppWatchOpened } from './useTruppWatch'
+import { toast } from '../ui'
+import { truppPicture, useTruppWatch, useTruppWatchLost, useTruppWatchOpened } from './useTruppWatch'
 import type { Trupp } from '../../types'
 
-const phone = vi.hoisted(() => ({ set: vi.fn(async () => undefined), tap: undefined as undefined | ((o: { trupp: string }) => void) }))
+const phone = vi.hoisted(() => ({ set: vi.fn(async () => undefined), allow: vi.fn(async () => ({ alarm: 'ok', status: 'ok' })), tap: undefined as undefined | ((o: { trupp: string }) => void) }))
 vi.mock('./features', () => ({
   has: () => true,
-  TruppWatch: { set: phone.set, addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
+  PhoneSettings: { open: vi.fn() },
+  refusal: () => 'failed',
+  TruppWatch: { set: phone.set, allow: phone.allow, addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
 }))
+vi.mock('../ui', async () => ({ ...await vi.importActual<object>('../ui'), toast: vi.fn() }))
 
 const at = (time: string) => Date.parse(`2026-12-23T${time}:00Z`)
 const trupp = (over: Partial<Trupp>) => ({
@@ -39,6 +43,41 @@ describe('truppPicture', () => {
     const picture = truppPicture([trupp({ lastContactTime: undefined })], { ...station, ahead: 30_000 })
     expect(picture.status?.contact).toBe(at('01:00') + 30_000)
     expect(picture.alarms[0].at).toBe(at('01:06') + 30_000)
+  })
+})
+
+describe('useTruppWatch', () => {
+  afterEach(() => { localStorage.clear(); vi.clearAllMocks() })
+  const watch = () => renderHook(() => useTruppWatch({
+    incidentId: 'einsatz-1', incident: 'Zimmerbrand', startedAt: station.startedAt, trupps: TRUPPS, active: true, intervalMin: 5, graceSec: 60,
+  }))
+  const TRUPPS = [trupp({})]
+
+  it('runs the clock although the alarm is refused, and says what is missing', async () => {
+    phone.allow.mockResolvedValue({ alarm: 'denied', status: 'ok' })
+    const { result } = watch()
+    await act(async () => result.current!.turn(true))
+    expect(result.current).toMatchObject({ on: true, limit: 'denied' })
+    expect(phone.set).toHaveBeenLastCalledWith(expect.objectContaining({ status: expect.objectContaining({ trupp: 't1' }) }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('zeigt nur die Uhr'), expect.objectContaining({ action: expect.anything() }))
+    // refused both: nothing to choose
+    localStorage.clear()
+    phone.allow.mockResolvedValue({ alarm: 'denied', status: 'denied' })
+    const none = watch()
+    await act(async () => none.result.current!.turn(true))
+    expect(none.result.current!.on).toBe(false)
+  })
+
+  it('asks once per Einsatz whoever sends a Trupp in, and never where it rings already', async () => {
+    phone.allow.mockResolvedValue({ alarm: 'ok', status: 'ok' })
+    const { result } = watch()
+    act(() => { result.current!.offer(); result.current!.offer() })
+    expect(toast).toHaveBeenCalledOnce()
+    await act(async () => vi.mocked(toast).mock.calls[0][1]!.action!.onClick())
+    expect(result.current!.on).toBe(true)
+    localStorage.removeItem('kp.atemschutz.watch.offered')
+    act(() => result.current!.offer())
+    expect(toast).toHaveBeenCalledOnce()
   })
 })
 

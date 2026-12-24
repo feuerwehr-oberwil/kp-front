@@ -38,6 +38,8 @@ export const linksCopy = {
     // the Einsatz could not be loaded after opening the link (signal gone) – the landing page
     // says so instead of showing an empty incident list
     unavailable: 'Dieser Einsatz ist gerade nicht abrufbar. Seite neu laden, sobald du wieder Netz hast.',
+    // «Teilen» made this link (view, Trupps): the next one comes from the KP, not from an alarm
+    invalidHintShared: 'Beim KP einen neuen Link verlangen.',
   },
   // Standing links (Stations-Terminal /terminal + fixe Atemschutz-URL /l/s…): the states such
   // a page can be in besides «the app» — src/link/StandingApp renders them. Both bind to
@@ -81,6 +83,8 @@ export const linksCopy = {
     askWho: 'Sichtbar nur für den Kommandoposten. Andere, die den Einsatz-Link haben, sehen deinen Standort nicht.',
     askHowLong: 'Nur solange dieser Einsatz läuft. Beim Abschluss wird der Standort gelöscht.',
     askBackground: 'Wenn du das Handy sperrst, wird nichts mehr übermittelt – die letzte Position bleibt mit Zeitangabe stehen.',
+    // the phone app that sends by itself, also locked (lib/native/features · SharePosition)
+    askBackgroundPhone: 'Läuft auch mit gesperrtem Handy weiter – bis du es beendest oder der Einsatz endet.',
     // No more «du wirst nur einmal gefragt»: the permission persists, but the sharing itself has
     // to be switched on deliberately for every Einsatz (compass menu).
     askAgain: 'Bei jedem Einsatz musst du das Teilen selbst einschalten – es startet nie von allein.',
@@ -108,6 +112,7 @@ export const linksCopy = {
     starting: 'Standort wird gesucht …',
     paused: 'Standort pausiert',
     pausedHint: 'Das Handy übermittelt nichts, solange die App im Hintergrund oder das Display gesperrt ist. App wieder öffnen, dann läuft es weiter.',
+    pausedHintPhone: 'Das Handy findet gerade keinen Standort oder erreicht die Station nicht. Es läuft von selbst weiter.',
     denied: 'Standort gesperrt',
     deniedHint: 'Die Standortfreigabe ist blockiert. Wieder erlauben unter {path}.',
     taken: 'Name bereits vergeben',

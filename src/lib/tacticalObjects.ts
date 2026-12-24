@@ -5,6 +5,7 @@ import type { GeorefFit } from './georef'
 import { planGroundWidthM, boardSymbolToEntity, entitySharedProps } from './georefTwins'
 import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet } from './planProjection'
 import { normalizeStackEdit } from './stackFloors'
+import { drawingAt, JOINED_KINDS, onReference, onSheetOfStorey, type JoinedDrawing } from './floorPackDrawings'
 
 /**
  * The unified tactical object — ONE record per object, whatever surface it stands on
@@ -36,8 +37,10 @@ export interface TacticalObject {
   entity?: Entity
   /** the map body — path kinds (line/area/circle). Mutually exclusive with `entity`. */
   drawing?: Drawing
-  /** the sheet body; its presence makes the object SHEET-anchored */
-  sheet?: { planId: string; anno: BoardAnno }
+  /** the sheet body; its presence makes the object SHEET-anchored. `objectId` = the building whose
+   *  module sheet it is (lib/sheetHome); absent on the Einsatz's own sheets (Tafel, Gebäude) and on
+   *  marks from before 23.12.2026 */
+  sheet?: { planId: string; objectId?: string; anno: BoardAnno }
 }
 
 /** The three legacy collections, as views — every consumer keeps speaking these shapes. */
@@ -153,6 +156,10 @@ export interface PlanFit {
    *  storey vocabulary, Von/Bis, on both surfaces; a span shows as copies on every tile in it). A
    *  map object lands on the tile of its `floorFrom` (its `floor`, else 0). */
   stack?: { floors: number[] }
+  /** a floor pack's own ONE-page sheet (Modul 6): `fit` is measured on its reference drawing, so a
+   *  symbol, note or Form crosses to the ground and back through the storey drawing it stands in
+   *  (lib/floorPackDrawings). Everything else goes straight through `fit`. */
+  drawings?: readonly JoinedDrawing[]
 }
 
 /** A sheet point's x/y without its optional per-point floor. */
@@ -278,8 +285,10 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   const widthM = planGroundWidthM(plan.fit, plan.aspect)
   const at = (x: number, y: number): LngLat => { const p = plan.fit.toMap({ x, y }); return [p.lng, p.lat] }
+  /** a symbol, note or Form: through the storey drawing it stands in */
+  const atPoint = (x: number, y: number): LngLat => { const p = onReference(plan.drawings, { x, y }); return at(p.x, p.y) }
   if (anno.kind === 'symbol' && anno.x != null && anno.y != null) {
-    const born = boardSymbolToEntity(anno, at(anno.x, anno.y), o.entity?.layer ?? layer, widthM)
+    const born = boardSymbolToEntity(anno, atPoint(anno.x, anno.y), o.entity?.layer ?? layer, widthM)
     // ⚠️ …and back out of the paper's frame into north's — see planProjection · turnedToSheet
     const entity = born && {
       ...born,
@@ -291,7 +300,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   if (anno.kind === 'text' && anno.x != null && anno.y != null) {
     const entity: Entity = {
-      id: o.id, kind: 'note', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
+      id: o.id, kind: 'note', layer: o.entity?.layer ?? layer, coord: atPoint(anno.x, anno.y),
       label: anno.text ?? anno.label, rotation: anno.rotation, color: anno.color,
       noteSize: anno.noteSize, noteAutoW: anno.noteAutoW, notePlain: anno.notePlain,
       floor: plan.stack ? undefined : anno.storey,
@@ -301,7 +310,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   if (anno.kind === 'shape' && anno.x != null && anno.y != null && anno.shape) {
     const entity: Entity = {
-      id: o.id, kind: 'shape', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
+      id: o.id, kind: 'shape', layer: o.entity?.layer ?? layer, coord: atPoint(anno.x, anno.y),
       shape: anno.shape, rotation: turnedToGround(anno.rotation, plan.fit, true),
       rotation2: turnedToGround(anno.rotation2, plan.fit, directionalGlyph2(anno)), color: anno.color,
       sizeM: anno.sizeN != null ? anno.sizeN * widthM : undefined,
@@ -372,6 +381,18 @@ function movedOnMap(prev: TacticalObject, body: { entity?: Entity; drawing?: Dra
 }
 
 /**
+ * Where a ground point stands on the paper that OWNS the object: through the fit, and on a floor
+ * pack's sheet in the drawing of the object's storey, else on the reference drawing or bare paper,
+ * exactly as a Karte object is shown there (onSheetOfStorey). `null` = this paper cannot say it,
+ * it shows another storey's drawing at that point.
+ */
+function movedPoint(anno: BoardAnno, c: LngLat, { fit, drawings }: PlanFit): { x: number; y: number } | null {
+  const { x, y } = fit.toPlan({ lng: c[0], lat: c[1] })
+  if (!drawings || !JOINED_KINDS.has(anno.kind) || anno.x == null || anno.y == null) return { x, y }
+  return onSheetOfStorey(drawings, { x, y }, anno.floorFrom ?? anno.floorTo ?? anno.storey ?? drawingAt(drawings, anno.x, anno.y)?.storey)
+}
+
+/**
  * A Karte edit of a SHEET-anchored object, written back where its truth lives: onto the anno.
  *
  * ⚠️ It has to land here and not on the map body, because the bake re-derives that body from
@@ -408,7 +429,7 @@ function annoAfterMapEdit(
    */
   const at = (c: LngLat) => plan!.fit.toPlan({ lng: c[0], lat: c[1] })
   const machine = movedBy === 'machine' && plan
-  const point = (c: LngLat | undefined) => (machine && c ? { x: at(c).x, y: at(c).y } : null)
+  const point = (c: LngLat | undefined) => (machine && c ? movedPoint(anno, c, machine) : null)
   const path = (coords: LngLat[] | undefined): { pts: BoardPoint[] } | null => {
     if (!machine || !coords?.length) return null
     // a per-point storey is the paper's own answer and rides along by index; a machine write
@@ -560,9 +581,12 @@ export function applyDocToObjects(
     const body = entity ? { entity } : { drawing }
     const moved = movedOnMap(o, body)
     const byHand = gesture && (!movedIds || movedIds.has(o.id))
-    if (moved && byHand) next.push({ id: o.id, ...body })
+    const plan = fits?.get(o.sheet.planId)
+    // …and a machine's move its paper cannot say hands the object to the Karte too: kept on the old
+    // point, the next bake would carry it back
+    const unsayable = moved && !!entity && !!plan && !movedPoint(o.sheet.anno, entity.coord, plan)
+    if (unsayable || (moved && byHand)) next.push({ id: o.id, ...body })
     else {
-      const plan = fits?.get(o.sheet.planId)
       const edited = annoAfterMapEdit(o.sheet.anno, body, plan, moved ? 'machine' : undefined, o.entity)
       const anno = plan?.stack ? normalizeStackEdit(o.sheet.anno, edited) : edited
       next.push({ ...o, entity: undefined, drawing: undefined, ...body, sheet: { ...o.sheet, anno } })

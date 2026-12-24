@@ -51,6 +51,12 @@
   background: var(--amber-16); color: var(--ink-dim);
   font-size: var(--fs-1); font-weight: var(--fw-medium); line-height: 1.45; text-align: center;
   border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); }
+/* a translated demo's «terms not checked yet» line, inside the same note (lib/demoLocale) */
+.login-demo-unverified { display: block; color: var(--ink); }
+.login-demo-note > .login-demo-unverified:not(:first-child) { margin-top: var(--sp-2); }
+/* the demo's «Deutsch | Français», last on the login card: two equal halves */
+.login-lang > .useg { display: flex; }
+.login-lang > .useg > .useg-btn { flex: 1 1 0; }
 
 /* ── Die Meldeleiste ──────────────────────────────────────────────────────────────────────
    ONE strip under the top bar for every message with no place of its own. Since 23.08. EVERY
@@ -71,7 +77,7 @@
    ⚠️ …which holds only INSIDE `.app` (staging r5, N3). `.app` is position:fixed and so its own
    stacking context; mounted beside it at App root, the strip outranked the whole of it and lay
    over the open Einsatz menu's card («Zum Trupp» took the tap). So the strip PORTALS into the
-   open Einsatz's `.app` (lib/meldeleisteHost) and only paints at App root with no Einsatz open.
+   `.app` in front, the Einsatz's or the Karte home's (lib/meldeleisteHost).
    ⚠️ There is no rule for the empty case, because there is no empty case: with nothing pending
    the component returns null and the map runs up under the top bar exactly as before.
    The rows remain equally direct, but the stack is bounded by the viewport. On a busy incident
@@ -579,9 +585,9 @@
    with a hand-rolled shadow, so a confirm opening over a sheet was visibly a different colour of
    card — and the title was 17/700 against the 19/800 every other dialog and surface uses. */
 /* A column: the title, the BODY (the only part that scrolls – ConfirmCard · `.confirm-body`), the
-   subject, the answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
-   its answers in view; the card's own scroll stays only as the fallback for a screen too short for
-   even those two. */
+   consequence (`.confirm-note`), the subject, the answers. A card taller than the screen («Trupps
+   noch drin» on a phone) keeps all but the list in view; the card's own scroll stays only as the
+   fallback for a screen too short for even those. */
 .confirm-card { width: min(420px, 92vw); display: flex; flex-direction: column;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
@@ -596,9 +602,22 @@
    own block context: its last line's margin stays inside it, the gap to the answers as before. */
 .confirm-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+/* ⚠️ The floor leaves a row in sight on the shortest screen: without it the list shrank to nothing
+   before the card began to scroll. 60 = one tappable row and the list's margin, so it never makes a
+   list that fits taller. */
+.confirm-body:has(.confirm-list-go) { min-height: 60px; }
+/* an end that hides more of the list fades, as on the rails (05-navrail · `.nav-scroll`) */
+.confirm-body.more-bottom:not(.more-top) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.confirm-body.more-top:not(.more-bottom) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px);
+  mask-image: linear-gradient(180deg, transparent, #000 28px); }
+.confirm-body.more-top.more-bottom { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* …and not over a focus ring, its own or a row's: the line under it (`.confirm-note::before`) stays */
+.confirm-body:is(.more-top, .more-bottom):is(:focus-visible, :has(:focus-visible)) { -webkit-mask-image: none; mask-image: none; }
 /* its focus ring inside its own edge: outside it, the card's overflow would cut it off */
 .confirm-body:focus-visible { outline-offset: -2px; }
-.confirm-msg { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
+.confirm-msg { flex: none; margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 /* The open points, as a list. «Noch offen: Zeiten, Mittel, Einsatzleiter, Kurzbericht,
    Rückmeldung ELZ. Trotzdem abschliessen? …» was one paragraph — and the half of it somebody
    has to ACT on, item by item, sat in the middle of a sentence nobody reads to the end. */
@@ -631,7 +650,10 @@
 .confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green-strong); }
 /* …and the consequence AFTER them, where it reads as the answer to the list rather than as
    more of the same sentence – in THE hint voice (13-incident · `.ip-hint` list; it was --ink-faint), this keeps its place */
-.confirm-note { margin: 0 0 var(--sp-4); }
+.confirm-note { position: relative; flex: none; margin: 0 0 var(--sp-4); }
+/* …and a line where the list goes on under it. Drawn, not a border: it comes and goes while the
+   list scrolls, and nothing may move */
+.confirm-body.more-bottom + .confirm-note::before { content: ''; position: absolute; inset: -1px 0 auto; height: 1px; background: var(--border); }
 /* the one consequence that must be read: its own line above the note, in ink (FLOW.5). Two
    classes: the hint voice's colour loads later, in 13-incident */
 .confirm-note.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
@@ -715,8 +737,10 @@
 .boot-splash { animation: none; overflow: hidden; z-index: 2147483000; }
 /* The firefighter snail's sizing and animation live in its SVG. Vite inlines the same source
    in the boot splash; components/SnailLoader uses it once React has mounted. */
-.loading-name { font-size: var(--fs-3); font-weight: var(--fw-bold); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-.loading-sub { font-family: var(--mono); font-size: var(--fs-1); color: var(--ink-dim); }
+/* the line heights are Sora's and Spline Sans Mono's own, written out (index.html too): in any other
+   face the lines were a pixel or two taller, and the centred snail above them moved with the font */
+.loading-name { font-size: var(--fs-3); font-weight: var(--fw-bold); line-height: 21px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+.loading-sub { font-family: var(--mono); font-size: var(--fs-1); line-height: 15px; color: var(--ink-dim); }
 /* stalled-launch block: appears only after Splash's STUCK_MS, so it must fade in rather than
    pop, and it must never widen the centred card on a phone. */
 .loading-stuck { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 30ch; text-align: center;

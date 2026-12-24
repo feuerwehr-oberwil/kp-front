@@ -56,7 +56,7 @@ const EMPTY: ParsedAlarmText = { message: '', vehicleOrder: '', plan: null, link
 
 export function parseAlarmText(raw: string | null | undefined): ParsedAlarmText {
   if (!raw || !raw.trim()) return EMPTY
-  const lines = raw.replace(/\r\n/g, '\n').split('\n')
+  const lines = raw.split(/\r\n|\r|\n/) // the paper breaks at the same three (backend report/compose.py)
 
   let link = ''
   let sawLinkLabel = false

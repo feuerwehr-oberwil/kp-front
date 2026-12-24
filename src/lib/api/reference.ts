@@ -11,6 +11,23 @@ import type { Fits, In, Out } from './wire'
 export type ReferenceDataset = Out<'ReferenceDatasetOut'>
 
 export const listReference = () => apiGet<ReferenceDataset[]>('/api/reference')
+
+let shared: { at: number; list: Promise<ReferenceDataset[]> } | null = null
+/** The same list, one answer for everyone who asks within half a minute: the checklists and
+ *  «Geräte» (lib/checklists, lib/inventory) both read it in the first seconds of a start, where every
+ *  request counts (e2e/perf · `api_requests`). For reading only – after a write ask `listReference`. */
+export function sharedReferenceList(now = Date.now()): Promise<ReferenceDataset[]> {
+  if (!shared || now - shared.at > 30_000) {
+    const list = listReference()
+    shared = { at: now, list }
+    // a failed answer is not handed out again
+    list.catch(() => { if (shared?.list === list) shared = null })
+  }
+  return shared.list
+}
+/** test seam */
+export function resetSharedReferenceList() { shared = null }
+
 /**
  * URL for fetching a reference dataset file (geojson/symbols/pdf), same-origin.
  *

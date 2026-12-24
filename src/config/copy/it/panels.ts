@@ -174,7 +174,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     dlPartial: 'Caricamento parziale – {n} di {total}. Mancano ancora la carta, piani o livelli.',
     dlPartialCapped: 'Caricamento parziale – {n} di {total}, area limitata. Mancano ancora la carta, piani o livelli.',
     dlNone: 'Nulla caricato – nessuna rete. Sul posto la carta non sarà disponibile.',
-    dlNoCoverage: 'Nulla caricato – la sorgente della carta non copre questa zona. Controllare il livello della carta o l’URL dei tasselli.',
+    dlNoCoverage: 'Nulla caricato – la sorgente della carta non copre questa zona. Avvisare l’amministrazione.',
     dlContinue: 'Continua a caricare',
     dlRetry: 'Riprova',
     dlFailed: 'Carta non caricata per l’offline – riprovare',
@@ -194,7 +194,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     bodyViewer: 'Al momento nessun intervento è attivo.',
     bodyEditor: 'Apri un intervento.',
     bodyEditorAlarm: 'Apri un intervento o rileva un allarme {provider}.',
-    history: 'Cronologia',
   },
   incidentAlert: {
     kicker: 'Nuovo intervento',

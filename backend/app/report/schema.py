@@ -48,11 +48,27 @@ class PartnerContact(BaseModel):
     note: str | None = None
 
 
+#: The printed Alarmmeldung, in characters. Its twelve lines hold about 1200 (styles ·
+#: _ALARM_MAX_LINES), so the lines decide; this only keeps a pasted novel from being measured.
+_ALARM_MAX = 2000
+
+
+def _clip_alarm(v: str | None) -> str | None:
+    """Cut, never refuse: nobody can shorten the dispatch text before the print."""
+    return v if v is None or len(v) <= _ALARM_MAX else v[: _ALARM_MAX - 1].rstrip() + "…"
+
+
 class ReportMetaIn(BaseModel):
     #: dispatch text, not ours to edit — see _strip_pictographs
-    _no_emoji = field_validator("alarmText")(_strip_pictographs)
+    _no_emoji = field_validator("alarmText", "alarmMessage")(_strip_pictographs)
+    _alarm_length = field_validator("alarmMessage")(_clip_alarm)
 
+    #: the whole dispatch text, marching order and Einsatz-Link included: signed, never printed
     alarmText: str | None = None
+    #: what a person wrote of it (src/lib/alarmText): the «Alarmmeldung» line of the Details box
+    #: ⚠️ Left out of the dump while unset, like `PlanPageIn.photo`: a `null` would make every Rapport
+    #: printed before this field existed look new to the Einsatz-Ablage on a reprint.
+    alarmMessage: str | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str | None = None
     endedAt: str | None = None  # already display-formatted by the client
     remarks: str | None = None
@@ -749,7 +765,7 @@ class AuswertungLegendIn(BaseModel):
 
 
 class AuswertungIn(BaseModel):
-    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes, Lehren — derived on the
+    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes — derived on the
     CLIENT where the ISO stamps are (src/lib/auswertung.ts) and sent as finished strings and minute
     offsets, in the deployment's language. Printed last, on its own landscape sheet."""
 
@@ -761,8 +777,8 @@ class AuswertungIn(BaseModel):
     noTimeline: str | None = None
     legend: AuswertungLegendIn = AuswertungLegendIn()
     footnotesHead: str = "Definitionen"
-    #: «Lehren / Sicherheit: siehe Seite 1» when the Lehren are filled. A pointer, not the text:
-    #: the Lehren print on page 1 with the signed record (review of #303 — one answer, one place).
+    #: «Lehren / Sicherheit: siehe unter den Unterschriften» when the Lehren are filled. A pointer,
+    #: not the text: they print once, below the signatures (review of #303 — one answer, one place).
     lehrenNote: str | None = None
 
 
@@ -787,8 +803,9 @@ class SignatureStrokesIn(BaseModel):
 
 
 class SignatureIn(BaseModel):
-    """A digital signature that still holds, as the client decided (a signature that no longer
-    matches the Rapport is simply not sent — its line prints empty)."""
+    """A digital signature that still holds. The client sends only those (a signature that no longer
+    matches the Rapport is simply not sent — its line prints empty), and the server checks it again
+    and prints the stored one (report/signed_part · held_signatures)."""
 
     role: str  # "el" | "kdt"
     name: str = ""
@@ -864,6 +881,9 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
+    #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
+    signaturesLeftOff: list[str] = []
     #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
     #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
     #: scope (lib/reportSignature).
