@@ -9,6 +9,7 @@ into the assets shows only there. Needs the Android build tools (ANDROID_HOME)."
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import zipfile
@@ -40,6 +41,9 @@ PUSH_PERMISSIONS = {
 }
 # Doors other apps can use: the start screen and «Teilen».
 EXPORTED = {"ch.kpfront.app.MainActivity", "ch.kpfront.app.ShareActivity"}
+
+# The app's own SQLite: Android 13's cannot read the web view's list of stores (StoreGuard.kt).
+NATIVE = {"libsqliteJni.so"}
 
 problems: list[str] = []
 
@@ -74,15 +78,29 @@ def check_manifest(apk: Path) -> None:
     expect(not allowed - asked, f"permissions gone missing: {', '.join(sorted(allowed - asked))}")
 
     # one block per component; its own attributes come before its children
+    found = set()
     for block in re.split(r"\n\s+E: (?=activity|service|receiver|provider)", tree)[1:]:
         own = re.split(r"\n\s+E: ", block)[0]
         name = re.search(r':name\([^)]*\)="([^"]+)"', own)
         if name and re.search(r":exported\([^)]*\)=true", own) and not re.search(r":permission\([^)]*\)=", own):
-            expect(name[1] in EXPORTED or push, f"open to other apps: {name[1]}")
+            found.add(name[1])
+    expect(found <= EXPORTED, f"open to other apps: {', '.join(sorted(found - EXPORTED))}")
+    # both are always open: not seen here = aapt2 prints it differently, and the check above sees nothing
+    expect(found >= EXPORTED, f"the check does not see the open doors: {', '.join(sorted(EXPORTED - found))}")
 
     network = tool("aapt2", "dump", "xmltree", "--file", "res/xml/network_security_config.xml", str(apk)) \
         if "res/xml/network_security_config.xml" in zipfile.ZipFile(apk).namelist() else ""
     expect('cleartextTrafficPermitted="true"' not in network, "the network rules allow HTTP")
+
+
+def page_size(elf: bytes) -> int:
+    """The smallest alignment of its loaded parts: Android phones with 16 KB pages need 16384."""
+    wide = elf[4] == 2
+    table = struct.unpack_from("<Q" if wide else "<I", elf, 32 if wide else 28)[0]
+    size, count = struct.unpack_from("<HH", elf, 54 if wide else 42)
+    parts = [table + i * size for i in range(count)]
+    return min(struct.unpack_from("<Q" if wide else "<I", elf, at + (48 if wide else 28))[0]
+               for at in parts if struct.unpack_from("<I", elf, at)[0] == 1)
 
 
 def check_files(archive: Path, assets: str) -> None:
@@ -92,8 +110,9 @@ def check_files(archive: Path, assets: str) -> None:
         expect(f"{web}index.html" in names, f"{archive.name}: no web code inside")
         expect(f"{web}sw.js" in names, f"{archive.name}: no service worker inside")
         expect(not [n for n in names if n.endswith((".map", ".gz", ".br"))], f"{archive.name}: source maps or compressed twins inside")
-        native = [n for n in names if n.endswith(".so")]
-        expect(not native, f"{archive.name}: native libraries need 16 KB pages, check them: {', '.join(native[:4])}")
+        for name in (n for n in names if n.endswith(".so")):
+            expect(name.rsplit("/", 1)[1] in NATIVE, f"{archive.name}: a native library nobody explained: {name}")
+            expect(page_size(z.read(name)) >= 16384, f"{archive.name}: {name} is not built for 16 KB pages")
         # named only as text (TruppWatch.kt): resource shrinking drops it, and the alarm is silent
         expect(any(n.endswith(".wav") for n in names), f"{archive.name}: the alarm sound is missing")
 

@@ -1,5 +1,6 @@
 // Who is signed in, for what waits on the phone for one person (Inbox.kt). Read from the session's
-// cookies and not checked: it sorts, it opens nothing.
+// cookies and not checked: it sorts, it opens nothing. A sign-out without a network leaves the cookies, so
+// the page says it as well (Station.signedIn).
 package ch.kpfront.app
 
 import android.content.Context
@@ -9,7 +10,7 @@ import org.json.JSONObject
 
 object Account {
     /** The account's id at the station, null when nobody is signed in. */
-    fun current(context: Context) = StationAddress.chosen(context)?.let { named(CookieManager.getInstance().getCookie(it)) }
+    fun current(context: Context) = StationAddress.chosen(context)?.takeUnless { StationAddress.signedOut(context) }?.let { named(CookieManager.getInstance().getCookie(it)) }
 
     /** The longer-lived cookie second: the first one ends after minutes without a network. */
     fun named(cookies: String?): String? {

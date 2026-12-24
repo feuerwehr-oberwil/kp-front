@@ -60,6 +60,16 @@ class TruppWatchTest {
         assertTrue(TruppWatch.apply(context, Watch(listOf(alarm("2", 4)), clock(1))))
     }
 
+    @Test fun `only a tap on the app's own notice names a Trupp`() {
+        val late = alarm("1", 0)
+        TruppWatch.apply(context, Watch(listOf(late), null))
+        TruppWatch.due(context, "1", late.at)
+        val own = shadowOf(ringing("1").contentIntent).savedIntent
+        assertNull("another app", OwnTap.take(context, Intent().putExtra(TruppWatch.TRUPP, "1"), TruppWatch.TRUPP))
+        assertEquals("1", OwnTap.take(context, own, TruppWatch.TRUPP))
+        assertNull("only once", OwnTap.take(context, own, TruppWatch.TRUPP))
+    }
+
     @Test fun `it rings until somebody answers and a Kontakt ends it`() {
         val late = alarm("1", 0)
         TruppWatch.apply(context, Watch(listOf(late), null))
