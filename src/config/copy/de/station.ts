@@ -39,7 +39,18 @@ export const stationCopy = {
   changeConfirm: 'Abmelden und wechseln',
   cancel: 'Abbrechen',
   privacy: 'Datenschutz',
+  // Both stores: whoever can write for others agrees to rules first, and can report what others wrote.
+  rulesBefore: 'Mit «Verbinden» nimmst du die',
+  rules: 'Regeln für Texte und Fotos',
+  rulesAfter: 'an.',
+  report: 'Inhalt melden',
+  reportSubject: 'KP Front: Inhalt melden ({host})',
+  reportBody: 'Welcher Eintrag stört dich, und warum? Schreib Einsatz und Uhrzeit dazu, aber keine Personendaten.\n\n',
+  licenses: 'Lizenzen',
+  licensesSub: 'Offene Software in dieser App',
+  licensesFailed: 'Die Liste konnte nicht geladen werden.',
 }
 
 /** Both stores want it inside the app: on the first screen and in the foot of the app menu. */
-export const PRIVACY_URL = 'https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md'
+export const PRIVACY_URL = 'https://kp-front.ch/app-datenschutz/'
+export const RULES_URL = `${PRIVACY_URL}#regeln`

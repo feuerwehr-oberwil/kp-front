@@ -31,9 +31,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist, solange die App offen ist.</string>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das iPhone stumm ist.</string>
+	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das Gerät stumm ist.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Aus deiner Stimme wird der Text eines Eintrags.</string>
+	<string>Dein Diktat wird auf dem Gerät in Text für den Verlauf umgewandelt. Der Ton verlässt das Gerät nicht.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>LSRequiresIPhoneOS</key>
