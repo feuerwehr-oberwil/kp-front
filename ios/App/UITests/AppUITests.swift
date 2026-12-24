@@ -103,14 +103,24 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Trupps", 10))
         sleep(2)
         shot("store-trupps"); tree("store-trupps")
-        tap("Pläne", 10)
-        XCTAssert(tapMenu("Modul 2/3"))
+        if !tap("Modul 2/3", 1) {   // an iPad has the plans in the rail
+            tap("Pläne", 10)
+            XCTAssert(tapMenu("Modul 2/3"))
+        }
         sleep(5); shot("store-plan")
         for surface in ["Checkliste", "Rapport", "Verlauf"] {
             XCTAssert(tap(surface, 10))
             sleep(3)
             shot("store-" + surface.lowercased())
         }
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for surface in ["Karte", "Trupps", "Rapport"] {
+            XCTAssert(tap(surface, 10))
+            sleep(4)
+            shot("store-wide-" + surface.lowercased())
+        }
+        XCUIDevice.shared.orientation = .portrait
     }
 
     /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen.
