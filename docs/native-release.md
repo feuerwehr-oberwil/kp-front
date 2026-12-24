@@ -35,7 +35,8 @@ places differ. The app shows «1.0.1 (2)» in its menu.
    permissions, no debugging, no server address, the right web code inside. A `✗` = no upload.
 3. Tag the commit `android-1.0.1-2` and `ios-1.0.1-2`. An urgent repair starts from this tag.
 4. An old app calls the server of today for months. What `docs/openapi.json` of a tag names (`git show
-   ios-1.0.1-2:docs/openapi.json`) stays until the log shows no phone with that version.
+   ios-1.0.1-2:docs/openapi.json`) stays until no device has that version: the log shows the ones in use, a tablet
+   that lies in the vehicle switched off is not in it. Ask the station.
 
 ### Android
 
@@ -71,11 +72,14 @@ places differ. The app shows «1.0.1 (2)» in its menu.
 
 - «Managed publishing» (Google) and «Manually release this version» (Apple) stay on: a version that passed the
   review waits until somebody gives it free. Not while an Einsatz runs.
+- ⚠️ Google takes «Managed publishing» only for an app that is already available. So the very first Android version
+  goes to a **closed test** first (a list of e-mail addresses, with a full review). Then turn «Managed publishing» on,
+  and only then send the version to Production. Without that, it is public the minute the review ends.
 - The very first version has no slow start. With a few stations a small share can be nobody: step 2 is the real test.
 
 **The test over the last version.** In an Übung, with the old version: sign in, open the Einsatz, load the area, put
-the phone in flight mode, write an entry and take a photo. Install the new version. Then, still in flight mode: signed
-in, the same station, both entries there, map and plans open. Network on: both entries reach the server once. Then one
+the phone in flight mode, write an entry, take a photo and close the app. Flight mode off, install the new version from
+the store, **do not open it**. Flight mode on again, open the app: signed in, the same station, both entries there, map and plans open. Network on: both entries reach the server once. Then one
 alarm for an overdue Trupp with the phone locked.
 
 ## Which versions are in use

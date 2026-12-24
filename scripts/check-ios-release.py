@@ -4,7 +4,7 @@
     python3 scripts/check-ios-release.py [App.ipa | App.xcarchive]
 
 It reads the built files, not the sources: what Xcode merges and what slips into the bundle shows only
-there. An unsigned archive passes without the two points that need the Apple account (named at the end)."""
+there. Only App.ipa carries the signature of the store: Xcode signs an archive for development first."""
 
 import json
 import plistlib
@@ -94,10 +94,10 @@ def main() -> None:
     version = check_plists(files)
     check_web(files, version)
 
-    signed = "embedded.mobileprovision" in files
+    upload = path.suffix == ".ipa"
     store = any(re.search(rb"apps\.apple\.com/ch/app/id\d+", data) for name, data in files.items() if name.startswith("public/assets/") and name.endswith(".js"))
-    if signed:
-        expect(re.search(rb"get-task-allow</key>\s*<false/>", files["embedded.mobileprovision"]), "signed for development, not for the store")
+    if upload:
+        expect(re.search(rb"get-task-allow</key>\s*<false/>", files.get("embedded.mobileprovision", b"")), "not signed for the store")
         expect(store, "the way to the App Store is missing: put Apple's number into src/native/storePage.ts · APPLE_ID")
 
     for problem in problems:
@@ -105,8 +105,8 @@ def main() -> None:
     if problems:
         sys.exit(1)
     print(f"✓ {version} · {path.name} · {sum(map(len, files.values())) / 1e6:.1f} MB unpacked")
-    if not signed:
-        print(f"  not signed: nobody can upload it{'' if store else '; Apple’s number is not in src/native/storePage.ts yet'}")
+    if not upload:
+        print(f"  not for the upload{'' if store else '; Apple’s number is not in src/native/storePage.ts yet'}")
 
 
 main()
