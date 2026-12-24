@@ -13,7 +13,8 @@
  * ends, its dirty cache is the handover copy; a late acknowledgement or denial must leave
  * the new engine’s cache, view and retry state alone.
  */
-import { ApiError, isDenial, isUnverifiable } from '../api'
+import { localIncident, subscribeCreates } from './localIncidents'
+import { ApiError, createFirst, isDenial, isUnverifiable } from '../api'
 import { idbDel, idbGet, idbKeys, idbRead, idbSet, idbUpdate, type IdbRead } from '../idb'
 import { serverNow } from '../serverClock'
 import { withTileEviction } from '../tileEvict'
@@ -43,7 +44,7 @@ type NotedSave = { id: string; state: Workspace }
 // `base` is the last server revision we shared with everyone else — the common ancestor a
 // conflict merges against (see mergeWorkspace). It rides the cache so an offline edit still
 // has an ancestor to merge from on reconnect.
-type CacheEntry = {
+export type CacheEntry = {
   workspace: Workspace
   baseRev: number
   dirty: boolean
@@ -561,6 +562,7 @@ export class WorkspaceSync {
   private followed = false
   private readonly lockAnswers: TabLockAnswers
   private readonly offLock: () => void
+  private offCreate?: () => void
 
   constructor(
     readonly incidentId: string,
@@ -1177,6 +1179,18 @@ export class WorkspaceSync {
       this.entry = cached
       this.setStatus(cached.dirty ? 'pending' : 'synced')
     }
+    if (!cacheDenied && localIncident(this.incidentId)?.created_by === cacheOwner && !parkBlocked && read.ok) {
+      // With only a journal entry there is no map PUT to clear the pending create.
+      // A create never acknowledges a map edit or another outbox.
+      this.offCreate?.()
+      this.offCreate = subscribeCreates(id => {
+        if (id !== this.incidentId) return
+        this.offCreate?.()
+        if (this.sessionActive && !this.entry.dirty && this.base === 'pending') this.setStatus('synced')
+      })
+      this.setStatus('pending')
+      return { workspace: cached?.workspace ?? null, rev: cached?.baseRev ?? 0, fromCache: true }
+    }
     const request = this.readFor(cached)
     // The boot stopped waiting (storedFirst): serve what the silence fallback below would serve,
     // now; the request goes on for the editor latch and its refusal (WorkspaceSyncOptions ·
@@ -1386,7 +1400,7 @@ export class WorkspaceSync {
    * for the next open (15.11.2026). */
   flushKeepalive(): void {
     const { workspace, base, baseRev } = this.entry
-    const beacon = this.entry.dirty && this.sessionActive && !this.followed
+    const beacon = this.entry.dirty && this.sessionActive && !this.followed && !localIncident(this.incidentId)
       ? this.opts.slice ?? (onlyTruppsChanged(base, workspace) ? 'trupps' : null)
       : null
     const save = beacon ? this.noteSent(base ?? {}, workspace).id : undefined // no answer by design: the cache says that it left
@@ -1454,6 +1468,13 @@ export class WorkspaceSync {
   // saveSeq), in which case the newest content stays dirty and we re-arm a flush so it
   // isn't silently marked synced-but-never-sent. Throws on 409/other for the caller.
   private async pushCurrent(): Promise<void> {
+    // An Einsatz this device opened without a network: until the server has it no save leaves, so
+    // none is noted – a note that cannot have landed would push out the one that did (keptNotes).
+    const created = createFirst(`/api/incidents/${this.incidentId}/workspace`, { method: 'PUT' })
+    if (created) {
+      await created
+      if (!this.sessionActive) return
+    }
     const seqAtStart = this.saveSeq
     const pushed = this.entry.workspace
     const serverHad = this.entry.base ?? {}
@@ -1937,6 +1958,7 @@ export class WorkspaceSync {
     this.flushCache() // land the last edit before the debounce is torn down with the instance
     this.disposed = true
     this.offLock()
+    this.offCreate?.()
     if (this.timer) clearTimeout(this.timer)
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.probeTimer) clearTimeout(this.probeTimer)

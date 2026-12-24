@@ -22,6 +22,7 @@ import { mintLocalThumb } from '../lib/mediaUrl'
 import { type PhotoPlacement, photoGeoLate, photoPlacement, rowPhotoGeo, photoMarker, photoGeoSettled, rowGeoFor, rememberPhotoGeo } from '../lib/photoGeo'
 import { bareText } from '../lib/reminders'
 import { serverNowIso } from '../lib/serverClock'
+import { holdCapture } from '../lib/tabLock'
 import { toast, undoToast } from '../lib/ui'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
@@ -393,8 +394,10 @@ export function useJournalWriters({
    *  written with it, so it waits for both. Resolves with the row's id. `photoAt`: see addJournal. */
   const addPhotoRow = (files: readonly File[], photoAt: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
-    return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }, photoAt, files))
+    return holdCapture(incidentMeta.id, async () => {
+      await Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      return addJournal({ text: '', photoUrls: urls }, photoAt, files)
+    })
   }
   const onQuickPhotoPicked = (e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>) => {
     const files = [...(e.target.files ?? [])]

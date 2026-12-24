@@ -13,6 +13,7 @@
 import { flushSync } from 'react-dom'
 import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
+import { createStatus, heldCreates, subscribeCreates } from '../lib/api/localIncidents'
 import { linkPageOwnsSession } from '../lib/linkMode'
 import type { Presentation } from './usePresentation'
 import { SharePositionPill, type SharePillApi } from '../components/SharePosition'
@@ -158,13 +159,18 @@ function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSw
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
+  const online = useOnline()
+  // an Einsatz opened offline that is not on the server yet: why, in the card
+  const localStatus = useSyncExternalStore(subscribeCreates, () => props.active && createStatus(props.active.id))
+  const reviewPending = useSyncExternalStore(subscribeCreates, () => heldCreates().some(h => h.incident.id === props.active?.id))
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
-    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
+    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort
+      : (online && localStatus) || undefined
   const cp = appConfig.copy.incidentSwitcher
-  const warning = headWarning(s, useOnline())
+  const warning = headWarning(s, online)
   const spoken = { offline: cp.offlineShort, error: syncDetail ?? cp.errorShort, storage: cp.storageShort }
   return <>
-    <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
+    <IncidentSwitcher {...props} reviewPending={reviewPending} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
     <SpokenWarning word={props.active ? warning && spoken[warning] : ''} />
   </>
 }

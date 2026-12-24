@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay' | 'nextRapport'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -89,6 +89,42 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Di nuovo modificabile – le voci successive appaiono come aggiunte.',
     reopenedParkedOne: 'Di nuovo modificabile. 1 voce di questo dispositivo non ripresa dopo la chiusura viene sincronizzata ora – come aggiunta.',
     reopenedParked: 'Di nuovo modificabile. {n} voci di questo dispositivo non riprese dopo la chiusura vengono sincronizzate ora – come aggiunte.',
+  },
+  duplicateReview: {
+    kicker: 'Sincronizzazione',
+    title: 'È lo stesso intervento?',
+    ledeAlarm: 'Luogo e ora sono simili a quelli di un allarme.',
+    ledeOther: 'Luogo e ora sono simili a quelli di un intervento in corso.',
+    ledeNone: 'Nessun intervento in corso corrisponde più.',
+    ledeMany: 'Luogo e ora sono simili a quelli di {n} interventi in corso.',
+    hereTablet: 'su questo tablet',
+    herePhone: 'su questo dispositivo',
+    localTag: 'Solo {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 voce nel diario',
+    entriesMany: '{n} voci nel diario',
+    serverNumber: 'Intervento {n}',
+    notice: 'Puoi continuare a lavorare. Fino al chiarimento le tue voci restano {here}.',
+    noticeNewMatch: 'Si è aggiunto un altro intervento. Verifica di nuovo.',
+    review: 'Verificare l’attribuzione',
+    attach: 'Allega l’originale',
+    attachNotice: 'Il diario di «{title}» conterrà una copia in sola lettura del diario, della carta e delle foto. Squadre e orari restano invariati.',
+    attachBusy: 'Salvataggio dell’allegato …',
+    attachDone: 'Allegato salvato nel diario',
+    attachFailed: 'Allegato non salvato – verifica di nuovo la corrispondenza',
+    attachLocked: 'Chiudi l’intervento nell’altra scheda e riprova',
+    attachStorage: 'Lettura incompleta – l’originale resta {here}',
+    retry: 'Invia di nuovo l’allegato',
+    retryNotice: 'Manca la conferma per «{title}». Un nuovo invio non crea un secondo allegato.',
+    separate: 'Sincronizzare come intervento separato',
+    separateBusy: 'Sincronizzazione …',
+    later: 'Chiarire più tardi',
+    separateDone: 'Intervento separato – le voci vengono sincronizzate',
+    separateFailed: 'Non sincronizzato – le voci restano {here}',
+    rowSub: '«{title}» resta {here} finché l’attribuzione non è chiarita.',
+    rowAction: 'Chiarire',
+    status: 'Attribuzione aperta',
   },
   history: {
     title: 'Interventi',

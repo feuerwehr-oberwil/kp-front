@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay' | 'nextRapport'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -88,6 +88,42 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Editable again – later entries appear as addenda.',
     reopenedParkedOne: 'Editable again. 1 entry from this device that was not accepted after the close is being synced now – as an addendum.',
     reopenedParked: 'Editable again. {n} entries from this device that were not accepted after the close are being synced now – as addenda.',
+  },
+  duplicateReview: {
+    kicker: 'Sync',
+    title: 'Is this the same incident?',
+    ledeAlarm: 'An alarm has a similar time and location.',
+    ledeOther: 'An active incident has a similar time and location.',
+    ledeNone: 'No active incident matches anymore.',
+    ledeMany: '{n} active incidents have a similar time and location.',
+    hereTablet: 'on this tablet',
+    herePhone: 'on this device',
+    localTag: 'Only {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 entry in the log',
+    entriesMany: '{n} entries in the log',
+    serverNumber: 'Incident {n}',
+    notice: 'You can keep working. Until this is settled, your entries stay {here}.',
+    noticeNewMatch: 'Another incident has come in. Please check again.',
+    review: 'Check the match',
+    attach: 'Save original as attachment',
+    attachNotice: 'The log of «{title}» will link to a read-only copy of the log, map and photos. Teams and times stay unchanged.',
+    attachBusy: 'Saving attachment …',
+    attachDone: 'Attachment saved in the log',
+    attachFailed: 'Attachment not saved – check the match again',
+    attachLocked: 'Close the incident in the other tab and try again',
+    attachStorage: 'Could not read all data – original stays {here}',
+    retry: 'Resend attachment',
+    retryNotice: 'No confirmation for «{title}». Sending again will not create a second attachment.',
+    separate: 'Sync as a separate incident',
+    separateBusy: 'Syncing …',
+    later: 'Settle later',
+    separateDone: 'Separate incident – entries are being synced',
+    separateFailed: 'Not synced – entries stay {here}',
+    rowSub: '«{title}» stays {here} until the match is settled.',
+    rowAction: 'Settle',
+    status: 'Match open',
   },
   history: {
     title: 'Incidents',

@@ -5,6 +5,7 @@ import { ALL_EVENTS, type EventScope } from './eventScope'
 import type { SyncStatus } from './api/workspaceSync'
 import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from './incidentClosed'
 
+export const auditSlot = (id: string, owner: string) => `kp-audit-${id}:${owner}`
 export type PendingAuditEvent = ClientEvent & { client_id: string }
 /**
  * `refused` (24.09.2026) is the third bucket beside pending and rejected: events the server
@@ -19,7 +20,7 @@ export type PendingAuditEvent = ClientEvent & { client_id: string }
  * owed while it stays closed, never dropped — and, unlike a role refusal, owed again once the
  * Einsatz runs again (`requeueClosed`, «Wieder öffnen»), which is why the two are kept apart.
  */
-interface StoredAuditEvents { pending: PendingAuditEvent[]; rejected: PendingAuditEvent[]; refused?: PendingAuditEvent[]; closed?: PendingAuditEvent[] }
+export interface StoredAuditEvents { pending: PendingAuditEvent[]; rejected: PendingAuditEvent[]; refused?: PendingAuditEvent[]; closed?: PendingAuditEvent[] }
 /** The values useAuditEvents renders from — one snapshot that keeps its identity until one of
  *  them changes (see AuditEventStore.view). */
 export interface AuditView {
@@ -106,7 +107,7 @@ export class AuditEventStore {
     return next
   }
 
-  private get key() { return `kp-audit-${this.incidentId}:${this.ownerId}` }
+  private get key() { return auditSlot(this.incidentId, this.ownerId) }
   private get writable() { return this.running && !this.readOnly }
 
   private load(): Promise<void> {

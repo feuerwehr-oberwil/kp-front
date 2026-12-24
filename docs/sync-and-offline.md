@@ -10,6 +10,53 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 
 ## The model
 
+- An editor can open a manual Einsatz or Übung offline. The device saves the create request
+  and its UUID under that editor's account. On reconnect the server checks the editor and
+  the original request before acknowledging a retry. The existing workspace and journal
+  outboxes send their edits after this acknowledgement.
+- **The server holds an offline Einsatz while a running Einsatz may be the same event** (field
+  test 21.12.2026, owner pick «Vor dem Senden prüfen»). The publish carries `X-Create-Offline`.
+  `app/incident_duplicates` then looks for a match. A match is a running Einsatz of the same
+  class (Übung or real). It started within four hours of the offline Einsatz and lies within
+  150 m of it. Without a coordinate on either side, the street line decides. The server checks
+  in this order: the retry answer, the geocoder, the match. The match and the create run under
+  one lock. So the server never asks again for a receipt it already holds, and two tablets that
+  reconnect together create one Einsatz. A match answers 409 `possible_duplicate` with every
+  current match. The device keeps the matches with the receipt (`lib/api/localIncidents`) and
+  stops sending it: no reconnect and no queued edit publishes a held Einsatz. The outboxes keep
+  every edit on the device as before. «Ist das derselbe Einsatz?» (`components/DuplicateReview`)
+  shows both Einsätze. «Zuordnung prüfen» opens the server's Einsatz. «Als eigenen Einsatz
+  synchronisieren» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
+  that list names every current match, and records the list in the create event. The app then
+  opens that Einsatz, because only the open Einsatz sends its waiting entries. «Später
+  klären» closes the sheet. A Meldeleiste row stands until the decision. ⚠️ A match is a
+  question: place and time do not prove one event. Nothing merges, re-keys or drops a record.
+  The server does not check an online create. ⚠️ The alarm path takes no lock: an alarm that
+  commits while a publish is past its match check still opens beside it. The server holds a
+  publish that arrives after the alarm.
+  The card shows «Zuordnung offen» while the operator can review the matches online.
+  It hides «Jetzt synchronisieren» until the review ends. Storage and delivery errors take priority.
+  With an empty alarm time the offline request keeps the device's original start time.
+  The create acknowledgement clears the map's pending state only if the map has no edits.
+  Each outbox still waits for its own acknowledgement.
+- **The same Einsatz on the tablet and the server** (21.12.2026). Open the matching Einsatz
+  with «Zuordnung prüfen». In that Einsatz, choose «Klären» and then «Original als Beilage sichern».
+  The server adds [one row to the Verlauf](verlauf-coverage.md#there-are-two-records-not-one).
+  It leaves the active workspace, Trupps and timers unchanged. This record has no undo.
+  The tablet takes the offline Einsatz's edit lock. It waits up to 15 s for photos and recordings
+  that are still on their way into the queue (`lib/tabLock` · `capturesQueued`). It checks the owner of each queue.
+  Before sending, it records the chosen destination and removes the draft from the editable list.
+  A lost reply leaves that destination in place across restarts.
+  Other tabs check the shared receipt before publishing. A late duplicate warning preserves the destination.
+  «Beilage erneut senden» retries only that destination.
+  The [server](API.md#offline-original) checks for an existing receipt before it reports a stale match.
+  A `stale_match` response restores the editable original and replaces the list of matches, including after deletion of an Übung.
+  A file or PDF refusal restores editing when the server confirms `offline_not_filed` for both ids.
+  A timeout, proxy error or failed sign-in after a lost reply keeps the destination.
+  The device checks the file and JSON limits before it starts the first upload.
+  Even with no remaining match, only the operator can publish a separate Einsatz.
+  After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
+  A failed read or a concurrent edit leaves the original on the device.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),

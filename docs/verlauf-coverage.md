@@ -30,6 +30,12 @@ Nachalarm, automatic archival (untouched, stale, and an Übung idle for `alarms.
 two rows are ALL the Verlauf learns of a presentation: its pointers and views are never recorded
 ([`presentation.md`](presentation.md)).
 
+When an editor [confirms a duplicate](sync-and-offline.md#the-model), one system row links
+to the tablet's original record. The PDF shows the Verlauf, Lagekarte and photos.
+The ZIP preserves the original data and files. Individual entries stay in the Beilage.
+The [attachment route](API.md#offline-original) uses `sysoffline` plus the source UUID in hex for the row id.
+It records one `incident.attach` event in the audit stream. A retry adds neither a row nor an event.
+
 ## What the server observes (since 24.09.2026)
 
 Observations of the outside world are written by the scheduler, never by a

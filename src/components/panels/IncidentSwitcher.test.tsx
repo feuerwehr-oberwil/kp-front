@@ -5,6 +5,7 @@ import { IncidentSwitcher } from './IncidentSwitcher'
 import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { einsatzHeadName } from '../../lib/format'
+import { Overlays } from '../../lib/ui'
 import { stubMatchMedia } from '../../test/dom.test-utils'
 
 afterEach(cleanup)
@@ -75,6 +76,27 @@ describe('IncidentSwitcher · Einsatz verlassen', () => {
     status: 'offen', is_archived: false, is_exercise: false,
   } as unknown as IncidentMeta
   const other = { ...active, id: 'inc-2', title: 'Ölspur Hauptstrasse', address: 'Hauptstrasse 2' } as IncidentMeta
+
+  it('suppresses a manual sync failure after disconnect and deduplicates online retries', async () => {
+    const cp = appConfig.copy.incidentSwitcher
+    let disconnect = true
+    const onSyncNow = async () => {
+      if (disconnect) window.dispatchEvent(new Event('offline'))
+      throw new Error('Records awaiting acknowledgement')
+    }
+    render(<Overlays />)
+    renderActive({ active, onSyncNow })
+    const retry = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: cp.syncNow })) })
+    try {
+      await retry()
+      expect(screen.queryByText(cp.syncErrorToast)).toBeNull()
+      disconnect = false
+      act(() => { window.dispatchEvent(new Event('online')) })
+      await retry()
+      await retry()
+      expect(screen.getAllByText(cp.syncErrorToast)).toHaveLength(1)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
 
   it('sits under the running rows, above «Alle Einsätze», and says the Einsatz runs on', () => {
     const leave = vi.fn()
@@ -366,6 +388,26 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       act(() => { window.dispatchEvent(new Event('online')) })
       expect(pill().querySelector('.ip-sync-word')).toBeNull()
       expect(cardPill()?.textContent).toBe(cp.saved)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  it('shows a held create as awaiting review and offers no sync that could bypass the review', () => {
+    const editor = { display_name: 'Muster Anna', color: null, role: 'editor' as const }
+    try {
+      for (const syncStatus of ['pending', 'offline', 'synced'] as const) {
+        renderShut({ syncStatus, reviewPending: true, user: editor })
+        expect(pill().getAttribute('aria-label')).not.toContain(cp.offlineShort)
+        expect(pill().dataset.sync).toBe(syncStatus)
+        fireEvent.click(pill())
+        expect(document.querySelector('.ip-card-pill.ip-status-pending')?.textContent).toBe(appConfig.copy.duplicateReview.status)
+        expect(screen.queryByRole('button', { name: cp.syncNow })).toBeNull()
+        act(() => { window.dispatchEvent(new Event('offline')) })
+        expect(pill().getAttribute('aria-label')).toContain(cp.offlineShort)
+        act(() => { window.dispatchEvent(new Event('online')) })
+        cleanup()
+      }
+      renderShut({ reviewPending: true, syncStatus: 'storage', user: editor })
+      expect(pill().getAttribute('aria-label')).toContain(cp.storageShort)
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 

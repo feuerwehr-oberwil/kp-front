@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { appConfig } from '../config/appConfig'
 import { isDemoMode } from './deploymentConfig'
 import { haversineM } from './geo'
+import { createFirst } from './api'
 import { linkSessionHeaders } from './linkMode'
 import { loadPrefs, savePrefs, type SharePositionPref } from './prefs'
 import type { LngLat } from '../types'
@@ -210,7 +211,8 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
     const url = `/api/incidents/${incidentId}/positions/${current.personId}?device=${encodeURIComponent(current.deviceId)}`
     // Bare `fetch` because this one is fire-and-forget — no ApiError, no refresh-and-retry, no
     // toast. It still has to say which session it is asking with (api · rawFetch).
-    void fetch(url, { method: 'DELETE', headers: linkSessionHeaders() }).catch(() => {})
+    // An Einsatz on this device only has no position on the server yet.
+    void (createFirst(url) ?? fetch(url, { method: 'DELETE', headers: linkSessionHeaders() })).catch(() => {})
   }, [incidentId])
 
   const stop = useCallback(() => {
@@ -272,7 +274,10 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       }
       // Bare `fetch` because a 409 is an ANSWER here, not an error to be thrown (see below) —
       // so the session-mode header rides by hand, as it must on every /api call (api · rawFetch).
-      const res = await fetch(`/api/incidents/${incidentId}/positions`, {
+      const path = `/api/incidents/${incidentId}/positions`
+      await createFirst(path, { method: 'POST' }) // not while the Einsatz is on this device only
+      if (!alive) return // switched off while it waited
+      const res = await fetch(path, {
         method: 'POST',
         headers: { ...linkSessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
