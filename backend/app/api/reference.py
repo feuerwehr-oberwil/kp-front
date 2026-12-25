@@ -360,6 +360,9 @@ async def download_reference(
         ).first() is not None
         if has_revisions:
             raise HTTPException(status_code=404, detail="Planversion nicht gefunden")
+    # Everything is read. The answer below may wait for others that are being made (`_make_slots`), and
+    # must not keep a database connection from the rest of the server meanwhile.
+    await db.commit()
     # Optional spatial crop: the Leitungskataster layers are region-wide (tens of MB); a client
     # caching/rendering only the incident area passes a bbox so we return just the intersecting
     # features. Cheap AABB test on each feature's coordinate bounds (errs toward inclusion).
@@ -397,7 +400,9 @@ async def download_reference(
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
-    headers = _download_headers(v is not None, media_type)
+    # Replaced between the device's look at the list and this request: these are the new bytes, and the
+    # browser must not keep them for a year under the old version's address.
+    headers = _download_headers(v == ds.current_version, media_type)
     # An ETag for every stored file, and the 304 that goes with it: `FileResponse` sends a tag but
     # never answers one, so a device paid for a whole Leitungen layer on every look at the map.
     if ds.kind in {"addresses", "gwr", "map:base", "map:photo"} and ds.source_digest and not compact:

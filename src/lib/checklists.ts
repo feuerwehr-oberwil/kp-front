@@ -33,7 +33,8 @@
 
 import { warmImages } from './warmImages'
 import { readReferenceDocument, resetSharedReferenceList, sharedReferenceList } from './api/reference'
-import { readThrough } from './idb'
+import { isUnverifiable } from './api'
+import { idbGet, readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
 import { matchesAnyQuery, matchesQuery, searchQuery, type SearchQuery } from './search'
@@ -254,13 +255,17 @@ export async function loadTemplates(): Promise<ChecklistTemplate[]> {
     CACHE_KEY,
     async () => {
       const list = await sharedReferenceList()
+      let unreached: unknown
       const fetched = await Promise.all(
         (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) =>
           readReferenceDocument(d)
             .then((j) => (isTemplate(j) ? j : null))
-            .catch(() => null),
+            .catch((e: unknown) => { if (isUnverifiable(e)) unreached = e; return null }),
         ),
       )
+      // A connection that went away in the middle: the last set this device kept is complete, this one
+      // is not. (A document the server refuses, or that is no template, is left out for good.)
+      if (unreached && hasTemplates(await idbGet(CACHE_KEY))) throw unreached
       // ⚠️ An Objektbesuch checklist is not an Einsatz checklist: it shares the distribution
       // (`checklists:<id>`), never the surface (docs/object-visits.md). Left out HERE, before the
       // cache is written, so no incident surface can ever list one.

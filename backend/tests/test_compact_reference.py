@@ -57,6 +57,9 @@ def _layer(geometry: object, **feature: object) -> dict:
         _layer({"type": "Point", "coordinates": [1e300, 47.5]}),
         _layer({"type": "Point", "coordinates": [True, 47.5]}),
         _layer({"type": "Point", "coordinates": ["7.5", 47.5]}),
+        _layer({"type": "Point", "coordinates": "75"}),
+        _layer({"type": "Point", "coordinates": [-0.0, 47.5]}),
+        _layer({"type": "Point", "coordinates": [10**400, 47]}),
         _layer({"type": "LineString", "coordinates": [7.5, 47.5]}),  # nested wrongly
         _layer({"type": "Polygon", "coordinates": [[7.5, 47.5], [7.6, 47.6]]}),
         _layer({"type": "GeometryCollection", "geometries": []}),
@@ -77,6 +80,7 @@ def test_what_the_columns_cannot_say_stays_as_it_is(layer):
         [["Weg", "1", 9999, "Ort", 7.5]],
         [["Weg", "1", 9999, "Ort", 7.5, 47.5, "more"]],
         [["Weg", "1", 9999, "Ort", None, 47.5]],
+        [["Weg", "1", 9999, "Ort", "7.5", "47.5"]],
         ["Weg"],
         {"1": []},
     ],
@@ -90,6 +94,7 @@ def test_an_unknown_address_row_stays_as_it_is(rows):
     [
         {"01": {"gwr": {}, "entrances": [], "plants": []}},  # the number would lose its zero
         {"x": {"gwr": {}, "entrances": [], "plants": []}},
+        {str(2**53 + 1): {"gwr": {}, "entrances": [], "plants": []}},  # the browser would round it
         {"1": {"gwr": {}, "entrances": [], "plants": [], "more": 1}},
         {"1": {"gwr": {"a": 1}, "entrances": [], "plants": []}, "2": {"gwr": {}, "entrances": [], "plants": []}},
         {"1": {"gwr": {}, "entrances": [[7.5, 47.5, None, "Ort"]], "plants": []}},

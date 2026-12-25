@@ -38,8 +38,9 @@ type _Key = tuple[Name, Coding]
 
 FAST_QUALITY = 5
 BEST_QUALITY = 10
-#: Below this the best quality saves a few hundred bytes at most.
-WORTH_IMPROVING = 8 * 1024
+#: What the best quality is for: below, it saves a few hundred bytes; above, the columns did not fit
+#: and the plain file is here, which would take the core for half a minute.
+WORTH_IMPROVING = range(8 * 1024, 8 * 1024 * 1024)
 
 
 class Encoded(NamedTuple):
@@ -93,12 +94,12 @@ class EncodedCache:
         try:
             async with lock:
                 if (hit := self.get(key)) is None:
-                    made = await anyio.to_thread.run_sync(_make, make, coding)
+                    made = await anyio.to_thread.run_sync(_make, make, coding, limiter=_make_slots)
                     if made is None:
                         return None
                     raw, hit = made
                     self.put(key, hit)
-                    if improve and coding == "br" and len(hit.body) >= WORTH_IMPROVING:
+                    if improve and coding == "br" and len(raw) in WORTH_IMPROVING:
                         task = asyncio.create_task(self._improve(key, raw))
                         self._improving.add(task)
                         task.add_done_callback(self._improving.discard)
@@ -117,6 +118,9 @@ class EncodedCache:
             self.size += len(body) - len(kept.body)
 
 
+#: After a deploy one map asks for a station's nine layers at once, and each is parsed whole: this many
+#: are in memory together, and the server's other work keeps its worker threads.
+_make_slots = anyio.CapacityLimiter(2)
 #: One answer at a time: the best quality takes a whole core for seconds.
 _improve_slot = anyio.CapacityLimiter(1)
 

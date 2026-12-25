@@ -467,8 +467,10 @@ export default defineConfig(({ mode }) => {
               // while the version stands, and their offline copy is IndexedDB. In the 50 entries of the
               // generic rule below, a station's four dozen Checklisten pushed out the map layers an
               // Einsatz had just downloaded for offline (measured 25.12.2026: 2 of 9 were left after one restart).
-              urlPattern: /\/api\/reference\/(?:checklists|tafel|inventory)(?:%3A|:)[^/?:%]+\?v=\d+&at=\d+$/i,
+              // A name may have an umlaut («%C3%BC»); a second colon is a picture, by the rule further down.
+              urlPattern: /\/api\/reference\/(?:checklists|tafel|inventory)(?:%3A|:)(?:[^/?:%]|%(?!3A))+\?v=\d+&at=\d+$/i,
               handler: 'NetworkOnly',
+              options: { plugins: [referenceSessionPlugin] },
             },
             {
               // A PINNED plan revision (`/api/reference/plan:x?v=3`) is IMMUTABLE by construction

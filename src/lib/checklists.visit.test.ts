@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }))
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiGet }))
 
-import { __resetIdbForTests } from './idb'
+import { ApiError } from './api'
+import { __resetIdbForTests, idbGet } from './idb'
 import { resetSharedReferenceList } from './api/reference'
 import { loadTemplates } from './checklists'
 
@@ -39,5 +40,38 @@ describe('loadTemplates and kind «visit»', () => {
     const list = await loadTemplates()
     expect(list.length).toBeGreaterThan(0)
     expect(list.some((t) => t.kind === 'visit')).toBe(false)
+  })
+})
+
+describe('loadTemplates while the connection goes away', () => {
+  const doc = (id: string) => ({ id, kind: 'action', title: id, version: 1, source: 's', phases: [] })
+  const answers = (failing: Record<string, number>) => apiGet.mockImplementation(async (path: string) => {
+    if (path === '/api/reference') return ['fu', 'rwa', 'öl'].map((id) => row(`checklists:${id}`))
+    const id = /checklists:([^?]+)/.exec(decodeURIComponent(path))![1]
+    if (id in failing) throw new ApiError(failing[id], 'no')
+    return doc(id)
+  })
+  const load = async () => { resetSharedReferenceList(); return (await loadTemplates()).map((t) => t.id).sort() }
+
+  beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory()
+    __resetIdbForTests()
+    apiGet.mockReset()
+  })
+
+  it('keeps the last complete set instead of a shorter one', async () => {
+    answers({})
+    expect(await load()).toEqual(['fu', 'rwa', 'öl'])
+    await vi.waitFor(async () => expect(await idbGet('kp-front-checklists')).toHaveLength(3))
+    answers({ rwa: 0 })
+    expect(await load()).toEqual(['fu', 'rwa', 'öl'])
+    expect(await idbGet('kp-front-checklists')).toHaveLength(3)
+    // …but what the server says is gone, is gone
+    answers({ rwa: 404 })
+    expect(await load()).toEqual(['fu', 'öl'])
+  })
+  it('shows what arrived on a device that has no set yet', async () => {
+    answers({ rwa: 0 })
+    expect(await load()).toEqual(['fu', 'öl'])
   })
 })

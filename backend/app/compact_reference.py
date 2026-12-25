@@ -28,6 +28,8 @@ import numpy as np
 FORM = "c1"
 #: 10^-7 degrees is about a centimetre, and what the registers are stored with.
 MAX_DECIMALS = 7
+#: The browser adds up whole numbers exactly as far as this.
+MAX_WHOLE = 2**53 - 1
 
 
 def dump(value: object) -> bytes:
@@ -57,12 +59,17 @@ def _deltas(pairs: list[float]) -> tuple[int, list[int]] | None:
     `MAX_DECIMALS` would be needed, or the list is no list of finite pairs."""
     if not pairs:
         return 0, []
+    # `type`, not isinstance: JSON's true is no coordinate, and in Python it is an int. A text would
+    # become a number here.
+    if len(pairs) % 2 or not set(map(type, pairs)) <= {int, float}:
+        return None
     try:
         values = np.array(pairs, dtype=np.float64)
-    except (TypeError, ValueError):
+    except OverflowError:  # a whole number longer than a double
         return None
-    # 180 degrees and Swiss metres both fit; beyond, a step would not fit a whole number
-    if values.ndim != 1 or len(values) % 2 or not (np.abs(values) < 1e8).all():
+    # 180 degrees and Swiss metres both fit; beyond, a step would not fit a whole number. A whole number
+    # has no -0 either.
+    if not (np.abs(values) < 1e8).all() or np.signbit(values[values == 0]).any():
         return None
     for decimals in range(MAX_DECIMALS + 1):
         whole = np.rint(values * 10**decimals)
@@ -88,10 +95,8 @@ def _flatten(node: Any, depth: int, counts: list[int], points: list[float]) -> N
     else:
         counts.append(len(node))
     if depth <= 1:
-        for point in node:
-            # `type(…)`, not isinstance: JSON's true is no coordinate, and in Python it is an int
-            if len(point) != 2 or type(point[0]) not in (int, float) or type(point[1]) not in (int, float):
-                raise _UnevenError
+        if any(len(point) != 2 for point in node):
+            raise _UnevenError
         points.extend(chain.from_iterable(node))
         return
     for child in node:
@@ -186,6 +191,8 @@ def compact_buildings(register: object) -> bytes | None:
     if not all(egid.isascii() and egid.isdigit() and str(int(egid)) == egid for egid in rows):
         return None
     egids = sorted(map(int, rows))
+    if egids and egids[-1] > MAX_WHOLE:
+        return None
     entries = [rows[str(egid)] for egid in egids]
     if any(not isinstance(e, dict) or set(e) != {"gwr", "entrances", "plants"} for e in entries):
         return None

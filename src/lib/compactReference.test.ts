@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COMPACT_REFERENCE as fixture } from '../test/compactReference'
+import { referenceUrl } from './api/reference'
 import { fetchLayerFile, heldLayerFile, layerFileUrl, layerWarmUrl, plainReference } from './compactReference'
 
 describe('plainReference', () => {
@@ -15,6 +16,10 @@ describe('plainReference', () => {
   })
   it('refuses columns it does not know', () => {
     expect(() => plainReference({ compact: 'geo/2' })).toThrow('unknown columns')
+  })
+  it('leaves a plain file alone that has a `compact` member of its own', () => {
+    const own = { type: 'FeatureCollection', features: [], compact: true }
+    expect(plainReference(own)).toBe(own)
   })
 })
 
@@ -37,6 +42,19 @@ describe('a map layer’s file', () => {
     for (const whole of [LAYER, `${LAYER}?v=2`]) for (const url of [whole, layerFileUrl(whole)]) expect(pattern.test(url), url).toBe(true)
     for (const other of [layerFileUrl(`${LAYER}?bbox=1,2,3,4`), `${LAYER}/tiles?v=1`, '/api/reference/gwr?form=c1']) expect(pattern.test(other), other).toBe(false)
   })
+  // …nor the registry's documents, which have their offline copy in IndexedDB
+  it.each([
+    ['the service worker', '../../vite.config.ts', /urlPattern: \/(\S+at=\S+)\/i,\s+handler: 'NetworkOnly'/],
+    ['the iPhone app', '../../ios/App/App/Station/KpRules.swift', /#"(.+at=.+)"#, \.network\(keep: true\)/],
+  ])('%s leaves the documents out of that store, and the pictures in it', (_, file, rule) => {
+    const pattern = new RegExp(rule.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1] ?? 'no rule')
+    for (const id of ['checklists:fu', 'checklists:übung', 'tafel:lage', 'inventory:tlf']) {
+      expect(pattern.test(`${referenceUrl(id, 3)}&at=5`), id).toBe(true)
+    }
+    for (const other of [`${referenceUrl('checklists:fu:p1', 3)}&at=5`, `${referenceUrl('geo:wasser', 3)}&at=5`, referenceUrl('checklists:fu', 3)]) {
+      expect(pattern.test(other), other).toBe(false)
+    }
+  })
   it('opens the copy an older build kept when nothing else answers', async () => {
     const old = new Response('{}')
     const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('Failed to fetch') })
@@ -54,9 +72,15 @@ describe('a map layer’s file', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
     vi.stubGlobal('caches', { match: async (url: string) => { looked.push(url); return url.includes('bbox') ? undefined : new Response('whole') } })
     expect(await (await fetchLayerFile(`${LAYER}?v=2&bbox=1,2,3,4`)).text()).toBe('whole')
-    expect(looked).toEqual([
-      `${LAYER}?v=2&bbox=1,2,3,4&form=c1`, `${LAYER}?v=2&bbox=1,2,3,4`, `${LAYER}?v=2&form=c1`,
-    ])
+    // first, too: the cut-outs beside it are from before the device had it
+    expect(looked).toEqual([`${LAYER}?v=2&form=c1`])
+  })
+  it('gives a link’s guest nothing of the account’s copies', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    vi.stubGlobal('caches', { match: async () => new Response('the account’s') })
+    vi.stubGlobal('location', { pathname: '/l/v-0123456789' })
+    await expect(fetchLayerFile(LAYER)).rejects.toThrow('Failed to fetch')
+    expect(await heldLayerFile(LAYER)).toBeUndefined()
   })
   it('stops when the caller gave up', async () => {
     const fetchMock = vi.fn(async () => { throw new DOMException('gone', 'AbortError') })

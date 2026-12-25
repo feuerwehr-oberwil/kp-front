@@ -12,6 +12,8 @@
  * dividing gives the very number the decimal text would have parsed to.
  */
 
+import { onLinkPage } from './linkMode'
+
 export const COMPACT_FORM = 'c1'
 
 /** Each distinct value once, and per row which one it is. */
@@ -45,7 +47,9 @@ interface CompactBuildings {
 }
 type Compact = CompactGeometry | CompactGeo | CompactAddresses | CompactBuildings
 
-const isCompact = (v: unknown): v is Compact => !!v && typeof v === 'object' && 'compact' in v
+/** Columns name their layout (`geo/1`). Any other `compact` is a plain file's own member. */
+const isCompact = (v: unknown): v is Compact =>
+  !!v && typeof v === 'object' && 'compact' in v && typeof v.compact === 'string' && /^\w+\/\d+$/.test(v.compact)
 
 /** The points of `steps`, one after the other. */
 function pointReader({ scale, c }: Steps): () => Position {
@@ -127,13 +131,17 @@ export const layerFileUrl = (url: string): string =>
 /** The whole layer that an Einsatz's cut-out (`?bbox=`) is taken from. */
 const wholeLayer = (url: string): string => url.replace(/[?&]bbox=[^&]*/, '')
 
-/** Every address this device may hold the layer under, the best one first. The plain one is what a
- *  build before 25.12.2026 kept; the whole layer stands in for a cut-out, for it says all that and more. */
+/** Every address this device may hold the layer under, the best one first. The whole layer in columns
+ *  comes before a cut-out: a device that has it asks for it again at every Einsatz and for no cut-out
+ *  any more (`layerWarmUrl`), so its cut-outs are older. The plain ones are what a build before
+ *  25.12.2026 kept. */
 const layerAddresses = (url: string): string[] =>
-  [...new Set([url, wholeLayer(url)].flatMap((u) => [layerFileUrl(u), u]))]
+  [...new Set([layerFileUrl(wholeLayer(url)), layerFileUrl(url), url, wholeLayer(url)])]
 
-/** This device's copy of a map layer, whichever it has. */
+/** This device's copy of a map layer, whichever it has. A link's guest has none: the copies are the
+ *  signed-in account's, and the server may refuse them to the link (public/sw-media-cache.js). */
 export async function heldLayerFile(url: string, options?: MultiCacheQueryOptions): Promise<Response | undefined> {
+  if (onLinkPage()) return undefined
   for (const address of layerAddresses(url)) {
     const held = await caches.match(address, options)
     if (held) return held
