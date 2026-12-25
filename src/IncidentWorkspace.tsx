@@ -88,6 +88,7 @@ import { useIncidentPlanBindings } from './lib/useIncidentPlanBindings'
 import { buildLabel } from './lib/buildInfo'
 import { consumeJustUpdated } from './lib/swUpdate'
 import { useIsPhone, useMediaQuery } from './lib/useIsPhone'
+import { useMeldungOpen } from './lib/useMeldung'
 import { PHONE_LANDSCAPE_QUERY, WIDE_QUERY } from './lib/breakpoints'
 import { onReachable } from './lib/connectivity'
 import { Splash } from './components/Splash'
@@ -1602,8 +1603,12 @@ function IncidentWorkspaceView({
   // pinTakenBackAfterReview) – the same row, for whoever may answer it (the stamp effect below)
   const reviewShown = !readOnly && ((needsReview && !intakeReviewedAt) ||
     (isEditor && !isEl && pinTakenBackAfterReview(incidentMeta, intakeReviewedAt)))
-  const buildingFirst = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
-    coverPhase === 'off' && mapShown && running && !replayActive && !asLink && !tabLockLost && !reviewShown)
+  // ⚠️ …and on a phone not while an alarm or the ringing question stands open on the strip: the two
+  // covered the whole Karte. The chip's count says that Sofortmassnahmen wait.
+  const urgentOpen = useMeldungOpen('notfall', 'atemschutz', 'alarm', 'watch') && isPhone
+  const firstOpen = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
+    coverPhase === 'off' && mapShown && running && !replayActive && !asLink && !tabLockLost && !reviewShown && !urgentOpen)
+  const buildingFirst = { ...firstOpen, waits: urgentOpen }
   const openWeatherDetails = useCallback(() => {
     const [lng, lat] = incidentView.center
     const url = appConfig.copy.weather.detailsUrl.replace('{lat}', String(lat)).replace('{lng}', String(lng))

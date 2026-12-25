@@ -25,8 +25,8 @@
    anything needs a scroll – «The gate on a short screen» at the end of this file.
    ⚠️ --pin-step is what the PIN step measures: it moves with every size below (e2e/login-fit). */
 .login-gate { --gate-pad: var(--sp-5); --pin-step: 704px; align-items: start;
-  padding: max(var(--gate-pad), calc((100dvh - var(--pin-step)) / 2)) max(var(--gate-pad), env(safe-area-inset-right))
-    var(--gate-pad) max(var(--gate-pad), env(safe-area-inset-left)); }
+  padding: max(var(--gate-pad), calc((100dvh - var(--pin-step)) / 2)) max(var(--gate-side, var(--gate-pad)), env(safe-area-inset-right))
+    var(--gate-pad) max(var(--gate-side, var(--gate-pad)), env(safe-area-inset-left)); }
 .login-gate .login-card { min-height: min(var(--pin-step), calc(100dvh - 2 * var(--gate-pad))); }
 .login-card { width: min(408px, 100%); display: flex; flex-direction: column; gap: 24px;
   background: var(--glass); border: 1px solid var(--glass-line);

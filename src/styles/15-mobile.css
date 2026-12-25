@@ -950,8 +950,12 @@
   .pp-sheet.is-kb .pp-map { display: none; }
   .pp-sheet.ip-sheet.ui-dialog.is-kb { height: calc(100dvh - var(--kb-inset, 0px) - 12px); }
 
-  /* confirm dialog stays centred but fits the narrow screen with safe-area gutters */
-  .confirm-card { width: min(420px, calc(100vw - 24px)); }
+  /* every centred card and question stands on ONE edge, the bars' (01-tokens · --phone-card); the
+     Trupps' own two say it in Atemschutz.module and TruppFinder.module */
+  .confirm-card, .dw-card, .cv-modal, .wb-trupp-pick, .wb-cal-pop { width: var(--phone-card); }
+  .login:not(.login-gate), .ip-emptyapp { padding-inline: var(--float-gap); }
+  .login-gate { --gate-side: var(--float-gap); }
+  .login-card, .ip-emptyapp-card { width: min(440px, 100%); }
   /* ⚠️ The action row could neither shrink nor wrap, and it is right-aligned – so a long confirm
      label («Anderes Gebäude wählen», 20.09.2026) overflowed to the LEFT and pushed «Abbrechen»
      through the card's padding into its corner curve. On a phone the buttons share the row, and
