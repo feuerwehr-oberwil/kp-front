@@ -10,10 +10,10 @@ beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'spa-fingerprint-')) })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
 /** the fingerprint of a small SPA as `vite build` leaves it; `level` = how hard the copies are packed */
-const fingerprint = ({ stamp = 'dev · 1', revision = 'aaa', app = 'app()', level = 9, up = '../../' } = {}) => {
+const fingerprint = ({ stamp = 'dev · 1', revision = 'aaa', app = 'app()', worker = '', level = 9, up = '../../' } = {}) => {
   const dist = mkdtempSync(join(dir, 'dist-'))
   mkdirSync(join(dist, 'assets'))
-  const sw = `precache([{url:"assets/index-1.js",revision:null},{url:"index.html",revision:"${revision}"}])`
+  const sw = `self.kpBuild="${revision}";${worker}precache([{url:"assets/index-1.js",revision:null},{url:"index.html",revision:"${revision}"}])`
   writeFileSync(join(dist, 'index.html'), `<meta name="kp-build" content="${stamp}"><script src="assets/index-1.js"></script>`)
   writeFileSync(join(dist, 'assets/index-1.js'), app)
   writeFileSync(join(dist, 'assets/index-1.js.gz'), gzipSync(app, { level }))
@@ -31,6 +31,7 @@ it('is the same for two builds of one commit in two folders', () => {
 
 it('changes with any byte of the app', () => {
   expect(fingerprint({ app: 'app(1)' })).not.toBe(fingerprint())
+  expect(fingerprint({ worker: 'skipWaiting();' })).not.toBe(fingerprint())
 })
 
 it('refuses a folder that is no built SPA', () => {

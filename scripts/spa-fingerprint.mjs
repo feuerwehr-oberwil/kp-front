@@ -8,8 +8,8 @@
 // Dockerfile produces.
 //
 // Left out: the build stamp in index.html (`kp-build`: commit and time – vite.config.ts), and what
-// follows from it, index.html's revision in the service worker's precache list. sw.js.map holds that
-// list once more, so it is only listed. A source map names the PWA plugin's virtual module by its way
+// follows from it: index.html's revision in the service worker, in the precache list and as the
+// build's name (`self.kpBuild`). sw.js.map holds that list once more, so it is only listed. A source map names the PWA plugin's virtual module by its way
 // up from the checkout, so the number of `../` before it depends on where that lies. The .br and .gz copies count as what they unpack to: two
 // Node versions may pack the same bytes differently.
 import { createHash } from 'node:crypto'
@@ -25,7 +25,12 @@ function content(name, body) {
   if (name.endsWith('.br')) return content(name.slice(0, -3), brotliDecompressSync(body))
   if (name.endsWith('.gz')) return content(name.slice(0, -3), gunzipSync(body))
   if (name === 'index.html') return body.toString().replace(/(<meta name="kp-build" content=")[^"]*/, '$1')
-  if (name === 'sw.js') return body.toString().replace(/\{[^{}]*\burl:\s*["'`]index\.html["'`][^{}]*\}/, '{index.html}')
+  if (name === 'sw.js') {
+    const text = body.toString()
+    const [entry = ''] = /\{[^{}]*\burl:\s*["'`]index\.html["'`][^{}]*\}/.exec(text) ?? []
+    const [, revision] = /\brevision:\s*["'`](\w+)/.exec(entry) ?? []
+    return revision ? text.replaceAll(revision, 'index.html') : text
+  }
   if (name === 'sw.js.map') return ''
   if (name.endsWith('.map')) return body.toString().replace(/"(\.\.\/)+(?=@vite-plugin-pwa\/virtual:)/g, '"')
   return body
