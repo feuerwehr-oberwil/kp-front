@@ -26,6 +26,13 @@ The apps never load code from a server: both stores forbid it, and an Einsatz mu
 The web code inside reads them at the build (`scripts/native-build.ts` · `storeVersion`) and stops if the
 places differ. The app shows «1.0.1 (2)» in its menu.
 
+**Lowest system.** A phone below it keeps the last version it got and is offered no newer one.
+
+| | Lowest | Where | Why |
+| --- | --- | --- | --- |
+| iPhone, iPad | iOS 17.0, on for example the iPhone XR, XS and SE (2nd generation) and the iPad 6th generation | `project.pbxproj` · `IPHONEOS_DEPLOYMENT_TARGET`, 10 times | the oldest that Xcode 27 simulates, so each version can be tried on it |
+| Android | Android 7; WebView 111 for the right colours | `variables.gradle` · `minSdkVersion`, `capacitor.config.ts` · `minWebViewVersion` | `color-mix` came with WebView 111; below it the app runs and says so at each start |
+
 ## Build: one command per app
 
 1. Clean checkout of `main`. The numbers go up in a commit of their own.
