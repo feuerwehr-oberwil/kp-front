@@ -486,6 +486,26 @@ describe('releasing photos the server holds (storage growth)', () => {
     expect(await att('ova1')).toBeTruthy()
   })
 
+  it('keeps a photo added while the fresh read is in the air', async () => {
+    const doc = await newDraft()
+    const deps = server.deps()
+    await requestSave(doc.id, { ...deps, get: async (id) => {
+      const answer = await deps.get(id)
+      await addPhoto(doc.id, 'ova1')
+      return answer
+    } })
+    expect(await (await att('ova1'))?.blob?.text()).toBe('jpeg')
+    await requestSave(doc.id, server.deps())
+    expect(server.atts.has(`${doc.id}/ova1`)).toBe(true)
+  })
+
+  it('keeps a stored photo the visit does not name yet – several are picked, the first is prepared', async () => {
+    const doc = await newDraft()
+    await putAttachment('ova1', { blob: new Blob(['jpeg']), thumb: null, type: 'image/jpeg', sha256: 'sha-ova1', size: 4, visitId: doc.id })
+    await requestSave(doc.id, server.deps())
+    expect(await (await att('ova1'))?.blob?.text()).toBe('jpeg')
+  })
+
   it('a discarded visit keeps no photo here once the server holds the discarded revision', async () => {
     const doc = await newDraft()
     await addPhoto(doc.id, 'ova1')

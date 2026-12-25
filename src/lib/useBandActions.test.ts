@@ -217,3 +217,18 @@ describe('a band-scoped answer stops at the band', () => {
     expect(result.current.shifts).toEqual([away])
   })
 })
+
+describe('settling a cell that holds an offer AND an assignment', () => {
+  it('leaves the planning outside the column as it was, when both run past the band', () => {
+    const band: ShiftBand = { id: 'bd2', label: 'Spät', from: T(12), to: T(17) }
+    const { result } = renderHook(() => useHarness([band], [
+      { id: 'offer', personId: 'p1', from: T(10), to: T(20) },
+      { id: 'duty', personId: 'p1', from: T(11), to: T(19), confirmed: true },
+    ]))
+    act(() => { result.current.setCellState(band, person('p1'), 'available') })
+    const spans = result.current.shifts.map((s) => [s.from, s.to, !!s.confirmed])
+    expect(spans).toContainEqual([T(11), T(12), true])
+    expect(spans).toContainEqual([T(17), T(19), true])
+    expect(new Set(result.current.shifts.map((s) => s.id)).size).toBe(result.current.shifts.length)
+  })
+})

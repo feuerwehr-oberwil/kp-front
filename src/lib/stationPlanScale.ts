@@ -147,9 +147,14 @@ export function subscribeStationPlanScales(fn: () => void): () => void {
 
 const notify = () => listeners.forEach((l) => l())
 
-/** Bumped by every write, so a GET that was already in the air when a local save started cannot
- *  land on top of it with the server's older answer. */
+/** Bumped when a write starts and when its PUT settles, so a GET that was in the air at either
+ *  moment cannot land on top of it with the server's older answer. */
 let writeSeq = 0
+/** Writes whose PUT has not settled. A GET that answers meanwhile may still hold the document from
+ *  before the write, and adopting it would hide the save behind the PUT's newer version token. */
+let openWrites = 0
+/** May a GET sent at `seenWrites` still be adopted? */
+const readIsCurrent = (seenWrites: number) => openWrites === 0 && writeSeq === seenWrites
 /** Reads are numbered too: a slow GET must not land on top of a later one that already answered
  *  (a cold-start load overtaken by a refresh that picked up another device's Georeferenz). */
 let readSeq = 0
@@ -221,8 +226,8 @@ export async function loadStationPlanScales(): Promise<StationPlanScales> {
   const seenWrites = writeSeq
   try {
     const wire = await apiGet<StationPlanScalesWire>('/api/plan-scales')
-    // a local write started while the GET was in the air – its body is newer than this answer
-    if (writeSeq !== seenWrites) return resolved
+    // a local write overlapped the GET – its body is newer than this answer
+    if (!readIsCurrent(seenWrites)) return resolved
     if (seq < adoptedRead) return resolved // a later read already answered
     adoptedRead = seq
     if (adopt(wire)) notify()
@@ -291,6 +296,7 @@ export async function saveStationPlanScales(next: StationPlanScales): Promise<vo
   // as a side effect of something else.
   const before = resolved
   writeSeq++
+  openWrites++
   resolved = next
   void idbSet(CACHE_KEY, next)
   notify()
@@ -301,6 +307,7 @@ export async function saveStationPlanScales(next: StationPlanScales): Promise<vo
   const write = writeTail.catch(() => {}).then(async () => {
     try {
       const res = await apiPut<StationPlanScalesWire>('/api/plan-scales', next, version ? { 'If-Match': version } : undefined)
+        .finally(() => { openWrites--; writeSeq++ })
       version = res?.version ?? null
     } catch (e) {
       // ⚠️ Only if OURS is still the document standing. A later write may already have replaced
@@ -348,9 +355,9 @@ export async function refreshStationPlanScales(): Promise<void> {
   } catch {
     return
   }
-  // a local write started while the GET was in the air — its body is newer than this answer, and
-  // so is the token it came back with
-  if (writeSeq !== seenWrites) return
+  // a local write overlapped the GET — its body is newer than this answer, and so is the token it
+  // came back with
+  if (!readIsCurrent(seenWrites)) return
   if (seq < adoptedRead) return // a later read already answered
   adoptedRead = seq
   if (adopt(wire)) notify()

@@ -2108,7 +2108,8 @@ uv run python -m app.admin_checklists show               # list stored templates
 
 The manifest is the single place a station controls checklist rail ordering (`order`), and
 `load`/`push` **prune** stale `checklists:*` datasets not in the manifest, so renamed or removed
-lists don't linger.
+lists don't linger. A manifest that lists nothing is refused, also by `validate`: it would prune every
+checklist of the station.
 
 #### Template kinds
 
