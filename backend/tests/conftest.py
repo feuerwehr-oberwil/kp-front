@@ -43,6 +43,7 @@ import os
 import pytest
 import pytest_asyncio
 from db_guard import refusal
+from net_guard import block_outside
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -65,6 +66,9 @@ os.environ.setdefault("WEATHER_LAYER_ENABLED", "false")
 # bcrypt's lowest cost; the product's own is held by tests/test_auth_pin.py.
 os.environ["PIN_BCRYPT_ROUNDS"] = "4"
 
+
+# Geocoding, Overpass and the rest fail at once unless a test stubs them (tests/net_guard.py).
+block_outside()
 
 TEST_PIN = "135790"[:6]
 
