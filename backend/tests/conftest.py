@@ -27,7 +27,7 @@ drops a table on purpose (``test_integration_credentials``) makes the next test 
 What else a test does not get: the internet (``tests/net_guard.py``), the product's bcrypt cost (4
 here, 12 there), and the storage folder of another process.
 
-Under pytest-xdist (``-n 4``) each worker gets its OWN database, ``<name>_gw0`` … next to the
+Under pytest-xdist (``-n auto``) each worker gets its OWN database, ``<name>_gw0`` … next to the
 one ``DATABASE_URL`` names, created at session start and dropped at the end. Workers sharing
 one database would be the end of a reliable suite. ``DATABASE_URL`` itself is pointed at the
 worker's database before any app module reads it, so code on the app's own engine lands there
@@ -52,6 +52,7 @@ import pytest
 import pytest_asyncio
 from db_guard import refusal
 from net_guard import block_outside
+from parts import parse_part, take
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Ensure config accepts a secret in local runs before app modules import settings.
@@ -133,6 +134,24 @@ async def _admin(*statements: str) -> None:
                 await conn.execute(text(statement))
     finally:
         await eng.dispose()
+
+
+def pytest_addoption(parser) -> None:
+    parser.addoption("--part", type=parse_part, metavar="I/N", help="run the I-th of N parts of the suite")
+
+
+def pytest_collection_modifyitems(config, items: list) -> None:
+    if part := config.getoption("--part"):
+        items[:] = take(items, part)
+
+
+@pytest.hookimpl(optionalhook=True)  # pytest-xdist's
+def pytest_xdist_auto_num_workers(config) -> int | None:
+    """``-n auto``: a worker per core this process may use, at most 12 – each one grows to ~500 MB, and
+    `just ci-all` runs the other gates beside them. PYTEST_XDIST_AUTO_NUM_WORKERS says otherwise."""
+    if os.environ.get("PYTEST_XDIST_AUTO_NUM_WORKERS"):
+        return None
+    return min(len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1, 12)
 
 
 def pytest_configure(config) -> None:
