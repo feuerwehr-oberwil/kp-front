@@ -1087,7 +1087,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px;
   padding: var(--sp-2) 2px; align-items: baseline;
 }
-.jr-detail-facts > div + div { border-top: 1px solid var(--border-soft); }
+.jr-detail-facts > div:where(:not(:first-child)) { border-top: 1px solid var(--border-soft); }
 .jr-detail-facts dt { font-size: var(--fs-micro); font-weight: var(--fw-bold); color: var(--ink-faint); }
 .jr-detail-facts dd { margin: 0; font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink); }
 /* the second line of a fact — the first wording of a corrected row, the «nicht bearbeitbar»

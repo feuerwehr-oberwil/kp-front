@@ -42,8 +42,14 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
 - **A sibling combinator needs a subject it can key on** (29.11.2026). `.x > * + *`, `i + *`,
   `.a:not(:last-child) + *` and any `~ *` inside `:not()` made Chromium restyle every element below
   a parent that got a child: each phone tab switch restyled the whole page (~950 elements on the
-  Rapport). Write `.x > :where(:not(:first-child))` for `* + *`, or name the subject
-  (`i + :where(i)`); `:where()` keeps the specificity. The same test fails on the shape.
+  Rapport). Write `.x > :where(:not(:first-child))` for `* + *`; `:where()` keeps the specificity.
+  The same test fails on the shape.
+- **A sibling or a position is keyed by a class, not by a tag** (25.12.2026). `span + span`,
+  `div + div` and `.x > :nth-child(2)` made Chromium restyle every later span, div, button and icon
+  of the page on each insertion: a symbol's card opening restyled 495 elements (now 214), one new
+  Verlauf row 1412 (now 562). Like children say it with `span:where(:not(:first-child))`; a position
+  goes behind a class, or behind `:is(.x > *)`, which the browser tests first. The same test fails on
+  the shape (`src/admin/` is a page of its own and is left out).
 - **The icon sprite stays `display: none`** (`lib/icons · IconSprite`): its ~400 elements are then
   never styled. It holds only while no symbol carries a gradient, mask, clipPath, filter or pattern.
 - **New CSS picks from the scales** (07.10.2026, UI sweep C1–C5; `01-tokens.css` · «THE SCALES»,
