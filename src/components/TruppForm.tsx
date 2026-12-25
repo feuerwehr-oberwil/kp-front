@@ -923,7 +923,7 @@ export function TruppForm({
    * and leaves headroom, so it measures as a bottom sheet; the pinned block opts out of starting
    * the gesture (`data-swipe-ignore`). */
   return (
-    <Overlay open onClose={dismiss} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
+    <Overlay open onClose={dismiss} className={cx(s.modal, !lite && s.modalTall, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
       initialFocus={focusTeamFirst ? teamSearchRef : undefined} swipeToClose={sheet}>
       {sheet ? (
         <>

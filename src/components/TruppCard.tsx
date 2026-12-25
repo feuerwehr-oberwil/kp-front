@@ -417,7 +417,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, place, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -445,6 +445,8 @@ export const TruppCard = memo(function TruppCard({
   alarm: TruppAlarm
   /** the Funkkontakt-Intervall (min) — the Verlauf's timing head names the next due time */
   intervalMin: number
+  /** the card's place and size on the board's grid, as a class (AtemschutzView · `cards`, the wall) */
+  place?: string
   /** the Einsatz is closed: the clock stands at the close and the band says so (R3) */
   frozen?: boolean
   /** the colour this Trupp wears on the Lage / plan (useTruppActions · truppColors) — set for
@@ -1226,7 +1228,7 @@ export const TruppCard = memo(function TruppCard({
   // the static head and a page head carry the crew line themselves; the phone's collapse button cannot
   const crewBelow = rowMode && !pageHead && crewLine
   return (
-    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), conflict && s.cardConflict)}>
+    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), place, conflict && s.cardConflict)}>
       {head}
       {crewBelow}
       {page ? (

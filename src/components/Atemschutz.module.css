@@ -137,7 +137,7 @@
    two rows with a hole under the out row. The track's floor is a third of the board (less the two
    gaps), so auto-fill never makes a fourth column at any width; under three × 288 it still drops to
    two and one as before. The tablet already ran three, so the board reads the same from the iPad up.
-   (From 1920px `.gridLarge` / `.gridCompact` below set their own columns.) */
+   (From 1920px `.wallGrid` below sets its own columns.) */
 .grid { display: grid;
   grid-template-columns: repeat(auto-fill, minmax(max(288px, calc((100% - 2 * var(--page-gap)) / 3)), 1fr));
   gap: var(--page-gap); align-items: start; }
@@ -476,11 +476,12 @@
      Standard-row the columns carry less, and the extra width goes to the two things that
      scale with it — the Mannschaftsliste and the Auftrag tiles. Still inside an iPad's
      1024px landscape with air around it. */
-  /* …and from 901px of screen height the frame takes all of it but 70px above and below, so the
-     Mannschaftsliste shows as many names as the screen has room for. */
-  width: min(820px, calc(100vw - 32px)); height: max(min(760px, calc(100dvh - 32px)), calc(100dvh - 140px)); overflow: hidden;
+  width: min(820px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); overflow: hidden;
   background: var(--glass); backdrop-filter: var(--float-blur); border-radius: var(--r-hero); box-shadow: var(--e4);
   display: flex; flex-direction: column; }
+/* The full app's form (not the handed-over Tafel's): from 901px of screen height it takes all of it
+   but 70px above and below, so the Mannschaftsliste shows as many names as the screen has room for. */
+.modalTall { height: max(min(760px, calc(100dvh - 32px)), calc(100dvh - 140px)); }
 /* Keyboard up (Overlay · useKeyboardInset) — same signal, same shape of fix `.ip-sheet` already
    uses (13-incident.css `.is-kb`): ride up to a fixed top instead of a vertical centre (whose
    translateY would otherwise centre the frame on a viewport the keyboard has made shorter, i.e.
@@ -2089,28 +2090,36 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
   .grid .trowCard .vfootRow:last-child > :is(.vrow, .footMore)::before { content: ''; position: absolute; inset: 0 0 calc(-1 * var(--sp-2) - 1px); }
 }
 
-/* ── The wall board (AtemschutzView · `zones`, from 1920px) ──────────────────────────────────────
-   Crews inside as large cards, their contact clock readable across the room; the others compact.
-   Every size grows with the CARD (`cqi`), not with the screen, so the board also stands in a
-   narrow pane. No card under 350px; at most three large columns, six from the seventh crew inside. */
-.zones { display: flex; flex-direction: column; gap: var(--page-gap); }
-.gridLarge, .gridCompact { --cols: 3;
-  grid-template-columns: repeat(auto-fill, minmax(max(350px, calc((100% - (var(--cols) - 1) * var(--page-gap)) / var(--cols))), 1fr)); }
-.gridSix { --cols: 6; }
-.grid.gridCompact .trowCard .actReenter, .grid.gridCompact .trowCard .actEnter { min-height: var(--tap); }
-.grid.gridLarge .trowCard { container-type: inline-size; }
-.grid.gridLarge .trowCard .trowHead { padding-block: var(--sp-3) var(--sp-2); }
-.grid.gridLarge .trowCard:is(.trowIn, .trowWarn, .trowCrit) .trowHead .trowClockVal { font-size: clamp(var(--fs-7), 13.2cqi, calc(3 * var(--fs-7))); line-height: .86; }
-.grid.gridLarge .trowHead .trowSub { font-size: clamp(var(--fs-micro), 2.6cqi, var(--fs-2)); margin-bottom: var(--sp-1); }
+/* ── The wall board (AtemschutzView · `cards`, from 1920px) ──────────────────────────────────────
+   Crews inside as large cards, their contact clock readable across the room; the others compact
+   below, from a new row. ONE grid of twelve tracks: a card is large or compact by its span, so it
+   changes place without leaving its parent. The spans follow the BOARD's width (`wall`) and every
+   size the CARD's (`cqi`), not the screen's, so the board also stands in a narrow pane. No card
+   under 350px; at most three large columns, six from the seventh crew inside. */
+.wallBody { container: wall / inline-size; }
+.wallGrid { --large: 12; --many: 12; --compact: 12; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.trowLarge { grid-column: span var(--large); }
+.trowMany { grid-column: span var(--many); }
+.trowCompact { grid-column: span var(--compact); }
+.trowCompactFirst { grid-column: 1 / span var(--compact); }
+@container wall (min-width: 712px) { .wallGrid { --large: 6; --many: 6; --compact: 6; } }
+@container wall (min-width: 1074px) { .wallGrid { --large: 4; --many: 4; --compact: 4; } }
+@container wall (min-width: 1436px) { .wallGrid { --many: 3; --compact: 3; } }
+@container wall (min-width: 2160px) { .wallGrid { --many: 2; --compact: 2; } }
+.grid .trowCard.trowCompact .actReenter, .grid .trowCard.trowCompact .actEnter { min-height: var(--tap); }
+.trowLarge { container-type: inline-size; }
+.grid .trowCard.trowLarge .trowHead { padding-block: var(--sp-3) var(--sp-2); }
+.grid .trowCard.trowLarge:is(.trowIn, .trowWarn, .trowCrit) .trowHead .trowClockVal { font-size: clamp(var(--fs-7), 13.2cqi, calc(3 * var(--fs-7))); line-height: .86; }
+.grid .trowCard.trowLarge .trowHead .trowSub { font-size: clamp(var(--fs-micro), 2.6cqi, var(--fs-2)); margin-bottom: var(--sp-1); }
 /* three lines, not two: beside the large clock a long double name needs them to stay whole */
-.grid.gridLarge .trowHead .trowNameTxt { font-size: clamp(var(--fs-4), 5cqi, var(--fs-6)); line-height: 1.15; -webkit-line-clamp: 3; line-clamp: 3; }
-.grid.gridLarge .trowHeadStatic .crewLine { font-size: clamp(var(--fs-2), 3.4cqi, var(--fs-4)); line-height: 1.35; }
-.grid.gridLarge .trowCard :is(.trowPressBtn, .trowKontakt) { min-height: 48px; font-size: clamp(var(--fs-2), 3.2cqi, var(--fs-4)); }
-.grid.gridLarge .trowCard .actBtn { min-height: var(--tap); font-size: clamp(var(--fs-2), 3.2cqi, var(--fs-4)); }
-.grid.gridLarge .pairBar { font-size: clamp(var(--fs-3), 4.5cqi, var(--fs-5)); }
+.grid .trowCard.trowLarge .trowHead .trowNameTxt { font-size: clamp(var(--fs-4), 5cqi, var(--fs-6)); line-height: 1.15; -webkit-line-clamp: 3; line-clamp: 3; }
+.grid .trowCard.trowLarge .trowHeadStatic .crewLine { font-size: clamp(var(--fs-2), 3.4cqi, var(--fs-4)); line-height: 1.35; }
+.grid .trowCard.trowLarge :is(.trowPressBtn, .trowKontakt) { min-height: 48px; font-size: clamp(var(--fs-2), 3.2cqi, var(--fs-4)); }
+.grid .trowCard.trowLarge .actBtn { min-height: var(--tap); font-size: clamp(var(--fs-2), 3.2cqi, var(--fs-4)); }
+.grid .trowCard.trowLarge .pairBar { font-size: clamp(var(--fs-3), 4.5cqi, var(--fs-5)); }
 @media (min-height: 1200px) {
-  .grid.gridLarge .trowCard :is(.trowPressBtn, .trowKontakt) { min-height: 56px; }
-  .grid.gridLarge .trowCard .actBtn { min-height: 48px; }
+  .grid .trowCard.trowLarge :is(.trowPressBtn, .trowKontakt) { min-height: 56px; }
+  .grid .trowCard.trowLarge .actBtn { min-height: 48px; }
 }
 
 /* the Sicherungstrupp — one place, between the crews inside and everybody else */

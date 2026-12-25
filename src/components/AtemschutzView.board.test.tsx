@@ -3,9 +3,11 @@
 // Trupp that has come out, the Trupp form on the phone and the Reihenfolge menu.
 // Shared setup: AtemschutzView.setup.tsx.
 import { readFileSync } from 'node:fs'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useIsPhone } from '../lib/useIsPhone'
+import { AtemschutzView } from './AtemschutzView'
 import s from './Atemschutz.module.css'
 import { Overlays } from '../lib/ui'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
@@ -13,7 +15,7 @@ import { fillTemplate } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { Trupp, TruppFields, TruppReading } from '../types'
 import { requestSafetyPick } from '../lib/safetyPick'
-import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, noop, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
+import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, noop, propsFor, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 registerAtemschutzViewHooks()
@@ -658,8 +660,7 @@ describe('the Reihenfolge menu', () => {
     it('stands the crews inside first and large, each zone in the hand-set order', () => {
       mount({ trupps: board(), truppColors: colors })
       expect(names()).toEqual(['Drin1', 'Drin2', 'Aus1', 'Aus2', 'Aus3'])
-      const large = document.querySelector(`.${s.gridLarge}`)!
-      expect([...large.querySelectorAll(`.${s.trowNameTxt}`)].map((e) => e.textContent)).toEqual(['Drin1', 'Drin2'])
+      expect([...document.querySelectorAll(`.${s.trowLarge} .${s.trowNameTxt}`)].map((e) => e.textContent)).toEqual(['Drin1', 'Drin2'])
     })
 
     it('keeps the handed-over Tafel in its slots', () => {
@@ -667,18 +668,70 @@ describe('the Reihenfolge menu', () => {
       expect(names()).toEqual(['Aus1', 'Drin1', 'Aus2', 'Aus3', 'Drin2'])
     })
 
-    it('moves a card past the hidden neighbours of the other zone, and not off the end of its own', () => {
+    it('asks for a step inside the zone', () => {
       const onMove = vi.fn()
       mount({ trupps: board(), truppColors: colors, onMove })
-      const move = (card: number, label: string) => {
-        fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[card])
-        fireEvent.click(screen.getByRole('menuitem', { name: label }))
+      fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[0])
+      fireEvent.click(screen.getByRole('menuitem', { name: az.moveForward }))
+      expect(onMove.mock.calls).toEqual([['i1', 1, true]])
+    })
+
+    it('holds zones and sizes for 4 s after «Raus», through a second tap, then moves the crew', () => {
+      vi.useFakeTimers()
+      try {
+        const Board = () => {
+          const [trupps, setTrupps] = useState([crew('o1', 'Aus1', 0, true), crew('i1', 'Drin1', 1), crew('i2', 'Drin2', 2), crew('i3', 'Drin3', 3)])
+          return <AtemschutzView {...propsFor({ trupps, truppColors: colors })}
+            setTruppStatus={(id) => setTrupps((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'raus', exitTime: iso(0) } : t)))} />
+        }
+        render(<Board />)
+        const largeNames = () => [...document.querySelectorAll(`.${s.trowLarge} .${s.trowNameTxt}`)].map((e) => e.textContent)
+        const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+        const raus = (name: string) => {
+          fireEvent.click(within(screen.getByText(name).closest<HTMLElement>(`.${s.trowCard}`)!).getByRole('button', { name: az.actExit }))
+          fireEvent.click(screen.getByRole('button', { name: az.exitNoBar }))
+        }
+        const asBefore = () => {
+          expect(names()).toEqual(['Drin1', 'Drin2', 'Drin3', 'Aus1'])
+          expect(largeNames()).toEqual(['Drin1', 'Drin2', 'Drin3'])
+        }
+        raus('Drin1')
+        expect(screen.getByText('Drin1').closest(`.${s.trowCard}`)!.textContent).toContain(az.actReenter)
+        asBefore()
+        wait(3000)
+        raus('Drin2')
+        wait(3000)
+        asBefore()
+        wait(1000)
+        expect(names()).toEqual(['Drin3', 'Aus1', 'Drin1', 'Drin2'])
+        expect(largeNames()).toEqual(['Drin3'])
+      } finally { vi.useRealTimers() }
+    })
+
+    it('keeps every card mounted, its Verlauf open and its focus when a crew comes out or the window crosses the width', () => {
+      let wide = true
+      const changed = new Set<() => void>()
+      vi.stubGlobal('matchMedia', (q: string) => ({ get matches() { return wide && q === '(min-width: 1920px)' },
+        addEventListener: (_: string, f: () => void) => changed.add(f), removeEventListener: (_: string, f: () => void) => changed.delete(f) }))
+      const props = propsFor({ trupps: board(), truppColors: colors })
+      const view = render(<AtemschutzView {...props} />)
+      const card = (name: string) => screen.getByText(name).closest<HTMLElement>(`.${s.trowCard}`)!
+      const before = card('Drin1')
+      const verlauf = within(before).getByRole('button', { name: az.verlauf })
+      fireEvent.click(verlauf)
+      verlauf.focus()
+      const kept = () => {
+        expect(card('Drin1')).toBe(before)
+        expect(verlauf.getAttribute('aria-expanded')).toBe('true')
+        expect(document.activeElement).toBe(verlauf)
       }
-      move(0, az.moveForward)
-      expect(onMove.mock.calls).toEqual([['i1', 1], ['i1', 1], ['i1', 1]])
-      onMove.mockClear()
-      move(1, az.moveForward)
-      expect(onMove).not.toHaveBeenCalled()
+      view.rerender(<AtemschutzView {...props} trupps={board().map((t) => (t.id === 'i1' ? crew('i1', 'Drin1', 1, true) : t))} />)
+      expect(names()).toEqual(['Drin2', 'Aus1', 'Drin1', 'Aus2', 'Aus3'])
+      expect(before.classList.contains(s.trowLarge)).toBe(false)
+      kept()
+      act(() => { wide = false; changed.forEach((f) => f()) })
+      expect(names()).toEqual(['Aus1', 'Drin1', 'Aus2', 'Aus3', 'Drin2'])
+      kept()
     })
   })
 

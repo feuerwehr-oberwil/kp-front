@@ -80,7 +80,7 @@ let lastOpenedCreateNonce: number | null = null
  *  form and a fresh Set on every render would re-run that memo for nothing (see `assignedIds`). */
 const NO_ASSIGNED: Set<string> = new Set()
 
-/** From here the board has room for clocks that read across the room (see `zones`). */
+/** From here the board has room for clocks that read across the room (see `cards`). */
 const WALL_QUERY = '(min-width: 1920px)'
 const canMatch = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
 const onWall = () => canMatch() && window.matchMedia(WALL_QUERY).matches
@@ -263,8 +263,9 @@ export function AtemschutzView({
   /** how the board is arranged (device pref) — überfällig floats regardless, see sortTrupps */
   order?: TruppOrder
   onOrder?: (o: TruppOrder) => void
-  /** move a card one slot in the hand-set order; only offered while that order is the one shown */
-  onMove?: (id: string, dir: -1 | 1) => void
+  /** move a card one slot in the hand-set order – `zoned`: among the crews on its own side of
+   *  inside / not inside, as a wall screen draws them; only offered while that order is the one shown */
+  onMove?: (id: string, dir: -1 | 1, zoned?: boolean) => void
   createTrupp: (t: Trupp) => void
   /** place a Trupp's marker — targetId is the Lage map or a plan (see App's placeTargets) */
   placeTrupp: (id: string, targetId?: string) => void
@@ -752,15 +753,21 @@ export function AtemschutzView({
   // while the operator reads the board. ⚠️ No release on «the finger leaves the list»: on touch a
   // pointer leaves the moment it lifts, so that would end the hold on every tap.
   const FREEZE_MS = 4000
-  const [frozenIds, setFrozenIds] = useState<string[] | null>(null)
-  // the thaw: every freeze is a NEW array, so a second tap inside the window restarts the 4 s
+  const [frozen, setFrozen] = useState<{
+    ids: string[]
+    /** on the wall board: who stood among the crews inside when the hold began, and at which size */
+    inside: Map<string, boolean>
+    many: boolean
+  } | null>(null)
+  const frozenIds = frozen?.ids
+  // the thaw: every freeze is a NEW object, so a second tap inside the window restarts the 4 s
   // (the timer used to live in a ref written from `freezeOrder`, which the phone board's extra
   // call sites turned into react-hooks/refs findings — an effect owns it without one)
   useEffect(() => {
-    if (!frozenIds) return
-    const h = window.setTimeout(() => setFrozenIds(null), FREEZE_MS)
+    if (!frozen) return
+    const h = window.setTimeout(() => setFrozen(null), FREEZE_MS)
     return () => window.clearTimeout(h)
-  }, [frozenIds])
+  }, [frozen])
 
   const sortTrupps = (list: Trupp[]) => {
     const sorted = baseSort(list)
@@ -827,11 +834,17 @@ export function AtemschutzView({
    * inside first, so the grid stands under the phone's heads there — Drin · Bereit · Draussen,
    * each in the order's own sequence (a stable split of `paBoard`, which is `board`'s order).
    * «Name» stays an alphabet. (A wall screen splits those two by inside / not inside as well,
-   * without heads: `zones`.) Not on the handed-over Tafel (its arrangement is fixed). */
+   * without heads: `cards`.) Not on the handed-over Tafel (its arrangement is fixed). */
   const gridGrouped = !compact && !lite && (order === 'dringlichkeit' || order === 'auftrag')
   const gridIn = paBoard.filter(truppInside)
   const gridReady = paBoard.filter((t) => truppPhase(t) === 'angemeldet')
   const gridOut = paBoard.filter(truppOut)
+  /* The wall board's zones (`cards`). The 4 s hold covers them too: «Raus» would otherwise slide the
+   * next large card under the finger. Under the state heads a card's size follows its group. */
+  const heldZone = gridGrouped ? null : frozen
+  const large = (t: Trupp) => isAtemschutzTrupp(t) && (heldZone?.inside.get(t.id) ?? truppInside(t))
+  // from the seventh crew inside up to six columns, so a big deployment stays on one screen
+  const many = heldZone?.many ?? paBoard.filter(large).length > 6
   /* The Atemschutznotfall (F1, 08.10.2026): who is in one, and who can go in for them — the one
    * model of a READY Sicherungstrupp the board has (lib/atemschutz · safetyReady), in hand order.
    * A closed Einsatz shows none: its Tafel alarms nothing (R3).
@@ -848,7 +861,13 @@ export function AtemschutzView({
   // arrangement the operator is currently looking at. (A ref would have to be written during
   // render, which is exactly what react-hooks/refs warns about.)
   const freezeOrder = () => {
-    setFrozenIds((phoneMode ? [...phoneIn, ...phoneSafety, ...phoneReady, ...phoneOut, ...plainBoard] : board).map((t) => t.id))
+    const ids = (phoneMode ? [...phoneIn, ...phoneSafety, ...phoneReady, ...phoneOut, ...plainBoard] : board).map((t) => t.id)
+    // a second tap restarts the 4 s, but the zones stay those of the first one
+    setFrozen((held) => ({
+      ids,
+      inside: new Map(trupps.map((t) => [t.id, held?.inside.get(t.id) ?? truppInside(t)])),
+      many: held?.many ?? many,
+    }))
   }
 
   /* ── A Kontakt another device confirmed a moment ago ASKS first (24.09.2026, D1 ⑧a) ──────────
@@ -1327,23 +1346,25 @@ export function AtemschutzView({
     place: (id: string) => handlePlace(id),
     showPlan: (id: string) => focusTruppOnPlan(id),
     showLine: (id: string) => showTruppLine(id),
-    move: (id: string, dir: -1 | 1) => {
-      // on the wall board the hand order runs through two zones: step past the cards of the other
-      // one, or the tap moves nothing the operator can see
-      const hand = byHand(paBoard)
-      const from = hand.findIndex((t) => t.id === id)
-      const inside = from >= 0 && truppInside(hand[from])
-      let to = from + dir
-      while (wall && hand[to] && truppInside(hand[to]) !== inside) to += dir
-      if (wall && !hand[to]) return
-      for (let i = from; i !== to; i += dir) onMove?.(id, dir)
-    },
+    move: (id: string, dir: -1 | 1) => onMove?.(id, dir, wall),
     notfall: (id: string) => { freezeOrder(); triggerNotfall?.(id) },
     notfallEnd: (id: string) => { freezeOrder(); endNotfall?.(id) },
     flashSeen: (id: string, nonce: number) => flashSeen.current.get(id) === nonce,
     flashed: (id: string, nonce: number) => { flashSeen.current.set(id, nonce) },
   })
-  const cards = (list: Trupp[]) => list.map((t) => {
+  /* On the wall (`WALL_QUERY`) the crews inside stand first as large cards, everybody else compact
+   * below – in EVERY order, «Wie gesetzt» included: each zone keeps the chosen order's own sequence
+   * and its 4 s hold (`large`). The DOM's order is the one the eye sees, so the tab order is too.
+   * ⚠️ One keyed list in one parent at every width, large or compact a class of the card: a crew
+   * that comes out, or a window dragged across the threshold, must not remount a card (its open
+   * Verlauf and menu and the focus live in it). */
+  const cards = (list: Trupp[]) => {
+    const inside = wall ? list.filter(large) : []
+    const shown = wall ? [...inside, ...list.filter((t) => !large(t))] : list
+    const spot = (t: Trupp, i: number) => (!wall ? undefined
+      : i < inside.length ? cx(s.trowLarge, many && s.trowMany)
+        : cx(s.trowCompact, i === inside.length && s.trowCompactFirst))
+    return shown.map((t, i) => {
     const nonce = focusNonceOf(t.id)
     // the link board's page of a Trupp in a running Notfall (NotfallPageHead · NotfallPageSafety)
     const nfPage = focusMode && frozenAt == null && truppInNotfall(t)
@@ -1370,6 +1391,7 @@ export function AtemschutzView({
     <TruppCard
       key={t.id} t={t} live={live.get(t.id)!} alarm={alarms.get(t.id)!} color={truppColors[t.id]} canEdit={canEdit} conflict={conflicted.has(t.id)}
       intervalMin={intervalMin} frozen={frozenAt != null}
+      place={spot(t, i)}
       // the phone's opened row is PARKED by the board (the effect around `--az-open-pad`), below
       // the Notfall banners — a centring scroll of its own fought that and won (10.10.2026)
       focusNonce={nonce} focusScroll={activeFocus?.id === t.id && !(compact && !focusMode)} flashSeen={h.flashSeen} onFlashed={h.flashed}
@@ -1415,23 +1437,8 @@ export function AtemschutzView({
     />
     )
   )})
-  /* A wide board's cards. On the wall (`WALL_QUERY`) the crews inside stand first as large cards,
-   * everybody else compact below – in EVERY order, «Wie gesetzt» included: each zone keeps the
-   * chosen order's own sequence and its 4 s hold. The zones are the DOM's order, so the tab order
-   * is what the eye sees. More than two rows of three inside: up to six columns, so a big
-   * deployment stays on one screen instead of under the fold. */
-  const zones = (list: Trupp[]) => {
-    if (!wall) return <div className={s.grid}>{cards(list)}</div>
-    const inside = list.filter((t) => isAtemschutzTrupp(t) && truppInside(t))
-    const rest = list.filter((t) => !inside.includes(t))
-    return (
-      <div className={s.zones}>
-        {inside.length > 0 && <div className={cx(s.grid, s.gridLarge, inside.length > 6 && s.gridSix)}>{cards(inside)}</div>}
-        {rest.length > 0 && <div className={cx(s.grid, s.gridCompact, s.gridSix)}>{cards(rest)}</div>}
-      </div>
-    )
   }
-
+  const gridClass = cx(s.grid, wall && s.wallGrid)
   /* ── The due clocks stay in view while a Trupp is being registered (24.09.2026, D1 ⑥) ──────────
    * On 23.09. T4 and T5 were registered on a full-screen form while T3, T1 and T2 went überfällig
    * one after the other behind it. On the phone board the form is a bottom sheet now, and ABOVE
@@ -2086,7 +2093,7 @@ export function AtemschutzView({
           clearLabel={az.orderManual} onClear={() => onOrder?.('manuell')} />
       )}
 
-      <div className={cx(s.body, focusMode && s.bodyFocus, focusInNotfall && s.bodyFocusNf)} ref={bodyRef}>
+      <div className={cx(s.body, wall && s.wallBody, focusMode && s.bodyFocus, focusInNotfall && s.bodyFocusNf)} ref={bodyRef}>
         {/* The Atemschutznotfall stands at the TOP of the board, on every board, however it is
             sorted (F1, 08.10.2026) — the strip's row steps aside here, this is its place. Not on
             a closed Einsatz: its Tafel alarms nothing (R3). */}
@@ -2222,7 +2229,7 @@ export function AtemschutzView({
             {([[az.phoneSectionIn, gridIn], [az.phoneSectionReady, gridReady], [az.phoneSectionOut, gridOut]] as const).map(([title, list]) => list.length > 0 && (
               <div key={title}>
                 <div className={s.sect}><span className={s.sectTitle}>{title}</span><span className={s.sectCount}>{list.length}</span></div>
-                {zones(list)}
+                <div className={gridClass}>{cards(list)}</div>
               </div>
             ))}
             {plainBoard.length > 0 && (
@@ -2231,13 +2238,13 @@ export function AtemschutzView({
                   <span className={s.sectTitle}><Icon id="people" />{az.sectionPlain}</span>
                   <span className={s.sectCount}>{plainBoard.length}</span>
                 </div>
-                {zones(plainBoard)}
+                <div className={gridClass}>{cards(plainBoard)}</div>
               </div>
             )}
           </div>
         ) : !sectioned ? (
-          <div ref={listRef} className={cx(compact && s.rowList, compact && openRow && s.rowListOpen)}>
-            {compact ? cards(paBoard) : zones(paBoard)}
+          <div ref={listRef} className={cx(compact ? s.rowList : gridClass, compact && openRow && s.rowListOpen)}>
+            {cards(paBoard)}
           </div>
         ) : (
           /* ⚠️ ONE scroll wrapper around both sections, and it is what carries `listRef`. The
@@ -2254,7 +2261,7 @@ export function AtemschutzView({
               // is under PA right now» is a fact the Überwacher wants stated, not implied
               <p className={s.sectEmpty}>{az.sectionAtemschutzEmpty}</p>
             ) : (
-              compact ? <div className={s.rowList}>{cards(paBoard)}</div> : zones(paBoard)
+              <div className={compact ? s.rowList : gridClass}>{cards(paBoard)}</div>
             )}
             <div className={cx(s.sect, s.sectSecond)}>
               <span className={s.sectTitle}><Icon id="people" />{az.sectionPlain}</span>
@@ -2267,7 +2274,7 @@ export function AtemschutzView({
                 are two kinds of object, when the point of the section head is that they are one
                 board. What keeps them apart is the card's own restraint — no tint, no clock, no
                 Kontakt — not a second layout. */}
-            {compact ? <div className={s.rowList}>{cards(plainBoard)}</div> : zones(plainBoard)}
+            <div className={compact ? s.rowList : gridClass}>{cards(plainBoard)}</div>
           </div>
         )}
       </div>

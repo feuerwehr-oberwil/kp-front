@@ -1629,6 +1629,27 @@ describe('moveTrupp (hand-set board order)', () => {
       .filter((e) => e.t.kind !== 'einfach').map((e) => e.t.id)
     expect(paShown(state.trupps)).toEqual(['b', 'a'])
   })
+
+  // a wall screen draws the crews inside apart from the rest (AtemschutzView · `cards`)
+  it.each([
+    ['distinct keys', [0, 1, 2, 3, 4]], ['tied keys', [0, 0, 0, 0, 0]], ['no keys', []], ['partly tied', [0, 1, 1, 1, 2]],
+  ] as const)('zoned: one step in its own zone, the other zone as it was – %s', (_, keys) => {
+    const inside = (ts: Trupp[], yes: boolean) => ts.filter((t) => (t.status === 'aktiv') === yes)
+    const crews = (['in1', 'out1', 'in2', 'out2', 'in3'] as const)
+      .map((id, i) => baseTrupp({ id, order: keys[i], status: id.startsWith('in') ? 'aktiv' : 'raus' }))
+    const shown = (ts: Trupp[], yes: boolean) => { const on = asShown(ts); return inside(ts, yes).map((t) => t.id).sort((a, b) => on.indexOf(a) - on.indexOf(b)) }
+    const { actions, state } = board(...crews)
+    actions.moveTrupp('in1', 1, true)
+    expect(shown(state.trupps, true)).toEqual(['in2', 'in1', 'in3'])
+    expect(shown(state.trupps, false)).toEqual(['out1', 'out2'])
+    actions.moveTrupp('out2', -1, true)
+    expect(shown(state.trupps, true)).toEqual(['in2', 'in1', 'in3'])
+    expect(shown(state.trupps, false)).toEqual(['out2', 'out1'])
+    // past the end of its zone: nothing moves, though a card of the other zone lies beyond
+    const before = state.trupps
+    actions.moveTrupp('in2', -1, true)
+    expect(state.trupps).toBe(before)
+  })
 })
 
 describe('hand-set board order (the key AtemschutzView sorts on)', () => {
