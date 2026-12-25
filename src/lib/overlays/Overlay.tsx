@@ -5,7 +5,7 @@ import { useDismissGrace } from './dismissGrace'
 import { leaveBottomSheet, useSwipeDismiss } from './swipeDismiss'
 import { popoverOpen } from './popoverGuard'
 import { useFieldFirst } from './fieldFirst'
-import { useBackLayer } from './layer'
+import { useBackLayer, useBesideLayer } from './layer'
 import { SheetGrab } from './SheetGrab'
 import { useMobileScrollLock } from './useMobileScrollLock'
 
@@ -85,6 +85,12 @@ export interface OverlayProps {
    * a target that is still there; return `true` for the default.
    */
   finalFocus?: () => HTMLElement | boolean
+  /** The overlay stands BESIDE the work (the Verlauf on a wide screen): no scrim, no focus trap, and
+   *  a press outside reaches what it hits and does not close it. `modal` and the backdrop are then
+   *  unused. The keys and the focus: overlays/layer · useBesideLayer. */
+  beside?: boolean
+  /** `beside`: the hand went to the work outside – the moment to save what a close would save. */
+  onLeave?: () => void
   children: ReactNode
 }
 
@@ -94,7 +100,7 @@ function setRef<T>(ref: Ref<T> | undefined, node: T | null) {
   else if (ref) ref.current = node
 }
 
-export function Overlay({ open, onClose, className, backdropClassName = 'ui-backdrop', ariaLabel, initialFocus, modal = 'trap-focus', dismissEscape = true, onEscape, style, popupRef, swipeToClose = true, grab = false, finalFocus, children }: OverlayProps) {
+export function Overlay({ open, onClose, className, backdropClassName = 'ui-backdrop', ariaLabel, initialFocus, modal = 'trap-focus', dismissEscape = true, onEscape, style, popupRef, swipeToClose = true, grab = false, finalFocus, beside = false, onLeave, children }: OverlayProps) {
   useMobileScrollLock(open)
   const isOpeningEcho = useDismissGrace(open)
   const ownPopup = useRef<HTMLDivElement | null>(null)
@@ -112,13 +118,20 @@ export function Overlay({ open, onClose, className, backdropClassName = 'ui-back
   // that calls onClose itself — the Trupp form's) or outside tap only blurs it (fieldFirst)
   const { keyboardFirst, ...kbFirst } = useFieldFirst(open)
   // the native back (Android's back, the iOS edge swipe) closes it – one layer per press (overlays/layer)
-  useBackLayer(open, close)
+  useBackLayer(open && !beside, close)
+  useBesideLayer({ on: open && beside, popup: ownPopup, onLeave, escape: () => { if (!onEscape?.()) close() }, close })
   return (
     <Dialog.Root
       open={open}
-      modal={modal}
+      modal={beside ? false : modal}
+      disablePointerDismissal={beside}
       onOpenChange={(next, details) => {
         if (next) return
+        // an Escape outside belongs to the work there first (useBesideLayer) – Base UI stops the key
+        // at the document otherwise, and the surface's ladder on `window` never sees it
+        if (beside && details.reason === 'escape-key' && !(details.event.target instanceof Node && ownPopup.current?.contains(details.event.target))) {
+          details.cancel(); details.allowPropagation(); return
+        }
         // the caller owns Escape → veto Base UI's escape-driven close (it still closes via `open`)
         if (!dismissEscape && details.reason === 'escape-key') { details.cancel(); return }
         // a touch surface opened from pointerup gets its own synthetic mousedown back as an
@@ -135,7 +148,7 @@ export function Overlay({ open, onClose, className, backdropClassName = 'ui-back
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop ref={backdropRef} className={backdropClassName} />
+        {!beside && <Dialog.Backdrop ref={backdropRef} className={backdropClassName} />}
         <Dialog.Popup ref={setPopup} {...kbFirst} className={cls} style={lift ? { ...lift, ...style } : style} aria-label={ariaLabel} initialFocus={initialFocus} finalFocus={finalFocus} {...swipe}>
           {grab && swipeToClose && <SheetGrab />}
           {children}

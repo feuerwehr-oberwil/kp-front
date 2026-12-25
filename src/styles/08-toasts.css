@@ -454,6 +454,32 @@
     --toast-r: max(var(--lane-r), calc(100vw - var(--lane-c) - 430px), min(var(--dock-at), calc(100vw - var(--lane-l) - var(--lane-floor))));
     right: var(--toast-r); left: max(var(--lane-l), calc(100vw - var(--toast-r) - var(--lane-max))); }
 }
+/* ── A WIDE screen: beside the bar ──────────────────────────────────────────────────────────
+   lib/stripPlace measures whether the strip fits between the top bar and the right edge and says so
+   on the strip (`data-beside`). `row` = as high as the bar: it ends at the lane's plain right edge,
+   whatever panel is open below it. `hang` = further rows hang under the first: it then ends where the
+   lane ends, clear of a panel or a tool's column. */
+@media (--wide) {
+  .ml[data-beside] { top: calc(16px + env(safe-area-inset-top)); left: var(--ml-x); margin: 0;
+    right: calc(max(16px, env(safe-area-inset-right)) + var(--rail-w) + 24px);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .ml[data-beside='hang'] { right: max(var(--lane-r), var(--dock-at, 0px)); }
+  /* the first row is as high as the bar: their two feet are one line (the strip's border is 1px) */
+  .ml[data-beside] > .ml-row:first-child { min-height: calc(var(--rail-top) - env(safe-area-inset-top) - 34px); }
+  /* the free lane as a box, for the measuring: its width changes with the window, a rail or a panel */
+  .ml-lane { position: absolute; top: 0; left: 0; height: 0; visibility: hidden; pointer-events: none;
+    width: calc(100vw - var(--lane-l) - max(var(--lane-r), var(--dock-at, 0px)) - var(--nudge-reserve, 0px)); }
+  /* nothing hangs (`--ml-h` is then −8px, Meldeleiste): a page starts where it starts without a message */
+  :root:has(.ml):has([data-beside='row']) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 8px); }
+  /* the Verlauf stands beside the work (10-journal · --jr-lane): the lane ends left of it, too */
+  :root:has(.journal-drawer) :is(.ml, .toaster) {
+    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 24px); }
+  /* …and an armed tool's column stands left of it (10-journal), so it is that much further in */
+  :root:has(.journal-drawer):has(.wb-dock-map) :is(.ml, .toaster, .wb-nearby-banner) {
+    --dock-at: calc(var(--vrail-w, 60px) + 26px + var(--jr-lane) + var(--dock-w, 0px) + 24px); }
+  :root:has(.journal-drawer):has(.app .ctx) :is(.ml, .toaster) {
+    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 26px + 360px + 16px); }
+}
 /* ── ONE message surface (25.09.2026) ──────────────────────────────────────────────────────
    Every line of text the app lays over the Karte or a Plan — a toast, an instruction while a mode
    is on (Gebäude wählen, Leitung wählen …), a tool's tip, the hold-tip — wears THIS: the floating

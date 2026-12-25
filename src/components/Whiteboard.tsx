@@ -164,6 +164,7 @@ import { isDemoMode } from '../lib/deploymentConfig'
 import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
+import { markEscapeUsed } from '../lib/overlays/layer'
 import { readsStripAndDock, stripFoot } from '../lib/laneVars'
 import { useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
@@ -1559,7 +1560,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       // a field keeps its Esc (it leaves the field and nothing more), and a dialog or menu with the
       // focus owns it – the Trupp picker, the Massstab entry, every overlay (lib/hotkeys)
       if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
-      switch (routeEscape({
+      const step = routeEscape({
         // the Passung dock is deliberately not an Overlay (it must not trap the board behind a
         // scrim while a fit is being judged), so it has no Escape of its own
         layerOpen: !!qualityFor,
@@ -1567,7 +1568,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         toolArmed: tool !== 'pan',
         panelOpen: !!notePanelId,
         selected: !!selId || selIds.length > 0,
-      })) {
+      })
+      if (step !== 'none') markEscapeUsed(e)
+      switch (step) {
         case 'closeLayer': setQualityFor(null); break
         // a rotation being laid, then a symbol or shape being placed (with «Mehrere platzieren» on,
         // the Plan had no way out, round 2, 27.10.2026), then a line or circle being drawn.

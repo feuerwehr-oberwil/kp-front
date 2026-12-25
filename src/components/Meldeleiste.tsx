@@ -9,6 +9,9 @@ import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
+import { useStripPlace } from '../lib/stripPlace'
+import { useMediaQuery } from '../lib/useIsPhone'
+import { WIDE_QUERY } from '../lib/breakpoints'
 import { useLate } from '../lib/useLate'
 import { canFold, foldMeldungen, getFolded, getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
 import { foldAway, handFocus, useSwipeFold } from '../lib/useSwipeFold'
@@ -58,6 +61,9 @@ import { foldAway, handFocus, useSwipeFold } from '../lib/useSwipeFold'
 // default: rows arrive open, and one that gets worse comes back alone (lib/meldungenFold). The ✕ is
 // something else, it ends a message.
 //
+// On a WIDE screen the strip stands beside the top bar where it fits, the further rows hanging under
+// the first (lib/stripPlace); a strip of one row then covers nothing and moves no page.
+//
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
 // this strip is the answer for everything that cannot be.
@@ -79,6 +85,9 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const [all, setAll] = useState(false)
   // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
   const [box, attachBox] = useReaderRef<HTMLDivElement>(readsDock)
+  // a wide screen: beside the bar where it fits (lib/stripPlace)
+  const wide = useMediaQuery(WIDE_QUERY)
+  useStripPlace(wide, box, host, `${all ? 'all' : ''}${rows.map((m) => m.id + sentence(m) + (m.actions ?? []).map((a) => a.label).join()).join('|')}`)
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
   // the controls under the top bar …) – published onto those readers, never onto <html>
   // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
@@ -89,8 +98,11 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     const gone = () => { stripHeight.set(null); stripFoot.set(null) }
     if (!el) { gone(); return }
     const put = () => {
-      stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
-      stripFoot.set(el.offsetTop + el.offsetHeight)
+      // beside the bar only what hangs below the strip's usual top counts: the readers add 92px to
+      // it. −8 takes back the gap they keep under a strip.
+      const { beside } = el.dataset
+      stripHeight.set(`${beside ? Math.max(-8, el.offsetTop + el.offsetHeight - 92) : Math.ceil(el.getBoundingClientRect().height)}px`)
+      stripFoot.set(beside === 'row' ? null : el.offsetTop + el.offsetHeight)
     }
     put()
     if (typeof ResizeObserver === 'undefined') return gone
@@ -99,7 +111,10 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     // …and the bar it hangs under: its foot moves with the bar's height («Karte verknüpfen» on a phone)
     const bar = el.parentElement?.querySelector('.topbar')
     if (bar) ro.observe(bar)
-    return () => { ro.disconnect(); gone() }
+    // …and its place, which can change while its height does not (lib/stripPlace)
+    const moved = new MutationObserver(put)
+    moved.observe(el, { attributeFilter: ['data-beside'] })
+    return () => { ro.disconnect(); moved.disconnect(); gone() }
   }, [shown, host, box])
   // the rows as they stood when the press began: one that came during the swipe is not read yet, so it stays
   const fold = () => foldMeldungen(rows)
@@ -144,6 +159,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
           {all ? C.less : fillTemplate(folded === 1 ? C.more : C.moreMany, { n: String(folded) })}
         </button>
       )}
+      {wide && <span className="ml-lane" aria-hidden="true" />}
     </div>
   )
   return <>{spoken}{host ? createPortal(strip, host) : strip}</>

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { appConfig } from '../config/appConfig'
 import { cancelZielPick } from '../lib/zielPick'
 import { Button } from './Button'
+import { markEscapeUsed } from '../lib/overlays/layer'
 import s from './ZielPickBar.module.css'
 
 /**
@@ -17,7 +18,7 @@ import s from './ZielPickBar.module.css'
 export function ZielPickBar() {
   const az = appConfig.copy.atemschutz
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelZielPick() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { markEscapeUsed(e); cancelZielPick() } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
