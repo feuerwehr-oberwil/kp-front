@@ -48,6 +48,11 @@ overrides:
 #     ignoreGhsas:
 #       - GHSA-xxxx-xxxx-xxxx   # why this repo is not exposed; until <date>
 
+# Two TypeScript versions, on purpose (25.12.2026). `typescript-native` is TypeScript 7: it gives the
+# `tsc` command, about 10x faster. `typescript` is Microsoft's side package of version 6 (`tsc6`):
+# ESLint, openapi-typescript and our tests import its API, and typescript-eslint takes no 7 yet
+# (it declares <6.1). When all of them take 7, go back to one `typescript` entry.
+
 # openapi-typescript 7 declares typescript ^5. It only writes src/lib/api/schema.d.ts (`just
 # openapi`) and runs fine on 6 (checked 23.10.2026); drop this once it declares 6.
 peerDependencyRules:
