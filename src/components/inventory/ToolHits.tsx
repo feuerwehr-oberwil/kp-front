@@ -12,7 +12,7 @@ import s from './Inventory.module.css'
 const PlaceSheet = lazy(() => import('./PlaceSheet'))
 
 /** rows before «N weitere»: more are never read, a longer word finds the tool */
-const MAX = 20
+export const MAX_TOOL_HITS = 20
 
 /** The small photo in front of a row – or the hatched blank while the compartment has none. */
 export function PlaceThumb({ vehicle, place }: { vehicle: VehicleInventory; place: InventoryPlace }) {
@@ -33,10 +33,10 @@ export function ToolHits({ hits, label, onRecord }: {
   return (
     <>
       <ListGroup label={label} count={hits.length} className={s.group}>
-        {hits.slice(0, MAX).map((h, k) => (
+        {hits.slice(0, MAX_TOOL_HITS).map((h, k) => (
           <ListRow key={k} lead={<PlaceThumb vehicle={h.vehicle} place={h.place} />} title={h.name} sub={whereText(h)} onClick={() => setOpen(h)} />
         ))}
-        {hits.length > MAX && <ListRow title={fillTemplate(I.moreHits, { n: hits.length - MAX })} />}
+        {hits.length > MAX_TOOL_HITS && <ListRow title={fillTemplate(I.moreHits, { n: hits.length - MAX_TOOL_HITS })} />}
       </ListGroup>
       {open && (
         <Suspense fallback={null}>

@@ -18,13 +18,14 @@ import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
 import { bearingDeg, circlePolygon, haversineM, midCoord } from '../lib/geo'
 import { georefDispatch, useGeorefMode } from '../lib/georefMode'
 import { routeEscape, routeHotkey } from '../lib/hotkeyRoute'
+import { markEscapeUsed } from '../lib/overlays/layer'
 import { resolveHotkey, isTypingTarget, keyOwnedElsewhere, KEY_ZOOM_MS, type ToolCmd } from '../lib/hotkeys'
 import { newId } from '../lib/ids'
 import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, redockOntoVehicle, wireFreed, withDetach } from '../lib/lineAttachments'
 import { moduleNumbers } from '../lib/navRail'
 import { autoNoteWPx } from '../lib/notes'
 import { doneAct, donePlace } from '../lib/objectDone'
-import { nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
+import { LANE_PANEL, nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
 import { placedTrupps, type PlacedTrupp } from '../lib/placedTrupps'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
 import { usePruneSelection } from '../lib/pruneSelection'
@@ -142,7 +143,7 @@ export interface UseMapActionsInputs {
   planFit: RefObject<(() => void) | null>
   stepHistory: (dir: 'undo' | 'redo', anchor?: HTMLElement | null) => void
   planKeys: RefObject<{ pickTool: (tool: ToolCmd) => void; zoom: (f: number) => void; duplicate: () => void } | null>
-  setJournalOpen: Dispatch<SetStateAction<boolean>>
+  toggleJournal: () => void
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   togglePanel: (name: 'layers') => void
   setSettingsOpen: Dispatch<SetStateAction<boolean>>
@@ -204,7 +205,7 @@ export function useMapActions({
   planDocs, mode, setMode, setActivePlanId,
   hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
   shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
-  planFit, stepHistory, planKeys, setJournalOpen, setComposerOpen, togglePanel, setSettingsOpen,
+  planFit, stepHistory, planKeys, toggleJournal, setComposerOpen, togglePanel, setSettingsOpen,
   setHelpOpen, coord, notePanelId, notePlacedId, mapWorkRect, drawings, drawTap, beginDrag, setDocRaw,
   endDrag, flyToMapVisible, setVehicleOverrides, vehicleOverrides, trupps, linkTruppLine, patchEntity, objectsRef, liveObjects,
   objects, setPlanFocus, focusEntity, editNoteId, user, stepLabelRef, historyGroup,
@@ -506,13 +507,15 @@ export function useMapActions({
     // the «Welcher Trupp?» picker used to close the picker AND disarm the Team tool, a delete
     // confirm (`alertdialog`) must not peel a map layer behind it either (lib/hotkeys)
     if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
-    switch (routeEscape({
+    const step = routeEscape({
       layerOpen: !!(panel || viewsOpen),
       draft: !!(pending || pendingShape) || coord.mode !== 'off',
       toolArmed: tool !== 'select',
       panelOpen: !!notePanelId,
       selected: !!(selectedId || selectedDrawingId || selectedDrawIds.length || selectedEntityIds.length),
-    })) {
+    })
+    if (step !== 'none') markEscapeUsed(e)
+    switch (step) {
       case 'closeLayer': setPanel(null); setViewsOpen(false); break
       // a symbol or shape being placed goes first, then the Koordinaten crosshair
       case 'dropDraft':
@@ -557,7 +560,7 @@ export function useMapActions({
       case 'duplicatePlan': planKeys.current?.duplicate(); break
       case 'toolMap': pick(a.tool); break
       case 'toolPlan': planKeys.current?.pickTool(a.tool); break
-      case 'journal': setJournalOpen((v) => !v); break
+      case 'journal': toggleJournal(); break
       case 'composer': setComposerOpen(true); break
       case 'layers': togglePanel('layers'); break
       case 'settings': setSettingsOpen(true); break
@@ -595,7 +598,7 @@ export function useMapActions({
     if (!selectedId || mode !== 'map') return
     return afterPaint(() => {
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = document.querySelector(LANE_PANEL)
       if (!m || !panelEl || !selected) return
       const cont = m.getContainer().getBoundingClientRect()
       const work = mapWorkRect(cont, panelEl)
@@ -615,7 +618,7 @@ export function useMapActions({
     if (!selectedDrawingId || mode !== 'map') return
     return afterPaint(() => { // after the frame, like the symbol nudge above
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = document.querySelector(LANE_PANEL)
       const d = drawings.find((x) => x.id === selectedDrawingId)
       if (!m || !panelEl || !d?.coords.length) return
       const cont = m.getContainer().getBoundingClientRect()

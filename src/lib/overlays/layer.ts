@@ -341,6 +341,94 @@ export function useEscapeMode(on: boolean, leave: () => void): void {
   }, [on])
 }
 
+// ── the layer that stands BESIDE the work ───────────────────────────────────────────────────────
+
+/** Escapes a surface's own ladder has used (lib/hotkeyRoute · routeEscape). A mark, not
+ *  `preventDefault`: that would also stop the browser from leaving its full screen. */
+const usedEscapes = new WeakSet<Event>()
+/** A surface says that this Escape closed something of its own. */
+export function markEscapeUsed(e: Event): void { usedEscapes.add(e) }
+
+/** Opened over everything, the beside-layer included: a press there is neither beside it nor in it.
+ *  ⚠️ Only a menu's own backdrop: Base UI puts `data-base-ui-inert` on the whole page beside the layer too. */
+const OVER = '[role="alertdialog"], [role="menu"], [role="presentation"][data-base-ui-inert], .ui-backdrop, .ui-dialog, .journal-composer, .confirm-backdrop, .toaster'
+
+/**
+ * A container that stands beside the work instead of over it (`Overlay · beside`: the Verlauf on a
+ * wide screen). No scrim, no focus trap, no entry for the native back; a press outside goes to what
+ * it hits and leaves the container open.
+ *
+ * - `onLeave` runs when the hand goes to the work beside it (a press or the focus outside).
+ * - Such a press takes the focus out of the container, so the next key belongs to the work.
+ * - Escape goes to the side used last. Inside, the container's own ladder (`escape`) answers. Outside,
+ *   the surface peels its own state first; an Escape nobody used closes the container.
+ */
+export function useBesideLayer({ on, popup, onLeave, escape, close }: {
+  on: boolean
+  popup: RefObject<HTMLElement | null>
+  onLeave?: () => void
+  escape: () => void
+  close: () => void
+}): void {
+  const latest = useRef({ onLeave, escape, close })
+  useEffect(() => { latest.current = { onLeave, escape, close } })
+  useEffect(() => {
+    if (!on) return
+    let inside = true
+    let atEnd: ((e: KeyboardEvent) => void) | null = null
+    // a field focused while React commits finds the ref empty for that moment: the last frame stands,
+    // and before the first one nothing is known, so the hand stays where it was
+    let frame: HTMLElement | null = null
+    const within = (t: Element) => { frame = popup.current ?? frame; return frame ? frame.contains(t) : inside }
+    const over = (t: Element) => !!t.closest(OVER)
+    const onDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null
+      if (!t || over(t)) return
+      inside = within(t)
+      if (inside) return
+      latest.current.onLeave?.()
+      const a = document.activeElement
+      if (a instanceof HTMLElement && within(a)) a.blur()
+    }
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target instanceof Element ? e.target : null
+      if (!t || over(t) || t.hasAttribute('data-base-ui-focus-guard')) return
+      const was = inside
+      inside = within(t)
+      if (was && !inside) latest.current.onLeave?.()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const t = e.target instanceof Element ? e.target : null
+      // in the container the key goes its usual way; a field, a menu or a dialog keeps its own
+      if (!t || within(t) || isTextField(t) || t.closest(KEY_OWNER) || document.querySelector('.confirm-card')) return
+      // the focus fell to <body> while the hand was in the container (its first Esc left a field)
+      if (inside) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        latest.current.escape()
+        return
+      }
+      // The surface has its turn first: this listener is added while the key is on its way down, so
+      // it is the last one on `window` as the key comes up. A control that stopped the key (a tool's
+      // ⓘ) used it, and it never gets here.
+      forget()
+      atEnd = (up) => { atEnd = null; if (up === e && !e.defaultPrevented && !usedEscapes.has(e)) latest.current.close() }
+      window.addEventListener('keydown', atEnd, { once: true })
+    }
+    const forget = () => { if (atEnd) window.removeEventListener('keydown', atEnd); atEnd = null }
+    window.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('focusin', onFocus)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      forget()
+      window.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('focusin', onFocus)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [on, popup])
+}
+
 /** Test seam – the stacks are module state. */
 export function resetLayers(): void {
   endSwallow?.()

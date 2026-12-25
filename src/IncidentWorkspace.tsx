@@ -51,7 +51,7 @@ import { isPresent } from './lib/attendanceIntervals'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
-import { isBottomSheet, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
+import { isBottomSheet, LANE_PANEL, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
 import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
@@ -88,7 +88,7 @@ import { useIncidentPlanBindings } from './lib/useIncidentPlanBindings'
 import { buildLabel } from './lib/buildInfo'
 import { consumeJustUpdated } from './lib/swUpdate'
 import { useIsPhone, useMediaQuery } from './lib/useIsPhone'
-import { PHONE_LANDSCAPE_QUERY } from './lib/breakpoints'
+import { PHONE_LANDSCAPE_QUERY, WIDE_QUERY } from './lib/breakpoints'
 import { onReachable } from './lib/connectivity'
 import { Splash } from './components/Splash'
 import { NavRail } from './components/NavRail'
@@ -1335,12 +1335,19 @@ function IncidentWorkspaceView({
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
   const [journalOpen, setJournalOpen] = useState(false)
+  // …which stands BESIDE the work on a wide screen: nothing hides, closes or locks for it there
+  const journalBeside = useMediaQuery(WIDE_QUERY)
+  const journalCovers = journalOpen && !journalBeside
+  /** the way off the Verlauf to a place it points at – only a drawer that covers the place goes */
+  const uncoverFromJournal = () => { if (!journalBeside) setJournalOpen(false) }
+  const journalClose = useRef<(() => void) | null>(null)
+  const toggleJournal = () => { if (journalClose.current) journalClose.current(); else setJournalOpen((v) => !v) }
   // …and the row it lands on (a nonce, so the same row twice points again): a Wiedergabe caption,
   // a Tafel Pendenz, an open Pendenz on the close's «Noch offen» (useAbschluss)
   const [journalLandOn, setJournalLandOn] = useState<{ id: string; nonce: number } | null>(null)
   // «Nur ansehen» in the head pill, true for the surface on screen (workspace/access · viewOnlyReason)
   const viewOnly = viewOnlyReason({
-    flags: { running, elView, canEditRecord, canEditTrupps, tacticalLocked }, roleReadOnly, linkScoped, isEl, mode, journalOpen,
+    flags: { running, elView, canEditRecord, canEditTrupps, tacticalLocked }, roleReadOnly, linkScoped, isEl, mode, journalOpen: journalCovers,
   })
   /** «Show me that card»: alarm and attendance routes carry a nonce so tapping the same Trupp
    *  twice points again. Pointing is a gesture, not durable state; AtemschutzView clears its
@@ -1956,8 +1963,8 @@ function IncidentWorkspaceView({
     if (changedToSelection) { setPanel(null); setViewsOpen(false); setTool('select'); setPending(null); setPendingShape(null); settleDraft() }
   }, [selKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen || journalOpen || teamPick) setPanel(null)
-  }, [settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen, shareLink, composerOpen, journalOpen, teamPick])
+    if (settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen || journalCovers || teamPick) setPanel(null)
+  }, [settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen, shareLink, composerOpen, journalCovers, teamPick])
 
   // Delete / Backspace removes the current selection (drawing first, then entity) — but
   // never while typing in a field or behind a dialog. `doc` is a dep so the delete closes over fresh state.
@@ -2471,7 +2478,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = document.querySelector(LANE_PANEL)
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = panelEl ? mapWorkRect(cont, panelEl) : visibleWorkRect(surface, null, false)
       const target = rectCenter(work ?? visibleWorkRect(surface, null, false))
@@ -2486,7 +2493,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = document.querySelector(LANE_PANEL)
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = (panelEl ? mapWorkRect(cont, panelEl) : null) ?? visibleWorkRect(surface, null, false)
       const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])
@@ -2524,7 +2531,7 @@ function IncidentWorkspaceView({
     reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos,
     showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto,
   } = useJournalWriters({
-    building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
+    building, uncoverFromJournal, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId: openPlanId,
     queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
@@ -2540,7 +2547,7 @@ function IncidentWorkspaceView({
   const tafelPendenzen = useTafelPendenzen({
     tafel, timeline, reminders, pushEvent, emit, canWrite: !readOnly, author: user?.display_name,
     setJournalOpen, setJournalLandOn, undoHist, incidentId: incidentMeta.id, board,
-    showPlan: (planId) => { setJournalOpen(false); if (mode !== 'plans') clearMapUi(); setMode('plans'); setPanel(null); setActivePlanId(planId) },
+    showPlan: (planId) => { uncoverFromJournal(); if (mode !== 'plans') clearMapUi(); setMode('plans'); setPanel(null); setActivePlanId(planId) },
   })
   // …and the Tafel's PHOTO pages (lib/tafelPhoto): what a page shows – its rendition, or why not,
   // read off the Verlauf and the media queue – and where its picture comes from. Their renditions
@@ -2664,7 +2671,7 @@ function IncidentWorkspaceView({
     planDocs, mode, setMode, setActivePlanId,
     hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
     shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
-    planFit, stepHistory: pressHistory, planKeys, setJournalOpen, setComposerOpen, togglePanel, setSettingsOpen,
+    planFit, stepHistory: pressHistory, planKeys, toggleJournal, setComposerOpen, togglePanel, setSettingsOpen,
     setHelpOpen, coord, notePanelId, notePlacedId, mapWorkRect, drawings, drawTap, beginDrag, setDocRaw,
     endDrag, flyToMapVisible, setVehicleOverrides, vehicleOverrides, trupps, linkTruppLine, patchEntity, objectsRef, liveObjects, objects,
     setPlanFocus, focusEntity, editNoteId, user, stepLabelRef: stepLabel, historyGroup: compound.open,
@@ -3193,7 +3200,7 @@ function IncidentWorkspaceView({
    * the moment Ebenen closes. That is the half of its reasoning which was always right; the half
    * that claimed «nothing becomes unreachable» was not, and this is what makes it true.
    */
-  const detailSlotFree = mapUI && !journalOpen && panel === null && !viewsOpen
+  const detailSlotFree = mapUI && !journalCovers && panel === null && !viewsOpen
 
   const annotatedPlanCount = useMemo(() => annotatedPlans(planDocs, board, false).length, [planDocs, board])
 
@@ -3636,7 +3643,7 @@ function IncidentWorkspaceView({
       <MapControls {...{
         mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
         layersPreset, layersHidden, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
-        railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen,
+        railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen: journalCovers, offlineReadyOpen,
         // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
         layers: linkScoped ? layers.filter((l) => l.id !== UNDERGROUND_LAYER_ID) : layers,
         toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
@@ -3755,7 +3762,7 @@ function IncidentWorkspaceView({
         signHandover: canEditRapport || canSignRapport ? signHandover : undefined,
       }} />
       <JournalLayer {...{
-        journalOpen, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
+        journalOpen, journalBeside, journalClose, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
         timeline, incidentMeta, planDocs, journalLive, focusEvent, replayActive, replayAtMs, seekToEvent, journalLandOn,
         setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
         enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,

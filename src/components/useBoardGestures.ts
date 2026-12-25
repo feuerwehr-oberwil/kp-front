@@ -3,6 +3,7 @@ import type { BoardAnno, BoardTool } from '../types'
 import { isMarqueeTap, marqueeContains } from '../lib/marquee'
 import { createTapDragZoom, type OneFingerZoom, type TapSample, type TapZoomAction } from '../lib/tapDragZoom'
 import { TAP_TOL_PX } from '../lib/useHoldToDrag'
+import { surfaceSettled } from '../lib/besideObject'
 import type { BoardRest } from '../lib/useBoardRest'
 
 interface BoardGesturesDeps {
@@ -57,6 +58,7 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
   const pan = useRef<{ x: number; y: number; px: number; py: number; obj: boolean; far: boolean } | null>(null)
+  /** what is down on the board now */
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map())
   const pinchDist = useRef<number | null>(null)
   const pinchMid = useRef<{ x: number; y: number } | null>(null)
@@ -206,6 +208,7 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   }
   const trackUp = (e: ReactPointerEvent) => {
     pointers.current.delete(e.pointerId)
+    if (!pointers.current.size) surfaceSettled()
     // here, not in stageUp: capture sees every release, also of a press the zoom never counted
     // (a create tool's, or one under a tap-to-place tool) — and that still breaks the pair
     applyTapZoom(e.type === 'pointercancel' ? tapZoom.cancel() : tapZoom.up(sample(e)))
@@ -266,5 +269,5 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   const tapZoomPress = (e: ReactPointerEvent, allow: OneFingerZoom) =>
     applyTapZoom(allow.step || allow.drag ? tapZoom.down(sample(e), allow) : tapZoom.cancel())
 
-  return { marquee, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
+  return { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
 }

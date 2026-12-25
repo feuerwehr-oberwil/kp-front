@@ -43,7 +43,8 @@ export const JOURNAL_SAVED_KIND = 'journal-saved'
 
 export interface UseJournalWritersInputs {
   building: BuildingDoc | null
-  setJournalOpen: Dispatch<SetStateAction<boolean>>
+  /** the Verlauf steps aside for the place it points at, where it covers it */
+  uncoverFromJournal: () => void
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
   setPanel: Dispatch<SetStateAction<'layers' | null>>
   setActivePlanId: Dispatch<SetStateAction<string>>
@@ -79,17 +80,17 @@ export interface UseJournalWritersInputs {
 }
 
 export function useJournalWriters({
-  building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
+  building, uncoverFromJournal, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
   uploadPhotoForRow, uploadAudioForRow, queueFiles, player, timeline, running,
   undoHist, journal, live,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
-  // the drawer. Plan rows switch surface + document and (when located) recenter.
+  // the drawer (it stays where it stands beside the place). Plan rows switch surface + document and (when located) recenter.
   const focusEvent = (e: TimelineEvent) => {
     if (e.surface === 'plan' && e.planId) {
-      if (e.planId === gebaeudeDoc.id && !building) { setJournalOpen(false); return } // floor-stack gone
+      if (e.planId === gebaeudeDoc.id && !building) { uncoverFromJournal(); return } // floor-stack gone
       setMode('plans'); setPanel(null); setActivePlanId((e.annoId && live.anno(e.planId, e.annoId)) || e.planId)
       if (e.px != null && e.py != null) setPlanFocus({ x: e.px, y: e.py, floor: e.floor ?? 0, annoId: e.annoId, nonce: Date.now() })
     } else if (e.coord) {
@@ -102,7 +103,7 @@ export function useJournalWriters({
       if (d?.coords[0]) { setSelectedDrawingId(d.id); setSelectedId(null); flyToMapVisible(d.coords[0], 17.8) }
       else focusEntity(e.entityId)
     }
-    setJournalOpen(false)
+    uncoverFromJournal()
   }
 
   // --- a Verlauf photo on the Karte (F16, lib/photoGeo) ---------------------------------------
@@ -135,13 +136,13 @@ export function useJournalWriters({
     // 'cam' + 'symbol': a Lage row («Kroki»). NOT 'photo' — that glyph and kind are the
     // composer's own photo entry («Info», editable by hand) and the Beilage (lib/report).
     log('cam', made.length === 1 ? P.logPlaced : fillTemplate(P.logPlacedN, { n: made.length }), 'symbol', undefined, made[0].id)
-    setJournalOpen(false); setMode('map'); setPanel(null)
+    uncoverFromJournal(); setMode('map'); setPanel(null)
     setSelectedDrawingId(null); setSelectedId(made[0].id)
     flyToMapVisible(made[0].coord, 18.4)
   }
   const showPhotoOnMap = (entityId: string) => {
     const e = doc.entities.find((x) => x.id === entityId); if (!e) return
-    setJournalOpen(false); setMode('map'); setPanel(null)
+    uncoverFromJournal(); setMode('map'); setPanel(null)
     setSelectedDrawingId(null); setSelectedId(entityId); flyToMapVisible(e.coord, 18.4)
   }
 

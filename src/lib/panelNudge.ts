@@ -1,6 +1,10 @@
 // Shared Lage/Plan viewport math. Selection never changes object coordinates: it only pans the
 // camera/board enough to keep the useful part inside the padded space left by panels and sheets.
 
+/** The detail panel in its lane at the edge – what a camera move keeps clear of. A panel standing
+ *  beside its object (lib/besideObject) is none: it gives way itself. */
+export const LANE_PANEL = '.ctx:not([data-near])'
+
 /** margin ≈ selection halo + rotate-handle ring + breathing room */
 export const NUDGE_MARGIN = 56
 

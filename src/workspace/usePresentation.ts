@@ -43,6 +43,7 @@ import { toast } from '../lib/ui'
 import { useLongPoll } from '../lib/useLongPoll'
 import { useOnline } from '../lib/useOnline'
 import { useZeigen } from '../lib/useZeigen'
+import { LANE_PANEL } from '../lib/panelNudge'
 import type { WorkspaceMode } from './types'
 
 /** This page load's id in every presentation – one login is routinely open on three tablets. */
@@ -111,7 +112,7 @@ function storePresentName(name: string) {
  *  presenter's own panel is not part of what it shows, and a follower's is not where it fits. */
 export function freeArea(surface: DOMRect): { x: number; y: number; w: number; h: number } {
   let right = surface.width, bottom = surface.height
-  const ctx = document.querySelector('.ctx')?.getBoundingClientRect()
+  const ctx = document.querySelector(LANE_PANEL)?.getBoundingClientRect()
   if (ctx && ctx.width && ctx.right > surface.left && ctx.left < surface.right) {
     if (ctx.width >= surface.width * 0.9) bottom = Math.max(1, Math.min(bottom, ctx.top - surface.top))
     else right = Math.max(1, Math.min(right, ctx.left - surface.left))

@@ -802,7 +802,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // the first measured gas (the Messpunkt) – the tick column's caption stands above it
   const firstMeasured = rows.findIndex((r) => symbolFieldKind(entity.symbol, r.k) === 'measured')
   return (
-    <CtxShell onClose={onClose}>
+    <CtxShell beside onClose={onClose}>
       <SheetGrip onClose={onClose} />
       {/* the whole header drags the sheet too, not just the 44×5px grip above it */}
       <div className="ctx-head" {...sheetDrag}>

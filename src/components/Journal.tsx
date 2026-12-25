@@ -1,9 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { PlanDocument, TimelineEvent } from '../types'
+import { useMinuteTick } from '../lib/minuteClock'
 import { linkParts, type JournalLink } from '../lib/journalLinks'
 import { Icon } from '../lib/icons'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSteadyFns } from '../lib/useSteadyFns'
+import { useSaveWhenShut } from '../lib/shutSave'
 import { SearchField } from './SearchField'
 import { FilterStrip } from './FilterStrip'
 import c from './SurfaceControls.module.css'
@@ -98,6 +100,10 @@ export type JournalProps = {
   closedAt?: string | null
   onSelect: (e: TimelineEvent) => void
   onClose: () => void
+  /** a wide screen: the drawer stands beside the Karte or the page and stays open while they are used */
+  beside?: boolean
+  /** `beside`: the saving close, for the key that toggles the drawer */
+  closeRef?: RefObject<(() => void) | null>
   onTranscript?: (id: string, transcript: string) => void
   /** start time-travel replay from the Verlauf (closes the drawer). Absent while
    *  replay is already running. */
@@ -166,7 +172,7 @@ export type JournalProps = {
 // happens on either surface. Rendered as a slide-over so it can open over the
 // map or the plan; a row jumps back to wherever its event happened. Each row is
 // a <JournalRow>; the row's detail sheet is rendered here, at the bottom.
-export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp }: JournalProps) {
+export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp, beside = false, closeRef }: JournalProps) {
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.journal
   const audio = useAudioPlayer()
@@ -186,7 +192,10 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   const pendenzRowIds = useMemo(() => new Map(
     events.filter((e) => e.reminder?.op === 'created').map((e) => [e.reminder!.id, e.id] as const),
   ), [events])
-  const [now] = useState(() => Date.now())
+  // beside the work the drawer stands for hours: the clock goes on, so «überfällig» comes in time
+  const [openedAt] = useState(() => Date.now())
+  const minute = useMinuteTick(beside)
+  const now = beside ? minute : openedAt
   // Pendenzen ticked off in the pinned block during THIS opening: they stay in it, ticked, until
   // the drawer closes, so a mis-tap is taken back where it happened (lib/pinnedPendenzen).
   // ⚠️ EVERY open item is rendered, and nothing measures whether they fit any more. The box is a
@@ -327,6 +336,13 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   const [pageCount, setVisibleCount] = useState(PAGE_ROWS)
   // no observer (jsdom, an old WebView): everything, as before
   const visibleCount = typeof IntersectionObserver === 'undefined' ? Infinity : pageCount
+  // Asked to land on a row that the search or the filter hides (the drawer beside the work is already
+  // open and narrowed): the list is whole again, in this same render, so the landing finds the row.
+  const [landed, setLanded] = useState(landOn)
+  if (landOn !== landed) {
+    setLanded(landOn)
+    if (landOn && !groups.some((g) => g.events.some((e) => e.id === landOn.id))) { setSearch(''); setFilterSel(new Set()) }
+  }
   /** rendered position of every row id — the count a reveal has to reach */
   const rowIndex = useMemo(() => {
     const m = new Map<string, number>()
@@ -759,20 +775,33 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     return false
   }
   // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
-  // save every open correction that was changed, as Esc saves one (UX pattern sweep 29.11.2026:
-  // they dropped it), once. Only these: a teardown – «Wiedergabe» (read-only), another Einsatz
-  // opened, the app left – writes nothing, so a correction never lands in the wrong Einsatz or
-  // in a replay (lead's Sol check, #906).
+  // save every open correction that was changed, as Esc saves one, once. So does a shut from outside
+  // («J», a presenter: lib/shutSave); «Wiedergabe» saves before its read-only view starts. A teardown – another Einsatz opened, the app
+  // left – writes nothing, so a correction never lands in the wrong Einsatz.
   const closed = useRef(false)
-  const closeDrawer = () => {
+  const saveOpen = () => {
     if (closed.current) return
     closed.current = true
     const tx = txDirty()
     if (tx) onTranscript?.(tx.id, tx.value)
     const row = rowDirty()
     if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
+  }
+  useSaveWhenShut(saveOpen)
+  const closeDrawer = () => {
+    if (closed.current) return
+    saveOpen()
     onClose()
   }
+  /** Beside the work a press outside does not close the drawer, but it saves the correction a close
+   *  would save: an Einsatz switched, or the drawer shut from outside, then finds none that only this
+   *  component holds. Nothing else in the drawer changes – a ticked Pendenz stays, to be taken back. */
+  const leaveDrawer = () => {
+    if (txDirty()) saveTranscript()
+    if (rowDirty()) saveRowText()
+  }
+  // the «J» key shuts the drawer from outside this component: through the saving close
+  useImperativeHandle(beside ? closeRef : undefined, () => closeDrawer)
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
      which «was war um halb zehn» means scrolling and reading — the strip answers it by
@@ -836,7 +865,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   })
 
   return (
-    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
+    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle} beside={beside} onLeave={leaveDrawer}>
         {/* ── the head: the title with its count, ✕ – and nothing else, on every device (owner pick 25 B
             and 30, 17.11.2026: ▶ «Wiedergabe» stands at the ruler's left end everywhere) ──
             It carried ⓘ «Legende» · «Suchen» · «Art» · «Wiedergabe» + ✕ until then, and the title
@@ -903,7 +932,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           // filtering there is no strip and no ▶: the replay plays the whole picture, so it waits
           // for the whole list.
           <div className="jr-strip-row">
-            <button type="button" className="jr-strip-replay" onClick={onReplay} title={C.replayHint} aria-label={C.replay}>
+            <button type="button" className="jr-strip-replay" onClick={() => { saveOpen(); onReplay() }} title={C.replayHint} aria-label={C.replay}>
               <Icon id="play-circle" />{!phone && <span>{C.replayWord}</span>}
             </button>
             {strip}
