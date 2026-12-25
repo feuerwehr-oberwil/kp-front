@@ -299,7 +299,11 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         injectRegister: 'auto',
         // App shell is precached for offline launch on station/vehicle tablets.
-        includeAssets: ['icons/apple-touch-icon.png'],
+        // The two 512 px icons stay outside (104 KB on every fresh install): only the OS reads them,
+        // while it installs the app, and the web manifest that names them comes from the network too.
+        // icon-192 is the picture of an alarm's notification, which also fires offline (lib/alarm).
+        includeAssets: ['icons/apple-touch-icon.png', 'icons/icon-192.png'],
+        includeManifestIcons: false,
         manifest: {
           // The defaults a fresh station installs; a station's own identity.appName overlays
           // name and short_name (backend/app/webmanifest.py). The description is the landing
@@ -373,7 +377,9 @@ export default defineConfig(({ mode }) => {
           // they are several times the size of the code they describe. `**/*.map` is not matched
           // by the patterns above today — this says so explicitly, and scripts/check-sourcemaps.mjs
           // (CI) fails the build if a `.map` ever reaches the manifest anyway.
-          globIgnores: ['**/*.map'],
+          // The worker's own scripts (importScripts below) are not precached either: the browser keeps
+          // them with the registration, and no page asks for them.
+          globIgnores: ['**/*.map', 'sw-*.js'],
           // …and the generated service worker gets none: vite-plugin-pwa inherits `build.sourcemap`
           // for it but not the `hidden` part, so sw.js and workbox-*.js came out POINTING at maps
           // of Workbox's own code, which nobody will ever need to symbolicate.
