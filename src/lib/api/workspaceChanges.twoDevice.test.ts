@@ -97,6 +97,8 @@ class Server {
 }
 
 let server: Server
+/** …of the running test: one that waits to send again would send into the next test's server */
+let engines: { dispose(): void }[] = []
 const START = (): Ws => ({
   schemaVersion: 4,
   objects: Array.from({ length: 40 }, (_, i) => ({ id: `o${i}`, entity: { kind: 'symbol', coord: [7.55 + i / 7000, 47.5], label: `Objekt ${i}` } })),
@@ -118,6 +120,7 @@ type Page = Awaited<ReturnType<typeof openPage>>
 async function switchTo(page: Omit<Page, 'sync'> & { sync: Page['sync'] | null }, id: string) {
   page.sync?.dispose()
   const sync = page.sync = new page.WorkspaceSync(id, { debounceMs: 60_000 })
+  engines.push(sync)
   sync.onApplyMerged = (ws) => { page.shown = ws as Ws }
   page.shown = ((await sync.init()).workspace ?? {}) as Ws
 }
@@ -148,7 +151,11 @@ beforeEach(() => {
   server.blobs.set('inc', { text: storedText(START()), rev: 5 })
   vi.stubGlobal('fetch', vi.fn(server.fetch))
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  for (const engine of engines) engine.dispose()
+  engines = []
+  vi.unstubAllGlobals()
+})
 
 describe('the follow', () => {
   it('two devices: every change of the other one arrives, and no blob is downloaded for it', async () => {

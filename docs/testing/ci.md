@@ -286,7 +286,8 @@ with files that leave all of that dirty). So a test file still starts clean, wit
 - **React prints some warnings once per process.** Assert «no React warning» only for one that it
   repeats, such as two equal keys.
 
-A file that fails ends its worker, so a test that hangs does not take the next file with it.
+A file that fails ends its worker, so a test that hangs does not take the next file with it. Only with
+`--maxWorkers=1` one worker takes all files, whatever fails.
 When a test behaves differently in the suite than alone:
 
 - `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.

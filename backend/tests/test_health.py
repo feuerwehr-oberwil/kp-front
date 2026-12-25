@@ -8,7 +8,17 @@ Covers:
   data-layer outage must NOT report healthy.
 """
 
+import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from app import readiness
+
+
+@pytest.fixture(autouse=True)
+def _a_busy_machine_is_no_outage(monkeypatch: pytest.MonkeyPatch):
+    """The first connection of a test process can take longer than the probe waits. (The limit itself:
+    test_production_resilience.)"""
+    monkeypatch.setattr(readiness, "PROBE_TIMEOUT_SECONDS", 30)
 
 
 async def test_health_is_static_ok(client):
