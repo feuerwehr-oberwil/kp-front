@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 
 // Two measured values the message lane is laid out by, written on the elements that READ them –
 // never on <html>.
@@ -107,4 +107,9 @@ export function useReaderRef<T extends HTMLElement>(reader: CallbackRef) {
     return () => { ref.current = null; off?.() }
   }, [reader])
   return [ref, attach] as const
+}
+
+/** …and an element held in state, where the component's ref does not run a cleanup (Overlay). */
+export function useReader(el: HTMLElement | null, reader: CallbackRef): void {
+  useLayoutEffect(() => (el ? reader(el) : undefined), [el, reader])
 }

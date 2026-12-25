@@ -10,7 +10,7 @@ interface View { scaleRef: RefObject<number>; posRef: RefObject<{ x: number; y: 
  * (useBoardRest), and the plain stack holds its scale as every sheet does. A LAYOUT effect: the board
  * must not paint one frame at the old place.
  */
-export function useArrangedView({ view, planId, geo, floorsTTB, fit, savedCols, colsNow }: {
+export function useArrangedView({ view, planId, geo, floorsTTB, fit, savedCols }: {
   view: View
   planId: string
   geo: BoardGeometry
@@ -19,14 +19,11 @@ export function useArrangedView({ view, planId, geo, floorsTTB, fit, savedCols, 
   fit: { w: number; h: number }
   /** the columns the remembered view was made in; undefined = nothing remembered */
   savedCols: number | undefined
-  /** kept at the columns of now, for the view memory (useBoardView) */
-  colsNow: RefObject<number>
 }) {
   const stood = useRef<{ planId: string; key: string; apart: boolean; floor: number; x: number; y: number; w: number } | null>(null)
   useLayoutEffect(() => {
     if (!fit.w) return
     const was = stood.current, key = `${geo.cols}|${floorsTTB.join()}|${fit.w}`
-    colsNow.current = geo.cols
     // the first measured frame: only now is it known whether the remembered view was of this arrangement
     if (!was && savedCols != null && savedCols !== geo.cols) view.fitView()
     else if (was && was.planId === planId && was.key !== key && (was.apart || geo.apart) && !view.rested.current) {

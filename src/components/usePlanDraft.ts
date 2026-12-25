@@ -93,7 +93,7 @@ export function usePlanDraft({
   tool, setTool, sheetKey, annos, add, log, setSelId, onLineAttached, historyGroup,
   sW, sH, geo, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, sheetOpen, onContinue,
 }: Args) {
-  const { mapX, mapY, place, localAt, toDrawn } = geo
+  const { mapX, mapY, place, localAt } = geo
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
   // (useMapDrawing · DRAW_DEFAULTS). Until 23.10.2026 the DrawEditor's edits were written back
   // here as the next ink's template, marker and arrowhead included (3am sweep §2).

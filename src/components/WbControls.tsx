@@ -327,7 +327,6 @@ interface CircleProps {
  * the same ordering rule the Karte states (components/mapClick · routeMapClick).
  */
 export function WbCircleLayer({ annos, draft, sW, sH, boardW = sW, boardH = sH, mapX, mapY, color, selId, flashId, onPickCircle, sections }: CircleProps) {
-  const W = Math.max(1, sW), H = Math.max(1, sH)
   const space = useClipSpace('circ')
   return (
     <svg className="wb-ink-svg" viewBox={`0 0 ${Math.max(1, boardW)} ${Math.max(1, boardH)}`} preserveAspectRatio="none">

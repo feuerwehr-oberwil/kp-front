@@ -11,7 +11,7 @@
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,
     "react-hooks/purity": 9,
-    "react-hooks/refs": 104,
+    "react-hooks/refs": 103,
     "react-hooks/set-state-in-effect": 66,
     "react-refresh/only-export-components": 102
   },

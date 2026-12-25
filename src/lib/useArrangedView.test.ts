@@ -15,7 +15,7 @@ const mount = (first: typeof side, at: { s: number; x: number; y: number }, save
     applyView: vi.fn((s: number, p: { x: number; y: number }) => { view.scaleRef.current = s; view.posRef.current = p }),
     fitView: vi.fn(), clamp: (s: number) => s,
   }
-  const h = renderHook((p: typeof side) => useArrangedView({ ...p, view, planId: 'g', savedCols, colsNow: { current: 1 } }), { initialProps: first })
+  const h = renderHook((p: typeof side) => useArrangedView({ ...p, view, planId: 'g', savedCols }), { initialProps: first })
   return { view, to: h.rerender }
 }
 

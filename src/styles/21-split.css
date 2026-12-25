@@ -47,7 +47,15 @@
 /* The messages stand over the Karte and cover no page, so none moves down for them. */
 [data-split-map] :is(.ml, .toaster) { --lane-l: calc(var(--split-x) + 16px) !important; }
 [data-split-map] .page-pane [data-ml-reader] { --ml-h: 0px !important; --ml-push: 0px !important; }
-/* …and an editor open on the page takes no width from them */
+/* …and never under the panels there: where the Verlauf and an editor leave the lane no room, the strip
+   takes the pane's width (lib/stripPlace · `over`), the Verlauf starts under it, and a pill keeps a
+   readable width */
+[data-split-map] .ml[data-beside]:not([data-beside='hang']) { right: calc(var(--split-r, 0px) + 32px + var(--vrail-w, 60px)); }
+@media (max-width: 2999px) {
+  [data-split-map]:has(.ml[data-beside='over']) .journal-drawer:not(.is-kb) { top: max(88px, calc(100px + var(--ml-h, 0px))); }
+}
+[data-split-map] .toaster { right: min(max(var(--lane-r), calc(100vw - var(--lane-c) - 430px)), calc(100vw - var(--lane-l) - 480px)); }
+/* an editor open on the page takes no width from them */
 [data-split-map]:has(.page-pane .ctx):not(:has(.map-pane .ctx, .journal-drawer)) :is(.ml, .toaster) { --lane-r: calc(var(--vrail-w, 60px) + 40px) !important; }
 /* the Trupps board folds its rows into a count because they covered it (08-toasts) */
 [data-split-map]:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: flex; }

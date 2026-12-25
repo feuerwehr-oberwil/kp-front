@@ -11,7 +11,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  * - absent – under the bar.
  *
  * Beside a page (lib/splitView) the strip stands over the Karte and never over the page: from the
- * Karte's own edge if the bar ends before it, `row` where it fits and else `hang`, whatever is cut.
+ * Karte's own edge if the bar ends before it. Where neither place fits, because the Verlauf and an editor
+ * take the pane, it takes the pane's whole width (`over`): an alarm is never cut for a panel.
  *
  * It fits when no title and no sub-line is cut that is whole under the bar: an alarm says as much here
  * as there. ⚠️ All tries run in one layout pass and nothing is painted in between, and the answer does
@@ -19,7 +20,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  * before the same words are tried there again, so a bar that changes by a few pixels moves nothing –
  * and a panel that closes gives `hang` its room back while `row` is as wide as before.
  */
-export type StripPlace = 'row' | 'hang' | null
+export type StripPlace = 'row' | 'hang' | 'over' | null
 /** the width each place was refused at */
 type Refused = Partial<Record<'row' | 'hang', number>>
 
@@ -63,8 +64,8 @@ export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused):
       no[place] = width
     }
   }
-  setPlace(el, pane ? 'hang' : null)
-  return { place: pane ? 'hang' : null, refused: no }
+  setPlace(el, pane ? 'over' : null)
+  return { place: pane ? 'over' : null, refused: no }
 }
 
 /** Keeps the strip at its place while `on`. `words` = what the rows say: other words are tried anew.

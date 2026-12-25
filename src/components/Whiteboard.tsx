@@ -71,7 +71,7 @@ import { isIncidentGeorefKey, sheetOfGeorefKey } from '../lib/incidentPlanBindin
 import { usePlacementLane } from '../lib/toastLane'
 import { Menu, Overlay } from '../lib/overlays'
 import { useScreenBack } from '../lib/useScreenBack'
-import { isBottomSheet, LANE_PANEL, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
+import { isBottomSheet, lanePanel, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
 import { doneAct, doneOf, donePlace, offersDone } from '../lib/objectDone'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { useHazardData } from '../lib/useHazardData'
@@ -781,10 +781,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // zoom/pan view state (layout-based zoom + focal wheel-zoom) lives in a hook, which also
   // remembers it per plan across a surface switch — `signature` says when a remembered view has
   // gone stale (the plan's image / floor stack / calibration changed under it).
-  /** the columns the storeys stand in now (useArrangedView keeps it) */
-  const colsNow = useRef(1)
   const viewMemory = views
-    ? { views, planId: activeId, signature: boardViewSignature(active, building, planScale[activeId]), cols: colsNow }
+    ? { views, planId: activeId, signature: boardViewSignature(active, building, planScale[activeId]) }
     : undefined
   // floor-stack: a vertical stack of footprint sheets (top = highest storey). Read before the
   // view hook because the stack zooms one step deeper than a sheet does (see MAX_SCALE_STACK).
@@ -1044,7 +1042,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const inset = useMemo(() => (grid ? { ...stackInset, l: side.l } : stackInset), [grid, stackInset, side])
   // one identity per layout, so the memo'd PlanAnno (annoBoard below) holds across renders
   const geo = useMemo(() => boardGeometry(stack, floorsTTB, N, grid), [stack, floorsTTB, N, grid])
-  const { mapX, mapY, stackY, localY, floorAt, boardPts, moveRigid, toStack, toDrawn, held, place, localAt, apart, spanX, spanY } = geo
+  const { mapX, mapY, stackY, localY, floorAt, toStack, toDrawn, place, localAt, apart, spanX, spanY } = geo
   const boardAspect = grid ? (spanY * effAspect) / spanX : effAspect
   /** what one storey's width, and the height of all of them, measure at «eingepasst» (px) – in the
    *  stack that is the board itself, in the grid the board is `spanX` × `spanY` of it */
@@ -1054,10 +1052,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }, [vp, boardAspect, inset, spanX, spanY])
   // «eingepasst» under a message strip: a view of that fit, not another fit, so a message never moves
   // a sheet somebody has zoomed – nor one a tool, a selection or the georef mode works on
-  const rest = { ...restView(vp, boardAspect, inset, laneTop + pad), x: 0, top: laneTop }
+  const rest = { ...restView(vp, boardAspect, inset, laneTop + pad), x: 0, top: laneTop, cols: geo.cols }
   useBoardRest(view.takeRest, rest, armedTool !== 'pan' || !!selId || selIds.length > 0 || !!liveOpen || georefArmed)
   const remembered = views?.current[activeId]
-  useArrangedView({ view, planId: activeId, geo, floorsTTB, fit, savedCols: remembered && (remembered.cols ?? 1), colsNow })
+  useArrangedView({ view, planId: activeId, geo, floorsTTB, fit, savedCols: remembered && (remembered.cols ?? 1) })
   const atRest = scale === rest.scale && pos.x === 0 && pos.y === rest.y
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
@@ -2004,7 +2002,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const s = atScale ?? scaleRef.current, w = fit.w * s, h = fit.h * s
     const canvas = canvasRef.current?.getBoundingClientRect()
     if (!w || !h || !canvas) return
-    const target = rectCenter(planWorkRect(canvas, document.querySelector(LANE_PANEL)))
+    const target = rectCenter(planWorkRect(canvas, lanePanel('page')))
     const baseX = canvas.left + canvas.width / 2 + (side.l - side.r) / 2
     const baseY = canvas.top + canvas.height / 2 + vShift
     applyView(s, {
@@ -2024,7 +2022,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       const a = annos.find((x) => x.id === selId)
       const unit = boardUnit()
       const canvas = canvasRef.current?.getBoundingClientRect()
-      const panelEl = document.querySelector(LANE_PANEL)
+      const panelEl = lanePanel('page')
       if (!a || !unit || !canvas || !panelEl) return
       const work = planWorkRect(canvas, panelEl)
       // anchored annos (symbol/text/resource) give one point; a draw/area gives its whole
@@ -2080,7 +2078,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the Präsentationsmodus sends the centre of the FREE area (no rail, no open panel) and its
     // extent in board units, which a follower fits into its own (lib/presentation · fitScale)
     const canvas = canvasRef.current?.getBoundingClientRect()
-    const work = canvas ? planWorkRect(canvas, document.querySelector(LANE_PANEL)) : null
+    const work = canvas ? planWorkRect(canvas, lanePanel('page')) : null
     const mid = work && toNorm((work.minX + work.maxX) / 2, (work.minY + work.maxY) / 2)
     if (!work || !mid) { presentation.onView({ ...c, scale: s, w: null, h: null }); return }
     const box = { w: (work.maxX - work.minX) / w, h: (work.maxY - work.minY) / h }
@@ -2152,7 +2150,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     requestAnimationFrame(() => {
       // a follower fits the presenter's whole extent into its own free area (owner pick 06.11.)
       const canvas = canvasRef.current?.getBoundingClientRect()
-      const work = focus.span && canvas ? planWorkRect(canvas, document.querySelector(LANE_PANEL)) : null
+      const work = focus.span && canvas ? planWorkRect(canvas, lanePanel('page')) : null
       const fitted = work && focus.span ? fitScale(focus.span, { w: work.maxX - work.minX, h: work.maxY - work.minY }, fit) : null
       const at = fitted ?? focus.scale
       // the presenter shows several storeys: all of them, however they stand here

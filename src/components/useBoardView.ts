@@ -88,7 +88,7 @@ export function useBoardView(
   /** per-plan view memory. Omitted (tests, standalone use) ⇒ every plan opens fitted, as before.
    *  Scope mirrors the Lage map's `viewRef`: device-local and incident-scoped, never the synced
    *  workspace — a viewer's zoom is nobody else's business, and it does not survive a reload. */
-  memory?: { views: MutableRefObject<BoardViews>; planId: string; signature: string; cols?: RefObject<number> },
+  memory?: { views: MutableRefObject<BoardViews>; planId: string; signature: string },
   /** this board's zoom ceiling — the floor-stack's is one step higher than a sheet's */
   maxScale: number = MAX_SCALE,
   /** how far below the canvas centre the fitted board sits — half the top bar, less half the
@@ -116,7 +116,7 @@ export function useBoardView(
     // to close over the plan that was showing, and the surface switch that unmounts us also
     // re-renders with the next one. Every pan/zoom already funnels through here. A fitted board
     // leaves nothing: it opens fitted again, to the strip of then.
-    if (memory) memory.views.current[memory.planId] = rested.current ? undefined : { scale: s, x: p.x, y: p.y, sig: memory.signature, ...(memory.cols && memory.cols.current > 1 ? { cols: memory.cols.current } : {}) }
+    if (memory) memory.views.current[memory.planId] = rested.current ? undefined : { scale: s, x: p.x, y: p.y, sig: memory.signature, cols: restRef.current.cols }
   }
   /** «Einpassen» */
   const fitView = () => applyView(restRef.current.scale, { x: restRef.current.x, y: restRef.current.y })
@@ -126,7 +126,7 @@ export function useBoardView(
    *  would wipe the view of the plan coming in. */
   const takeRest = (rest: BoardRest, hold: boolean) => {
     const was = restRef.current
-    if (isAt(rest, was) && rest.top === was.top) return
+    if (isAt(rest, was) && rest.top === was.top && rest.cols === was.cols) return
     restRef.current = rest
     if (rested.current && !(hold && rest.top !== was.top)) show(rest.scale, { x: rest.x, y: rest.y })
   }
@@ -136,7 +136,7 @@ export function useBoardView(
   useEffect(() => {
     if (!memory || restored.current === memory.planId) return
     restored.current = memory.planId
-    const v = resumeBoardView(memory.views.current[memory.planId], memory.signature, restRef.current, memory.cols?.current)
+    const v = resumeBoardView(memory.views.current[memory.planId], memory.signature, restRef.current, restRef.current.cols)
     applyView(v.scale, { x: v.x, y: v.y })
     // keyed on the plan ONLY: a signature that changes mid-visit (a calibration saved while you
     // work) must not yank the view you are looking at — it is compared on the way back in.

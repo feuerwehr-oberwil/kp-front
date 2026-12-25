@@ -4,6 +4,7 @@ import { useMinuteTick } from '../lib/minuteClock'
 import { linkParts, type JournalLink } from '../lib/journalLinks'
 import { Icon } from '../lib/icons'
 import { useIsPhone } from '../lib/useIsPhone'
+import { readsStrip, useReader } from '../lib/laneVars'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { useSaveWhenShut } from '../lib/shutSave'
 import { SearchField } from './SearchField'
@@ -230,6 +231,8 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // again – measured in the handler, before the rows go, and capped by the same budget `.is-kb`
   // gives the sheet, so a raised keyboard (the search) still wins.
   const [drawerEl, setDrawerEl] = useState<HTMLDivElement | null>(null)
+  // …and beside a page the drawer starts under a strip that takes the Karte's whole width (21-split)
+  useReader(drawerEl, readsStrip)
   const [heldPx, setHeldPx] = useState<number | null>(null)
   const holdHeight = () => { if (!filtering && !searching) setHeldPx(drawerEl?.offsetHeight ?? null) }
   const heldStyle = (filtering || searching) && heldPx

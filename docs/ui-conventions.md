@@ -524,13 +524,17 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
   verknüpfen», while a Ziel is picked, and in the Zeitplan.
 - **A page's breakpoint asks the page, not the screen**: `@container page (min-width: …)` in a
   stylesheet, `usePageQuery` (`lib/pageWidth`) in a component. `.app` is that container without a split.
-  `@media` stays right for the phone, the pointer, and what stands over both panes.
+  `@media` stays right for the phone, the pointer, and what stands over both panes. The build writes
+  each such block a second time for a browser without container queries (`scripts/container-fallback.mjs`),
+  which gets no split.
 - **One keyboard**: letters, Escape and Delete act on the side tapped last; the other side's tools
   show no letters. A surface with its own window listener asks `keysFor(side)` first. The page keys
   (K, C, A, …) work from both sides, and ↶ is the one timeline of the Einsatz (`docs/undo.md`).
 - **What floats stays in its pane**: the editor beside its symbol (`lib/besideObject`), the messages
-  (`lib/stripPlace`, over the Karte, never over the page). An open chip card (`useLayer ·
-  throughBars`) lets a press on the other side through and stays open.
+  (`lib/stripPlace`, over the Karte, never over the page – where the Verlauf and an
+  editor leave it no room it takes the Karte's whole width and the Verlauf starts under it). An open chip card (`useLayer ·
+  throughBars`) lets a press on the other side and on the messages through and stays open; Escape
+  reaches it only from its own side.
 - **The Verlauf** is a third column from 3000px (`--third-column`); below it lies on the Karte.
 
 ## Buttons follow one spec

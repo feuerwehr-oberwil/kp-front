@@ -52,6 +52,25 @@ describe('useLayer', () => {
     expect(screen.queryByRole('dialog')).not.toBeNull()
   })
 
+  it('beside a page Escape is the side’s that was tapped last, and a message’s button gets the first tap', () => {
+    setKeySide('page')
+    const surface = vi.fn(), go = vi.fn()
+    window.addEventListener('keydown', surface)
+    render(<><div className="ml"><button onClick={go}>Zum Trupp</button></div><div className="map-pane"><Card name="Gebäude" throughBars /></div></>)
+    const trupp = screen.getByRole('button', { name: 'Zum Trupp' })
+    fireEvent.pointerDown(trupp)
+    fireEvent.pointerUp(trupp)
+    fireEvent.click(trupp)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect([go.mock.calls.length, surface.mock.calls.length]).toEqual([1, 1])
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    setKeySide('map')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    setKeySide(null)
+    window.removeEventListener('keydown', surface)
+  })
+
   it.each(['navrail', 'vrail', 'topbar', 'view-bar'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
     const tile = vi.fn()
     const under = vi.fn()
