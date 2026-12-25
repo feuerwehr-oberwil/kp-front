@@ -32,12 +32,15 @@ overrides:
   # cancellation bypass, fixed in 14.0.2 (31.10.2026). workbox-build still asks for ^11.
   glob@11: "^14.0.3"
   # Mutation tooling only (Stryker pins ~10.2): GHSA-g3hv-75wg-m249 (pattern DoS, fixed in 11.0.1)
-  # and GHSA-c859-jr93-m5j4 (escape, fixed in 11.0.8), added 22.12.2026. Stryker calls `minimatch`
-  # and `Minimatch` only, and 11 has both.
-  "@stryker-mutator/core>minimatch": "^11.0.8"
+  # and GHSA-c859-jr93-m5j4 (escape, fixed in 11.0.8), added 22.12.2026; GHSA-3924-r96c-gp9w (low,
+  # fixed in 11.0.10), 25.12.2026. Stryker calls `minimatch` and `Minimatch` only, and 11 has both.
+  "@stryker-mutator/core>minimatch": "^11.0.10"
   # Build tooling (vite › terser): GHSA-6jpm-p5cq-9q44, input sourcemap sourcesContent leak,
   # fixed in 5.51.3 (01.12.2026).
   terser: ">=5.51.3"
+  # Build tooling only (@capacitor/cli pins ^7.5): 18 advisories of 24.12.2026 for extracting a
+  # hostile archive, fixed in 8.0.2. The CLI calls `extract` only, on its own templates.
+  "@capacitor/cli>tar": "^8.0.2"
 
 # ── Audit exceptions ────────────────────────────────────────────────────────────
 # None since 22.12.2026. One advisory, one reason, one expiry:
