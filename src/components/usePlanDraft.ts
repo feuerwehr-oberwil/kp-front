@@ -25,6 +25,7 @@ import { joinTargets, useDraftMagnet } from '../lib/useDraftMagnet'
 import { useLatest } from '../lib/useLatest'
 import type { MagneticTarget } from '../lib/lineAttachments'
 import { stackRange } from '../lib/stackFloors'
+import { clamp01 } from '../lib/whiteboard'
 import { GRUNDRISS_STYLE } from '../lib/grundriss'
 import { backtracks, segsOf, snapMove, snapPoint, snapWall, type Anchor, type Pt, type Seg, type SnapResult, type SnapTargets } from '../lib/planSnap'
 import type { PlanEndpointDrag } from './useWbVertexEdit'
@@ -264,6 +265,12 @@ export function usePlanDraft({
   const grundriss: GrundrissRole | null = stack && tool === 'line' ? preset : null
   /** board px of a stored point on its storey */
   const toPx = (p: BoardPoint): Pt => [mapX(p[2] ?? draftFloor.current, p[0]) * sW, mapY(p[2] ?? draftFloor.current, p[1]) * sH]
+  /** The stored point for a snapped spot (board px) on `floor`. Where the storeys stand apart it stays on
+   *  the storey: a right angle or a crossing can lie past the edge. */
+  const landed = (p: Pt, floor: number): BoardPoint => {
+    const [x, y] = localAt(floor, p[0] / sW, p[1] / sH)
+    return geo.apart ? [clamp01(x), clamp01(y), floor] : [x, y, floor]
+  }
   /** What can pull a point on `floor` (lib/planSnap): the Wände and every Fläche (round 2: «snap
    *  to an area»), the draft's own points, the building outline, and the Durchgang / Treppe
    *  centres. `skip` leaves out one Wand corner being dragged and the two pieces at it – of a
@@ -304,7 +311,9 @@ export function usePlanDraft({
     const res = snapPoint(at, { mode, draft: own.map(toPx), targets: snapTargets(floor, role ? own : []) })
     // a point nothing moved keeps the tap's own coordinates (no round trip through px)
     const moved = res.p[0] !== at[0] || res.p[1] !== at[1]
-    return { ...res, pt: moved ? [...localAt(floor, res.p[0] / sW, res.p[1] / sH), floor] : free }
+    if (!moved) return { ...res, pt: free }
+    const pt = landed(res.p, floor), [x, y] = geo.apart ? toPx(pt) : res.p
+    return { ...res, p: [x, y], pt }
   }
   /** the snap ring for a pointer at board-normalized `n` (null clears it) — the mouse's hover and
    *  a finger's press; only where something can snap */
@@ -409,8 +418,9 @@ export function usePlanDraft({
       if (from) anchors.push({ from, before: px(pts[before]) })
     }
     const s = snapWall([mapX(floor, free[0]) * sW, mapY(floor, free[1]) * sH], { anchors, targets: snapTargets(floor, skipId === null ? pts : [], { id: skipId, idx }) })
-    setRing({ x: s.p[0], y: s.p[1], snapped: s.snapped })
-    return [...localAt(floor, s.p[0] / sW, s.p[1] / sH), floor]
+    const pt = landed(s.p, floor), [x, y] = geo.apart ? toPx(pt) : s.p
+    setRing({ x, y, snapped: s.snapped })
+    return pt
   }
   /** A committed Wand's corner dragged to `n` (useWbVertexEdit · vertMove) – it stays on its
    *  storey. `null` for `n` clears the ring. */

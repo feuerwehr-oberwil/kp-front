@@ -500,15 +500,14 @@ export function usePlanCreate({
       // dumps at the start/end). Node-mode lines keep their explicit taps (finishShape doesn't thin).
       const stroke = [...draft, ...ink.take()]
       const px = stroke.map(([x, y, floor]): [number, number] => [mapX(floor ?? draftFloorRef.current, x) * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
-      if (released && !isTapStroke(px)) {
-        const { startAttachment, endAttachment } = draftAttachmentsRef.current
-        const across = geo.apart
-          ? thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
-          : []
-        addLine(across.length ? across : rdpIndices(px, FREEHAND_SIMPLIFY_PX).map((i) => stroke[i]))
-      } else {
+      const { startAttachment, endAttachment } = draftAttachmentsRef.current
+      const line = !released || isTapStroke(px) ? []
+        : geo.apart ? thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
+          : rdpIndices(px, FREEHAND_SIMPLIFY_PX).map((i) => stroke[i])
+      if (line.length) addLine(line)
+      else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────
-        // The stroke went nowhere (or was cut off), so nothing may be left behind — least of all the start
+        // The stroke went nowhere (or was cut off, or shows on no storey), so nothing may be left behind — least of all the start
         // attachment that armed the instant the finger landed on a target (lineAttachments ·
         // armDwell). Without this the next line drawn anywhere on the plan inherited it.
         draftAttachmentsRef.current = {}

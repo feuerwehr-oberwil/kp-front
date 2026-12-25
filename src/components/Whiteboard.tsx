@@ -1558,7 +1558,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         const pts = a.pts!, px = (p: BoardPoint): [number, number] => [mapX(p[2] ?? a.floor, p[0]) * sW, mapY(p[2] ?? a.floor, p[1]) * sH]
         return { id: a.id, teilstueck: a.teilstueck, width: a.width, start: [px(pts[0]), px(pts[1])], end: [px(pts[pts.length - 1]), px(pts[pts.length - 2])] }
       }), attachmentLines, sourceId).filter(({ target }) => {
-      const line = target.kind === 'line' ? annos.find((a) => a.id === target.id) : undefined
+      // by the storey the end is drawn on: a docked end stands on its target's
+      const line = target.kind === 'line' ? renderAnnos.find((a) => a.id === target.id) : undefined
       return !line || target.kind !== 'line' || reach(line.pts?.[target.endpoint === 'start' ? 0 : line.pts.length - 1]?.[2] ?? line.floor)
     })
     return [...objects, ...lines]

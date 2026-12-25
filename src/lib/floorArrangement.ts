@@ -184,8 +184,8 @@ export type BoardGeometry = ReturnType<typeof boardGeometry>
 
 /** A freehand stroke over storeys that stand apart, thinned: each storey's piece on its own, with the
  *  spot where the stroke leaves the storey and the one where it comes onto the next – so every piece
- *  is a line on its storey, in the grid and in the stack. A storey it only grazed keeps nothing, unless
- *  the end there is `docked`. */
+ *  is a line on its storey, in the grid and in the stack. A piece too short to show goes, unless the end
+ *  there is `docked`; empty when none is left. */
 export function thinAcross(stroke: BoardPoint[], geo: BoardGeometry, toPx: (p: BoardPoint) => [number, number], docked: { start: boolean; end: boolean }): BoardPoint[] {
   const pieces = floorSections(stroke, undefined).map((piece, i, all) => {
     const last = all[i - 1], before = last?.[last.length - 1], after = all[i + 1]?.[0]

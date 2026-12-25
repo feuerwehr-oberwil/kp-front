@@ -164,11 +164,14 @@ export function drawnRuns(a: BoardAnno, sW: number, sH: number, place: Place): {
     return run
   })
 }
-/** …and the piece its end marks and tag take their direction from; a run of one vertex has none, so
- *  there it is the way the line comes */
+/** …and the last piece that shows, moved to the line's end: what the end marks and the tag there take
+ *  their direction from, also on a storey the line only just reaches */
 export function drawnTail(a: BoardAnno, sW: number, sH: number, place: Place): [number, number][] {
-  const runs = drawnRuns(a, sW, sH, place), { px } = runs[runs.length - 1]
-  return px.length > 1 ? px : boardPts(a, sW, sH, place)
+  const px = boardPts(a, sW, sH, place), end = px[px.length - 1]
+  const seen = drawnRuns(a, sW, sH, place).reverse().find((run) => run.px.some(([x, y]) => Math.hypot(x - run.px[0][0], y - run.px[0][1]) >= 1))
+  if (!seen) return px
+  const [ex, ey] = seen.px[seen.px.length - 1]
+  return seen.px.map(([x, y]) => [x + end[0] - ex, y + end[1] - ey])
 }
 
 /**

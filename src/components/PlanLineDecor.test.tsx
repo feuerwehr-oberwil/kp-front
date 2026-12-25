@@ -52,6 +52,12 @@ describe('PlanLineDecor – a Leitung over two storeys that stand apart', () => 
     expect(c.querySelector('.wb-arrowhead path')!.getAttribute('transform')).toBe('rotate(90)')
   })
 
+  it('its arrow keeps the way of the last piece that shows when it only just reaches a storey', () => {
+    const c = show({ id: 'l', kind: 'draw', floor: 1, arrow: true, lineNo: 1, pts: [[0.5, 0.2, 1], [0.5, 0.8, 1], [0.5, 0.5, 0]] })
+    expect(c.querySelector('.wb-arrowhead path')!.getAttribute('transform')).toBe('rotate(90)')
+    expect(parseFloat(/translate\(([\d.-]+)/.exec(c.querySelector<HTMLElement>('.wb-arrowhead')!.style.transform)![1])).toBeCloseTo((1.5 + grid!.gap) * 600, 3)
+  })
+
   it('each storey carries a marker, and the gap between them none', () => {
     const c = show({ id: 'l', kind: 'draw', floor: 1, marker: 'W', pts: [[0.98, 0.5, 1], [1, 0.5, 1], [0, 0.5, 0], [0.02, 0.5, 0]] })
     const xs = [...c.querySelectorAll<HTMLElement>('.wb-line-marker')].map((m) => parseFloat(/translate\(([\d.-]+)/.exec(m.style.transform)![1]) / 600)

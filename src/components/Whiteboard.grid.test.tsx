@@ -96,6 +96,53 @@ describe('the Gebäude side by side', () => {
     expect([a, b].map((run) => run.map(([x, , f]) => [Math.round(x * 100) / 100, f]))).toEqual([[[0.6, 3], [1, 3]], [[0, 2], [0.4, 2]]])
   })
 
+  it('a stroke that shows on one storey only ends there, and one that shows on none is not saved', () => {
+    const { container, onChange, tiles: [top, second] } = mount([])
+    const edge = [on(top, 0.998, 0.5), on(second, 0.002, 0.5)]
+    arm(container, 'Linie')
+    press(ink(container), edge[0]); move(ink(container), edge[1]); letGo(ink(container), edge[1])
+    expect(onChange).not.toHaveBeenCalled()
+    drag(ink(container), on(top, 0.6, 0.5), on(top, 0.8, 0.5), edge[1])
+    const line = onChange.mock.lastCall![0][0]
+    expect(line.pts!.map(([x, , f]) => [x.toFixed(2), f])).toEqual([['0.60', 3], ['1.00', 3]])
+  })
+
+  it('a Trupp set on a free hose end of an older line joins it on the storey it is drawn on', () => {
+    // its points carry no storey of their own: they stand on the line's
+    const old: BoardAnno = { id: 'o', kind: 'draw', floor: 3, pts: [[0.2, 0.5], [0.6, 0.5]] }
+    const { container, onChange, tiles: [top] } = mount([old, { id: 't', kind: 'resource', text: 'Muster', truppId: 'tr', x: 0.3, y: 0.8, floor: 3 }])
+    drag(container.querySelector('.wb-anno')!, on(top, 0.3, 0.8), on(top, 0.6, 0.5))
+    expect(onChange.mock.lastCall![0].find((a) => a.id === 'o')!.endAttachment?.target).toEqual({ kind: 'object', id: 't' })
+  })
+
+  it('a docked hose end takes another hose on the storey it is drawn on, not on its stored one', () => {
+    const { container, onChange, tiles: [top] } = mount([
+      { id: 's', kind: 'symbol', symbol: 'VKF Feuer', x: 0.6, y: 0.5, floor: 3 },
+      { id: 'o', kind: 'draw', floor: 3, pts: [[0.6, 0.1, 3], [0.6, 0.4, 2]], endAttachment: { target: { kind: 'object', id: 's' }, routing: 'direct' } },
+      { id: 'l', kind: 'draw', floor: 3, pts: [[0.1, 0.8, 3], [0.3, 0.8, 3]] },
+    ])
+    const hit = [...container.querySelectorAll('polyline')].filter((p) => p.getAttribute('stroke') === 'transparent').pop()!
+    drag(hit, on(top, 0.2, 0.8), on(top, 0.2, 0.8))
+    const grip = [...container.querySelectorAll('.wb-vertex')].pop()!
+    const end = container.querySelectorAll('polyline')[0].getAttribute('points')!.trim().split(/\s+/).pop()!.split(',').map(Number)
+    const at = { clientX: end[0], clientY: end[1] }
+    press(grip, on(top, 0.3, 0.8)); move(grip, on(top, 0.4, 0.7)); move(grip, at); letGo(grip, at)
+    expect(onChange.mock.lastCall![0].find((a) => a.id === 'l')!.endAttachment?.target.kind).toBe('line')
+  })
+
+  it("a Wand's corner stays on its storey when the right angle lies past the edge", () => {
+    const { container, onChange, tiles: [top, second] } = mount([{ id: 'w', kind: 'draw', role: 'wand', floor: 3, pts: [[0.9, 0.9, 3], [0.95, 0.5, 3], [0.98, 0.3, 3]] }])
+    const hit = [...container.querySelectorAll('polyline')].find((p) => p.getAttribute('stroke') === 'transparent')!
+    drag(hit, on(top, 0.925, 0.7), on(top, 0.925, 0.7))
+    // from (.9,.9) through (.95,.5) the wall runs on past the edge before it is up at .1
+    for (const y of [0.05, 0.1, 0.02]) {
+      drag(container.querySelectorAll('.wb-vertex')[2], on(top, 0.98, 0.3), on(second, 0.01, y))
+      const [x, , f] = onChange.mock.lastCall![0][0].pts![2]
+      expect(x).toBeLessThanOrEqual(1)
+      expect(f).toBe(3)
+    }
+  })
+
   it('a hose end near the gap does not couple to a hose of the next storey', () => {
     const { container, onChange, tiles: [top, second] } = mount([
       { id: 'l', kind: 'draw', floor: 3, pts: [[0.3, 0.5, 3], [0.6, 0.5, 3]] },
