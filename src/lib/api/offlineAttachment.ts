@@ -11,7 +11,7 @@ import { idbGet, idbKeys, idbRead, isStorageDegraded } from '../idb'
 import { journalSlot } from '../journalSlots'
 import { chronological, foldJournalRows, type Persisted } from '../journalStore'
 import { buildKrokiPayload } from '../krokiPayload'
-import { isMediaQueueDurable, isReceipt, keyFor as mediaSlot, type MediaQueueItem } from '../mediaQueue'
+import { isMediaQueueDurable, bytesKey, keyFor as mediaSlot, type StoredMediaItem } from '../mediaQueue'
 import { capturesQueued, incidentLockName } from '../tabLock'
 import { SYMBOLS_CACHE_KEY } from '../useSymbols'
 import { rowText } from '../verlauf'
@@ -54,7 +54,7 @@ async function original(source: IncidentCreate, meta: IncidentFull, owner: strin
   }
   const [map, log, audit, queue, parked] = await Promise.all([
     read<CacheEntry>(cacheKey(id)), read<Persisted>(journalSlot(id, identity)),
-    read<StoredAuditEvents>(auditSlot(id, identity)), read<MediaQueueItem[]>(mediaSlot(id)),
+    read<StoredAuditEvents>(auditSlot(id, identity)), read<StoredMediaItem[]>(mediaSlot(id)),
     idbKeys(cacheKey(id) + '::'),
   ])
   // A never-published Einsatz has no server rows, uploaded media or refused workspace slices.
@@ -68,11 +68,14 @@ async function original(source: IncidentCreate, meta: IncidentFull, owner: strin
   const media = []
   let bytes = 0
   for (const item of queue ?? []) {
-    if (item.owner !== identity || item.incidentId !== id || isReceipt(item) || !item.blob?.size || !item.rev) return null
+    if (item.owner !== identity || item.incidentId !== id || item.status === 'uploaded' || !item.rev) return null
+    // as a slot of the snapshot too, so the bytes go with the queue once the server has them
+    const blob = 'blob' in item ? item.blob : await read<Blob>(bytesKey(item))
+    if (!blob?.size) return null
     const { rowId, kind, filename, createdAt, rev, slot, target } = item
     media.push({ rowId, kind, filename, createdAt, rev, slot, target })
-    bytes += item.blob.size
-    form.append('files', item.blob, filename)
+    bytes += blob.size
+    form.append('files', blob, filename)
   }
   const payload = JSON.stringify({
     source, owner, started_at: meta.started_at, workspace: map?.workspace ?? null,

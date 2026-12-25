@@ -565,8 +565,12 @@ beendet». The rules: [`presentation.md`](presentation.md).
   download the queued file while offline. The journal records its server URL once upload succeeds.
   New captures carry the journal account key. After a session refusal they wait for that
   account to sign in again. A regular login can recover older captures without an owner.
-- An upload that landed leaves a stored **receipt** in the media queue (server URL, bytes
-  dropped) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
+- **A capture's bytes are stored once, under their own key** (`mediaQueue · bytesKey`); the queue array
+  holds only what is known of them. Never write a Blob that was read from IndexedDB back into it: WebKit
+  keeps stored Blobs as numbered files and renumbers them with every write, so the older reference then
+  gives nothing, or another capture's picture (iPhone, iPad and Mac, web app too).
+- An upload that landed leaves a stored **receipt** in the media queue (server URL instead of the
+  bytes) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
   already carrying the URL is not patched twice (`mediaQueue` / `useMediaQueue` headers, audit
   F06 25.10.2026). A receipt keeps the badge amber; it is not counted as a pending capture.
   A Rapport-Beilage's receipt waits for the workspace save instead (`sync.hasUnsynced`), and a
