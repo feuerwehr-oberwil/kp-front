@@ -269,6 +269,20 @@ describe('coverage — the hole at 02:00 a wall of bars hides', () => {
     }
   })
 
+  it('counts a person once per state, however many of their shifts overlap', () => {
+    const list = [
+      { ...shift('a', 'p1', T(12), T(15)), confirmed: true },
+      { ...shift('b', 'p1', T(13), T(16)), confirmed: true },
+      shift('c', 'p2', T(12), T(15)),
+      shift('d', 'p2', T(13), T(16)),
+    ]
+    const now = ms(T(14, 5))
+    expect(coverageNow(list, {}, now)).toEqual({ planned: 1, available: 1, actual: 0 })
+    const slots = coverage(list, {}, span, now)
+    expect(at(slots, T(13, 30))).toMatchObject({ planned: 1, available: 1 })
+    expect(at(slots, T(14, 30))).toMatchObject({ planned: 1, available: 1 })
+  })
+
   it('covers the window in half-hour slots', () => {
     expect(coverage([], {}, span, ms(T(16)))).toHaveLength((span.to - span.from) / SLOT_MS)
   })

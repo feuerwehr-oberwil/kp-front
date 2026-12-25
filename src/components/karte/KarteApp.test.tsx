@@ -813,7 +813,11 @@ describe('KarteApp', () => {
       atemschutz_due: [{ id: 't', name: 'Weber', reason: 'contact' }] } as unknown as KarteAppProps['running'][number]] })
     const chip = document.querySelector('[data-karte-running-chip]')!
     expect(chip.querySelector('b')!.parentElement!.textContent).toBe('Zimmerbrand')
-    expect(chip.querySelector('small')!.textContent).toMatch(/^1 Alarm · Schlossgasse 9/)
+    // the count is a part of its own beside the address: only the address is ever cut
+    const count = chip.querySelector('[class*=alarmCount]')!
+    expect(count.textContent).toBe('1 Alarm')
+    expect(count.nextElementSibling!.tagName).toBe('SMALL')
+    expect(count.nextElementSibling!.textContent).toMatch(/^· Schlossgasse 9/)
   })
 
   it('keeps no dot with nothing running and no alarm to take', async () => {

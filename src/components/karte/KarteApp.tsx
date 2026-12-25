@@ -483,7 +483,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           {phone && (exerciseTag || alarmWord) ? (
             <span className={s.runningLine}>
               {exerciseTag}
-              <small>{[alarmWord, live.address && shortAddress(live.address)].filter(Boolean).join(' · ')}</small>
+              {alarmWord && <small className={s.alarmCount}>{alarmWord}</small>}
+              {live.address && <small>{alarmWord && '· '}{shortAddress(live.address)}</small>}
             </span>
           ) : live.address && <small>{shortAddress(live.address)}</small>}
         </span>

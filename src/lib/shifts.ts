@@ -251,9 +251,10 @@ export function coverageNow(shifts: Shift[], attendance: AttendanceState, nowMs:
     const to = ms(iv.to)
     return from != null && from <= nowMs && (to == null || nowMs < to)
   }
+  const people = (confirmed: boolean) => new Set(shifts.filter((x) => !!x.confirmed === confirmed && covers(x)).map((x) => x.personId)).size
   return {
-    available: shifts.filter((x) => !x.confirmed && covers(x)).length,
-    planned: shifts.filter((x) => x.confirmed && covers(x)).length,
+    available: people(false),
+    planned: people(true),
     actual: Object.values(attendance).filter((e) => intervalsOf(e).some(here)).length,
   }
 }
@@ -268,22 +269,24 @@ export function coverageNow(shifts: Shift[], attendance: AttendanceState, nowMs:
  */
 export function coverage(shifts: Shift[], attendance: AttendanceState, span: Span, nowMs: number): CoverageSlot[] {
   const slots: CoverageSlot[] = []
-  const spanOf = (list: Shift[]) => list.map(shiftSpan).filter((s): s is Span => !!s)
+  // a person counts once per state, however many of their blocks cover the moment
+  type Block = Span & { who: string }
+  const blocksOf = (list: Shift[]) => list.flatMap((x): Block[] => { const s = shiftSpan(x); return s ? [{ ...s, who: x.personId }] : [] })
   // the three states counted apart: «wie viele sind eingeteilt» and «wie viele haben sich
   // gemeldet» are different questions, and a strip that merged them answered neither
-  const planned = spanOf(shifts.filter((x) => x.confirmed))
-  const available = spanOf(shifts.filter((x) => !x.confirmed))
-  const actual: Span[] = []
-  for (const e of Object.values(attendance)) {
+  const planned = blocksOf(shifts.filter((x) => x.confirmed))
+  const available = blocksOf(shifts.filter((x) => !x.confirmed))
+  const actual: Block[] = []
+  for (const [who, e] of Object.entries(attendance)) {
     for (const iv of intervalsOf(e)) {
       const s = intervalSpan(iv, nowMs)
-      if (s) actual.push(s)
+      if (s) actual.push({ ...s, who })
     }
   }
   for (let at = span.from; at < span.to; at += SLOT_MS) {
     if (at <= nowMs && nowMs < at + SLOT_MS) { slots.push({ at, ...coverageNow(shifts, attendance, nowMs) }); continue }
     const mid = at + SLOT_MS / 2
-    const covering = (list: Span[]) => list.filter((s) => s.from <= mid && mid < s.to).length
+    const covering = (list: Block[]) => new Set(list.filter((s) => s.from <= mid && mid < s.to).map((s) => s.who)).size
     slots.push({
       at,
       available: covering(available),

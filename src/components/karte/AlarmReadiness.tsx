@@ -180,7 +180,7 @@ function ReadinessPill({ phone }: { phone: boolean }) {
   const device = isNativeApp() ? null : undefined
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
-  const noPush = usePushMissing()
+  const noPush = usePushMissing(okAt)
   if (state == null) return null
   const ready = state === 'ready'
   const tone = readinessTone(state, device, noPush)

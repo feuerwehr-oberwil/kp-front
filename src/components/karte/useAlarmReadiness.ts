@@ -8,7 +8,7 @@ import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
 import { onReadinessStore, patchReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
-import { pushMissing, useSettled } from '../../lib/alarmPollHealth'
+import { pushMissing, usePushState } from '../../lib/alarmPollHealth'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -62,10 +62,12 @@ export function useAlarmReadiness() {
   return { now, rows, store, available, deviceReady, refresh, account: !!user && !user.link_scoped, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
-/** Push is known to be missing on this browser (lib/alarmPollHealth · pushMissing). */
-export function usePushMissing(): boolean {
-  const { rows, store, available, account } = useAlarmReadiness()
-  return useSettled(pushMissing(rows, { available, optedOut: store.optedOut, account }))
+/** Push is known to be missing on this browser (lib/alarmPollHealth · pushMissing). `polledAt`: the last
+ *  good poll – once a minute it has the subscription looked at again, on a tablet nobody touches. */
+export function usePushMissing(polledAt: number | null): boolean {
+  const { now, rows, store, available, account } = useAlarmReadiness()
+  const push = usePushState(`${now}|${Math.floor((polledAt ?? 0) / 60_000)}`)
+  return pushMissing(rows, { available, optedOut: store.optedOut, account, ...push })
 }
 
 /** Seeing a ready alarm renews the reminder clock at most once a day. */
