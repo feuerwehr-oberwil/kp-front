@@ -99,7 +99,7 @@ export function UnitVal({ val }: { val: string }) {
 }
 
 export const TruppRow = memo(function TruppRow({
-  t, live, alarm, color, canEdit, onContact, onPressure, onEnter, onOpen, focusNonce, focusScroll = true, flashSeen, onFlashed, lite, conflict = false,
+  t, live, alarm, color, canEdit, onContact, onPressure, onEnter, onOpen, focusNonce, flashSeen, onFlashed, lite, conflict = false,
 }: {
   t: Trupp; live: TruppSteady; color?: string; canEdit: boolean
   /** «Im Einsatz» on a Trupp still at the door — stands where its empty clock would (RowLine) */
@@ -112,10 +112,8 @@ export const TruppRow = memo(function TruppRow({
   /** open the PressureSheet for this Trupp — the row's second action since 24.09.2026 */
   onPressure: (id: string) => void
   onOpen: (id: string) => void
+  /** ring – the board scrolls to it (lib/useOpenRows) */
   focusNonce?: number
-  /** ring, but do NOT scroll — the badge marks every alarmed Trupp and only ONE of them may own
-   *  the scroll port (see `focusNonceOf`); two smooth scrolls at once land nowhere in particular */
-  focusScroll?: boolean
   /** the ring has run its full 1.9s — the board writes the nonce down so a later expand/collapse
    *  REMOUNT of this Trupp does not replay a gesture that already landed (see `focusNonceOf`) */
   onFlashed?: (id: string, nonce: number) => void
@@ -167,7 +165,6 @@ export const TruppRow = memo(function TruppRow({
   useEffect(() => {
     const el = rowRef.current
     if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
-    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
@@ -177,7 +174,7 @@ export const TruppRow = memo(function TruppRow({
     // and leave the class on. Under prefers-reduced-motion `.cardFlash` is a STATIC ring with no
     // animation to end, so that stuck class is a permanent one.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll, t.id])
+  }, [focusNonce, t.id])
   return (
     <button ref={rowRef} type="button" data-row={t.id} className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
       aria-label={[t.name, tier, words.status(status === 'raus' ? truppStatusLabel(t) : (az.status[status] ?? status)),

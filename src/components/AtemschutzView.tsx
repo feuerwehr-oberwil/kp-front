@@ -1234,9 +1234,9 @@ export function AtemschutzView({
   }, [hasNotfall])
   /* Each row opens and closes on its own; several may stand open, and the one under the finger never
    * leaves it because of another (lib/useOpenRows). */
-  const { openRows, setRowOpen } = useOpenRows({
+  const { openRows, setRowOpen, touch } = useOpenRows({
     enabled: compact && !focusMode, port: bodyRef, list: listRef, point: activeFocus,
-    placeOf: (id) => trupps.find((t) => t.id === id)?.status,
+    placeOf: (id) => [phoneIn, phoneSafety, phoneReady, phoneOut].findIndex((l) => l.some((t) => t.id === id)),
     inset: () => nfInset(nfStackRef.current),
   })
 
@@ -1360,7 +1360,7 @@ export function AtemschutzView({
     compact && !focusMode && !openRows.has(t.id) ? (
       <TruppRow
         key={t.id} t={t} live={live.get(t.id)!} alarm={alarms.get(t.id)!} color={truppColors[t.id]} canEdit={canEdit} conflict={conflicted.has(t.id)}
-        focusNonce={nonce} focusScroll={activeFocus?.id === t.id} flashSeen={h.flashSeen} onFlashed={h.flashed}
+        focusNonce={nonce} flashSeen={h.flashSeen} onFlashed={h.flashed}
         onContact={h.contact}
         onPressure={h.pressure}
         // the same ordinary Eintritt the card's «Im Einsatz» tile and the SafetyRow make
@@ -2135,7 +2135,7 @@ export function AtemschutzView({
           <div className={s.focusCard}>{cards(board.filter((t) => t.id === focusId))}</div>
         ) : phoneMode ? (
           // `.phoneBoard`: the one rule for the air above every section after the first (30.09.2026)
-          <div ref={listRef} className={cx(s.phoneBoard, s.rowListRoom)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(s.phoneBoard, s.rowListRoom)}>
             {phoneIn.length > 0 && (
               <>
                 <div className={s.sect}><span className={s.sectTitle}>{az.phoneSectionIn}</span><span className={s.sectCount}>{phoneIn.length}</span></div>
@@ -2231,7 +2231,7 @@ export function AtemschutzView({
             )}
           </div>
         ) : !sectioned ? (
-          <div ref={listRef} className={cx(compact ? s.rowList : gridClass, compact && s.rowListRoom)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(compact ? s.rowList : gridClass, compact && s.rowListRoom)}>
             {cards(paBoard)}
           </div>
         ) : (
@@ -2239,7 +2239,7 @@ export function AtemschutzView({
              open rows are looked up inside this element (lib/useOpenRows) — with
              the ref on the first section's list, opening a Trupp in the SECOND one found no card
              and bought no room, so the card parked itself against a list that could not scroll. */
-          <div ref={listRef} className={cx(compact && s.rowListRoom)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(compact && s.rowListRoom)}>
             <div className={s.sect}>
               <span className={s.sectTitle}><Icon id="gauge" />{az.sectionAtemschutz}</span>
               <span className={s.sectCount}>{paBoard.length}</span>

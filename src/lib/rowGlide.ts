@@ -32,52 +32,58 @@ export function trimRoom(port: HTMLElement, list: HTMLElement) {
 /**
  * Unfold or fold one row of a scrolling list in place, as ONE movement: its head stays where the
  * finger is, the rows below follow its height, and the list scrolls only when the row would not fit
- * (`revealShift`) or is pointed at from elsewhere (`park` = its head goes to the top).
+ * (`revealShift`) or is pointed at from elsewhere (`to`: its head at the top, or the row in the middle).
  *
  * Call it in a layout effect, once the new shape is in the DOM. `before` is what was there at the
  * tap: the row's height (absent = the height does not change) and the scroll position, which the
  * browser clamps as soon as a folded row makes the list shorter. `list` wears the class that turns
  * `--glide-pad` into padding: room below it, so that the last row can stay in its place too.
- * `inset` / `foot` = px of the port that something covers at its top / bottom. Returns the function
- * that ends the movement at once, in its final state.
+ * `inset` / `foot` = px of the port that something covers at its top / bottom.
+ *
+ * Returns the function that lets go of the list at once, wherever it is: the row takes its final
+ * height, the scroll stays. A finger or a wheel that scrolls the list does the same.
  */
-export function glideRow({ port, list, row, before, park = false, inset = 0, foot = 0 }: {
+export function glideRow({ port, list, row, before, to, inset = 0, foot = 0 }: {
   port: HTMLElement; list: HTMLElement; row: HTMLElement
-  before: { height?: number; scrollTop: number }; park?: boolean; inset?: number; foot?: number
+  before: { height?: number; scrollTop: number }; to?: 'top' | 'middle'; inset?: number; foot?: number
 }): () => void {
   setPad(list, padOf(list) + (before.height ?? 0))
   port.scrollTop = before.scrollTop
   const height = row.offsetHeight, start = port.scrollTop
   const top = row.getBoundingClientRect().top - port.getBoundingClientRect().top
   const folds = before.height != null && before.height > height
-  const shift = park ? top - inset : folds ? Math.min(0, top - inset) : revealShift(top, height, inset, port.clientHeight - foot)
+  const shift = to === 'top' ? top - inset
+    : to === 'middle' ? Math.min(top - (inset + port.clientHeight - height) / 2, Math.max(0, contentHeight(port, list) - port.clientHeight - start))
+    : folds ? Math.min(0, top - inset) : revealShift(top, height, inset, port.clientHeight - foot)
   const end = Math.max(0, start + shift)
   setPad(list, Math.max(0, end + port.clientHeight - contentHeight(port, list)))
+  if (prefersReducedMotion() || (end === start && (before.height ?? height) === height)) { port.scrollTop = end; return () => {} }
 
   let frame = 0, t0: number | undefined
-  const finish = () => {
+  const stop = () => {
     cancelAnimationFrame(frame)
+    port.removeEventListener('touchmove', stop); port.removeEventListener('wheel', stop)
     if (!gliding.delete(port)) return
     row.style.removeProperty('height'); row.style.removeProperty('overflow'); port.style.removeProperty('overflow-anchor')
-    port.scrollTop = end
   }
   const draw = (k: number) => {
     if (before.height != null) row.style.height = `${before.height + (height - before.height) * k}px`
     port.scrollTop = start + (end - start) * k
   }
-  gliding.add(port)
-  if (prefersReducedMotion() || (end === start && (before.height ?? height) === height)) { finish(); return finish }
-  // the browser's own scroll anchoring would hold a row below instead
-  port.style.setProperty('overflow-anchor', 'none')
-  if (before.height != null) row.style.overflow = 'hidden'
   const step = (now: number) => {
+    if (!row.isConnected) { stop(); return }
     t0 ??= now
     const x = Math.min(1, (now - t0) / GLIDE_MS)
-    if (x >= 1) { finish(); return }
+    if (x >= 1) { stop(); port.scrollTop = end; return }
     draw(1 - (1 - x) ** 3)
     frame = requestAnimationFrame(step)
   }
+  gliding.add(port)
+  port.addEventListener('touchmove', stop, { passive: true }); port.addEventListener('wheel', stop, { passive: true })
+  // the browser's own scroll anchoring would hold a row below instead
+  port.style.setProperty('overflow-anchor', 'none')
+  if (before.height != null) row.style.overflow = 'hidden'
   draw(0)
   frame = requestAnimationFrame(step)
-  return finish
+  return stop
 }
