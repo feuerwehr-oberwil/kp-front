@@ -552,7 +552,7 @@ The rules that are easy to break:
   `/api/geocode/search` online. Offline, the map and incident wizard match the station's address
   register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
   for the configured municipalities, otherwise for the station object and reference layer bounds
-  with a 350 m margin. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
+  with a 350 m margin. The device asks for it in columns (`?form=c1`) and keeps the plain rows. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
   **Typed coordinates** (`lib/coordParse`:
   LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
   seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
@@ -1031,9 +1031,10 @@ as lines. Not `Unterstand`.
   stored set and waits an hour. FWO (Oberwil 2771 + the objects' surroundings, 18.10.2026): 1 058
   structures (392 of them outside Oberwil, 99 around the ARA), 243 KB, 58 KB gzipped, 3 s. No
   device ever asks the WFS.
-- **`GET /api/reference/underground[?have=<fetchedAt>]`** (same readers as the catalogue):
+- **`GET /api/reference/underground[?form=c1&have=<fetchedAt>]`** (same readers as the catalogue):
   `{enabled, fetchedAt, count, geometry}`; `enabled: false` when off, `fetchedAt: null` before the
-  first ask, `unchanged: true` without geometry when the device already holds that set. The
+  first ask, `unchanged: true` without geometry when the device already holds that set. `form=c1` =
+  the geometry in columns, about half the bytes ([`geodata-architecture.md`](geodata-architecture.md)). The
   device keeps it in IndexedDB (`lib/api/stationReference` · `loadUnderground`), asks the first
   time the row is on per visit (`lib/underground` · `useUnderground`, the Karte and the Einsatz
   alike), and draws its copy offline; the service worker leaves the route alone (`NetworkOnly`,
@@ -1055,7 +1056,7 @@ for that layer:
 - **Stored** as one GeoJSON MultiPolygon in `reference/houses.json`, no properties (the register
   is asked at the tap's point, as before). FWO (Oberwil 2771 + 160 objects' surroundings,
   19.10.2026): 6 657 houses, 1.46 MB, 319 KB gzipped, 9 s.
-- **`GET /api/reference/houses[?have=<fetchedAt>]`** answers like `/underground`. The Karte asks it
+- **`GET /api/reference/houses[?form=c1&have=<fetchedAt>]`** answers like `/underground`. The Karte asks it
   once per page load (`lib/karte/outlines · useHouses`, `lib/api/stationReference · loadHouses`),
   keeps it in IndexedDB for offline and indexes it by the OSM cell grid (a house under every cell
   its box touches).
@@ -1085,7 +1086,7 @@ The viewer leaves the choice of plan and map downloads to the operator.
 |---|---|---|
 | station addresses | IndexedDB `kp-front-station-addresses` | account sign-in and reconnect |
 | area building register | IndexedDB `kp-front-station-gwr` | account sign-in and reconnect if the station enables building data |
-| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte` |
+| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte`: asked with `?have=<digest>` of the copy, so an unchanged catalogue is one line and only its `generatedAt` is new |
 | register facts of a building | IndexedDB `kp-front-station-building:<where>`, the last 300 kept (index `kp-front-station-building-index`) | every building / object looked at online |
 | plan PDF | the service worker's `reference-plans` cache, per revision URL | opening an untiled plan once online |
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |

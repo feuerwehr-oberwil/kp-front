@@ -8371,9 +8371,47 @@
           "reference"
         ],
         "summary": "List Reference Objects",
-        "description": "Every station object for «Karte & Objekte» — including the plan-less ones an organizer\ncreated (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).\n``lastVisit`` only where the station runs Objektbesuche (or for the admin session).",
+        "description": "Every station object for «Karte & Objekte» — including the plan-less ones an organizer\ncreated (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).\n``lastVisit`` only where the station runs Objektbesuche (or for the admin session).\n\nEvery open of the Karte asks. A device that names the catalogue it holds (``?have=<digest>``)\ngets ``unchanged: true`` and no objects.",
         "operationId": "list_reference_objects_api_reference_objects_get",
         "parameters": [
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `digest` this device already holds",
+              "title": "Have"
+            },
+            "description": "The `digest` this device already holds"
+          },
           {
             "name": "access_token",
             "in": "cookie",
@@ -8460,6 +8498,25 @@
             "description": "The `fetchedAt` this device already holds"
           },
           {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -8539,6 +8596,25 @@
               "title": "Have"
             },
             "description": "The `fetchedAt` this device already holds"
+          },
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
           },
           {
             "name": "access_token",
@@ -8716,7 +8792,7 @@
           "reference"
         ],
         "summary": "List Reference",
-        "description": "Global datasets only (symbols + geodata); per-object plans live under /objects.",
+        "description": "Global datasets only (symbols + geodata); per-object plans live under /objects. Every start of\nthe app asks for it and it changes a few times a month, so an unchanged list is a 304.",
         "operationId": "list_reference_api_reference_get",
         "parameters": [
           {
@@ -8880,6 +8956,25 @@
               "title": "Bbox"
             },
             "description": "Crop geo: GeoJSON to west,south,east,north"
+          },
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = geo:/addresses/gwr in columns where that is exact",
+              "title": "Form"
+            },
+            "description": "`c1` = geo:/addresses/gwr in columns where that is exact"
           },
           {
             "name": "v",
@@ -27740,6 +27835,28 @@
             "type": "string",
             "format": "date-time",
             "title": "Generatedat"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "unchanged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unchanged"
           }
         },
         "type": "object",

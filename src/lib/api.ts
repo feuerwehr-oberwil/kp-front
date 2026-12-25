@@ -6,7 +6,7 @@
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
 import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
-import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
+import { linkPageOwnsSession, linkSessionHeaders, onLinkPage } from './linkMode'
 import { withAuthLock } from './authLock'
 
 // The editor registers its queue only while it holds local creates. Importing that
@@ -512,12 +512,17 @@ async function throwApiError(res: Response): Promise<never> {
 export interface GetOpts {
   /** Revalidate a private reference response with its ETag on every read. */
   revalidate?: boolean
+  /** The address names its version (`?v=…`) and the server says the answer never changes: one that
+   *  this device has is read again without a request. Not on a link's page: the server decides there
+   *  each time, and the answer at hand may be the signed-in account's. */
+  immutable?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
 
 export function apiGet<T>(path: string, opts?: GetOpts): Promise<T> {
-  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.revalidate ? 'no-cache' : 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const cache = opts?.immutable && !onLinkPage() ? 'default' : opts?.revalidate ? 'no-cache' : 'no-store'
+  return request<T>(path, { method: 'GET', signal: opts?.signal, cache }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 }
 
 // Compress large JSON request bodies (the workspace blob is highly repetitive JSON —

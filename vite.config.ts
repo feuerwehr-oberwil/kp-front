@@ -492,6 +492,17 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
+              // The registry's JSON documents by version (lib/api/reference · readReferenceDocument): the
+              // Checklisten, the Tafel pages, the vehicles' lists. The browser's own store answers them
+              // while the version stands, and their offline copy is IndexedDB. In the 50 entries of the
+              // generic rule below, a station's four dozen Checklisten pushed out the map layers an
+              // Einsatz had just downloaded for offline (measured 25.12.2026: 2 of 9 were left after one restart).
+              // A name may have an umlaut («%C3%BC»); a second colon is a picture, by the rule further down.
+              urlPattern: /\/api\/reference\/(?:checklists|tafel|inventory)(?:%3A|:)(?:[^/?:%]|%(?!3A))+\?v=\d+&at=\d+$/i,
+              handler: 'NetworkOnly',
+              options: { plugins: [referenceSessionPlugin] },
+            },
+            {
               // A PINNED plan revision (`/api/reference/plan:x?v=3`) is IMMUTABLE by construction
               // — replaced bytes are a new `plan_revisions` row and therefore a new `v` — so it
               // is cache-first: opened once, it opens offline and costs no request again. Its own
@@ -544,7 +555,8 @@ export default defineConfig(({ mode }) => {
               // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
               // layers cut to its box: a few Einsätze of those would push the whole ones out of the
               // 50 entries of the rule below, and the Karte loses its layers without a network.
-              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
+              // `form=c1` = the same layer in columns (lib/compactReference)
+              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?(?:v=\d+)?&?(?:form=c1)?)?$/,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'station-geodata',

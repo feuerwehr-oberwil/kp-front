@@ -25,7 +25,7 @@ it('warms hidden layers at the render URL and retries a failed file on reconnect
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
     window.dispatchEvent(new Event('online'))
     await vi.waitFor(() => expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-      '/api/reference/geo:one?v=2', '/api/reference/geo:two', '/api/reference/geo:one?v=2',
+      '/api/reference/geo:one?v=2&form=c1', '/api/reference/geo:two?form=c1', '/api/reference/geo:one?v=2&form=c1',
     ]))
   } finally { stop(); vi.unstubAllGlobals() }
 })

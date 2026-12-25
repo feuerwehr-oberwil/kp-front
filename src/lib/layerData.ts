@@ -18,6 +18,7 @@
 import { useSyncExternalStore } from 'react'
 import type { GeoJSONSourceSpecification } from 'maplibre-gl'
 import type { LayerId } from '../types'
+import { fetchLayerFile, plainReference } from './compactReference'
 
 /** a FeatureCollection exactly as a MapLibre GeoJSON source takes it — we never touch the
  *  features, we only count them and hand the collection on */
@@ -51,10 +52,10 @@ const PROGRESS_MS = 120
 async function run(id: LayerId, url: string) {
   inFlight.add(url)
   try {
-    const res = await fetch(url)
+    const res = await fetchLayerFile(url)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     /* What to divide the bytes by. The reader hands out DECODED bytes while `Content-Length`
-       counts the gzipped ones (the API gzips anything over 1 KB), so the backend states the raw
+       counts the compressed ones, so the backend states the raw
        size itself (`X-Raw-Bytes`, api/reference) and that is the number the bar uses. A response
        without it is only measurable when nothing was encoded; otherwise the row shows the loader
        alone rather than a figure that is wrong by the compression ratio. */
@@ -84,7 +85,7 @@ async function run(id: LayerId, url: string) {
       // a body-less Response (jsdom, a cache hit without a stream): no progress to count
       text = await res.text()
     }
-    const parsed = JSON.parse(text) as LayerFeatureCollection
+    const parsed = plainReference(JSON.parse(text)) as LayerFeatureCollection
     const features = Array.isArray(parsed?.features) ? parsed.features.length : null
     if (features == null) throw new Error('not a FeatureCollection')
     publish(id, features > 0 ? { state: 'ready', features, data: parsed } : { state: 'empty' })

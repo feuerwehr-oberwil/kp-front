@@ -10,6 +10,7 @@ import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
 import { installOffered } from '../../lib/installPolicy'
 import { estimateStorage } from '../../lib/storageBudget'
 import { useStoredSearch } from '../../lib/karte/useStoredSearch'
+import { heldLayerFile } from '../../lib/compactReference'
 import { hasTile } from '../../lib/tileStore'
 import { InstallSteps } from '../InstallGuide'
 import { useReportOfflineState } from './deviceState'
@@ -133,7 +134,7 @@ export function OfflineReadiness({
       if (!url) return undefined
       if (await hasTile(url).catch(() => false)) return true
       if (typeof caches === 'undefined') return undefined
-      try { if (await caches.match(url)) return true } catch { return undefined }
+      try { if (await heldLayerFile(url)) return true } catch { return undefined }
       return hasTile(url).catch(() => false)
     }
     void (async () => {

@@ -106,7 +106,7 @@ flowchart LR
   RLF --> DI["deriveInitial()<br/>built-in layers + config layers (deduped by id)"]
   DI --> ST["layers state"]
   ST --> ML["MapLayers"]
-  ML -->|"geojson: fetch /api/reference/geo:slug (bbox-cropped)"| STORE[("reference store")]
+  ML -->|"geojson: fetch /api/reference/geo:slug?form=c1 (offline: bbox-cropped)"| STORE[("reference store")]
   ML -->|"wms/wmts: raster tiles"| EXT["canton WMS"]
   LS["workspace layerState<br/>(persisted visibility)"] --> DI
 ```
@@ -117,12 +117,42 @@ the key for persisted `layerState`, the same ids in the manifest mean a station'
 visibility carries across a data refresh. GeoJSON layers fetch from the reference store
 (bbox-cropped to the incident); WMS/WMTS layers draw raster tiles straight from the canton.
 
-**The server cuts each crop once** (`api/reference · _cached_crop`): at alarm time every device
+**The server makes each answer once** (`app/reference_encoding`): at alarm time every device
 warms the same layers for the same box, and the service worker revalidates them on every app
-start. The process keeps the gzipped crop per (storage key, box) – 25 MB cap, oldest out – and
-requests that arrive during a cut wait for it. A replaced layer gets a new storage key, so a kept
-crop is never stale. The crop carries a weak `ETag` (build + storage key + box) and
-`Cache-Control: private, no-cache`: a device that still has it gets a 304 without any cut.
+start. The process keeps the compressed answer per (storage key, box, form) and coding – 25 MB cap,
+oldest out – and requests that arrive meanwhile wait for it. A replaced layer gets a new storage key,
+so a kept answer is never stale.
+
+**Nothing is sent twice.** Every stored file, whole or cropped, and the dataset list carry an
+`ETag` and `Cache-Control: private, no-cache`: a device that still has them gets a 304. The tag names
+the stored bytes and the code that cuts and lays them out, never the build – with the build in it,
+each deploy sent every device its unchanged crops again.
+
+**Columns** (`?form=c1`, `app/compact_reference` ↔ `lib/compactReference`): a layer spelled out as
+GeoJSON repeats its property names, its values and the first five digits of every coordinate for
+each line. The columns say each repeated part once and each coordinate as a whole-number step from
+the one before. With Brotli that is 40–45 % of the gzipped GeoJSON, and a device reads it faster than
+the plain text (81 ms instead of 234 ms for a 9 MB layer; desktop, median of five).
+
+- ⚠️ **Lossless or not at all.** What the columns cannot say exactly (a height, more than seven
+  decimals, a geometry collection) is sent as it is stored. The app sees the same collection either
+  way: `plainReference` knows columns by their `compact` key.
+- **Old and new meet.** A client that does not ask gets the stored file, and a server that does not
+  know the parameter ignores it. A new layout is a new form (`c2`), because devices keep these
+  answers for weeks. `backend/tests/fixtures/compact_reference.json` is read by both test suites.
+- **Offline** a layer opens from whichever copy the device has (`fetchLayerFile`): the cut-out, the
+  whole layer, or either as an older build kept it. The readiness list counts the same copies
+  (`heldLayerFile`).
+- **A cut-out only where the whole layer is missing** (`layerWarmUrl`). The Offline-Vorbereitung asks
+  for the whole layer when the device already holds it, which is a 304 while it is unchanged.
+- **The cut-outs have the room they need.** `reference-data` holds 50 answers. The registry's JSON
+  documents (Checklisten, Tafel, vehicles' lists) stay out of it: they are read by version, and their
+  offline copy is IndexedDB. A station with four dozen Checklisten had pushed most cut-outs out again.
+- The two registers and the outline sets of «Karte & Objekte» travel the same way
+  ([`karte-objekte.md`](karte-objekte.md)).
+- **Quality.** The first device gets Brotli 5, which takes as long as the gzip did. The process then
+  compresses a whole layer again at 10 in the background: 1–5 s, 12–20 % smaller. A cut-out stays at 5,
+  because it is made in the minute of the alarm.
 
 **Who does the GeoJSON fetch** (review round 7): the app, not MapLibre — `lib/layerData` streams
 the file while the layer is switched on, counts the bytes against the `Content-Length`, parses it
@@ -130,7 +160,7 @@ once and hands the collection to the source. MapLibre pointed at the URL would d
 second time inside its worker and, worse, say nothing meanwhile: a station's «Leitungen» is
 megabytes, and the Ebenen row stood there unchanged until it was done. The row now carries the
 app's own `ShellLoader`, «Wird geladen … 1.2 MB von 3.4 MB» and a determinate bar (`LayerPanel`). The size it
-divides by is the endpoint's own `X-Raw-Bytes` header, never `Content-Length`: the API gzips
+divides by is the endpoint's own `X-Raw-Bytes` header, never `Content-Length`: the API compresses
 anything over 1 KB, so `Content-Length` counts compressed bytes while the browser's stream hands
 out decoded ones — dividing by it claimed «3.4 MB von 900 KB». Without a raw size the loader
 stands alone, an empty file says «Keine Daten in dieser Ebene», and a

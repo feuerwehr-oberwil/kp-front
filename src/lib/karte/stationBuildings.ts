@@ -1,6 +1,7 @@
 // The station's GWR and BFE slice for offline building cards. Coordinates are entrance points.
 import { apiGet, ApiError, isUnverifiable } from '../api'
 import type { BuildingGwr, BuildingInfo } from '../api/building'
+import { COMPACT_FORM, plainReference } from '../compactReference'
 import { getDeploymentConfig } from '../deploymentConfig'
 import { haversineM } from '../geo'
 import { idbGet, readThrough } from '../idb'
@@ -31,7 +32,7 @@ let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export async function loadBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false || onLinkPage()) return
-  pending ??= readThrough(BUILDINGS_CACHE, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid }).finally(() => { pending = undefined })
+  pending ??= readThrough(BUILDINGS_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/gwr?form=${COMPACT_FORM}`, { revalidate: true })) as Register, { validate: valid }).finally(() => { pending = undefined })
   return pending
 }
 

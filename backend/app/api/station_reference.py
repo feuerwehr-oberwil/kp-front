@@ -26,6 +26,8 @@ reaches the server.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import uuid
 from datetime import UTC, datetime
@@ -36,7 +38,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, R
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import geocode, houses, object_footprints, plan_tiles, underground
+from .. import compact_reference, geocode, houses, object_footprints, plan_tiles, underground
 from ..auth.dependencies import _admin_session_valid, get_current_user
 from ..auth.incident_link import link_page_owns_session, read_link_session
 from ..building_facts import _street_of
@@ -45,6 +47,7 @@ from ..models import ObjectSite, ObjectVisit, PlanAlignment, PlanPageFloor, Plan
 from ..object_visits import aliases_by_object, checklist_ref, ov_config
 from ..plan_floors import PlanFloor, fit_publishable
 from ..plan_revision_info import revision_page_count
+from ..reference_encoding import Coding, Compressed, EncodedCache, coding_for, compress, encoded_response
 from ..schemas import (
     BuildingObjectOut,
     BuildingOut,
@@ -311,16 +314,78 @@ async def reference_objects(db: AsyncSession, *, with_visits: bool) -> Reference
     return ReferenceObjectsOut(objects=out, generated_at=datetime.now(UTC))
 
 
+type Form = Annotated[
+    str | None, Query(max_length=16, description="`c1` = outlines in columns (app/compact_reference)")
+]
+
+
+def _catalogue_answer(
+    catalogue: ReferenceObjectsOut, form: str | None, have: str | None, coding: Coding | None
+) -> Compressed:
+    """The catalogue's bytes, compressed for `coding` – or the short «unchanged» for a device that
+    holds this very one. `digest` leaves `generatedAt` out: that is the time of asking."""
+    doc = catalogue.model_dump(mode="json", by_alias=True, exclude={"digest", "unchanged"})
+    asked = doc.pop("generatedAt")
+    digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()[:32]
+    if have == digest:
+        return compress(compact_reference.dump({"generatedAt": asked, "digest": digest, "unchanged": True}), None)
+    if form == compact_reference.FORM:
+        for o in doc["objects"]:
+            for outline in ("footprint", "underground"):
+                o[outline] = compact_reference.compact_geometry(o[outline]) or o[outline]
+    return compress(compact_reference.dump({**doc, "generatedAt": asked, "digest": digest}), coding)
+
+
 @router.get("/objects", response_model=ReferenceObjectsOut, response_model_by_alias=True)
-async def list_reference_objects(reader: StationReader, db: AsyncSession = Depends(get_db)) -> ReferenceObjectsOut:
+async def list_reference_objects(
+    request: Request,
+    reader: StationReader,
+    form: Form = None,
+    have: str | None = Query(default=None, max_length=64, description="The `digest` this device already holds"),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
     """Every station object for «Karte & Objekte» — including the plan-less ones an organizer
     created (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).
-    ``lastVisit`` only where the station runs Objektbesuche (or for the admin session)."""
+    ``lastVisit`` only where the station runs Objektbesuche (or for the admin session).
+
+    Every open of the Karte asks. A device that names the catalogue it holds (``?have=<digest>``)
+    gets ``unchanged: true`` and no objects."""
     with_visits = reader is None or (await ov_config(db)).enabled
-    return await reference_objects(db, with_visits=with_visits)
+    catalogue = await reference_objects(db, with_visits=with_visits)
+    coding = coding_for(request)
+    body = await anyio.to_thread.run_sync(_catalogue_answer, catalogue, form, have, coding)
+    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    # small answers stay as they are: `compress` says which it was
+    if body.coding:
+        headers["Content-Encoding"] = body.coding
+    return Response(content=body.data, media_type="application/json", headers=headers)
 
 
-# --- the region's underground buildings ---------------------------------------------------------
+# --- the region's outline sets -------------------------------------------------------------------
+
+#: Both sets in their two forms and codings, 0.1–0.3 MB each; a new set pushes the old one out.
+_outline_answers = EncodedCache(max_bytes=2 * 1024 * 1024)
+
+
+def _compact_outlines(body: bytes) -> bytes:
+    doc = json.loads(body)
+    geometry = compact_reference.compact_geometry(doc.get("geometry"))
+    return compact_reference.dump({**doc, "geometry": geometry}) if geometry else body
+
+
+async def _outlines(request: Request, body: bytes, form: str | None) -> Response:
+    """`houses.payload` / `underground.payload` as sent. A set is a megabyte of outlines, asked for by
+    every device once a week, so it is laid out and compressed once."""
+    compact = form == compact_reference.FORM
+    name = (hashlib.sha256(body).hexdigest(), compact)
+    answer = await encoded_response(
+        request, _outline_answers, name, lambda: _compact_outlines(body) if compact else body, improve=compact
+    )
+    assert answer is not None  # noqa: S101 – there are always bytes
+    response, _ = answer
+    response.headers["Content-Type"] = "application/json"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get(
@@ -329,19 +394,17 @@ async def list_reference_objects(reader: StationReader, db: AsyncSession = Depen
     responses={200: {"content": {"application/json": {}}, "description": "The stored set (app/underground)"}},
 )
 async def reference_underground(
+    request: Request,
     reader: StationReader,
     have: str | None = Query(default=None, max_length=64, description="The `fetchedAt` this device already holds"),
+    form: Form = None,
 ) -> Response:
     """«Unterirdische Bauten» — every underground building of the station's region as ONE GeoJSON
     MultiPolygon (``{enabled, fetchedAt, count, geometry}``), as the scheduler last stored it
     (app/underground); never asks the survey. ``enabled: false`` = switched off
     (``UNDERGROUND_WFS=``); ``fetchedAt: null`` = not asked yet. A device that names the set it
     holds (``?have=<fetchedAt>``) gets ``unchanged: true`` and no geometry."""
-    body = await anyio.to_thread.run_sync(underground.payload, have)
-    return Response(content=body, media_type="application/json", headers={"Cache-Control": "no-store"})
-
-
-# --- the region's houses ------------------------------------------------------------------------
+    return await _outlines(request, await anyio.to_thread.run_sync(underground.payload, have), form)
 
 
 @router.get(
@@ -350,16 +413,17 @@ async def reference_underground(
     responses={200: {"content": {"application/json": {}}, "description": "The stored set (app/houses)"}},
 )
 async def reference_houses(
+    request: Request,
     reader: StationReader,
     have: str | None = Query(default=None, max_length=64, description="The `fetchedAt` this device already holds"),
+    form: Form = None,
 ) -> Response:
     """The Einsatzgebiet's houses — one cadastral footprint each, as ONE GeoJSON MultiPolygon
     (``{enabled, fetchedAt, count, geometry}``), as the scheduler last stored it (app/houses); the
     Karte's building tap selects the house under the finger. Same answers as ``/underground``:
     ``enabled: false`` = off (``HOUSES_WFS=``), ``fetchedAt: null`` = not asked yet,
     ``?have=<fetchedAt>`` → ``unchanged: true`` and no geometry."""
-    body = await anyio.to_thread.run_sync(houses.payload, have)
-    return Response(content=body, media_type="application/json", headers={"Cache-Control": "no-store"})
+    return await _outlines(request, await anyio.to_thread.run_sync(houses.payload, have), form)
 
 
 # --- the building at a point --------------------------------------------------------------------

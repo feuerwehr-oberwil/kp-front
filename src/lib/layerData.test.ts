@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { COMPACT_REFERENCE as fixture } from '../test/compactReference'
 import { __resetLayerData, layerDataSnapshot, loadLayerData, subscribeLayerData, type LayerData } from './layerData'
 
 /** a Response whose body arrives in chunks, the way a multi-megabyte Leitungen file does */
@@ -44,6 +45,14 @@ describe('lib/layerData — a GeoJSON Ebene reports its own download', () => {
     const entry = await settled('leitungen')
     expect(entry).toMatchObject({ state: 'ready', features: 3 })
     expect((entry as Extract<LayerData, { state: 'ready' }>).data.features).toHaveLength(3)
+  })
+
+  it('asks a station layer in columns and draws the same features', async () => {
+    const fetchMock = vi.fn(async () => streamed(JSON.stringify(fixture.geo.compact)))
+    vi.stubGlobal('fetch', fetchMock)
+    loadLayerData('leitungen', '/api/reference/geo:leitungen')
+    expect(await settled('leitungen')).toEqual({ state: 'ready', features: fixture.geo.plain.features.length, data: fixture.geo.plain })
+    expect(fetchMock).toHaveBeenCalledWith('/api/reference/geo:leitungen?form=c1', undefined)
   })
 
   it('counts the bytes as they arrive, against the size the server announced', async () => {

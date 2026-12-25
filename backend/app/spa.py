@@ -66,7 +66,7 @@ def _cache_control(basename: str) -> str:
 _SIBLINGS = (("br", ".br"), ("gzip", ".gz"))
 
 
-def _accepted_codings(accept_encoding: str) -> set[str]:
+def accepted_codings(accept_encoding: str) -> set[str]:
     """The codings a request names with a q above 0 (`br;q=0` is a no). `*` names none, so a
     client that sends only `*` keeps today's answer."""
     codings: set[str] = set()
@@ -92,7 +92,7 @@ def _precompressed(path: str, scope: Scope) -> tuple[str, str, os.stat_result] |
     headers = Headers(scope=scope)
     if "range" in headers:
         return None
-    accepted = _accepted_codings(", ".join(headers.getlist("accept-encoding")))
+    accepted = accepted_codings(", ".join(headers.getlist("accept-encoding")))
     for coding, suffix in _SIBLINGS:
         if coding in accepted:
             try:
