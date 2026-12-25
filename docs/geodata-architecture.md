@@ -145,6 +145,9 @@ the plain text (81 ms instead of 234 ms for a 9 MB layer; desktop, median of fiv
   (`heldLayerFile`).
 - **A cut-out only where the whole layer is missing** (`layerWarmUrl`). The Offline-Vorbereitung asks
   for the whole layer when the device already holds it, which is a 304 while it is unchanged.
+- **The cut-outs have the room they need.** `reference-data` holds 50 answers. The registry's JSON
+  documents (Checklisten, Tafel, vehicles' lists) stay out of it: they are read by version, and their
+  offline copy is IndexedDB. A station with four dozen Checklisten had pushed most cut-outs out again.
 - The two registers and the outline sets of «Karte & Objekte» travel the same way
   ([`karte-objekte.md`](karte-objekte.md)).
 - **Quality.** The first device gets Brotli 5, which takes as long as the gzip did. The process then

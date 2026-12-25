@@ -462,6 +462,15 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
+              // The registry's JSON documents by version (lib/api/reference · readReferenceDocument): the
+              // Checklisten, the Tafel pages, the vehicles' lists. The browser's own store answers them
+              // while the version stands, and their offline copy is IndexedDB. In the 50 entries of the
+              // generic rule below, a station's four dozen Checklisten pushed out the map layers an
+              // Einsatz had just downloaded for offline (measured 25.12.2026: 2 of 9 were left after one restart).
+              urlPattern: /\/api\/reference\/(?:checklists|tafel|inventory)(?:%3A|:)[^/?:%]+\?v=\d+&at=\d+$/i,
+              handler: 'NetworkOnly',
+            },
+            {
               // A PINNED plan revision (`/api/reference/plan:x?v=3`) is IMMUTABLE by construction
               // — replaced bytes are a new `plan_revisions` row and therefore a new `v` — so it
               // is cache-first: opened once, it opens offline and costs no request again. Its own
