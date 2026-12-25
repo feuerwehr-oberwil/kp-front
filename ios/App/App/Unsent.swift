@@ -25,18 +25,28 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
     /// the tap that was passed on last: iOS can report the one that started the app twice
     private static var told: Date?
 
+    /// TEST VERSION ONLY (feat/ios-lab, never on main): what happened when; the Mac reads it with devicectl.
+    static func note(_ text: String) {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("unsent.log")
+        let line = Data("\(Date().ISO8601Format()) \(text)\n".utf8)
+        if let old = try? FileHandle(forWritingTo: file) { _ = try? old.seekToEnd(); try? old.write(contentsOf: line); try? old.close() } else { try? line.write(to: file) }
+    }
+
     override func load() {
+        Self.note("start")
         Self.current = self
         bridge?.notificationRouter.localNotificationHandler = self
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 Self.left = Date()
+                Self.note("left, account \(KpProxy.shared.account != nil)")
                 // signed out, the page has nothing to count and never answers
                 if KpProxy.shared.account != nil { Self.hold() }
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Self.left = nil }
+            Self.note("in front")
             Self.clear()
         }
     }
@@ -50,6 +60,7 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
         let account = KpProxy.shared.account
         DispatchQueue.main.async {
             call.resolve()
+            Self.note("page says \(count), sending \(sending), state \(UIApplication.shared.applicationState.rawValue)")
             // in front, or somebody else signed in meanwhile
             guard count > 0, let account, account == KpProxy.shared.account, UIApplication.shared.applicationState != .active,
                   let title = notice?["title"] as? String else { return Self.clear() }
@@ -57,7 +68,7 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
             Self.hold()
             @MainActor func rest() { if !sending { Self.release() } }
             let wait = (Self.left ?? Date()).addingTimeInterval(Self.quiet).timeIntervalSinceNow
-            guard wait > 0 else { return rest() }
+            guard wait > 0 else { Self.note("too late"); return rest() }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = notice?["text"] as? String ?? ""
@@ -68,11 +79,13 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
             // question. The question stays with the Wiedervorlagen (Notices · allow).
             Self.asked += 1
             let mine = Self.asked
-            center.requestAuthorization(options: [.alert, .provisional]) { _, _ in
+            center.requestAuthorization(options: [.alert, .provisional]) { allowed, _ in
+                Self.note("allowed \(allowed)")
                 DispatchQueue.main.async {
                     guard mine == Self.asked else { return } // a newer number, or nothing left to say
                     // the same id replaces the one that waits
-                    center.add(UNNotificationRequest(identifier: Self.id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, wait), repeats: false))) { _ in
+                    center.add(UNNotificationRequest(identifier: Self.id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, wait), repeats: false))) { error in
+                        Self.note("waits \(Int(wait)) s \(error?.localizedDescription ?? "")")
                         DispatchQueue.main.async { if mine == Self.asked { rest() } }
                     }
                 }
@@ -83,6 +96,7 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
     /// Nothing is unsent, somebody signed out, or the app is in front again.
     static func clear() {
         DispatchQueue.main.async {
+            note("taken back")
             asked += 1
             release()
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
