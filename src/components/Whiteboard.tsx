@@ -3558,7 +3558,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           the rail's, never inside `.wb-canvas`: there a press bubbled into the board's pan, which
           captured the pointer and took the click from «Einpassen». */}
       {readOnly && !slimRail && !isPhone && (
-        <ViewBar label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>{viewControls(false)}</ViewBar>
+        <ViewBar of="plan-viewer" label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>{viewControls(false)}</ViewBar>
       )}
 
       {/* the symbol's dock: [Unfall · Mehrere · Abbrechen] – the Lage map's twin (MapToolDocks). The

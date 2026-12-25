@@ -111,7 +111,7 @@ export function MapControls({
               (MapViewControls; owner, Üben feedback 27.11.2026 – they floated top right, in
               another order). On a phone the tool bar's footer carries them. */}
           {mapUtility && (
-            <ViewBar label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>
+            <ViewBar of="replay" label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>
               <MapViewControls
                 onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
                 // `|| isEl`: saved camera views live in the shared blob (cameraViews), which the
