@@ -26,7 +26,7 @@ prints which stack runs and the file that pulled it in:
 GitHub CI still runs every gate on every PR, so a wrong skip turns the PR red, never main.
 CI's Frontend, Backend and Static analysis jobs call the recipes below – one recipe per job,
 after the job's own setup – so a check added to a recipe runs on both sides. Each side keeps its
-own Postgres: CI a service container, `just ci-backend` a throwaway database on the dev Postgres.
+own Postgres: CI a service container, `just ci-backend` a throwaway database on the tests' own server.
 `just ci-all` forces everything (it requires just 1.56 or later); its five dependencies run
 in parallel, and `just ci-no-backend` runs all but the backend:
 
@@ -98,7 +98,13 @@ to force a cold typecheck. Changed source/configuration still invalidates the re
 For targeted backend checks, `just test-backend -n 0 -x tests/test_example.py` uses a database
 named for that invocation, with a separate database per xdist worker. Parallel worktrees must
 not create/drop a shared `kpfront_test_gwN`. The parent test database is removed on exit; the
-test fixtures own worker cleanup. Development data is never the test target.
+test fixtures own worker cleanup. Development data is never the test target: the databases live on a
+server of their own (`docker-compose.dev.yml` · `db-test`, `127.0.0.1:5435`), in memory, which the
+recipes start. `docker compose -f docker-compose.dev.yml --profile test rm -sf db-test` removes it.
+
+`just ci-backend-tests 1/2` runs one part of the backend suite against `DATABASE_URL`: every second
+test, so the parts take the same time and nobody keeps a list (`backend/tests/parts.py`). What keeps
+the suite fast, and what a new test must not do: [`backend/README.md`](../../backend/README.md) › Tests.
 
 Local PostgreSQL containers (development, performance and visual checks) publish their ports
 on `127.0.0.1` only. Their public test credentials must not expose a database to the LAN.

@@ -137,6 +137,17 @@ async def test_push_runs_after_commit_and_not_after_rollback(db_session, monkeyp
     assert [call["tag"] for call in calls] == ["committed"]
 
 
+async def _reached(event: asyncio.Event, request: asyncio.Task) -> None:
+    """The request got to the point the test cancels it at. One that failed on the way (no database
+    connection left, 25.12.2026) raises here; waiting for the event alone never ended."""
+    waiting = asyncio.create_task(event.wait())
+    done, _ = await asyncio.wait({waiting, request}, return_when=asyncio.FIRST_COMPLETED)
+    if waiting not in done:
+        waiting.cancel()
+        await request
+        pytest.fail("the request ended before it got there")
+
+
 async def _request_until_cancelled(on_stored, at_work=lambda _db: anyio.sleep_forever()) -> None:
     """A request as FastAPI runs it: `_committing_session` around an endpoint that has stored a
     new blob for its row and is still at work (`at_work`) when the cancel arrives."""
@@ -182,7 +193,7 @@ async def test_a_cancelled_request_rolls_back_and_drops_its_new_blob(
         await holder.execute(select(Incident).where(Incident.title == "Gesperrt").with_for_update())
         stored = asyncio.Event()
         task = asyncio.create_task(request())
-        await stored.wait()
+        await _reached(stored, task)
         await asyncio.sleep(0.3)  # the endpoint is inside its await now
         if cancel == "task":
             task.cancel()
@@ -215,7 +226,7 @@ async def test_a_cancel_during_the_commit_keeps_the_blob(session_factory, isolat
             storage.created_in_transaction(db, "media/committing.jpg")
 
     task = asyncio.create_task(request())
-    await committing.wait()
+    await _reached(committing, task)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -246,7 +257,7 @@ async def test_a_stalled_rollback_does_not_hold_a_cancelled_request(session_fact
             await _request_until_cancelled(stored.set)
 
     task = asyncio.create_task(request())
-    await stored.wait()
+    await _reached(stored, task)
     scope.cancel()
     await asyncio.wait_for(task, 5)
     assert scope.cancelled_caught

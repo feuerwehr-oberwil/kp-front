@@ -603,6 +603,7 @@ async def test_subscribe_locks_the_parent_user_before_inserting(db_session, edit
 async def test_a_slow_endpoint_cannot_hold_the_sweep_open(db_session, monkeypatch):
     """A broadcast is awaited inline on the alarm path — it needs a wall-clock ceiling of its
     own, not just a per-endpoint timeout multiplied by however many rows exist."""
+    import threading
     import time
 
     import pywebpush
@@ -615,7 +616,13 @@ async def test_a_slow_endpoint_cannot_hold_the_sweep_open(db_session, monkeypatc
     await db_session.commit()
 
     monkeypatch.setattr("app.push.BROADCAST_DEADLINE_SECONDS", 0.3)
-    monkeypatch.setattr(pywebpush, "webpush", lambda subscription_info, **_kw: time.sleep(5))
+    # 5 s per endpoint, unless the test is over: its event loop waits for these threads at the end
+    over = threading.Event()
+    monkeypatch.setattr(pywebpush, "webpush", lambda subscription_info, **_kw: over.wait(5))
     started = time.monotonic()
-    await broadcast(db_session, title="T", body="B", tag="t", target="")
-    assert time.monotonic() - started < 3, "the broadcast must give up rather than hold the alarm path"
+    try:
+        await broadcast(db_session, title="T", body="B", tag="t", target="")
+        took = time.monotonic() - started
+    finally:
+        over.set()
+    assert took < 3, "the broadcast must give up rather than hold the alarm path"

@@ -346,22 +346,32 @@ ci-lint-typed:
 ci-unit workers="4":
     pnpm test:coverage --maxWorkers={{workers}}
 
-# Backend checks against a throwaway database on the dev Postgres, including migration/model drift.
+# Backend checks against a throwaway database on the test Postgres, including migration/model drift.
 [group('Quality')]
 ci-backend:
     @just _on-test-db ci-backend-checks
 
-# (CI's «Backend» job, against its Postgres service; `ci-backend` gives it a throwaway database
-# here. pip-audit blocks on every advisory except the one below until it expires.
-# The license audit runs from the repo root; the script cd's into backend/.
-# `-n 4` (pytest-xdist): each worker gets its own database (kpfront_test_gw0 …, tests/conftest.py)
-# and builds the schema once; `-n` is not in addopts, so a plain `uv run pytest` stays serial.
-# `--durations` keeps the slowest tests in sight – one slow test holds up a whole worker.)
+# (CI runs the same recipes on several runners, against a Postgres service each: «Backend static» and
+# «Backend tests». `ci-backend` gives them a throwaway database here. pip-audit blocks on every
+# advisory except the one below until it expires. The license audit runs from the repo root; the
+# script cd's into backend/. Side by side: pytest's workers have databases of their own, so the
+# migrations have the one DATABASE_URL names to themselves.)
 # Backend checks against the database in DATABASE_URL: ruff, mypy, audits, migration drift, pytest.
 [group('Quality')]
-ci-backend-checks: ci-backend-static _schema _audit-backend
+[parallel]
+ci-backend-checks: ci-backend-static _schema _audit-backend _licenses-backend (_pytest "--durations=15")
+
+_licenses-backend:
     python3 scripts/check_licenses.py backend
-    cd backend && uv run pytest -q -n 4 --durations=15
+
+# (CI's «Backend tests (i/n)»; part = i/n, every n-th test – backend/tests/parts.py.)
+# One part of the backend suite against the database in DATABASE_URL.
+[group('Quality')]
+ci-backend-tests part: _needs-database (_pytest "--durations=15" "--part" part)
+
+# Without one pytest runs on SQLite and skips the tests that need Postgres – and is green.
+_needs-database:
+    @[ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: use just ci-backend, or name a test database" >&2; exit 1; }
 
 # CVE-2026-137940 requires ImageMath division or modulo. Neither the app nor its dependencies
 # use ImageMath. Only Pillow's own module may mention it. Remove this exception on upgrade
@@ -417,7 +427,7 @@ _ci-static-analysis:
     cd backend && uv run deptry .
     cd backend && ../node_modules/.bin/jscpd .
 
-# (A throwaway database on the dev Postgres, migrated to head, compared with the models'
+# (A throwaway database on the test Postgres, migrated to head, compared with the models'
 # metadata, dropped again — your dev data is never touched.)
 # Check that the migrated schema matches the models (alembic check).
 [group('Quality')]
@@ -432,28 +442,35 @@ _schema:
     cd backend && uv run alembic upgrade head && uv run alembic check
 
 # (One database per invocation: concurrent worktrees must not drop each other's xdist databases.
-# The suite creates and drops its schema, so never point it at the dev database.)
-# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the dev Postgres, dropped after.
+# The server is the tests' own, in memory – docker-compose.dev.yml · db-test.)
+# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the test Postgres, dropped after.
 [positional-arguments]
 _on-test-db *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    docker compose -f docker-compose.dev.yml up -d --wait --no-recreate
+    compose() { docker compose -f docker-compose.dev.yml "$@"; }
+    # again when it fails: of two worktrees that create it at the same moment, one is refused
+    compose up -d --wait --no-recreate db-test || compose up -d --wait --no-recreate db-test
     db="kpfront_test_$$"
-    docker compose -f docker-compose.dev.yml exec -T db createdb -U kpfront "$db"
-    trap 'docker compose -f docker-compose.dev.yml exec -T db dropdb -U kpfront "$db"' EXIT
-    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5434/$db" just "$@"
+    compose exec -T db-test createdb -U kpfront "$db"
+    trap 'compose exec -T db-test dropdb -U kpfront "$db"' EXIT
+    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5435/$db" just "$@"
 
-# (Four workers like CI; extra args go to pytest: `just test-backend -n 0 -x tests/test_x.py`.)
+# (Extra args go to pytest: `just test-backend -n 0 -x tests/test_x.py`.)
 # Backend tests on Postgres, the way CI runs them (not the SQLite fallback).
 [group('Quality')]
 [positional-arguments]
 test-backend *args:
     @just _on-test-db _pytest "$@"
 
+# (pytest-xdist: each worker gets its own database, kpfront_test_gw0 … (backend/tests/conftest.py),
+# and builds the schema once. `auto` is one per core, at most 12; an idle worker takes tests from a
+# busy one. Neither is in addopts, so a plain `uv run pytest` stays serial. `--durations` in the
+# gates keeps the slowest tests in sight – one slow test holds up a whole worker.)
+# pytest against the database in DATABASE_URL.
 [positional-arguments]
 _pytest *args:
-    cd backend && uv run pytest -q -n 4 "$@"
+    cd backend && uv run pytest -q -n auto --dist worksteal "$@"
 
 # (Scope is CI's: `.`, not `app tests` — alembic/ is lint-clean too, and code CI checks but you
 # don't is code that breaks on push rather than on save. Includes the format check.)
@@ -476,12 +493,12 @@ lint-dead: ci-static-analysis
 [group('Quality')]
 test:
     pnpm test
-    cd backend && uv run pytest -q -n 4
+    cd backend && uv run pytest -q -n auto --dist worksteal
 
 # (Vitest's own dependency graph: a test runs when it imports — directly or not — a file that
 # differs from origin/main, committed or not. The backend has no such graph; `--lf` reruns what
-# failed last, `-n 4` runs the whole suite in a few minutes. A first look, not a gate: `just ci`
-# before you push. When `--lf` selects no test (exit 5, e.g. nothing failed last), the recipe
+# failed last, `just test-backend` runs the whole suite in about a minute. A first look, not a
+# gate: `just ci` before you push. When `--lf` selects no test (exit 5, e.g. nothing failed last), the recipe
 # says so instead of passing silently, and names the single-file Postgres run.)
 # Only the frontend tests your branch can have affected, then the backend tests that failed last.
 [group('Quality')]

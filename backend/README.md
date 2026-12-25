@@ -66,6 +66,19 @@ set (CI provides a postgres:16 service) and otherwise falls back to an ephemeral
 SQLite. The suite drops its schema, so `tests/db_guard.py` refuses any `DATABASE_URL` that is not
 a loopback Postgres named `kpfront_test` or `kpfront_test_*` (`just test-backend` makes one).
 
+The whole suite takes about a minute on Postgres with 12 workers (25.12.2026). Four things keep it
+there; `tests/conftest.py` says why at each one:
+
+- **No test reaches the internet.** A host name that is not this machine fails to resolve at once
+  (`tests/net_guard.py`), so an outbound call a test forgot to stub looks like a service that is down.
+- **PINs are hashed at bcrypt's lowest cost.** The product's cost of 12 has a test of its own.
+- **The tables are emptied, not rebuilt**, after each test, over one connection that stays open.
+- **No sleeps and no print-size pictures** where the test looks at something else: shorten the wait
+  through the constant the module exposes (`monkeypatch.setattr(push, "BROADCAST_DEADLINE_SECONDS", 0.3)`).
+
+Each process has its own database and its own storage folder; anything else a test shares with
+another one (a fixed path, a port) breaks as soon as both run at the same time.
+
 ## Fake scenarios for testing (`fake_scenario`)
 
 Inject realistic external inputs – Divera alarms, group/vehicle milestone times, Traccar
