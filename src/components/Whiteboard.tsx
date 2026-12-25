@@ -106,7 +106,7 @@ import { READING_ICON, readingAct } from '../lib/readingLog'
 import { circleRadiusM, circleRadiusN, pathMetres, polyAreaM2, planFactsTone, scaleLampTone, type PlanScale } from '../lib/planScale'
 import { splitAddress } from '../lib/karte/places'
 import { cx } from '../lib/cx'
-import { boardGeometry, floorGrid } from '../lib/floorArrangement'
+import { boardGeometry, floorGrid, GRID_SIDE, VERLAUF_LANE } from '../lib/floorArrangement'
 import { useArrangedView } from '../lib/useArrangedView'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
@@ -251,6 +251,8 @@ interface Props {
   /** the app's head over this board is the plan's own: one line on a phone held sideways
    *  (15-mobile). The reader in «Karte & Objekte» stands under the Karte's, which stays as it is. */
   planHead?: boolean
+  /** the open Verlauf stands over the plan's right side (10-journal · --jr-lane): storeys side by side end left of it */
+  verlaufBeside?: boolean
   /** device pref «Beschriftung der Werkzeugleisten» (lib/prefs · railLabels) — the word under each glyph.
    *  The setting says «in den beiden Leisten», so the plan's rail has to be handed it too. */
   railLabels?: RailLabels
@@ -519,7 +521,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, storeysComing = false, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, storeysComing = false, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, verlaufBeside = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -1033,13 +1035,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // From VERY_WIDE_QUERY up the storeys may stand side by side (lib/floorArrangement, the one owner of
   // where each stands). There the names stand above their storeys, so the label gutter is free.
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
+  const gridSide = useMemo(() => ({ l: GRID_SIDE + (stackReadings.length ? STACK_READINGS_LANE : 0), r: GRID_SIDE + (verlaufBeside ? VERLAUF_LANE : 0) }), [stackReadings.length, verlaufBeside])
   const grid = useMemo(() => {
     if (!stack || !veryWide || isPhone) return null
-    const w = vp.w - stackInset.l + STACK_LABEL_LANE - stackInset.r, h = vp.h - stackInset.top - stackInset.bottom
+    const w = vp.w - gridSide.l - gridSide.r, h = vp.h - stackInset.top - stackInset.bottom
     return floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, stackInset).w, folded: folded.length })
-  }, [stack, veryWide, isPhone, vp, stackInset, N, tileAR, effAspect, folded.length])
-  const side = useMemo(() => (grid ? { ...stackSide, l: stackSide.l - STACK_LABEL_LANE } : stackSide), [grid, stackSide])
-  const inset = useMemo(() => (grid ? { ...stackInset, l: side.l } : stackInset), [grid, stackInset, side])
+  }, [stack, veryWide, isPhone, vp, stackInset, gridSide, N, tileAR, effAspect, folded.length])
+  const side = grid ? gridSide : stackSide
+  const inset = useMemo(() => (grid ? { ...stackInset, ...gridSide } : stackInset), [grid, stackInset, gridSide])
   // one identity per layout, so the memo'd PlanAnno (annoBoard below) holds across renders
   const geo = useMemo(() => boardGeometry(stack, floorsTTB, N, grid), [stack, floorsTTB, N, grid])
   const { mapX, mapY, stackY, localY, floorAt, toStack, toDrawn, place, localAt, apart, spanX, spanY } = geo

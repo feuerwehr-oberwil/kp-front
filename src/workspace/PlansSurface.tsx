@@ -43,6 +43,7 @@ import type { useRosterRoles } from './useRosterRoles'
 import { useLatest } from '../lib/useLatest'
 import { useZielPick } from '../lib/zielPick'
 import { useMapSuppressedCaptions } from '../lib/mapCaptions'
+import { useBesideMap } from '../lib/pageWidth'
 
 export interface PlansSurfaceProps {
   mode: WorkspaceMode
@@ -131,6 +132,8 @@ export function PlansSurface({
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
+  // beside the Karte the Verlauf stands on the Karte's side
+  const besideKarte = useBesideMap()
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
   // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
   const mapSuppressedCaptions = useMapSuppressedCaptions()
@@ -156,6 +159,7 @@ export function PlansSurface({
            the paper frame with the shared loading state */
         <Suspense fallback={<div className="whiteboard"><div className="workspace-loading"><LoadingStatus size="surface">{appConfig.copy.loading}</LoadingStatus></div></div>}><Whiteboard
           railLabels={railLabels}
+          verlaufBeside={journalOpen && !besideKarte}
           planHead
           plans={planDocs}
           // on desktop the Verlauf drawer docks beside the plan's tool rail (same as the

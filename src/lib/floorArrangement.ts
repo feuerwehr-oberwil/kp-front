@@ -14,6 +14,11 @@ const GAP = 24
 const LABEL_STRIP = 44
 /** a row of folded storeys' strips under the grid (px at fit) */
 const FOLDED_ROW = 40
+/** The lane the grid leaves each side rail: 16px + the labelled rail's 92px + 16px air. The outer columns
+ *  end at it – a storey's name stands at its left edge, where a rail would cover it. */
+export const GRID_SIDE = 124
+/** …and beside the open Verlauf its lane too (10-journal · --jr-lane) */
+export const VERLAUF_LANE = 622
 /** the grid has to make a storey at least this much wider than the stack does, else the stack stays */
 const MIN_GAIN = 1.25
 /** a Präsentation shows its storeys with a little air around them */
