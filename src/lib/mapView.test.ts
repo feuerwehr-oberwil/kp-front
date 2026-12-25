@@ -11,6 +11,7 @@ import {
   pxPerM,
   groundShapePx,
   firstViewState,
+  fitContainer,
   resumeViewState,
   shapePx,
   effectiveLayer,
@@ -215,6 +216,29 @@ describe('firstViewState — the frame a map is born with', () => {
   it('never frames over a live view: a rebuilt map comes back where it was', () => {
     const live = { center: [7.7, 47.6] as LngLat, zoom: 19.2, bearing: 142 }
     expect(firstViewState(live, content, center, 17.6, 0)).toEqual({ longitude: 7.7, latitude: 47.6, zoom: 19.2, bearing: 142 })
+  })
+})
+
+// MapLibre's own resize() does not look: at the same size it clears the canvas and ends in a moveend.
+describe('fitContainer — a resize only for a container that has another size', () => {
+  const map = (container: [number, number], canvas: [string, string]) => {
+    const resize = vi.fn()
+    fitContainer({
+      getContainer: () => ({ clientWidth: container[0], clientHeight: container[1] }),
+      getCanvas: () => ({ style: { width: canvas[0], height: canvas[1] } }),
+      resize,
+    } as unknown as Parameters<typeof fitContainer>[0])
+    return resize
+  }
+
+  it('leaves a map alone that fills its container, at a fractional pixel ratio too', () => {
+    expect(map([1280, 900], ['1280px', '900px'])).not.toHaveBeenCalled()
+    expect(map([1023, 767], ['1023.2px', '766.8px'])).not.toHaveBeenCalled()
+  })
+
+  it('gives it the new size, also from the size MapLibre assumes for a container without one', () => {
+    expect(map([1280, 900], ['400px', '300px'])).toHaveBeenCalledOnce()
+    expect(map([1280, 860], ['1280px', '900px'])).toHaveBeenCalledOnce()
   })
 })
 

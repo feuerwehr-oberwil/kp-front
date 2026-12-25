@@ -1,6 +1,7 @@
 // Pure helpers extracted from MapView: world-scaled symbol/shape sizing, GeoJSON
 // feature builders, and the symbol-kind predicates. No React — safe to unit-test.
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson'
+import type { Map as MlMap } from 'maplibre-gl'
 import type { Entity, LayerId, LngLat, ShapeKind } from '../types'
 import { SHAPE_DEFS } from './shapes'
 import { appConfig } from '../config/appConfig'
@@ -235,6 +236,15 @@ export function fitFrame(points: readonly LngLat[]): { bounds: [LngLat, LngLat] 
 }
 /** …the breathing room around that box, and the closest it may go */
 export const FIT_OPTIONS = { padding: 48, maxZoom: 18, duration: 0 } as const
+
+/** Give the map its container's size, when it has another one. ⚠️ MapLibre's `resize()` does not ask: at the
+ *  same size it still clears the canvas and ends in a `moveend`, which renders all of MapView – four
+ *  times after every start (measured 25.12.2026). */
+export function fitContainer(map: MlMap) {
+  const { clientWidth, clientHeight } = map.getContainer(), { style } = map.getCanvas()
+  // rounded: a fractional pixel ratio leaves the canvas a fraction of a px off its container
+  if (Math.round(parseFloat(style.width)) !== clientWidth || Math.round(parseFloat(style.height)) !== clientHeight) map.resize()
+}
 
 /** The view a map instance is BORN with: the live one on a remount (`resumeViewState`), else the
  *  Einsatz's content framed, else its place. The same frame MapView's fit gives it once it has loaded: born on

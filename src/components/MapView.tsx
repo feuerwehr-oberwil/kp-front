@@ -29,7 +29,7 @@ import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { SelectionBar } from './SelectionBar'
 import { SelectionTurn } from './SelectionTurn'
 import { useArmedTransform } from '../lib/useArmedTransform'
-import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, FIT_OPTIONS, firstViewState, fitFrame, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
+import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, FIT_OPTIONS, firstViewState, fitContainer, fitFrame, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
 import { TeilstueckFork, EndTag, hasLineDecor } from '../lib/lineDecor'
 import { WAND_MAP_PX } from '../lib/grundriss'
 import { cachedLabelSize, MARKER_Z } from '../lib/labelPass'
@@ -495,7 +495,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // resize: their markers must project through the new width before React's first paint.
   useLayoutEffect(() => {
     const m = mapInst.current; if (!m || !mapReady) return
-    try { m.resize() } catch { /* map gone */ }
+    try { fitContainer(m) } catch { /* map gone */ }
   }, [georefOn, georef.check, mapReady])
   // ⚠️ Typing «+», «-» or an arrow into a field that sits ON the map used to zoom/pan it as well.
   // Our own hotkey layer is innocent (lib/hotkeys bails on isTypingTarget) — the culprit is
@@ -736,7 +736,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     didFit.current = true
     setTimeout(() => {
       try {
-        map.resize()
+        fitContainer(map)
         const frame = fitFrame(fitPoints)
         if ('point' in frame) map.jumpTo({ center: frame.point, zoom: initialZoom, bearing: initialBearing })
         else {
@@ -1414,6 +1414,14 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // by hand, these are recorded by the vehicles themselves.
   const vehicleTrailFC = useVehicleTrails(isVisible(appConfig.gps.trailsLayerId))
 
+  /** The camera came to rest: everything that reads the settled view gets it. */
+  const viewSettled = (v: { longitude: number; latitude: number; zoom: number; bearing: number }) => {
+    const center: LngLat = [v.longitude, v.latitude]
+    setZoom(v.zoom); setBearing(v.bearing); setLiveBearing(v.bearing); bumpLabelFrame(); stepCamera()
+    viewRef.current = { center, zoom: v.zoom, bearing: v.bearing }
+    onView({ bearing: v.bearing, center, zoom: v.zoom })
+  }
+
   return (
    <>
     <Map
@@ -1456,19 +1464,23 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // incidentally inside a pan or a pinch, which is what turned it on an iPad (23.09.2026)
         gateTouchRotation(m)
         setMapReady(true)
+        // the readers of the view get the first one (a framed Einsatz told them already)
+        if (!viewRef.current) {
+          const { lng, lat } = m.getCenter()
+          viewSettled({ longitude: lng, latitude: lat, zoom: m.getZoom(), bearing: m.getBearing() })
+        }
         // PWA cold start can initialise the map before its container has a real size, leaving a
-        // single tile stretched across the view (the "kaleidoscope"). Force a couple of resizes
+        // single tile stretched across the view (the "kaleidoscope"). Look again a couple of times
         // once layout settles so MapLibre re-fetches tiles at the correct size.
-        requestAnimationFrame(() => { try { m.resize() } catch { /* map gone */ } })
-        setTimeout(() => { try { m.resize() } catch { /* map gone */ } }, 400)
+        const settleSize = () => { try { fitContainer(m) } catch { /* map gone */ } }
+        requestAnimationFrame(settleSize)
+        setTimeout(settleSize, 400)
       }}
       onMoveEnd={(e) => {
         // a hand turn resting within NORTH_SNAP_DEG of north settles on it (its own ease carries
         // no originalEvent, so its moveend lands here as an ordinary settle and never re-snaps)
         if (mapInst.current) northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
-        setZoom(e.viewState.zoom); setBearing(e.viewState.bearing); setLiveBearing(e.viewState.bearing); bumpLabelFrame(); stepCamera()
-        viewRef.current = { center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom, bearing: e.viewState.bearing }
-        onView({ bearing: e.viewState.bearing, center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom })
+        viewSettled(e.viewState)
       }}
       // A rotate frame goes to the live store only (lib/liveBearing): the ground-pinned glyphs
       // (EntityMarker), the twist leaves above, the wind arrow and the compass needle turn WITH the
