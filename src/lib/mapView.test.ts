@@ -204,6 +204,11 @@ describe('firstViewState — the frame a map is born with', () => {
     })
   })
 
+  it('frames an Einsatz with more drawing points than a call takes arguments', () => {
+    const line = Array.from({ length: 200_000 }, (_, i): LngLat => [7.5 + i / 1e6, 47.4 + i / 2e6])
+    expect(firstViewState(null, line, center, 17.6, 0)).toMatchObject({ bounds: [line[0], line[199_999]] })
+  })
+
   it('stands on the one place when all the content is there, at the opening zoom', () => {
     expect(firstViewState(null, [[7.61, 47.52], [7.61, 47.52]], center, 17.6, 0))
       .toEqual({ longitude: 7.61, latitude: 47.52, zoom: 17.6, bearing: 0 })

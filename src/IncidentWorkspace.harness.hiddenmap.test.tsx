@@ -164,6 +164,18 @@ describe('(p) the Karte behind the opening cover', () => {
     expect(rec.map.every((p) => p.underCover === openCover)).toBe(true)
   })
 
+  it('opens as in view when it comes back from «Karte & Objekte»', async () => {
+    const m = meta(), tree = (covered: boolean) => workspaceTree(m, { openCover: false, covered }).tree
+    const { rerender } = render(workspaceTree(m, { openCover: true }).tree)
+    await settle()
+    expect(lastMap().underCover).toBe(true)
+    rerender(tree(true)); await settle()
+    const before = rec.map.length
+    rerender(tree(false)); await settle()
+    expect(rec.map.length).toBeGreaterThan(before)
+    expect(rec.map.slice(before).every((p) => !p.underCover)).toBe(true)
+  })
+
   it('opens as in view when the cover waits for another surface: it can lift while the tiles are on their way', async () => {
     const m = meta()
     savePrefs({ ...loadPrefs(), mode: 'atemschutz', modeIncidentId: m.id })

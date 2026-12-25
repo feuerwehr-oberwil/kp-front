@@ -227,11 +227,14 @@ export const resumeViewState = (
   ? { longitude: live.center[0], latitude: live.center[1], zoom: live.zoom, bearing: live.bearing }
   : { longitude: center[0], latitude: center[1], zoom, bearing })
 
-/** What frames `points`: their box – or the one place, when they all stand on it. */
+/** What frames `points`: their box – or the one place, when they all stand on it. A loop, because the points
+ *  of all drawings together can be more than a call takes arguments (`Math.min(...lngs)` throws). */
 export function fitFrame(points: readonly LngLat[]): { bounds: [LngLat, LngLat] } | { point: LngLat } {
-  const lngs = points.map((p) => p[0])
-  const lats = points.map((p) => p[1])
-  const min: LngLat = [Math.min(...lngs), Math.min(...lats)], max: LngLat = [Math.max(...lngs), Math.max(...lats)]
+  const min: LngLat = [Infinity, Infinity], max: LngLat = [-Infinity, -Infinity]
+  for (const point of points) for (const axis of [0, 1] as const) {
+    min[axis] = Math.min(min[axis], point[axis])
+    max[axis] = Math.max(max[axis], point[axis])
+  }
   return min[0] === max[0] && min[1] === max[1] ? { point: min } : { bounds: [min, max] }
 }
 /** …the breathing room around that box, and the closest it may go */

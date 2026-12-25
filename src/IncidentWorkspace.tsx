@@ -1551,7 +1551,9 @@ function IncidentWorkspaceView({
   const onMapSettled = useCallback(() => setMapSettled(true), [])
   // Is it the KARTE the cover waits for? (Opened on another surface, the map comes into view while it
   // still loads.) Asked once: `openCover` drops when the cover lifts – no render of the map for that.
-  const [openedUnderCover] = useState(!!openCover && mode === 'map')
+  const [openedUnderCover, setOpenedUnderCover] = useState(!!openCover && mode === 'map')
+  // …and only of the map it opened with: another surface in front takes that one down, and the next is in view
+  if (covered && openedUnderCover) setOpenedUnderCover(false)
   const coverPhase = useBootCover(!!openCover, {
     sym: sym.ready || !!sym.error,
     map: mode !== 'map' || mapSettled,
