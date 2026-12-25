@@ -42,8 +42,8 @@ const setPlace = (el: HTMLElement, place: StripPlace) => {
   else delete el.dataset.beside
 }
 
-/** Where the Karte begins while it stands beside a page, else 0. */
-export const splitMapLeft = () => ('splitMap' in document.documentElement.dataset
+/** Where the Karte begins while the messages stand over it beside a page, else 0. */
+export const splitMapLeft = () => ('splitLane' in document.documentElement.dataset
   ? document.querySelector('.map-pane')?.getBoundingClientRect().left ?? 0 : 0)
 
 export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused): { place: StripPlace; refused: Refused } {
@@ -95,16 +95,20 @@ export function useStripPlace(on: boolean, box: RefObject<HTMLElement | null>, h
       const { beside } = el.dataset
       return beside !== 'over' && (el.offsetWidth < MIN_WIDTH || cutTexts(el) > cut || (beside === 'row' && el.offsetTop + el.offsetHeight > ROW_FOOT))
     }
-    const rested = new MutationObserver(() => { if (!moving()) place() })
-    rested.observe(root, { attributeFilter: ['data-split-live'] })
-    const ro = new ResizeObserver(() => { if (!moving() || outgrown()) place() })
-    ro.observe(bar)
-    // the lane's free width: the window, the rails, a panel at the right edge (08-toasts · .ml-lane)
-    const lane = el.querySelector('.ml-lane')
-    if (lane) ro.observe(lane)
-    // …and its own size, when something else changed it (the Tafel folds the rows into a count)
-    const own = new ResizeObserver(() => { if (moving() ? outgrown() : size !== `${el.offsetWidth}x${el.offsetHeight}`) place() })
-    own.observe(el)
-    return () => { rested.disconnect(); ro.disconnect(); own.disconnect(); setPlace(el, null) }
+    const turned = new MutationObserver((changes) => {
+      const elsewhere = changes.some((c) => c.attributeName === 'data-split-lane')
+      // what had no room over the Karte may have it here, and the other way round
+      if (elsewhere) refused.current.at = {}
+      if (elsewhere || !moving()) place()
+    })
+    turned.observe(root, { attributeFilter: ['data-split-live', 'data-split-lane'] })
+    // the bar, the lane's free width (the window, the rails, a panel at the right edge: 08-toasts · .ml-lane)
+    // and its own size, when something else changed it (the Tafel folds the rows into a count)
+    const ro = new ResizeObserver((entries) => {
+      const again = moving() ? outgrown() : entries.some((e) => e.target !== el) || size !== `${el.offsetWidth}x${el.offsetHeight}`
+      if (again) place()
+    })
+    for (const part of [bar, el.querySelector('.ml-lane'), el]) if (part) ro.observe(part)
+    return () => { turned.disconnect(); ro.disconnect(); setPlace(el, null) }
   }, [on, box, host, words])
 }

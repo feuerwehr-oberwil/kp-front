@@ -51,7 +51,7 @@ describe('placeStrip', () => {
     expect(place({ row: 756, hang: 756, height: 110 }, refused)).toBe('hang')
   })
   it('beside a page it stands over the Karte, over its panels where they leave no room, never over the page', () => {
-    document.documentElement.dataset.splitMap = ''
+    document.documentElement.dataset.splitLane = ''
     const pane = document.body.appendChild(document.createElement('div'))
     pane.className = 'map-pane'
     pane.getBoundingClientRect = () => ({ left: 1720 }) as DOMRect
@@ -59,19 +59,19 @@ describe('placeStrip', () => {
     expect(placeStrip(el, bar, {}).place).toBe('over')
     expect(el.style.getPropertyValue('--ml-x')).toBe('1736px')
     pane.remove()
-    delete document.documentElement.dataset.splitMap
+    delete document.documentElement.dataset.splitLane
   })
 })
 
 describe('useStripPlace while the split view’s edge moves', () => {
-  afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); delete document.documentElement.dataset.splitMap; delete document.documentElement.dataset.splitLive })
+  afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); delete document.documentElement.dataset.splitLane; delete document.documentElement.dataset.splitLive })
 
   /** the strip hanging over the Karte beside a page, with a drag of the edge under way */
   function dragging(o: Parameters<typeof strip>[0]) {
-    const seen: (() => void)[] = []
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { seen.push(cb) } observe() {} disconnect() {} })
+    const seen: ((entries: unknown[]) => void)[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: (entries: unknown[]) => void) { seen.push(cb) } observe() {} disconnect() {} })
     const root = document.documentElement
-    root.dataset.splitMap = ''
+    root.dataset.splitLane = ''
     const { el, bar } = strip(o)
     bar.className = 'topbar'
     const pane = document.createElement('div')
@@ -80,7 +80,7 @@ describe('useStripPlace while the split view’s edge moves', () => {
     document.body.append(bar, el, pane)
     renderHook(() => useStripPlace(true, { current: el }, document.body, 'Alarm'))
     root.dataset.splitLive = ''
-    return { el, resized: () => seen.forEach((cb) => cb()) }
+    return { el, resized: () => seen.forEach((cb) => cb([{ target: el }])) }
   }
 
   it('leaves its place as soon as that gets too narrow, not only at the end', () => {
@@ -98,5 +98,14 @@ describe('useStripPlace while the split view’s edge moves', () => {
     expect(el.dataset.beside).toBe('row')
     o.row = o.hang = 700; resized()
     expect(el.dataset.beside).toBe('over')
+  })
+  it('stands as on a page alone from the first step of the way there', async () => {
+    const o = { row: 756, hang: 540, height: 110 }
+    const { el } = dragging(o)
+    expect(el.dataset.beside).toBe('over')
+    o.height = 56 // the Trupps board folds the rows into one
+    delete document.documentElement.dataset.splitLane
+    await Promise.resolve() // the observer's turn, before the next paint
+    expect([el.dataset.beside, el.style.getPropertyValue('--ml-x')]).toEqual(['row', '1035px'])
   })
 })

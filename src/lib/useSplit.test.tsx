@@ -10,17 +10,19 @@ import { useSplit } from './useSplit'
 import type { WorkspaceMode } from '../workspace/types'
 
 let width = 3440
+let motion = false
 const resize = (to: number) => act(() => { width = to; vi.stubGlobal('innerWidth', to); window.dispatchEvent(new Event('resize')) })
 beforeEach(() => {
   width = 3440
+  motion = false
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('matchMedia', (q: string) => ({ // (reduced motion: nothing glides)
-    get matches() { return q.includes('reduced-motion') || width >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? Infinity) }, addEventListener: () => {}, removeEventListener: () => {},
+    get matches() { return q.includes('reduced-motion') ? !motion : width >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? Infinity) }, addEventListener: () => {}, removeEventListener: () => {},
   }))
   savePrefs({ ...loadPrefs(), splitWidth: undefined, splitFull: undefined })
 })
 Element.prototype.setPointerCapture = () => {}
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 function Page() {
   const wide = usePageQuery('(min-width: 1920px)')
@@ -114,6 +116,32 @@ test('a window that changes during a drag ends it where the edge is seen', async
   expect([state(), splitX(), document.documentElement.dataset.splitLive]).toEqual(['atemschutz 1500 page', '1500px', undefined])
   fireEvent.pointerMove(edge(), { clientX: 1200, pointerId: 1 }) // the old hand moves nothing any more
   expect(splitX()).toBe('1500px')
+})
+
+test('…and says the width it rests at, when the window has no room for the one it was left at', async () => {
+  resize(2560)
+  render(<Shell />)
+  drag(1040, 1560); drop()
+  drag(1560, 1800)
+  await act(async () => resize(2200))
+  expect([state(), edge().getAttribute('aria-valuenow'), edge().getAttribute('aria-valuetext')]).toEqual(['atemschutz 1560 page', '1560', 'Seite 71 % breit'])
+})
+
+test('on the way to the page alone the messages already stand as there, on a free way over the Karte', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+  motion = true
+  const lane = () => 'splitLane' in document.documentElement.dataset
+  render(<Shell />)
+  drag(1040, 3300)
+  expect(lane()).toBe(true)
+  drop()
+  expect([lane(), state()]).toEqual([false, 'atemschutz 1040 page']) // gliding
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(state()).toBe('atemschutz full page')
+  fireEvent.click(screen.getByLabelText('Karte daneben zeigen'))
+  expect([lane(), state()]).toEqual([false, 'atemschutz 1040 page'])
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(lane()).toBe(true)
 })
 
 test('a second finger that comes and goes leaves the drag to the first', () => {

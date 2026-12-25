@@ -60,7 +60,8 @@ export type SplitGoal = SplitWidth | 'beside' | 'full' | 'closed'
  * Zeitplan. `verlauf` = the Verlauf is open and wants room on the Karte's side.
  *
  * For the stylesheet it writes on <html>: `--split-x` = the page's right edge, `data-split` while a page
- * has an edge, `data-split-map` while the Karte is seen beside it, `data-split-side` = the side the
+ * has an edge, `data-split-map` while the Karte is seen beside it, `data-split-lane` while the
+ * messages stand over it there, `data-split-side` = the side the
  * keys act on. While the edge moves (`move`) it writes `--split-x`, and `--page-w` for the page's layout; `data-split-live` with
  * `--map-from` hold the map at one size (21-split.css): a canvas resized every frame stutters.
  */
@@ -84,24 +85,28 @@ export function useSplit(mode: WorkspaceMode, alone: boolean, verlauf: boolean, 
 
   const rest = useRef(px)
   /** The edge on its way to `x`, or null: it rests where the state says. `from` = the furthest left it
-   *  goes on this way – the map is held at the size it has there. */
-  const move = useCallback((x: number | null, from = 0) => {
+   *  goes on this way – the map is held at the size it has there. `alone`: this way begins or ends with
+   *  one side alone, and the messages stand on it as they do there. */
+  const move = useCallback((x: number | null, from = 0, alone = false) => {
     const { dataset, style } = document.documentElement
     if (x === null) {
       delete dataset.splitLive
+      if ('splitMap' in dataset) dataset.splitLane = ''
       style.removeProperty('--map-from')
       if (rest.current !== null) style.setProperty('--split-x', `${rest.current}px`)
       pageLayout.rest()
       surfaceSettled(true)
     } else {
       if (!('splitLive' in dataset)) dataset.splitLive = ''
+      if (alone) delete dataset.splitLane
       style.setProperty('--map-from', `${from}px`)
       style.setProperty('--split-x', `${x}px`)
       pageLayout.follow(x)
     }
   }, [])
 
-  /** Send the edge there and let it rest. The panes take their new size in the same frame. */
+  /** Send the edge there and let it rest; returns where that is. The panes take their new size in the
+   *  same frame. */
   const go = useCallback((to: SplitGoal) => {
     const next = (was: { width: SplitWidth; full: boolean }) =>
       ({ width: typeof to === 'number' || to === 'half' ? to : was.width, full: to === 'full' })
@@ -115,6 +120,7 @@ export function useSplit(mode: WorkspaceMode, alone: boolean, verlauf: boolean, 
       }
     })
     move(null)
+    return rest.current
   }, [mode, width, full, closePage, move])
 
   useLayoutEffect(() => {
@@ -129,7 +135,8 @@ export function useSplit(mode: WorkspaceMode, alone: boolean, verlauf: boolean, 
     if (!beside) return
     const { dataset } = document.documentElement
     dataset.splitMap = ''
-    return () => { delete dataset.splitMap }
+    dataset.splitLane = ''
+    return () => { delete dataset.splitMap; delete dataset.splitLane }
   }, [beside])
   useLayoutEffect(() => {
     if (!beside) return

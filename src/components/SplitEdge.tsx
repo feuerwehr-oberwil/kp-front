@@ -46,18 +46,19 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
   }
   /** The way is over: rest at `to`, or null for where it began. */
   const end = (to: SplitGoal | null) => {
-    if (to === null) say(place)
     way.current = null
     stop.current()
     edge.current?.removeAttribute('data-moving')
     setWord('')
-    if (to === null) move(null)
-    else go(to)
+    if (to === null) { move(null); say(place); return }
+    // a width the screen no longer has room for rests elsewhere than it was left
+    const px = go(to)
+    if (px !== null) say(px)
   }
   const send = (from: number, px: number, to: SplitGoal) => {
     way.current = { by: 'glide', start: from, grab: 0, from: Math.min(from, px), px: from, to, on: true }
     setWord('')
-    stop.current = glide(GLIDE_MS, (t) => move(Math.round(from + (px - from) * t), Math.min(from, px)), () => end(to))
+    stop.current = glide(GLIDE_MS, (t) => move(Math.round(from + (px - from) * t), Math.min(from, px), to !== 'half'), () => end(to))
   }
 
   // whatever takes the pointer or the keys away leaves the edge where it is seen, and never closes a page
