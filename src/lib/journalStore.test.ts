@@ -905,6 +905,40 @@ describe('JournalStore — the long-poll round', () => {
     apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
     expect(await s.pull({ wait: true })).toBe('failed')
   })
+
+  it('an own row under a held pull is read once, by that pull; without one it is asked for', async () => {
+    const server = fakeServer()
+    const s = new JournalStore(INC, false)
+    await s.init([])
+    const plain = apiGet.getMockImplementation()!
+    let wake = () => {}
+    apiGet.mockImplementation(async (path: string) => {
+      if (path.includes('wait=1')) await new Promise<void>((resolve) => { wake = resolve })
+      return plain(path)
+    })
+    apiGet.mockClear()
+
+    const held = s.pull({ wait: true })
+    s.append(row('a'))
+    await settle()
+    expect(server.rows.map((r) => r.row.id)).toEqual(['a'])
+    wake() // the append answers it (backend · notify_after_commit)
+    expect(await held).toBe('new')
+    expect(apiGet).toHaveBeenCalledTimes(1)
+    expect(s.display().map((r) => r.id)).toEqual(['a'])
+
+    // no pull is held (a hidden tab, a loop that eases off): the store asks by itself, as before
+    s.append(row('b'))
+    await settle()
+    expect(apiGet).toHaveBeenCalledTimes(2)
+
+    // …and one that failed is not held any more
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await s.pull({ wait: true })).toBe('failed')
+    s.append(row('c'))
+    await settle()
+    expect(apiGet).toHaveBeenCalledTimes(4)
+  })
 })
 
 

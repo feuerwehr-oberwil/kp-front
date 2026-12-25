@@ -206,6 +206,10 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Only the engine whose state holds a save may send its id (never a save made around it, never a
   beacon). Guarded on the real stack by `e2e/live-follow.spec.ts`, with two real engines in
   `lib/liveFollow.twoDevice.test.ts`, and the rule in `backend/tests/test_long_poll.py`.
+- **An own Verlauf row is read once** (25.12.2026). The row wakes the pull the server holds for
+  this device, and that pull brings it. The store also asked by itself after every drain of the
+  outbox: two reads per row. Now it asks only when no pull is held (a hidden tab, a loop that eases
+  off, a pull that failed; `journalStore · heldPulls`).
 - **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
   Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
   `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores

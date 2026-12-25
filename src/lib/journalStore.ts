@@ -260,6 +260,8 @@ export class JournalStore {
   private flushing: Promise<void> | null = null
   /** somebody asked for a flush while one was in flight — see `flush` */
   private flushRequested = false
+  /** pulls the server is holding right now: the next row it accepts answers them */
+  private heldPulls = 0
   private disposed = false
   private initDone = false
   private preHydrationAppends = new Map<string, TimelineEvent>()
@@ -536,7 +538,9 @@ export class JournalStore {
     while (this.initDone && !this.readOnly && !this.disposed && this.state.outbox.length) {
       if (!(await this.flushBatch())) return false // failures wait for the existing poll/online retry
     }
-    if (!this.disposed && !this.readOnly) void this.pull() // converge without moving the push cursor
+    // Converge without moving the push cursor. A pull the server holds does that by itself: these
+    // rows wake it, and it brings them – asking beside it cost a second read per row (25.12.2026).
+    if (!this.disposed && !this.readOnly && !this.heldPulls) void this.pull()
     return true
   }
 
@@ -627,11 +631,12 @@ export class JournalStore {
   async pull(opts?: { wait?: boolean; signal?: AbortSignal }): Promise<PullResult> {
     if (this.disposed) return 'none'
     const wait = opts?.wait ?? false
+    if (wait) this.heldPulls++
     try {
       const res = await apiGet<JournalPage>(
         `/api/incidents/${this.incidentId}/journal?since_seq=${this.state.latestSeq}${wait ? '&wait=1' : ''}`,
         { signal: opts?.signal, timeoutMs: wait ? LONG_POLL_TIMEOUT_MS : undefined },
-      )
+      ).finally(() => { if (wait) this.heldPulls-- })
       if (this.disposed) return 'none'
       // the FIRST answered pull changes `rowShown` from «unknown» to an answer even when it brings
       // nothing — say so, or a receipt waiting on it never replays (Codex review, 26.10.2026)
