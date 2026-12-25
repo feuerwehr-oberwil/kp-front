@@ -10,7 +10,7 @@
 # .github/workflows/ci.yml and the engines field in package.json; dependabot's docker
 # ecosystem now proposes the bumps so it cannot drift silently again.
 # Named on Docker Hub, which Dependabot reads (through ECR Public it was answered with 429s).
-# CI's BuildKit resolves docker.io through mirror.gcr.io instead (.github/actions/stack).
+# CI's BuildKit resolves docker.io through mirror.gcr.io instead (.github/actions/build-image).
 FROM --platform=$BUILDPLATFORM node:24-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS frontend
 WORKDIR /app
 # Pin pnpm 10 (matches lockfileVersion 9.0). corepack's bundled default is incompatible
@@ -35,8 +35,13 @@ ARG GIT_SHA=""
 ENV GIT_SHA=${GIT_SHA:-$RAILWAY_GIT_COMMIT_SHA}
 RUN pnpm build
 
+# The built files alone. Only CI asks for this stage: its browsers drive an image whose SPA was built
+# on the runner, and «Image» compares that build with this one (scripts/spa-fingerprint.mjs).
+FROM scratch AS spa
+COPY --from=frontend /app/dist /
+
 # --- Stage 2: backend runtime -------------------------------------------------------
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58 AS runtime-deps
 WORKDIR /app/backend
 
 # pg_dump for the pre-migration safety dump in start.sh (and manual in-container dumps).
@@ -83,10 +88,17 @@ USER app
 COPY --chown=app:app backend/pyproject.toml backend/uv.lock /app/backend/
 RUN uv sync --locked --no-dev --no-install-project --extra georef
 
-# Then the app code (+ install the project itself into the existing venv).
+# --- Stage 3: the backend -------------------------------------------------------------
+# One image, cut in three only for CI (.github/scripts/image.sh): its browser jobs take the layers
+# above, ~420 of 445 MB, from the Actions cache and build this stage while the SPA builds beside it.
+# The finished image has the same layers with or without the cuts.
+FROM runtime-deps AS runtime
+# The app code (+ install the project itself into the existing venv).
 COPY --chown=app:app backend/ /app/backend/
 RUN uv sync --locked --no-dev --extra georef
 
+# --- Stage 4: the image ---------------------------------------------------------------
+FROM runtime
 # The SPA build, plus public/: the repo-path fallback for the tactical-symbol pack the server-side
 # Kroki renderer reads (app/kroki.py · default_pack_path).
 COPY --from=frontend --chown=app:app /app/dist /app/dist

@@ -315,10 +315,19 @@ jobs:
   # CI builds the real Dockerfile/compose stack that Railway and self-hosters run, so a
   # Dockerfile or compose regression can't ship green. Nothing is pushed here — publishing
   # to GHCR happens in release.yml, which runs this same workflow first.
-  build-image:
-    name: Build shared production image
+  #
+  # Two ways to the image, side by side:
+  #   · here, the whole Dockerfile from end to end, as Railway and a station build it;
+  #   · in every browser job, the same Dockerfile on the job's own runner in ~35 s: the system and
+  #     Python packages from the cache, the SPA from the runner's `vite build` (.github/scripts/image.sh).
+  # A shared image made every browser job wait 75 s for one other job and then load it for 20 s.
+  # «Image» below holds the two SPA builds equal.
+  dockerfile:
+    name: Dockerfile (hadolint + full build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      spa: ${{ steps.spa.outputs.fingerprint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Lint Dockerfile (hadolint)
@@ -327,44 +336,78 @@ jobs:
           dockerfile: Dockerfile
           config: .hadolint.yaml  # the ignored rules, each with its reason
           failure-threshold: style  # every finding fails, down to style (the action's default is info)
-      - name: Build the production image once
+      - name: Build the production image
         uses: ./.github/actions/build-image
         with:
-          export-path: ${{ runner.temp }}/kp-front-image.tar
-      # The archive contains unpacked Python/numeric libraries. Compress once, cheaply, rather
-      # than storing a raw image and transferring it to every isolated consumer.
-      - name: Compress the shared image
-        run: zstd --fast=3 -T2 --rm "$RUNNER_TEMP/kp-front-image.tar"
-      - name: Share this run's image with isolated consumers
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          outputs: type=cacheonly
+          # On main only, where every pull request and release.yml read it: a layer with node_modules is
+          # ~400 MB of the repository's 10 GB of cache.
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'ci-amd64' || '' }}
+      - name: Take its SPA out
+        uses: ./.github/actions/build-image
         with:
-          name: production-image
-          path: ${{ runner.temp }}/kp-front-image.tar.zst
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
+          builder: same
+          target: spa
+          outputs: type=local,dest=${{ runner.temp }}/dist
+      - name: Fingerprint the SPA
+        id: spa
+        run: echo "fingerprint=$(node scripts/spa-fingerprint.mjs "$RUNNER_TEMP/dist")" >> "$GITHUB_OUTPUT"
+      # For the browser jobs of the next runs. Without an entry they install the packages themselves.
+      - name: Are the image's packages in the cache?
+        id: base
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/image-base/base.tar
+          key: image-base-${{ hashFiles('Dockerfile', 'backend/uv.lock', 'backend/pyproject.toml') }}
+          lookup-only: true
+      - name: Take them out (cache miss)
+        if: steps.base.outputs.cache-hit != 'true'
+        uses: ./.github/actions/build-image
+        with:
+          builder: same
+          target: runtime-deps
+          outputs: type=docker,dest=${{ runner.temp }}/base.tar
+      - name: Put them into the cache (cache miss)
+        if: steps.base.outputs.cache-hit != 'true'
+        run: mkdir "$RUNNER_TEMP/image-base" && mv "$RUNNER_TEMP/base.tar" "$RUNNER_TEMP/image-base/base.tar"
+      - if: steps.base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/image-base/base.tar
+          key: ${{ steps.base.outputs.cache-primary-key }}
 
+  # The ordinary specs in suites of 60–90 s (e2e/suites.ts), each on an isolated stack of its own:
+  # database, app, fake fleet and one browser worker. Three stacks share a runner and nothing else.
   e2e:
-    name: Browser tests (${{ matrix.suite }})
-    needs: build-image
+    name: Browser tests (${{ matrix.stacks }})
     # ⚠️ PINNED, not `ubuntu-latest`: Playwright's browsers are built per Ubuntu release, and the
     # baselines are shot on this one. When `ubuntu-latest` moved to 26.04 (12.11.2026) the cached
     # 24.04 WebKit could not start (libicudata.so.74) and every recovery run went red. Move the pin
-    # on purpose, in its own PR, in all four browser jobs (e2e, perf, visual, visual-baselines.yml).
+    # on purpose, in its own PR, in all four browser jobs (e2e, perf-walk, visual, visual-baselines.yml).
     runs-on: ubuntu-24.04
-    # workspace: 42 tests after ~5 min of setup sat at the 10-min limit (#700, 19.11.2026: cancelled
-    # with two tests to go, every one green); field and recovery keep the tighter guard
-    timeout-minutes: ${{ matrix.suite == 'workspace' && 15 || 10 }}
+    timeout-minutes: 10
+    outputs:
+      spa: ${{ steps.spa.outputs.fingerprint }} # of the job that ends last; they all build one commit
     strategy:
       fail-fast: false
       matrix:
-        suite: [field, recovery, workspace]
+        # every suite of e2e/suites.ts, once (scripts/check-e2e-suites.mjs)
+        include:
+          # Put together so that the runners end at about the same time. Three that work the processor
+          # hard slow each other down two to three times (text-tablet, flows and core did, 25.12.2026).
+          # WebKit takes 20 s more to install, so its runner has the least to do.
+          - stacks: engines flows core
+            browsers: chromium webkit
+          - stacks: text-tablet field text-phone
+          - stacks: alert field-visits follow
+          - stacks: back nodes photo
     env:
+      STACKS: ${{ matrix.stacks }}
       # compose hardcodes ENVIRONMENT=production, and since 23a4441 seeding refuses to run
       # there without an explicit PIN (the seed file's own is in the README). Without this the
-      # stack still boots — seeding only logs — and the smoke then reads an EMPTY roster and
-      # dies on an IndexError, which says nothing about the actual cause. Six digits, none of
-      # the well-known ones (backend/app/seed.py rejects those); both smokes log in with it.
+      # stack still boots — seeding only logs — and the smoke then reads an EMPTY roster. Six
+      # digits, none of the well-known ones (backend/app/seed.py rejects those); both smokes log
+      # in with it.
       SEED_PIN: '194731'
       # The admin surface is fail-closed: empty ADMIN_SECRET = /admin returns 403 and the admin
       # e2e can't run at all. A throwaway CI value (≥16 chars, see config.py) so the browser
@@ -378,12 +421,39 @@ jobs:
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      # Each shard owns its DB, app, fake fleet and browser worker. They share only the image.
-      - name: Load the shared image and boot an isolated stack
-        uses: ./.github/actions/stack
-        with:
-          image-artifact: production-image
+      # Two of the steps that run side by side below use actions/cache inside a local action. The
+      # runner fetches such an action when the step starts, and two fetches at once break each other's
+      # folder (25.12.2026: «Directory not empty»). Named here, it is fetched once, before the first step.
+      - &fetch-cache-action
+        if: false
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &docker-in-memory
+        name: Docker's storage in memory
+        run: .github/scripts/stacks.sh in-memory
+      - &backend-half
+        name: The backend's half of the image
+        uses: ./.github/actions/backend-image
+        background: true
+      - &databases
+        name: Databases
+        run: .github/scripts/stacks.sh prepare
+        background: true
+      - &node-deps
+        uses: ./.github/actions/node-deps
+      - &spa-and-browsers
+        parallel:
+          - name: The SPA
+            id: spa
+            uses: ./.github/actions/spa
+          - name: Playwright's browsers
+            uses: ./.github/actions/playwright-browsers
+            with:
+              browsers: ${{ matrix.browsers || 'chromium' }}
+      - &both-halves
+        wait-all:
+      - &image
+        name: The image
+        run: .github/scripts/image.sh whole "${{ steps.spa.outputs.dir }}"
 
       - name: Validate compose config (base + tls profile)
         env:
@@ -392,55 +462,35 @@ jobs:
           docker compose config -q
           DOMAIN=example.org docker compose --profile tls config -q
 
+      - &boot
+        name: Boot the isolated stacks
+        run: .github/scripts/stacks.sh up
+
       - name: Smoke test (health + seed + kiosk login)
-        run: |
-          set -euo pipefail
-          curl -fsS http://localhost:8000/health
-          curl -fsS http://localhost:8000/ready   # DB + storage readiness in the real container
-          # Roster proves seeding ran; login proves auth + DB write + cookie issuance. An empty
-          # roster means seeding was skipped or raised — say so here instead of letting python
-          # fail on [0] with an IndexError that names nothing.
-          ROSTER=$(curl -fsS http://localhost:8000/api/auth/roster)
-          test "$(printf '%s' "$ROSTER" | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')" != "0" \
-            || { echo "roster is empty — seeding did not run; see the container logs below"; exit 1; }
-          USERID=$(printf '%s' "$ROSTER" | python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')
-          # In production the seeded PIN is SEED_PIN, never the seed file's own (see seed.py).
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/api/auth/login \
-            -H 'Content-Type: application/json' -d "{\"user_id\":\"$USERID\",\"pin\":\"$SEED_PIN\"}")
-          test "$code" = "200" || { echo "login smoke failed: HTTP $code"; exit 1; }
-          echo "image smoke OK"
+        run: .github/scripts/stacks.sh smoke
 
-      # Browser-driven white-screen smoke against the SAME running production container.
-      # Catches the catastrophic class the curl check can't see: a surface that throws on
-      # mount, a wedged session, a build that loads blank.
-      - uses: ./.github/actions/node-deps
-
-      - name: Install the suite's browsers
-        uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: ${{ matrix.suite == 'recovery' && 'chromium webkit' || 'chromium' }}
-
-      - name: E2E smoke + field scenario (browser → running container)
+      # Browser-driven against the SAME running production container. Catches the catastrophic class
+      # the curl check can't see: a surface that throws on mount, a wedged session, a build that
+      # loads blank. Then the workflows and the field scenario – e2e/README.md.
+      - name: Browser suites (browser → running container)
         env:
-          E2E_SUITE: ${{ matrix.suite }}
           E2E_WORKFLOWS: 1
-          E2E_BASE_URL: http://localhost:8000
           E2E_PIN: ${{ env.SEED_PIN }}  # the browser login needs the same PIN the seed used
           E2E_ADMIN_SECRET: ${{ env.ADMIN_SECRET }}  # unlocks /admin for the row-menu spec
           E2E_FLEET_SECRET: ${{ env.ALARM_WEBHOOK_SECRET }}  # parks the fake TLF (field scenario)
-        run: pnpm exec playwright test
+        run: .github/scripts/stacks.sh run bash -c 'E2E_SUITE=$STACK pnpm exec playwright test'
 
       # `retries: 1` turns a flake into a green run; this names every test that needed the retry
       # in the job summary and as a warning, so it is seen before it becomes a red `main`.
       - name: Flaky tests (passed only on a retry)
         if: always()
-        run: node .github/scripts/flaky-summary.mjs test-results/report.json
+        run: for stack in $STACKS; do node .github/scripts/flaky-summary.mjs "test-results/$stack/report.json"; done
 
       - name: Upload Playwright report (on failure)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report-${{ matrix.suite }}
+          name: playwright-report-${{ matrix.stacks }}
           path: playwright-report/
           retention-days: 7
 
@@ -449,28 +499,33 @@ jobs:
       # why without digging through the full log below.
       - name: Client errors reported by the app (on failure)
         if: failure()
-        run: docker compose logs --no-color app | grep 'kpfront.clienterror' || echo "no client-error lines in the container log"
+        run: .github/scripts/stacks.sh logs 'kpfront\.clienterror'
 
       - name: Container logs (on failure)
         if: failure()
-        run: docker compose logs --no-color
-
-      - name: Tear down
-        if: always()
-        run: docker compose down -v
+        run: .github/scripts/stacks.sh logs
 
   image:
     name: Image (hadolint + build + smoke)
-    needs: [build-image, e2e]
+    needs: [dockerfile, e2e]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
-      - name: Build and every browser shard passed
+      - name: The Dockerfile and every browser suite passed
         env:
-          BUILD: ${{ needs.build-image.result }}
+          DOCKERFILE: ${{ needs.dockerfile.result }}
           E2E: ${{ needs.e2e.result }}
-        run: test "$BUILD" = success && test "$E2E" = success
+        run: test "$DOCKERFILE" = success && test "$E2E" = success
+      # The browsers drove the runner's build of the SPA; stations and Railway run the Dockerfile's.
+      - name: The browsers saw the SPA the Dockerfile builds
+        env:
+          DRIVEN: ${{ needs.e2e.outputs.spa }}
+          SHIPPED: ${{ needs.dockerfile.outputs.spa }}
+        run: |
+          [ -n "$SHIPPED" ] && [ "$DRIVEN" = "$SHIPPED" ] && exit 0
+          echo "::error::The Dockerfile's SPA stage builds other files ($SHIPPED) than the runner ($DRIVEN). «Browser tests» (step «The SPA») and «Dockerfile» list each file's hash: the first line that differs says where. Usual cause: a file the Dockerfile does not COPY, or another Node or pnpm."
+          exit 1
 
   # --- Performance: real user journeys, measured against a baseline -----------------------
   # The production container again (its own runner, in parallel with «Image»), and Chromium walking
@@ -482,7 +537,6 @@ jobs:
   # makes a number worse, so a regression in both runs is real. The table lands in the job summary.
   perf:
     name: Performance (user journeys vs baseline)
-    needs: build-image
     runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
     env:
@@ -490,18 +544,18 @@ jobs:
       ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
       COMPOSE_FILE: docker-compose.yml
+      OPEN_METEO_URL: '' # the backend records the real wind 20 s after its start
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Load the shared image and boot an isolated stack
-        uses: ./.github/actions/stack
-        with:
-          image-artifact: production-image
-
-      - uses: ./.github/actions/node-deps
-
-      - name: Install Playwright Chromium
-        uses: ./.github/actions/playwright-browsers
+      - *fetch-cache-action
+      - *backend-half
+      - *databases
+      - *node-deps
+      - *spa-and-browsers
+      - *both-halves
+      - *image
+      - *boot
 
       # Advisory on a Dependabot PR (owner, 15.11.2026): a dependency bump moves bytes and timings
       # nobody chose, and its PR has no author to fix them – the job still walks and reports.
@@ -549,11 +603,8 @@ jobs:
 
       - name: Client errors reported by the app (on failure)
         if: failure()
-        run: docker compose logs --no-color app | grep 'kpfront.clienterror' || echo "no client-error lines in the container log"
+        run: .github/scripts/stacks.sh logs 'kpfront\.clienterror'
 
-      - name: Tear down
-        if: always()
-        run: docker compose down -v
 
   # --- Visual: screenshot regression tests against committed baselines ---------------------
   # Sixteen frozen states of the production container (Lage, Plan, Trupps, Verlauf, Rapport, kiosk,
@@ -566,7 +617,6 @@ jobs:
   # actuals as the new baselines — for a deliberate change only, in its own commit.
   visual:
     name: Visual (screenshots vs baseline)
-    needs: build-image
     runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
     env:
@@ -574,18 +624,19 @@ jobs:
       ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
       COMPOSE_FILE: docker-compose.yml
+      OPEN_METEO_URL: '' # the backend records the real wind 20 s after its start
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Load the shared image and boot an isolated stack
-        uses: ./.github/actions/stack
-        with:
-          image-artifact: production-image
-
-      - uses: ./.github/actions/node-deps
-
-      - name: Install Playwright Chromium
-        uses: ./.github/actions/playwright-browsers
+      - *fetch-cache-action
+      - *docker-in-memory
+      - *backend-half
+      - *databases
+      - *node-deps
+      - *spa-and-browsers
+      - *both-halves
+      - *image
+      - *boot
 
       # ADVISORY since 15.11.2026 (owner): the job runs and reports – summary, pictures, a warning –
       # but a changed screenshot no longer blocks the merge. A stack that fails to boot still does,
@@ -620,7 +671,7 @@ jobs:
 
       - name: Client errors reported by the app (on failure)
         if: failure() || steps.shots.outcome == 'failure'
-        run: docker compose logs --no-color app | grep 'kpfront.clienterror' || echo "no client-error lines in the container log"
+        run: .github/scripts/stacks.sh logs 'kpfront\.clienterror'
 
       - name: Say so when the screenshots differ (advisory)
         if: steps.shots.outcome == 'failure'
@@ -629,7 +680,3 @@ jobs:
       - name: The app reported an error in a state
         if: steps.shots.outputs.client-errors == 'true'
         run: echo "::error title=The app reported an error::see the job summary; client-errors.json in the Playwright report has it in full" && exit 1
-
-      - name: Tear down
-        if: always()
-        run: docker compose down -v
