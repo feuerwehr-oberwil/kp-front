@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { unsentHere, useUnsentNotice } from './useUnsentNotice'
 
 const phone = vi.hoisted(() => ({
-  store: new Map<string, unknown>(), hidden: false, online: true,
+  store: new Map<string, unknown>(), hidden: false, online: true, asleep: '',
   set: vi.fn(async (_: { count: number; sending: boolean; incident?: string; notice?: { title: string } }) => undefined),
   tap: undefined as ((o: { incident: string }) => void) | undefined,
 }))
@@ -13,15 +13,15 @@ vi.mock('../connectivity', async (original) => ({ ...await original<typeof impor
 vi.mock('../api/localIncidents', () => ({ localIncidentList: async () => [], localIncident: () => undefined }))
 vi.mock('../idb', async (original) => ({
   ...await original<typeof import('../idb')>(),
-  idbRead: async (key: string) => ({ ok: true, value: phone.store.get(key) ?? null }),
-  idbKeys: async (prefix: string) => ({ ok: true, value: [...phone.store.keys()].filter((k) => k.startsWith(prefix)) }),
+  idbRead: async (key: string) => phone.asleep === 'read' ? { ok: false, error: 'asleep' } : { ok: true, value: phone.store.get(key) ?? null },
+  idbKeys: async (prefix: string) => phone.asleep === 'keys' ? { ok: false, error: 'asleep' } : { ok: true, value: [...phone.store.keys()].filter((k) => k.startsWith(prefix)) },
 }))
 
 const row = (id: string, at: string) => ({ id, at })
 const capture = (rowId: string, owner: string, status = 'pending') => ({ id: rowId, rowId, owner, status, incidentId: 'i1', kind: 'photo' })
 beforeEach(() => {
   vi.useFakeTimers()
-  Object.assign(phone, { hidden: false, online: true })
+  Object.assign(phone, { hidden: false, online: true, asleep: '' })
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => phone.hidden)
   phone.store = new Map<string, unknown>([
     ['kp-journal-i1:anna:login', { outbox: [row('r1', '2026-12-24T10:00:00Z'), row('r2', '2026-12-24T10:01:00Z'), { ...row('p1-r2', '2026-12-24T10:02:00Z'), patchOf: 'r2' }] }],
@@ -64,6 +64,19 @@ it('tells the phone while the app is left, also what comes to the store late', a
   expect(phone.set).toHaveBeenCalledTimes(calls) // in front again
   unmount() // signed out
   expect(phone.set).toHaveBeenLastCalledWith({ count: 0, sending: false })
+})
+
+it.each(['keys', 'read'])('keeps the last number when the phone puts the store to sleep (%s)', async (asleep) => {
+  const { unmount } = renderHook(() => useUnsentNotice('anna', true, () => {}))
+  await leave(true)
+  phone.asleep = asleep
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(phone.set.mock.calls.map(([o]) => o.count)).toEqual([5])
+  phone.asleep = ''
+  phone.store.clear() // sent after all
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(phone.set).toHaveBeenLastCalledWith(expect.objectContaining({ count: 0 }))
+  unmount()
 })
 
 it('opens the Einsatz of the notice', async () => {
