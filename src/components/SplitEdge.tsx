@@ -28,6 +28,12 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
   const stop = useRef(() => {})
   const [word, setWord] = useState('')
 
+  const percent = (px: number) => C.width.replace('{n}', String(Math.round((px / screen) * 100)))
+  /** what a screen reader hears of the edge while nothing renders */
+  const say = (px: number) => {
+    edge.current?.setAttribute('aria-valuenow', String(px))
+    edge.current?.setAttribute('aria-valuetext', percent(px))
+  }
   const show = (px: number) => {
     const w = way.current
     if (!w) return
@@ -35,12 +41,12 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
     // left of where it began the map needs its largest size: taken once
     if (px < w.from) w.from = PAGE_MIN
     move(px, w.from)
-    edge.current?.setAttribute('aria-valuenow', String(px))
+    say(px)
     edge.current?.setAttribute('data-moving', '')
   }
   /** The way is over: rest at `to`, or null for where it began. */
   const end = (to: SplitGoal | null) => {
-    if (to === null && way.current) edge.current?.setAttribute('aria-valuenow', String(way.current.start))
+    if (to === null) say(place)
     way.current = null
     stop.current()
     edge.current?.removeAttribute('data-moving')
@@ -67,7 +73,7 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
     },
     lost,
     gone: () => { if (way.current) { way.current = null; stop.current(); move(null) } },
-  })
+  }, `${screen} ${max}`)
 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || way.current) return
@@ -93,6 +99,8 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
     else if (w.to === 'full') send(w.px, screen - FULL_GAP, 'full')
     else end(w.to)
   }
+  /** another finger that comes and goes on the edge ends nothing */
+  const onLost = (e: PointerEvent) => { if (way.current?.by === e.pointerId) lost() }
   const toHalf = () => { if (!way.current) send(place, splitPx('half', screen, max), 'half') }
 
   const onKey = (e: KeyboardEvent) => {
@@ -123,8 +131,8 @@ export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>;
   )
   return (
     <div ref={edge} className={s.edge} data-split-edge role="separator" tabIndex={0} aria-orientation="vertical" aria-label={C.edge}
-      aria-valuemin={PAGE_MIN} aria-valuemax={max} aria-valuenow={place} aria-valuetext={C.width.replace('{n}', String(Math.round((place / screen) * 100)))}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={lost} onLostPointerCapture={lost}
+      aria-valuemin={PAGE_MIN} aria-valuemax={max} aria-valuenow={place} aria-valuetext={percent(place)}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onLost} onLostPointerCapture={onLost}
       onDoubleClick={toHalf} onKeyDown={onKey} onKeyUp={onKeyUp} onBlur={onKeyUp}>
       {word && <span className={s.word} aria-hidden="true">{word}</span>}
     </div>

@@ -106,6 +106,35 @@ test('another page that opens during a drag ends it', () => {
   expect([state(), splitX(), document.documentElement.dataset.splitLive]).toEqual(['plans 1720 page', '1720px', undefined])
 })
 
+test('a window that changes during a drag ends it where the edge is seen', async () => {
+  render(<Shell />)
+  drag(1040, 2800); drop()
+  drag(2800, 1500)
+  await act(async () => resize(2560))
+  expect([state(), splitX(), document.documentElement.dataset.splitLive]).toEqual(['atemschutz 1500 page', '1500px', undefined])
+  fireEvent.pointerMove(edge(), { clientX: 1200, pointerId: 1 }) // the old hand moves nothing any more
+  expect(splitX()).toBe('1500px')
+})
+
+test('a second finger that comes and goes leaves the drag to the first', () => {
+  render(<Shell />)
+  drag(1040, 1500)
+  fireEvent.pointerDown(edge(), { clientX: 1500, pointerId: 2, button: 0 })
+  fireEvent.lostPointerCapture(edge(), { pointerId: 2 })
+  fireEvent.pointerCancel(edge(), { pointerId: 2 })
+  fireEvent.pointerMove(edge(), { clientX: 1800, pointerId: 1 })
+  expect([splitX(), state()]).toEqual(['1800px', 'atemschutz 1040 page'])
+})
+
+test('number and words of the separator follow a held key together, and go back together', () => {
+  render(<Shell />)
+  const said = () => [edge().getAttribute('aria-valuenow'), edge().getAttribute('aria-valuetext')]
+  for (let k = 0; k < 17; k++) fireEvent.keyDown(edge(), { key: 'ArrowRight' })
+  expect(said()).toEqual(['1720', 'Seite 50 % breit'])
+  fireEvent.keyDown(edge(), { key: 'Escape' })
+  expect(said()).toEqual(['1040', 'Seite 30 % breit'])
+})
+
 test('the keys: arrows by 40, Home and End to its ends, Enter to half', () => {
   render(<Shell />)
   press('ArrowRight', 'ArrowRight')

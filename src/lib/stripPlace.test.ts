@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
-import { placeStrip } from './stripPlace'
+import { renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { placeStrip, useStripPlace } from './stripPlace'
 
 /** a strip whose layout is a table: its width and height per place, and the width its title needs */
 function strip(o: { row: number; hang: number; below?: number; height: number; needs?: number }) {
@@ -59,5 +60,43 @@ describe('placeStrip', () => {
     expect(el.style.getPropertyValue('--ml-x')).toBe('1736px')
     pane.remove()
     delete document.documentElement.dataset.splitMap
+  })
+})
+
+describe('useStripPlace while the split view’s edge moves', () => {
+  afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); delete document.documentElement.dataset.splitMap; delete document.documentElement.dataset.splitLive })
+
+  /** the strip hanging over the Karte beside a page, with a drag of the edge under way */
+  function dragging(o: Parameters<typeof strip>[0]) {
+    const seen: (() => void)[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { seen.push(cb) } observe() {} disconnect() {} })
+    const root = document.documentElement
+    root.dataset.splitMap = ''
+    const { el, bar } = strip(o)
+    bar.className = 'topbar'
+    const pane = document.createElement('div')
+    pane.className = 'map-pane'
+    pane.getBoundingClientRect = () => ({ left: 1280 }) as DOMRect
+    document.body.append(bar, el, pane)
+    renderHook(() => useStripPlace(true, { current: el }, document.body, 'Alarm'))
+    root.dataset.splitLive = ''
+    return { el, resized: () => seen.forEach((cb) => cb()) }
+  }
+
+  it('leaves its place as soon as that gets too narrow, not only at the end', () => {
+    const o = { row: 700, hang: 700, below: 760, height: 110 }
+    const { el, resized } = dragging(o)
+    expect(el.dataset.beside).toBe('hang')
+    o.row = o.hang = 600; resized()
+    expect(el.dataset.beside).toBe('hang')
+    o.row = o.hang = 540; resized()
+    expect(el.dataset.beside).toBe('over')
+  })
+  it('…or cuts words that were whole there', () => {
+    const o = { row: 756, hang: 756, below: 860, height: 56, needs: 740 }
+    const { el, resized } = dragging(o)
+    expect(el.dataset.beside).toBe('row')
+    o.row = o.hang = 700; resized()
+    expect(el.dataset.beside).toBe('over')
   })
 })

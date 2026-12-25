@@ -77,25 +77,33 @@ export function useStripPlace(on: boolean, box: RefObject<HTMLElement | null>, h
     const bar = el?.parentElement?.querySelector<HTMLElement>('.topbar')
     if (!on || !el || !bar) return
     let size = ''
+    /** texts it cuts where it was last placed */
+    let cut = 0
     const place = () => {
       refused.current = { words, at: placeStrip(el, bar, refused.current.words === words ? refused.current.at : {}).refused }
       size = `${el.offsetWidth}x${el.offsetHeight}`
+      cut = cutTexts(el)
     }
     place()
     if (typeof ResizeObserver === 'undefined') return () => setPlace(el, null)
     // …but not at each step of the split view's edge: the strip slides along by CSS (21-split.css), and
-    // the tries write and read the layout several times. It is placed anew where the edge comes to rest.
+    // the tries write and read the layout several times. It is placed anew where the edge comes to rest
+    // – and on the way as soon as its place no longer holds it, so an alarm stays readable.
     const root = document.documentElement
     const moving = () => 'splitLive' in root.dataset
+    const outgrown = () => {
+      const { beside } = el.dataset
+      return beside !== 'over' && (el.offsetWidth < MIN_WIDTH || cutTexts(el) > cut || (beside === 'row' && el.offsetTop + el.offsetHeight > ROW_FOOT))
+    }
     const rested = new MutationObserver(() => { if (!moving()) place() })
     rested.observe(root, { attributeFilter: ['data-split-live'] })
-    const ro = new ResizeObserver(() => { if (!moving()) place() })
+    const ro = new ResizeObserver(() => { if (!moving() || outgrown()) place() })
     ro.observe(bar)
     // the lane's free width: the window, the rails, a panel at the right edge (08-toasts · .ml-lane)
     const lane = el.querySelector('.ml-lane')
     if (lane) ro.observe(lane)
     // …and its own size, when something else changed it (the Tafel folds the rows into a count)
-    const own = new ResizeObserver(() => { if (!moving() && size !== `${el.offsetWidth}x${el.offsetHeight}`) place() })
+    const own = new ResizeObserver(() => { if (moving() ? outgrown() : size !== `${el.offsetWidth}x${el.offsetHeight}`) place() })
     own.observe(el)
     return () => { rested.disconnect(); ro.disconnect(); own.disconnect(); setPlace(el, null) }
   }, [on, box, host, words])
