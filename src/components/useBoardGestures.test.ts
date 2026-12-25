@@ -6,10 +6,8 @@ import type { BoardAnno, BoardTool } from '../types'
 import { useBoardGestures } from './useBoardGestures'
 
 // The board is 200×200 client px at the origin, so a normalized 0.5/0.5 anchor projects to
-// (100, 100) — the marquee's own bounds test needs a real rect (jsdom hands out zeros).
-const boardRef = {
-  current: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }) },
-} as unknown as RefObject<HTMLDivElement | null>
+// (100, 100).
+const toClient = (_floor: number | undefined, x: number, y: number) => ({ x: x * 200, y: y * 200 })
 
 const ptr = (x: number, y: number): ReactPointerEvent => ({
   clientX: x, clientY: y, pointerId: 1,
@@ -25,8 +23,8 @@ const setup = (annos: BoardAnno[], tool: BoardTool = 'lasso') => {
   const hook = renderHook(() => useBoardGestures({
     tool, annos, setSelId, setSelIds, setTool,
     applyView: () => {}, zoomTo: () => {}, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } },
-    canvasRef: { current: null }, boardRef,
-    mapY: (_f, y) => y, manipMove: () => {}, manipUp: () => {},
+    canvasRef: { current: null }, toClient,
+    manipMove: () => {}, manipUp: () => {},
   }))
   /** drag a box from (x0,y0) to (x1,y1) and let go — the whole lasso gesture */
   const box = (x0: number, y0: number, x1: number, y1: number) => act(() => {
@@ -110,8 +108,8 @@ describe('the board’s one-finger zoom', () => {
     const canvasRef = { current: { getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 600 }) } } as unknown as RefObject<HTMLDivElement | null>
     const h = renderHook(() => useBoardGestures({
       tool, annos: [], setSelId, setSelIds: vi.fn(), setTool: vi.fn(),
-      applyView, zoomTo, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } }, canvasRef, boardRef,
-      mapY: (_f, y) => y, manipMove: () => {}, manipUp: () => {},
+      applyView, zoomTo, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } }, canvasRef, toClient,
+      manipMove: () => {}, manipUp: () => {},
     }))
     const g = () => h.result.current
     /** a press: the capture pass, then — unless something stopped it, or it landed on an object

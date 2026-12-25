@@ -10,10 +10,11 @@ import { boxesOverlap, type LabelBox } from './labelPass'
 import { arrowTipLeadPx } from './lineAttachments'
 import { lookbackPoint } from './lineStyle'
 import { abbreviateName } from './personnel'
+import type { BoardGeometry } from './floorArrangement'
 import type { BoardAnno } from '../types'
 
-/** a storey's board y for a normalized y (Whiteboard · floorGeometry · mapY) */
-type MapY = (floor: number | undefined, ly: number) => number
+/** a stored point's place on the board (lib/floorArrangement · boardGeometry) */
+type Place = Pick<BoardGeometry, 'mapX' | 'mapY'>
 
 /** The end tag's own facts as one string – «1 · S · +2» (Leitung-Nr, content letter, storey); the
  *  name rides after it (EndTag). Empty for a line without any. */
@@ -146,9 +147,9 @@ export function tagSize(text: string): { w: number; h: number } {
   return { w: 11 + Math.max(...rows.map((r) => r.length)) * 6.25, h: 19.5 + (rows.length - 1) * 12.5 }
 }
 
-/** a Linie's points in board px, each on its own storey's section (`mapY`) */
-export const boardPts = (a: BoardAnno, sW: number, sH: number, mapY: MapY) =>
-  (a.pts ?? []).map(([x, y, floor]) => [x * sW, mapY(floor ?? a.floor, y) * sH] as [number, number])
+/** a Linie's points in board px, each on its own storey's section */
+export const boardPts = (a: BoardAnno, sW: number, sH: number, { mapX, mapY }: Place) =>
+  (a.pts ?? []).map(([x, y, floor]) => [mapX(floor ?? a.floor, x) * sW, mapY(floor ?? a.floor, y) * sH] as [number, number])
 
 /**
  * Every Linie's end-tag centre on this sheet, in board px (sweep 28.10.2026 #8b): each tag dodges
@@ -156,7 +157,7 @@ export const boardPts = (a: BoardAnno, sW: number, sH: number, mapY: MapY) =>
  * order `annos` lists them – lib/lineDecor · placeEndTag. The Whiteboard computes it once per
  * render and hands each PlanLineDecor (components/PlanLineDecor) its spot.
  */
-export function planEndTagSpots(annos: readonly BoardAnno[], obstacles: readonly LabelBox[], sW: number, sH: number, mapY: MapY): Map<string, [number, number]> {
+export function planEndTagSpots(annos: readonly BoardAnno[], obstacles: readonly LabelBox[], sW: number, sH: number, place: Place): Map<string, [number, number]> {
   const taken = [...obstacles]
   const spots = new Map<string, [number, number]>()
   for (const a of annos) {
@@ -164,7 +165,7 @@ export function planEndTagSpots(annos: readonly BoardAnno[], obstacles: readonly
     const text = endTagLabel(a)
     if (!text) continue
     const { w, h } = tagSize(text)
-    const at = placeEndTag(boardPts(a, sW, sH, mapY), w, h, taken, planArrowBackPx(a))
+    const at = placeEndTag(boardPts(a, sW, sH, place), w, h, taken, planArrowBackPx(a))
     spots.set(a.id, at)
     taken.push({ x: at[0] - w / 2, y: at[1] - h / 2, w, h })
   }

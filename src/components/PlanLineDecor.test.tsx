@@ -4,18 +4,21 @@ import { cleanup, render } from '@testing-library/react'
 import { PlanLineDecor } from './PlanLineDecor'
 import type { BoardAnno } from '../types'
 import { tagSize } from '../lib/endTagSpots'
+import { boardGeometry } from '../lib/floorArrangement'
 
 afterEach(cleanup)
 
 // Sweep 28.10.2026 #8b (owner pick «pin to line»): the «+2» end tag sits on its line at every
 // zoom. Its old nudge was in sheet units – it grew with the zoom – and a Karte line brought the
 // ground point of its tag, so the tag floated off the line.
+const sheet = boardGeometry(false, [], 1, null)
+
 describe('PlanLineDecor — the end tag is pinned to its line', () => {
   const line: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.1, 0.5], [0.5, 0.5]], lineNo: 1, floorTag: 2, endDx: 0.3, endDy: -0.2 }
   const tagAt = (zoom: number) => {
     const sW = 1000 * zoom, sH = 800 * zoom
     const { container } = render(
-      <PlanLineDecor a={line} sW={sW} sH={sH} mapY={(_f, y) => y} onSection={() => true} trupps={[]}
+      <PlanLineDecor a={line} sW={sW} sH={sH} geo={sheet} onSection={() => true} trupps={[]}
         planMetres={() => null} tool="pan" labelDown={vi.fn()} labelMove={vi.fn()} labelUp={vi.fn()} />,
     )
     const tag = container.querySelector('.line-end-tag')
@@ -42,7 +45,7 @@ describe('PlanLineDecor — the «calibrate first» label', () => {
   const line: BoardAnno = { id: 'l2', kind: 'draw', pts: [[0.1, 0.5], [0.5, 0.5]], showDistance: true }
   const label = (photo?: boolean) => {
     const { container } = render(
-      <PlanLineDecor a={line} sW={1000} sH={800} mapY={(_f, y) => y} onSection={() => true} trupps={[]}
+      <PlanLineDecor a={line} sW={1000} sH={800} geo={sheet} onSection={() => true} trupps={[]}
         planMetres={() => null} tool="pan" labelDown={vi.fn()} labelMove={vi.fn()} labelUp={vi.fn()} photo={photo} />,
     )
     const text = container.textContent ?? ''

@@ -18,7 +18,7 @@ import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { vertexHandleIndices, endMarkIndices, EXTEND_STEP_PX } from '../lib/lineStyle'
 import { NodeDeleteChip } from './NodeDeleteChip'
 import { lineJoints } from '../lib/lineAttachments'
-import { floorSections, signedFloor } from '../lib/whiteboard'
+import { floorCrossings, floorSections, signedFloor } from '../lib/whiteboard'
 import { fillTemplate } from '../lib/format'
 import { useDraftAntsHold } from '../lib/draftAnts'
 import { canDropVertex } from '../lib/vertexOps'
@@ -49,7 +49,10 @@ interface InkProps {
   hiddenTrails: ReadonlySet<string>
   /** the Trupp chips whose Trupp is out (anno ids) — their trail wears the done dim (`.raus`) */
   outTrails?: ReadonlySet<string>
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
+  /** the storeys stand side by side (lib/floorArrangement): nothing is drawn from one to the next */
+  apart?: boolean
   selId?: string | null
   /** «schau hier»: one anno outlined for a few seconds without being SELECTED (no handles, no
    *  editor sheet) — the plan twin of MapView's flashDrawingId. */
@@ -60,9 +63,13 @@ interface InkProps {
   /** anno id → Atemschutz alarm tone for the Leitung it draws ('warn' | 'crit'). Those lines get
    *  a soft outline in that tone — the plan twin of the Lage's l-draw-atemschutz layer. */
   truppTones?: Record<string, 'warn' | 'crit'>
-  /** the sheet's size in CSS px — the coordinate space this whole layer renders in */
+  /** the sheet's size in CSS px — the coordinate space this whole layer renders in; on the Gebäude one
+   *  storey's width and the height of all of them */
   sW: number
   sH: number
+  /** the drawn board, where it is not one tile wide (lib/floorArrangement) */
+  boardW?: number
+  boardH?: number
   /** the Gebäude stack: each drawn storey's visible section in board px (lib/storeyClip ·
    *  storeySections). Ink is cut to the section of the storey it is on; absent off the stack. */
   sections?: ReadonlyMap<number, Section>
@@ -141,9 +148,9 @@ function strokeCut(pts: Pt[], section: Section | undefined, closed = false): { m
  * (Line arrowheads + marker letters still render OUTSIDE this layer — they need their own
  * un-stretched transforms either way.)
  */
-export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, color, width, dashed, hiddenTrails, outTrails, mapY, selId, flashId, networkIds = [], onPickDraw, truppTones = {}, sW, sH, sections }: InkProps) {
+export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, color, width, dashed, hiddenTrails, outTrails, mapX, mapY, apart = false, selId, flashId, networkIds = [], onPickDraw, truppTones = {}, sW, sH, boardW = sW, boardH = sH, sections }: InkProps) {
   const W = Math.max(1, sW), H = Math.max(1, sH)
-  const toPx = (pts: BoardPoint[], floor: number | undefined): Pt[] => pts.map((p) => [p[0] * W, mapY(p[2] ?? floor, p[1]) * H])
+  const toPx = (pts: BoardPoint[], floor: number | undefined): Pt[] => pts.map((p) => [mapX(p[2] ?? floor, p[0]) * W, mapY(p[2] ?? floor, p[1]) * H])
   const str = (pts: Pt[]) => pts.map((p) => `${p[0]},${p[1]}`).join(' ')
   const pointStr = (pts: BoardPoint[], floor: number | undefined) => str(toPx(pts, floor))
   const hatchId = (c: string) => hatchPatternId(c, INK_HATCH_SPACE)
@@ -154,7 +161,7 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
   const layer = useRef<SVGSVGElement>(null)
   useDraftAntsHold(layer, !!draftOpen && !!draft && draft.length >= 2)
   return (
-    <svg ref={layer} className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+    <svg ref={layer} className="wb-ink-svg" viewBox={`0 0 ${Math.max(1, boardW)} ${Math.max(1, boardH)}`} preserveAspectRatio="none">
       <HatchDefs colors={COLORS} space={INK_HATCH_SPACE} />
       <SectionClips space={space} sections={sections} />
       {/* filled areas (under the lines) */}
@@ -262,7 +269,9 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
           )))
         : draftClosed && draft.length >= 3
           ? <polygon points={pointStr(draft, draftFloor)} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={width} strokeDasharray={dashed ? LINE_DASH_SVG : undefined} strokeLinejoin="round" />
-          : <polyline points={pointStr(draft, draftFloor)} fill="none" stroke={color} strokeWidth={width} strokeDasharray={dashed ? LINE_DASH_SVG : undefined} strokeLinecap={dashed ? 'butt' : 'round'} strokeLinejoin="round" />
+          : (apart ? floorSections(draft, draftFloor) : [draft]).map((run, i) => (
+            <polyline key={`draft-${i}`} points={pointStr(run, draftFloor)} fill="none" stroke={color} strokeWidth={width} strokeDasharray={dashed ? LINE_DASH_SVG : undefined} strokeLinecap={dashed ? 'butt' : 'round'} strokeLinejoin="round" />
+          ))
       )}
       {/* team trails — path through the explicitly RECORDED positions only (not the live pill).
           On the stack a trail is cut per storey like a Leitung, without edge marks: it records
@@ -292,6 +301,10 @@ interface CircleProps {
   /** board size in px — the same px space the ink layer above renders in */
   sW: number
   sH: number
+  /** the drawn board, where it is not one tile wide (lib/floorArrangement) */
+  boardW?: number
+  boardH?: number
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
   color: string
   selId?: string | null
@@ -313,15 +326,15 @@ interface CircleProps {
  * Painted UNDER the ink layer on purpose: a Leitung drawn across a big cordon must win the tap,
  * the same ordering rule the Karte states (components/mapClick · routeMapClick).
  */
-export function WbCircleLayer({ annos, draft, sW, sH, mapY, color, selId, flashId, onPickCircle, sections }: CircleProps) {
+export function WbCircleLayer({ annos, draft, sW, sH, boardW = sW, boardH = sH, mapX, mapY, color, selId, flashId, onPickCircle, sections }: CircleProps) {
   const W = Math.max(1, sW), H = Math.max(1, sH)
   const space = useClipSpace('circ')
   return (
-    <svg className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+    <svg className="wb-ink-svg" viewBox={`0 0 ${Math.max(1, boardW)} ${Math.max(1, boardH)}`} preserveAspectRatio="none">
       <HatchDefs colors={COLORS} />
       <SectionClips space={space} sections={sections} />
       {annos.filter((a) => a.kind === 'circle' && (a.radiusN ?? 0) > 0).map((a) => {
-        const cx = (a.x ?? 0) * sW, cy = mapY(a.floor, a.y ?? 0) * sH
+        const cx = mapX(a.floor, a.x ?? 0) * sW, cy = mapY(a.floor, a.y ?? 0) * sH
         const r = Math.max(1, (a.radiusN ?? 0) * sW)
         const ink = a.color || appConfig.drawing.circleColor
         const w = a.width ?? appConfig.drawing.circleLineWidth
@@ -352,7 +365,7 @@ export function WbCircleLayer({ annos, draft, sW, sH, mapY, color, selId, flashI
         )
       })}
       {draft && (
-        <circle cx={draft.x * sW} cy={mapY(draft.floor, draft.y) * sH} r={Math.max(1, draft.r * sW)}
+        <circle cx={mapX(draft.floor, draft.x) * sW} cy={mapY(draft.floor, draft.y) * sH} r={Math.max(1, draft.r * sW)}
           fill={color} fillOpacity={appConfig.drawing.circleFillOpacity}
           stroke={color} strokeWidth={appConfig.drawing.circleLineWidth} strokeDasharray={LINE_DASH_SVG} />
       )}
@@ -368,17 +381,18 @@ export function WbCircleLayer({ annos, draft, sW, sH, mapY, color, selId, flashI
  * It lives here beside the vertex handles rather than inline on the board so the drag handlers
  * stay plain props (the render pass then touches no gesture ref of the Whiteboard's).
  */
-export function WbCircleHandle({ anno, sW, sH, mapY, onRadiusDown, onMove, onUp }: {
+export function WbCircleHandle({ anno, sW, sH, mapX, mapY, onRadiusDown, onMove, onUp }: {
   anno: BoardAnno
   sW: number
   sH: number
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
   onRadiusDown: (e: React.PointerEvent) => void
   onMove: (e: React.PointerEvent) => void
   onUp: () => void
 }) {
   if (anno.kind !== 'circle') return null
-  const cx = (anno.x ?? 0) * sW, cy = mapY(anno.floor, anno.y ?? 0) * sH
+  const cx = mapX(anno.floor, anno.x ?? 0) * sW, cy = mapY(anno.floor, anno.y ?? 0) * sH
   const r = Math.max(1, (anno.radiusN ?? 0) * sW)
   return (
     <button className="wb-vertex" title={appConfig.copy.whiteboard.dragRadius} aria-label={appConfig.copy.whiteboard.dragRadius} data-holdaction data-circle-id={anno.id}
@@ -397,14 +411,17 @@ export function WbCircleHandle({ anno, sW, sH, mapY, onRadiusDown, onMove, onUp 
  * Positions are board px; classes are the shared `.wb-vertex` / `.wb-vins`, which already sit
  * above the `.wb-ink` capture overlay (z 6/7 vs 5), so the grips stay tappable mid-tool.
  */
-export function WbDraftHandles({ pts, closed, draftFloor, sW, sH, mapY, onVertexDown, onVertexTap, onInsert, onDeleteVertex }: {
+export function WbDraftHandles({ pts, closed, draftFloor, sW, sH, mapX, mapY, apart = false, onVertexDown, onVertexTap, onInsert, onDeleteVertex }: {
   pts: BoardPoint[]
   /** area draft: the ring closes visually at ≥3 pts, so the closing edge gets a «+» too */
   closed: boolean
   draftFloor: number
   sW: number
   sH: number
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
+  /** see InkProps · apart */
+  apart?: boolean
   onVertexDown: (idx: number, e: React.PointerEvent) => void
   /** a still, short tap on grip `idx` (a Grundriss piece finishes on its last, closes on its first) */
   onVertexTap?: (idx: number) => void
@@ -418,13 +435,14 @@ export function WbDraftHandles({ pts, closed, draftFloor, sW, sH, mapY, onVertex
   // (a longer still press is the hold-to-delete above)
   const pressAt = useRef<{ x: number; y: number; t: number } | null>(null)
   if (!pts.length) return null
-  const sp: [number, number][] = pts.map(([x, y, floor]) => [x * sW, mapY(floor ?? draftFloor, y) * sH])
+  const sp: [number, number][] = pts.map(([x, y, floor]) => [mapX(floor ?? draftFloor, x) * sW, mapY(floor ?? draftFloor, y) * sH])
   const segs: number[] = []
   for (let i = 0; i < sp.length - 1; i++) segs.push(i)
   if (closed && sp.length >= 3) segs.push(sp.length - 1)
+  const jumps = apart ? floorCrossings(pts, draftFloor) : []
   return (
     <>
-      {segs.map((i) => {
+      {segs.filter((i) => !jumps.includes(i)).map((i) => {
         const a = sp[i], b = sp[(i + 1) % sp.length]
         return (
           <button key={`dins-${i}`} className="wb-vins" title={appConfig.copy.whiteboard.insertVertex} aria-label={appConfig.copy.whiteboard.insertVertex}
@@ -480,11 +498,14 @@ export function WbSnapRing({ ring, sW, sH }: { ring: SnapRing; sW: number; sH: n
  * carry the board zoom. The "+" handles only appear while EVERY node is shown: a midpoint between
  * two thinned grips is nowhere near the drawn path.
  */
-export function WbVertexHandles({ anno, sW, sH, mapY, onVertexDown, onInsert, onDeleteVertex, onExtend, onClimb, floors }: {
+export function WbVertexHandles({ anno, sW, sH, mapX, mapY, apart = false, onVertexDown, onInsert, onDeleteVertex, onExtend, onClimb, floors }: {
   anno: BoardAnno
   sW: number
   sH: number
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
+  /** see InkProps · apart */
+  apart?: boolean
   onVertexDown: (idx: number, e: React.PointerEvent) => void
   onInsert: (idx: number, e: React.PointerEvent) => void
   onDeleteVertex: (idx: number) => void
@@ -508,12 +529,13 @@ export function WbVertexHandles({ anno, sW, sH, mapY, onVertexDown, onInsert, on
   const pts = anno.pts ?? []
   if (pts.length < 2) return null
   const closed = anno.kind === 'area'
-  const sp: [number, number][] = pts.map(([x, y, floor]) => [x * sW, mapY(floor ?? anno.floor, y) * sH])
+  const sp: [number, number][] = pts.map(([x, y, floor]) => [mapX(floor ?? anno.floor, x) * sW, mapY(floor ?? anno.floor, y) * sH])
   const gripIdx = vertexHandleIndices(sp)
   // the node under an end mark (arrowhead, Teilstück fork) is drawn hollow so the mark reads through it — the same rule,
   // from the same helper, as on the Karte (lib/lineStyle · endMarkIndices)
   const ringIdx = endMarkIndices(anno, pts.length)
   const allShown = gripIdx.length === sp.length
+  const jumps = apart ? floorCrossings(pts, anno.floor) : []
   const segs: number[] = [] // segment i runs from vertex i → i+1 (wraps to 0 for a closed area)
   if (allShown) {
     for (let i = 0; i < sp.length - 1; i++) segs.push(i)
@@ -526,7 +548,8 @@ export function WbVertexHandles({ anno, sW, sH, mapY, onVertexDown, onInsert, on
   const canDeleteNode = canDropVertex(anno.kind, pts.length)
   return (
     <>
-      {segs.map((i) => {
+      {/* (none between two storeys that stand apart: its middle is on neither) */}
+      {segs.filter((i) => !jumps.includes(i)).map((i) => {
         const a = sp[i], b = sp[(i + 1) % sp.length]
         return (
           <button key={`ins-${i}`} className="wb-vins" title={appConfig.copy.whiteboard.insertVertex} aria-label={appConfig.copy.whiteboard.insertVertex}

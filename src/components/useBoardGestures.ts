@@ -20,8 +20,8 @@ interface BoardGesturesDeps {
   /** where «eingepasst» stands now (useBoardView) */
   restRef: RefObject<BoardRest>
   canvasRef: RefObject<HTMLDivElement | null>
-  boardRef: RefObject<HTMLDivElement | null>
-  mapY: (floor: number | undefined, y: number) => number
+  /** a stored point → client px */
+  toClient: (floor: number | undefined, x: number, y: number) => { x: number; y: number } | null
   /** dispatch a pointer-move to the active object-manipulation drag (chip/draw/vertex), if any */
   manipMove: (e: ReactPointerEvent) => void
   /** end every object-manipulation drag (chip/draw/vertex up — each no-ops if inactive) */
@@ -53,7 +53,7 @@ const NOT_A_ZOOM_PRESS = 'button:not(.handle), input, textarea, select, a[href],
  * drag only after a still hold, lib/useHoldToDrag), and a pan never deselects – only a stationary
  * tap on empty board does (`panUp`).
  */
-export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp }: BoardGesturesDeps) {
+export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, toClient, manipMove, manipUp }: BoardGesturesDeps) {
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
@@ -129,16 +129,17 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
     // the lasso is ONE-SHOT, whatever the box caught (GESTURES.8, the Lage's onMarquee): back in
     // Auswahl, so a stray next finger pans the board instead of drawing another box
     setTool('pan')
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect || !rect.width) return
-    // project a normalized board point (x, y, floor) into client px; shared bounds test does the rest
-    const inBox = marqueeContains(r, ({ x, y, floor }: { x: number; y: number; floor: number | undefined }) => ({
-      cx: rect.left + x * rect.width, cy: rect.top + mapY(floor, y) * rect.height,
-    }))
+    if (!toClient(undefined, 0, 0)) return
+    // project a stored point (x, y, floor) into client px; shared bounds test does the rest
+    const inBox = marqueeContains(r, ({ x, y, floor }: { x: number; y: number; floor: number | undefined }) => {
+      const at = toClient(floor, x, y)
+      return { cx: at?.x ?? NaN, cy: at?.y ?? NaN }
+    })
     // anything LOCKED is click-through (its LockChip is the only door) — the lasso may neither
     // move, delete nor select it, exactly as on the Lage map (IncidentWorkspace · onMarquee)
     const ids = annos.filter((a) =>
       !a.locked && (a.kind === 'draw'
-        ? (a.pts ?? []).some(([x, y]) => inBox({ x, y, floor: a.floor }))
+        ? (a.pts ?? []).some(([x, y, floor]) => inBox({ x, y, floor: floor ?? a.floor }))
         : inBox({ x: a.x ?? 0, y: a.y ?? 0, floor: a.floor })),
     ).map((a) => a.id)
     // Exactly one caught → drop into the normal single-edit selection, so the object gets its

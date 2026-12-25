@@ -15,6 +15,7 @@ import { boardPts, endTagLabel, endTagPerson, placeEndTag, planArrowBackPx, plan
 import { truppForLine, truppLineTone } from '../lib/truppLines'
 import { fmtDistance, hoseLengthHint } from '../lib/geo'
 import { hoseLines } from '../lib/hydraulics'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 const COLORS = appConfig.drawing.colors
 interface Props {
@@ -22,7 +23,7 @@ interface Props {
   a: BoardAnno
   sW: number
   sH: number
-  mapY: (floor: number | undefined, ly: number) => number
+  geo: Pick<BoardGeometry, 'mapX' | 'mapY' | 'apart'>
   /** is a board-px point on its storey's visible section? (Whiteboard · onSection) */
   onSection: (floor: number | undefined, p: [number, number]) => boolean
   trupps: Trupp[]
@@ -41,9 +42,9 @@ interface Props {
 }
 
 /** One Linie's decoration; see the file header. */
-export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp, photo = false }: Props) {
+export function PlanLineDecor({ a, sW, sH, geo, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp, photo = false }: Props) {
   const p = a.pts!
-  const bpx = boardPts(a, sW, sH, mapY)
+  const bpx = boardPts(a, sW, sH, geo)
   const end = bpx[bpx.length - 1]
   const midIdx = Math.floor((bpx.length - 1) / 2)
   const mid = bpx[midIdx]
@@ -75,7 +76,8 @@ export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverit
       const along = markerParamsAlong(bpx, markerSpacing(a.marker))
       const ps = along.map(({ seg, t, deg }) => ({ seg, at: lerpPoint(bpx[seg], bpx[seg + 1], t), deg }))
       return (ps.length ? ps : [{ seg: midIdx, at: mid, deg: 0 }])
-        .filter((m) => onLine(m.seg, m.at)).map(({ at, deg }) => ({ at, deg }))
+        // …and none on a leg between two storeys that stand apart: it is not drawn
+        .filter((m) => onLine(m.seg, m.at) && !(geo.apart && p[m.seg + 1] && (p[m.seg][2] ?? a.floor ?? 0) !== (p[m.seg + 1][2] ?? a.floor ?? 0))).map(({ at, deg }) => ({ at, deg }))
     })()
     : []
   // distance read-out (calibrated plans only); falls back to a "calibrate first" nudge

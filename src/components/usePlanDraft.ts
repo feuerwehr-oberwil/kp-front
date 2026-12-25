@@ -29,6 +29,7 @@ import { GRUNDRISS_STYLE } from '../lib/grundriss'
 import { backtracks, segsOf, snapMove, snapPoint, snapWall, type Anchor, type Pt, type Seg, type SnapResult, type SnapTargets } from '../lib/planSnap'
 import type { PlanEndpointDrag } from './useWbVertexEdit'
 import type { PlanLogExtra } from './Whiteboard'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 const COLORS = appConfig.drawing.colors
 
@@ -64,9 +65,8 @@ interface Args {
    *  the claim the draft's first end already made), and what a target becomes */
   sW: number
   sH: number
-  mapY: (floor: number | undefined, ly: number) => number
-  /** board-normalized y → a storey's tile-local y (lib/whiteboard · floorGeometry) */
-  localY: (ny: number, floor: number) => number
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   /** the Gebäude floor stack: the Grundriss presets and the snap live here only */
   stack: boolean
   /** the building outline of a storey as rings in board px (none off the stack, or for a pack) */
@@ -91,8 +91,9 @@ interface Args {
  *  `releaseDraft`. Called where the create tools begin, so its effect runs where it always did. */
 export function usePlanDraft({
   tool, setTool, sheetKey, annos, add, log, setSelId, onLineAttached, historyGroup,
-  sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, sheetOpen, onContinue,
+  sW, sH, geo, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, sheetOpen, onContinue,
 }: Args) {
+  const { mapX, mapY, place, localAt, toDrawn } = geo
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
   // (useMapDrawing · DRAW_DEFAULTS). Until 23.10.2026 the DrawEditor's edits were written back
   // here as the next ink's template, marker and arrowhead included (3am sweep §2).
@@ -134,8 +135,8 @@ export function usePlanDraft({
   // the magnet of a line being DRAWN — the Karte's own machine (lib/useDraftMagnet), in board px
   // over the sheet's target walk (Whiteboard · planCandidatesAt / planAttachmentFor)
   const planMagnet = useDraftMagnet<BoardPoint>({
-    project: (p) => [p[0] * sW, mapY(p[2], p[1]) * sH],
-    candidates: (p) => planCandidatesAt('__draft__', [p[0] * sW, mapY(p[2], p[1]) * sH], draftAttachments.current.startAttachment),
+    project: (p) => [mapX(p[2], p[0]) * sW, mapY(p[2], p[1]) * sH],
+    candidates: (p) => planCandidatesAt('__draft__', [mapX(p[2], p[0]) * sW, mapY(p[2], p[1]) * sH], draftAttachments.current.startAttachment),
     attachmentFor: (c) => planAttachmentFor(c),
   })
   const planDraftMagnetState = planMagnet.state
@@ -262,7 +263,7 @@ export function usePlanDraft({
   /** the preset in force: the Wand on the Linie, on the stack only */
   const grundriss: GrundrissRole | null = stack && tool === 'line' ? preset : null
   /** board px of a stored point on its storey */
-  const toPx = (p: BoardPoint): Pt => [p[0] * sW, mapY(p[2] ?? draftFloor.current, p[1]) * sH]
+  const toPx = (p: BoardPoint): Pt => [mapX(p[2] ?? draftFloor.current, p[0]) * sW, mapY(p[2] ?? draftFloor.current, p[1]) * sH]
   /** What can pull a point on `floor` (lib/planSnap): the Wände and every Fläche (round 2: «snap
    *  to an area»), the draft's own points, the building outline, and the Durchgang / Treppe
    *  centres. `skip` leaves out one Wand corner being dragged and the two pieces at it – of a
@@ -279,12 +280,12 @@ export function usePlanDraft({
     for (const a of annos) {
       if (moving?.includes(a.id)) continue
       if (((a.role === 'wand' && a.kind === 'draw') || a.kind === 'area') && a.pts && (a.floor ?? 0) === floor) {
-        const px = a.pts.map(([x, y, f]): Pt | null => ((f ?? a.floor ?? 0) === floor ? [x * sW, mapY(floor, y) * sH] : null))
+        const px = a.pts.map(([x, y, f]): Pt | null => ((f ?? a.floor ?? 0) === floor ? [mapX(floor, x) * sW, mapY(floor, y) * sH] : null))
         if (skip?.id === a.id) takeSkipping(px, skip.idx)
         else take(px.filter((p) => p != null), a.kind === 'area')
       } else if (a.kind === 'symbol' && a.symbol && PASSAGE_SYMBOLS.has(a.symbol) && a.x != null && a.y != null) {
         const { from, to } = stackRange(a)
-        if (floor >= from && floor <= to) centres.push([a.x * sW, mapY(floor, a.y) * sH])
+        if (floor >= from && floor <= to) centres.push([mapX(floor, a.x) * sW, mapY(floor, a.y) * sH])
       }
     }
     if (skip?.id === null) takeSkipping(own.map((p) => ((p[2] ?? draftFloor.current) === floor ? toPx(p) : null)), skip.idx)
@@ -296,14 +297,14 @@ export function usePlanDraft({
    *  (`own`, this storey's points) and the drawing it belongs to. Off the stack, or for a
    *  Fläche, nothing pulls it. */
   const snapAt = (n: [number, number], floor: number, own: readonly BoardPoint[], role: GrundrissRole | null): SnapResult & { pt: BoardPoint } => {
-    const free: BoardPoint = [n[0], localY(n[1], floor), floor]
-    const at: Pt = [n[0] * sW, mapY(floor, free[1]) * sH]
+    const free = place(n, floor)
+    const at: Pt = [mapX(floor, free[0]) * sW, mapY(floor, free[1]) * sH]
     const mode = role ?? (tool === 'line' ? 'line' : null)
     if (!stack || !mode || !(sW > 0 && sH > 0)) return { p: [at[0], at[1]], snapped: false, pt: free }
     const res = snapPoint(at, { mode, draft: own.map(toPx), targets: snapTargets(floor, role ? own : []) })
     // a point nothing moved keeps the tap's own coordinates (no round trip through px)
     const moved = res.p[0] !== at[0] || res.p[1] !== at[1]
-    return { ...res, pt: moved ? [res.p[0] / sW, localY(res.p[1] / sH, floor), floor] : free }
+    return { ...res, pt: moved ? [...localAt(floor, res.p[0] / sW, res.p[1] / sH), floor] : free }
   }
   /** the snap ring for a pointer at board-normalized `n` (null clears it) — the mouse's hover and
    *  a finger's press; only where something can snap */
@@ -399,17 +400,17 @@ export function usePlanDraft({
    * itself and its two pieces. Shows the ring there. Returns the stored point, on `floor`.
    */
   const snapCorner = (pts: readonly BoardPoint[], idx: number, floor: number, n: [number, number], skipId: string | null): BoardPoint => {
-    const free: BoardPoint = [n[0], localY(n[1], floor), floor]
+    const free = place(n, floor)
     if (!stack || !(sW > 0 && sH > 0)) return free
-    const px = (p?: BoardPoint): Pt | undefined => (p && (p[2] ?? floor) === floor ? [p[0] * sW, mapY(floor, p[1]) * sH] : undefined)
+    const px = (p?: BoardPoint): Pt | undefined => (p && (p[2] ?? floor) === floor ? [mapX(floor, p[0]) * sW, mapY(floor, p[1]) * sH] : undefined)
     const anchors: Anchor[] = []
     for (const [nb, before] of [[idx - 1, idx - 2], [idx + 1, idx + 2]]) {
       const from = px(pts[nb])
       if (from) anchors.push({ from, before: px(pts[before]) })
     }
-    const s = snapWall([n[0] * sW, mapY(floor, free[1]) * sH], { anchors, targets: snapTargets(floor, skipId === null ? pts : [], { id: skipId, idx }) })
+    const s = snapWall([mapX(floor, free[0]) * sW, mapY(floor, free[1]) * sH], { anchors, targets: snapTargets(floor, skipId === null ? pts : [], { id: skipId, idx }) })
     setRing({ x: s.p[0], y: s.p[1], snapped: s.snapped })
-    return [s.p[0] / sW, localY(s.p[1] / sH, floor), floor]
+    return [...localAt(floor, s.p[0] / sW, s.p[1] / sH), floor]
   }
   /** A committed Wand's corner dragged to `n` (useWbVertexEdit · vertMove) – it stays on its
    *  storey. `null` for `n` clears the ring. */
@@ -436,7 +437,9 @@ export function usePlanDraft({
   const snapMoveOf = (ids: readonly string[], floor: number, moved: readonly (readonly [number, number])[] | null): [number, number] | null => {
     if (!moved?.length || !stack || !(sW > 0 && sH > 0)) { setRing(null); return null }
     const { segs, ends } = snapTargets(floor, [], undefined, ids)
-    const hit = snapMove(moved.map(([x, y]): Pt => [x * sW, y * sH]), { segs, ends })
+    // `moved` is stack space; the targets lie where the storey is drawn
+    const ox = mapX(floor, 0), oy = mapY(floor, 0) - geo.stackY(floor, 0)
+    const hit = snapMove(moved.map(([x, y]): Pt => [(x + ox) * sW, (y + oy) * sH]), { segs, ends })
     setRing(hit ? { x: hit.at[0], y: hit.at[1], snapped: true } : null)
     return hit ? [hit.d[0] / sW, hit.d[1] / sH] : null
   }

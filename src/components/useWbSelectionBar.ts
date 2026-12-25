@@ -10,12 +10,11 @@ import type { BoardAnno, BoardPoint, BoardTool } from '../types'
 import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { useArmedTransform } from '../lib/useArmedTransform'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
-import type { floorGeometry } from '../lib/whiteboard'
+import type { BoardGeometry } from '../lib/floorArrangement'
 import { doorsOn, shiftStoreys } from '../lib/grundriss'
 import { barStorey, storeyMove, type SheetDrawing } from '../lib/floorPackBinding'
 import type { useBoardDoc } from './useBoardDoc'
 
-type FloorGeometry = ReturnType<typeof floorGeometry>
 type BoardDoc = ReturnType<typeof useBoardDoc>
 
 interface Args {
@@ -37,16 +36,15 @@ interface Args {
   setAnnoTap: (tap: null) => void
   sW: number
   sH: number
-  mapY: FloorGeometry['mapY']
-  localY: FloorGeometry['localY']
-  boardPts: FloorGeometry['boardPts']
-  moveRigid: FloorGeometry['moveRigid']
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
+  /** the board on the glass: its corner, one storey's width and all their heights in client px */
+  boardUnit: () => { left: number; top: number; w: number; h: number } | null
   /** the Gebäude stack: a selection moved onto another storey tile goes to that storey */
   stack: boolean
   /** a plain sheet's storey drawings (Modul 6 with its storeys side by side): a symbol landing in
    *  one takes its storey (lib/floorPackBinding · withDrawingStorey); empty elsewhere */
   drawings: readonly SheetDrawing[]
-  floorAt: FloorGeometry['floorAt']
   floorsTTB: readonly number[]
   /** the storey tile the move would drop onto (highlighted), null = its own */
   setDropFloor: (floor: number | null) => void
@@ -62,7 +60,6 @@ interface Args {
   land: () => Readonly<Record<string, BoardAnno>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
-  boardRef: React.RefObject<HTMLDivElement | null>
   canvasRef: React.RefObject<HTMLDivElement | null>
   onStepEnd?: () => void
 }
@@ -88,8 +85,9 @@ function frameFields(orig: BoardAnno, now: BoardAnno, turned: Partial<BoardAnno>
 /** The Plan's selection-bar transform; see the file header. */
 export function useWbSelectionBar({
   tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
-  sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings, floorAt, floorsTTB, setDropFloor, snapMove, pushPast, show, land, emit, activeId, boardRef, canvasRef, onStepEnd,
+  sW, sH, geo, boardUnit, stack, drawings, floorsTTB, setDropFloor, snapMove, pushPast, show, land, emit, activeId, canvasRef, onStepEnd,
 }: Args) {
+  const { stackY, localY, boardPts, moveRigid, floorAt, step, toDrawn } = geo
   // The selection bar's drag origin: the original board-space geometry and bearings of every
   // selected anno, plus the centre a turn pivots about. Pan/pinch/marquee refs live in
   // useBoardGestures.
@@ -120,8 +118,8 @@ export function useWbSelectionBar({
       ...annos.flatMap((a): [number, number][] => {
         if (!barIds.includes(a.id)) return []
         // ink is its points; everything else (chip, Form, Absperrkreis, Notiz) is its anchor
-        if (a.pts?.length) return a.pts.map(([x, y, floor]) => [x, mapY(floor ?? a.floor, y)])
-        return [[a.x ?? 0, mapY(a.floor, a.y ?? 0)]]
+        if (a.pts?.length) return a.pts.map(([x, y, floor]) => [x, stackY(floor ?? a.floor, y)])
+        return [[a.x ?? 0, stackY(a.floor, a.y ?? 0)]]
       }),
     ])
     return c ? { x: c[0], y: c[1] } : null
@@ -134,17 +132,17 @@ export function useWbSelectionBar({
     groupOrig.current = annos.filter((a) => barIds.includes(a.id)).map((a) =>
       a.pts
         ? { id: a.id, floor: a.floor ?? 0, rot: a.rotation, rot2: a.rotation2, bpts: boardPts(a.pts, a.floor ?? 0), orig: a }
-        : { id: a.id, floor: a.floor ?? 0, rot: a.rotation, rot2: a.rotation2, bx: a.x ?? 0, by: mapY(a.floor, a.y ?? 0), orig: a },
+        : { id: a.id, floor: a.floor ?? 0, rot: a.rotation, rot2: a.rotation2, bx: a.x ?? 0, by: stackY(a.floor, a.y ?? 0), orig: a },
     )
   }
   /** The storey step a MOVE frame takes on the Gebäude stack (27.10.2026): the selection goes to
    *  the tile its centre is dragged onto, every member by the same step (lib/grundriss ·
    *  shiftStoreys), with the tile jump taken off the translation. Null – it stays on its storeys –
    *  off the stack, for a turn, for a docked line, or when any member would leave the stack. */
-  const crossing = (t: { ndy: number; deg: number }) => {
+  const crossing = (deg: number, drag: ReturnType<typeof step> | null) => {
     const c = moveCentre.current
-    if (!stack || t.deg || !c) return null
-    const f0 = floorAt(c.y), f1 = floorAt(c.y + t.ndy)
+    if (!stack || deg || !c || !drag) return null
+    const f0 = floorAt(c.y), f1 = drag.floor
     if (f0 === f1) return null
     const shifted = new Map<string, BoardAnno>()
     for (const o of groupOrig.current) {
@@ -152,7 +150,7 @@ export function useWbSelectionBar({
       if (!s) return null
       shifted.set(o.id, s)
     }
-    return { f1, jump: mapY(f1, 0) - mapY(f0, 0), shifted }
+    return { f1, jump: stackY(f1, 0) - stackY(f0, 0), shifted }
   }
   /** a member's storey fields as `src` has them, written only where they differ from `a` */
   const storeyOf = (src: BoardAnno, a: BoardAnno): Partial<BoardAnno> => {
@@ -182,17 +180,21 @@ export function useWbSelectionBar({
     })
     return snapMove(barIds, floor, moved)
   }
-  /** show one frame of the gesture: `t` moves in board fractions, `deg` turns about `barCentre`.
+  /** show one frame of the gesture: `moved` is the way on the drawn board (its fractions), `deg` turns about `barCentre`.
    *  Members stay on their own storey unless a move drops them onto another tile (`crossing`), and
    *  an ATTACHED line end stays pinned to its target — the same rules the single-object body drag
    *  follows. */
-  const barApply = (frame: { ndx: number; ndy: number; deg: number }, centre: { x: number; y: number } | null) => {
+  const barApply = (moved: { ndx: number; ndy: number; deg: number }, centre: { x: number; y: number } | null) => {
     // x and y are fractions of DIFFERENT edges, so a turn has to happen in px proportions
     const xScale = (sW || 1) / (sH || 1)
-    const turn = (x: number, by: number): [number, number] => (frame.deg && centre
-      ? rotateAround([x, by], [centre.x, centre.y], frame.deg, { xScale })
+    const turn = (x: number, by: number): [number, number] => (moved.deg && centre
+      ? rotateAround([x, by], [centre.x, centre.y], moved.deg, { xScale })
       : [x, by])
-    const across = crossing(frame)
+    const c = moveCentre.current
+    const drag = c && !moved.deg ? step([c.x, c.y], moved.ndx, moved.ndy) : null
+    const across = crossing(moved.deg, drag)
+    const [ndx, ndy] = drag ? (across ? drag.across : drag.held) : [moved.ndx, moved.ndy]
+    const frame = { ndx, ndy, deg: moved.deg }
     setDropFloor(across?.f1 ?? null)
     const jump = across?.jump ?? 0
     const snap = snapWalls(frame, across)
@@ -244,8 +246,8 @@ export function useWbSelectionBar({
   const barMove = (dx: number, dy: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
     if (phase === 'start') { barSnapshot(); beginSheetPeek(); return }
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
-    const t = { ndx: dx / rect.width, ndy: dy / rect.height, deg: 0 }
+    const unit = boardUnit(); if (!unit) return
+    const t = { ndx: dx / unit.w, ndy: dy / unit.h, deg: 0 }
     barApply(t, barCentre)
     if (phase !== 'end') return
     const landed = land()
@@ -285,8 +287,10 @@ export function useWbSelectionBar({
    *  no pan, no marquee and no placement can start under an armed drag (lib/useArmedTransform). */
   const [barTurn, setBarTurn] = useState<{ cx: number; cy: number; deg: number } | null>(null)
   const barCentreClient = () => {
-    const r = boardRef.current?.getBoundingClientRect()
-    return r && barCentre ? { x: r.left + barCentre.x * r.width, y: r.top + barCentre.y * r.height } : null
+    const unit = boardUnit()
+    if (!unit || !barCentre) return null
+    const [x, y] = toDrawn([barCentre.x, barCentre.y])
+    return { x: unit.left + x * unit.w, y: unit.top + y * unit.h }
   }
   const arm = useArmedTransform({
     enabled: barActive,

@@ -11,7 +11,7 @@ afterEach(cleanup)
 const WB = appConfig.copy.whiteboard
 const M = appConfig.copy.measure
 // board px: a 1000×1000 stage, identity floor map (single sheet)
-const stage = { sW: 1000, sH: 1000, mapY: (_f: number | undefined, ly: number) => ly }
+const stage = { sW: 1000, sH: 1000, mapX: (_f: number | undefined, x: number) => x, mapY: (_f: number | undefined, ly: number) => ly }
 const noop = () => {}
 const handlers = { onVertexDown: noop, onInsert: noop, onDeleteVertex: noop }
 

@@ -5,6 +5,7 @@ import { buzz } from '../lib/haptics'
 import { advanceDwell, detachProgress, dwellFor, EMPTY_DWELL, nextFreePort, stickyMagneticTarget, type AttachableLine, type DwellState, type MagneticTarget } from '../lib/lineAttachments'
 import { carryDoors, doorsOn } from '../lib/grundriss'
 import { canDropVertex, extendEnd, insertAt, removeVertex, replaceVertex, segmentMid } from '../lib/vertexOps'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 // `origin` + `attached` + `detach` are the RELEASE half of the ring language (see the Lage map's
 // EndpointDrag — same shape, board coords instead of lng/lat).
@@ -20,10 +21,8 @@ interface Args {
   stack: boolean
   /** client point → normalized 0..1 in plan space */
   toNorm: (clientX: number, clientY: number) => [number, number] | null
-  /** whole-board y ↔ storey-local y, and which storey a board y falls on (lib/whiteboard · floorGeometry) */
-  localY: (y: number, floor: number) => number
-  floorAt: (y: number) => number
-  mapY: (floor: number | undefined, ly: number) => number
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   /** the sheet's size in board px at the current zoom */
   sW: number
   sH: number
@@ -81,11 +80,12 @@ interface Args {
  * (manipMove/manipUp), which is why the two drag refs are handed back.
  */
 export function useWbVertexEdit({
-  annos, selId, tool, readOnly, stack, toNorm, localY, floorAt, mapY, sW, sH,
+  annos, selId, tool, readOnly, stack, toNorm, geo, sW, sH,
   resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show, land, emit, activeId,
   onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef,
   allFloorsTTB, revealFloor, centerOnPoint, scaleRef, draftFloor, setDraft, tileAR, snapWallVertex, snapDraftVertex,
 }: Args) {
+  const { floorAt, place, localAt, mapX, mapY, toDrawn } = geo
   // drag a single VERTEX of a selected line/area (shared by both — they're both pts-based).
   // `pushed` = the undo checkpoint for this gesture was already taken BEFORE the shape changed
   // (extendLine/insertVertex grow it on pointer-down), so the release must not take a second one.
@@ -115,8 +115,9 @@ export function useWbVertexEdit({
     const magnetic = planEndpointDrag.current
     if (magnetic) {
       const floor = stack ? floorAt(n[1]) : st.floor
-      const point: BoardPoint = [n[0], localY(n[1], floor), floor]
-      const pointer: [number, number] = [n[0] * sW, n[1] * sH]
+      const point = place(n, floor)
+      const [px, py] = toDrawn(n)
+      const pointer: [number, number] = [px * sW, py * sH]
       if (planDwellTimerRef.current) clearTimeout(planDwellTimerRef.current)
       st.moved = true
       // Still hooked up? Then the only thing on offer is letting go, and the red ring at the OLD
@@ -124,7 +125,7 @@ export function useWbVertexEdit({
       // release, and it springs back. Mirrors the Lage map's moveEndpointDrag exactly.
       if (magnetic.attached) {
         const o = magnetic.origin
-        const detach = detachProgress([o[0] * sW, mapY(o[2] ?? 0, o[1]) * sH], pointer)
+        const detach = detachProgress([mapX(o[2] ?? 0, o[0]) * sW, mapY(o[2] ?? 0, o[1]) * sH], pointer)
         setPlanEndpointDrag({ ...magnetic, point, detach, attached: detach < 1, candidate: null, dwell: EMPTY_DWELL })
         if (detach >= 1) buzz()
         return
@@ -150,7 +151,7 @@ export function useWbVertexEdit({
     // right-angle preference – and stays on its storey
     const walled = a?.role === 'wand' && stack ? snapWallVertex(a, st.idx, n) : null
     const floor = stack ? floorAt(n[1]) : st.floor
-    show(st.id, { pts: replaceVertex<BoardPoint>(a?.pts ?? [], st.idx, walled ?? [n[0], localY(n[1], floor), floor]) })
+    show(st.id, { pts: replaceVertex<BoardPoint>(a?.pts ?? [], st.idx, walled ?? place(n, floor)) })
   }
   const vertUp = () => {
     const st = vertDrag.current; vertDrag.current = null
@@ -169,7 +170,7 @@ export function useWbVertexEdit({
         if (magnetic.dwell.armed && magnetic.candidate) {
           const target = magnetic.candidate.target
           attachment = { target, routing: magnetic.candidate.defaultRouting ?? 'direct', ...(target.kind === 'line' ? { port: magnetic.candidate.port ?? nextFreePort(attachmentLines, target.id, target.endpoint) ?? undefined } : {}) }
-          if (sW && sH) endPt = [magnetic.candidate.point[0] / sW, localY(magnetic.candidate.point[1] / sH, floor), floor]
+          if (sW && sH) endPt = [...localAt(floor, magnetic.candidate.point[0] / sW, magnetic.candidate.point[1] / sH), floor]
         } else if (magnetic.attached) { setPlanEndpointDrag(null); return }  // ring never closed → snap back, no change
         const pts = replaceVertex(a.pts, magnetic.endpoint === 'start' ? 0 : a.pts.length - 1, endPt)
         const out: Partial<BoardAnno> = { pts, ...(magnetic.endpoint === 'start' ? { startAttachment: attachment } : { endAttachment: attachment }) }
@@ -254,7 +255,7 @@ export function useWbVertexEdit({
     const a = annos.find((x) => x.id === selId); const pts = a?.pts; if (!a || !pts) return
     const n = toNorm(e.clientX, e.clientY); if (!n) return
     const floor = a.kind === 'draw' && stack ? floorAt(n[1]) : (a.floor ?? 0)
-    const point: BoardPoint = [n[0], localY(n[1], floor), floor]
+    const point = place(n, floor)
     pushPast()
     const next = extendEnd(pts, end, point)
     patch(a.id, { pts: next })
@@ -284,7 +285,7 @@ export function useWbVertexEdit({
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
     const n = toNorm(e.clientX, e.clientY)
     const floor = a.kind === 'draw' && n && stack ? floorAt(n[1]) : (a.floor ?? 0)
-    const mid: BoardPoint = n ? [n[0], localY(n[1], floor), floor] : [...segmentMid(pts, idx), floor] // wraps for the closing edge of an area
+    const mid: BoardPoint = n ? place(n, floor) : [...segmentMid(pts, idx), floor] // wraps for the closing edge of an area
     pushPast()
     patch(a.id, { pts: insertAt(pts, idx + 1, mid) })
     // …and from here it IS a vertex drag: `moved` is already true, so vertMove streams and vertUp
@@ -320,7 +321,7 @@ export function useWbVertexEdit({
     // on the Wand's own storey
     const floor = tool === 'line' && stack ? floorAt(n[1]) : draftFloor.current
     const walled = snapDraftVertex(st.idx, n)
-    setDraft((d) => (d ? replaceVertex<BoardPoint>(d, st.idx, walled ?? [n[0], localY(n[1], floor), floor]) : d))
+    setDraft((d) => (d ? replaceVertex<BoardPoint>(d, st.idx, walled ?? place(n, floor)) : d))
   }
   const draftVertUp = () => { if (draftVert.current) snapDraftVertex(draftVert.current.idx, null); draftVert.current = null }
   /** Insert a node on draft segment `idx` and keep the SAME press dragging it — the twin of
@@ -332,7 +333,7 @@ export function useWbVertexEdit({
     const floor = tool === 'line' && n && stack ? floorAt(n[1]) : draftFloor.current
     setDraft((d) => {
       if (!d) return d
-      const mid: BoardPoint = n ? [n[0], localY(n[1], floor), floor] : [...segmentMid(d, idx), floor] // wraps for the closing edge of an area draft
+      const mid: BoardPoint = n ? place(n, floor) : [...segmentMid(d, idx), floor] // wraps for the closing edge of an area draft
       return insertAt(d, idx + 1, mid)
     })
     draftVert.current = { idx: idx + 1 }
