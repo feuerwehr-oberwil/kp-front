@@ -259,11 +259,13 @@ export async function listMediaQueue(incidentId: string, owner?: JournalOwner | 
 
 /** The Verlauf rows whose photo, recording or document from `owner` (JournalOwner · key) nobody else
  *  sees yet, over every Einsatz: not uploaded, or uploaded with its link still owed (a receipt). Read
- *  off the stored queues; an unreadable one lists nothing. */
-export async function waitingCaptures(owner: string): Promise<{ incidentId: string; rowId: string; at: number }[]> {
+ *  off the stored queues; an unreadable one lists nothing and calls `unreadable`. */
+export async function waitingCaptures(owner: string, unreadable?: () => void): Promise<{ incidentId: string; rowId: string; at: number }[]> {
   const keys = await idbKeys(PREFIX)
-  const lists = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => listMediaQueue(key.slice(PREFIX.length), { key: owner, adoptsLegacy: true })))
-  return lists.flat().map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
+  if (!keys.ok) unreadable?.()
+  const queues = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => readQueue(key.slice(PREFIX.length))))
+  if (queues.some((q) => !q.known)) unreadable?.()
+  return queues.flatMap((q) => q.items).filter((item) => readable(item, { key: owner, adoptsLegacy: true })).map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
 }
 
 /** Drop the whole queue for an incident (called when an incident is archived/closed). */
