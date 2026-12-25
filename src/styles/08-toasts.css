@@ -862,6 +862,11 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   display: flex; justify-content: center; min-height: 64px; max-height: 40dvh; }
 .ctx-photo img { min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-ctl); display: block; }
 .ctx .ctx-photo ~ .ctx-body { min-height: 88px; }
+/* A phone on its side has no room for both at half height: the buttons stay, pulled up the picture is back. */
+@media (max-height: 480px) {
+  .ctx-photo { min-height: 0; }
+  .ctx .ctx-photo ~ .ctx-body { min-height: 0; }
+}
 
 /* Full-size picture viewer (lib/ui · openPhoto + PhotoZoom). A document photo is worth the whole
    screen, and nothing else on it competes.
