@@ -111,10 +111,11 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
 
-        // the question for the microphone, in the language of the device
+        // the question for the microphone, in the language of the device (the menu still moves at first: a tap by
+        // place would hit «Foto aufnehmen»)
         let language = ProcessInfo.processInfo.environment["KP_LANGUAGE"] ?? "en"
         let words = ["de": "Mit dem Mikrofon", "en": "With the microphone", "fr": "Avec le micro", "it": "Con il microfono"][language] ?? "?"
-        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), sleep(2) == 0, tapAny("Aufnehmen", 4) {
             let asks = board.alerts.firstMatch.waitForExistence(timeout: 8)
             check("microphone-question-" + language, asks && board.alerts.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists)
             tree("question", board)
@@ -419,7 +420,7 @@ final class AppUITests: XCTestCase {
         }
 
         // a voice note, heard again
-        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), sleep(2) == 0, tapAny("Aufnehmen", 4) {
             sleep(2); allow(); sleep(1); allow()
             let stop = tap("Aufnahme stoppen", 8)
             if !stop { tree("voice") }
