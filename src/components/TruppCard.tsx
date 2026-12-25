@@ -179,7 +179,7 @@ export const TruppRow = memo(function TruppRow({
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
   }, [focusNonce, focusScroll, t.id])
   return (
-    <button ref={rowRef} type="button" className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
+    <button ref={rowRef} type="button" data-row={t.id} className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
       aria-label={[t.name, tier, words.status(status === 'raus' ? truppStatusLabel(t) : (az.status[status] ?? status)),
         truppPhase(t) === 'rueckzug' ? az.status.rueckzug : '']
         .filter((w, i, all) => w && all.indexOf(w) === i).join(' — ')}>
@@ -494,7 +494,7 @@ export const TruppCard = memo(function TruppCard({
   drawnLineNo?: number
   /** set only on the phone board, where this card was opened from a row — collapses back to it:
    *  the card's first line is then the toggle, with the chevron in the pixel that opened it */
-  onCollapse?: () => void
+  onCollapse?: (id: string) => void
   /** the handed-over «Tafel pur» (see AtemschutzView · lite): drop every control that points at
    *  a surface this session cannot reach — Platzieren, auf Plan zeigen, Leitung zeigen,
    *  and the board-order rows. Kontakt, Druck, Rückzug, Draussen, Bearbeiten and Entfernen all
@@ -1217,7 +1217,7 @@ export const TruppCard = memo(function TruppCard({
   // a page has room to say the waiting state as a word where the row puts its «Im Einsatz»
   const pageAct = page ? <span className={s.pageReady}>{az.phoneSectionReady}</span> : undefined
   const head = pageHead ? pageHead(crewLine) : (rowMode ? (
-    <button type="button" className={s.trowHead} aria-expanded="true" onClick={onCollapse}
+    <button type="button" className={s.trowHead} aria-expanded="true" onClick={() => onCollapse?.(t.id)}
       aria-label={`${t.name} — ${az.collapse}`}>
       <RowLine t={t} live={live} color={lite ? undefined : color} lite={lite} />
       <span className={s.trowChevron}><Icon id="chevron-down" className="chev" /></span>
@@ -1231,7 +1231,7 @@ export const TruppCard = memo(function TruppCard({
   // the static head and a page head carry the crew line themselves; the phone's collapse button cannot
   const crewBelow = rowMode && !pageHead && crewLine
   return (
-    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), place, conflict && s.cardConflict)}>
+    <div ref={cardRef} data-row={t.id} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), place, conflict && s.cardConflict)}>
       {head}
       {crewBelow}
       {page ? (

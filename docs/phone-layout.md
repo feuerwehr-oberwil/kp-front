@@ -246,9 +246,11 @@ unchanged.
   The Rapport's «noch offen» popup hugs its content, with only its maximum height bounded to
   one gap above Eintrag. «Anderes Objekt» has a bounded scrolling list above its map (36dvh,
   capped at 300px) and shows
-  the device's position; while typing, the map yields its space to the results. The opened
-  Trupp is parked again when «Im Einsatz» moves it to another section, by scrolling its own
-  port. The Einsatz form opens with «Ernstfall | Übung» on every width (17.11.2026).
+  the device's position; while typing, the map yields its space to the results. The Einsatz form opens with «Ernstfall | Übung» on every width (17.11.2026).
+- *Each Trupp opens on its own* (owner pick B): a tap opens or closes only that Trupp, several can
+  stay open. The tapped row stays under the finger; it moves up only when its card does not fit on
+  the screen. Height and scroll are one movement (`lib/rowGlide`). «Zum Trupp» on an alarm brings an
+  open Trupp to the top, and a Trupp that changes its section is followed there.
 
 - *A monogram chip keeps its HEIGHT; the text steps down and the box hugs what is left*
   (`data-mono-len` on the chip; the rail's tiles and the `GroupChooser` rows each restate the
