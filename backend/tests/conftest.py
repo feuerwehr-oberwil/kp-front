@@ -25,7 +25,7 @@ of the suite's 15 CI minutes. A test still starts on empty tables, exactly as be
 drops a table on purpose (``test_integration_credentials``) makes the next test rebuild it.
 
 What else a test does not get: the internet (``tests/net_guard.py``), the product's bcrypt cost (4
-here, 12 there).
+here, 12 there), and the storage folder of another process.
 
 Under pytest-xdist (``-n 4``) each worker gets its OWN database, ``<name>_gw0`` … next to the
 one ``DATABASE_URL`` names, created at session start and dropped at the end. Workers sharing
@@ -44,6 +44,8 @@ Fixtures:
 import asyncio
 import contextlib
 import os
+import shutil
+import tempfile
 
 import asyncpg
 import pytest
@@ -71,6 +73,9 @@ os.environ.setdefault("WEATHER_LAYER_ENABLED", "false")
 # bcrypt's lowest cost; the product's own is held by tests/test_auth_pin.py.
 os.environ["PIN_BCRYPT_ROUNDS"] = "4"
 
+# numpy's BLAS starts a thread per core in EVERY worker, and they spend their time waiting for each
+# other (tests/test_georef_suggest.py: 19.8 → 12.8 s of CPU with one, 25.12.2026).
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 # Geocoding, Overpass and the rest fail at once unless a test stubs them (tests/net_guard.py).
 block_outside()
 
@@ -131,6 +136,13 @@ async def _admin(*statements: str) -> None:
 
 
 def pytest_configure(config) -> None:
+    # A storage folder per process, before app.storage reads the setting. All workers – and the dev
+    # server – shared `data/storage` until 25.12.2026: a test that stubs no root could lose its file
+    # to another worker, and deleted the developer's.
+    storage = tempfile.mkdtemp(prefix="kpfront-test-storage-")
+    config.add_cleanup(lambda: shutil.rmtree(storage, ignore_errors=True))
+    os.environ["MEDIA_STORAGE_DIR"] = storage
+
     # Before any connection: the suite drops its schema, so a real database must never get here.
     from app.config import settings
 
