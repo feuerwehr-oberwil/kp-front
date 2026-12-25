@@ -24,7 +24,7 @@ env:
   SIBLING_REPO: "feuerwehr-oberwil/kp-rueck"
 
 jobs:
-  # --- Frontend: type-check + production build --------------------------------------
+  # --- Frontend: lint + types + production build -------------------------------------
   frontend-static:
     name: Frontend static (lint + types + build)
     runs-on: ubuntu-latest
@@ -34,25 +34,28 @@ jobs:
 
       - uses: ./.github/actions/node-deps
 
-      # eslint's own cache (content-hashed, node_modules/.cache/eslint): a run re-lints only the
-      # files that changed since the cached one. Keyed on the lockfile + config, so a plugin or
-      # rule change starts cold; every run saves its own entry under the sha.
-      - name: Restore eslint cache
+      # The tools' own caches, both by content: eslint re-lints and tsc (`incremental`, tsconfig.json)
+      # re-checks only what changed since the cached run. Keyed on the lockfile + configs, so a plugin,
+      # compiler or rule change starts cold; every run saves its own entry under the sha.
+      - name: Restore the eslint and tsc caches
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: node_modules/.cache/eslint
-          key: eslint-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js') }}-${{ github.sha }}
-          restore-keys: eslint-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js') }}-
+          path: |
+            node_modules/.cache/eslint
+            node_modules/.cache/typescript
+          key: static-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: static-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'tsconfig*.json') }}-
 
       - uses: ./.github/actions/setup-just
 
-      # The same recipe `just ci` runs locally – what each check does is in the justfile.
-      - name: Lint, types, build, bundle and audits (just ci-frontend)
-        run: just ci-frontend
+      - parallel:
+          # The same recipe `just ci` runs locally – what each check does is in the justfile.
+          - name: Lint, types, build, bundle and audits (just ci-frontend)
+            run: just ci-frontend
 
-      # Not in ci-frontend, so the pre-push hook skips it (justfile · ci-lint-typed).
-      - name: Type-aware lint (just ci-lint-typed)
-        run: just ci-lint-typed
+          # Not in ci-frontend, so the pre-push hook skips it (justfile · ci-lint-typed).
+          - name: Type-aware lint (just ci-lint-typed)
+            run: just ci-lint-typed
 
   # Coverage remains ONE complete run and one unchanged global floor, alongside static checks.
   frontend-tests:
