@@ -44,8 +44,9 @@ export function useOpenRows({ enabled, port, list, point, placeOf, inset }: {
   useLayoutEffect(() => {
     const tap = tapped.current, was = last.current
     tapped.current = null
-    if (!enabled || !port.current || !list.current) { seen.current = point?.nonce; stop.current?.(); return }
-    // a row that is not in the list yet is shown once it is
+    if (!enabled) { seen.current = point?.nonce; stop.current?.(); return }
+    // a row – or a list – that is not there yet is shown once it is
+    if (!port.current || !list.current) return
     const pointed = point && point.nonce !== seen.current && rowOf(point.id) ? point.id : null
     if (pointed) seen.current = point?.nonce
     const moved = was && openRows.has(was.id) && placeOf(was.id) !== was.place ? was.id : null
