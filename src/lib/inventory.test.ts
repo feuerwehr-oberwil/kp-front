@@ -60,7 +60,7 @@ describe('loadInventory', () => {
     expect(await loadInventory()).toEqual([rw])
     expect(vi.mocked(apiGet).mock.calls.map(([path]) => path)).toEqual(['/api/reference', `/api/reference/inventory%3Arw?v=4&at=${Date.parse('2026-12-22T14:00:00Z')}`])
     // …which never changes: a later start reads it from the device, and only the list is asked
-    expect(vi.mocked(apiGet).mock.calls.map(([, opts]) => opts)).toEqual([{ revalidate: true }, { immutable: true }])
+    expect(vi.mocked(apiGet).mock.calls.map(([, opts]) => opts)).toEqual([{ cache: 'no-cache' }, { cache: 'default' }])
   })
   it('shares the registry’s list with the checklists, but never a failed one', async () => {
     const asked = () => vi.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/reference').length

@@ -2,6 +2,7 @@
 // per-station reference-layer render config. Station data — never bundled; loaded via admin.
 import { apiGet, apiUpload } from '../api'
 import { idbGet, idbRead, idbSet } from '../idb'
+import { onLinkPage } from '../linkMode'
 import { appConfig } from '../../config/appConfig'
 import type { GeorefPair } from '../georef'
 import type { Fits, In, Out } from './wire'
@@ -11,7 +12,7 @@ import type { Fits, In, Out } from './wire'
 export type ReferenceDataset = Out<'ReferenceDatasetOut'>
 
 /** Asked at every start and changed a few times a month: the unchanged list is a 304. */
-export const listReference = () => apiGet<ReferenceDataset[]>('/api/reference', { revalidate: true })
+export const listReference = () => apiGet<ReferenceDataset[]>('/api/reference', { cache: 'no-cache' })
 
 let shared: { at: number; list: Promise<ReferenceDataset[]> } | null = null
 /** The same list, one answer for everyone who asks within half a minute: the checklists and
@@ -47,9 +48,10 @@ export const referenceUrl = (id: string, version?: number) =>
  *  the list. Its version is in the address, so a start after the first one reads the document from
  *  the device instead of asking for each of them (a station has dozens). The time is there beside
  *  the version: a document that was deleted and read in anew counts from 1 again, and the browser
- *  keeps an answer under its address for a year. */
+ *  keeps an answer under its address for a year. Not on a link's page: the server decides there each
+ *  time, and the answer at hand may be the signed-in account's. */
 export const readReferenceDocument = (d: Pick<ReferenceDataset, 'id' | 'current_version' | 'updated_at'>) =>
-  apiGet<unknown>(`${referenceUrl(d.id, d.current_version)}&at=${Date.parse(d.updated_at)}`, { immutable: true })
+  apiGet<unknown>(`${referenceUrl(d.id, d.current_version)}&at=${Date.parse(d.updated_at)}`, { cache: onLinkPage() ? 'no-store' : 'default' })
 
 /** One server-APPROVED alignment of a plan revision (api/reference · dataset_alignments). */
 export interface ApprovedPlanAlignment {

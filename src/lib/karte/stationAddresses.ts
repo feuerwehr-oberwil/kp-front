@@ -25,7 +25,7 @@ export async function storedAddresses() {
 let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export function loadAddressRegister() {
-  pending ??= readThrough(ADDRESSES_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/addresses?form=${COMPACT_FORM}`, { revalidate: true })) as Register, {
+  pending ??= readThrough(ADDRESSES_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/addresses?form=${COMPACT_FORM}`, { cache: 'no-cache' })) as Register, {
     validate: valid,
     shouldFallback: e => isUnverifiable(e) || (e instanceof ApiError && e.status >= 500),
   }).finally(() => { pending = undefined })

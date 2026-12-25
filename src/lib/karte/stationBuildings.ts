@@ -32,7 +32,7 @@ let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export async function loadBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false || onLinkPage()) return
-  pending ??= readThrough(BUILDINGS_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/gwr?form=${COMPACT_FORM}`, { revalidate: true })) as Register, { validate: valid }).finally(() => { pending = undefined })
+  pending ??= readThrough(BUILDINGS_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/gwr?form=${COMPACT_FORM}`, { cache: 'no-cache' })) as Register, { validate: valid }).finally(() => { pending = undefined })
   return pending
 }
 
