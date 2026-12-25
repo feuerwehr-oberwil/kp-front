@@ -47,7 +47,7 @@
    grid item — so a short group leaves a gap under it rather than spilling half of Schläuche into
    the next column. Reading order stays left-to-right, top-to-bottom.
    1200px, not the usual 1024: below it two columns of these rows start truncating labels. */
-@media (min-width: 1200px) {
+@container page (min-width: 1200px) {
   .list {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--sp-5); align-content: start; align-items: start;
@@ -59,12 +59,12 @@
    on the surface ground. The head and the search line are NOT — they stay full width, their tiles
    and filters at the right edge. From 1600px a THIRD column: the groups are independent lists, and
    three of ~470–560px hold more Positionen above the fold than two capped ones would. */
-@media (min-width: 1200px) {
+@container page (min-width: 1200px) {
   .surface { --content-max: 1304px; }   /* 2 × 640 + the 24px column gap */
   .list, .noHits { padding-inline: var(--content-pad-x); }
   .recStrip { margin-inline: var(--content-pad-x); }
 }
-@media (min-width: 1600px) {
+@container page (min-width: 1600px) {
   .surface { --content-max: 1968px; }   /* 3 × 640 + 2 × 24 */
   .list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .list > .group:nth-child(-n+3) { margin-top: 4px; }
@@ -73,7 +73,7 @@
    a short group no longer leaves a hole beside a long one. 3 columns, 4 on a 27-inch monitor; a
    narrow pane takes as many of 400px as it holds. The search row and the filter strip start where
    the list does. */
-@media (--wide) {
+@container page (min-width: 1920px) {
   .list { display: block; }
   .columns { --cols: 3; display: grid; column-gap: var(--sp-5); align-items: start;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(400px, (100% - (var(--cols) - 1) * var(--sp-5)) / var(--cols) - 1px)), 1fr)); }
@@ -81,7 +81,7 @@
   .columns .group:first-child { margin-top: 0; }
   .searchLine, .filterStrip { padding-inline: var(--content-pad-x); }
 }
-@media (--extra-wide) {
+@container page (min-width: 2400px) {
   .surface { --content-max: 2400px; }
   .columns { --cols: 4; }
 }

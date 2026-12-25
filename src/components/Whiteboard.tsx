@@ -147,6 +147,7 @@ import { OrientSlider } from './OrientSlider'
 import { RailKey, ToolRail, ViewBar } from './ToolRail'
 import { FIT_KEY, keyOwnedElsewhere, type ToolCmd } from '../lib/hotkeys'
 import { routeEscape } from '../lib/hotkeyRoute'
+import { keysFor } from '../lib/splitView'
 import { TafelPageStrip } from './TafelPageStrip'
 import { TafelFormPage } from './TafelFormPage'
 import type { PendenzenPort } from '../lib/pendenzenPage'
@@ -1556,7 +1557,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // or Messen stayed armed whatever Esc did), then the note panel, then the selection.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || !keysFor('page')) return
       // a field keeps its Esc (it leaves the field and nothing more), and a dialog or menu with the
       // focus owns it – the Trupp picker, the Massstab entry, every overlay (lib/hotkeys)
       if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return

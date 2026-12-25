@@ -3,6 +3,7 @@
 // layer, the native back closes the top layer.
 
 import { useRef, useState } from 'react'
+import { setKeySide } from '../splitView'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
@@ -36,6 +37,19 @@ describe('useLayer', () => {
     fireEvent.pointerDown(map)
     fireEvent.click(map)
     expect(under).toHaveBeenCalledTimes(2)
+  })
+
+  it('throughBars beside a page: a tap on the page acts and leaves the Karte’s card open', () => {
+    setKeySide('page')
+    const tap = vi.fn()
+    render(<><div className="page-pane"><button onClick={tap}>Kontakt</button></div><div className="map-pane"><Card name="Gebäude" throughBars /></div></>)
+    const kontakt = screen.getByRole('button', { name: 'Kontakt' })
+    fireEvent.pointerDown(kontakt)
+    fireEvent.pointerUp(kontakt)
+    fireEvent.click(kontakt)
+    setKeySide(null)
+    expect(tap).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeNull()
   })
 
   it.each(['navrail', 'vrail', 'topbar', 'view-bar'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {

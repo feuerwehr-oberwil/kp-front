@@ -178,7 +178,7 @@
 /* one block at the right end: only the first of the two takes the free width */
 :where(.head[data-fit-search]) > :where(.headActions) + :where(.headSearch),
 :where(.head[data-fit-search]) > :where(.headSearch) + :where(.headActions) { margin-left: 0; }
-@media (min-width: 1920px) {
+@container page (min-width: 1920px) {
   .searchLine > :global(.ui-search) { max-width: 760px; }
 }
 

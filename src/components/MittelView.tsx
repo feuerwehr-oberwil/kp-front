@@ -26,7 +26,8 @@ import {
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import s from './Mittel.module.css'
 import { readsStrip } from '../lib/laneVars'
-import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { useIsPhone } from '../lib/useIsPhone'
+import { usePageQuery } from '../lib/pageWidth'
 import { EXTRA_WIDE_QUERY, WIDE_QUERY } from '../lib/breakpoints'
 import { balanceColumns } from '../lib/balanceColumns'
 import { usePageHeadFit } from '../lib/pageHeadFit'
@@ -72,8 +73,8 @@ interface ListGroup { key: string; rows: number; node: ReactNode }
  *  rest, so a row that opens never sends a group to another column. Below, the groups are the list's
  *  own children and its grid places them. */
 function GroupColumns({ groups }: { groups: ListGroup[] }) {
-  const wide = useMediaQuery(WIDE_QUERY)
-  const extraWide = useMediaQuery(EXTRA_WIDE_QUERY)
+  const wide = usePageQuery(WIDE_QUERY)
+  const extraWide = usePageQuery(EXTRA_WIDE_QUERY)
   if (!wide) return groups.map((g) => g.node)
   return (
     <div className={s.columns}>

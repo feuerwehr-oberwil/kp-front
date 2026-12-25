@@ -10,7 +10,9 @@
  *   opts in with `throughBars` – the Gebäude-Karte (owner pick UX journeys M·2, 25.11.2026; it
  *   narrows call 2 of 17.11.2026). A tap there closes the layer AND does what it says: a rail tile
  *   has nothing under it to protect, and a button that does nothing on the first tap reads as a
- *   frozen app at 3am. A tap on the map beside the layer still only closes it.
+ *   frozen app at 3am. A tap on the map beside the layer still only closes it. Beside a page (lib/splitView)
+ *   a tap on the OTHER side acts and leaves the layer open: the card opens by itself on the Karte, and it
+ *   took the first «Kontakt» on the Trupps otherwise.
  * - **One Esc closes one thing.** The key is taken in the CAPTURE phase on `window` and stopped, so
  *   no surface ladder (Lage, Plan, Karte) peels a second layer with the same press (CONT.2). A
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
@@ -34,6 +36,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
+import { besideKarte, sideOf } from '../splitView'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
 
@@ -274,6 +277,8 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       if (host && !inHandLayer(t) && !latest.current.inside.some((r) => !!r.current && host.contains(r.current))) return
       // a Bedienleiste's tile: close, and let the press go on to the tile
       if (throughBars && t.closest(BARS)) { latest.current.onClose(); return }
+      // the other side of a split view: a hand works there, and this layer covers nothing of it
+      if (throughBars && besideKarte() && sideOf(t) !== sideOf(latest.current.inside[0]?.current) && (sideOf(t) || t.closest('[data-split-edge]'))) return
       swallowGesture(e)
       latest.current.onClose()
     }

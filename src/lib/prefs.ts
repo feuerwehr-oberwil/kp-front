@@ -95,6 +95,9 @@ export interface Prefs {
    *  (now the station's `map.offlineRadiusM`, lib/deploymentConfig · offlineRadiusM) and
    *  `offlineAuto` («Offline-Vorbereitung» – always on). A cookie from an older build may still
    *  carry them; nothing reads them. */
+  /** how wide a page stands beside the Karte on a very wide screen (lib/splitView): this device's last
+   *  step of the edge. Not a plan's – that opens at half each time. */
+  splitWidth?: 'narrow' | 'half' | 'full'
   /** keep the screen awake (Screen Wake Lock) while an incident is open. Default true — a
    *  command tablet at the scene must not dim mid-operation — but a personal device idling in the
    *  background may prefer to let the screen sleep, so it's a per-device toggle. */

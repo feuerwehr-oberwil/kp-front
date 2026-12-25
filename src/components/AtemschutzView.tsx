@@ -33,6 +33,7 @@ import { ortOf } from '../lib/attendanceOrt'
 import { truppAuftragLabel, truppEquipmentLabels } from '../lib/report'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import { useIsPhone } from '../lib/useIsPhone'
+import { pageMatches, usePageWidth } from '../lib/pageWidth'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { useLate } from '../lib/useLate'
 import { useOnline } from '../lib/useOnline'
@@ -745,7 +746,9 @@ export function AtemschutzView({
   // note beside `openRow` below says why, and why a Trupp-count trigger was dropped.
   const compact = isPhone
   // the handed-over Tafel keeps its fixed arrangement at every width
-  const wall = useSyncExternalStore(subscribeWall, onWall) && !lite
+  const wallScreen = useSyncExternalStore(subscribeWall, onWall)
+  const pane = usePageWidth()
+  const wall = (pane == null ? wallScreen : pageMatches(pane, WALL_QUERY)) && !lite
 
   // 4 s after the LAST tap (KP phone, 29.11.2026): 2 s held for one tap, but an Überwacher calls,
   // hears the answer and taps again at ~2–3 s, so the next row slid under the thumb and three

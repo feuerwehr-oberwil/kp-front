@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel'
+  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel' | 'split'
 
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Chargement …',
@@ -49,5 +49,10 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     emptyHint: 'Placer une équipe sur la carte ou un plan sous «Équipes» ou avec l’outil équipe.',
     raus: 'sortie',
     titleShort: 'Trouver',
+  },
+  split: {
+    edge: 'Séparation entre la page et la carte',
+    narrow: 'Page étroite', half: 'Page à moitié', full: 'Page entière',
+    narrower: 'Rétrécir la page', wider: 'Élargir la page', close: 'Carte seule',
   },
 }

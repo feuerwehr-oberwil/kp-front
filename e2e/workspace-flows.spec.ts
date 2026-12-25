@@ -244,3 +244,31 @@ test('F8 · Meldungen back to back: no pill, never anything over the next «Erfa
     expect(await page.locator('.toaster .toast').count(), `Meldung ${i}: pills on screen`).toBe(0)
   }
 })
+
+test('F9 · split view at 2560: a page opens beside the Karte, the edge steps, «Karte» closes the page', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  const rail = page.locator('.navrail')
+  await rail.getByRole('button', { name: 'Karte', exact: true }).click()
+  const map = page.locator('.app > .maplibregl-map')
+  const mapLeft = () => map.evaluate((el) => Math.round(el.getBoundingClientRect().left))
+  const edge = page.getByRole('separator', { name: 'Trennung zwischen Seite und Karte' })
+  await expect(edge).toBeHidden()
+
+  await rail.getByRole('button', { name: /^Material/ }).click()
+  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite schmal')
+  await expect(surface(page)).toHaveClass(/mode-mittel/)
+  await expect(map).toBeVisible()
+  expect(await mapLeft()).toBe(1040)
+
+  await page.getByRole('button', { name: 'Seite breiter', exact: true }).click()
+  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite halb')
+  expect(await mapLeft()).toBe(1280)
+  await edge.press('ArrowLeft')
+  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite schmal')
+
+  await rail.getByRole('button', { name: 'Karte', exact: true }).click()
+  await expect(edge).toBeHidden()
+  await expect(surface(page)).toHaveClass(/mode-map/)
+  expect(await mapLeft()).toBe(0)
+  await expectNoCrash(page, 'split view')
+})

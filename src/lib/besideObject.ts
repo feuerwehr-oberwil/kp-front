@@ -50,11 +50,17 @@ export function spotBeside({ object, size, free, blocked = [], at }: {
   return sides.flatMap((left) => tops.map((top) => ({ left, top }))).find((s) => clear(s, blocked)) ?? null
 }
 
+/** Where the editor's surface is seen: its own side of a split view (lib/splitView), else the screen. */
+function paneOf(panel: HTMLElement): Rect {
+  const pane = 'splitMap' in document.documentElement.dataset ? panel.closest('.map-pane, .page-pane')?.getBoundingClientRect() : null
+  return pane ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+}
+
 /** What the selected object covers on screen: its marker with halo, grips and caption. A Gebäude
  *  draws an object that spans storeys once on each: the first copy on screen counts. */
 function selectedRect(panel: HTMLElement): Rect | null {
   const board = panel.closest('.whiteboard')
-  const screen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+  const screen = paneOf(panel)
   return [...(board ?? document).querySelectorAll(board ? '.wb-anno.sel' : '.marker.sel')].map((sel) => {
     const rects = [sel, ...sel.querySelectorAll('*')].map((p) => p.getBoundingClientRect()).filter((r) => r.width && r.height)
     return {
@@ -111,9 +117,10 @@ export function useBesideObject(ref: RefObject<HTMLElement | null>, on: boolean)
       el.dataset.near = ''
       const nav = document.querySelector<HTMLElement>('.navrail')
       const blocked = [...document.querySelectorAll<HTMLElement>('.ml')].filter((b) => b.offsetWidth).map(boxOf)
+      const pane = paneOf(el).left
       const spot = spotBeside({
         object: selectedRect(el), size: { w: el.offsetWidth, h: el.offsetHeight }, at,
-        free: { left: (nav ? boxOf(nav).right : 0) + AIR, right: lane.right, top: lane.top, bottom: Number.isFinite(cap) ? lane.top + cap : window.innerHeight - GAP },
+        free: { left: (pane || (nav ? boxOf(nav).right : 0)) + AIR, right: lane.right, top: lane.top, bottom: Number.isFinite(cap) ? lane.top + cap : window.innerHeight - GAP },
         blocked,
       })
       if (!spot) { dock(); return }

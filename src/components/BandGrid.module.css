@@ -268,8 +268,8 @@
    takes — the two readings of one Mannschaft must not disagree about how much of a name they show.
    Cheap here: a band column is already capped at --cell-max, so past that cap the width would only
    have gone to empty board on the right. */
-@media (min-width: 1200px) { .bandgrid { --name-w: 270px; } }
-@media (min-width: 1600px) { .bandgrid { --name-w: 320px; } }
+@container page (min-width: 1200px) { .bandgrid { --name-w: 270px; } }
+@container page (min-width: 1600px) { .bandgrid { --name-w: 320px; } }
 
 /* 600px is the house phone breakpoint (the Zeitplan and 19 other surfaces use it). */
 @media (--phone) {

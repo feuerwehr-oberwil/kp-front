@@ -190,7 +190,7 @@ export function useRail(o: RailOptions) {
     return o.releaseOnUnmount ? release : undefined
     // pref-driven; `expanded` is read, not tracked: every toggle goes through apply(), which
     // publishes the width itself.
-  }, [compactW, labels])
+  }, [compactW, labels, varName])
   useEffect(() => { if (folds) setExpanded(false) }, [folds, setExpanded])
 
   // pull the grip to resize (pointer-capture pattern mirrors lib/useHoldEntry); labels stay

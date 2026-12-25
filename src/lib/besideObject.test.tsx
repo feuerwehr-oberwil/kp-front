@@ -93,3 +93,13 @@ test('the soft keyboard lifts its foot without a window resize, and the field in
   expect(near?.style.top).toMatch(/--near-foot.*--near-h/s)
   expect(near?.style.getPropertyValue('--near-foot')).toContain('--kb-inset')
 })
+
+test('beside a page it stays on its own side of the edge', () => {
+  document.documentElement.dataset.splitMap = ''
+  at = box(1100, 400) // near the edge at 1040: no room on its left …
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(1200) // … and the lane ends at 1560
+  const { container } = render(<CtxShell beside onClose={() => {}}><p>Lüfter</p></CtxShell>, { container: Object.assign(document.body.appendChild(document.createElement('div')), {
+    className: 'map-pane', getBoundingClientRect: () => ({ left: 1040, top: 0, right: 3440, bottom: 1440 }) as DOMRect }) })
+  expect(container.querySelector<HTMLElement>('.ctx')!.dataset.near).toBeUndefined()
+  delete document.documentElement.dataset.splitMap
+})

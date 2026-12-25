@@ -9,7 +9,7 @@ import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
-import { useStripPlace } from '../lib/stripPlace'
+import { splitMapLeft, useStripPlace } from '../lib/stripPlace'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { WIDE_QUERY } from '../lib/breakpoints'
 import { useLate } from '../lib/useLate'
@@ -85,7 +85,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const [all, setAll] = useState(false)
   // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
   const [box, attachBox] = useReaderRef<HTMLDivElement>(readsDock)
-  // a wide screen: beside the bar where it fits (lib/stripPlace)
+  // a wide screen: beside the bar where it fits, and over the Karte where that stands beside a page (lib/stripPlace)
   const wide = useMediaQuery(WIDE_QUERY)
   useStripPlace(wide, box, host, `${all ? 'all' : ''}${rows.map((m) => m.id + sentence(m) + (m.actions ?? []).map((a) => a.label).join()).join('|')}`)
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
@@ -102,7 +102,8 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
       // it. −8 takes back the gap they keep under a strip.
       const { beside } = el.dataset
       stripHeight.set(`${beside ? Math.max(-8, el.offsetTop + el.offsetHeight - 92) : Math.ceil(el.getBoundingClientRect().height)}px`)
-      stripFoot.set(beside === 'row' ? null : el.offsetTop + el.offsetHeight)
+      // (beside a page the strip hangs over the Karte only: no plan stands under it)
+      stripFoot.set(beside === 'row' || splitMapLeft() ? null : el.offsetTop + el.offsetHeight)
     }
     put()
     if (typeof ResizeObserver === 'undefined') return gone

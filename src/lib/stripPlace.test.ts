@@ -49,4 +49,15 @@ describe('placeStrip', () => {
     const { refused } = placeStrip(shut.el, shut.bar, {})
     expect(place({ row: 756, hang: 756, height: 110 }, refused)).toBe('hang')
   })
+  it('beside a page it stands over the Karte, and never goes back over the page', () => {
+    document.documentElement.dataset.splitMap = ''
+    const pane = document.body.appendChild(document.createElement('div'))
+    pane.className = 'map-pane'
+    pane.getBoundingClientRect = () => ({ left: 1720 }) as DOMRect
+    const { el, bar } = strip({ row: 500, hang: 400, height: 110, needs: 900 })
+    expect(placeStrip(el, bar, {}).place).toBe('hang')
+    expect(el.style.getPropertyValue('--ml-x')).toBe('1736px')
+    pane.remove()
+    delete document.documentElement.dataset.splitMap
+  })
 })
