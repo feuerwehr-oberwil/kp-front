@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -8,11 +8,16 @@ let dir
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'visual-report-')) })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
-/** One state per result, through the script as CI calls it. */
-const verdict = (results) => {
-  const specs = results.map((r, i) => ({ title: `state-${i}`, tests: [{ projectName: 'visual', results: [{ attachments: [], errors: [], ...r }] }] }))
-  writeFileSync(join(dir, 'report.json'), JSON.stringify({ suites: [{ specs }] }))
-  const run = spawnSync(process.execPath, ['scripts/visual-report.mjs', join(dir, 'report.json'), dir], { encoding: 'utf8' })
+/** One state per result, through the script as CI calls it: a report per stack, `null` = never written. */
+const verdict = (...stacks) => {
+  let n = 0
+  const reports = stacks.map((results, s) => {
+    const path = join(dir, `report-${s}.json`)
+    const specs = results?.map((r) => ({ title: `state-${n++}`, tests: [{ projectName: 'visual', results: [{ attachments: [], errors: [], ...r }] }] }))
+    if (specs) writeFileSync(path, JSON.stringify({ suites: [{ specs }] }))
+    return path
+  })
+  const run = spawnSync(process.execPath, ['scripts/visual-report.mjs', ...reports, dir], { encoding: 'utf8' })
   return { code: run.status, table: run.stdout }
 }
 
@@ -30,4 +35,19 @@ it('fails for an error the app reported, and names it', () => {
   }])
   expect(code).toBe(3)
   expect(table).toContain('the app reported an error: on lage-phone via client-error: boom')
+})
+
+it('puts the states of every stack into one table', () => {
+  const picture = join(dir, 'shot.png')
+  writeFileSync(picture, Buffer.alloc(32))
+  const { code, table } = verdict([{ status: 'passed' }], [{ status: 'failed', attachments: [{ name: 'state-1-actual.png', path: picture }], errors: [{ message: 'Expected an image 10px by 10px, received 10px by 12px.' }] }])
+  expect(code).toBe(0)
+  expect(table).toMatch(/state-0` \| ✅ same[^]*state-1` \| ❌ changed size/)
+  expect(existsSync(join(dir, 'actual', 'state-1.png'))).toBe(true)
+})
+
+it('says so when one of the stacks shot nothing, and still counts an error of the other', () => {
+  const { code, table } = verdict(null, [{ status: 'failed', attachments: [{ name: 'client-errors.json' }], errors: [{ message: 'boom' }] }])
+  expect(code).toBe(3)
+  expect(table).toContain('No Playwright report from every stack')
 })

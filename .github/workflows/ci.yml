@@ -663,8 +663,7 @@ jobs:
   # Sixteen frozen states of the production container (Lage, Plan, Trupps, Verlauf, Rapport, kiosk,
   # an open sheet, an editor, the Karte home; tablet and phone, day and night) compared pixel by pixel with e2e/visual/baseline/
   # (e2e/screens.visual.ts, docs/testing/visual-regression.md). It catches what no assertion
-  # names: a merged visual pass that a later merge silently undid (#231). Its own runner loads
-  # the shared image alongside the browser and performance suites; a required check since
+  # names: a merged visual pass that a later merge silently undid (#231). A required check since
   # 2026-10-10. A red run's verdict table is in the job summary; the
   # pictures (expected, actual, diff) are the `visual-results` artifact, and `just visual-accept <run-id>` takes its
   # actuals as the new baselines — for a deliberate change only, in its own commit.
@@ -673,11 +672,14 @@ jobs:
     runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
     env:
-      SEED_PIN: '194731'   # the same throwaway values as «Image» — see the notes there
+      SEED_PIN: '194731'   # the same throwaway values as «Browser tests» — see the notes there
       ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
       COMPOSE_FILE: docker-compose.yml
-      OPEN_METEO_URL: '' # the backend records the real wind 20 s after its start
+      OPEN_METEO_URL: '' # no real wind in a picture – see «Performance walk»
+      # Half of the states on each. A state opens a browser context of its own on frozen data, so
+      # neither the split nor the neighbour can move a pixel; time is the only thing they share.
+      STACKS: shots-1 shots-2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -698,15 +700,13 @@ jobs:
         id: shots
         continue-on-error: true
         env:
-          E2E_BASE_URL: http://localhost:8000
           E2E_PIN: ${{ env.SEED_PIN }}
           VISUAL: '1'
-          PLAYWRIGHT_JSON_OUTPUT_NAME: visual-results/report.json
         run: |
           set +e
-          pnpm exec playwright test --project visual --reporter=list,json,html
+          .github/scripts/stacks.sh run bash -c 'pnpm exec playwright test --project visual --shard=${STACK#shots-}/2'
           shot=$?
-          node scripts/visual-report.mjs visual-results/report.json visual-results >> "$GITHUB_STEP_SUMMARY"
+          node scripts/visual-report.mjs test-results/shots-{1,2}/report.json visual-results >> "$GITHUB_STEP_SUMMARY"
           [ $? = 3 ] && echo "client-errors=true" >> "$GITHUB_OUTPUT"
           exit $shot
 

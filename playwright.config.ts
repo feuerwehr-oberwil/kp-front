@@ -88,6 +88,7 @@ export default defineConfig({
     // run elsewhere compares against them too, and is a look, not a verdict.
     {
       name: 'visual', testMatch: '**/*.visual.ts',
+      fullyParallel: true, // still one worker: it lets CI's two stacks take half of the states each (--shard)
       snapshotPathTemplate: '{testDir}/visual/baseline/{arg}{ext}',
       expect: { toHaveScreenshot: {
         animations: 'disabled', caret: 'hide', scale: 'css',

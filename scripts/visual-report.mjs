@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The screenshot regression tests' verdict, for people (docs/testing/visual-regression.md).
 //
-//   node scripts/visual-report.mjs <playwright-json-report> <out-dir>
+//   node scripts/visual-report.mjs <playwright-json-report> [<report> …] <out-dir>
 //
-// Reads Playwright's JSON report of the `visual` project and
+// Reads Playwright's JSON report of the `visual` project (one per stack: CI shoots on two) and
 //   - prints a Markdown table (one row per state: same / changed by N px / no baseline / broke) —
 //     CI appends it to the job summary;
 //   - copies every state's NEW picture to <out-dir>/actual/<state>.png, and the diff images to
@@ -17,19 +17,23 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
-const [reportPath, outDir] = process.argv.slice(2)
-if (!reportPath || !outDir) {
-  console.error('usage: node scripts/visual-report.mjs <playwright-json-report> <out-dir>')
+const reportPaths = process.argv.slice(2)
+const outDir = reportPaths.pop()
+if (!reportPaths.length || !outDir) {
+  console.error('usage: node scripts/visual-report.mjs <playwright-json-report> [<report> …] <out-dir>')
   process.exit(2)
 }
 
 const lines = ['### Screenshots vs `e2e/visual/baseline/`', '']
-if (!existsSync(reportPath)) {
-  lines.push('> [!WARNING]', '> No Playwright report: the run broke before any state was shot. See the job log.')
+const written = reportPaths.filter((path) => existsSync(path))
+if (written.length < reportPaths.length) {
+  lines.push('> [!WARNING]', '> No Playwright report from every stack: a run broke before any state was shot. See the job log.', '')
+}
+if (!written.length) {
   console.log(lines.join('\n'))
   process.exit(0)
 }
-const report = JSON.parse(readFileSync(reportPath, 'utf8'))
+const suites = written.flatMap((path) => JSON.parse(readFileSync(path, 'utf8')).suites ?? [])
 
 /** width × height of a PNG, from its IHDR chunk */
 function pngArea(path) {
@@ -43,7 +47,7 @@ function* tests(suite) {
 }
 
 const rows = []
-for (const suite of report.suites ?? []) {
+for (const suite of suites) {
   for (const { title, test } of tests(suite)) {
     if (test.projectName !== 'visual') continue
     const result = test.results.at(-1)
@@ -70,6 +74,7 @@ for (const suite of report.suites ?? []) {
   }
 }
 
+rows.sort((a, b) => (a.title < b.title ? -1 : 1))
 lines.push('| State | Result |', '| --- | --- |', ...rows.map((r) => `| \`${r.title}\` | ${r.verdict} |`))
 if (rows.some((r) => !r.ok)) {
   lines.push(
