@@ -10,6 +10,7 @@ import { storeyMove, withDrawingStorey, type SheetDrawing } from '../lib/floorPa
 import { DOOR_SNAP_PX, isDoor, nearestWall, seatDoor } from '../lib/grundriss'
 import { fanOffsets, type PilePoint } from '../lib/labelPass'
 import { useLayer } from '../lib/overlays/layer'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 interface Args {
   /** the ARMED tool as the board reads it (a select-only surface reads 'pan') */
@@ -29,9 +30,8 @@ interface Args {
   /** a plain sheet's storey drawings (Modul 6 with its storeys side by side): a symbol landing in
    *  one takes its storey (lib/floorPackBinding · withDrawingStorey); empty elsewhere */
   drawings: readonly SheetDrawing[]
-  floorAt: (y: number) => number
-  localY: (y: number, floor: number) => number
-  mapY: (floor: number | undefined, ly: number) => number
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   sW: number
   sH: number
   /** a storey tile's height / width – a dragged Durchgang turns along the Wand it lands on */
@@ -81,9 +81,10 @@ interface Args {
  * happens to be on top. Three Trupps at the stair door no longer hand out the wrong card.
  */
 export function useWbChipDrag({
-  tool, readOnly, annos, selId, editId, setSelId, setSelIds, setNotePanelId, toNorm, stack, drawings, floorAt, localY, mapY, sW, sH, tileAR,
+  tool, readOnly, annos, selId, editId, setSelId, setSelIds, setNotePanelId, toNorm, stack, drawings, geo, sW, sH, tileAR,
   attachmentLines, pushPast, set, emit, activeId, onLinkLineTrupp, panFrom, stopPan, scale, pileUnder,
 }: Args) {
+  const { floorAt, place, mapX, mapY } = geo
   const chipDrag = useRef<{
     id: string; moved: boolean; sx: number; sy: number; floorOffset: number
     /** the pressed chip, moved by `translate` while the drag is not `live` */
@@ -204,7 +205,7 @@ export function useWbChipDrag({
     // on the floor-stack the chip drags FREELY across storeys: the floor follows the cursor,
     // y is re-localised into whichever storey the pointer is over. Single-sheet docs unchanged.
     const f = (stack ? floorAt(n[1]) : a.floor) ?? 0
-    const point: BoardPoint = [n[0], localY(n[1], f), f]
+    const point = place(n, f)
     d.last = point
     if (d.live) { set(movedTo(d, point)); return }
     // the chip's anchor goes where the finger is (the same jump-to-the-finger the board write makes)
@@ -257,9 +258,10 @@ export function useWbChipDrag({
   const joinFor = (a: BoardAnno | undefined): { lineId: string; out: Partial<BoardAnno> } | null => {
     if (a?.kind !== 'resource' || !a.truppId || a.x == null || a.y == null || !sW || !sH) return null
     const join = nearestFreeEndpoint<BoardPoint>(
-      [a.x * sW, mapY(a.floor, a.y) * sH],
+      [mapX(a.floor, a.x) * sW, mapY(a.floor, a.y) * sH],
       attachmentLines,
-      (p) => [p[0] * sW, mapY(p[2] ?? 0, p[1]) * sH],
+      // where the storeys stand apart, an end on the next one is out of reach
+      (p) => (geo.apart && (p[2] ?? 0) !== (a.floor ?? 0) ? [Infinity, Infinity] : [mapX(p[2] ?? 0, p[0]) * sW, mapY(p[2] ?? 0, p[1]) * sH]),
     )
     if (!join) return null
     return { lineId: join.lineId, out: join.endpoint === 'start' ? { startAttachment: objectAttachment(a.id) } : { endAttachment: objectAttachment(a.id) } }

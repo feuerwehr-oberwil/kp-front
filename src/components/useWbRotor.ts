@@ -7,6 +7,7 @@ import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { MAGNET_DWELL_MS, MAGNET_RADIUS_PX } from '../lib/lineAttachments'
 import { SHAPE_AXIS_GRIPS, SHAPE_DEFS, SHAPE_FREE_ASPECT, SHAPE_MAX_N, SHAPE_MIN_N, rotationBoundsN, rotationBox, rotationGripOffPx, rotationRun, shapeAspect, shapeAspectMax } from '../lib/shapes'
 import { freeResizeLocal, rotationEnd, rotationEndDeg, rotorDeg } from '../lib/rotorMath'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 /** How far an Absperrkreis may be dragged out on a plan, in plan-width fractions: twice the
  *  sheet. A cordon legitimately reaches past the paper (the Karte's radius stepper caps at
@@ -18,12 +19,15 @@ interface Args {
   tool: BoardTool
   readOnly: boolean
   annos: BoardAnno[]
-  boardRef: React.RefObject<HTMLDivElement | null>
   /** the board's placement press in flight (usePlanCreate · inkDown) — a claim made under it pauses the pan */
   inkTap: React.RefObject<unknown>
   toNorm: (clientX: number, clientY: number) => [number, number] | null
-  localY: (y: number, floor: number) => number
-  mapY: (floor: number | undefined, ly: number) => number
+  /** the board on the glass: `w` is one storey's width in client px */
+  boardUnit: () => { w: number } | null
+  /** a stored point → client px */
+  toClient: (floor: number | undefined, x: number, y: number) => { x: number; y: number } | null
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   sW: number
   /** the Rotation's length ceiling and width on this sheet (lib/shapes · rotationBoundsN) */
   rotN: ReturnType<typeof rotationBoundsN>
@@ -50,7 +54,7 @@ interface Args {
  * unchanged. The handlers are the former inline ones, unchanged, re-created on every render with
  * that render's values (no memo).
  */
-export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, localY, mapY, sW, rotN, pushPast, show, land, emit, activeId, onStepEnd }: Args) {
+export function useWbRotor({ tool, readOnly, annos, inkTap, toNorm, toClient, boardUnit, geo, sW, rotN, pushPast, show, land, emit, activeId, onStepEnd }: Args) {
   // drag-to-rotate a selected directional symbol — mirrors the map's rotor handle
   // `rot` = the shape's rotation at grab time and `free` = per-axis resize allowed — captured
   // on pointer-down so a corner drag can be resolved in the shape's own rotated frame
@@ -93,17 +97,17 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
   }
   useEffect(() => () => { if (rotDwellTimer.current) clearTimeout(rotDwellTimer.current) }, [])
   /** Track the claim under a point and answer with the symbol it has actually taken — `null`
-   *  until the ring has closed. `pt` is in the client px both gestures work in. */
-  const claimRotTarget = (pt: { x: number; y: number }, skipId?: string) => {
-    const r = boardRef.current?.getBoundingClientRect()
-    if (!r || !r.width) { clearRotMagnet(); return null }
+   *  until the ring has closed. `pt` is in the client px both gestures work in, on storey `floor`:
+   *  where the storeys stand apart, a symbol of the next one is no target. */
+  const claimRotTarget = (pt: { x: number; y: number }, floor: number, skipId?: string) => {
     let best: { a: BoardAnno; d: number } | null = null
     for (const a of annos) {
       if (a.id === skipId || (a.kind !== 'symbol' && a.kind !== 'resource')) continue
-      if (a.x == null || a.y == null) continue
-      // mapY folds the sheet's own y into the stack's, so a claim lands on the floor it is drawn on
-      const x = r.left + a.x * r.width, y = r.top + mapY(a.floor, a.y) * r.height
-      const d = Math.hypot(x - pt.x, y - pt.y)
+      if (a.x == null || a.y == null || (geo.apart && (a.floor ?? 0) !== floor)) continue
+      // where it is drawn, so a claim lands on the floor under the finger
+      const at = toClient(a.floor, a.x, a.y)
+      if (!at) { clearRotMagnet(); return null }
+      const d = Math.hypot(at.x - pt.x, at.y - pt.y)
       if (d < MAGNET_RADIUS_PX && (!best || d < best.d)) best = { a, d }
     }
     if (!best) { clearRotMagnet(); return null }
@@ -127,11 +131,9 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
     return cur.armed ? cur : null
   }
   /** the same claim, answered in the client px an end drag needs */
-  const trackEndMagnet = (id: string, pt: { x: number; y: number }) => {
-    const hit = claimRotTarget(pt, id)
-    const r = boardRef.current?.getBoundingClientRect()
-    if (!hit || !r || !r.width) return null
-    return { x: r.left + hit.x * r.width, y: r.top + mapY(hit.floor, hit.y) * r.height }
+  const trackEndMagnet = (id: string, pt: { x: number; y: number }, floor: number) => {
+    const hit = claimRotTarget(pt, floor, id)
+    return hit && toClient(hit.floor, hit.x, hit.y)
   }
 
   // angle from the glyph centre to the pointer becomes the rotation (+90° so the
@@ -145,9 +147,9 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
     if (mode === 'radius') {
       // an Absperrkreis is ink, not a `.wb-anno` chip: its centre is the stored point, read
       // through the same board rect every other plan gesture works in
-      const rect = boardRef.current?.getBoundingClientRect()
-      if (!rect?.width || !a) return
-      cx = rect.left + (a.x ?? 0) * rect.width; cy = rect.top + mapY(a.floor, a.y ?? 0) * rect.height
+      const at = a && toClient(a.floor, a.x ?? 0, a.y ?? 0)
+      if (!at) return
+      cx = at.x; cy = at.y
     } else {
       const anno = (e.currentTarget as HTMLElement).closest('.wb-anno')
       const glyph = (anno?.querySelector('.ts, .shape-glyph') ?? anno) as HTMLElement | null
@@ -196,16 +198,21 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
       const f = st.fixed
       // the grip floats past the cap, so the END is the pointer pulled back along the run
       let { x: ex, y: ey } = rotationEnd({ x: e.clientX, y: e.clientY }, f, st.gripOffPx)
-      const snap = trackEndMagnet(st.id, { x: ex, y: ey })
+      // where the storeys stand apart the end stays on the Form's own, at its edge
+      const over = geo.apart ? toNorm(ex, ey) : null
+      const at = over && geo.place(over, st.floor)
+      const kept = at && toClient(st.floor, at[0], at[1])
+      if (kept) { ex = kept.x; ey = kept.y }
+      const snap = trackEndMagnet(st.id, { x: ex, y: ey }, st.floor)
       if (snap) { ex = snap.x; ey = snap.y }
       const runN = Math.max(SHAPE_MIN_N, Math.min(st.maxN, Math.hypot(ex - f.x, ey - f.y) / sW))
       const box = rotationBox(runN, rotN.w)
       const mid = toNorm((f.x + ex) / 2, (f.y + ey) / 2)
       if (!mid) return
+      // toNorm is board-global; what is stored is storey-local, on the loop's own storey
+      const [x, y] = geo.place(mid, st.floor)
       show(st.id, {
-        // toNorm is board-global; stored y is storey-local — on a floor stack the raw value
-        // would multiply through mapY and teleport the loop down the stack
-        x: mid[0], y: localY(mid[1], st.floor),
+        x, y,
         rotation: rotationEndDeg(st.mode, f, { x: ex, y: ey }),
         sizeN: box.size,
         aspect: Math.round(box.aspect * 1000) / 1000,
@@ -253,8 +260,8 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
       // Absperrkreis: the grip rides the ring, so the pointer's distance from the centre IS the
       // radius — the same «drag from the centre outward» the placement gesture used, in
       // plan-width fractions (types · BoardAnno.radiusN)
-      const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
-      show(st.id, { radiusN: Math.max(appConfig.drawing.circleMinRadiusN, Math.min(CIRCLE_MAX_N, Math.hypot(e.clientX - st.cx, e.clientY - st.cy) / rect.width)) })
+      const unit = boardUnit(); if (!unit) return
+      show(st.id, { radiusN: Math.max(appConfig.drawing.circleMinRadiusN, Math.min(CIRCLE_MAX_N, Math.hypot(e.clientX - st.cx, e.clientY - st.cy) / unit.w)) })
       return
     }
     if (st.mode === 'cage') {

@@ -35,8 +35,9 @@ export const MAX_SCALE = 8
 export const MAX_SCALE_STACK = 10.4
 
 /** A board view as it is remembered: the layout zoom, the pan offset in canvas px, and the
- *  `sig` the plan had when it was put away (see boardViewSignature). */
-export interface BoardView { scale: number; x: number; y: number; sig: string }
+ *  `sig` the plan had when it was put away (see boardViewSignature). `cols` = the columns the
+ *  Gebäude's storeys stood in (lib/floorArrangement; absent = one). */
+export interface BoardView { scale: number; x: number; y: number; sig: string; cols?: number }
 /** planId → last view. Held by the CALLER, like the plan undo stacks (see Whiteboard · hist):
  *  the Whiteboard unmounts on every surface switch, so a memory kept in its own state would be
  *  thrown away by the very act it exists to survive. */
@@ -53,10 +54,11 @@ const isAt = (v: { scale: number; x: number; y: number }, w: typeof v) => v.scal
  *
  * Remembered only while the plan still LOOKS the way it did: a zoom into the top-left corner of
  * a plan whose image, floor stack or calibration has since changed frames something else now, so
- * a stale `sig` falls back to fit instead of dropping the operator somewhere arbitrary.
+ * a stale `sig` falls back to fit instead of dropping the operator somewhere arbitrary. The same
+ * goes for storeys that stand in another number of columns now (`cols`, when that is known).
  */
-export const resumeBoardView = (saved: BoardView | undefined, sig: string, fit: { scale: number; x: number; y: number } = FIT_VIEW) =>
-  (saved && saved.sig === sig ? { scale: saved.scale, x: saved.x, y: saved.y } : { scale: fit.scale, x: fit.x, y: fit.y })
+export const resumeBoardView = (saved: BoardView | undefined, sig: string, fit: { scale: number; x: number; y: number } = FIT_VIEW, cols?: number) =>
+  (saved && saved.sig === sig && (cols == null || (saved.cols ?? 1) === cols) ? { scale: saved.scale, x: saved.x, y: saved.y } : { scale: fit.scale, x: fit.x, y: fit.y })
 
 /**
  * What must still hold for a remembered view to mean the same thing. Deliberately NOT derived
@@ -114,7 +116,7 @@ export function useBoardView(
     // to close over the plan that was showing, and the surface switch that unmounts us also
     // re-renders with the next one. Every pan/zoom already funnels through here. A fitted board
     // leaves nothing: it opens fitted again, to the strip of then.
-    if (memory) memory.views.current[memory.planId] = rested.current ? undefined : { scale: s, x: p.x, y: p.y, sig: memory.signature }
+    if (memory) memory.views.current[memory.planId] = rested.current ? undefined : { scale: s, x: p.x, y: p.y, sig: memory.signature, cols: restRef.current.cols }
   }
   /** «Einpassen» */
   const fitView = () => applyView(restRef.current.scale, { x: restRef.current.x, y: restRef.current.y })
@@ -124,7 +126,7 @@ export function useBoardView(
    *  would wipe the view of the plan coming in. */
   const takeRest = (rest: BoardRest, hold: boolean) => {
     const was = restRef.current
-    if (isAt(rest, was) && rest.top === was.top) return
+    if (isAt(rest, was) && rest.top === was.top && rest.cols === was.cols && rest.shiftX === was.shiftX) return
     restRef.current = rest
     if (rested.current && !(hold && rest.top !== was.top)) show(rest.scale, { x: rest.x, y: rest.y })
   }
@@ -134,7 +136,7 @@ export function useBoardView(
   useEffect(() => {
     if (!memory || restored.current === memory.planId) return
     restored.current = memory.planId
-    const v = resumeBoardView(memory.views.current[memory.planId], memory.signature, restRef.current)
+    const v = resumeBoardView(memory.views.current[memory.planId], memory.signature, restRef.current, restRef.current.cols)
     applyView(v.scale, { x: v.x, y: v.y })
     // keyed on the plan ONLY: a signature that changes mid-visit (a calibration saved while you
     // work) must not yank the view you are looking at — it is compared on the way back in.
@@ -162,8 +164,9 @@ export function useBoardView(
     if (n < rest.scale) { applyView(n, { x: 0, y: rest.y }); return }
     const k = n / s
     // board is rendered centred + `centreShift` lower (see the board transform), so
-    // the y focal centre is the canvas centre shifted down by the same amount
-    const cx = el.clientWidth / 2, cy = el.clientHeight / 2 + shiftRef.current
+    // the y focal centre is the canvas centre shifted down by the same amount – and the grid of
+    // storeys, off centre between its side lanes, shifts the x one (`shiftX`)
+    const cx = el.clientWidth / 2 + (rest.shiftX ?? 0), cy = el.clientHeight / 2 + shiftRef.current
     const fx = mx ?? cx, fy = my ?? cy
     applyView(n, { x: (fx - cx) * (1 - k) + k * p.x, y: (fy - cy) * (1 - k) + k * p.y })
   }
@@ -172,6 +175,9 @@ export function useBoardView(
   useEffect(() => {
     const el = canvasEl ?? canvasRef.current; if (!el) return
     const onWheel = (e: WheelEvent) => {
+      // a Messungen list longer than the board scrolls under the wheel (a pinch still zooms the board)
+      const list = !e.ctrlKey && e.target instanceof Element && e.target.closest('.wb-readings-list')
+      if (list && list.scrollHeight > list.clientHeight) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
       zoomNow.current(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top)
@@ -180,5 +186,5 @@ export function useBoardView(
     return () => el.removeEventListener('wheel', onWheel)
   }, [canvasEl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { scale, pos, scaleRef, posRef, restRef, applyView, fitView, takeRest, zoomTo, zoom, clamp }
+  return { scale, pos, scaleRef, posRef, restRef, rested, applyView, fitView, takeRest, zoomTo, zoom, clamp }
 }

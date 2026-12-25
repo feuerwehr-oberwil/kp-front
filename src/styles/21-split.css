@@ -67,6 +67,10 @@
 [data-split-map]:has(.az-tafel) .ml { max-height: calc(100dvh - 32px); }
 [data-split-map]:has(.az-tafel) .ml-more { display: none; }
 
+/* A page at full width ends 28px short of the screen (lib/splitView · FULL_GAP), and its tool rail with
+   it: the Verlauf, placed by the screen, keeps that far off too, or it lies on the rail. */
+@media (--not-phone) { [data-split='full'] .journal-drawer { right: calc(var(--vrail-w, -10px) + 54px); } }
+
 /* The Verlauf: on the Karte (10-journal), or a column of its own where there is room for three. */
 @media (--third-column) {
   [data-split-map]:has(.journal-drawer) { --jr-lane: 644px; --split-r: 644px; }

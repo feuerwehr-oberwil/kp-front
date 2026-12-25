@@ -14,7 +14,7 @@ const board = (draftOpen: boolean) => render(
   <div className="wb-canvas">
     <div className="wb-ink" />
     <WbInkLayer annos={[]} draft={draft} draftFloor={0} draftOpen={draftOpen} color="#000" width={3} dashed={false}
-      hiddenTrails={new Set()} mapY={(_f, y) => y} sW={400} sH={300} />
+      hiddenTrails={new Set()} mapX={(_f, x) => x} mapY={(_f, y) => y} sW={400} sH={300} />
   </div>)
 
 afterEach(cleanup)
