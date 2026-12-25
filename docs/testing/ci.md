@@ -38,12 +38,14 @@ in parallel, and `just ci-no-backend` runs all but the backend:
   today one rule, `no-floating-promises`. CI's Frontend job runs it after `ci-frontend`. It is not
   part of `ci-frontend`, so the pre-push hook skips it: with the untyped rules in one process eslint
   ran out of heap (26.11.2026).
-- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
-  four workers so it can coexist with TypeScript and pytest on a developer machine, eight
-  under `ci-no-backend`, where no pytest runs beside it. How it runs: [below](#the-unit-suite).
-  The plain tests of the sync harness
-  (`sim/repro/`) are part of it. The merge properties, the engine simulator and its campaign
-  are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
+- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It starts as
+  many workers as the machine has room for (`scripts/unit-pool.ts` · `unitWorkers`: three quarters
+  of the CPUs, fewer on a busy machine, all of them on a runner with four); `just ci-unit 4` sets
+  the number. `ci-all` runs four, so it can coexist with TypeScript and pytest, and `ci-no-backend`
+  eight. How the suite runs, and in parts on several machines: [below](#the-unit-suite). The plain
+  tests of the sync harness (`sim/repro/`) are part of it. The merge properties, the engine
+  simulator and its campaign are long by design and run by hand only
+  ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
   (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
@@ -280,6 +282,12 @@ When a test behaves differently in the suite than alone:
 - `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.
 - `pnpm test --sequence.seed=7` runs the files in another order, the same one for the same number;
   with `--sequence.shuffle` the tests inside each file change their order too.
+
+**In parts, on several machines.** `just ci-unit-shard 1/3` runs a third of the files, by estimated
+work, and writes `.vitest-reports/`; `just ci-unit-merge` needs that folder from all shards, from the
+same commit at the same path. It adds up the coverage, checks the floor and writes
+`coverage/coverage-summary.json`. It refuses reports that are not the whole suite: a test file that
+ran in no shard, or in two. A shard alone checks no floor.
 
 **Coverage** is V8's. `scripts/unit-coverage.ts` adds the reports of the test files up 50 at a time
 instead of one by one, which took 42 s after the last test. The files that no test loads count as

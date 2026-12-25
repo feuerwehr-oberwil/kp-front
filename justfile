@@ -293,7 +293,7 @@ hooks:
 # Run the frontend, coverage, backend and static-analysis gates together (just >=1.56); --jobs 1 runs them serially.
 [group('Quality')]
 [parallel]
-ci-all: ci-frontend ci-lint-typed ci-unit ci-backend ci-static-analysis
+ci-all: ci-frontend ci-lint-typed (ci-unit "4") ci-backend ci-static-analysis
 
 # (With no pytest beside it the suite takes 8 workers: 241 s → 178 s on 19.10.2026.)
 # The frontend gates only: static checks and build beside the unit suite and the static analysis.
@@ -340,11 +340,28 @@ _ci-frontend:
 ci-lint-typed:
     pnpm lint:typed
 
-# (CI's «Frontend unit tests» job. CI's 4-vCPU runner takes 4 workers too.)
-# Full frontend suite and unchanged coverage floor; 4 workers leave cores for tsc and pytest beside it.
+# (As many workers as the machine has room for: scripts/unit-pool.ts · unitWorkers. `just ci-unit 4`
+# sets the number: `ci-all` does, to leave cores for tsc and pytest beside it.)
+# Full frontend suite and unchanged coverage floor, in one command.
 [group('Quality')]
-ci-unit workers="4":
-    pnpm test:coverage --maxWorkers={{workers}}
+ci-unit workers="":
+    pnpm test:coverage {{ if workers == "" { "" } else { "--maxWorkers=" + workers } }}
+
+# (`just ci-unit-shard 1/3`: a third of the test files by estimated work. The shards together are
+# the suite. Results and coverage go to .vitest-reports/; a shard checks no coverage floor. Its own
+# coverage folder, because a run empties the folder when it starts: shards may run side by side.)
+# One part of `ci-unit`, for a machine of its own; `just ci-unit-merge` finishes the check.
+[group('Quality')]
+ci-unit-shard shard:
+    pnpm test:coverage --shard={{shard}} --coverage.reportsDirectory=coverage/shard-{{replace(shard, "/", "-")}} --reporter=default {{ if env("GITHUB_ACTIONS", "") == "" { "" } else { "--reporter=github-actions" } }} --reporter=blob
+
+# (Needs the .vitest-reports/ of all shards, from the same commit and the same checkout path. It
+# fails when a test failed, when a test file ran in no shard or in two, and below the floor in
+# scripts/coverage-floor.json. Writes coverage/coverage-summary.json, as `ci-unit` does.)
+# Add up the shards of `ci-unit-shard`: every test file ran, coverage of the whole suite, its floor.
+[group('Quality')]
+ci-unit-merge:
+    pnpm test:coverage --merge-reports
 
 # Backend checks against a throwaway database on the dev Postgres, including migration/model drift.
 [group('Quality')]

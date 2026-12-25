@@ -26,12 +26,14 @@ export default defineConfig((env) => ({
     // Packages with state a test can change are evaluated for each file, like our own modules: the
     // databases of fake-indexeddb, the platform Capacitor saw when it was imported, Base UI's idea
     // of the browser and its open layers.
-    // The coverage provider is loaded by Node itself: Vite's runner has no `import.meta.resolve`.
+    // The coverage provider is loaded by Node itself: Vite's runner has no `import.meta.resolve`,
+    // and in a merge of shards, which starts with their module lists, it takes every module of the
+    // project for loaded already.
     server: { deps: { inline: [/fake-indexeddb/, /@capacitor\//, /@base-ui\//], external: [/scripts\/unit-coverage\.ts/] } },
-    // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`just ci-unit`), and
-    // fails below the floor in scripts/coverage-floor.json. The floor only goes up —
-    // `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point of
-    // slack, so an unrelated refactor does not trip it) and never lowers it. Components count
+    // Coverage (08.10.2026): CI measures the whole suite ONCE (`just ci-unit`, or its shards and
+    // `just ci-unit-merge`) and fails below the floor in scripts/coverage-floor.json. The floor only
+    // goes up – `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point
+    // of slack, so an unrelated refactor does not trip it) and never lowers it. Components count
     // too: a surface without a test should show as a gap, not be outside the measurement.
     coverage: {
       provider: 'custom',

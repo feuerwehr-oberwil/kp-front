@@ -15,6 +15,8 @@ __pycache__/
 
 # vitest coverage output (`pnpm test:coverage`)
 /coverage/
+# results of the unit shards (`just ci-unit-shard`)
+/.vitest-reports/
 
 # Local mutation reports and incremental results (pnpm test:mutation).
 /reports/

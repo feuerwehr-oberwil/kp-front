@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import coverage from './unit-coverage.ts'
 import { unitWorkers } from './unit-pool.ts'
 
@@ -55,10 +55,33 @@ it.each([
 ])('workers on %s', (_, { cpus, freeGb, load }, workers) => { expect(unitWorkers(cpus, freeGb, load)).toBe(workers) })
 
 describe.concurrent('coverage', () => {
-  it('counts what a test covered in either file, and the file no test loads', async () => {
-    await vitest('unit-coverage', '--coverage', `--coverage.reportsDirectory=${join(dir, 'whole')}`, '--maxWorkers=2')
-    expect(json('whole/coverage-summary.json').total.functions).toMatchObject({ total: 3, covered: 2 })
+  const covered = (name, ...args) => vitest('unit-coverage', '--coverage', `--coverage.reportsDirectory=${join(dir, name)}`, '--maxWorkers=2', ...args)
+  const shard = (i) => covered(`shard${i}`, `--shard=${i}/2`, '--reporter=blob', `--outputFile=${join(dir, 'reports', `blob-${i}.json`)}`)
+  let whole, shards, merged, gap
+
+  beforeAll(async () => {
+    [whole, ...shards] = await Promise.all([covered('whole'), shard(1), shard(2)])
+    mkdirSync(join(dir, 'half'))
+    copyFileSync(join(dir, 'reports', 'blob-1.json'), join(dir, 'half', 'blob-1.json'));
+    [merged, gap] = await Promise.all([covered('merged', `--mergeReports=${join(dir, 'reports')}`), covered('gap', `--mergeReports=${join(dir, 'half')}`)])
   }, 60_000)
+
+  it('of the shards adds up to the coverage of one run, with the file no test loads', () => {
+    expect(json('whole/coverage-summary.json').total.functions).toMatchObject({ total: 3, covered: 2 })
+    expect(json('merged/coverage-summary.json')).toEqual(json('whole/coverage-summary.json'))
+  })
+
+  it('fails below the floor for the whole suite, not for a shard', () => {
+    const below = 'does not meet global threshold'
+    expect(shards.map(({ code }) => code)).toEqual([0, 0])
+    expect([whole.code, merged.code]).toEqual([1, 1])
+    expect([whole.output, merged.output]).toEqual([expect.stringContaining(below), expect.stringContaining(below)])
+  })
+
+  it('is refused when a shard is missing', () => {
+    expect(gap.code).toBe(1)
+    expect(gap.output).toContain('not one run of the whole suite')
+  })
 
   it('adds the reports up in batches, not one by one', async () => {
     const provider = await coverage.getProvider()

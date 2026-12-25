@@ -1,5 +1,5 @@
 // How Vitest runs the unit suite (vitest.config.ts · test): warm worker processes, in an order that
-// keeps them warm.
+// keeps them warm, and shards of about equal length.
 //
 // Vitest's default starts a fresh process per test file. On 895 files that was most of the bill
 // (25.12.2026, CPU seconds over all workers): 409 s to load and build jsdom, 119 s for the setup
@@ -10,7 +10,7 @@
 //
 // A test that behaves differently here than alone: `pnpm test --pool=forks --isolate <file>` runs
 // it in a fresh process.
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
@@ -54,13 +54,30 @@ export const warmForks: PoolRunnerInitializer = {
 const isDom = ({ moduleId }: TestSpecification) => readFileSync(moduleId, 'utf8').includes('@vitest-environment jsdom')
 
 /** `test.sequence.sequencer`: all jsdom files, then all node files, because a worker serves one
- *  environment and ends when the next file in the queue wants the other. */
+ *  environment and ends when the next file in the queue wants the other. Shards by estimated work
+ *  instead of by file count. */
 export class WarmSequencer extends BaseSequencer {
   override async sort(files: TestSpecification[]) {
     const { seed } = this.ctx.config.sequence
     const order = seed == null ? await super.sort(files) : shuffled(files, seed)
     const dom = new Set(order.filter(isDom))
     return [...dom, ...order.filter((file) => !dom.has(file))]
+  }
+
+  /** Every shard takes the next largest file as soon as it is the emptiest. The estimate is the
+   *  file's size, four times as much for a jsdom file: within 13 % of the mean on the times of
+   *  25.12.2026, and there is no table of times to keep. Same checkout, same shards. */
+  override async shard(files: TestSpecification[]) {
+    const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 }
+    const work = files.map((file) => ({ file, cost: 4000 + statSync(file.moduleId).size * (isDom(file) ? 4 : 1) }))
+      .sort((a, b) => b.cost - a.cost || (a.file.moduleId < b.file.moduleId ? -1 : 1))
+    const shards = Array.from({ length: count }, () => ({ cost: 0, files: [] as TestSpecification[] }))
+    for (const { file, cost } of work) {
+      const emptiest = shards.reduce((least, shard) => (shard.cost < least.cost ? shard : least))
+      emptiest.cost += cost
+      emptiest.files.push(file)
+    }
+    return shards[index - 1].files
   }
 }
 
