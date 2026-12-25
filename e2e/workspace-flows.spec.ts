@@ -147,7 +147,7 @@ test('closing another Einsatz from the list retries an unreadable crew roster be
   expect(created.status()).toBe(201)
   const { id } = await created.json()
   try {
-    await page.route(`**/api/incidents/${id}/workspace`, (route) => route.fulfill({ status: 503 }), { times: 1 })
+    await page.route(`**/api/incidents/${id}/workspace*`, (route) => route.fulfill({ status: 503 }), { times: 1 })
     await page.locator('.ip-switch-btn').click()
     await page.getByRole('button', { name: 'Alle Einsätze', exact: true }).click()
     const list = page.getByRole('dialog', { name: 'Einsätze' })

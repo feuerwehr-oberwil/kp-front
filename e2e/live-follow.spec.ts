@@ -88,7 +88,7 @@ test('after an uncached Einsatz fails to open, the on-screen Trupp can still sen
   try {
     await openOnTrupps(page, new URL(created.url()).origin)
     const detail = 'Einsatz derzeit nicht erreichbar'
-    await page.route(`**/api/incidents/${id}/workspace`, (route) => route.fulfill({ status: 503, json: { detail } }))
+    await page.route(`**/api/incidents/${id}/workspace*`, (route) => route.fulfill({ status: 503, json: { detail } }))
     await page.locator('.ip-switch-btn').click()
     await page.locator('.ip-menu').getByRole('button').filter({ hasText: title }).click()
     await expect(page.getByText(detail, { exact: true })).toBeVisible()

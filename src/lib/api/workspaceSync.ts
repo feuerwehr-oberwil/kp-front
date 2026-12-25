@@ -832,9 +832,10 @@ export class WorkspaceSync {
   }
 
   /** The server's copy for a merge of `entry`. With saves that got no answer, the server is asked
-   *  which save made the revision after theirs (`next_save`). */
+   *  which save made the revision after theirs (`next_save`). `entry.base` goes along as the copy a
+   *  difference can start from (api/workspace · ServerCopy); what comes back is the whole blob. */
   private readFor(entry: CacheEntry | null) {
-    return entry && notesOf(entry).length ? getWorkspace(this.incidentId, entry.baseRev) : getWorkspace(this.incidentId)
+    return getWorkspace(this.incidentId, entry && notesOf(entry).length ? entry.baseRev : undefined, entry?.base ? { rev: entry.baseRev, workspace: entry.base } : undefined)
   }
 
   /**

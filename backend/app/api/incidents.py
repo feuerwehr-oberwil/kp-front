@@ -21,7 +21,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from .. import alarm_update, audit, incident_archive, live_wait, storage
+from .. import alarm_update, audit, incident_archive, live_wait, storage, workspace_changes
 from ..alarm_validation import validate_trupp
 from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
 from ..auth.dependencies import (
@@ -494,6 +494,7 @@ async def get_workspace(
     response: Response,
     since: int | None = None,
     after: int | None = None,
+    have: int | None = None,
     wait: bool = False,
     open_: bool | None = Query(default=None, alias="open"),
     writer: str | None = None,
@@ -529,6 +530,14 @@ async def get_workspace(
     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
     wrote them). Absent → no `next_save` in the answer.
+
+    `have` is the revision of the copy the caller holds (-1: none). When what every revision since
+    then changed is on record here, the answer is those `changes` and the `check` of the whole blob
+    instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
+    (25.12.2026, app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+    what the record says: a record that is wrong, or of a revision number that was given twice (the
+    demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
+    older client) → the blob.
     """
     # Editors latch on read too (opening an incident GETs the workspace before any edit);
     # viewers (EL-Ansicht) don't — a read-only follower is not "the KP has it".
@@ -570,7 +579,16 @@ async def get_workspace(
     lifecycle = await resolved_lifecycle(db, incident_id, IncidentLifecycle(inc.is_archived, inc.status, inc.closed_at))
     response.headers.update(_lifecycle_headers(lifecycle))
     response.headers[PRESENTATION_HEADER] = await _presentation_marker(db, incident_id, lifecycle.is_open)
-    answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    since_then = None
+    if have is not None and isinstance(inc.map_workspace_json, dict):
+        since_then = workspace_changes.changes_between(incident_id, have, inc.workspace_rev)
+    if since_then is not None:
+        check = workspace_changes.check_of(workspace_changes.text_of(inc.map_workspace_json))
+        answer = WorkspaceRead(workspace_rev=inc.workspace_rev, changes=since_then, check=check)
+    else:
+        answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+        if have is not None:
+            answer.changes = None  # set, so it is in the answer: this server knows the question
     if after is not None:
         answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
     return answer

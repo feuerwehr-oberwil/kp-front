@@ -714,6 +714,14 @@ export interface paths {
          *     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
          *     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
          *     wrote them). Absent → no `next_save` in the answer.
+         *
+         *     `have` is the revision of the copy the caller holds (-1: none). When what every revision since
+         *     then changed is on record here, the answer is those `changes` and the `check` of the whole blob
+         *     instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
+         *     (25.12.2026, app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+         *     what the record says: a record that is wrong, or of a revision number that was given twice (the
+         *     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
+         *     older client) → the blob.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
@@ -9461,6 +9469,10 @@ export interface components {
             workspace_rev: number;
             /** Next Save */
             next_save?: string | null;
+            /** Changes */
+            changes?: unknown[][][] | null;
+            /** Check */
+            check?: string | null;
         };
     };
     responses: never;
@@ -10528,6 +10540,7 @@ export interface operations {
             query?: {
                 since?: number | null;
                 after?: number | null;
+                have?: number | null;
                 wait?: boolean;
                 open?: boolean | null;
                 writer?: string | null;

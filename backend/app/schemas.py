@@ -380,6 +380,12 @@ class WorkspaceRead(WorkspaceOut):
     """
 
     next_save: str | None = None
+    #: Only when the caller asked with `have`: what each revision since then changed
+    #: (workspace_changes · Step), and `workspace` is left out. Null → the whole blob is in the
+    #: answer – and this server knows changes, which is how a client learns that it may send them.
+    changes: list[list[list[Any]]] | None = None
+    #: With `changes`: the check of the whole blob they lead to (workspace_changes · check_of).
+    check: str | None = None
 
 
 #: Colours a saved drawing may carry.

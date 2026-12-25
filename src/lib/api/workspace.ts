@@ -6,6 +6,7 @@ import { ApiError, apiBeacon, apiGet, apiGetRaw, apiPut, LONG_POLL_TIMEOUT_MS } 
 import type { Trupp } from '../../types'
 import type { CachedWithout, Out } from './wire'
 import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
+import { applyWorkspaceSteps, checkOf, storedText, type Step } from './workspaceChanges'
 
 /** The blob on the wire. The app's typed view is `Saved` (lib/workspace): a `Saved` is a
  *  Workspace as it stands, and the way back in is sanitizeWorkspace, never a cast. */
@@ -14,7 +15,43 @@ export type Workspace = Record<string, unknown>
 type WorkspaceOut = Out<'WorkspaceOut'>
 /** What the plain read answers. `next_save` is there only when `after` was sent, and an older
  *  backend never sends it. */
-type WorkspaceRead = CachedWithout<Out<'WorkspaceRead'>, 'next_save'>
+type WorkspaceRead = Omit<CachedWithout<Out<'WorkspaceRead'>, 'next_save'>, 'changes' | 'check'>
+
+// --- the difference instead of the blob ------------------------------------------------------
+// One edit changes a few hundred bytes of a blob of ~38 KB gzipped, and every follower downloaded
+// all of it (25.12.2026). So this module keeps the last copy the server is known to have, tells the
+// server which revision that is (`have`), and gets only what changed since. Callers see none of
+// it: they get the whole blob, the one a download gives (docs/sync-and-offline.md · «The
+// difference instead of the blob»).
+/** A copy the server had at `rev`. */
+export interface ServerCopy { rev: number; workspace: Workspace }
+/** The last one this page saw, of the one Einsatz it follows. ⚠️ A hint and nothing more: whatever
+ *  is rebuilt from it is compared with the server's check, and thrown away when it is not equal. */
+let lastCopy: (ServerCopy & { id: string }) | null = null
+const copyOf = (id: string) => (lastCopy?.id === id ? lastCopy : null)
+
+/** What a read answers when it was asked with `have`: the whole blob, or the steps of each
+ *  revision since and the check of the blob they lead to. An older backend has neither field. */
+type ReadAnswer = WorkspaceRead & { changes?: Step[][] | null; check?: string | null }
+
+function keep(id: string, read: WorkspaceRead): WorkspaceRead {
+  lastCopy = read.workspace ? { id, rev: read.workspace_rev, workspace: read.workspace } : null
+  return read
+}
+
+/** The whole blob of an answer; null when it was sent as changes that do not lead to the server's
+ *  blob from the copy held here – the caller then asks again for all of it. */
+function wholeOf(id: string, answer: ReadAnswer, held: ServerCopy | null): WorkspaceRead | null {
+  const { changes, check, ...read } = answer
+  if (changes) {
+    let text: string | null = null
+    try { text = held && storedText(changes.reduce(applyWorkspaceSteps, held.workspace as unknown)) } catch { /* they do not fit */ }
+    if (text === null || checkOf(text) !== check) { lastCopy = null; return null }
+    // parsed anew, as a download is: no object is shared with the copy (or with what is on screen)
+    read.workspace = JSON.parse(text) as Workspace
+  }
+  return keep(id, read)
+}
 
 /** Which sync engine saved (backend api/incidents · X-Workspace-Writer): the follower read asks
  *  with the same id, and a range of revisions that is nothing but this engine's own saves comes
@@ -25,9 +62,15 @@ const writerHeader = (writer?: string): Record<string, string> | undefined =>
 
 /** The blob and its revision. `after`: a revision this device built a save on that got no answer –
  *  the answer then names the save that made the next revision (`next_save`, the `save` id of the
- *  puts below; null = one without an id). See workspaceSync · ancestorOf. */
-export const getWorkspace = (id: string, after?: number) =>
-  apiGet<WorkspaceRead>(`/api/incidents/${id}/workspace${after != null ? `?after=${after}` : ''}`)
+ *  puts below; null = one without an id). See workspaceSync · ancestorOf.
+ *  `cached`: the server's copy the caller has from an earlier page – after a reload it is the only
+ *  one, and the read then costs what changed since. */
+export async function getWorkspace(id: string, after?: number, cached?: ServerCopy): Promise<WorkspaceRead> {
+  const held = copyOf(id) ?? cached ?? null
+  const read = (...query: string[]) => apiGet<ReadAnswer>(`/api/incidents/${id}/workspace${query.length ? `?${query.join('&')}` : ''}`)
+  const named = after != null ? [`after=${after}`] : []
+  return wholeOf(id, await read(...named, `have=${held?.rev ?? -1}`), held) ?? keep(id, await read(...named))
+}
 // `slim=1`: only the revision comes back (workspace null). The engine reads nothing but the
 // rev off a push (workspaceSync · pushCurrent), and the full echo doubled the wire cost of
 // every save at field blob sizes. An older backend ignores the flag and keeps echoing — the
@@ -118,20 +161,39 @@ export type WorkspaceFollow = { workspace: Workspace | null; workspace_rev: numb
  * `X-Workspace-Rev` → `{ ownRev }`. The server decides, and only from what it has on record:
  * any revision it cannot vouch for as this engine's is the blob, as before.
  */
-export async function pollWorkspaceSince(
-  id: string,
-  sinceRev: number,
-  /** `open`: whether the caller shows the Einsatz as running — the server answers at once, rather
+export async function pollWorkspaceSince(id: string, sinceRev: number, opts?: FollowOptions): Promise<WorkspaceFollow> {
+  // `have` is what this page holds, which is not always `sinceRev`: a viewer's copy, or the one a
+  // round brought that an edit then kept from the screen. Any revision the server knows will do.
+  const held = copyOf(id)
+  const res = await follow(id, sinceRev, opts, `&have=${held?.rev ?? -1}`)
+  if (!res || 'ownRev' in res) return res
+  const whole = wholeOf(id, res, held)
+  if (whole) return whole
+  // they did not lead to the server's blob: all of it, now (nothing to wait for – it IS newer)
+  const again = await follow(id, sinceRev, { ...opts, wait: false }, '')
+  return !again || 'ownRev' in again ? again : keep(id, again)
+}
+
+interface FollowOptions {
+  wait?: boolean
+  signal?: AbortSignal
+  /** whether the caller shows the Einsatz as running — the server answers at once, rather
    *  than parking, when that is no longer true (a close or reopen it would otherwise sit out) */
-  opts?: { wait?: boolean; signal?: AbortSignal; open?: boolean; onLifecycle?: (open: boolean) => void; writer?: string },
-): Promise<WorkspaceFollow> {
+  open?: boolean
+  onLifecycle?: (open: boolean) => void
+  writer?: string
+}
+
+/** One request of the follow, with everything its headers say: the answer as it came, or what a
+ *  304 means. */
+async function follow(id: string, sinceRev: number, opts: FollowOptions | undefined, have: string): Promise<ReadAnswer | { ownRev: number } | null> {
   const wait = opts?.wait ?? false
   const believed = opts?.open === undefined ? '' : `&open=${opts.open ? 1 : 0}`
   const writer = opts?.writer ? `&writer=${encodeURIComponent(opts.writer)}` : ''
   // the Präsentationsmodus marker this device holds (lib/presentationMarker) – a wrong one is
   // answered at once, so a presentation that runs is heard within the round
   const presenting = `&presentation=${encodeURIComponent(presentationMarker(id) ?? 'none')}`
-  const res = await apiGetRaw(`/api/incidents/${id}/workspace?since=${sinceRev}${wait ? '&wait=1' : ''}${believed}${writer}${presenting}`, {
+  const res = await apiGetRaw(`/api/incidents/${id}/workspace?since=${sinceRev}${wait ? '&wait=1' : ''}${believed}${writer}${presenting}${have}`, {
     signal: opts?.signal,
     timeoutMs: wait ? LONG_POLL_TIMEOUT_MS : undefined,
   })
