@@ -952,7 +952,7 @@
 
   /* every centred card and question stands on ONE edge, the bars' (01-tokens · --phone-card); the
      Trupps' own two say it in Atemschutz.module and TruppFinder.module */
-  .confirm-card, .cv-modal, .wb-trupp-pick, .wb-cal-pop { width: var(--phone-card); }
+  .confirm-card, .dw-card, .cv-modal, .wb-trupp-pick, .wb-cal-pop { width: var(--phone-card); }
   .login:not(.login-gate) { padding-inline: var(--float-gap); }
   .login-gate { --gate-side: var(--float-gap); }
   .login-card { width: min(440px, 100%); }
