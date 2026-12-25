@@ -713,6 +713,13 @@ describe('the Reihenfolge menu', () => {
       } finally { vi.useRealTimers() }
     })
 
+    it('scrolls to an alarmed crew only as far as it takes to see it', () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      mount({ trupps: board(), truppColors: colors, focus: { id: 'i1', nonce: 1 } })
+      expect(scroll.mock.calls).toEqual([[{ behavior: 'smooth', block: 'nearest' }]])
+      scroll.mockRestore()
+    })
+
     it('keeps the column count for the 4 s when the seventh crew comes out, under the state heads too', () => {
       vi.useFakeTimers()
       try {

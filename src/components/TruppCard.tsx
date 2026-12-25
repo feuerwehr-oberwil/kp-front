@@ -521,6 +521,9 @@ export const TruppCard = memo(function TruppCard({
   // «why can I not tick this person» was still a search. The nonce replays both scroll and ring
   // when the same notification is tapped again while this card remains mounted.
   const cardRef = useRef<HTMLDivElement>(null)
+  // The wall board mostly shows every card: centring one there would push the clocks of the row
+  // above out of view, so it scrolls only as far as it takes to see the card.
+  const onWall = place !== undefined
   // `onFlashed` rides in a ref so its (per-render) identity never restarts the flash effect.
   const onFlashedRef = useRef(onFlashed)
   const flashSeenRef = useRef(flashSeen)
@@ -528,7 +531,7 @@ export const TruppCard = memo(function TruppCard({
   useEffect(() => {
     const el = cardRef.current
     if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
-    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: onWall ? 'nearest' : 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
@@ -538,7 +541,7 @@ export const TruppCard = memo(function TruppCard({
     // the card for good — visibly so under prefers-reduced-motion, where `.cardFlash` is a static
     // ring rather than an animation that ends by itself.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll, t.id])
+  }, [focusNonce, focusScroll, onWall, t.id])
   const inField = truppInside(t)
   const auftrag = truppAuftragLabel(t.auftrag)
   // ⚠️ forced to 0 off the Atemschutz section rather than trusted from `alarm`: every tint, every
