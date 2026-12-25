@@ -620,7 +620,7 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(document.querySelector('.jr-pinned-row [role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
   })
 
-  // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
+  // a teardown – another Einsatz opened, the app left – writes
   // nothing: the correction must never land in the outgoing Einsatz or a replay
   it('writes nothing when the drawer is torn down without its own close', () => {
     const onEditText = vi.fn()
