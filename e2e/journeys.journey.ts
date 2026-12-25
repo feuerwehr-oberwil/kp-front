@@ -73,7 +73,7 @@ const railButton = (page: Page, label: string) => page.locator('nav.navrail').ge
 const surfaceOn = async (page: Page, label: string, mode: string) => {
   const on = await page.waitForFunction(([l, m]) => {
     if (!document.querySelector('.app')?.classList.contains(`mode-${m}`)) return false
-    return [...document.querySelectorAll('nav.navrail button[aria-pressed="true"]')].some((b) => (b.getAttribute('aria-label') || b.textContent || '').trim() === l)
+    return [...document.querySelectorAll('nav.navrail button[aria-pressed="true"]')].some((b) => (b.getAttribute('aria-label') || b.textContent || '').split(' ·')[0].trim() === l)
   }, [label, mode] as const, { polling: POLL_MS, timeout: 30_000 }).then(() => true, () => false)
   if (on) return
   const seen = await page.evaluate(() => ({
