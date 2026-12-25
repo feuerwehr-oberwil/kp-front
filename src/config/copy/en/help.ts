@@ -525,6 +525,9 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', only: 'keyboard', items: [
             'Scroll to zoom; **right-click** on a measure, line or area point removes it.',
           ] },
+          { kind: 'list', only: 'large', items: [
+            '**Large monitor:** if everything is too small on a 4K monitor, the browser zoom makes the whole app larger – 150 % usually fits ([[Ctrl]] [[+]], on a Mac [[⌘]] [[+]]).',
+          ] },
           { kind: 'sub', text: 'Keys', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             '[[Esc]] takes back one layer – tool, open panel, selection (the full order is under **Keyboard shortcuts**).',

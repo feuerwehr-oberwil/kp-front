@@ -95,7 +95,7 @@ export function ShapeEditor({ entity, readOnly = false, onColor, onScale, onScal
   // the three stroke steps by name, in WIDTHS' order
   const strokeWidthNames = [appConfig.copy.shapes.strokeThin, appConfig.copy.shapes.strokeMedium, appConfig.copy.shapes.strokeThick]
   return (
-    <CtxShell className="draw-editor" onClose={onClose}>
+    <CtxShell className="draw-editor" beside onClose={onClose}>
       <SheetGrip onClose={onClose} />
       {/* the whole header drags the sheet too, not just the 44×5px grip above it */}
       <div className="ctx-head" {...sheetDrag}>

@@ -52,6 +52,10 @@ export const WIDE_QUERY = '(min-width: 1920px)'
 /** A 27-inch monitor and up: the fourth column on Material. */
 export const EXTRA_WIDE_QUERY = '(min-width: 2400px)'
 
+/** A VERY WIDE screen, where the way from an object to the edge lane is long: the editor stands
+ *  beside its mark (lib/besideObject), and Hilfe names the browser zoom. */
+export const VERY_WIDE_QUERY = '(min-width: 2200px)'
+
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */
 export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--phone': PHONE_QUERY,

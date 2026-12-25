@@ -16,6 +16,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
+import { useBoardSettled } from '../lib/besideObject'
 import { stackSheet } from '../lib/buildingPackBinding'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, TafelPhotoRef, Trupp } from '../types'
@@ -70,7 +71,7 @@ import { isIncidentGeorefKey, sheetOfGeorefKey } from '../lib/incidentPlanBindin
 import { usePlacementLane } from '../lib/toastLane'
 import { Menu, Overlay } from '../lib/overlays'
 import { useScreenBack } from '../lib/useScreenBack'
-import { isBottomSheet, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
+import { isBottomSheet, LANE_PANEL, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
 import { doneAct, doneOf, donePlace, offersDone } from '../lib/objectDone'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { useHazardData } from '../lib/useHazardData'
@@ -1773,9 +1774,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // pan / pinch-zoom / marquee multi-select + the shared stage pointer dispatcher live in
   // useBoardGestures; object manipulation is reached through manipMove/manipUp above.
-  const { marquee, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
+  const { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
     tool, annos, setSelId: (id) => { if (id == null) setLiveOpen(null); setSelId(id) }, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp,
   })
+  useBoardSettled(pointers, scale, pos)
 
 
   // the ONLY way a position is recorded: stamp the current spot + time into the trail
@@ -1962,7 +1964,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const canvas = canvasRef.current?.getBoundingClientRect()
     if (!w || !h || !canvas) return
     const my = mapY(floor, y)
-    const target = rectCenter(planWorkRect(canvas, document.querySelector('.ctx')))
+    const target = rectCenter(planWorkRect(canvas, document.querySelector(LANE_PANEL)))
     const baseX = canvas.left + canvas.width / 2 + (side.l - side.r) / 2
     const baseY = canvas.top + canvas.height / 2 + vShift
     applyView(s, {
@@ -1982,7 +1984,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       const a = annos.find((x) => x.id === selId)
       const rect = boardRef.current?.getBoundingClientRect()
       const canvas = canvasRef.current?.getBoundingClientRect()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = document.querySelector(LANE_PANEL)
       if (!a || !rect?.width || !canvas || !panelEl) return
       const work = planWorkRect(canvas, panelEl)
       // anchored annos (symbol/text/resource) give one point; a draw/area gives its whole
@@ -2024,7 +2026,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the Präsentationsmodus sends the centre of the FREE area (no rail, no open panel) and its
     // extent in board units, which a follower fits into its own (lib/presentation · fitScale)
     const canvas = canvasRef.current?.getBoundingClientRect()
-    const work = canvas ? planWorkRect(canvas, document.querySelector('.ctx')) : null
+    const work = canvas ? planWorkRect(canvas, document.querySelector(LANE_PANEL)) : null
     const mid = work && toNorm((work.minX + work.maxX) / 2, (work.minY + work.maxY) / 2)
     if (!work || !mid) { presentation.onView({ ...c, scale: s, w: null, h: null }); return }
     const my = clamp01(mid[1]), mf = stack ? floorAt(my) : 0
@@ -2090,7 +2092,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     requestAnimationFrame(() => {
       // a follower fits the presenter's whole extent into its own free area (owner pick 06.11.)
       const canvas = canvasRef.current?.getBoundingClientRect()
-      const work = focus.span && canvas ? planWorkRect(canvas, document.querySelector('.ctx')) : null
+      const work = focus.span && canvas ? planWorkRect(canvas, document.querySelector(LANE_PANEL)) : null
       const fitted = work && focus.span ? fitScale(focus.span, { w: work.maxX - work.minX, h: work.maxY - work.minY }, fit) : null
       const at = fitted ?? focus.scale
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))

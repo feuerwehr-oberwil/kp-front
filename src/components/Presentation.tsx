@@ -27,6 +27,7 @@ import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
 import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
+import { LANE_PANEL } from '../lib/panelNudge'
 import { useZeigen } from '../lib/useZeigen'
 import { storedPresentName, type BoardPresentation, type Presentation } from '../workspace/usePresentation'
 import { Chip } from './Chip'
@@ -200,14 +201,20 @@ function PillBody({ p }: { p: Presentation }) {
 interface Arrow { key: string; label: string; tone: string; x: number; y: number; angle: number }
 
 /** The part of a mark's surface this screen shows: the surface on screen, less a detail panel
- *  standing over it (beside it, or a bottom sheet). */
-function shownRect(host: Element): Rect {
+ *  standing over it (beside it, or a bottom sheet). An editor beside its object (lib/besideObject)
+ *  only takes the narrower side away, and only from a mark `pt` it hides. */
+function shownRect(host: Element, pt: { x: number; y: number }): Rect {
   const r = host.getBoundingClientRect()
   const out = { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(window.innerWidth, r.right), bottom: Math.min(window.innerHeight, r.bottom) }
-  const ctx = document.querySelector('.ctx')?.getBoundingClientRect()
+  const ctx = document.querySelector(LANE_PANEL)?.getBoundingClientRect()
   if (ctx && ctx.width && ctx.left < out.right && ctx.right > out.left && ctx.top < out.bottom && ctx.bottom > out.top) {
     if (ctx.width >= (out.right - out.left) * 0.9) out.bottom = Math.min(out.bottom, ctx.top)
     else out.right = Math.min(out.right, ctx.left)
+  }
+  const near = document.querySelector('.ctx[data-near]')?.getBoundingClientRect()
+  if (near && pt.x > near.left && pt.x < near.right && pt.y > near.top && pt.y < near.bottom) {
+    if (near.left - out.left > out.right - near.right) out.right = near.left
+    else out.left = near.right
   }
   return out
 }
@@ -225,7 +232,8 @@ function EdgeArrows({ on }: { on: boolean }) {
         const host = el.closest('[data-present-host]')
         if (!host) continue
         const r = el.getBoundingClientRect()
-        const a = edgeArrow({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, shownRect(host))
+        const pt = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        const a = edgeArrow(pt, shownRect(host, pt))
         if (a) out.push({ key: el.dataset.presentMark ?? '', label: el.dataset.label ?? '', tone: el.dataset.tone ?? '1', ...a })
       }
       const sig = out.map((a) => `${a.key}:${Math.round(a.x)}:${Math.round(a.y)}`).join('|')
