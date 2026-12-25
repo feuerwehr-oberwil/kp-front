@@ -117,8 +117,9 @@
   --float-h: calc(var(--tap) + 2 * var(--msg-pad));
   --float-pad-x: 14px;
   --float-gap: 8px;
-  /* a phone's centred cards and questions: on the edge of the bars, never wider than on a tablet */
-  --phone-card: min(420px, calc(100vw - 2 * var(--float-gap)));
+  /* a phone's centred cards and questions: on the edge of the bars on every upright phone,
+     centred at 440 on a phone on its side */
+  --phone-card: min(440px, calc(100vw - 2 * var(--float-gap)));
   /* THE bottom line's one height (owner pick 21, button round 17.11.2026): every piece standing on
      the bottom line – the floating row's tiles and chips, the Eintrag FAB, «Zurück zum Rapport», the
      Karte's squares – is as tall as the BAR that line belongs to: the phone's bars (--rail-h,

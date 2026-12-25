@@ -19,10 +19,12 @@ export function TruppWatchMeldung({ watch, canEdit }: {
   const az = appConfig.copy.atemschutz
   const alarmOpen = useMeldungOpen('notfall', 'atemschutz', 'alarm')
   const waits = useIsPhone() && alarmOpen && watch?.ask !== 'failed'
-  const ask = canEdit && !waits ? watch?.ask : null
+  const ask = canEdit ? watch?.ask : null
   useMeldung(!watch || !ask ? null : {
     id: 'trupp-watch',
     kind: 'watch',
+    // not taken away: a question that was put aside stays aside after the alarm
+    withheld: waits,
     tone: ask === 'failed' ? 'warn' : 'info',
     icon: 'bell',
     ...(ask === 'failed'
