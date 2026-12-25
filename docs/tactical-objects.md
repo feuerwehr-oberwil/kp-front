@@ -26,11 +26,12 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   `removal · askJoinedLines`, docs/undo.md › One delete rule),
   ⌘D (`lib/duplicate`), and the armed tool + per-team trails + note-panel closing rules
   (`useTacticalSelection · usePlacement`, `lib/useHiddenTrails`, `lib/useNotePanelClosing`).
-- **From 2200 px the editor stands beside its object** (`lib/besideObject`, worn by `CtxShell`, so
-  every kind on both surfaces). It is placed once and then stands still; when a pan, zoom or drag
-  has ended with the object under it, it moves to the nearer free side. During a drag it is
-  see-through and lets the pointer through. A wide drawing is edited at the tap. ⚠️ Camera maths asks
-  for `panelNudge · LANE_PANEL`, never for `.ctx`, or a selection pans the surface away from it.
+- **From 2200 px the editor of ONE small mark stands beside it** (`lib/besideObject`: symbol, note,
+  Form, on both surfaces; `CtxShell · beside`). Right of the mark, else left; with no free side, and
+  for every drawing, the docked lane as below 2200. It stands still through a pan or zoom and looks
+  again only when the surface rests (`surfaceSettled`: the map's `moveend`, the board's gesture end,
+  an object's drop). ⚠️ Camera maths asks for `panelNudge · LANE_PANEL`, never for `.ctx`, or a
+  selection pans the surface away from it.
 - **«Ring lädt, dann schnappt es» has three speeds** (`lib/lineAttachments`): a line end on a
   symbol or vehicle waits `MAGNET_DWELL_MS` (500 ms), on a Trupp `TRUPP_AIM_DWELL_MS` (1 s), on
   another line's end 0 (`dwellFor`). A point of a symbol point Ebene that is on (a Hydrant of

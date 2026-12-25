@@ -1,3 +1,5 @@
+import { surfaceSettled } from './besideObject'
+
 /**
  * «Peek» the phone detail sheet away while the surface underneath it is being moved — an object
  * dragged across it, or (since 30.08.) the map itself panned/pinched under it.
@@ -32,6 +34,7 @@
  * to the OS) can never leave the sheet stuck at peek height – nor the bars hidden.
  */
 
+
 const PEEK_CLASS = 'sheet-peek'
 const GEOM_CLASS = 'geom-dragging'
 
@@ -46,6 +49,8 @@ const release = () => {
   window.removeEventListener('pointerup', release, true)
   window.removeEventListener('pointercancel', release, true)
   window.removeEventListener('blur', release)
+  // a dropped object is at rest; a panned map only with its `moveend`
+  if (geometryDragging()) surfaceSettled()
   document.body.classList.remove(PEEK_CLASS, GEOM_CLASS)
 }
 

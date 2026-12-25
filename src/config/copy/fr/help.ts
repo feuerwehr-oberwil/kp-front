@@ -522,6 +522,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Souris', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'La molette zoome ; un **clic droit** sur un point de mesure, de ligne ou de surface le supprime.',
+          ] },
+          { kind: 'list', only: 'large', items: [
             '**Grand écran :** si tout est trop petit sur un écran 4K, le zoom du navigateur agrandit toute l’application – 150 % convient en général ([[Ctrl]] [[+]], sur Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Touches', only: 'keyboard' },

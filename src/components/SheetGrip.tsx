@@ -157,12 +157,12 @@ export function SheetGrip({ onClose }: { onClose?: () => void }) {
  * stack only: a tap on the live map beside it still selects what it hits, and its Esc stays the
  * surface ladder's (lib/hotkeyRoute).
  *
- * On a very wide screen it stands beside the object it edits (lib/besideObject).
+ * `beside`: on a very wide screen it stands beside the one mark it edits (lib/besideObject).
  *
  * `className` adds each editor's own modifier (DrawEditor/ShapeEditor both add `draw-editor`) —
  * kept a plain string, not a class-list util, because there is only ever the one optional extra.
  */
-export function CtxShell({ className, onClose, children }: { className?: string; onClose: () => void; children: ReactNode }) {
+export function CtxShell({ className, beside = false, onClose, children }: { className?: string; beside?: boolean; onClose: () => void; children: ReactNode }) {
   const kbInset = useKeyboardInset()
   const swipe = useSwipeDismiss({ onClose })
   useBackLayer(true, onClose)
@@ -170,7 +170,7 @@ export function CtxShell({ className, onClose, children }: { className?: string;
   // or Notizen focused the first ✕ only puts the keys away, the second closes
   const { onFocusCapture, onClickCapture } = useFieldFirst(true)
   const root = useRef<HTMLDivElement>(null)
-  useBesideObject(root)
+  useBesideObject(root, beside)
   return (
     <div ref={root} className={className ? `ctx ${className}` : 'ctx'}
       style={kbInset > 0 ? ({ '--kb-inset': `${kbInset}px` } as CSSProperties) : undefined}

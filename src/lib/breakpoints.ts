@@ -44,6 +44,10 @@ export const TABLET_QUERY = '(min-width: 601px) and (min-height: 521px) and (max
  *  column (06-contextpanel · `--ctx-lbl`). */
 export const NARROW_PHONE_QUERY = '(max-width: 359px)'
 
+/** A VERY WIDE screen, where the way from an object to the edge lane is long: the editor stands
+ *  beside its mark (lib/besideObject), and Hilfe names the browser zoom. */
+export const VERY_WIDE_QUERY = '(min-width: 2200px)'
+
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */
 export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--phone': PHONE_QUERY,

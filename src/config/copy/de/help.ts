@@ -7,9 +7,9 @@
 // Inline markup in `lead`/`sub`/list items: **bold** for emphasis, [[Key]] for keyboard chips.
 // `only` (29.09.2026) — a block or section that describes ONE kind of device: 'phone' (the two
 // bars at the bottom), 'wide' (the rails left and right), 'keyboard' (shortcuts, mouse: never on
-// a phone, nor on a touch-only tablet). Help that describes the tablet on a phone contradicts the
+// a phone, nor on a touch-only tablet), 'large' (keyboard on a very wide screen). Help that describes the tablet on a phone contradicts the
 // screen it is read on. Absent = every device. See HelpOverlay · helpDevice.
-export type HelpOnly = 'phone' | 'wide' | 'keyboard'
+export type HelpOnly = 'phone' | 'wide' | 'keyboard' | 'large'
 export type HelpBlock =
   | { kind: 'intro' } // the per-station helpIntro (or introFallback)
   | { kind: 'lead'; text: string; only?: HelpOnly }
@@ -551,6 +551,8 @@ export const helpCopy = {
           { kind: 'sub', text: 'Maus', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'Scrollen zoomt; **Rechtsklick** auf einen Mess-, Linien- oder Flächenpunkt entfernt ihn.',
+          ] },
+          { kind: 'list', only: 'large', items: [
             '**Grosser Monitor:** Ist auf einem 4K-Monitor alles zu klein, macht der Browser-Zoom die ganze App grösser – 150 % passt meistens ([[Ctrl]] [[+]], am Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Tasten', only: 'keyboard' },
