@@ -45,7 +45,7 @@
 
 import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbKeys, idbRead, idbSetTogether } from './idb'
+import { idbKeys, idbRead, idbSet, idbSetTogether } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
@@ -259,7 +259,8 @@ async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<
   })
   const ok = await withTileEviction(() => idbSetTogether(new Map<string, unknown>([[queue, entries], ...bytes]), gone))
   if (ok) for (const [key, blob] of bytes) storedAs.set(blob, key)
-  return ok
+  // receipts carry no bytes: the JSON fallback holds them whole, so a reload still links the uploads
+  return ok || (items.every(isReceipt) && idbSet(queue, items))
 }
 /** Store the queue, or hold it in memory when that is not possible. Returns durability. */
 async function storeQueue(incidentId: string, items: MediaQueueItem[], known: boolean): Promise<boolean> {

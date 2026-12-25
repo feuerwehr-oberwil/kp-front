@@ -327,6 +327,7 @@ describe('mediaQueue under concurrency', () => {
 describe('mediaQueue · a capture the device could not store', () => {
   it('reports the refused write, keeps the capture in memory, and still uploads it', async () => {
     const write = vi.spyOn(idb, 'idbSetTogether').mockResolvedValue(false)
+    vi.spyOn(idb, 'idbSet').mockResolvedValue(false)
     expect(await enqueueMedia(INC, 'e1', 'photo', blob('held'), 'p', '2026-07-01T10:00:00Z', 'blob:held')).toBe(false)
     expect(isMediaQueueDurable(INC)).toBe(false)
     expect((await listMediaQueue(INC)).map((i) => i.localUrl)).toEqual(['blob:held'])
@@ -422,6 +423,20 @@ describe('mediaQueue · where the bytes lie', () => {
     const written = watchBlobs()
     await flushMediaQueue(INC, async () => { await enqueueMedia(INC, 'e2', 'photo', blob('new 2'), 'p', '2'); throw new ApiError(500, 'x') })
     expect(written).toEqual([0, 1, 1, 0]) // the array with both pictures' bytes, then the array alone
+  })
+
+  it('keeps the receipt of an upload over a reload when only the JSON fallback takes writes', async () => {
+    await enqueueMedia(INC, 'e1', 'photo', blob('sent'), 'p', '1')
+    const json = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => json.get(k) ?? null, setItem: (k: string, v: string) => { json.set(k, v) }, removeItem: (k: string) => { json.delete(k) } })
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('', 'QuotaExceededError') })
+    await flushMediaQueue(INC, async () => ({ url: '/api/media/1' }))
+    __resetMediaQueueForTests()
+    const receipts = (await listMediaQueue(INC)).filter(isReceipt)
+    expect(receipts.map((r) => r.url)).toEqual(['/api/media/1'])
+    await retireMediaReceipts(INC, receipts)
+    __resetMediaQueueForTests()
+    expect(await listMediaQueue(INC)).toEqual([])
   })
 
   it('keeps every picture when the emptied queue cannot be deleted', async () => {
