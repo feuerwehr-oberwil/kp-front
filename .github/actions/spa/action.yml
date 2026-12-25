@@ -19,8 +19,13 @@ runs:
       shell: bash
       run: |
         dir="$RUNNER_TEMP/spa"
+        # in /app, as the Dockerfile: Rolldown takes the folder's place on the disk into the chunk names
+        # (the PWA plugin's virtual module is resolved from `/`), and «Image» compares the two builds
+        sudo mkdir -p /app
+        sudo mount --bind "$PWD" /app
         # no .git in the Dockerfile's build context: the same build stamp here (vite.config · gitSha)
-        GIT_DIR=/dev/null pnpm exec vite build
+        (cd /app && GIT_DIR=/dev/null pnpm exec vite build)
+        sudo umount /app
         mkdir -p "$dir/app"
         mv dist "$dir/app/dist"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
