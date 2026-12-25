@@ -1,57 +1,74 @@
 // The split view of a very wide screen (breakpoints · VERY_WIDE_QUERY): a page LEFT, the Karte right,
-// one edge between them. This module is its rules, pure: which layout a page gets, the steps of the
-// edge, and which side the keyboard belongs to. lib/useSplit holds the state, IncidentWorkspace
-// draws the two panes, styles/21-split.css lays them out.
+// one edge between them. This module is its rules, pure: which layout a page gets, how far the edge
+// goes and where a drag of it ends, and which side the keyboard belongs to. lib/useSplit holds the
+// state, IncidentWorkspace draws the two panes, styles/21-split.css lays them out.
 //
 // Which page is open stays the workspace's `mode` (`map` = the Karte alone). The width is the
 // device's (lib/prefs · splitWidth): no workspace write, no Verlauf row. A plan opens at half each
-// time, whatever the pages were last; how it is stepped then is not remembered.
+// time, whatever the pages were last; how its edge is moved then is not remembered.
 
 import type { WorkspaceMode } from '../workspace/types'
 
-/** narrow = as wide as the top bar, half = half of the screen, full = the page with only the edge
- *  beside it: the Karte is covered */
-export type SplitWidth = 'narrow' | 'half' | 'full'
+/** Where the edge stands: px from the left, or half of whatever screen it is */
+export type SplitWidth = number | 'half'
+/** beside = page and Karte, full = the page covers the Karte, with a tab at its right to bring it back */
+export type SplitLayout = 'beside' | 'full'
 export type SplitSide = 'page' | 'map'
 
-const STEPS: readonly SplitWidth[] = ['narrow', 'half', 'full']
-/** px of the narrow page: the top bar and 16px on each side of it (21-split.css has the same number) */
-const NARROW_PX = 1040
-/** px a full page leaves for the edge */
-const FULL_GAP = 28
+/** px of the narrowest page: the top bar and 16px on each side of it */
+export const PAGE_MIN = 1040
+/** px the Karte keeps: its chips and its view bar stand side by side at its foot */
+const MAP_MIN = 640
+/** …and beside the open Verlauf: its column with the channels (21-split.css · --split-r), or, where it
+ *  lies on the Karte, the drawer with the tool rail beside it */
+const VERLAUF_COLUMN = 644
+const VERLAUF_ON_MAP = 760
+/** px a full page leaves for the tab */
+export const FULL_GAP = 36
+/** px around half where the edge holds */
+const SNAP = 26
+/** px a drag has to go past the narrowest page to close it, and how near the screen's right it opens the page fully */
+const CLOSE_PAST = 280
+const FULL_WITHIN = 420
 
-export const isSplitWidth = (v: unknown): v is SplitWidth => STEPS.includes(v as SplitWidth)
+/** What the device kept (lib/prefs), its older words «narrow», «half» and «full» included. */
+export function readSplit({ splitWidth, splitFull }: { splitWidth?: unknown; splitFull?: unknown }): { width: SplitWidth; full: boolean } {
+  return {
+    width: splitWidth === 'half' ? 'half' : typeof splitWidth === 'number' && Number.isFinite(splitWidth) ? splitWidth : PAGE_MIN,
+    full: splitFull === true || splitWidth === 'full',
+  }
+}
 
 /** The layout of the page on screen, or null for the full screen without an edge – as on every
  *  smaller screen. `alone`: something needs the whole screen (useSplit names what). */
-export function splitLayout({ wide, mode, alone, width, planWidth }: {
-  wide: boolean; mode: WorkspaceMode; alone: boolean; width: SplitWidth; planWidth: SplitWidth
-}): SplitWidth | null {
+export function splitLayout({ wide, mode, alone, full, planFull }: {
+  wide: boolean; mode: WorkspaceMode; alone: boolean; full: boolean; planFull: boolean
+}): SplitLayout | null {
   if (!wide || alone || mode === 'map') return null
-  return mode === 'plans' ? planWidth : width
+  return (mode === 'plans' ? planFull : full) ? 'full' : 'beside'
 }
 
-/** One step of the edge: −1 to the left (a narrower page, then none), 1 to the right. */
-export function stepSplit(from: SplitWidth, dir: -1 | 1): SplitWidth | 'closed' {
-  const at = STEPS.indexOf(from) + dir
-  return at < 0 ? 'closed' : STEPS[Math.min(at, STEPS.length - 1)]
+/** The widest page beside the Karte. `third`: the screen has room for the Verlauf as a column. */
+export function splitMax(screen: number, verlauf: boolean, third: boolean): number {
+  return screen - (verlauf ? (third ? VERLAUF_COLUMN + MAP_MIN : VERLAUF_ON_MAP) : MAP_MIN)
 }
 
 /** The page's right edge in px – the width of a screen its layout may count on. */
-export function splitPx(width: SplitWidth, screen: number): number {
-  return width === 'narrow' ? NARROW_PX : width === 'half' ? Math.round(screen / 2) : screen - FULL_GAP
-}
+export const splitPx = (width: SplitWidth, screen: number, max: number): number =>
+  Math.round(Math.max(PAGE_MIN, Math.min(width === 'half' ? screen / 2 : width, max)))
 
-/** shorter than this a drag is a slip and the edge goes back */
-const DRAG_MIN = 40
-/** Where a drag of the edge ends: at the next step in its direction, never further. */
-export function dragSplit(from: SplitWidth, dx: number): SplitWidth | 'closed' {
-  return Math.abs(dx) < DRAG_MIN ? from : stepSplit(from, dx < 0 ? -1 : 1)
+/** Where the edge stands while it is dragged to `x`, and what letting go there does. */
+export function dragSplit(x: number, screen: number, max: number): { px: number; to: SplitWidth | 'closed' | 'full' } {
+  const px = splitPx(x, screen, max)
+  if (x < PAGE_MIN - CLOSE_PAST) return { px, to: 'closed' }
+  if (x > screen - FULL_WITHIN) return { px, to: 'full' }
+  const half = splitPx('half', screen, max)
+  return half === Math.round(screen / 2) && Math.abs(x - half) < SNAP ? { px: half, to: 'half' } : { px, to: px }
 }
 
 /** The surface the keys act on: the side tapped last. */
-export const keyMode = (mode: WorkspaceMode, layout: SplitWidth | null, side: SplitSide): WorkspaceMode =>
-  layout && layout !== 'full' && side === 'map' ? 'map' : mode
+export const keyMode = (mode: WorkspaceMode, layout: SplitLayout | null, side: SplitSide): WorkspaceMode =>
+  layout === 'beside' && side === 'map' ? 'map' : mode
 
 /** The side of a split view an element belongs to; null for the edge, the bars and the messages. */
 export const sideOf = (el: Element | null | undefined): SplitSide | null =>

@@ -517,9 +517,16 @@ From 2200px (`VERY_WIDE_QUERY`) a page opens LEFT and the Karte stays right of i
 between them. Below that nothing of it exists. The rules are `lib/splitView`, the state is
 `lib/useSplit`, the edge is `SplitEdge`, the layout is `styles/21-split.css`.
 
-- **Steps of the edge**: Karte alone · narrow (1040px, as wide as the top bar) · half · full. An
-  arrow or an arrow key moves one step, a drag ends at the next one. The device keeps its width
-  (`lib/prefs · splitWidth`); a plan always opens at half.
+- **The edge moves freely** between 1040px (the top bar's width) and what leaves the Karte 640px, less
+  while the Verlauf is open. It holds a little at half; a double click or Enter goes there. Far past
+  the narrowest page, letting go leaves only the Karte; near the screen's right, only the page, with a
+  tab «‹ Karte» that brings the Karte back. A word at the edge says so before. Escape takes a drag back.
+  The device keeps its width in px, or «half» (`lib/prefs · splitWidth`, `splitFull`); a plan always
+  opens at half.
+- **While it moves nothing in the workspace renders** (`useSplit · move`): the panes follow by CSS, the
+  map keeps one size and slides, the page's own layout follows as often as a frame can afford it, and
+  the messages are placed anew at the end. ⚠️ `--split-x`, `--page-w` and `--map-from` are not inherited:
+  a new part that reads one joins the list in `21-split.css`, else it reads nothing.
 - **A page takes the whole screen**, without an edge, in a Präsentation, the Wiedergabe, «Karte
   verknüpfen», while a Ziel is picked, and in the Zeitplan.
 - **A page's breakpoint asks the page, not the screen**: `@container page (min-width: …)` in a

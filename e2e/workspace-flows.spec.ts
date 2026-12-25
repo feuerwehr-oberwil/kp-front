@@ -245,7 +245,7 @@ test('F8 · Meldungen back to back: no pill, never anything over the next «Erfa
   }
 })
 
-test('F9 · split view at 2560: a page opens beside the Karte, the edge steps, «Karte» closes the page', async ({ page }) => {
+test('F9 · split view at 2560: a page opens beside the Karte, the edge moves freely, «Karte» closes the page', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 })
   const rail = page.locator('.navrail')
   await rail.getByRole('button', { name: 'Karte', exact: true }).click()
@@ -255,16 +255,20 @@ test('F9 · split view at 2560: a page opens beside the Karte, the edge steps, �
   await expect(edge).toBeHidden()
 
   await rail.getByRole('button', { name: /^Material/ }).click()
-  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite schmal')
+  await expect(edge).toHaveAttribute('aria-valuenow', '1040')
   await expect(surface(page)).toHaveClass(/mode-mittel/)
   await expect(map).toBeVisible()
   expect(await mapLeft()).toBe(1040)
 
-  await page.getByRole('button', { name: 'Seite breiter', exact: true }).click()
-  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite halb')
-  expect(await mapLeft()).toBe(1280)
-  await edge.press('ArrowLeft')
-  await expect(edge).toHaveAttribute('aria-valuetext', 'Seite schmal')
+  await page.mouse.move(1040, 700)
+  await page.mouse.down()
+  await page.mouse.move(1500, 700, { steps: 5 })
+  expect(await mapLeft()).toBe(1270) // held at its size, it slides by half the way
+  await page.mouse.up()
+  await expect(edge).toHaveAttribute('aria-valuenow', '1500')
+  expect(await mapLeft()).toBe(1500)
+  await edge.press('Enter')
+  await expect(edge).toHaveAttribute('aria-valuenow', '1280')
 
   await rail.getByRole('button', { name: 'Karte', exact: true }).click()
   await expect(edge).toBeHidden()

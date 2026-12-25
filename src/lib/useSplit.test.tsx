@@ -14,11 +14,12 @@ const resize = (to: number) => act(() => { width = to; vi.stubGlobal('innerWidth
 beforeEach(() => {
   width = 3440
   vi.stubGlobal('innerWidth', width)
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    get matches() { return width >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? Infinity) }, addEventListener: () => {}, removeEventListener: () => {},
+  vi.stubGlobal('matchMedia', (q: string) => ({ // (reduced motion: nothing glides)
+    get matches() { return q.includes('reduced-motion') || width >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? Infinity) }, addEventListener: () => {}, removeEventListener: () => {},
   }))
-  savePrefs({ ...loadPrefs(), splitWidth: undefined })
+  savePrefs({ ...loadPrefs(), splitWidth: undefined, splitFull: undefined })
 })
+Element.prototype.setPointerCapture = () => {}
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function Page() {
@@ -27,13 +28,13 @@ function Page() {
 }
 function Shell({ mode: first = 'atemschutz', alone = false }: { mode?: WorkspaceMode; alone?: boolean }) {
   const [mode, setMode] = useState<WorkspaceMode>(first)
-  const split = useSplit(mode, alone, () => setMode('map'))
+  const split = useSplit(mode, alone, false, () => setMode('map'))
   return (
     <div className="app">
       <PageWidth.Provider value={split.px}><div className="page-pane">{mode !== 'map' && <Page />}</div></PageWidth.Provider>
-      {split.layout && <SplitEdge at={split.layout} go={split.go} />}
+      {split.layout && <SplitEdge key={mode} split={split} page="Trupps" />}
       <div className="map-pane"><button>Linie</button></div>
-      <output>{`${mode} ${split.layout} ${split.side}`}</output>
+      <output>{`${mode} ${split.layout === 'beside' ? split.px : split.layout} ${split.side}`}</output>
       <button onClick={() => setMode('plans')}>Modul 1</button>
     </div>
   )
@@ -41,25 +42,92 @@ function Shell({ mode: first = 'atemschutz', alone = false }: { mode?: Workspace
 const state = () => screen.getByRole('status').textContent
 const edge = () => screen.getByRole('separator')
 
-test('the arrows step the edge, the device keeps the step, and one step past narrow closes the page', () => {
+const splitX = () => document.documentElement.style.getPropertyValue('--split-x')
+const press = (...keys: string[]) => { keys.forEach((key) => fireEvent.keyDown(edge(), { key })); fireEvent.keyUp(edge(), { key: keys[keys.length - 1] }) }
+const drag = (from: number, ...to: number[]) => {
+  fireEvent.pointerDown(edge(), { clientX: from, pointerId: 1, button: 0 })
+  to.forEach((clientX) => fireEvent.pointerMove(edge(), { clientX, pointerId: 1 }))
+}
+const drop = () => fireEvent.pointerUp(edge(), { pointerId: 1 })
+
+test('a drag moves the panes at once and renders nothing until it is let go, then the device keeps the width', () => {
   render(<Shell />)
-  expect(state()).toBe('atemschutz narrow page')
-  fireEvent.keyDown(edge(), { key: 'ArrowRight' })
-  expect(state()).toBe('atemschutz half page')
-  expect(edge().getAttribute('aria-valuenow')).toBe('50')
-  expect(loadPrefs().splitWidth).toBe('half')
-  fireEvent.click(screen.getByLabelText('Seite schmaler'))
-  fireEvent.click(screen.getByLabelText('Nur Karte'))
-  expect(state()).toBe('map null page')
-  expect(document.documentElement.dataset.split).toBeUndefined()
+  drag(1044, 1300, 1504)
+  expect([splitX(), state()]).toEqual(['1500px', 'atemschutz 1040 page'])
+  drop()
+  expect([splitX(), state()]).toEqual(['1500px', 'atemschutz 1500 page'])
+  expect(loadPrefs()).toMatchObject({ splitWidth: 1500, splitFull: false })
+  expect(document.documentElement.dataset.splitLive).toBeUndefined()
 })
 
-test('a plan opens at half and its step is not the pages’', () => {
+test('a page’s own breakpoint follows the edge while it moves', () => {
+  render(<Shell />)
+  drag(1040, 2000)
+  expect(screen.getByText('weit')).toBeTruthy()
+  drag(2000, 1400)
+  expect(screen.getByText('eng')).toBeTruthy()
+})
+
+test('past the ends the word at the edge says what letting go does', () => {
+  render(<Shell />)
+  drag(1040, 1500); drop()
+  drag(1500, 3200)
+  expect(edge().textContent).toBe('Loslassen: nur Trupps')
+  drop()
+  expect(state()).toBe('atemschutz full page')
+  fireEvent.click(screen.getByLabelText('Karte daneben zeigen'))
+  expect(state()).toBe('atemschutz 1500 page')
+  drag(1500, 700)
+  expect(edge().textContent).toBe('Loslassen: nur Karte')
+  drop()
+  expect(state()).toBe('map null page')
+  expect([document.documentElement.dataset.split, splitX()]).toEqual([undefined, ''])
+  expect(loadPrefs().splitWidth).toBe(1500) // the next page opens there
+})
+
+test('Escape takes a drag back; a pointer that is lost leaves the edge where it is seen and closes nothing', () => {
+  render(<Shell />)
+  drag(1040, 1600)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect([splitX(), state(), edge().getAttribute('aria-valuenow')]).toEqual(['1040px', 'atemschutz 1040 page', '1040'])
+  drop()
+  drag(1040, 1600, 600)
+  fireEvent.blur(window)
+  expect(state()).toBe('atemschutz 1040 page')
+  drag(1040, 1600)
+  fireEvent.lostPointerCapture(edge(), { pointerId: 1 })
+  expect(state()).toBe('atemschutz 1600 page')
+})
+
+test('another page that opens during a drag ends it', () => {
+  render(<Shell />)
+  drag(1040, 1600)
+  fireEvent.click(screen.getByText('Modul 1'))
+  expect([state(), splitX(), document.documentElement.dataset.splitLive]).toEqual(['plans 1720 page', '1720px', undefined])
+})
+
+test('the keys: arrows by 40, Home and End to its ends, Enter to half', () => {
+  render(<Shell />)
+  press('ArrowRight', 'ArrowRight')
+  expect(state()).toBe('atemschutz 1120 page')
+  expect(edge().getAttribute('aria-valuenow')).toBe('1120')
+  press('ArrowLeft')
+  expect(state()).toBe('atemschutz 1080 page')
+  press('End')
+  expect(state()).toBe('atemschutz 2800 page')
+  press('Home')
+  expect(state()).toBe('atemschutz 1040 page')
+  press('Enter')
+  expect(state()).toBe('atemschutz 1720 page')
+  expect(loadPrefs().splitWidth).toBe('half')
+})
+
+test('a plan opens at half and its edge is not the pages’', () => {
   render(<Shell />)
   fireEvent.click(screen.getByText('Modul 1'))
-  expect(state()).toBe('plans half page')
-  fireEvent.keyDown(edge(), { key: 'ArrowRight' })
-  expect(state()).toBe('plans full page')
+  expect(state()).toBe('plans 1720 page')
+  press('ArrowRight')
+  expect(state()).toBe('plans 1760 page')
   expect(loadPrefs().splitWidth).toBeUndefined()
 })
 
@@ -72,7 +140,7 @@ test('a window that gets too small turns the page into the full page of a smalle
   expect(state()).toBe('atemschutz null page')
   expect(screen.getByText('weit')).toBeTruthy() // the screen counts again
   resize(2560)
-  expect(state()).toBe('atemschutz narrow page')
+  expect(state()).toBe('atemschutz 1040 page')
   expect(screen.getByLabelText('Notiz')).toBe(field)
   expect([field.value, document.activeElement]).toEqual(['Keller', field])
 })
@@ -80,31 +148,18 @@ test('a window that gets too small turns the page into the full page of a smalle
 test('the keys go to the side pressed last', () => {
   render(<Shell />)
   fireEvent.pointerDown(screen.getByText('Linie'))
-  expect(state()).toBe('atemschutz narrow map')
+  expect(state()).toBe('atemschutz 1040 map')
   fireEvent.pointerDown(edge()) // the edge is neither side
-  expect(state()).toBe('atemschutz narrow map')
+  expect(state()).toBe('atemschutz 1040 map')
   fireEvent.pointerDown(screen.getByLabelText('Notiz'))
-  expect(state()).toBe('atemschutz narrow page')
-})
-
-test('a drag moves only the edge until it is let go, and never clicks the arrow it began on', () => {
-  Element.prototype.setPointerCapture = () => {}
-  render(<Shell />)
-  const seam = edge().parentElement!.parentElement!
-  fireEvent.pointerDown(screen.getByLabelText('Seite breiter'), { clientX: 1040, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(seam, { clientX: 3000, pointerId: 1 })
-  expect(seam.style.translate).toBe('680px 0') // no further than the next step
-  expect(state()).toBe('atemschutz narrow page')
-  fireEvent.pointerUp(seam, { clientX: 3000, pointerId: 1 })
-  expect(state()).toBe('atemschutz half page')
-  expect(seam.style.translate).toBe('')
+  expect(state()).toBe('atemschutz 1040 page')
 })
 
 test('a jump to the Karte only hands over the keys while it is in sight', () => {
   render(<Shell />)
   let there = false
   act(() => { there = moveToSide('map') })
-  expect([there, state()]).toEqual([true, 'atemschutz narrow map'])
-  fireEvent.keyDown(edge(), { key: 'ArrowRight' }); fireEvent.keyDown(edge(), { key: 'ArrowRight' })
+  expect([there, state()]).toEqual([true, 'atemschutz 1040 map'])
+  drag(1040, 3400); drop()
   expect(moveToSide('map')).toBe(false) // the full page covers it: the caller has to go there
 })

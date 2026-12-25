@@ -83,14 +83,20 @@ export function useStripPlace(on: boolean, box: RefObject<HTMLElement | null>, h
     }
     place()
     if (typeof ResizeObserver === 'undefined') return () => setPlace(el, null)
-    const ro = new ResizeObserver(() => place())
+    // …but not at each step of the split view's edge: the strip slides along by CSS (21-split.css), and
+    // the tries write and read the layout several times. It is placed anew where the edge comes to rest.
+    const root = document.documentElement
+    const moving = () => 'splitLive' in root.dataset
+    const rested = new MutationObserver(() => { if (!moving()) place() })
+    rested.observe(root, { attributeFilter: ['data-split-live'] })
+    const ro = new ResizeObserver(() => { if (!moving()) place() })
     ro.observe(bar)
     // the lane's free width: the window, the rails, a panel at the right edge (08-toasts · .ml-lane)
     const lane = el.querySelector('.ml-lane')
     if (lane) ro.observe(lane)
     // …and its own size, when something else changed it (the Tafel folds the rows into a count)
-    const own = new ResizeObserver(() => { if (size !== `${el.offsetWidth}x${el.offsetHeight}`) place() })
+    const own = new ResizeObserver(() => { if (!moving() && size !== `${el.offsetWidth}x${el.offsetHeight}`) place() })
     own.observe(el)
-    return () => { ro.disconnect(); own.disconnect(); setPlace(el, null) }
+    return () => { rested.disconnect(); ro.disconnect(); own.disconnect(); setPlace(el, null) }
   }, [on, box, host, words])
 }

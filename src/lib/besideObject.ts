@@ -78,12 +78,13 @@ const boxOf = (el: HTMLElement): Rect => {
 }
 
 /** the editors standing beside their object now */
-const standing = new Set<() => void>()
+const standing = new Set<(anew?: boolean) => void>()
 
 /** The Karte or a plan came to rest (pan, zoom, an object's drop). Read a frame later,
- *  with what the gesture's end rendered. */
-export function surfaceSettled() {
-  if (standing.size) requestAnimationFrame(() => standing.forEach((look) => look()))
+ *  with what the gesture's end rendered. `anew`: the pane itself changed (the split view's edge), so an
+ *  editor that kept its place in it may stand far from its object and looks for one as if just opened. */
+export function surfaceSettled(anew = false) {
+  if (standing.size) requestAnimationFrame(() => standing.forEach((look) => look(anew)))
 }
 
 /** A plan moved without a gesture (wheel, zoom buttons, «Einpassen», «Zentrieren») rests when no
@@ -108,9 +109,9 @@ export function useBesideObject(ref: RefObject<HTMLElement | null>, on: boolean)
 
     // its own listener: one editor can open before the last one has closed
     const resized = () => surfaceSettled()
-    const look = () => {
+    const look = (anew = false) => {
       if (!wide()) { dock(); return }
-      const at = standing.has(look) ? boxOf(el) : undefined
+      const at = standing.has(look) && !anew ? boxOf(el) : undefined
       delete el.dataset.near
       const lane = boxOf(el)
       const cap = parseFloat(getComputedStyle(el).maxHeight)
@@ -144,7 +145,7 @@ export function useBesideObject(ref: RefObject<HTMLElement | null>, on: boolean)
     }
     look()
     // a mark put down just now joins the map after this commit
-    const late = standing.has(look) ? 0 : requestAnimationFrame(look)
+    const late = standing.has(look) ? 0 : requestAnimationFrame(() => look())
     return () => { cancelAnimationFrame(late); dock() }
   }, [ref, on])
 }

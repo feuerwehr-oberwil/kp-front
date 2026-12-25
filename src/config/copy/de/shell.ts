@@ -76,10 +76,11 @@ export const shellCopy = {
     },
   },
   // The split view of a very wide screen (lib/splitView): the edge between the open page and the Karte.
-  // `narrow` · `half` · `full` say how wide the page stands, for a screen reader.
+  // `half`, `close` and `full` stand at the edge while it is dragged and say what letting go does there;
+  // `map` is the tab of a page that covers the Karte, `back` its spoken name.
   split: {
-    edge: 'Trennung zwischen Seite und Karte',
-    narrow: 'Seite schmal', half: 'Seite halb', full: 'Seite ganz',
-    narrower: 'Seite schmaler', wider: 'Seite breiter', close: 'Nur Karte',
+    edge: 'Trennung zwischen Seite und Karte', width: 'Seite {n} % breit',
+    half: 'Hälfte', close: 'Loslassen: nur Karte', full: 'Loslassen: nur {page}',
+    map: 'Karte', back: 'Karte daneben zeigen',
   },
 } as const

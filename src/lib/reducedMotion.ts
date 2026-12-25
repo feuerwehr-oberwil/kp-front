@@ -18,3 +18,19 @@ export function scrollBehavior(): ScrollBehavior {
 export function prefersReducedMotion(): boolean {
   return motionDuration(1) === 0
 }
+
+/** Counts from 0 to 1 in `ms`, easing out, one `step` a frame, then `done`. With reduced motion `done`
+ *  comes at once. Returns what stops it without `done`. */
+export function glide(ms: number, step: (t: number) => void, done: () => void): () => void {
+  if (!motionDuration(ms)) { done(); return () => {} }
+  const start = performance.now()
+  let frame = 0
+  const next = (now: number) => {
+    const t = Math.min(1, Math.max(0, (now - start) / ms))
+    if (t === 1) { done(); return }
+    step(1 - (1 - t) ** 3)
+    frame = requestAnimationFrame(next)
+  }
+  next(start)
+  return () => cancelAnimationFrame(frame)
+}
