@@ -118,12 +118,14 @@ def remember_build(spa_dir: Path) -> None:
         kept = dict([(current, names), *older[: KEEP_BUILDS - 1]])
         storage.put_bytes(_INDEX, json.dumps(kept).encode(), durable=False)
         # Every patch made so far leads to the build that was current until now. By the folders' own lists,
-        # so what an interrupted start left behind goes as well.
+        # so what an interrupted start left behind goes as well. ⚠️ Not `storage.delete`: beside a running
+        # backup it deletes later, and a build that brings the name back would lose its file. No backup
+        # reads this folder (app/backup).
         used = {_file_key(name) for files in kept.values() for name in files}
         for folder in ("app-files/patches", "app-files/files"):
             for path in Path(storage.local_path(folder)).glob("*.gz"):
-                if (key := f"{folder}/{path.name}") not in used:
-                    storage.delete(key)
+                if f"{folder}/{path.name}" not in used:
+                    path.unlink(missing_ok=True)
 
 
 async def keep_running_build(spa_dir: Path) -> None:

@@ -200,6 +200,17 @@ def test_old_builds_go_with_the_files_only_they_had(deploy, monkeypatch: pytest.
     assert kept == ["App-00000002.js.gz", "App-00000003.js.gz", "vendor-00000000.js.gz"]
 
 
+def test_a_file_dropped_beside_a_backup_stays_when_a_build_brings_it_back(deploy, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(app_patches, "KEEP_BUILDS", 1)
+    first = {"App-00000001.js": b"1"}
+    deploy("1", first)
+    with storage.backup_guard():
+        deploy("2", {"App-00000002.js": b"2"})
+        deploy("1", first)
+    storage.collect_deferred_deletes()
+    assert storage.exists(app_patches._file_key("App-00000001.js"))
+
+
 @pytest.mark.asyncio
 async def test_a_failure_to_keep_a_build_stays_beside_the_start(
     deploy, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

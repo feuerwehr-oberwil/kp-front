@@ -73,7 +73,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   ⚠️ A rebuilt file must match its SHA-256. In every doubt – unknown build, older server, missing file,
   other checksum, no answer within 30 s – the device loads the whole file. A deploy in the middle of an
   install fails that install (`X-App-Build` on `index.html` and on the patch must be the worker's own `self.kpBuild`) and it is tried
-  again. With less than 500 MB free on the volume the server keeps no build. `index.html` always comes whole, because its answer
+  again. With less than 500 MB free on the volume the server
+  adds no build; the ones it has stay. `index.html` always comes whole, because its answer
   carries the CSP for its inline script. The script leans on Workbox's cache name, key format and global
   `fetch`: `e2e/app-patch.spec.ts` turns red when an upgrade changes one of them.
 - **Operational browser state lives in IndexedDB, not localStorage.** `src/lib/idb.ts` is the
