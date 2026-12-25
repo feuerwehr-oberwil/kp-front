@@ -313,7 +313,7 @@
     "h2": "Provatelo voi stessi.",
     "p": "La demo funziona senza registrazione. Volete usare KP Front da voi, oppure manca qualcosa? Scriveteci – leggiamo tutto.",
     "demoNote": "<strong>Demo pubblica:</strong> non inserite dati reali su interventi, persone, luoghi od organizzazioni. Tutti i visitatori condividono la stessa demo. I dati inseriti restano salvati fino al prossimo azzeramento automatico.",
-    "alt": "Per domande e idee ancora aperte ci sono le\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/discussions\" target=\"_blank\" rel=\"noopener\">discussioni su GitHub</a>.",
+    "alt": "Per domande e idee ancora aperte ci sono le\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/discussions\" target=\"_blank\" rel=\"noopener\">discussioni su GitHub</a>. E-mail: <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>.",
     "bug": {
       "t": "Segnalare un errore",
       "s": "Cos’è successo, cosa vi sareste aspettati? Gli screenshot si trascinano direttamente nel formulario."
