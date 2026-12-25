@@ -393,7 +393,8 @@ Guarded by `lib/api/workspaceChanges.twoDevice.test.ts` (two devices, offline an
 lost answer, a restart, a restore, a switch of the Einsatz, an older server, a rollback),
 `lib/api/workspaceChanges.test.ts` (any edit of any blob) and
 `backend/tests/test_workspace_changes.py` (the same on Postgres, over any run of saves; the same
-saves in both forms give the same blob and the same audit).
+saves in both forms give the same blob and the same audit). By hand, after a change of the
+transport: the simulator with `SIM_CHANGES=1` ([`sim/README.md`](../sim/README.md)).
 
 ## What a merge decides, case by case
 
