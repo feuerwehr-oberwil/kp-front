@@ -23,7 +23,7 @@ import { nextTeamName } from '../lib/placedTrupps'
 import { seedSymbolProps } from '../lib/symbols'
 import { SHAPE_DEFS, SHAPE_MIN_N, SHAPE_TWO_POINT, rotationBox, type rotationBoundsN } from '../lib/shapes'
 import { autoNoteWN, noteScale } from '../lib/notes'
-import { floorLabel } from '../lib/whiteboard'
+import { floorCrossings, floorLabel } from '../lib/whiteboard'
 import { withDrawingStorey, type SheetDrawing } from '../lib/floorPackBinding'
 import { DOOR_SNAP_PX, DOOR_SYMBOL, nearestWall } from '../lib/grundriss'
 import type { useBoardView } from './useBoardView'
@@ -503,7 +503,7 @@ export function usePlanCreate({
       const { startAttachment, endAttachment } = draftAttachmentsRef.current
       const line = !released || isTapStroke(px) ? []
         : thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
-      if (line.length) addLine(line)
+      if (line.length) addLine(line, floorCrossings(line, undefined).length > 0)
       else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────
         // The stroke went nowhere (or was cut off, or shows on no storey), so nothing may be left behind — least of all the start

@@ -299,18 +299,33 @@ describe('bakeGeoBody — the write-through that makes the record self-contained
     expect(floors(dragged.entity!.trail)).toEqual([0, 1])
   })
 
+  it('a Trupp renamed on the Karte writes no storeys into its older trail on the next open', () => {
+    const STACK = { ...PLAN, stack: { floors: [0, 1] } }, fits = new Map([['gebaeude', STACK]])
+    const trail = Array.from({ length: 40 }, (_, i) => ({ x: (i * 0.137) % 1, y: (i * 0.219) % 1, t: '10:00', floor: i % 2 }))
+    const baked = bakeGeoBody({ id: 'r1', sheet: { planId: 'gebaeude', anno: anno('r1', { kind: 'resource', x: 0.5, y: 0.5, floor: 1, text: 'Trupp 1', trail }) } }, STACK, 'taktisch')
+    const older = { ...baked.entity!, trail: baked.entity!.trail!.map(({ coord, t }) => ({ coord, t })) }
+    const renamed = applyDocToObjects([{ ...baked, entity: older }], { entities: [{ ...older, label: 'Trupp 2' }], drawings: [] }, fits)
+    expect(bakeAll(renamed, fits, 'taktisch')).toBe(renamed)
+  })
+
   describe('a freehand line over several storeys, on the Karte', () => {
     const FLOORS = [2, 1, 0]
     const STACK = { ...PLAN, stack: { floors: FLOORS } }, fits = new Map([['gebaeude', STACK]])
     const board = boardGeometry(true, FLOORS, 3, null)
     const drawn = (stroke: BoardPoint[]) => thinAcross(stroke, board, ([x, y, f]) => [board.mapX(f, x) * 200, board.mapY(f, y) * 300], { start: false, end: false })
-    const lineOf = (pts: BoardPoint[]): TacticalObject => ({ id: 'l1', sheet: { planId: 'gebaeude', anno: anno('l1', { kind: 'draw', x: undefined, y: undefined, floor: 2, pts }) } })
+    const lineOf = (pts: BoardPoint[]): TacticalObject => ({ id: 'l1', sheet: { planId: 'gebaeude', anno: anno('l1', { kind: 'draw', x: undefined, y: undefined, floor: 2, pts, storeyEdges: true }) } })
     const onGround = (o: TacticalObject) => o.drawing!.coords.map(([lng, lat]) => { const p = FIT.toPlan({ lng, lat }); return [p.x, p.y].map((v) => Math.round(v * 1000) / 1000) })
     const pts = drawn([[0.3, 0.5, 2], [0.7, 0.5, 0]])
 
     it('takes the path without the points added where it changes storey', () => {
       expect(pts).toHaveLength(6)
       expect(onGround(bakeGeoBody(lineOf(pts), STACK, 'taktisch'))).toEqual([[0.3, 0.5], [0.7, 0.5]])
+    })
+
+    it('takes every bend a hand set at the storey edge: a line without the mark crosses whole', () => {
+      const bends: BoardPoint[] = [[0.2, 0.5, 2], [0.4, 1, 2], [0.8, 0, 1], [0.7, 0.5, 1]]
+      const { storeyEdges: _mark, ...byPoints } = lineOf(bends).sheet!.anno
+      expect(onGround(bakeGeoBody({ id: 'l1', sheet: { planId: 'gebaeude', anno: byPoints } }, STACK, 'taktisch'))).toEqual(bends.map(([x, y]) => [x, y]))
     })
 
     it('stays as stored where an older app stored them, until the line moves', () => {
@@ -329,6 +344,17 @@ describe('bakeGeoBody — the write-through that makes the record self-contained
       expect(after.map((p) => p[2])).toEqual(pts.map((p) => p[2]))
       expect(after.map((p) => Math.round(p[1] * 1000) / 1000)).toEqual([0.5, 1, 0, 1, 0, 0.5])
       expect(after[5][0]).toBeCloseTo(0.9, 6)
+    })
+
+    it.each([true, false])('keeps each storey where it was when a vehicle\'s trace adds a point (freehand: %s)', (storeyEdges) => {
+      const own: BoardPoint[] = storeyEdges ? pts : [[0.3, 0.5, 2], [0.4, 0.7, 2], [0.6, 0.6, 0], [0.7, 0.5, 0]]
+      const o = lineOf(own)
+      const line = bakeGeoBody({ ...o, sheet: { ...o.sheet!, anno: { ...o.sheet!.anno, storeyEdges: storeyEdges || undefined } } }, STACK, 'taktisch')
+      const trace = (coords: Drawing['coords']) => applyDocToObjects([line], { entities: [], drawings: [{ ...line.drawing!, coords }] }, fits, false)[0].sheet!.anno.pts!
+      const spots = (list: BoardPoint[]) => list.map(([x, y, f]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, f])
+      const at = FIT.toMap({ x: 0.1, y: 0.4 }), was = line.drawing!.coords
+      expect(spots(trace([[at.lng, at.lat], ...was]))).toEqual([[0.1, 0.4, 2], ...spots(own)])
+      expect(spots(trace([...was, [at.lng, at.lat]]))).toEqual([...spots(own), [0.1, 0.4, 0]])
     })
   })
 

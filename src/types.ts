@@ -1022,6 +1022,9 @@ export interface BoardAnno extends SymbolProps {
   radiusN?: number
   width?: number             // draw stroke width
   dashed?: boolean           // draw: render dashed instead of solid (mirrors Drawing.dashed). Absent = solid.
+  /** draw: a freehand stroke over several storeys – its vertices at the storey edges were added by the
+   *  app (floorArrangement · thinAcross) and stay on the plan (whiteboard · atStoreyChange) */
+  storeyEdges?: boolean
   arrow?: boolean            // draw: an arrowhead at the last vertex (Messpfeil / Rettungsachse line presets)
   arrowStop?: boolean        // draw: the Entwicklungsgrenze bar across the arrowhead (Drawing.arrowStop)
   marker?: string            // draw: a letter repeated along the line (e.g. 'R' for Rettungsachse)

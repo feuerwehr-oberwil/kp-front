@@ -104,6 +104,10 @@ describe('the Gebäude side by side', () => {
     const line = onChange.mock.lastCall![0][0]
     expect(floorSections(line.pts!, line.floor).map((run) => [run[0], run[run.length - 1]].map(([, y, f]) => [f, Math.round(y * 100) / 100])))
       .toEqual([[[3, 0.5], [3, 1]], [[2, 0], [2, 1]], [[1, 0], [1, 0.5]]])
+    expect(line.storeyEdges).toBe(true)
+    arm(container, 'Linie')
+    drag(ink(container), on(top, 0.2, 0.5), on(top, 0.8, 0.5))
+    expect(onChange.mock.lastCall![0].find((a) => a.id !== line.id)).not.toHaveProperty('storeyEdges')
   })
 
   it('a stroke that shows on one storey only ends there, and one that shows on none is not saved', () => {
