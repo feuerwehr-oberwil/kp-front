@@ -49,6 +49,13 @@ export function leavesAndFindsNothing(file: string) {
     expect(native[`${NAME}-ticks`]).toBeUndefined()
   })
 
+  it(`${file} gets what a package adds to the globals while it loads`, async () => {
+    // pdf.js' legacy build brings core-js; Node has a `toHex` of its own from 25 on, so that one is taken out first
+    Reflect.deleteProperty(Uint8Array.prototype, 'toHex')
+    await import('pdfjs-dist/legacy/build/pdf.mjs')
+    expect('toHex' in Uint8Array.prototype).toBe(true)
+  }, 30_000)
+
   if (isWindow) {
     it(`${file} sees its own document through screen, and React takes no owner stacks`, () => {
       const [one, two] = [createElement('p', null, file), createElement('p')] as unknown as { _debugStack: Error }[]
