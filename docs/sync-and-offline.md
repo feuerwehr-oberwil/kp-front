@@ -64,6 +64,18 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   A surrendered update clears the stamp too. Ordinary opens and deliberate reloads still show
   the entrance; unavailable storage never blocks the update. The actual install/activation/reload path is covered by
   `e2e/snail-update.spec.ts` with service workers enabled.
+- **An app update arrives as a patch** (25.12.2026). A deploy renames most chunks and changes a few lines
+  of some, and a device used to load every such file whole: 9.8 MB over ten merges, 0.7 MB now. The
+  server keeps the app files of its last 20 builds (`app/app_patches.py`, `app-files/` in the storage
+  volume). While a new worker installs, `public/sw-app-patch.js` asks `/app-patch/<installed build>` once
+  and rebuilds the changed files from the installed ones. Workbox decides as before what a build needs,
+  and nothing activates until all of it is stored.
+  ⚠️ A rebuilt file must match its SHA-256. In every doubt – unknown build, older server, missing file,
+  other checksum, no answer within 30 s – the device loads the whole file. A deploy in the middle of an
+  install fails that install (`X-App-Build` on `index.html` and on the patch must be the worker's own `self.kpBuild`) and it is tried
+  again. With less than 500 MB free on the volume the server keeps no build. `index.html` always comes whole, because its answer
+  carries the CSP for its inline script. The script leans on Workbox's cache name, key format and global
+  `fetch`: `e2e/app-patch.spec.ts` turns red when an upgrade changes one of them.
 - **Operational browser state lives in IndexedDB, not localStorage.** `src/lib/idb.ts` is the
   storage layer (localStorage only as its degradation fallback), `src/lib/storageMigration.ts`
   moved legacy operational keys over once. IndexedDB holds incident workspaces, pending sync,

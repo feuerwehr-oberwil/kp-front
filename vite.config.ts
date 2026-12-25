@@ -157,6 +157,29 @@ function dropManifestFromPrecache(): Plugin {
   }
 }
 
+/** `self.kpBuild` at the top of sw.js: which build this worker installs, by the name the server uses for it
+ *  (backend/app/app_patches · build_id) – the revision Workbox gives index.html. public/sw-app-patch.js
+ *  compares it, so a deploy in mid-install cannot leave a mix. After VitePWA, like the plugin above. */
+function buildInServiceWorker(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'kp-build-in-service-worker',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir) },
+    closeBundle: {
+      sequential: true,
+      handler() {
+        const swPath = resolve(outDir, 'sw.js')
+        const sw = readFileSync(swPath, 'utf-8')
+        const build = /url:"index\.html",revision:"(\w+)"/.exec(sw)?.[1]
+        if (!build) throw new Error('kp-build-in-service-worker: sw.js names no revision of index.html')
+        writeFileSync(swPath, `self.kpBuild="${build}";${sw}`)
+      },
+    },
+  }
+}
+
 // ⚠️ The Verwaltung (/admin) is NOT precached (2026-09-23). Every device installed the whole
 // AdminApp chunk (~250 KB JS + ~90 KB CSS, plus its lazy map/alignment chunks) with every
 // deploy, although /admin is opened by one person on one laptop, online — it cannot do anything
@@ -299,7 +322,11 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         injectRegister: 'auto',
         // App shell is precached for offline launch on station/vehicle tablets.
-        includeAssets: ['icons/apple-touch-icon.png'],
+        // The two 512 px icons stay outside (104 KB on every fresh install): only the OS reads them,
+        // while it installs the app, and the web manifest that names them comes from the network too.
+        // icon-192 is the picture of an alarm's notification, which also fires offline (lib/alarm).
+        includeAssets: ['icons/apple-touch-icon.png', 'icons/icon-192.png'],
+        includeManifestIcons: false,
         manifest: {
           // The defaults a fresh station installs; a station's own identity.appName overlays
           // name and short_name (backend/app/webmanifest.py). The description is the landing
@@ -373,7 +400,9 @@ export default defineConfig(({ mode }) => {
           // they are several times the size of the code they describe. `**/*.map` is not matched
           // by the patterns above today — this says so explicitly, and scripts/check-sourcemaps.mjs
           // (CI) fails the build if a `.map` ever reaches the manifest anyway.
-          globIgnores: ['**/*.map'],
+          // The worker's own scripts (importScripts below) are not precached either: the browser keeps
+          // them with the registration, and no page asks for them.
+          globIgnores: ['**/*.map', 'sw-*.js'],
           // …and the generated service worker gets none: vite-plugin-pwa inherits `build.sourcemap`
           // for it but not the `hidden` part, so sw.js and workbox-*.js came out POINTING at maps
           // of Workbox's own code, which nobody will ever need to symbolicate.
@@ -382,7 +411,8 @@ export default defineConfig(({ mode }) => {
           // incident-media cache, and the map + plan tiles in IndexedDB. Imported before Workbox
           // registers routes; sw-media-cache owns /api/media/* itself, sw-tile-store the tiles
           // and plan-tile manifests (out of Cache Storage: its size is a launch cost on iOS).
-          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js'],
+          // sw-app-patch rebuilds an update's files from the installed ones (app/app_patches.py).
+          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js', 'sw-app-patch.js'],
           // maplibre + pdf.worker chunks are large; precache them so the shell works offline.
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',
@@ -560,6 +590,7 @@ export default defineConfig(({ mode }) => {
         adminPrecache.plugin,
         // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
         dropManifestFromPrecache(),
+        buildInServiceWorker(),
         ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
       ]),
     ],
