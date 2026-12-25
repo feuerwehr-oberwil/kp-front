@@ -39,8 +39,10 @@
 @media (hover: hover) {
   .report-meta-dispatch-click:hover { border-color: var(--ink-faint); }
 }
-@media (hover: hover) and (max-width: 1079px) {
-  .report-preflight-body .report-meta-dispatch-click:hover { border-color: var(--glass-edge); }
+@media (hover: hover) {
+  @container page (max-width: 1079px) {
+    .report-preflight-body .report-meta-dispatch-click:hover { border-color: var(--glass-edge); }
+  }
 }
 .report-meta-dispatch-click:active { background-image: linear-gradient(var(--press), var(--press)); }
 /* …and its keyboard target is the eyebrow (`.report-meta-dispatch-go`): focused, the RING is the

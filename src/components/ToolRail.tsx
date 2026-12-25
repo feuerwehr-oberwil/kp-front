@@ -1,4 +1,5 @@
 import { memo, useInsertionEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useBesideMap } from '../lib/pageWidth'
 import { Icon } from '../lib/icons'
 import type { RailLabels } from '../lib/prefs'
 import { appConfig } from '../config/appConfig'
@@ -99,9 +100,9 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
   // shared with the left NavRail. Only the content and the policy below are this rail's own.
   // ⚠️ The width goes out as `--vrail-w` (the left rail's is `--rail-w`) and is RELEASED on
   // unmount: the Karte and every Modul mount their own ToolRail, and a width from the other
-  // surface's rail must not leak across.
+  // surface's rail must not leak across. Beside the Karte the page's rail has a name of its own.
   const rail = useRail({
-    varName: '--vrail-w',
+    varName: useBesideMap() ? '--page-vrail-w' : '--vrail-w',
     compactW: labels === 'short' ? RAIL_LABELLED : RAIL_COMPACT,
     wideW: RAIL_WIDE,
     maxW: MAXW,
@@ -240,10 +241,11 @@ export function ViewBar({ of, label, labelled, children }: { of: string | undefi
   // the width this surface's last bar had goes out with the commit (lib/rootVar); the observer's
   // first report – after layout, before the paint – puts a different one right
   const kind = `${of}|${labelled}`
+  const name = useBesideMap() ? '--page-view-bar-w' : '--view-bar-w'
   useInsertionEffect(() => {
     const known = barWidths.get(kind)
-    return known ? claimRootVar('--view-bar-w', known) : undefined
-  }, [kind])
+    return known ? claimRootVar(name, known) : undefined
+  }, [kind, name])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -251,12 +253,12 @@ export function ViewBar({ of, label, labelled, children }: { of: string | undefi
     const publish = () => {
       const w = `${Math.round(el.getBoundingClientRect().width)}px`
       barWidths.set(kind, w)
-      release = claimRootVar('--view-bar-w', w)
+      release = claimRootVar(name, w)
     }
     if (!barWidths.has(kind)) publish()
     const ro = new ResizeObserver(publish)
     ro.observe(el)
     return () => { ro.disconnect(); release?.() }
-  }, [kind])
+  }, [kind, name])
   return <div ref={ref} className={`view-bar${labelled ? ' labelled' : ''}`} role="group" aria-label={label}>{children}</div>
 }

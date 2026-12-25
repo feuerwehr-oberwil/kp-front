@@ -53,8 +53,13 @@ export const WIDE_QUERY = '(min-width: 1920px)'
 export const EXTRA_WIDE_QUERY = '(min-width: 2400px)'
 
 /** A VERY WIDE screen, where the way from an object to the edge lane is long: the editor stands
- *  beside its mark (lib/besideObject), and Hilfe names the browser zoom. */
+ *  beside its mark (lib/besideObject), a page opens beside the Karte (lib/splitView), and Hilfe
+ *  names the browser zoom. */
 export const VERY_WIDE_QUERY = '(min-width: 2200px)'
+
+/** Wide enough for a page, the Karte and the Verlauf side by side (lib/splitView): below it the
+ *  Verlauf lies on the Karte while a page stands beside that. */
+export const THIRD_COLUMN_QUERY = '(min-width: 3000px)'
 
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */
 export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
@@ -65,6 +70,7 @@ export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--narrow-phone': NARROW_PHONE_QUERY,
   '--wide': WIDE_QUERY,
   '--extra-wide': EXTRA_WIDE_QUERY,
+  '--third-column': THIRD_COLUMN_QUERY,
 }
 
 /** Split a media query list on its top-level commas (none of ours nest, but a `(…)` may). */

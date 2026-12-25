@@ -10,18 +10,24 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  *   what stands at the right edge (a symbol's panel, the Verlauf, a tool's column).
  * - absent – under the bar.
  *
+ * Beside a page (lib/splitView) the strip stands over the Karte and never over the page: from the
+ * Karte's own edge if the bar ends before it. Where neither place fits, because the Verlauf and an editor
+ * take the pane, it takes the pane's whole width (`over`): an alarm is never cut for a panel.
+ *
  * It fits when no title and no sub-line is cut that is whole under the bar: an alarm says as much here
  * as there. ⚠️ All tries run in one layout pass and nothing is painted in between, and the answer does
  * not depend on where the strip stands. After a «no» the room of THAT place has to grow by `REGAIN`
  * before the same words are tried there again, so a bar that changes by a few pixels moves nothing –
  * and a panel that closes gives `hang` its room back while `row` is as wide as before.
  */
-export type StripPlace = 'row' | 'hang' | null
+export type StripPlace = 'row' | 'hang' | 'over' | null
 /** the width each place was refused at */
 type Refused = Partial<Record<'row' | 'hang', number>>
 
 /** px between the bar and the strip */
 const GAP = 12
+/** …and between the split view's edge and the strip */
+const PANE_INSET = 16
 /** narrower than this no row reads well: glyph, title, two buttons, arrow */
 const MIN_WIDTH = 560
 const REGAIN = 24
@@ -36,8 +42,13 @@ const setPlace = (el: HTMLElement, place: StripPlace) => {
   else delete el.dataset.beside
 }
 
+/** Where the Karte begins while it stands beside a page, else 0. */
+export const splitMapLeft = () => ('splitMap' in document.documentElement.dataset
+  ? document.querySelector('.map-pane')?.getBoundingClientRect().left ?? 0 : 0)
+
 export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused): { place: StripPlace; refused: Refused } {
-  el.style.setProperty('--ml-x', `${Math.ceil(bar.getBoundingClientRect().right) + GAP}px`)
+  const pane = splitMapLeft()
+  el.style.setProperty('--ml-x', `${Math.max(Math.ceil(bar.getBoundingClientRect().right) + GAP, pane && pane + PANE_INSET)}px`)
   setPlace(el, null)
   const cutBelow = cutTexts(el)
   const no: Refused = {}
@@ -53,8 +64,8 @@ export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused):
       no[place] = width
     }
   }
-  setPlace(el, null)
-  return { place: null, refused: no }
+  setPlace(el, pane ? 'over' : null)
+  return { place: pane ? 'over' : null, refused: no }
 }
 
 /** Keeps the strip at its place while `on`. `words` = what the rows say: other words are tried anew.

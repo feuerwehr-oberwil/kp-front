@@ -24,7 +24,7 @@ const station = (name) => createServer(async (req, res) => {
   if (req.url === '/api/config') return res.end(JSON.stringify({ identity: { appName: name } }))
   if (path === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
   if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
-  if (path === '/api/auth/roster') return res.end('[]')
+  if (path === '/api/auth/roster' || path.startsWith('/api/branding/file/')) return res.end('[]')
   if (!who) { res.statusCode = 401; return res.end('{}') }
   if (path === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
   if (path === '/api/other') res.setHeader('Set-Cookie', ['access_token=stray; Path=/'])
@@ -126,14 +126,17 @@ try {
   go()
   assert.equal(await picture, 'none')
 
-  // the login screen asks for the names before the page's own word of the sign-out is here: it gets them
-  assert.equal(await login('a'), 200)
-  await status(ask('/api/auth/logout', {}))
-  go = hold('/api/auth/roster')
-  const names = status(ask('/api/auth/roster')); await pause()
-  assert.equal(await status(ask('/__kp/session', { kind: 'logged-out' })), 200)
-  go()
-  assert.equal(await names, 200)
+  // the login screen asks for the names and the logo before the page's own word of the sign-out is here:
+  // it gets them
+  for (const open of ['/api/auth/roster', '/api/branding/file/branding/logo.png']) {
+    assert.equal(await login('a'), 200)
+    await status(ask('/api/auth/logout', {}))
+    go = hold(open)
+    const asked = status(ask(open)); await pause()
+    assert.equal(await status(ask('/__kp/session', { kind: 'logged-out' })), 200)
+    go()
+    assert.equal(await asked, 200, open)
+  }
 
   // the page gives up on a sign-in: nobody is signed in behind it
   go = hold('/api/auth/login')
