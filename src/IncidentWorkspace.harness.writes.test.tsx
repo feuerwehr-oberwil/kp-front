@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { Entity, MittelEntry, ReportAttachment } from './types'
 import type { ReportSignature } from './lib/reportSignature'
 import type { MittelDraft } from './components/MittelView'
-import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, lastBtn, key, openPlan, type BoardProps, type WsProps } from './IncidentWorkspace.harness.setup'
+import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, fakeSettleWindow, mount, lastBtn, key, openPlan, type BoardProps, type WsProps } from './IncidentWorkspace.harness.setup'
 import { Meldeleiste } from './components/Meldeleiste'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import { AuditEventStore } from './lib/auditEventStore'
@@ -970,9 +970,10 @@ describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
     })
 
     // the edit row's settle window (patchEntity) spans the typing: it must not say the text again
-    it('a style edit before and after the typing: one row', { timeout: 15_000 }, async () => {
+    it('a style edit before and after the typing: one row', async () => {
       const { rows } = await start()
       await open()
+      fakeSettleWindow()
       size(N.notes.sizeL)
       typeInPanel('Wasser ab 14:20')
       // a real blur: the caret leaves the field, so the settle window may close
@@ -984,9 +985,10 @@ describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
     })
 
     // …nor say a text back that a ↶ restored after the typing's own row
-    it('a style edit, typed, ↶, a style edit: no row for the text the ↶ gave back', { timeout: 15_000 }, async () => {
+    it('a style edit, typed, ↶, a style edit: no row for the text the ↶ gave back', async () => {
       const { noteRows } = await start()
       await open()
+      fakeSettleWindow()
       size(N.notes.sizeL)
       typeInPanel('Neu')
       act(() => { field().blur() })
