@@ -1437,10 +1437,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     .filter((a) => a.kind === 'draw' && (a.pts?.length ?? 0) >= 2)
     .map((a) => {
       const drag = planEndpointDragState?.id === a.id ? planEndpointDragState : null
-      if (!drag) return { id: a.id, points: a.pts!, teilstueck: a.teilstueck, width: a.width, startAttachment: a.startAttachment, endAttachment: a.endAttachment }
+      // side by side the storey decides where a point stands, also for what couples to it: one without
+      // its own is on the line's
+      const pts = apart ? a.pts!.map(([x, y, f]): BoardPoint => [x, y, f ?? a.floor ?? 0]) : a.pts!
+      if (!drag) return { id: a.id, points: pts, teilstueck: a.teilstueck, width: a.width, startAttachment: a.startAttachment, endAttachment: a.endAttachment }
       const idx = drag.endpoint === 'start' ? 0 : a.pts!.length - 1
       return {
-        id: a.id, points: a.pts!.map((p, i) => (i === idx ? drag.point : p)), teilstueck: a.teilstueck, width: a.width,
+        id: a.id, points: pts.map((p, i) => (i === idx ? drag.point : p)), teilstueck: a.teilstueck, width: a.width,
         startAttachment: drag.endpoint === 'start' ? undefined : a.startAttachment,
         endAttachment: drag.endpoint === 'end' ? undefined : a.endAttachment,
       }

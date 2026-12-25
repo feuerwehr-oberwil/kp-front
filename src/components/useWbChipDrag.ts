@@ -257,14 +257,9 @@ export function useWbChipDrag({
    */
   const joinFor = (a: BoardAnno | undefined): { lineId: string; out: Partial<BoardAnno> } | null => {
     if (a?.kind !== 'resource' || !a.truppId || a.x == null || a.y == null || !sW || !sH) return null
-    // side by side the storey decides: a point without its own is drawn on the line's
-    const lines = !geo.apart ? attachmentLines : attachmentLines.map((l) => {
-      const home = annos.find((x) => x.id === l.id)?.floor ?? 0
-      return { ...l, points: l.points.map(([x, y, f]): BoardPoint => [x, y, f ?? home]) }
-    })
     const join = nearestFreeEndpoint<BoardPoint>(
       [mapX(a.floor, a.x) * sW, mapY(a.floor, a.y) * sH],
-      lines,
+      attachmentLines,
       // where the storeys stand apart, an end on the next one is out of reach
       (p) => (geo.apart && (p[2] ?? 0) !== (a.floor ?? 0) ? [Infinity, Infinity] : [mapX(p[2] ?? 0, p[0]) * sW, mapY(p[2] ?? 0, p[1]) * sH]),
     )

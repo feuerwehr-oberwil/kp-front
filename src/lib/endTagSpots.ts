@@ -168,9 +168,11 @@ export function drawnRuns(a: BoardAnno, sW: number, sH: number, place: Place): {
  *  their direction from, also on a storey the line only just reaches */
 export function drawnTail(a: BoardAnno, sW: number, sH: number, place: Place): [number, number][] {
   const px = boardPts(a, sW, sH, place), end = px[px.length - 1]
+  if (!place.apart) return px
   const seen = drawnRuns(a, sW, sH, place).reverse().find((run) => run.px.some(([x, y]) => Math.hypot(x - run.px[0][0], y - run.px[0][1]) >= 1))
   if (!seen) return px
   const [ex, ey] = seen.px[seen.px.length - 1]
+  if (ex === end[0] && ey === end[1]) return seen.px
   return seen.px.map(([x, y]) => [x + end[0] - ex, y + end[1] - ey])
 }
 

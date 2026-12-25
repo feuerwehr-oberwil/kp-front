@@ -17,10 +17,10 @@ function listen() {
   // Caught on the way down, as a drag's own handler may stop the event.
   window.addEventListener('pointerdown', (e) => { if (e.isPrimary) down.clear(); down.add(e.pointerId) }, true)
   for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => lift(e.pointerId), true)
-  // The release can be missed (outside the window, on a removed node): then the next word of the pointer
-  // says that no button is down. ⚠️ A lost capture alone is no release – a chip drawn anew on another
-  // storey loses it under the finger, with the button still down.
-  for (const word of ['lostpointercapture', 'pointermove'] as const) window.addEventListener(word, (e) => { if (!e.buttons) lift(e.pointerId) }, true)
+  // ⚠️ A lost capture alone is no release: a chip drawn anew on another storey loses it under the finger,
+  // with the button still down. Nor is a hover after a release that never arrived: a stroke draws on
+  // under it until the next press and release, and what it measures by holds as long.
+  window.addEventListener('lostpointercapture', (e) => { if (!e.buttons) lift(e.pointerId) }, true)
   // another window or app took over: no release comes here (a field's own blur does not bubble)
   window.addEventListener('blur', () => lift())
 }

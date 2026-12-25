@@ -30,7 +30,6 @@ const pressed = () => {
 it.each<[string, () => void]>([
   ['pointercancel', () => { fireEvent.pointerCancel(document.body, { pointerId: 1 }) }],
   ['a lost capture with no button down', () => { fireEvent.lostPointerCapture(document.body, { pointerId: 1, buttons: 0 }) }],
-  ['a move with no button down', () => { fireEvent.pointerMove(document.body, { pointerId: 1, buttons: 0 }) }],
   ['the window losing the focus', () => { fireEvent.blur(window) }],
 ])('ends with %s', async (_, end) => {
   const { result, unmount } = pressed()
@@ -43,6 +42,17 @@ it('goes on when a node drawn anew loses the capture under the finger', async ()
   const { result, unmount } = pressed()
   await act(async () => { fireEvent.lostPointerCapture(document.body, { pointerId: 1, buttons: 1 }); await new Promise((r) => setTimeout(r, 5)) })
   expect(result.current).toBe('grid')
+  unmount()
+})
+
+it('goes on under a hover after a lost release, to the end of the next press', async () => {
+  const { result, unmount } = pressed()
+  await act(async () => { fireEvent.pointerMove(document.body, { pointerId: 1, buttons: 0 }); await new Promise((r) => setTimeout(r, 5)) })
+  expect(result.current).toBe('grid')
+  act(() => { fireEvent.pointerDown(document.body, { pointerId: 1, isPrimary: true, buttons: 1 }) })
+  expect(result.current).toBe('grid')
+  act(() => { fireEvent.pointerUp(document.body, { pointerId: 1 }) })
+  await waitFor(() => expect(result.current).toBe('stack'))
   unmount()
 })
 

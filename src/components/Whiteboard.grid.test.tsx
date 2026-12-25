@@ -130,6 +130,16 @@ describe('the Gebäude side by side', () => {
     expect(onChange.mock.lastCall![0].find((a) => a.id === 'l')!.endAttachment?.target.kind).toBe('line')
   })
 
+  it('a hose end coupled to an older hose stands on the storey that hose is drawn on', () => {
+    const { container, tiles: [, second] } = mount([
+      { id: 'o', kind: 'draw', floor: 2, pts: [[0.2, 0.5], [0.6, 0.5]] },
+      { id: 'l', kind: 'draw', floor: 3, pts: [[0.1, 0.8, 3], [0.9, 0.8, 3], [0.2, 0.8, 2], [0.4, 0.7, 2]], endAttachment: { target: { kind: 'line', id: 'o', endpoint: 'end' }, routing: 'direct' } },
+    ])
+    const spots = [...container.querySelectorAll('polyline[stroke="transparent"]')].flatMap((p) => p.getAttribute('points')!.trim().split(/\s+/).map((q) => q.split(',').map(Number)))
+    const near = spots.filter(([x, y]) => Math.hypot(x - second.x - second.w * 0.6, y - second.y - second.h * 0.5) < 1)
+    expect(near).toHaveLength(2)
+  })
+
   it("a Wand's corner stays on its storey when the right angle lies past the edge", () => {
     const { container, onChange, tiles: [top, second] } = mount([{ id: 'w', kind: 'draw', role: 'wand', floor: 3, pts: [[0.9, 0.9, 3], [0.95, 0.5, 3], [0.98, 0.3, 3]] }])
     const hit = [...container.querySelectorAll('polyline')].find((p) => p.getAttribute('stroke') === 'transparent')!
