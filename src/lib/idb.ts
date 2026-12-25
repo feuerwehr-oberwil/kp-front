@@ -524,9 +524,8 @@ export async function idbSetStrict(key: string, value: unknown): Promise<boolean
  */
 export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone: readonly string[] = []): Promise<boolean> {
   // a JSON fallback would outrank what is committed here, and outlive what is deleted (idbSet, idbDel)
-  const clear = (keys: Iterable<string>) => Array.from(keys, (key) => clearFallback(key) && lsDel(key)).every(Boolean)
-  const dropped = clear(gone)
-  if (idbUnavailable) { setDegraded(true); return false }
+  const clear = (keys: readonly string[]) => keys.map((key) => clearFallback(key) && lsDel(key)).every(Boolean)
+  if (idbUnavailable) { clear(gone); setDegraded(true); return false }
   try {
     await tx('readwrite', (store) => {
       try {
@@ -540,7 +539,7 @@ export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone:
         throw e
       }
     })
-    const cleared = clear(values.keys()) && dropped
+    const cleared = clear([...values.keys(), ...gone])
     setDegraded(!cleared)
     return cleared
   } catch {
