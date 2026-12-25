@@ -38,7 +38,7 @@ from pathlib import Path
 import anyio
 import bsdiff4
 import numpy as np
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
 from . import storage
@@ -204,40 +204,41 @@ def make_patch(old: dict[str, bytes], new: dict[str, bytes]) -> bytes:
     return b"".join([json.dumps({"files": files}, separators=(",", ":")).encode(), b"\n", *sections])
 
 
-def _patch_from(build: str, spa_dir: Path) -> str | None:
-    """The storage key of the patch from `build` to the running build, or None when there is none."""
+def _patch_from(build: str, spa_dir: Path) -> bytes | None:
+    """The patch from `build` to the running build, gzipped, or None when there is none. The bytes, not the
+    file: a second server on the volume may delete the file before the answer is sent."""
     builds, current = _builds(), build_id(spa_dir)
     if build not in builds or build == current or current not in builds:
         return None
     key = _patch_key(build, current)
-    if not storage.exists(key):
-        if _free_bytes() < RESERVE_BYTES:
-            return None
-        fresh = [name for name in builds[current] if name not in builds[build]]
-        stems = {_stem(name) for name in fresh}
-        old = {
-            name: gzip.decompress(storage.get_bytes(_file_key(name))) for name in builds[build] if _stem(name) in stems
-        }
-        new = {name: (spa_dir / "assets" / name).read_bytes() for name in fresh}
-        storage.put_bytes(key, gzip.compress(make_patch(old, new), 9, mtime=0), durable=False)
-    return key
+    if storage.exists(key):
+        return storage.get_bytes(key)
+    if _free_bytes() < RESERVE_BYTES:
+        return None
+    fresh = [name for name in builds[current] if name not in builds[build]]
+    stems = {_stem(name) for name in fresh}
+    old = {name: gzip.decompress(storage.get_bytes(_file_key(name))) for name in builds[build] if _stem(name) in stems}
+    new = {name: (spa_dir / "assets" / name).read_bytes() for name in fresh}
+    patch = gzip.compress(make_patch(old, new), 9, mtime=0)
+    storage.put_bytes(key, patch, durable=False)
+    return patch
 
 
 async def patch_response(build: str, spa_dir: Path, *, takes_gzip: bool) -> Response:
     """The answer to `GET /app-patch/<build>` (app/spa.py)."""
-    key = None
+    patch = None
     if takes_gzip:
         async with _working:
             if build not in _failed:
                 try:
-                    key = await anyio.to_thread.run_sync(_patch_from, build, spa_dir)
+                    patch = await anyio.to_thread.run_sync(_patch_from, build, spa_dir)
                 except Exception:
                     _failed.add(build)
                     logger.exception("No app patch from build %r – the device loads whole files", build[:40])
-    if key is None:
+    if patch is None:
         return JSONResponse({"detail": "Not Found"}, status_code=404, headers={"Cache-Control": "no-store"})
-    return FileResponse(
-        storage.local_path(key),
+    return Response(
+        patch,
         media_type=MEDIA_TYPE,
         headers={"Content-Encoding": "gzip", "Cache-Control": "no-store", BUILD_HEADER: build_id(spa_dir)},
     )

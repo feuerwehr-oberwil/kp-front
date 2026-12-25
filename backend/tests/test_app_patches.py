@@ -185,7 +185,9 @@ def test_a_server_that_started_last_with_an_older_build_leaves_the_newer_one_its
     for path, data in served.items():
         path.write_bytes(data)
     assert app_patches.build_id(dist) == second
-    assert app_patches._patch_from(first, dist) == app_patches._patch_key(first, second)
+    patch = app_patches._patch_from(first, dist)
+    # …and the answer does not need the file: the other server deletes it when it starts again
+    assert patch and patch == storage.get_bytes(app_patches._patch_key(first, second))
 
 
 def test_old_builds_go_with_the_files_only_they_had(deploy, monkeypatch: pytest.MonkeyPatch):
