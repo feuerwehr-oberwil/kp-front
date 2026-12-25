@@ -54,6 +54,11 @@
 @media (max-width: 2999px) {
   [data-split-map]:has(.ml[data-beside='over']) .journal-drawer:not(.is-kb) { top: max(88px, calc(100px + var(--ml-h, 0px))); }
 }
+/* …and so does the head of an editor, with its ✕ */
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx { --under-strip: calc(100px + var(--ml-h, 0px)); }
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx:not([data-near]) { top: max(var(--rail-top), var(--under-strip));
+  max-height: calc(100dvh - max(var(--rail-top), var(--under-strip)) - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px))); }
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx[data-near] { --near-top: max(calc(var(--rail-top) + var(--near-lid, 0px)), var(--under-strip)); }
 [data-split-map] .toaster { right: min(max(var(--lane-r), calc(100vw - var(--lane-c) - 430px)), calc(100vw - var(--lane-l) - 480px)); }
 /* an editor open on the page takes no width from them */
 [data-split-map]:has(.page-pane .ctx):not(:has(.map-pane .ctx, .journal-drawer)) :is(.ml, .toaster) { --lane-r: calc(var(--vrail-w, 60px) + 40px) !important; }
