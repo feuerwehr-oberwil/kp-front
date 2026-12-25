@@ -181,7 +181,9 @@ answers API requests anonymously and changes that origin's worker bytes between 
 ordinary reload gets one entrance; an update reload resumes past it; the next deliberate reload
 gets a fresh entrance again. The proxy pins outgoing URLs to the configured stack origin and
 rejects redirects; a network-path-reference regression checks that requests cannot replace the
-upstream host. No station data or upstream worker is changed.
+upstream host. No station data or upstream worker is changed. `app-patch.spec.ts` uses the same kind of
+proxy as the older build of an update: one chunk has another name and other bytes there, and the new
+one must be rebuilt from it without being downloaded.
 
 ```bash
 # a throwaway database on the dev compose db (just db), migrated, and the built SPA served by

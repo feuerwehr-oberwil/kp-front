@@ -40,6 +40,8 @@ dependencies = [
     # directories of a PMTiles archive. apsw: any OSI licence; pmtiles: BSD-3.
     "apsw>=3.50",
     "pmtiles>=3.7",
+    # App updates as patches (app/app_patches). BSD-2-Clause, no dependencies, wheels for x86-64 and arm64.
+    "bsdiff4>=1.2.6",
 ]
 
 [project.optional-dependencies]

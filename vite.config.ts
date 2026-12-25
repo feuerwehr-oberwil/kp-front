@@ -382,7 +382,8 @@ export default defineConfig(({ mode }) => {
           // incident-media cache, and the map + plan tiles in IndexedDB. Imported before Workbox
           // registers routes; sw-media-cache owns /api/media/* itself, sw-tile-store the tiles
           // and plan-tile manifests (out of Cache Storage: its size is a launch cost on iOS).
-          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js'],
+          // sw-app-patch rebuilds an update's files from the installed ones (app/app_patches.py).
+          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js', 'sw-app-patch.js'],
           // maplibre + pdf.worker chunks are large; precache them so the shell works offline.
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',

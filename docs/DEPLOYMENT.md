@@ -56,7 +56,9 @@ is a genuine minimum. What grows is **uploaded plans and incident media** in the
 volume – size the disk from that, not from the application. The Replay's snapshots live there
 too. Every save keeps one gzipped copy of the incident: about 100 MB for a 24-hour Einsatz of
 normal size, and a few GB for a Grossereignis
-([`testing/fat-incident.md`](testing/fat-incident.md)).
+([`testing/fat-incident.md`](testing/fat-incident.md)). The app files of the last 20 builds are there too
+(`app-files/`, 5–30 MB): updates reach the devices as patches of them. That folder is never in a backup,
+and you can delete it at any time – the next update then loads whole files.
 
 **Use an SSD, and do not run this from a microSD card or a USB stick.** Postgres writes
 continuously even when nobody is using the app, and cheap flash fails by silent corruption

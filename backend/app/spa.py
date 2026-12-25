@@ -9,6 +9,8 @@ Compression: the build writes ``<file>.br`` and ``<file>.gz`` beside each text f
 takes that coding (`_precompressed`); everything else – index.html, a Range request, a
 client that takes neither – goes through `SelectiveGZipMiddleware` (app/gzip_response.py)
 as before, which passes an answer that already has a ``Content-Encoding`` untouched.
+
+Updates: ``/app-patch/<build>`` answers with what changed since that build (app/app_patches.py).
 """
 
 import asyncio
@@ -17,6 +19,7 @@ import logging
 import mimetypes
 import os
 import stat
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -26,6 +29,7 @@ from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
 from starlette.types import Scope
 
+from .app_patches import patch_response
 from .config import settings
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,7 @@ logger = logging.getLogger(__name__)
 _NO_CACHE_FILES = {
     "index.html",
     "sw.js",
+    "sw-app-patch.js",
     "sw-boot-timing.js",
     "sw-notify.js",
     "sw-media-cache.js",
@@ -217,6 +222,11 @@ def mount_spa(app: FastAPI) -> None:
         # Never swallow API routes.
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
+        # In here, not as a route of its own: a phone on an Einsatz-Link updates its app too, and this
+        # route is the one its session may read (auth/incident_link).
+        if full_path.startswith("app-patch/"):
+            takes_gzip = "gzip" in _accepted_codings(", ".join(request.headers.getlist("accept-encoding")))
+            return await patch_response(full_path.removeprefix("app-patch/"), Path(spa_dir), takes_gzip=takes_gzip)
         built = revalidated.get(full_path)
         if built is not None and os.path.isfile(built):
             return await asyncio.to_thread(_revalidated, request, built)
