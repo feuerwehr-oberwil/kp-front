@@ -22,15 +22,18 @@ const installed = (build: string, files: Record<string, string>): [string, strin
 ]
 const body = Buffer.from(patch, 'base64')
 const patchAnswer = (bytes: Buffer = body) =>
-  new Response(Uint8Array.from(bytes), { headers: { 'Content-Type': PATCH_TYPE, 'Cache-Control': 'no-store', 'Content-Security-Policy': "script-src 'self'", ETag: '"p"' } })
+  new Response(Uint8Array.from(bytes), { headers: { 'X-App-Build': 'b2', 'Content-Type': PATCH_TYPE, 'Cache-Control': 'no-store', 'Content-Security-Policy': "script-src 'self'", ETag: '"p"' } })
 
-function worker(precached: [string, string][], patches: Record<string, () => Response | Promise<Response>>) {
+/** `serves`: the build the server names on its index.html; an older server names none. */
+function worker(precached: [string, string][], patches: Record<string, () => Response | Promise<Response>>, serves?: string) {
   const handlers = new Map<string, () => void>()
-  const network = vi.fn(async (input: string | Request, _init?: RequestInit) => {
+  const network = vi.fn(async (input: string | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.url
     const build = /^\/app-patch\/(.*)/.exec(url)?.[1]
-    if (build === undefined) return new Response(`from the network: ${url}`)
-    return patches[build]?.() ?? new Response('{"detail":"Not Found"}', { status: 404 })
+    if (build === undefined) return new Response(`from the network: ${url}`, { headers: serves && url.endsWith('/index.html') ? { 'X-App-Build': serves } : {} })
+    const answer = patches[build]?.() ?? new Response('{"detail":"Not Found"}', { status: 404 })
+    const aborted = new Promise<never>((_, reject) => init?.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')) }))
+    return await Promise.race([answer, aborted])
   })
   const cache = new Map(precached)
   const caches = { open: async (name: string) => (name !== PRECACHE ? { keys: async () => [], match: async () => undefined } : {
@@ -70,6 +73,32 @@ describe('sw-app-patch · an installing worker rebuilds what it can', () => {
     w.install()
     const urls = [`${ORIGIN}/assets/Neu-ffffffff.js`, `${ORIGIN}/index.html`, 'https://tiles.test/assets/App-dddddddd.js']
     for (const url of urls) expect(await (await w.load(url)).text()).toBe(`from the network: ${url}`)
+  })
+
+  it('fails the install when the server changed its build after the patch, and only then', async () => {
+    const index = `${ORIGIN}/index.html`
+    for (const [serves, before] of [['b3', APP], ['b2', APP], [undefined, APP], ['b3', null]] as const) {
+      const w = worker(installed('b1', old), { b1: () => patchAnswer() }, serves)
+      w.install()
+      if (before) await w.load(before)
+      const got = w.load(index).then((r) => r.text(), (e: Error) => e.message)
+      expect(await got).toBe(serves === 'b3' && before ? 'the server changed its build during this install' : `from the network: ${index}`)
+    }
+  })
+
+  it('waits for patches once per install, not once per build it still holds', async () => {
+    vi.useFakeTimers()
+    try {
+      const never = () => new Promise<Response>(() => {})
+      const w = worker([...installed('b1', old), ...installed('b2', old)], { b1: never, b2: never })
+      w.install()
+      const app = w.load(APP)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await (await app).text()).toBe(`from the network: ${APP}`)
+      expect(w.asked()).toEqual(['/app-patch/b2', APP])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('asks for no patch on a first install', async () => {

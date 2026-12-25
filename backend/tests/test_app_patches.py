@@ -68,6 +68,7 @@ def test_a_rewritten_file_is_left_out():
 def deploy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Puts a build into the served folder and starts the server's part of it: returns its id."""
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path / "storage"))
+    monkeypatch.setattr(app_patches, "_failed", set())
     monkeypatch.setattr(settings, "spa_dir", str(tmp_path / "dist"))
     assets = tmp_path / "dist" / "assets"
     assets.mkdir(parents=True)
@@ -81,7 +82,7 @@ def deploy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         listed = ",".join(f'{{url:"assets/{name}",revision:null}}' for name in files)
         (tmp_path / "dist" / "sw.js").write_text(f'precacheAndRoute([{{url:"index.html",revision:"x"}},{listed}])')
         app_patches.remember_build(tmp_path / "dist")
-        return app_patches._build_id(tmp_path / "dist")
+        return app_patches.build_id(tmp_path / "dist")
 
     return put
 
@@ -104,6 +105,7 @@ async def test_a_known_build_gets_the_patch_to_the_running_one(deploy, client: h
     assert answer.headers["content-type"] == app_patches.MEDIA_TYPE
     assert answer.headers["content-encoding"] == "gzip"
     assert answer.headers["cache-control"] == "no-store"
+    assert answer.headers[app_patches.BUILD_HEADER] == second
     assert answer.content == app_patches.make_patch(old, new)
 
     # the next deploy: both older builds lead to IT, not to the build the kept patch was made for
@@ -131,6 +133,40 @@ async def test_a_lost_file_costs_the_patch_and_nothing_else(deploy, client: http
     deploy("2", new)
     storage.delete(app_patches._file_key("App-aaaaaaaa.js"))
     assert (await client.get(f"/app-patch/{first}")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_patch_that_failed_is_not_tried_for_the_next_device(
+    deploy, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    old, new = _contract()
+    first = deploy("1", old)
+    deploy("2", new)
+    tries = []
+
+    def full(*_args: object) -> bytes:
+        tries.append(1)
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(app_patches, "make_patch", full)
+    for _ in range(3):
+        assert (await client.get(f"/app-patch/{first}")).status_code == 404
+    assert len(tries) == 1
+
+
+@pytest.mark.asyncio
+async def test_index_html_names_its_build(deploy, client: httpx.AsyncClient):
+    # what public/sw-app-patch.js compares, so a deploy in mid-install cannot leave a mix
+    answer = await client.get("/index.html")
+    assert answer.headers[app_patches.BUILD_HEADER] == app_patches.build_id(Path(settings.spa_dir))
+    assert app_patches.BUILD_HEADER not in (await client.get("/sw.js")).headers
+
+
+def test_a_nearly_full_volume_keeps_no_build(deploy, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(app_patches, "_free_bytes", lambda: app_patches.RESERVE_BYTES - 1)
+    deploy("1", {"App-00000001.js": b"1"})
+    assert app_patches._builds() == {}
+    assert not storage.exists(app_patches._file_key("App-00000001.js"))
 
 
 def test_old_builds_go_with_the_files_only_they_had(deploy, monkeypatch: pytest.MonkeyPatch):

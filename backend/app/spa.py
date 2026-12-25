@@ -29,7 +29,7 @@ from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
 from starlette.types import Scope
 
-from .app_patches import patch_response
+from .app_patches import BUILD_HEADER, build_id, patch_response
 from .config import settings
 
 logger = logging.getLogger(__name__)
@@ -215,6 +215,7 @@ def mount_spa(app: FastAPI) -> None:
     if os.path.isdir(assets_dir):
         app.mount("/assets", ImmutableStaticFiles(directory=assets_dir), name="assets")
 
+    running = build_id(Path(spa_dir))
     revalidated = {name: os.path.join(spa_dir, name) for name in _NO_CACHE_FILES}
 
     @app.get("/{full_path:path}", response_model=None, include_in_schema=False)
@@ -229,7 +230,10 @@ def mount_spa(app: FastAPI) -> None:
             return await patch_response(full_path.removeprefix("app-patch/"), Path(spa_dir), takes_gzip=takes_gzip)
         built = revalidated.get(full_path)
         if built is not None and os.path.isfile(built):
-            return await asyncio.to_thread(_revalidated, request, built)
+            answer = await asyncio.to_thread(_revalidated, request, built)
+            if full_path == "index.html":
+                answer.headers[BUILD_HEADER] = running
+            return answer
         # Serve a real file if it exists (favicon, plans, leitungskataster, …), but only
         # if it resolves to within spa_dir — never let "../" escape the build directory.
         candidate = os.path.abspath(os.path.join(spa_dir, full_path))

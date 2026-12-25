@@ -12,16 +12,29 @@
 
 const kpNetwork = self.fetch.bind(self)
 const KP_PATCH_TYPE = 'application/vnd.kp-front.app-patch'
-/** An install waits this long for the patch; the server makes it in 1–3 s when it is the first to ask. */
+/** An install waits this long for patches, all of them together; the server makes one in 1–3 s when it is
+ *  the first to ask. */
 const KP_PATCH_WAIT_MS = 30_000
 
 self.addEventListener('install', () => {
   // read now: Workbox adds the new build's own index.html to the same cache during this install
   const installed = kpInstalledBuilds()
   const patches = new Map() // build → Promise of its patch, or of null
-  self.fetch = async (input, init) => await kpRebuild(input, installed, patches).catch(() => null) ?? kpNetwork(input, init)
+  self.fetch = async (input, init) => await kpRebuild(input, installed, patches).catch(() => null)
+    ?? kpSameBuild(await kpNetwork(input, init), patches)
 })
 self.addEventListener('activate', () => { self.fetch = kpNetwork })
+
+/** ⚠️ A deploy in the middle of this install: index.html comes from the new server while the files were
+ *  rebuilt with the old one's patch, and Workbox would store a mix. Without patches the old files answer
+ *  404 and the install fails, to be tried again; so it fails here too. An older server names no build. */
+async function kpSameBuild(response, patches) {
+  const build = response.headers.get('X-App-Build')
+  if (!build) return response
+  const patched = (await Promise.all(patches.values())).filter(Boolean)
+  if (patched.some((patch) => patch.headers.get('X-App-Build') !== build)) throw new Error('the server changed its build during this install')
+  return response
+}
 
 const kpPrecache = () => caches.open(`workbox-precache-v2-${self.registration.scope}`)
 
@@ -38,7 +51,8 @@ async function kpRebuild(input, installed, patches) {
   const url = new URL(typeof input === 'string' ? input : input.url, self.location.href)
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/assets/')) return null
   for (const build of await installed) {
-    if (!patches.has(build)) patches.set(build, kpLoadPatch(build).catch(() => null))
+    patches.until ??= Date.now() + KP_PATCH_WAIT_MS
+    if (!patches.has(build)) patches.set(build, kpLoadPatch(build, patches.until - Date.now()).catch(() => null))
     const patch = await patches.get(build)
     if (!patch) continue
     const file = patch.files.get(url.pathname.slice('/assets/'.length))
@@ -51,16 +65,17 @@ async function kpRebuild(input, installed, patches) {
     // The security headers are those this server sends with every answer, so the patch's own: a
     // worker script runs under the CSP of its response.
     const headers = new Headers(patch.headers)
-    for (const name of ['Content-Encoding', 'Content-Length', 'ETag', 'Last-Modified']) headers.delete(name)
+    for (const name of ['Content-Encoding', 'Content-Length', 'ETag', 'Last-Modified', 'X-App-Build']) headers.delete(name)
     for (const name of ['Content-Type', 'Cache-Control']) headers.set(name, base.headers.get(name) ?? '')
     return new Response(body, { headers })
   }
   return null
 }
 
-async function kpLoadPatch(build) {
+async function kpLoadPatch(build, wait) {
+  if (wait <= 0) return null
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), KP_PATCH_WAIT_MS)
+  const timer = setTimeout(() => abort.abort(), wait)
   try {
     const response = await kpNetwork(`/app-patch/${build}`, { credentials: 'omit', cache: 'no-store', signal: abort.signal })
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith(KP_PATCH_TYPE)) return null

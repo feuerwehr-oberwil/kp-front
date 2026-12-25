@@ -32,6 +32,7 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 from pathlib import Path
 
 import anyio
@@ -46,6 +47,8 @@ logger = logging.getLogger(__name__)
 
 #: On a day with a dozen deploys a tablet in the cupboard is this far behind; older loads it whole.
 KEEP_BUILDS = 20
+#: The volume holds the Einsätze first: with less than this free, no build is kept.
+RESERVE_BYTES = 500 * 1024 * 1024
 #: public/sw-app-patch.js reads nothing else: a server without this route answers with index.html.
 MEDIA_TYPE = "application/vnd.kp-front.app-patch"
 
@@ -53,9 +56,15 @@ _INDEX = "app-files/builds.json"
 #: Two devices with the same old build must not compute the same patch twice, and one that asks right
 #: after the start waits until the new build is kept.
 _working = asyncio.Lock()
+#: Builds whose patch failed (a full volume, a lost file): no second try before the next start, or each
+#: device that asks costs the 1–3 s again.
+_failed: set[str] = set()
+
+#: Which build an answer belongs to: on index.html and on a patch, compared by public/sw-app-patch.js.
+BUILD_HEADER = "X-App-Build"
 
 
-def _build_id(spa_dir: Path) -> str:
+def build_id(spa_dir: Path) -> str:
     return hashlib.md5((spa_dir / "index.html").read_bytes(), usedforsecurity=False).hexdigest()
 
 
@@ -76,16 +85,30 @@ def _file_key(name: str) -> str:
     return f"app-files/files/{name}.gz"
 
 
-def _patch_key(build: str) -> str:
-    return f"app-files/patches/{build}.gz"
+def _patch_key(build: str, current: str) -> str:
+    """Both ends in the name: a server that is about to stop may still write one after the new one's start."""
+    return f"app-files/patches/{build}-{current}.gz"
+
+
+def _free_bytes() -> int:
+    """Free space on the storage volume (a fresh one has no `app-files/` yet)."""
+    folder = Path(storage.local_path(_INDEX)).parent
+    while not folder.exists():
+        folder = folder.parent
+    return shutil.disk_usage(folder).free
 
 
 def remember_build(spa_dir: Path) -> None:
     """Keep the running build for the patches of later ones, and drop what is past `KEEP_BUILDS`.
     The index is written before a file goes and after it came, so it never names a missing one."""
     before = _builds()
-    current, names = _build_id(spa_dir), _installed(spa_dir)
+    current, names = build_id(spa_dir), _installed(spa_dir)
     if next(iter(before), None) == current:
+        return
+    if (free := _free_bytes()) < RESERVE_BYTES:
+        logger.warning(
+            "Only %d MB free – this build's app files are not kept, the next update loads whole files", free >> 20
+        )
         return
     for name in names:
         if not storage.exists(_file_key(name)):
@@ -185,9 +208,9 @@ def _patch_from(build: str, spa_dir: Path) -> str | None:
     """The storage key of the patch from `build` to the running build, or None when there is none."""
     builds = _builds()
     current = next(iter(builds), None)
-    if build not in builds or build == current or current != _build_id(spa_dir):
+    if build not in builds or build == current or current != build_id(spa_dir):
         return None
-    key = _patch_key(build)
+    key = _patch_key(build, current)
     if not storage.exists(key):
         fresh = [name for name in builds[current] if name not in builds[build]]
         stems = {_stem(name) for name in fresh}
@@ -202,16 +225,17 @@ def _patch_from(build: str, spa_dir: Path) -> str | None:
 async def patch_response(build: str, spa_dir: Path, *, takes_gzip: bool) -> Response:
     """The answer to `GET /app-patch/<build>` (app/spa.py)."""
     key = None
-    if takes_gzip:
+    if takes_gzip and build not in _failed:
         try:
             async with _working:
                 key = await anyio.to_thread.run_sync(_patch_from, build, spa_dir)
         except Exception:
+            _failed.add(build)
             logger.exception("No app patch from build %r – the device loads whole files", build[:40])
     if key is None:
         return JSONResponse({"detail": "Not Found"}, status_code=404, headers={"Cache-Control": "no-store"})
     return FileResponse(
         storage.local_path(key),
         media_type=MEDIA_TYPE,
-        headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"},
+        headers={"Content-Encoding": "gzip", "Cache-Control": "no-store", BUILD_HEADER: build_id(spa_dir)},
     )
