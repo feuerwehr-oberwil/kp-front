@@ -8,7 +8,7 @@ import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
 import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
-import { layerFileUrl } from '../lib/compactReference'
+import { layerWarmUrl } from '../lib/compactReference'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isNativeApp } from '../lib/nativePlatform'
@@ -128,12 +128,13 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
     // box. NOT the symbol library — it is a bundled asset (Workbox precaches every .json in the
     // build) and the app stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
+    // A layer this device already holds whole is asked for whole: nothing comes while it is unchanged.
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
     const labels = base?.labels || (native && layers.some(l => l.base && l.labels))
     const labelUrls = labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
       ...plans,
-      ...layers.filter((l) => l.geojson).map((l) => layerFileUrl(withGeoBbox(l.geojson as string))),
+      ...await Promise.all(layers.flatMap((l) => (l.geojson ? [layerWarmUrl(l.geojson, withGeoBbox(l.geojson))] : []))),
       ...labelUrls,
     ]
     // Pre-flight: everything cached for offline shares ONE origin quota, so a download into a
@@ -306,7 +307,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
       // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
       plans: namedPlans.map((p): OfflinePlan => ({ ...p, gone: gonePlans.has(p.url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
-      // tile; vector layers use the incident crop, held in either form (compactReference · heldLayerFile).
+      // tile; vector layers use the incident crop, for which the whole layer stands in (compactReference · heldLayerFile).
       references: [
         ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
         ...layers.filter((l) => !isNativeApp() && !l.base && l.tiles?.length).map((l) => {

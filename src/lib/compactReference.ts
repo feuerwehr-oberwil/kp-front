@@ -124,18 +124,40 @@ export function plainReference(answer: unknown): unknown {
 export const layerFileUrl = (url: string): string =>
   /\/api\/reference\/geo(?::|%3A)/i.test(url) ? `${url}${url.includes('?') ? '&' : '?'}form=${COMPACT_FORM}` : url
 
-/** A map layer's file. Without a network the worker answers from what it holds – and that may still be
- *  the plain copy a build before 25.12.2026 kept, so the plain address is the second try. */
-export async function fetchLayerFile(url: string, init?: RequestInit): Promise<Response> {
-  const compact = layerFileUrl(url)
-  try {
-    return await fetch(compact, init)
-  } catch (error) {
-    if (compact === url || init?.signal?.aborted) throw error
-    return fetch(url, init)
+/** The whole layer that an Einsatz's cut-out (`?bbox=`) is taken from. */
+const wholeLayer = (url: string): string => url.replace(/[?&]bbox=[^&]*/, '')
+
+/** Every address this device may hold the layer under, the best one first. The plain one is what a
+ *  build before 25.12.2026 kept; the whole layer stands in for a cut-out, for it says all that and more. */
+const layerAddresses = (url: string): string[] =>
+  [...new Set([url, wholeLayer(url)].flatMap((u) => [layerFileUrl(u), u]))]
+
+/** This device's copy of a map layer, whichever it has. */
+export async function heldLayerFile(url: string, options?: MultiCacheQueryOptions): Promise<Response | undefined> {
+  for (const address of layerAddresses(url)) {
+    const held = await caches.match(address, options)
+    if (held) return held
   }
 }
 
-/** This device's copy of a map layer, in either form. */
-export const heldLayerFile = async (url: string, options?: MultiCacheQueryOptions): Promise<Response | undefined> =>
-  await caches.match(layerFileUrl(url), options) ?? (layerFileUrl(url) === url ? undefined : caches.match(url, options))
+/** A map layer's file. Without a network it is the copy this device has, which may be another one than
+ *  the one asked for. Read from the store, never asked for again: a network that comes back in that
+ *  moment would send the larger plain form as well. */
+export async function fetchLayerFile(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(layerFileUrl(url), init)
+  } catch (error) {
+    // no store at all (a page without https) is no copy either
+    const held = init?.signal?.aborted ? undefined : await heldLayerFile(url).catch(() => undefined)
+    if (held) return held
+    throw error
+  }
+}
+
+/** What an Einsatz downloads so that this layer opens offline: the whole layer where this device
+ *  holds it already – the server says «unchanged», or sends the new one – else its cut-out. Every new
+ *  Einsatzort used to fetch the cut-outs beside the whole layers (1.6 MB for a station's nine). */
+export async function layerWarmUrl(whole: string, cut: string): Promise<string> {
+  const held = await Promise.resolve(globalThis.caches?.match(layerFileUrl(whole))).catch(() => undefined)
+  return layerFileUrl(held ? whole : cut)
+}

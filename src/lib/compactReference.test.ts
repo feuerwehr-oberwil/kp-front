@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../backend/tests/fixtures/compact_reference.json'
-import { fetchLayerFile, heldLayerFile, layerFileUrl, plainReference } from './compactReference'
+import { fetchLayerFile, heldLayerFile, layerFileUrl, layerWarmUrl, plainReference } from './compactReference'
 
 describe('plainReference', () => {
   it.each(Object.entries(fixture))('reads the %s columns back to the plain answer', (_, { plain, compact }) => {
@@ -39,16 +39,39 @@ describe('a map layer’s file', () => {
   })
   it('opens the copy an older build kept when nothing else answers', async () => {
     const old = new Response('{}')
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url !== LAYER) throw new TypeError('Failed to fetch')
-      return old
-    })
+    const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('Failed to fetch') })
     vi.stubGlobal('fetch', fetchMock)
+    // a page without https has no store
+    await expect(fetchLayerFile(LAYER)).rejects.toThrow('Failed to fetch')
+    vi.stubGlobal('caches', { match: async (url: string) => (url === LAYER ? old : undefined) })
     expect(await fetchLayerFile(LAYER)).toBe(old)
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${LAYER}?form=c1`, LAYER])
-    // a file with one form has no second address to try
     await expect(fetchLayerFile('/layers/own.geojson')).rejects.toThrow('Failed to fetch')
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    // the copy comes from the store: nothing is asked for in its larger form
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${LAYER}?form=c1`, `${LAYER}?form=c1`, '/layers/own.geojson'])
+  })
+  it('opens the whole layer for a cut-out this device does not have', async () => {
+    const looked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    vi.stubGlobal('caches', { match: async (url: string) => { looked.push(url); return url.includes('bbox') ? undefined : new Response('whole') } })
+    expect(await (await fetchLayerFile(`${LAYER}?v=2&bbox=1,2,3,4`)).text()).toBe('whole')
+    expect(looked).toEqual([
+      `${LAYER}?v=2&bbox=1,2,3,4&form=c1`, `${LAYER}?v=2&bbox=1,2,3,4`, `${LAYER}?v=2&form=c1`,
+    ])
+  })
+  it('stops when the caller gave up', async () => {
+    const fetchMock = vi.fn(async () => { throw new DOMException('gone', 'AbortError') })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchLayerFile(LAYER, { signal: AbortSignal.abort() })).rejects.toThrow('gone')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('downloads the cut-out only while the whole layer is not on the device', async () => {
+    const cut = `${LAYER}?bbox=1,2,3,4`
+    expect(await layerWarmUrl(LAYER, cut)).toBe(`${cut}&form=c1`) // no store at all
+    vi.stubGlobal('caches', { match: async (url: string) => (url === `${LAYER}?form=c1` ? new Response('{}') : undefined) })
+    expect(await layerWarmUrl(LAYER, cut)).toBe(`${LAYER}?form=c1`)
+    expect(await (await heldLayerFile(cut))?.text()).toBe('{}')
+    vi.stubGlobal('caches', { match: async () => { throw new Error('SecurityError') } })
+    expect(await layerWarmUrl(LAYER, cut)).toBe(`${cut}&form=c1`)
   })
   it('counts a layer as held in either form', async () => {
     const held = new Set<string>([`${LAYER}?form=c1`, '/api/reference/geo:gas'])
