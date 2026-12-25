@@ -4,6 +4,7 @@ import { linkParts, type JournalLink } from '../lib/journalLinks'
 import { Icon } from '../lib/icons'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSteadyFns } from '../lib/useSteadyFns'
+import { useSaveWhenShut } from '../lib/shutSave'
 import { SearchField } from './SearchField'
 import { FilterStrip } from './FilterStrip'
 import c from './SurfaceControls.module.css'
@@ -759,18 +760,22 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     return false
   }
   // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
-  // save every open correction that was changed, as Esc saves one (UX pattern sweep 29.11.2026:
-  // they dropped it), once. Only these: a teardown – «Wiedergabe» (read-only), another Einsatz
-  // opened, the app left – writes nothing, so a correction never lands in the wrong Einsatz or
-  // in a replay (lead's Sol check, #906).
+  // save every open correction that was changed, as Esc saves one, once. So does a shut from outside
+  // («J», «Wiedergabe», a presenter: lib/shutSave). A teardown – another Einsatz opened, the app
+  // left – writes nothing, so a correction never lands in the wrong Einsatz.
   const closed = useRef(false)
-  const closeDrawer = () => {
+  const saveOpen = () => {
     if (closed.current) return
     closed.current = true
     const tx = txDirty()
     if (tx) onTranscript?.(tx.id, tx.value)
     const row = rowDirty()
     if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
+  }
+  useSaveWhenShut(saveOpen)
+  const closeDrawer = () => {
+    if (closed.current) return
+    saveOpen()
     onClose()
   }
 

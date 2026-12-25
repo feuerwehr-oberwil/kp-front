@@ -13,6 +13,7 @@ import { combinedSyncStatus } from '../lib/combinedSyncStatus'
 import { type IncidentMeta, uploadMedia } from '../lib/incidents'
 import type { JournalLink } from '../lib/journalLinks'
 import type { PhotoPlacement } from '../lib/photoGeo'
+import { useShutSave } from '../lib/shutSave'
 import { undoToast } from '../lib/ui'
 import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
@@ -94,6 +95,8 @@ export function JournalLayer({
   // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
   // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
   const audit = useAuditView(auditDelivery)
+  // «J», «Wiedergabe» and a presenter shut the Verlauf from outside: its open correction is saved then too
+  useShutSave(journalOpen)
   return (
     <>
       {/* unified Verlauf + quick-add — rendered app-level so both open over either surface,
