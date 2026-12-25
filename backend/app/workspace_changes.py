@@ -35,6 +35,11 @@ logger = logging.getLogger(__name__)
 
 Step = list[Any]
 
+#: The most steps one save may carry (schemas · WorkspaceChangesPut). Each step copies the list it
+#: changes, under the row lock: 10 000 of them held it for 6 s. A device with more to say sends the
+#: whole blob (lib/api/workspaceChanges · MAX_STEPS, the same number).
+MAX_STEPS = 300
+
 
 def _rows_by_id(value: list[Any]) -> dict[str, Any] | None:
     """The rows of a list by their `id`; None when the list is not one of rows with ids of their own."""
@@ -155,21 +160,34 @@ def _position(rows: list[Any], rid: str) -> int:
     return found[0]
 
 
+#: Python writes a whole float as `7.0` or `1e+16`. Text that only looks like one (inside a string)
+#: costs the slower way below, nothing else.
+_MAYBE_WHOLE_FLOAT = re.compile(r"\d\.0(?!\d)|\de\+")
+
+
+def _as_browser_numbers(value: Any) -> Any:
+    """`value` with every number as a browser has it: a whole one has no fraction. JSONB keeps the
+    scale of a number (`7.0`); a browser that read it saves `7`. From 1e21 up both write `1e+21`."""
+    if isinstance(value, dict):
+        return {key: _as_browser_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_as_browser_numbers(item) for item in value]
+    return int(value) if isinstance(value, float) and value.is_integer() and abs(value) < 1e21 else value
+
+
 def text_of(value: Any) -> str:
-    """The blob as text, keys in the order the value has them (a stored blob: JSONB's)."""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-#: JSONB keeps the scale of a number (`7.0`), and a browser writes `7`. Both sides take the zero
-#: out before they compute the check – inside strings as well, which harms nothing: it is the same
-#: text on both sides, and the text itself is not changed.
-_WHOLE_FLOAT = re.compile(r"(\d)\.0(?=[,\]}])")
+    """The blob as text: keys in the order the value has them (a stored blob: JSONB's), numbers as
+    a browser writes them (`storedText`)."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if _MAYBE_WHOLE_FLOAT.search(text):
+        text = json.dumps(_as_browser_numbers(value), ensure_ascii=False, separators=(",", ":"))
+    return text
 
 
 def check_of(text: str) -> str:
     """What both sides compare: CRC-32 and length of the whole blob's text (`text_of`). Not a
     guard against an attacker – who may write the blob anyway – but against two different states."""
-    raw = _WHOLE_FLOAT.sub(r"\1", text).encode("utf-8", "surrogatepass")
+    raw = text.encode("utf-8", "surrogatepass")
     return f"{zlib.crc32(raw):08x}-{len(raw)}"
 
 

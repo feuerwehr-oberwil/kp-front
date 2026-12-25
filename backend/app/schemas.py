@@ -27,6 +27,7 @@ from pydantic import (
 )
 
 from .alarm_validation import CONTACT_GRACE_SEC, CONTACT_INTERVAL_MIN, TruppStatus, in_range, validate_reminder_row
+from .workspace_changes import MAX_STEPS
 
 logger = logging.getLogger(__name__)
 
@@ -537,7 +538,7 @@ class WorkspaceChangesPut(BaseModel):
     """A full save that carries only what it changes (api/incidents · put_workspace_changes)."""
 
     #: The steps from the blob at `base_rev` to the saved one (workspace_changes · Step).
-    changes: list[list[Any]]
+    changes: list[list[Any]] = Field(max_length=MAX_STEPS)
     #: The check of the WHOLE saved blob (workspace_changes · check_of).
     check: str = Field(max_length=32)
     base_rev: int

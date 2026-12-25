@@ -939,6 +939,21 @@ describe('JournalStore — the long-poll round', () => {
     await settle()
     expect(apiGet).toHaveBeenCalledTimes(4)
   })
+
+  it('another device\'s row that woke nobody is read as soon as an own answer shows the gap', async () => {
+    const server = fakeServer()
+    const s = new JournalStore(INC, false)
+    await s.init([])
+    const plain = apiGet.getMockImplementation()!
+    // the pull is held by a server process the rows below do not go to (a deploy: two overlap)
+    apiGet.mockImplementation((path: string) => (path.includes('wait=1') ? new Promise(() => {}) : plain(path)))
+    void s.pull({ wait: true })
+    server.rows.push({ seq: 1, row: row('von einem anderen Gerät') })
+    s.append(row('eigene'))
+    await settle()
+    await settle()
+    expect(s.display().map((r) => r.id).sort()).toEqual(['eigene', 'von einem anderen Gerät'])
+  })
 })
 
 

@@ -355,6 +355,30 @@ describe('the save', () => {
     expect(sent().filter((s) => s === 'whole')).toEqual([])
   })
 
+  it('refused after the person at the device changed: nothing goes out in the next person\'s name', async () => {
+    const a = await openPage()
+    const { setWorkspaceCacheOwner } = await import('./workspaceSync')
+    server.refuse = { status: 422, body: { detail: { code: 'workspace_changes_mismatch' } } }
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      const res = await server.fetch(input, init)
+      setWorkspaceCacheOwner('die nächste Person') // signed in while the save was under way
+      return res
+    }))
+    await edit(a, label('o1', 'von der ersten Person')).catch(() => {})
+    expect(sent()).toEqual(['changes'])
+    expect(a.sync.hasUnsynced).toBe(true) // the draft stays, for its owner
+  })
+
+  it('a save of more steps than the server takes goes whole, however small they are', async () => {
+    const many: Ws = { ...START(), objects: Array.from({ length: 3000 }, (_, i) => ({ id: `o${i}`, entity: { kind: 'symbol', coord: [7.55, 47.5], label: `Objekt ${i}` } })) }
+    server.blobs.set('inc', { text: storedText(many), rev: 5 })
+    const a = await openPage()
+    const relabel = (n: number, text: string) => (ws: Ws): Ws => ({ ...ws, objects: ws.objects.map((o, i) => (i < n ? { ...o, entity: { ...(o.entity as object), label: text } } : o)) })
+    await edit(a, relabel(300, 'x'))
+    await edit(a, relabel(301, 'y'))
+    expect(sent()).toEqual(['changes', 'whole'])
+  })
+
   it('a save that changes most of the blob goes whole', async () => {
     const a = await openPage()
     await edit(a, (ws) => ({ ...ws, objects: ws.objects.map((o) => ({ ...o, entity: { label: 'alles neu', more: 'x'.repeat(50) } })) }))

@@ -29638,6 +29638,7 @@
               "type": "array"
             },
             "type": "array",
+            "maxItems": 300,
             "title": "Changes"
           },
           "check": {

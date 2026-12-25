@@ -262,6 +262,8 @@ export class JournalStore {
   private flushRequested = false
   /** pulls the server is holding right now: the next row it accepts answers them */
   private heldPulls = 0
+  /** The newest row an answer to a send named (missesRows). Never the pull cursor. */
+  private serverHead = 0
   private disposed = false
   private initDone = false
   private preHydrationAppends = new Map<string, TimelineEvent>()
@@ -540,8 +542,17 @@ export class JournalStore {
     }
     // Converge without moving the push cursor. A pull the server holds does that by itself: these
     // rows wake it, and it brings them – asking beside it cost a second read per row (25.12.2026).
-    if (!this.disposed && !this.readOnly && !this.heldPulls) void this.pull()
+    // ⚠️ Not when the answer shows a row this device does not have: while two servers overlap (a
+    // deploy) the pull is held by one and the rows went to the other, which wakes nobody here.
+    if (!this.disposed && !this.readOnly && (!this.heldPulls || this.missesRows())) void this.pull()
     return true
+  }
+
+  /** The answer to a send named a newest row, and not all rows up to it are here. The rows of an
+   *  Einsatz are numbered without gaps (backend journal · append_rows), so counting tells. */
+  private missesRows(): boolean {
+    const { rows, latestSeq } = this.state
+    return rows.filter((r) => r.seq > latestSeq && r.seq <= this.serverHead).length < this.serverHead - latestSeq
   }
 
   private async flushBatch(): Promise<boolean> {
@@ -555,6 +566,7 @@ export class JournalStore {
       const sent = new Set(batch.map((r) => r.id))
       this.state.outbox = this.state.outbox.filter((r) => !sent.has(r.id))
       this.adoptRows(res.entries) // display only — the pull cursor NEVER advances here
+      this.serverHead = Math.max(this.serverHead, res.latest_seq)
       // a row the answer did not carry stays on display until a pull holds it (see SentRow)
       const held = new Set(this.state.rows.map((r) => r.row.id))
       const kept = batch.filter((r) => !held.has(r.id))

@@ -17,6 +17,10 @@ export type Step =
   | ['-', string[]]
   | ['+', string[], number, unknown]
 
+/** The most steps one save may carry; the server refuses more (backend workspace_changes · MAX_STEPS).
+ *  A save with more goes as the whole blob. */
+export const MAX_STEPS = 300
+
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
 const has = (o: Json, key: string) => Object.prototype.hasOwnProperty.call(o, key) && o[key] !== undefined
 
@@ -133,10 +137,9 @@ const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   return c
 })
 
-/** What both sides compare: CRC-32 and length of the whole blob's text (`storedText`). The server
- *  writes a whole number that once was a fraction as `7.0`; both sides take that zero out first. */
+/** What both sides compare: CRC-32 and length of the whole blob's text (`storedText`). */
 export function checkOf(text: string): string {
-  const bytes = encoder.encode(text.replace(/(\d)\.0(?=[,\]}])/g, '$1'))
+  const bytes = encoder.encode(text)
   let crc = 0xffffffff
   for (const byte of bytes) crc = CRC[(crc ^ byte) & 0xff] ^ (crc >>> 8)
   return `${((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, '0')}-${bytes.length}`

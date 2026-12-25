@@ -209,7 +209,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 - **An own Verlauf row is read once** (25.12.2026). The row wakes the pull the server holds for
   this device, and that pull brings it. The store also asked by itself after every drain of the
   outbox: two reads per row. Now it asks only when no pull is held (a hidden tab, a loop that eases
-  off, a pull that failed; `journalStore · heldPulls`).
+  off, a pull that failed; `journalStore · heldPulls`), or when the answer to a send shows a row
+  this device does not have (`missesRows`: while two servers overlap, a row wakes only the pulls of
+  the server it went to).
 - **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
   Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
   `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores
@@ -366,10 +368,13 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
   the conditional UPDATE, the 409, the closed Einsatz, the older build, the validation and the
   audit are the same. The slices and the teardown beacons are as they were.
 - **When a save goes whole:** the server did not answer `have` in this page (an older server); the
-  copy at `base_rev` is not known; the changes are more than half of the blob; or the changes were
-  refused with 400, 404, 405, 422 or 500 – then at once, and for the saves that follow until the next
-  read says that the server takes changes. ⚠️ Every other refusal (401, 403, 409, 503, no answer)
+  copy at `base_rev` is not known; the changes are more than half of the blob or more than 300
+  steps (`MAX_STEPS`: every step copies a list under the row lock); or the changes were refused
+  with 400, 404, 405, 422 or 500 – then at once, and for the saves that follow until the next read
+  says that the server takes changes. ⚠️ Every other refusal (401, 403, 409, 503, no answer)
   is the answer to the SAVE and goes to the engine. Sent again whole, it would be a second save.
+  ⚠️ And the second request is made only while the engine's own session lives: after a change of
+  person it would go out in the next person's name.
 - **The save id covers both forms.** When the changes landed and their answer was lost, `next_save`
   names that save. The whole blob sent after a refusal carries the same id, and at most one of the
   two can land: both are conditional on `base_rev`.

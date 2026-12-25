@@ -6,7 +6,7 @@ import { ApiError, apiBeacon, apiGet, apiGetRaw, apiPut, LONG_POLL_TIMEOUT_MS } 
 import type { Trupp } from '../../types'
 import type { CachedWithout, Out } from './wire'
 import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
-import { applyWorkspaceSteps, checkOf, diffWorkspace, storedText, type Step } from './workspaceChanges'
+import { applyWorkspaceSteps, checkOf, diffWorkspace, MAX_STEPS, storedText, type Step } from './workspaceChanges'
 
 /** The blob on the wire. The app's typed view is `Saved` (lib/workspace): a `Saved` is a
  *  Workspace as it stands, and the way back in is sanitizeWorkspace, never a cast. */
@@ -81,7 +81,7 @@ export async function getWorkspace(id: string, after?: number, cached?: ServerCo
 // `edited_at` (review of #235): when the newest edit in this save was made — a closed Einsatz
 // takes a save made before its close (backend · happened_after_close). Omitted when unknown.
 // `save` (also on the slices and their beacons): the id of this save, see getWorkspace.
-export async function putWorkspace(id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string): Promise<WorkspaceOut> {
+export async function putWorkspace(id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string, mayAskAgain: () => boolean = () => true): Promise<WorkspaceOut> {
   const path = `/api/incidents/${id}/workspace`
   const stamps = { base_rev, ...(edited_at ? { edited_at } : {}), ...(save ? { save } : {}) }
   const difference = changesSince(id, base_rev, workspace)
@@ -95,6 +95,10 @@ export async function putWorkspace(id: string, workspace: Workspace, base_rev: n
       // sent again at once, it would be a second save that nobody asked for.
       if (!(e instanceof ApiError) || !NOT_IN_THIS_FORM.has(e.status)) throw e
       takesChanges = false
+      // ⚠️ The second request goes out with the login of NOW. The engine that asked may have ended
+      // while the first was under way (sign-out, another person, another tab holds the lock): its
+      // work is parked with its owner and must not go out in the next person's name.
+      if (!mayAskAgain()) throw e
     }
   }
   answer ??= await apiPut<WorkspaceOut>(`${path}?slim=1`, { workspace, ...stamps }, writerHeader(writer))
@@ -107,13 +111,13 @@ const NOT_IN_THIS_FORM = new Set([400, 404, 405, 422, 500])
 
 /** `workspace` as changes to the server's copy at `rev`, with the check of the whole. Null when it
  *  has to travel whole: the server does not take changes, its copy is not known here, or they
- *  are no smaller than half of it. */
+ *  are too many steps or no smaller than half of it. */
 function changesSince(id: string, rev: number, workspace: Workspace): { changes: Step[]; check: string } | null {
   const from = copyOf(id)
   if (!takesChanges || from?.rev !== rev) return null
   const changes = diffWorkspace(from.workspace, workspace)
   const text = storedText(workspace)
-  return JSON.stringify(changes).length * 2 > text.length ? null : { changes, check: checkOf(text) }
+  return changes.length > MAX_STEPS || JSON.stringify(changes).length * 2 > text.length ? null : { changes, check: checkOf(text) }
 }
 
 // --- the trupp slice on its own ------------------------------------------------------------

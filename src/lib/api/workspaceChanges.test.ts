@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { applyWorkspaceSteps, checkOf, diffWorkspace, storedText, type Step } from './workspaceChanges'
+import { applyWorkspaceSteps, checkOf, diffWorkspace, MAX_STEPS, storedText, type Step } from './workspaceChanges'
 
 /** The blob as a download gives it: the server's text, parsed. */
 const download = (ws: unknown) => JSON.parse(storedText(ws)) as unknown
 
 describe('the difference between two blobs ↔ the server (backend/tests/fixtures/workspace_changes.json)', () => {
-  const { cases } = JSON.parse(readFileSync(new URL('../../../backend/tests/fixtures/workspace_changes.json', import.meta.url), 'utf-8')) as {
+  const { cases, max_steps } = JSON.parse(readFileSync(new URL('../../../backend/tests/fixtures/workspace_changes.json', import.meta.url), 'utf-8')) as {
+    max_steps: number
     cases: { name: string; before: unknown; after: unknown; steps: Step[]; check: string }[]
   }
   it.each(cases)('$name', ({ before, after, steps, check }) => {
@@ -16,6 +17,12 @@ describe('the difference between two blobs ↔ the server (backend/tests/fixture
     expect(text).toBe(storedText(after))
     expect(checkOf(text)).toBe(check)
     expect(JSON.parse(text)).toEqual(after)
+  })
+
+  it('both sides allow the same number of steps', () => { expect(MAX_STEPS).toBe(max_steps) })
+
+  it('two texts that differ by «.0» are two texts to the check', () => {
+    expect(checkOf(storedText({ t: '1.0, Einheit' }))).not.toBe(checkOf(storedText({ t: '1, Einheit' })))
   })
 })
 

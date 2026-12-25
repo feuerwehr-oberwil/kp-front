@@ -1439,7 +1439,7 @@ export class WorkspaceSync {
         if (!this.sessionActive || this.followed || !(e instanceof ApiError && e.status === 422)) throw e
       }
     }
-    return putWorkspace(this.incidentId, workspace, baseRev, editedAt, this.writerId, save)
+    return putWorkspace(this.incidentId, workspace, baseRev, editedAt, this.writerId, save, () => this.sessionActive && !this.followed)
   }
 
   /** `edited_at` for a push — when the newest edit in it was made (CacheEntry.editedAt) */

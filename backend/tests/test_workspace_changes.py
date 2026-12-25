@@ -18,7 +18,8 @@ from sqlalchemy import select
 from app import workspace_changes as wc
 from app.models import Incident, IncidentEvent
 
-CASES = json.loads((Path(__file__).parent / "fixtures" / "workspace_changes.json").read_text(encoding="utf-8"))["cases"]
+SHARED = json.loads((Path(__file__).parent / "fixtures" / "workspace_changes.json").read_text(encoding="utf-8"))
+CASES = SHARED["cases"]
 
 
 pg_only = pytest.mark.skipif(
@@ -102,7 +103,13 @@ def test_steps_that_do_not_fit_are_refused(steps):
 
 
 def test_a_number_that_postgres_keeps_with_its_scale_is_the_same_number():
-    assert wc.check_of(wc.text_of({"a": 7.0, "b": [1.0, 2.50]})) == wc.check_of('{"a":7,"b":[1,2.5]}')
+    assert wc.text_of({"a": 7.0, "b": [1.0, 2.50, -0.0, 1e16, 1e21]}) == '{"a":7,"b":[1,2.5,0,10000000000000000,1e+21]}'
+
+
+def test_a_text_that_reads_like_a_number_is_not_one():
+    """Two texts that differ by «.0» are two texts: the check must not call them the same."""
+    assert wc.text_of({"n": 7.0, "t": "1.0, Einheit"}) == '{"n":7,"t":"1.0, Einheit"}'
+    assert wc.check_of(wc.text_of({"t": "1.0, Einheit"})) != wc.check_of(wc.text_of({"t": "1, Einheit"}))
 
 
 # ── the read with `have` ───────────────────────────────────────────────────────────────────────
@@ -357,6 +364,33 @@ async def test_a_save_as_changes_is_the_full_save(client, editor, db_session):
     assert (await _record(db_session, whole))[1:] == (await _record(db_session, changes))[1:]
 
 
+async def test_a_whole_number_stored_as_a_fraction_is_whole_again_after_either_save(client, editor):
+    """A stamp some import stored as `4.0`: a browser reads and saves 4, in both forms."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"n": 1, "schemaVersion": 4.0})
+    r = await _save_changes(client, inc, 1, {"n": 1, "schemaVersion": 4}, {"n": 2, "schemaVersion": 4})
+    assert r.status_code == 200, r.text
+    assert type((await _read(client, inc))["workspace"]["schemaVersion"]) is int
+
+
+@pg_only
+async def test_a_save_of_too_many_steps_is_refused_before_it_holds_the_row(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    rows = {"rows": [_row(f"o{i}", n=0) for i in range(wc.MAX_STEPS + 1)]}
+    await _save(client, inc, 0, rows)
+    changed = [_row(f"o{i}", n=1) for i in range(wc.MAX_STEPS + 1)]
+    r = await _save_changes(client, inc, 1, rows, {"rows": changed})
+    assert (r.status_code, (await _read(client, inc))["workspace_rev"]) == (422, 1)
+    one_less = {"rows": [*changed[:-1], rows["rows"][-1]]}
+    assert (await _save_changes(client, inc, 1, rows, one_less)).status_code == 200
+
+
+def test_both_halves_allow_the_same_number_of_steps():
+    assert SHARED["max_steps"] == wc.MAX_STEPS
+
+
 @pytest.mark.parametrize("spoil", ["check", "steps", "path"])
 async def test_changes_that_do_not_lead_to_the_devices_blob_store_nothing(client, editor, spoil):
     await _login(client, editor)
@@ -386,6 +420,7 @@ async def test_a_stale_save_as_changes_is_the_same_conflict(client, editor):
     assert (await _read(client, inc))["workspace"] == {"a": 2}
 
 
+@pg_only
 async def test_a_closed_einsatz_refuses_and_takes_the_same_as_from_a_full_save(client, editor):
     await _login(client, editor)
     inc = await _incident(client)
@@ -406,6 +441,7 @@ async def test_a_closed_einsatz_refuses_and_takes_the_same_as_from_a_full_save(c
     assert (await _read(client, inc))["workspace"] == {**moved, "reportMeta": {"note": "b"}}
 
 
+@pg_only
 async def test_an_older_builds_save_as_changes_is_refused_like_its_full_save(client, editor):
     await _login(client, editor)
     inc = await _incident(client)

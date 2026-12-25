@@ -1,5 +1,6 @@
 {
   "about": "What one save changes, as both halves of the difference must write, apply and check it: backend/tests/test_workspace_changes.py and src/lib/api/workspaceChanges.test.ts.",
+  "max_steps": 300,
   "cases": [
     {"name":"nothing changed","before":{"a":1,"rows":[{"id":"x"}]},"after":{"rows":[{"id":"x"}],"a":1},"steps":[],"check":"6c66f251-27"},
     {"name":"one field of one row","before":{"trupps":[{"id":"tr1","name":"Trupp 1","status":"aktiv","druck":[300,280.5],"kontakt":{"at":"2026-12-24T20:00:00Z","count":3}},{"id":"tr2","name":"Trupp 1","status":"aktiv","druck":[300,280.5],"kontakt":{"at":"2026-12-24T20:00:00Z","count":3}}]},"after":{"trupps":[{"id":"tr1","name":"Trupp 1","status":"aktiv","druck":[300,280.5],"kontakt":{"at":"2026-12-24T20:00:00Z","count":3}},{"id":"tr2","name":"Trupp 1","status":"aktiv","druck":[300,280.5],"kontakt":{"at":"2026-12-24T20:07:00Z","count":4}}]},"steps":[["=",["trupps","tr2","kontakt","at"],"2026-12-24T20:07:00Z"],["=",["trupps","tr2","kontakt","count"],4]],"check":"e450c21a-246"},
@@ -12,7 +13,8 @@
     {"name":"a key gone, a key new, a key null","before":{"a":1,"bb":2,"c":null},"after":{"bb":null,"ccc":{"zz":1,"y":2},"c":null},"steps":[["-",["a"]],["=",["bb"],null],["=",["ccc"],{"zz":1,"y":2}]],"check":"de3a941c-41"},
     {"name":"another kind of value","before":{"a":[{"id":"x"}],"b":{"k":1},"c":"text"},"after":{"a":{"x":1},"b":[1],"c":7},"steps":[["=",["a"],{"x":1}],["=",["b"],[1]],["=",["c"],7]],"check":"c1687db5-27"},
     {"name":"numbers that the two languages write differently","before":{"n":[1]},"after":{"n":[0,0.1,1e-7,0.00001234,-0.000099,0.0001,123456789012,47.5123456,0.30000000000000004]},"steps":[["=",["n"],[0,0.1,1e-7,0.00001234,-0.000099,0.0001,123456789012,47.5123456,0.30000000000000004]]],"check":"85bd232d-89"},
-    {"name":"text that looks like a number, quotes, umlauts, an emoji","before":{"t":""},"after":{"t":"7.0, und 8.0] «ö» \"x\" \\ \n\t 😀 ","Tür":"zü"},"steps":[["=",["t"],"7.0, und 8.0] «ö» \"x\" \\ \n\t 😀 "],["=",["Tür"],"zü"]],"check":"f8b4455d-58"},
+    {"name":"whole numbers that JSONB keeps as fractions, and a text that reads like one","before":{"t":"1.0, Einheit","n":[7.0,1.0],"v":4.0,"big":1e+16},"after":{"t":"1, Einheit","n":[7.0,1.0],"v":4.0,"big":1e+16},"steps":[["=",["t"],"1, Einheit"]],"check":"399e0598-58"},
+    {"name":"text that looks like a number, quotes, umlauts, an emoji","before":{"t":""},"after":{"t":"7.0, und 8.0] «ö» \"x\" \\ \n\t 😀 ","Tür":"zü"},"steps":[["=",["t"],"7.0, und 8.0] «ö» \"x\" \\ \n\t 😀 "],["=",["Tür"],"zü"]],"check":"bf608de8-62"},
     {"name":"a key named __proto__","before":{"a":{"__proto__":1}},"after":{"a":{"__proto__":2,"b":3}},"steps":[["=",["a","__proto__"],2],["=",["a","b"],3]],"check":"24bcc982-27"},
     {"name":"the first save","before":{},"after":{"schemaVersion":4,"objects":[{"id":"a"}]},"steps":[["=",["schemaVersion"],4],["=",["objects"],[{"id":"a"}]]],"check":"f8225ea3-42"}
   ]
