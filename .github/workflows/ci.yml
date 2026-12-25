@@ -57,18 +57,56 @@ jobs:
           - name: Type-aware lint (just ci-lint-typed)
             run: just ci-lint-typed
 
-  # Coverage remains ONE complete run and one unchanged global floor, alongside static checks.
+  # The unit suite in five parts on five runners. The coverage floor stays ONE global number over the
+  # complete run: `frontend` below merges the parts and holds it.
   frontend-tests:
-    name: Frontend unit tests + coverage
+    name: Frontend unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # 6.1 min median, 6.4 max over 618 files (04.–08.11.2026): 10 left a slow runner no room.
-    timeout-minutes: 15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/node-deps
       - uses: ./.github/actions/setup-just
-      - name: Unit tests + coverage (just ci-unit)
-        run: just ci-unit
+      - name: Unit tests + coverage of this part (just ci-unit-shard)
+        run: just ci-unit-shard ${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Hand the results to the merge
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unit-reports-${{ matrix.shard }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  # Preserve the required check's name. Failed, cancelled or skipped children never pass it.
+  frontend:
+    name: Frontend (tsc + build)
+    needs: [frontend-static, frontend-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every frontend job passed
+        env:
+          STATIC: ${{ needs.frontend-static.result }}
+          TESTS: ${{ needs.frontend-tests.result }}
+        run: test "$STATIC" = success && test "$TESTS" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - parallel:
+          - uses: ./.github/actions/node-deps
+          - uses: ./.github/actions/setup-just
+          - name: Fetch every part's results
+            uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+            with:
+              pattern: unit-reports-*
+              path: .vitest-reports
+              merge-multiple: true
+      - name: One result and the global coverage floor (just ci-unit-merge)
+        run: just ci-unit-merge
       - name: Coverage summary
         if: always()
         run: |
@@ -85,20 +123,6 @@ jobs:
               .map((x) => `| \`${x.file}\` | ${x.uncovered} | ${x.pct.toFixed(1)} % |`)
             console.log(["", "#### The 15 files with the most uncovered statements", "", "| file | uncovered | covered |", "|---|---:|---:|", ...worst].join("\n"))
           ' >> "$GITHUB_STEP_SUMMARY"
-
-  # Preserve the required check's name. Failed, cancelled or skipped children never pass it.
-  frontend:
-    name: Frontend (tsc + build)
-    needs: [frontend-static, frontend-tests]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Both frontend jobs passed
-        env:
-          STATIC: ${{ needs.frontend-static.result }}
-          TESTS: ${{ needs.frontend-tests.result }}
-        run: test "$STATIC" = success && test "$TESTS" = success
 
   # --- Secrets: fail the build if a credential-looking string is committed -----------
   secrets:
@@ -240,15 +264,13 @@ jobs:
         run: just ci-static-analysis
 
   # --- Backend: ruff + migrations + pytest ------------------------------------------
-  backend:
-    name: Backend (ruff + alembic + pytest)
+  # `just ci-backend-checks` on three runners, each with a database of its own: the checks here, the
+  # suite in two parts below. What a job needs of the setup is in actions/python-deps.
+  backend-static:
+    name: Backend static (ruff + mypy + alembic + audits)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-
-    services:
+    services: &postgres
       postgres:
         # The Docker Official Image (same digest) from mirror.gcr.io, Google's cache of Docker Hub.
         # Not Hub: its anonymous pull limit failed CI jobs at random (09.10.2026). Not ECR Public:
@@ -264,33 +286,42 @@ jobs:
         # Wait until Postgres is ready before the job's steps run.
         options: >-
           --health-cmd "pg_isready -U kpfront"
-          --health-interval 5s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 50
 
-    env:
+    env: &backend-env
       # CI secret: 64-hex (>= 32 chars) so config.py accepts it; non-production value.
       SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef # gitleaks:allow
       DATABASE_URL: postgresql+asyncpg://kpfront:kpfront@localhost:5432/kpfront_test
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/python-deps
+      - uses: ./.github/actions/setup-just
+      # The same recipes `just ci` runs locally (there `ci-backend` gives them a throwaway database):
+      # ruff format + lint, mypy, alembic upgrade + check, pip-audit, licenses.
+      - parallel:
+          - name: Ruff + mypy (just ci-backend-static)
+            run: just ci-backend-static
+          - name: Migrations match the models (just _schema)
+            run: just _schema
+          - name: Audit and licenses (just _audit-backend _licenses-backend)
+            run: just _audit-backend _licenses-backend
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          enable-cache: true
-          cache-dependency-glob: backend/uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
-
-      - name: Sync dependencies (incl. dev)
-        # `georef` too: without it the auto-alignment tests importorskip themselves away and
-        # the feature's load-bearing honesty rules go ungated. The production image installs
-        # the extra too (Dockerfile); an installation without it keeps the manual point flow.
-        run: uv sync --locked --extra dev --extra georef
-
+  backend-tests:
+    name: Backend tests (${{ matrix.part }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    services: *postgres
+    env: *backend-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/python-deps
       - uses: ./.github/actions/setup-just
 
       # A throwaway database for a test run: nothing in it has to survive a crash, so it need not
@@ -308,11 +339,22 @@ jobs:
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "SELECT pg_reload_conf()"
 
-      # The same recipe `just ci` runs locally (there `ci-backend` gives it a throwaway database):
-      # ruff format + lint, mypy, pip-audit, licenses, alembic upgrade + check, pytest.
-      - name: Ruff, mypy, audits, migrations, pytest (just ci-backend-checks)
-        working-directory: .
-        run: just ci-backend-checks
+      - name: Pytest, this part (just ci-backend-tests)
+        run: just ci-backend-tests ${{ matrix.part }}/${{ strategy.job-total }}
+
+  # Preserve the required check's name. Failed, cancelled or skipped children never pass it.
+  backend:
+    name: Backend (ruff + alembic + pytest)
+    needs: [backend-static, backend-tests]
+    if: always()
+    runs-on: ubuntu-slim # one shell line: a 1-vCPU container, up in ~2 s
+    timeout-minutes: 2
+    steps:
+      - name: The checks and every part of the suite passed
+        env:
+          STATIC: ${{ needs.backend-static.result }}
+          TESTS: ${{ needs.backend-tests.result }}
+        run: test "$STATIC" = success && test "$TESTS" = success
 
   # --- Image: lint + build + boot + smoke the actual production container ------------
   # CI builds the real Dockerfile/compose stack that Railway and self-hosters run, so a
