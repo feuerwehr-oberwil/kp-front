@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { boardGeometry, floorGrid } from './floorArrangement'
+import type { BoardPoint } from '../types'
+import { boardGeometry, floorGrid, thinAcross } from './floorArrangement'
 
 /** a storey's width in the plain stack of the same room, as containFit gives it */
 const stackW = (room: { w: number; h: number }, count: number, tileAR: number) => Math.min(room.w - 80, room.h / (count * tileAR))
@@ -95,5 +96,22 @@ describe('boardGeometry', () => {
     // a spot on one storey goes out as it is
     expect(board.spanOf({ x: 0.5, y: board.mapY(2, 0.5), w: 0.5, h: 0.05 })).toBeNull()
     expect(board.framed({ x: 0.5, y: 0.1, w: 0.5, h: 0.05 })).toBeNull()
+  })
+
+  it('knows the air around the storeys from their tiles', () => {
+    const [first, , , fourth] = board.tiles
+    expect(board.onTile(first.x + 0.5, first.y + first.h / 2)).toBe(true)
+    expect(board.onTile(1 + grid.gap / 2, first.y + first.h / 2)).toBe(false)
+    expect(board.onTile(fourth.x + 0.5, fourth.y - grid.strip / 2)).toBe(false)
+  })
+
+  it('thins a stroke storey by storey, and drops one it only grazed unless its end is docked', () => {
+    const toPx = ([x, y, f]: BoardPoint): [number, number] => [board.mapX(f, x) * 1000, board.mapY(f, y) * 2500]
+    const straight: BoardPoint[] = [[0.5, 0.5, 2], [0.7, 0.5, 2], [0.2, 0.5, 1], [0.4, 0.5, 1]]
+    const across = thinAcross(straight, board, toPx, { start: false, end: false })
+    expect(across.map(([x, , f]) => [Number(x.toFixed(3)), f])).toEqual([[0.5, 2], [1, 2], [0, 1], [0.4, 1]])
+    const grazed: BoardPoint[] = [[0.5, 0.5, 2], [1, 0.5, 2], [0, 0.5, 1]]
+    expect(thinAcross(grazed, board, toPx, { start: false, end: false }).every((p) => p[2] === 2)).toBe(true)
+    expect(thinAcross(grazed, board, toPx, { start: false, end: true }).some((p) => p[2] === 1)).toBe(true)
   })
 })

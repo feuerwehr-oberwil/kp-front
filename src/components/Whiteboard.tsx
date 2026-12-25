@@ -108,6 +108,8 @@ import { splitAddress } from '../lib/karte/places'
 import { cx } from '../lib/cx'
 import { boardGeometry, floorGrid, GRID_SIDE, VERLAUF_LANE } from '../lib/floorArrangement'
 import { useArrangedView } from '../lib/useArrangedView'
+import { useLatest } from '../lib/useLatest'
+import { useHeldWhilePressed } from '../lib/useHeldWhilePressed'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
@@ -802,7 +804,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // workspace – the Karte, the other tablets and the Rapport keep the whole building.
   const [hiddenFloors, setHiddenFloors] = useState<number[]>(() => (incidentId ? loadHiddenFloors(incidentId) : []))
   useEffect(() => { setHiddenFloors(incidentId ? loadHiddenFloors(incidentId) : []) }, [incidentId])
-  const floorsTTB = useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors])
+  const veryWide = useMediaQuery(VERY_WIDE_QUERY)
+  // where the storeys may stand side by side, a gesture keeps the ones it started among
+  const floorsTTB = useHeldWhilePressed(useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors]), () => stack && veryWide && !isPhone)
   const N = floorsTTB.length || 1
   /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
    *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe… */
@@ -1034,15 +1038,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }), [vp.w, stack, stackSide, botRes, topRes, beside, pad])
   // From VERY_WIDE_QUERY up the storeys may stand side by side (lib/floorArrangement, the one owner of
   // where each stands). There the names stand above their storeys, so the label gutter is free.
-  const veryWide = useMediaQuery(VERY_WIDE_QUERY)
   const gridSide = useMemo(() => ({ l: GRID_SIDE + (stackReadings.length ? STACK_READINGS_LANE : 0), r: GRID_SIDE + (verlaufBeside ? VERLAUF_LANE : 0) }), [stackReadings.length, verlaufBeside])
-  const grid = useMemo(() => {
-    if (!stack || !veryWide || isPhone) return null
+  const laidOut = useMemo(() => {
     const w = vp.w - gridSide.l - gridSide.r, h = vp.h - stackInset.top - stackInset.bottom
-    return floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, stackInset).w, folded: folded.length })
-  }, [stack, veryWide, isPhone, vp, stackInset, gridSide, N, tileAR, effAspect, folded.length])
-  const side = grid ? gridSide : stackSide
-  const inset = useMemo(() => (grid ? { ...stackInset, ...gridSide } : stackInset), [grid, stackInset, gridSide])
+    const grid = !stack || !veryWide || isPhone ? null
+      : floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, stackInset).w, folded: folded.length })
+    return { grid, room: vp, inset: grid ? { ...stackInset, ...gridSide } : stackInset, side: grid ? gridSide : stackSide }
+  }, [stack, veryWide, isPhone, vp, stackInset, stackSide, gridSide, N, tileAR, effAspect, folded.length])
+  // a gesture measures by the storeys' places and size: they change with its release, not under it
+  const { grid, room, inset, side } = useHeldWhilePressed(laidOut, (was, next) => !!(was.grid || next.grid))
   // one identity per layout, so the memo'd PlanAnno (annoBoard below) holds across renders
   const geo = useMemo(() => boardGeometry(stack, floorsTTB, N, grid), [stack, floorsTTB, N, grid])
   const { mapX, mapY, stackY, localY, floorAt, toStack, toDrawn, place, localAt, apart, spanX, spanY } = geo
@@ -1050,12 +1054,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** what one storey's width, and the height of all of them, measure at «eingepasst» (px) – in the
    *  stack that is the board itself, in the grid the board is `spanX` × `spanY` of it */
   const fit = useMemo(() => {
-    const board = containFit(vp, boardAspect, inset)
+    const board = containFit(room, boardAspect, inset)
     return { w: board.w / spanX, h: board.h / spanY }
-  }, [vp, boardAspect, inset, spanX, spanY])
+  }, [room, boardAspect, inset, spanX, spanY])
   // «eingepasst» under a message strip: a view of that fit, not another fit, so a message never moves
   // a sheet somebody has zoomed – nor one a tool, a selection or the georef mode works on
-  const rest = { ...restView(vp, boardAspect, inset, laneTop + pad), x: 0, top: laneTop, cols: geo.cols }
+  const rest = { ...restView(room, boardAspect, inset, laneTop + pad), x: 0, top: laneTop, cols: geo.cols }
   useBoardRest(view.takeRest, rest, armedTool !== 'pan' || !!selId || selIds.length > 0 || !!liveOpen || georefArmed)
   const remembered = views?.current[activeId]
   useArrangedView({ view, planId: activeId, geo, floorsTTB, fit, savedCols: remembered && (remembered.cols ?? 1) })
@@ -1524,7 +1528,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** Every placed Trupp chip on this sheet, as the one-Trupp rule reads them (a Plan's `resource`
    *  is the Karte's team marker — lib/truppLines · TruppMarker). */
   const planTruppMarkers = () => annos.flatMap((a) => (a.kind === 'resource' ? [{ id: a.id, truppId: a.truppId }] : []))
-  const planCandidatesAt = (sourceId: string, pointer: [number, number], draftStart?: LineAttachment): MagneticTarget[] => {
+  const planCandidatesAt = (sourceId: string, pointer: [number, number], floor: number, draftStart?: LineAttachment): MagneticTarget[] => {
+    // where the storeys stand apart, only what is on the pointer's own – the next one is a gap away
+    const reach = (f: number | undefined) => !apart || (f ?? 0) === floor
     // ── EINE Leitung, EIN Trupp, schon am Magneten (lib/truppLines · markerTakesLineEnd) ──
     // The Plan's twin of the Lage rule (MapView · candidatesAt): a hose that already has a crew
     // does not see another Trupp's chip as a target at all — only its own, so a coupling pulled
@@ -1532,7 +1538,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const srcLine: LinkableLine | undefined = annos.find((a) => a.id === sourceId && a.kind === 'draw')
       ?? (sourceId === '__draft__' ? { id: sourceId, truppId: truppIdForAttachment(draftStart, planTruppMarkers()) } : undefined)
     const objects: MagneticTarget[] = annos
-      .filter((a) => isMagnetAnno(a) && a.x != null && a.y != null
+      .filter((a) => isMagnetAnno(a) && a.x != null && a.y != null && reach(a.floor)
         && (a.kind !== 'resource' || markerTakesLineEnd(srcLine, trupps, { id: a.id, truppId: a.truppId })))
       .map((a) => {
         const box = attachBox(a)
@@ -1546,7 +1552,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       .map((a) => {
         const pts = a.pts!, px = (p: BoardPoint): [number, number] => [mapX(p[2] ?? a.floor, p[0]) * sW, mapY(p[2] ?? a.floor, p[1]) * sH]
         return { id: a.id, teilstueck: a.teilstueck, width: a.width, start: [px(pts[0]), px(pts[1])], end: [px(pts[pts.length - 1]), px(pts[pts.length - 2])] }
-      }), attachmentLines, sourceId)
+      }), attachmentLines, sourceId).filter(({ target }) => {
+      const line = target.kind === 'line' ? annos.find((a) => a.id === target.id) : undefined
+      return !line || target.kind !== 'line' || reach(line.pts?.[target.endpoint === 'start' ? 0 : line.pts.length - 1]?.[2] ?? line.floor)
+    })
     return [...objects, ...lines]
   }
   const planAttachmentFor = (c: MagneticTarget): LineAttachment => candidateAttachment(c, attachmentLines)
@@ -1764,7 +1773,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- vertex editing of a selected line/area and of the in-progress node draft (drag a node,
   // insert on a segment, delete a node, grow an end, take the stairs) — components/useWbVertexEdit.
   // ⚠️ Called HERE, where the handlers used to be defined: everything it reads is declared above,
-  // except centerOnPoint (further down), which is handed over as a lazy wrapper.
+  // except centerOnceLaidOut (further down), which is handed over as a lazy wrapper.
   const {
     vertDrag, draftVert, vertDown, vertMove, vertUp, climbLine, extendLine, insertVertex, deleteVertex,
     draftVertDown, draftVertMove, draftVertUp, draftInsert, draftDeleteVertex,
@@ -1772,7 +1781,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     annos, selId, tool, readOnly, stack, toNorm, geo, sW, sH,
     resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show: showDragOf, land: landDrag, emit, activeId,
     onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef: planDwellTimer,
-    allFloorsTTB, revealFloor, centerOnPoint: (x, y, floor, atScale) => centerOnPoint(x, y, floor, atScale), scaleRef,
+    allFloorsTTB, revealFloor, centerOnceLaidOut: (x, y, floor, atScale) => centerOnceLaidOut(x, y, floor, atScale), scaleRef,
     draftFloor: draftFloorRef, setDraft, tileAR, snapWallVertex, snapDraftVertex,
   })
 
@@ -1815,6 +1824,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // useBoardGestures; object manipulation is reached through manipMove/manipUp above.
   const { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
     tool, annos, setSelId: (id) => { if (id == null) setLiveOpen(null); setSelId(id) }, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, toClient, manipMove, manipUp,
+    // a Von/Bis symbol stands on several storeys: apart, any of them in the Rahmen takes it
+    shownOn: (a) => (apart ? stackInstances(a, floorsTTB).map((i) => i.floor) : [a.floor]),
   })
   useBoardSettled(pointers, scale, pos)
 
@@ -2000,6 +2011,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   const centerOnPoint = (x: number, y: number, floor: number, atScale?: number) =>
     centerOnDrawn(mapX(floor, x), mapY(floor, y), atScale)
+  const centerNow = useLatest(centerOnPoint)
+  /** …after a storey was unfolded in the same tap: the next frame, through the layout that then stands */
+  const centerOnceLaidOut = (x: number, y: number, floor: number, atScale?: number) => {
+    requestAnimationFrame(() => centerNow.current(x, y, floor, atScale))
+  }
   /** the same for a spot of the drawn board (lib/floorArrangement) */
   const centerOnDrawn = (x: number, y: number, atScale?: number) => {
     const s = atScale ?? scaleRef.current, w = fit.w * s, h = fit.h * s
@@ -2099,8 +2115,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // «Zeigen» (Präsentationsmodus): a one-finger tap is a pointer in plan space, a drag a line,
   // nothing else; a follower's pan by hand detaches it (lib/useZeigen)
   const planPoint = (cx: number, cy: number, onFloor?: number) => {
-    const n = toNorm(cx, cy)
-    if (!n) return null
+    const n = toNorm(cx, cy), u = boardUnit()
+    if (!n || !u) return null
+    // the air between storeys that stand apart is no place on a plan
+    if (apart && onFloor == null && !geo.onTile((cx - u.left) / u.w, (cy - u.top) / u.h)) return null
     const ny = clamp01(n[1]), floor = onFloor ?? (stack ? floorAt(ny) : 0)
     const [x, y] = stack ? place([n[0], ny], floor) : [n[0], ny]
     return { x: clamp01(x), y: clamp01(y), floor }
@@ -3207,10 +3225,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation()
-                      // …and if the other end is folded away, unfold it: the rAF lets the new tile
-                      // layout land before the view is aimed at it
+                      // …and if the other end is folded away, unfold it first
                       revealFloor(otherFloor)
-                      requestAnimationFrame(() => centerOnPoint(other[0], other[1], otherFloor))
+                      centerOnceLaidOut(other[0], other[1], otherFloor)
                     }}>
                     {signedFloor(otherFloor)}
                   </button>

@@ -3,13 +3,15 @@
 // second column belongs to that storey, in the same coordinates the stack stores.
 import { useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { BoardAnno, BuildingDoc, PlanDocument } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
 import { VERY_WIDE_QUERY } from '../lib/breakpoints'
 import { Whiteboard } from './Whiteboard'
+import { saveHiddenFloors } from '../lib/floorPrefs'
+import { floorSections } from '../lib/whiteboard'
 
-const wide = vi.hoisted(() => ({ on: true }))
+const wide = vi.hoisted(() => ({ on: true, tell: new Set<() => void>() }))
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
   ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= RO
@@ -18,8 +20,8 @@ beforeAll(() => {
   el.releasePointerCapture ??= () => {}
   el.hasPointerCapture ??= () => false
   window.matchMedia = ((q: string) => ({
-    matches: wide.on && q === VERY_WIDE_QUERY, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    get matches() { return wide.on && q === VERY_WIDE_QUERY }, media: q, onchange: null,
+    addEventListener: (_: string, f: () => void) => wide.tell.add(f), removeEventListener: (_: string, f: () => void) => wide.tell.delete(f), dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 3000 })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 1300 })
@@ -29,7 +31,7 @@ beforeAll(() => {
     return { x: 0, y: 0, left: 0, top: 0, width: w, height: h, right: w, bottom: h, toJSON: () => '' }
   }
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); localStorage.clear(); wide.on = true })
 
 const sym: SymbolsApi = { ready: false, error: false, reload: () => {}, order: [], symbols: [], byName: {} }
 const gebaeude: PlanDocument = { id: 'gebaeude', code: 'Gebäude', title: 'Gebäude', subtitle: '', imageUrl: '', orientation: 'portrait', icon: 'floors', floorStack: true }
@@ -41,15 +43,31 @@ function Board({ first, seen }: { first: BoardAnno[]; seen: (list: BoardAnno[]) 
   return <Whiteboard
     plans={[gebaeude]} activeId="gebaeude" annos={annos} onChange={(list) => { setAnnos(list); seen(list) }}
     building={building} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
-    sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    sym={sym} incidentId="e" onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
 }
 const mount = (annos: BoardAnno[]) => {
   const onChange = vi.fn<(list: BoardAnno[]) => void>()
   const { container } = render(<Board first={annos} seen={onChange} />)
-  const tiles = [...container.querySelectorAll<HTMLElement>('.wb-floor')].map((t) => (
+  const tilesNow = () => [...container.querySelectorAll<HTMLElement>('.wb-floor')].map((t) => (
     { x: parseFloat(t.style.left), y: parseFloat(t.style.top), w: parseFloat(t.style.width), h: parseFloat(t.style.height) }))
-  return { container, onChange, tiles }
+  return { container, onChange, tiles: tilesNow(), tilesNow }
 }
+type Tile = ReturnType<typeof mount>['tiles'][number]
+type Spot = { clientX: number; clientY: number }
+const on = (t: Tile, x: number, y: number): Spot => ({ clientX: t.x + t.w * x, clientY: t.y + t.h * y })
+const mouse = { pointerType: 'mouse', isPrimary: true, pointerId: 1, button: 0, buttons: 1 }
+const press = (el: Element, at: Spot) => act(() => { fireEvent.pointerDown(el, { ...mouse, ...at }) })
+/** the pressed node, or the board once a storey change drew it anew – as the browser hands it on */
+const held = (el: Element) => (el.isConnected ? el : document.querySelector('.wb-canvas')!)
+const move = (el: Element, at: Spot) => act(() => { fireEvent.pointerMove(held(el), { ...mouse, ...at }) })
+const letGo = (el: Element, at: Spot) => act(() => { fireEvent.pointerUp(held(el), { ...mouse, ...at }) })
+const drag = (el: Element, from: Spot, ...via: Spot[]) => {
+  press(el, from); move(el, { clientX: from.clientX + 12, clientY: from.clientY })
+  via.forEach((at) => move(el, at)); letGo(el, via[via.length - 1])
+}
+const button = (c: Element, name: string) => [...c.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name)!
+const arm = (c: Element, ...names: string[]) => names.forEach((n) => act(() => { fireEvent.click(button(c, n)) }))
+const ink = (c: Element) => c.querySelector('.wb-ink')!
 
 describe('the Gebäude side by side', () => {
   it('stands in columns only on a very wide screen', () => {
@@ -61,17 +79,129 @@ describe('the Gebäude side by side', () => {
 
   it('a note dragged to the second column is on the storey there, at the spot it was let go', () => {
     const { container, onChange, tiles: [top, second] } = mount([{ id: 'n', kind: 'text', x: 0.5, y: 0.5, floor: 3, text: 'Notiz' }])
-    const from = { clientX: top.x + top.w / 2, clientY: top.y + top.h / 2 }
-    const to = { clientX: second.x + second.w * 0.75, clientY: second.y + second.h * 0.25 }
-    const note = container.querySelector('.wb-anno')!
-    const p = { pointerType: 'mouse', isPrimary: true, pointerId: 1, button: 0, buttons: 1 }
-    act(() => { fireEvent.pointerDown(note, { ...p, ...from }) })
-    act(() => { fireEvent.pointerMove(note, { ...p, clientX: from.clientX + 20, clientY: from.clientY }) })
-    act(() => { fireEvent.pointerMove(note, { ...p, ...to }) })
-    act(() => { fireEvent.pointerUp(note, { ...p, ...to }) })
+    drag(container.querySelector('.wb-anno')!, on(top, 0.5, 0.5), on(second, 0.75, 0.25))
     const written = onChange.mock.lastCall![0][0]
     expect(written.floor).toBe(2)
     expect(written.x).toBeCloseTo(0.75, 2)
     expect(written.y).toBeCloseTo(0.25, 2)
+  })
+
+  it('a straight stroke over two storeys is a line on each, up to the edge it crosses', () => {
+    const { container, onChange, tiles: [top, second] } = mount([])
+    arm(container, 'Linie')
+    drag(ink(container), on(top, 0.6, 0.5), on(top, 0.8, 0.5), on(second, 0.2, 0.5), on(second, 0.4, 0.5))
+    const line = onChange.mock.lastCall![0][0]
+    const [a, b, ...rest] = floorSections(line.pts!, line.floor)
+    expect(rest).toEqual([])
+    expect([a, b].map((run) => run.map(([x, , f]) => [Math.round(x * 100) / 100, f]))).toEqual([[[0.6, 3], [1, 3]], [[0, 2], [0.4, 2]]])
+  })
+
+  it('a hose end near the gap does not couple to a hose of the next storey', () => {
+    const { container, onChange, tiles: [top, second] } = mount([
+      { id: 'l', kind: 'draw', floor: 3, pts: [[0.3, 0.5, 3], [0.6, 0.5, 3]] },
+      { id: 'o', kind: 'draw', floor: 2, pts: [[0.001, 0.5, 2], [0.3, 0.5, 2]] },
+    ])
+    const hit = [...container.querySelectorAll('polyline')].find((p) => p.getAttribute('stroke') === 'transparent')!
+    drag(hit, on(top, 0.5, 0.5), on(top, 0.5, 0.5))
+    const grip = [...container.querySelectorAll('.wb-vertex')].pop()!
+    press(grip, on(top, 0.6, 0.5)); move(grip, on(top, 0.8, 0.5)); move(grip, on(top, 0.999, 0.5))
+    letGo(grip, on(top, 0.999, 0.5))
+    const line = onChange.mock.lastCall![0].find((a) => a.id === 'l')!
+    expect(line.endAttachment).toBeUndefined()
+    expect(line.pts![1][0]).toBeCloseTo(0.999, 2)
+    expect(line.pts![1][2]).toBe(3)
+    expect(second.x - top.x - top.w).toBeLessThan(32)
+  })
+
+  it("a Fläche's corner dragged over the next storey stays at the edge of its own", () => {
+    const { container, onChange, tiles: [top, second] } = mount([{ id: 'f', kind: 'area', floor: 3, pts: [[0.3, 0.3, 3], [0.6, 0.3, 3], [0.6, 0.7, 3]] }])
+    const hit = [...container.querySelectorAll('polygon')].find((p) => p.getAttribute('stroke') === 'transparent')!
+    drag(hit, on(top, 0.5, 0.4), on(top, 0.5, 0.4))
+    drag(container.querySelectorAll('.wb-vertex')[1], on(top, 0.6, 0.3), on(second, 0.5, 0.4))
+    const [, corner] = onChange.mock.lastCall![0][0].pts!
+    expect(corner[0]).toBeCloseTo(1, 5)
+    expect(corner[1]).toBeCloseTo(0.4, 2)
+    expect(corner[2]).toBe(3)
+  })
+
+  it('keeps the arrangement under a drag and changes it with the release', async () => {
+    const { container, onChange, tiles: [top, second], tilesNow } = mount([{ id: 'n', kind: 'text', x: 0.5, y: 0.5, floor: 3, text: 'Notiz' }])
+    const note = container.querySelector('.wb-anno')!
+    const columns = () => new Set(tilesNow().map((t) => t.x)).size
+    press(note, on(top, 0.5, 0.5)); move(note, on(top, 0.6, 0.5))
+    act(() => { wide.on = false; wide.tell.forEach((f) => f()) })
+    expect(columns()).toBeGreaterThan(1)
+    move(note, on(second, 0.75, 0.25)); letGo(note, on(second, 0.75, 0.25))
+    await waitFor(() => expect(columns()).toBe(1))
+    const written = onChange.mock.lastCall![0][0]
+    expect([written.floor, written.x!.toFixed(2), written.y!.toFixed(2)]).toEqual([2, '0.75', '0.25'])
+  })
+
+  it('the Rahmen takes a Von/Bis symbol by any storey it stands on, where they stand apart', () => {
+    const { container, tiles: [, second] } = mount([
+      { id: 's', kind: 'symbol', symbol: 'VKF Luefter mobil', x: 0.5, y: 0.5, floor: 0, floorFrom: 0, floorTo: 3 },
+      { id: 'n', kind: 'text', x: 0.6, y: 0.5, floor: 2, text: 'Notiz' },
+    ])
+    arm(container, 'Auswahl')
+    drag(container.querySelector('.wb-canvas')!, on(second, 0.3, 0.3), on(second, 0.8, 0.8))
+    expect(container.querySelectorAll('.wb-anno.wb-symbol.sel').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('.wb-anno.wb-text.sel')).toHaveLength(1)
+  })
+
+  it.each([[true, 'side by side'], [false, 'in the stack']])('a stair mark that unfolds a storey aims at the board as it then stands (%s: %s)', async (isWide) => {
+    wide.on = isWide
+    saveHiddenFloors('e', [0])
+    const { container, tilesNow } = mount([{ id: 'l', kind: 'draw', floor: 3, pts: [[0.2, 0.5, 3], [0.6, 0.5, 3], [0.6, 0.5, 0], [0.3, 0.5, 0]] }])
+    const frame = () => act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))) })
+    const at = () => container.querySelector<HTMLElement>('.wb-board')!.style.transform
+    expect(tilesNow()).toHaveLength(3)
+    act(() => { fireEvent.click(container.querySelector('.wb-line-stair')!) }); await frame()
+    expect(tilesNow()).toHaveLength(4)
+    const first = at()
+    act(() => { fireEvent.click(container.querySelector('.wb-line-stair')!) }); await frame()
+    expect(at()).toBe(first)
+    wide.on = true
+  })
+})
+
+// What one arrangement writes, the other shows on the same storey at the same spot.
+describe('the Gebäude in both arrangements', () => {
+  /** every line, Fläche and symbol as it is drawn: storey and spot on its tile */
+  const shown = ({ container, tilesNow }: Pick<ReturnType<typeof mount>, 'container' | 'tilesNow'>) => {
+    const tiles = tilesNow()
+    const onTile = (x: number, y: number) => {
+      const i = tiles.findIndex((t) => x >= t.x - 0.5 && x <= t.x + t.w + 0.5 && y >= t.y - 0.5 && y <= t.y + t.h + 0.5)
+      return `${3 - i}: ${((x - tiles[i].x) / tiles[i].w).toFixed(2)} ${((y - tiles[i].y) / tiles[i].h).toFixed(2)}`
+    }
+    const ink = [...container.querySelectorAll('polyline[stroke="transparent"], polygon[stroke="transparent"]')]
+      .map((p) => p.getAttribute('points')!.trim().split(/\s+/).map((q) => { const [x, y] = q.split(',').map(Number); return onTile(x, y) }))
+    const chips = [...container.querySelectorAll<HTMLElement>('.wb-anno.wb-symbol')].map((c) => {
+      const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(c.style.transform)
+      return m ? onTile(+m[1], +m[2]) : onTile(parseFloat(c.style.left), parseFloat(c.style.top))
+    })
+    return { ink, chips }
+  }
+  const drawn = (isWide: boolean) => {
+    wide.on = isWide
+    const board = mount([{ id: 's', kind: 'symbol', symbol: 'VKF Feuer', x: 0.5, y: 0.5, floor: 3 }])
+    const { container, tiles: [a, b] } = board
+    drag(container.querySelector('.wb-anno')!, on(a, 0.5, 0.5), on(b, 0.8, 0.8))
+    arm(container, 'Linie', 'Punkte')
+    for (const at of [on(a, 0.3, 0.3), on(a, 0.7, 0.4), on(b, 0.2, 0.6), on(b, 0.5, 0.5)]) { press(ink(container), at); letGo(ink(container), at) }
+    arm(container, 'Fertig')
+    arm(container, 'Fläche')
+    for (const at of [on(b, 0.3, 0.2), on(b, 0.6, 0.2), on(b, 0.6, 0.4)]) { press(ink(container), at); letGo(ink(container), at) }
+    arm(container, 'Fertig')
+    return { saved: board.onChange.mock.lastCall![0], seen: shown(board) }
+  }
+
+  it.each([[true, 'side by side, then the stack'], [false, 'the stack, then side by side']])('%s: %s', (isWide) => {
+    const { saved, seen } = drawn(isWide)
+    expect(seen.ink).toEqual(expect.arrayContaining([['3: 0.30 0.30', '3: 0.70 0.40'], ['2: 0.20 0.60', '2: 0.50 0.50'], ['2: 0.30 0.20', '2: 0.60 0.20', '2: 0.60 0.40']]))
+    expect(seen.chips).toEqual(['2: 0.80 0.80'])
+    cleanup(); wide.on = !isWide
+    const other = mount(saved)
+    expect(shown(other)).toEqual(seen)
+    wide.on = true
   })
 })

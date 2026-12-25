@@ -260,7 +260,8 @@ export function useWbChipDrag({
     const join = nearestFreeEndpoint<BoardPoint>(
       [mapX(a.floor, a.x) * sW, mapY(a.floor, a.y) * sH],
       attachmentLines,
-      (p) => [mapX(p[2] ?? 0, p[0]) * sW, mapY(p[2] ?? 0, p[1]) * sH],
+      // where the storeys stand apart, an end on the next one is out of reach
+      (p) => (geo.apart && (p[2] ?? 0) !== (a.floor ?? 0) ? [Infinity, Infinity] : [mapX(p[2] ?? 0, p[0]) * sW, mapY(p[2] ?? 0, p[1]) * sH]),
     )
     if (!join) return null
     return { lineId: join.lineId, out: join.endpoint === 'start' ? { startAttachment: objectAttachment(a.id) } : { endAttachment: objectAttachment(a.id) } }

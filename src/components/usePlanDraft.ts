@@ -71,7 +71,7 @@ interface Args {
   stack: boolean
   /** the building outline of a storey as rings in board px (none off the stack, or for a pack) */
   outlinePx?: (floor: number) => Pt[][]
-  planCandidatesAt: (sourceId: string, pointer: [number, number], draftStart?: LineAttachment) => MagneticTarget[]
+  planCandidatesAt: (sourceId: string, pointer: [number, number], floor: number, draftStart?: LineAttachment) => MagneticTarget[]
   planAttachmentFor: (c: MagneticTarget) => LineAttachment
   /** an endpoint drag in progress — its armed line target is rung «Angekuppelt» too */
   planEndpointDragState: PlanEndpointDrag | null
@@ -136,7 +136,7 @@ export function usePlanDraft({
   // over the sheet's target walk (Whiteboard · planCandidatesAt / planAttachmentFor)
   const planMagnet = useDraftMagnet<BoardPoint>({
     project: (p) => [mapX(p[2], p[0]) * sW, mapY(p[2], p[1]) * sH],
-    candidates: (p) => planCandidatesAt('__draft__', [mapX(p[2], p[0]) * sW, mapY(p[2], p[1]) * sH], draftAttachments.current.startAttachment),
+    candidates: (p) => planCandidatesAt('__draft__', [mapX(p[2], p[0]) * sW, mapY(p[2], p[1]) * sH], p[2] ?? 0, draftAttachments.current.startAttachment),
     attachmentFor: (c) => planAttachmentFor(c),
   })
   const planDraftMagnetState = planMagnet.state

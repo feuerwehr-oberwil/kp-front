@@ -97,12 +97,13 @@ export function useWbRotor({ tool, readOnly, annos, inkTap, toNorm, toClient, bo
   }
   useEffect(() => () => { if (rotDwellTimer.current) clearTimeout(rotDwellTimer.current) }, [])
   /** Track the claim under a point and answer with the symbol it has actually taken — `null`
-   *  until the ring has closed. `pt` is in the client px both gestures work in. */
-  const claimRotTarget = (pt: { x: number; y: number }, skipId?: string) => {
+   *  until the ring has closed. `pt` is in the client px both gestures work in, on storey `floor`:
+   *  where the storeys stand apart, a symbol of the next one is no target. */
+  const claimRotTarget = (pt: { x: number; y: number }, floor: number, skipId?: string) => {
     let best: { a: BoardAnno; d: number } | null = null
     for (const a of annos) {
       if (a.id === skipId || (a.kind !== 'symbol' && a.kind !== 'resource')) continue
-      if (a.x == null || a.y == null) continue
+      if (a.x == null || a.y == null || (geo.apart && (a.floor ?? 0) !== floor)) continue
       // where it is drawn, so a claim lands on the floor under the finger
       const at = toClient(a.floor, a.x, a.y)
       if (!at) { clearRotMagnet(); return null }
@@ -130,8 +131,8 @@ export function useWbRotor({ tool, readOnly, annos, inkTap, toNorm, toClient, bo
     return cur.armed ? cur : null
   }
   /** the same claim, answered in the client px an end drag needs */
-  const trackEndMagnet = (id: string, pt: { x: number; y: number }) => {
-    const hit = claimRotTarget(pt, id)
+  const trackEndMagnet = (id: string, pt: { x: number; y: number }, floor: number) => {
+    const hit = claimRotTarget(pt, floor, id)
     return hit && toClient(hit.floor, hit.x, hit.y)
   }
 
@@ -197,7 +198,12 @@ export function useWbRotor({ tool, readOnly, annos, inkTap, toNorm, toClient, bo
       const f = st.fixed
       // the grip floats past the cap, so the END is the pointer pulled back along the run
       let { x: ex, y: ey } = rotationEnd({ x: e.clientX, y: e.clientY }, f, st.gripOffPx)
-      const snap = trackEndMagnet(st.id, { x: ex, y: ey })
+      // where the storeys stand apart the end stays on the Form's own, at its edge
+      const over = geo.apart ? toNorm(ex, ey) : null
+      const at = over && geo.place(over, st.floor)
+      const kept = at && toClient(st.floor, at[0], at[1])
+      if (kept) { ex = kept.x; ey = kept.y }
+      const snap = trackEndMagnet(st.id, { x: ex, y: ey }, st.floor)
       if (snap) { ex = snap.x; ey = snap.y }
       const runN = Math.max(SHAPE_MIN_N, Math.min(st.maxN, Math.hypot(ex - f.x, ey - f.y) / sW))
       const box = rotationBox(runN, rotN.w)

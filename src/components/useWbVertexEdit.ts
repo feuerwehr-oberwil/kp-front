@@ -6,6 +6,7 @@ import { advanceDwell, detachProgress, dwellFor, EMPTY_DWELL, nextFreePort, stic
 import { carryDoors, doorsOn } from '../lib/grundriss'
 import { canDropVertex, extendEnd, insertAt, removeVertex, replaceVertex, segmentMid } from '../lib/vertexOps'
 import type { BoardGeometry } from '../lib/floorArrangement'
+import { clamp01 } from '../lib/whiteboard'
 
 // `origin` + `attached` + `detach` are the RELEASE half of the ring language (see the Lage map's
 // EndpointDrag — same shape, board coords instead of lng/lat).
@@ -29,7 +30,7 @@ interface Args {
   /** every magnetic line resolved in board space, the dragged end already at the finger */
   resolvedPts: Map<string, BoardPoint[]>
   attachmentLines: AttachableLine<BoardPoint>[]
-  planCandidatesAt: (sourceId: string, pointer: [number, number]) => MagneticTarget[]
+  planCandidatesAt: (sourceId: string, pointer: [number, number], floor: number) => MagneticTarget[]
   /** the board document's funnel (useBoardDoc): checkpoint, silent write, checkpoint + write */
   pushPast: () => void
   patch: (id: string, p: Partial<BoardAnno>) => void
@@ -50,7 +51,7 @@ interface Args {
   planDwellTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>
   allFloorsTTB: number[]
   revealFloor: (f: number) => void
-  centerOnPoint: (x: number, y: number, floor: number, atScale?: number) => void
+  centerOnceLaidOut: (x: number, y: number, floor: number, atScale?: number) => void
   scaleRef: React.MutableRefObject<number>
   /** the storey the node draft was started on (a Fläche stays there) */
   draftFloor: React.MutableRefObject<number>
@@ -83,9 +84,13 @@ export function useWbVertexEdit({
   annos, selId, tool, readOnly, stack, toNorm, geo, sW, sH,
   resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show, land, emit, activeId,
   onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef,
-  allFloorsTTB, revealFloor, centerOnPoint, scaleRef, draftFloor, setDraft, tileAR, snapWallVertex, snapDraftVertex,
+  allFloorsTTB, revealFloor, centerOnceLaidOut, scaleRef, draftFloor, setDraft, tileAR, snapWallVertex, snapDraftVertex,
 }: Args) {
-  const { floorAt, place, localAt, mapX, mapY, toDrawn } = geo
+  const { floorAt, place, localAt, mapX, mapY, toDrawn, apart } = geo
+  /** The storey a corner dragged to `n` goes on: a Linie's follows the pointer. A Fläche's and a Wand's
+   *  stays on `own` where the storeys stand apart (at its edge) – a shape over the gap is on neither. */
+  const cornerFloor = (a: BoardAnno | undefined, n: [number, number] | null, own: number) =>
+    (n && stack && !(apart && (a?.kind !== 'draw' || a.role)) ? floorAt(n[1]) : own)
   // drag a single VERTEX of a selected line/area (shared by both — they're both pts-based).
   // `pushed` = the undo checkpoint for this gesture was already taken BEFORE the shape changed
   // (extendLine/insertVertex grow it on pointer-down), so the release must not take a second one.
@@ -130,7 +135,7 @@ export function useWbVertexEdit({
         if (detach >= 1) buzz()
         return
       }
-      const targets = planCandidatesAt(st.id, pointer)
+      const targets = planCandidatesAt(st.id, pointer, floor)
       const candidate = stickyMagneticTarget(pointer, targets, magnetic.candidate?.key ?? null)
       const dwell = advanceDwell(magnetic.dwell, candidate, Date.now())
       setPlanEndpointDrag({ ...magnetic, point, candidate, dwell })
@@ -150,7 +155,7 @@ export function useWbVertexEdit({
     // a Wand's corner lands like a drawn one (round 2, 27.10.2026): same targets, same ring, same
     // right-angle preference – and stays on its storey
     const walled = a?.role === 'wand' && stack ? snapWallVertex(a, st.idx, n) : null
-    const floor = stack ? floorAt(n[1]) : st.floor
+    const floor = cornerFloor(a, n, a?.pts?.[st.idx]?.[2] ?? st.floor)
     show(st.id, { pts: replaceVertex<BoardPoint>(a?.pts ?? [], st.idx, walled ?? place(n, floor)) })
   }
   const vertUp = () => {
@@ -170,7 +175,11 @@ export function useWbVertexEdit({
         if (magnetic.dwell.armed && magnetic.candidate) {
           const target = magnetic.candidate.target
           attachment = { target, routing: magnetic.candidate.defaultRouting ?? 'direct', ...(target.kind === 'line' ? { port: magnetic.candidate.port ?? nextFreePort(attachmentLines, target.id, target.endpoint) ?? undefined } : {}) }
-          if (sW && sH) endPt = [...localAt(floor, magnetic.candidate.point[0] / sW, magnetic.candidate.point[1] / sH), floor]
+          if (sW && sH) {
+            const [x, y] = localAt(floor, magnetic.candidate.point[0] / sW, magnetic.candidate.point[1] / sH)
+            // where the storeys stand apart, a symbol's rim past the tile's edge is not on the storey
+            endPt = apart ? [clamp01(x), clamp01(y), floor] : [x, y, floor]
+          }
         } else if (magnetic.attached) { setPlanEndpointDrag(null); return }  // ring never closed → snap back, no change
         const pts = replaceVertex(a.pts, magnetic.endpoint === 'start' ? 0 : a.pts.length - 1, endPt)
         const out: Partial<BoardAnno> = { pts, ...(magnetic.endpoint === 'start' ? { startAttachment: attachment } : { endAttachment: attachment }) }
@@ -239,14 +248,14 @@ export function useWbVertexEdit({
     const retreat = !!nb && nb[0] === x && nb[1] === y && (nb[2] ?? a.floor ?? 0) === floor && pts.length > 2
     if (retreat) {
       patchCommit(a.id, { pts: end === 'start' ? pts.slice(1) : pts.slice(0, -1) })
-      requestAnimationFrame(() => centerOnPoint(x, y, floor, Math.max(scaleRef.current, 2.5)))
+      centerOnceLaidOut(x, y, floor, Math.max(scaleRef.current, 2.5))
       return
     }
     const point: BoardPoint = [x, y, floor]
     patchCommit(a.id, { pts: extendEnd(pts, end, point) })
     // …and the view follows the Leitung upstairs: the new end, close enough to place the next
     // vertex, so the climb is one tap and not a tap plus a scroll to find where it went
-    requestAnimationFrame(() => centerOnPoint(x, y, floor, Math.max(scaleRef.current, 2.5)))
+    centerOnceLaidOut(x, y, floor, Math.max(scaleRef.current, 2.5))
   }
   const extendLine = (end: 'start' | 'end', e: React.PointerEvent) => {
     if (tool !== 'pan' || readOnly) return
@@ -254,7 +263,7 @@ export function useWbVertexEdit({
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
     const a = annos.find((x) => x.id === selId); const pts = a?.pts; if (!a || !pts) return
     const n = toNorm(e.clientX, e.clientY); if (!n) return
-    const floor = a.kind === 'draw' && stack ? floorAt(n[1]) : (a.floor ?? 0)
+    const floor = a.kind === 'draw' ? cornerFloor(a, n, a.floor ?? 0) : (a.floor ?? 0)
     const point = place(n, floor)
     pushPast()
     const next = extendEnd(pts, end, point)
@@ -284,7 +293,7 @@ export function useWbVertexEdit({
     const a = annos.find((x) => x.id === selId); const pts = a?.pts; if (!a || !pts) return
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
     const n = toNorm(e.clientX, e.clientY)
-    const floor = a.kind === 'draw' && n && stack ? floorAt(n[1]) : (a.floor ?? 0)
+    const floor = a.kind === 'draw' ? cornerFloor(a, n, a.floor ?? 0) : (a.floor ?? 0)
     const mid: BoardPoint = n ? place(n, floor) : [...segmentMid(pts, idx), floor] // wraps for the closing edge of an area
     pushPast()
     patch(a.id, { pts: insertAt(pts, idx + 1, mid) })

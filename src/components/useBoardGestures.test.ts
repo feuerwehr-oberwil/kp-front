@@ -24,7 +24,7 @@ const setup = (annos: BoardAnno[], tool: BoardTool = 'lasso') => {
     tool, annos, setSelId, setSelIds, setTool,
     applyView: () => {}, zoomTo: () => {}, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } },
     canvasRef: { current: null }, toClient,
-    manipMove: () => {}, manipUp: () => {},
+    manipMove: () => {}, manipUp: () => {}, shownOn: (a) => [a.floor],
   }))
   /** drag a box from (x0,y0) to (x1,y1) and let go — the whole lasso gesture */
   const box = (x0: number, y0: number, x1: number, y1: number) => act(() => {
@@ -109,7 +109,7 @@ describe('the board’s one-finger zoom', () => {
     const h = renderHook(() => useBoardGestures({
       tool, annos: [], setSelId, setSelIds: vi.fn(), setTool: vi.fn(),
       applyView, zoomTo, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } }, canvasRef, toClient,
-      manipMove: () => {}, manipUp: () => {},
+      manipMove: () => {}, manipUp: () => {}, shownOn: (a) => [a.floor],
     }))
     const g = () => h.result.current
     /** a press: the capture pass, then — unless something stopped it, or it landed on an object

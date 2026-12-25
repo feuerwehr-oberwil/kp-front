@@ -7,7 +7,8 @@
 // in N tile heights; px = x · sW, y · sH). In the stack the two are the same numbers.
 
 import type { BoardPoint } from '../types'
-import { clamp01, floorGeometry } from './whiteboard'
+import { FREEHAND_SIMPLIFY_PX, isTapStroke, rdpIndices } from './lineStyle'
+import { clamp01, floorGeometry, floorSections } from './whiteboard'
 
 /** the air between two columns, and the strip above each storey its label stands in (px at fit) */
 const GAP = 24
@@ -124,6 +125,18 @@ export function boardGeometry(stack: boolean, floorsTTB: number[], N: number, gr
     const [dx, dy] = offset(floor)
     return [x - dx, localY(y - dy, floor)]
   }
+  /** is a drawn point on a storey's tile – not in the air around it */
+  const onTile = (x: number, y: number): boolean => floorsTTB.some((_, idx) => {
+    const [l, t] = cell(idx)
+    return x >= l && x <= l + 1 && y >= t && y <= t + 1 / N
+  })
+  /** the last spot on `from`'s storey on the straight drawn way to `to` */
+  const edgeTowards = (from: BoardPoint, to: BoardPoint): BoardPoint => {
+    const dx = mapX(to[2], to[0]) - mapX(from[2], from[0]), dy = (mapY(to[2], to[1]) - mapY(from[2], from[1])) * N
+    const until = (at: number, d: number) => (d > 0 ? (1 - at) / d : d < 0 ? -at / d : Infinity)
+    const t = clamp01(Math.min(until(from[0], dx), until(from[1], dy)))
+    return [clamp01(from[0] + dx * t), clamp01(from[1] + dy * t), from[2] ?? 0]
+  }
   /** A drag from stack-space `from` by a drawn step: the storey it ends over, and the step in stack
    *  space – `across` to where the pointer is, `held` for what stays on the storey it started on. */
   const step = (from: Pair, dx: number, dy: number): { floor: number; across: Pair; held: Pair } => {
@@ -158,7 +171,7 @@ export function boardGeometry(stack: boolean, floorsTTB: number[], N: number, gr
   }
 
   return {
-    ...flat, stackY, mapX, mapY, toStack, toDrawn, held, place, localAt, step, tiles, spanOf, framed,
+    ...flat, stackY, mapX, mapY, toStack, toDrawn, held, place, localAt, onTile, edgeTowards, step, tiles, spanOf, framed,
     /** the storeys stand apart: nothing is drawn from one to the next */
     apart: !!grid, cols: grid?.cols ?? 1,
     spanX: grid?.spanX ?? 1, spanY: grid?.spanY ?? 1,
@@ -168,3 +181,15 @@ export function boardGeometry(stack: boolean, floorsTTB: number[], N: number, gr
 }
 
 export type BoardGeometry = ReturnType<typeof boardGeometry>
+
+/** A freehand stroke over storeys that stand apart, thinned: each storey's piece on its own, with the
+ *  spot where the stroke leaves the storey and the one where it comes onto the next – so every piece
+ *  is a line on its storey, in the grid and in the stack. A storey it only grazed keeps nothing, unless
+ *  the end there is `docked`. */
+export function thinAcross(stroke: BoardPoint[], geo: BoardGeometry, toPx: (p: BoardPoint) => [number, number], docked: { start: boolean; end: boolean }): BoardPoint[] {
+  const pieces = floorSections(stroke, undefined).map((piece, i, all) => {
+    const last = all[i - 1], before = last?.[last.length - 1], after = all[i + 1]?.[0]
+    return [...(before ? [geo.edgeTowards(piece[0], before)] : []), ...piece, ...(after ? [geo.edgeTowards(piece[piece.length - 1], after)] : [])]
+  }).filter((piece, i, all) => (docked.start && i === 0) || (docked.end && i === all.length - 1) || !isTapStroke(piece.map(toPx), FREEHAND_SIMPLIFY_PX))
+  return pieces.flatMap((piece) => rdpIndices(piece.map(toPx), FREEHAND_SIMPLIFY_PX).map((i) => piece[i]))
+}

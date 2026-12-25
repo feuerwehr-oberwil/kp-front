@@ -31,7 +31,7 @@ import type { usePlanDraft } from './usePlanDraft'
 import type { usePlanMeasure } from './usePlanMeasure'
 import type { useWbRotor } from './useWbRotor'
 import type { PlanLogExtra } from './Whiteboard'
-import type { BoardGeometry } from '../lib/floorArrangement'
+import { thinAcross, type BoardGeometry } from '../lib/floorArrangement'
 
 const TEAM_COLORS = appConfig.drawing.teamColors // distinct accent per team (cycled)
 
@@ -233,7 +233,7 @@ export function usePlanCreate({
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     inkTapRef.current = { x: e.clientX, y: e.clientY, px: posRef.current.x, py: posRef.current.y, moved: false }
     // …and a two-point shape's tap may claim a symbol: press, hold until the ring closes, let go
-    if (rotPlacing) claimRotTarget({ x: e.clientX, y: e.clientY })
+    if (rotPlacing) claimRotTarget({ x: e.clientX, y: e.clientY }, floor)
     // a finger sees where the point will land while it presses (the mouse already did, hovering)
     if (noding) showRing(n, floor, e.pointerType === 'mouse')
   }
@@ -401,7 +401,8 @@ export function usePlanCreate({
       // a two-point shape's press keeps its claim under the travelling finger
       if (rotPlacing) {
         const wasPaused = rotPanPausedRef.current
-        claimRotTarget({ x: e.clientX, y: e.clientY })
+        const at = toNorm(e.clientX, e.clientY)
+        claimRotTarget({ x: e.clientX, y: e.clientY }, at && stack ? floorAt(at[1]) : 0)
         // while the ring fills the board must not pan (rotPanPaused): the wobble budget is the
         // magnet radius, not the tap threshold below. Leaving the ring hands the pan back —
         // re-anchored to where the finger rests now, so the board doesn't jump by the wobble.
@@ -443,7 +444,8 @@ export function usePlanCreate({
     }
     if (!inking || !draft) return
     const n = toNorm(e.clientX, e.clientY); if (n) {
-      const floor = stack ? floorAt(n[1]) : draftFloorRef.current
+      // a Fläche is one storey's: where the storeys stand apart it stays on its first, at its edge
+      const floor = stack && !(geo.apart && tool === 'area') ? floorAt(n[1]) : draftFloorRef.current
       const p = place(n, floor)
       if (tool === 'line') { updatePlanDraftMagnet(p, 'move'); ink.push(p) }
       else setDraft((d) => (d ? [...d, p] : [p]))
@@ -499,8 +501,11 @@ export function usePlanCreate({
       const stroke = [...draft, ...ink.take()]
       const px = stroke.map(([x, y, floor]): [number, number] => [mapX(floor ?? draftFloorRef.current, x) * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
       if (released && !isTapStroke(px)) {
-        const idx = rdpIndices(px, FREEHAND_SIMPLIFY_PX)
-        addLine(idx.map((i) => stroke[i]))
+        const { startAttachment, endAttachment } = draftAttachmentsRef.current
+        const across = geo.apart
+          ? thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
+          : []
+        addLine(across.length ? across : rdpIndices(px, FREEHAND_SIMPLIFY_PX).map((i) => stroke[i]))
       } else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────
         // The stroke went nowhere (or was cut off), so nothing may be left behind — least of all the start

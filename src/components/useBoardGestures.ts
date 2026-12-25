@@ -26,6 +26,8 @@ interface BoardGesturesDeps {
   manipMove: (e: ReactPointerEvent) => void
   /** end every object-manipulation drag (chip/draw/vertex up — each no-ops if inactive) */
   manipUp: () => void
+  /** the storeys an object that is no line is shown on, as the Rahmen reads them */
+  shownOn: (a: BoardAnno) => (number | undefined)[]
 }
 
 /** Presses that never count toward the board's one-finger zoom: a control (a second tap on
@@ -53,7 +55,7 @@ const NOT_A_ZOOM_PRESS = 'button:not(.handle), input, textarea, select, a[href],
  * drag only after a still hold, lib/useHoldToDrag), and a pan never deselects – only a stationary
  * tap on empty board does (`panUp`).
  */
-export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, toClient, manipMove, manipUp }: BoardGesturesDeps) {
+export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, toClient, manipMove, manipUp, shownOn }: BoardGesturesDeps) {
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
@@ -140,7 +142,7 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
     const ids = annos.filter((a) =>
       !a.locked && (a.kind === 'draw'
         ? (a.pts ?? []).some(([x, y, floor]) => inBox({ x, y, floor: floor ?? a.floor }))
-        : inBox({ x: a.x ?? 0, y: a.y ?? 0, floor: a.floor })),
+        : shownOn(a).some((floor) => inBox({ x: a.x ?? 0, y: a.y ?? 0, floor }))),
     ).map((a) => a.id)
     // Exactly one caught → drop into the normal single-edit selection, so the object gets its
     // editor, its grips and its Löschen; a group of one has none of that (groupCentroid needs
