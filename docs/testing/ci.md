@@ -287,7 +287,8 @@ with files that leave all of that dirty). So a test file still starts clean, wit
   repeats, such as two equal keys.
 
 A file that fails ends its worker, so a test that hangs does not take the next file with it. Only with
-`--maxWorkers=1` one worker takes all files, whatever fails.
+`--maxWorkers=1` one worker takes all files, whatever fails. A test counts as hung after 15 s, not
+Vitest's 5 s: the workers keep every CPU busy, and the slowest tests need 3 s of one.
 When a test behaves differently in the suite than alone:
 
 - `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.

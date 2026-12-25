@@ -23,6 +23,9 @@ export default defineConfig((env) => ({
     isolate: false,
     sequence: { sequencer: WarmSequencer },
     maxWorkers: unitWorkers(),
+    // When a test counts as hung. Every CPU has a worker, so a test that needs 3 s alone (it draws a PDF)
+    // passes Vitest's 5 s on a slow runner. No measure of speed: a test that is one says so itself.
+    testTimeout: 15_000,
     // Packages with state a test can change are evaluated for each file, like our own modules: the
     // databases of fake-indexeddb, the platform Capacitor saw when it was imported, Base UI's idea
     // of the browser and its open layers. pdf.js, because its legacy build adds missing functions to
