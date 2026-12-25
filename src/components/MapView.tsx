@@ -753,17 +753,22 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The map is born with this frame already (lib/mapView · firstViewState); this one settles it for a
   // container that had no size yet at construction, and tells the readers of the view (onMoveEnd).
   // Under the opening cover it runs before the tiles: a tablet turned while they are on their way is
-  // framed again at `load`, and never after it.
-  const framed = useRef<{ points: readonly LngLat[]; size: string; last: boolean } | null>(null)
+  // framed again at `load`, and never after it – nor once somebody has moved the map: with slow tiles the
+  // cover is off (its cap) before `load`.
+  const framed = useRef<{ points: readonly LngLat[]; size: string; last: boolean; camera?: string } | null>(null)
   // (a layout effect: its timer goes before MapOpening's, which waits for the framed picture)
   useLayoutEffect(() => {
     const map = mapInst.current
     if (!map || !mapReady || !fitPoints?.length || framed.current?.last) return
     const { clientWidth, clientHeight } = map.getContainer()
     const size = `${clientWidth}×${clientHeight}`
-    const stands = framed.current?.points === fitPoints && framed.current.size === size
-    framed.current = { points: fitPoints, size, last: mapLoaded }
-    if (stands) return
+    const camera = () => [map.getCenter().lng, map.getCenter().lat, map.getZoom(), map.getBearing()].map((n) => n.toFixed(6)).join(' ')
+    const before = framed.current
+    const moved = before?.camera !== undefined && before.camera !== camera()
+    const stands = before?.points === fitPoints && before.size === size
+    const now: NonNullable<typeof framed.current> = { points: fitPoints, size, last: mapLoaded || moved, camera: before?.camera }
+    framed.current = now
+    if (stands || moved) return
     setTimeout(() => {
       try {
         fitContainer(map)
@@ -773,6 +778,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           map.setBearing(initialBearing)
           map.fitBounds(frame.bounds, { ...FIT_OPTIONS })
         }
+        now.camera = camera()
       } catch { /* map gone */ }
     }, 0)
   }, [fitPoints, initialBearing, initialZoom, mapReady, mapLoaded])

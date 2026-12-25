@@ -21,6 +21,7 @@ const container = document.createElement('div'), canvas = document.createElement
 const size = { w: 1280, h: 900 }
 Object.defineProperties(container, { clientWidth: { get: () => size.w }, clientHeight: { get: () => size.h } })
 const asked = { resize: vi.fn(), fitBounds: vi.fn() }
+const center = { lng: 7.55, lat: 47.51 }
 let styled = false
 const known: Record<string, unknown> = {
   ...asked,
@@ -29,7 +30,7 @@ const known: Record<string, unknown> = {
   getCanvasContainer: () => container,
   getStyle: () => (styled ? { layers: [] } : undefined),
   isStyleLoaded: () => styled,
-  getCenter: () => ({ lng: 7.55, lat: 47.51 }),
+  getCenter: () => ({ ...center }),
   getZoom: () => 16,
   getBearing: () => 0,
   project: () => ({ x: 0, y: 0 }),
@@ -83,7 +84,7 @@ const timers = () => act(() => { vi.advanceTimersByTime(1_000) }) // the feeds p
 beforeEach(() => {
   vi.useFakeTimers()
   listeners.clear(); styled = false; seen.props = null
-  size.w = 1280; size.h = 900; canvas.style.width = '1280px'; canvas.style.height = '900px'
+  center.lng = 7.55; size.w = 1280; size.h = 900; canvas.style.width = '1280px'; canvas.style.height = '900px'
   for (const f of [...Object.values(asked), settled, viewed]) f.mockReset()
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -116,6 +117,15 @@ describe('the Karte under the opening cover', () => {
     size.w = 1280; size.h = 900
     rerender(karte(true, [...PLACES])); timers()
     expect(asked.fitBounds).toHaveBeenCalledTimes(2)
+  })
+
+  // slow tiles: the cover is off after its cap, and the crew works on the map before its `load`
+  it('stays where somebody moved it before `load`, also on a tablet turned meanwhile', () => {
+    open(true)
+    styleStands(); timers()
+    size.w = 900; size.h = 1280; center.lng = 7.6
+    load(); timers()
+    expect(asked.fitBounds).toHaveBeenCalledOnce()
   })
 
   it('counts as whole at the first idle after its sources had their turn, not before', () => {

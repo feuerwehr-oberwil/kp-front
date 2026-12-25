@@ -30,10 +30,13 @@ export function useTileFade(map: MlMap | undefined, underCover: boolean): TileFa
  *  theme, the base or the link can move – the daylight at the Einsatzort flips the theme right after
  *  the workspace mounts. The raster is then painted, or hidden before it asks for a tile, as
  *  MapLayers draws it by now (`rasters`). ⚠️ Never taken out: `<Layer>` would add it again on top of the
- *  overlays, and an opaque base would lie over them. */
+ *  overlays, and an opaque base would lie over them. ⚠️ Said again with every change of the look: a
+ *  `<Layer>` that finds its layer in the map takes it as it is, so a change between the style's
+ *  loading and that first render of the layers would reach the map from nowhere else. */
 export function useBornStyle(map: MlMap | undefined, born: StyleSpecification | undefined, rasters: readonly BaseRaster[]) {
   const latest = useRef(rasters)
   useLayoutEffect(() => { latest.current = rasters })
+  const look = JSON.stringify(rasters.map(({ id, shown, paint }) => [id, shown, paint]))
   useLayoutEffect(() => {
     if (!map || !born?.layers.length) return
     const check = () => {
@@ -48,5 +51,5 @@ export function useBornStyle(map: MlMap | undefined, born: StyleSpecification | 
     if (map.getStyle()) { check(); return }
     map.once('style.load', check)
     return () => { map.off('style.load', check) }
-  }, [map, born])
+  }, [map, born, look])
 }

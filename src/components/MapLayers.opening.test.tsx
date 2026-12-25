@@ -4,7 +4,7 @@
  * waits for until the last tile has faded in), and the map is born with the raster MapLayers draws –
  * the same one, or react-map-gl would leave a wrong base standing.
  */
-import { act, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { RasterLayerSpecification, StyleSpecification } from 'maplibre-gl'
@@ -48,7 +48,7 @@ const goNight = () => { document.documentElement.dataset.theme = 'night' }
 const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
 
 beforeEach(() => { drawn.sources.clear(); drawn.layers.clear(); fake.reset(); delete document.documentElement.dataset.theme })
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('the tile fade', () => {
   it('is off under the cover for base and raster overlays, and back a moment after the first idle', () => {
@@ -109,6 +109,16 @@ describe('the style a covered map is born with', () => {
     show([base({})], { underCover: true, bornStyle: style })
     expect(fake.set).toMatchObject({ 'l-base-x visibility': 'visible', 'l-base-x raster-opacity': 1, 'l-base-x raster-brightness-max': bornAtNight ? undefined : 0.6 })
     expect(Object.keys(fake.set)).toContain('l-base-x raster-brightness-max')
+  })
+
+  it('is hidden when the link goes between its style and the first render of the layers', () => {
+    const layer = base({ id: 'base-carto', tiles: ['https://basemaps.cartocdn.com/{z}/{x}/{y}.png'] })
+    const style = firstMapStyle([layer], look())
+    show([layer], { underCover: true, bornStyle: style })
+    fake.styled = true; fake.fire('style.load')
+    expect(fake.set['l-base-carto visibility']).toBe('visible')
+    goOffline(); act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(fake.set['l-base-carto visibility']).toBe('none')
   })
 
   it('is the empty one for a vector base and with no base on screen', () => {
