@@ -358,22 +358,62 @@ ci-lint-typed:
 ci-unit workers="4":
     pnpm test:coverage --maxWorkers={{workers}}
 
+# (CI's «Frontend unit tests (i/n)»; part = i/n. The results go to .vitest-reports/ for ci-unit-merge.
+# A part covers a part of src/, so the floor is off here and held once, over all parts, there.)
+# One part of the frontend suite with its coverage.
+[group('Quality')]
+ci-unit-shard part workers="4":
+    rm -rf .vitest-reports
+    pnpm test:coverage --maxWorkers={{workers}} --shard={{part}} --reporter=default --reporter=blob --coverage.reporter=text-summary \
+      --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+
+# (CI's «Frontend (tsc + build)», after every part.)
+# Merge .vitest-reports/ into one result and hold the global coverage floor.
+[group('Quality')]
+ci-unit-merge:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # blob-<i>-<n>.json: a part that is missing would only show as less coverage
+    want=$(ls .vitest-reports | sed -nE 's/^blob-[0-9]+-([0-9]+)\.json$/\1/p' | sort -u)
+    have=$(ls .vitest-reports | grep -c '^blob-')
+    [ "$have" = "$want" ] || { echo "ci-unit-merge: $have part(s) in .vitest-reports, want: ${want:-none}" >&2; exit 1; }
+    pnpm exec vitest run --merge-reports --coverage --reporter=dot
+
 # Backend checks against a throwaway database on the dev Postgres, including migration/model drift.
 [group('Quality')]
 ci-backend:
     @just _on-test-db ci-backend-checks
 
-# (CI's «Backend» job, against its Postgres service; `ci-backend` gives it a throwaway database
-# here. pip-audit blocks on every advisory except the one below until it expires.
-# The license audit runs from the repo root; the script cd's into backend/.
+# (CI runs the same recipes on several runners, against a Postgres service each: «Backend static» and
+# «Backend tests». `ci-backend` gives them a throwaway database here. pip-audit blocks on every
+# advisory except the one below until it expires. The license audit runs from the repo root; the
+# script cd's into backend/.
 # `-n 4` (pytest-xdist): each worker gets its own database (kpfront_test_gw0 …, tests/conftest.py)
 # and builds the schema once; `-n` is not in addopts, so a plain `uv run pytest` stays serial.
 # `--durations` keeps the slowest tests in sight – one slow test holds up a whole worker.)
 # Backend checks against the database in DATABASE_URL: ruff, mypy, audits, migration drift, pytest.
 [group('Quality')]
-ci-backend-checks: ci-backend-static _schema _audit-backend
-    python3 scripts/check_licenses.py backend
+ci-backend-checks: ci-backend-static _schema _audit-backend _licenses-backend
     cd backend && uv run pytest -q -n 4 --durations=15
+
+_licenses-backend:
+    python3 scripts/check_licenses.py backend
+
+# (CI's «Backend tests (i/n)»; part = i/n. The files are dealt out in turn, the three slowest first
+# (55, 40 and 25 s), then the biggest, so every file is in exactly one part and the parts take about
+# as long.)
+# One part of the backend suite against the database in DATABASE_URL.
+[group('Quality')]
+ci-backend-tests part:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    part={{part}}
+    cd backend
+    mapfile -t files < <(find tests \( -name 'test_*.py' -o -name '*_test.py' \) -printf '%s %p\n' \
+      | sed -E 's#^([0-9]+ tests/test_(plan_alignment_worker|report_photo_pages|known_device_login)\.py)$#99\1#' \
+      | sort -k1,1nr -k2 | awk -v i="${part%/*}" -v n="${part#*/}" '(NR - 1) % n == i - 1 { print $2 }')
+    [ "${#files[@]}" -gt 0 ]
+    uv run pytest -q -n 4 --durations=15 "${files[@]}"
 
 # CVE-2026-137940 requires ImageMath division or modulo. Neither the app nor its dependencies
 # use ImageMath. Only Pillow's own module may mention it. Remove this exception on upgrade
