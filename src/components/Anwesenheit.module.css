@@ -104,7 +104,10 @@
 /* the groups stretch over the whole row: a heading sticks only as far as its own group reaches, and a
    short group's has to stay in view at the end of a long one */
 .stateCols { display: grid; column-gap: var(--sp-5); }
-@container (min-width: 1200px) { .stateCols { grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); } }
+@container (min-width: 1200px) {
+  .stateCols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .withLeft { grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); }
+}
 /* sticky: the count and the name of whoever just came in stay in view wherever the list stands. A
    band of its own, for the page's ground is a gradient that a sticky head cannot continue. */
 /* square on top and 1px wider at the sides: the rows that scroll under it, and their outline, stay
