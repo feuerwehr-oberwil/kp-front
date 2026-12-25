@@ -268,7 +268,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0 # scripts/baseline-guard.mjs reads every commit since the merge base with main
+          fetch-depth: 0 # baseline-guard.mjs and check_comments.py read the branch since the merge base with main
 
       - uses: ./.github/actions/python-deps
         with:

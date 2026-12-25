@@ -557,7 +557,7 @@ describe('AuthProvider — the new session gets its own check while the old one 
     act(() => { window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) })
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3)) // its own check went out
     await waitFor(() => expect(denyWorkspaceCache).toHaveBeenCalled()) // …and its refusal counts
-    expect(result.current.user).toBeNull()
+    await waitFor(() => expect(result.current.user).toBeNull())
 
     await act(async () => { refuseOld(new ApiError(401, 'Nicht angemeldet')); await Promise.resolve() })
   })

@@ -19,6 +19,7 @@ they are shared **by copy**. There is no package and no third repository:
 | `landing-runtime` | the two sister landing pages would look, build or switch theme differently |
 | `release-notes` | a release's published notes could be cut differently from its CHANGELOG |
 | `shared-check` | the two repositories would check different things |
+| `comment-check` | the two repositories would hold new comments to different rules |
 
 Some neighbours are left out on purpose. Of the telemetry package, only the sanitiser
 (`scrub.py`) and the local crash buffer (`recent.py`) are shared: KP Front deleted its
