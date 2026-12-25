@@ -714,10 +714,44 @@ export interface paths {
          *     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
          *     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
          *     wrote them). Absent → no `next_save` in the answer.
+         *
+         *     `have` is the revision of the copy the caller holds (-1: none). When what every revision since
+         *     then changed is on record here, the answer is those `changes` and the `check` of the whole blob
+         *     instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
+         *     (25.12.2026, app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+         *     what the record says: a record that is wrong, or of a revision number that was given twice (the
+         *     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
+         *     older client) → the blob.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
         put: operations["put_workspace_api_incidents__incident_id__workspace_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/workspace/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Workspace Changes
+         * @description The full save, sent as what it changes: one edit is a few hundred bytes of a blob of
+         *     ~38 KB gzipped, and it travelled whole with every save (25.12.2026).
+         *
+         *     ⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the
+         *     row lock, and `check` proves that it IS the blob the device holds. From there it is the full
+         *     PUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the
+         *     device then sends the whole blob. So this route never has to say why a save is wrong.
+         */
+        put: operations["put_workspace_changes_api_incidents__incident_id__workspace_changes_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -9429,6 +9463,22 @@ export interface components {
              */
             ok?: boolean;
         };
+        /**
+         * WorkspaceChangesPut
+         * @description A full save that carries only what it changes (api/incidents · put_workspace_changes).
+         */
+        WorkspaceChangesPut: {
+            /** Changes */
+            changes: unknown[][];
+            /** Check */
+            check: string;
+            /** Base Rev */
+            base_rev: number;
+            /** Edited At */
+            edited_at?: string | null;
+            /** Save */
+            save?: string | null;
+        };
         /** WorkspaceOut */
         WorkspaceOut: {
             /** Workspace */
@@ -9469,6 +9519,10 @@ export interface components {
             workspace_rev: number;
             /** Next Save */
             next_save?: string | null;
+            /** Changes */
+            changes?: unknown[][][] | null;
+            /** Check */
+            check?: string | null;
         };
     };
     responses: never;
@@ -10536,6 +10590,7 @@ export interface operations {
             query?: {
                 since?: number | null;
                 after?: number | null;
+                have?: number | null;
                 wait?: boolean;
                 open?: boolean | null;
                 writer?: string | null;
@@ -10589,6 +10644,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspacePut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_workspace_changes_api_incidents__incident_id__workspace_changes_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-Writer"?: string | null;
+            };
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceChangesPut"];
             };
         };
         responses: {

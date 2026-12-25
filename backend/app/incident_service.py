@@ -19,7 +19,7 @@ from sqlalchemy import String, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from . import audit, live_wait, push
+from . import audit, live_wait, push, workspace_changes
 from .alarm_validation import ALARM_VALIDATED_KEYS, validate_alarm_workspace
 from .database import execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES, Incident, lifecycle_open
@@ -313,6 +313,8 @@ async def apply_workspace_put(
     # so they re-read the blob they are being woken for (see app/live_wait). Whose save it was
     # goes on record first, so the saving device's own poll is not handed back its own blob.
     live_wait.record_write_after_commit(db, incident_id, new_rev, live_wait.writer_id(writer))
+    # …and what it changed, so they need not download all of it (app/workspace_changes)
+    workspace_changes.record_after_commit(db, incident_id, new_rev, stored, body.workspace)
     live_wait.notify_after_commit(db, live_wait.workspace_topic(incident_id))
     await audit.snapshot_workspace(db, incident_id=incident_id, workspace=body.workspace)
     # A later check-in can look identical to the first. Record affected keys on every

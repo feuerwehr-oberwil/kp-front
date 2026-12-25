@@ -260,6 +260,10 @@ export class JournalStore {
   private flushing: Promise<void> | null = null
   /** somebody asked for a flush while one was in flight — see `flush` */
   private flushRequested = false
+  /** pulls the server is holding right now: the next row it accepts answers them */
+  private heldPulls = 0
+  /** The newest row an answer to a send named (missesRows). Never the pull cursor. */
+  private serverHead = 0
   private disposed = false
   private initDone = false
   private preHydrationAppends = new Map<string, TimelineEvent>()
@@ -536,8 +540,21 @@ export class JournalStore {
     while (this.initDone && !this.readOnly && !this.disposed && this.state.outbox.length) {
       if (!(await this.flushBatch())) return false // failures wait for the existing poll/online retry
     }
-    if (!this.disposed && !this.readOnly) void this.pull() // converge without moving the push cursor
+    // Converge without moving the push cursor. A pull the server holds does that by itself: these
+    // rows wake it, and it brings them – asking beside it cost a second read per row (25.12.2026).
+    // ⚠️ Not when the answer shows a row this device does not have: while two servers overlap (a
+    // deploy) the pull is held by one and the rows went to the other, which wakes nobody here.
+    if (!this.disposed && !this.readOnly && (!this.heldPulls || this.missesRows())) void this.pull()
     return true
+  }
+
+  /** The answers to our sends left something open that no held pull is woken for: a row they did not
+   *  carry (SentRow), or a newest row with not all rows up to it here. The rows of an Einsatz are
+   *  numbered without gaps (backend journal · append_rows), so counting tells. */
+  private missesRows(): boolean {
+    const { rows, latestSeq, sent } = this.state
+    if (sent?.length) return true
+    return rows.filter((r) => r.seq > latestSeq && r.seq <= this.serverHead).length < this.serverHead - latestSeq
   }
 
   private async flushBatch(): Promise<boolean> {
@@ -551,6 +568,7 @@ export class JournalStore {
       const sent = new Set(batch.map((r) => r.id))
       this.state.outbox = this.state.outbox.filter((r) => !sent.has(r.id))
       this.adoptRows(res.entries) // display only — the pull cursor NEVER advances here
+      this.serverHead = Math.max(this.serverHead, res.latest_seq)
       // a row the answer did not carry stays on display until a pull holds it (see SentRow)
       const held = new Set(this.state.rows.map((r) => r.row.id))
       const kept = batch.filter((r) => !held.has(r.id))
@@ -627,11 +645,12 @@ export class JournalStore {
   async pull(opts?: { wait?: boolean; signal?: AbortSignal }): Promise<PullResult> {
     if (this.disposed) return 'none'
     const wait = opts?.wait ?? false
+    if (wait) this.heldPulls++
     try {
       const res = await apiGet<JournalPage>(
         `/api/incidents/${this.incidentId}/journal?since_seq=${this.state.latestSeq}${wait ? '&wait=1' : ''}`,
         { signal: opts?.signal, timeoutMs: wait ? LONG_POLL_TIMEOUT_MS : undefined },
-      )
+      ).finally(() => { if (wait) this.heldPulls-- })
       if (this.disposed) return 'none'
       // the FIRST answered pull changes `rowShown` from «unknown» to an answer even when it brings
       // nothing — say so, or a receipt waiting on it never replays (Codex review, 26.10.2026)

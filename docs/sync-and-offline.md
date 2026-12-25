@@ -1,8 +1,8 @@
 # Sync, offline and the closed Einsatz
 
 Rules for the sync engine, the outboxes and the record that span modules: the model
-(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), what a
-merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
+(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), the difference
+that travels instead of the blob, what a merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
 The per-module rules sit at the top of
 the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 `lib/mergeWorkspace`, `lib/api/workspaceSync`, `lib/serverClock`, …). Moved here from AGENTS.md on
@@ -218,6 +218,12 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Only the engine whose state holds a save may send its id (never a save made around it, never a
   beacon). Guarded on the real stack by `e2e/live-follow.spec.ts`, with two real engines in
   `lib/liveFollow.twoDevice.test.ts`, and the rule in `backend/tests/test_long_poll.py`.
+- **An own Verlauf row is read once** (25.12.2026). The row wakes the pull the server holds for
+  this device, and that pull brings it. The store also asked by itself after every drain of the
+  outbox: two reads per row. Now it asks only when no pull is held (a hidden tab, a loop that eases
+  off, a pull that failed; `journalStore · heldPulls`), or when the answer to a send leaves
+  something open that wakes no held pull (`missesRows`): a row the answer did not carry, or a gap
+  before its newest row (while two servers overlap, a row wakes only the pulls of its own server).
 - **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
   Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
   `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores
@@ -344,6 +350,68 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## The difference instead of the blob (25.12.2026)
+
+One edit changes a few hundred bytes. The blob it changes is ~100 KB (~38 KB gzipped) on the
+busiest Einsatz on record. It travelled whole with every save, and every device that follows
+downloaded all of it again. Now both directions carry what changed, when they can.
+
+**The rule: a difference is only another spelling of the same blob, and nobody trusts it.** It
+travels with a check of the WHOLE blob it must lead to. On any doubt the whole blob travels, as
+before. So the merge, the cache, «gespeichert», the revisions and the conflict know nothing of
+it: the transport (`lib/api/workspace`) hands the engine the blob a download gives, to the letter.
+
+| | Holds | On a doubt |
+|---|---|---|
+| **The device** | the last blob the server had, with its revision: in the memory of the transport for one Einsatz (`lastCopy`), and after a reload the ancestor of the cache entry (`entry.base` at `baseRev`) | the changes do not fit, or do not lead to the check → it asks once more, without `have`, and gets the blob. A save that is refused in this form → the same save again, whole |
+| **The server** | the blob in the database, and in memory what each of the last 32 revisions changed (`app/workspace_changes`, at most 64 KB per answer, 8 Einsätze) | one revision not on record → the blob. A save whose changes do not lead to its check → 422 `workspace_changes_mismatch`, nothing stored |
+
+- **The read.** `GET …/workspace` takes `have=<rev>`, the revision of the copy the device holds
+  (`-1`: none), on the follow, on opening and on the read before a merge. When everything since is
+  on record the answer has `changes` (one list of steps per revision) and `check`, and no
+  `workspace`. Else it has the `workspace`, and `changes: null`. `have` is not `since`: it says
+  what the device can start from, not what it has shown, and it changes nothing about the 304, the
+  wait or `writer`.
+- **The save.** An editor's full save goes `PUT …/workspace/changes`: the steps from the blob at
+  `base_rev`, the check of the blob the device holds, and `edited_at`, `save` and the writer id as
+  before. The server rebuilds the blob from the stored one, under the row lock, and compares. From
+  there it is the full PUT: one function (`api/incidents · _save_whole`) with the same body, so
+  the conditional UPDATE, the 409, the closed Einsatz, the older build, the validation and the
+  audit are the same. The slices and the teardown beacons are as they were.
+- **When a save goes whole:** the server did not answer `have` in this page (an older server); the
+  copy at `base_rev` is not known; the changes are more than half of the blob or more than 300
+  steps (`MAX_STEPS`: every step copies a list under the row lock); or the changes were refused
+  with 400, 404, 405, 422 or 500 – then at once, and for the saves that follow until the next read
+  says that the server takes changes. ⚠️ Every other refusal (401, 403, 409, 503, no answer)
+  is the answer to the SAVE and goes to the engine. Sent again whole, it would be a second save.
+  ⚠️ And the second request is made only while the engine's own session lives: after a change of
+  person it would go out in the next person's name.
+- **The save id covers both forms.** When the changes landed and their answer was lost, `next_save`
+  names that save. The whole blob sent after a refusal carries the same id, and at most one of the
+  two can land: both are conditional on `base_rev`.
+- ⚠️ **The check comes from the blob that this very read loaded**, never from the record. A record
+  can be wrong without harm: after a restore or the demo reset a revision number comes a second
+  time with other content; an in-place change in the page's memory spoils the copy. Both end in
+  another check, and the device downloads the blob.
+- **The check** is CRC-32 and length of the blob's text, with the keys in JSONB's order (shorter
+  first, then bytewise). Both sides must write that text alike: `workspace_changes · text_of` and
+  `lib/api/workspaceChanges · storedText`, held together by
+  `backend/tests/fixtures/workspace_changes.json`. What they would write differently (a key order
+  outside the BMP, a number from 1e21 up) costs a download, never an entry.
+- **A path that writes the blob** calls `workspace_changes.record_after_commit` beside the wake. A
+  path that does not (the admin import, the demo reset) is correct, and its followers download.
+- **After a restart of the server** its record is empty: a device that is behind downloads once,
+  and a device that is not behind downloads nothing (`changes: []` needs no record).
+- **An older build** on either side is not affected: an older app does not send `have` and gets the
+  answer it knows; an older server ignores `have`, sends the blob, and is never sent changes.
+
+Guarded by `lib/api/workspaceChanges.twoDevice.test.ts` (two devices, offline and back, a reload, a
+lost answer, a restart, a restore, a switch of the Einsatz, an older server, a rollback),
+`lib/api/workspaceChanges.test.ts` (any edit of any blob) and
+`backend/tests/test_workspace_changes.py` (the same on Postgres, over any run of saves; the same
+saves in both forms give the same blob and the same audit). By hand, after a change of the
+transport: the simulator with `SIM_CHANGES=1` ([`sim/README.md`](../sim/README.md)).
 
 ## What a merge decides, case by case
 

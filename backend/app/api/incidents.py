@@ -21,7 +21,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from .. import alarm_update, audit, incident_archive, live_wait, storage
+from .. import alarm_update, audit, incident_archive, live_wait, storage, workspace_changes
 from ..alarm_validation import validate_trupp
 from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
 from ..auth.dependencies import (
@@ -70,6 +70,7 @@ from ..schemas import (
     IncidentMeta,
     IncidentPatch,
     TruppsPut,
+    WorkspaceChangesPut,
     WorkspaceOut,
     WorkspacePut,
     WorkspaceRead,
@@ -494,6 +495,7 @@ async def get_workspace(
     response: Response,
     since: int | None = None,
     after: int | None = None,
+    have: int | None = None,
     wait: bool = False,
     open_: bool | None = Query(default=None, alias="open"),
     writer: str | None = None,
@@ -529,6 +531,14 @@ async def get_workspace(
     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
     wrote them). Absent → no `next_save` in the answer.
+
+    `have` is the revision of the copy the caller holds (-1: none). When what every revision since
+    then changed is on record here, the answer is those `changes` and the `check` of the whole blob
+    instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
+    (25.12.2026, app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+    what the record says: a record that is wrong, or of a revision number that was given twice (the
+    demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
+    older client) → the blob.
     """
     # Editors latch on read too (opening an incident GETs the workspace before any edit);
     # viewers (EL-Ansicht) don't — a read-only follower is not "the KP has it".
@@ -570,7 +580,16 @@ async def get_workspace(
     lifecycle = await resolved_lifecycle(db, incident_id, IncidentLifecycle(inc.is_archived, inc.status, inc.closed_at))
     response.headers.update(_lifecycle_headers(lifecycle))
     response.headers[PRESENTATION_HEADER] = await _presentation_marker(db, incident_id, lifecycle.is_open)
-    answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    since_then = None
+    if have is not None and isinstance(inc.map_workspace_json, dict):
+        since_then = workspace_changes.changes_between(incident_id, have, inc.workspace_rev)
+    if since_then is not None:
+        check = workspace_changes.check_of(workspace_changes.text_of(inc.map_workspace_json))
+        answer = WorkspaceRead(workspace_rev=inc.workspace_rev, changes=since_then, check=check)
+    else:
+        answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+        if have is not None:
+            answer.changes = None  # set, so it is in the answer: this server knows the question
     if after is not None:
         answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
     return answer
@@ -585,6 +604,52 @@ async def put_workspace(
     writer: str | None = Header(default=None, alias=WORKSPACE_WRITER_HEADER),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceOut:
+    state = await _current_for_save(db, incident_id, body.base_rev)
+    saved = await _save_whole(db, incident_id, body, state, user_id=user.id, writer=writer)
+    # `slim=1`: only the revision goes back — the caller sent the blob and reads nothing but
+    # the rev (workspaceSync · pushCurrent), and echoing it doubled the wire cost of every
+    # save. Opt-in per request so an older cached PWA build keeps the full echo it was built
+    # against; drop the flag once no fielded client predates 11.09.2026.
+    return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev) if slim else saved
+
+
+#: A save as changes that does not lead to the blob the device means. Nothing is stored; the device
+#: sends the whole blob (api/workspace · putWorkspace).
+WORKSPACE_CHANGES_CODE = "workspace_changes_mismatch"
+
+
+@router.put("/{incident_id}/workspace/changes", response_model=WorkspaceOut)
+async def put_workspace_changes(
+    incident_id: uuid.UUID,
+    body: WorkspaceChangesPut,
+    user: CurrentEditor,
+    writer: str | None = Header(default=None, alias=WORKSPACE_WRITER_HEADER),
+    db: AsyncSession = Depends(get_db),
+) -> WorkspaceOut:
+    """The full save, sent as what it changes: one edit is a few hundred bytes of a blob of
+    ~38 KB gzipped, and it travelled whole with every save (25.12.2026).
+
+    ⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the
+    row lock, and `check` proves that it IS the blob the device holds. From there it is the full
+    PUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the
+    device then sends the whole blob. So this route never has to say why a save is wrong.
+    """
+    state = await _current_for_save(db, incident_id, body.base_rev)
+    inc = await get_incident_or_404(db, incident_id, lock=True)
+    workspace = workspace_changes.rebuild(inc.map_workspace_json, body.changes, body.check)
+    if workspace is None:
+        logger.warning("save as changes on revision %s of %s did not fit: the device sends all", state.rev, incident_id)
+        raise HTTPException(
+            status_code=422,
+            detail={"code": WORKSPACE_CHANGES_CODE, "message": "Änderungen passen nicht zum gespeicherten Stand"},
+        )
+    whole = WorkspacePut(workspace=workspace, base_rev=body.base_rev, edited_at=body.edited_at, save=body.save)
+    saved = await _save_whole(db, incident_id, whole, state, user_id=user.id, writer=writer, inc=inc)
+    return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev)
+
+
+async def _current_for_save(db: AsyncSession, incident_id: uuid.UUID, base_rev: int) -> _LiveState:
+    """What an editor's save starts with: the row lock, the latch, and the 409 of a stale save."""
     # Rev-only precheck: the 404 answer this route used to open with, off the cheap int column
     # instead of the full JSONB row — and the doomed save (several tablets saving at once) is
     # refused HERE, before the full-blob SELECT and validation it would throw away. Purely an
@@ -594,16 +659,30 @@ async def put_workspace(
     # UPDATE — which checks the revision, not the lifecycle — would land in the closed record.
     state = await _live_state(db, incident_id, lock=True)
     await _latch_editor_opened(db, incident_id)
-    if state.rev != body.base_rev:
-        raise workspace_revision_conflict(state.rev, body.base_rev)
-    inc: Incident | None = None
+    if state.rev != base_rev:
+        raise workspace_revision_conflict(state.rev, base_rev)
+    return state
+
+
+async def _save_whole(
+    db: AsyncSession,
+    incident_id: uuid.UUID,
+    body: WorkspacePut,
+    state: _LiveState,
+    *,
+    user_id: uuid.UUID,
+    writer: str | None,
+    inc: Incident | None = None,
+) -> WorkspaceOut:
+    """Store an editor's whole blob: what a closed Einsatz refuses, then the shared save path. The
+    one body of the full save, however the blob travelled. `inc`: the row, when it is loaded."""
     if not state.lifecycle.is_open:
         # A closed Einsatz takes the record and nothing else (see `incident_closed`). The revision
         # check stays FIRST: a device a save behind merges and comes back, and only a write that
         # still changes the Tafel, the Karte or the Pläne after that is refused — a late Rapport
         # correction merged onto the current blob goes through — and so does a save whose edits
         # were all MADE before the close. Under the row lock, like the journal/audit appenders.
-        inc = await get_incident_or_404(db, incident_id, lock=True)
+        inc = inc or await get_incident_or_404(db, incident_id, lock=True)
         stored = inc.map_workspace_json if isinstance(inc.map_workspace_json, dict) else {}
         closed_at = state.lifecycle.closed_at
         # compare what the save would actually STORE: the server's own parts put back first —
@@ -616,14 +695,9 @@ async def put_workspace(
             raise incident_closed(closed_at)
     # a full blob has carried its stamp since v1: none at all is the oldest build there is
     version = schema_version_of(body.workspace.get("schemaVersion"), 1)
-    saved = await apply_workspace_put(
-        db, incident_id, body, user_id=user.id, inc=inc, writer=writer, version=version, save=body.save
+    return await apply_workspace_put(
+        db, incident_id, body, user_id=user_id, inc=inc, writer=writer, version=version, save=body.save
     )
-    # `slim=1`: only the revision goes back — the caller sent the blob and reads nothing but
-    # the rev (workspaceSync · pushCurrent), and echoing it doubled the wire cost of every
-    # save. Opt-in per request so an older cached PWA build keeps the full echo it was built
-    # against; drop the flag once no fielded client predates 11.09.2026.
-    return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev) if slim else saved
 
 
 @router.put("/{incident_id}/workspace/trupps", response_model=WorkspaceOut)
