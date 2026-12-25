@@ -51,7 +51,7 @@ import { isPresent } from './lib/attendanceIntervals'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
-import { isBottomSheet, LANE_PANEL, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
+import { isBottomSheet, lanePanel, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
 import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
@@ -2503,7 +2503,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector(LANE_PANEL)
+      const panelEl = lanePanel('map')
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = panelEl ? mapWorkRect(cont, panelEl) : visibleWorkRect(surface, null, false)
       const target = rectCenter(work ?? visibleWorkRect(surface, null, false))
@@ -2518,7 +2518,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector(LANE_PANEL)
+      const panelEl = lanePanel('map')
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = (panelEl ? mapWorkRect(cont, panelEl) : null) ?? visibleWorkRect(surface, null, false)
       const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])

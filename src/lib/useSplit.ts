@@ -4,8 +4,10 @@ import { loadPrefs, savePrefs } from './prefs'
 import { isSplitWidth, setKeySide, setSideMover, sideOf, splitLayout, splitPx, type SplitSide, type SplitWidth } from './splitView'
 import type { WorkspaceMode } from '../workspace/types'
 
+/** a page's layout asks its pane's width (container queries): without them there is no split */
+const canSplit = typeof CSS === 'undefined' || CSS.supports('container-type', 'inline-size')
 /** the screen's width from VERY_WIDE_QUERY up, else 0 – so a narrower window renders nothing for it */
-const screenWidth = () => (window.matchMedia?.(VERY_WIDE_QUERY).matches ? window.innerWidth : 0)
+const screenWidth = () => (canSplit && window.matchMedia?.(VERY_WIDE_QUERY).matches ? window.innerWidth : 0)
 const onResize = (changed: () => void) => {
   window.addEventListener('resize', changed)
   return () => window.removeEventListener('resize', changed)

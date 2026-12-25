@@ -26,7 +26,7 @@ import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttac
 import { moduleNumbers } from '../lib/navRail'
 import { autoNoteWPx } from '../lib/notes'
 import { doneAct, donePlace } from '../lib/objectDone'
-import { LANE_PANEL, nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
+import { lanePanel, nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
 import { placedTrupps, type PlacedTrupp } from '../lib/placedTrupps'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
 import { usePruneSelection } from '../lib/pruneSelection'
@@ -606,7 +606,7 @@ export function useMapActions({
     if (!selectedId || !mapShown) return
     return afterPaint(() => {
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector(LANE_PANEL)
+      const panelEl = lanePanel('map')
       if (!m || !panelEl || !selected) return
       const cont = m.getContainer().getBoundingClientRect()
       const work = mapWorkRect(cont, panelEl)
@@ -626,7 +626,7 @@ export function useMapActions({
     if (!selectedDrawingId || !mapShown) return
     return afterPaint(() => { // after the frame, like the symbol nudge above
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector(LANE_PANEL)
+      const panelEl = lanePanel('map')
       const d = drawings.find((x) => x.id === selectedDrawingId)
       if (!m || !panelEl || !d?.coords.length) return
       const cont = m.getContainer().getBoundingClientRect()

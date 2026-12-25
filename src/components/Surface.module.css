@@ -181,6 +181,10 @@
 @container page (min-width: 1920px) {
   .searchLine > :global(.ui-search) { max-width: 760px; }
 }
+/* (by hand: this file is composed, so scripts/container-fallback does not reach every copy of it) */
+@supports not (container-type: inline-size) {
+  @media (min-width: 1920px) { .searchLine > :global(.ui-search) { max-width: 760px; } }
+}
 
 /* ===== THE PAGE GRID (hill climb r21, 05.11.2026) ========================================= */
 /* A page of cards in a grid – Trupps and the Rapport, one tap apart – stands its head and its
