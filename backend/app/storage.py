@@ -276,6 +276,11 @@ def map_import_guard() -> contextlib.AbstractContextManager[bool]:
     return _file_guard("map-import.lock", exclusive=True, blocking=False)
 
 
+def app_files_guard() -> contextlib.AbstractContextManager[bool]:
+    """One server at a time changes the list of kept app builds (app/app_patches)."""
+    return _file_guard("app-files.lock", exclusive=True)
+
+
 @contextlib.contextmanager
 def backup_guard(*, exclusive: bool = False, blocking: bool = True) -> Iterator[bool]:
     """Shared backup/publication lock; exclusive deletion never waits on a backup."""

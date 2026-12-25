@@ -6,6 +6,7 @@ After a change of the format: `PYTHONPATH=. uv run python tests/test_app_patches
 fixture again.
 """
 
+import asyncio
 import base64
 import gzip
 import json
@@ -149,8 +150,8 @@ async def test_a_patch_that_failed_is_not_tried_for_the_next_device(
         raise OSError("No space left on device")
 
     monkeypatch.setattr(app_patches, "make_patch", full)
-    for _ in range(3):
-        assert (await client.get(f"/app-patch/{first}")).status_code == 404
+    answers = await asyncio.gather(*(client.get(f"/app-patch/{first}") for _ in range(4)))
+    assert [answer.status_code for answer in answers] == [404] * 4
     assert len(tries) == 1
 
 
@@ -163,10 +164,28 @@ async def test_index_html_names_its_build(deploy, client: httpx.AsyncClient):
 
 
 def test_a_nearly_full_volume_keeps_no_build(deploy, monkeypatch: pytest.MonkeyPatch):
+    old, new = _contract()
+    first = deploy("1", old)
+    second = deploy("2", new)
     monkeypatch.setattr(app_patches, "_free_bytes", lambda: app_patches.RESERVE_BYTES - 1)
-    deploy("1", {"App-00000001.js": b"1"})
-    assert app_patches._builds() == {}
-    assert not storage.exists(app_patches._file_key("App-00000001.js"))
+    assert app_patches._patch_from(first, Path(settings.spa_dir)) is None
+    deploy("3", {"App-00000003.js": b"3"})
+    assert list(app_patches._builds())[:2] == [second, first]
+    assert not storage.exists(app_patches._file_key("App-00000003.js"))
+
+
+def test_a_server_that_started_last_with_an_older_build_leaves_the_newer_one_its_patches(deploy, tmp_path: Path):
+    # two containers on one volume: the index names the older build first, the newer one still serves
+    old, new = _contract()
+    first = deploy("1", old)
+    second = deploy("2", new)
+    dist = tmp_path / "dist"
+    served = {path: path.read_bytes() for path in dist.rglob("*") if path.is_file()}
+    deploy("1", old)
+    for path, data in served.items():
+        path.write_bytes(data)
+    assert app_patches.build_id(dist) == second
+    assert app_patches._patch_from(first, dist) == app_patches._patch_key(first, second)
 
 
 def test_old_builds_go_with_the_files_only_they_had(deploy, monkeypatch: pytest.MonkeyPatch):

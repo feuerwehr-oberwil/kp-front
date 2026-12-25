@@ -101,29 +101,29 @@ def _free_bytes() -> int:
 def remember_build(spa_dir: Path) -> None:
     """Keep the running build for the patches of later ones, and drop what is past `KEEP_BUILDS`.
     The index is written before a file goes and after it came, so it never names a missing one."""
-    before = _builds()
     current, names = build_id(spa_dir), _installed(spa_dir)
-    if next(iter(before), None) == current:
+    if next(iter(_builds()), None) == current:
         return
     if (free := _free_bytes()) < RESERVE_BYTES:
         logger.warning(
             "Only %d MB free – this build's app files are not kept, the next update loads whole files", free >> 20
         )
         return
-    for name in names:
-        if not storage.exists(_file_key(name)):
-            data = gzip.compress((spa_dir / "assets" / name).read_bytes(), 6, mtime=0)
-            storage.put_bytes(_file_key(name), data, durable=False)
-    older = [(build, files) for build, files in before.items() if build != current]
-    kept = dict([(current, names), *older[: KEEP_BUILDS - 1]])
-    storage.put_bytes(_INDEX, json.dumps(kept).encode(), durable=False)
-    # Every patch made so far leads to the build that was current until now. By the folders' own lists,
-    # so what an interrupted start left behind goes as well.
-    used = {_file_key(name) for files in kept.values() for name in files}
-    for folder in ("app-files/patches", "app-files/files"):
-        for path in Path(storage.local_path(folder)).glob("*.gz"):
-            if (key := f"{folder}/{path.name}") not in used:
-                storage.delete(key)
+    with storage.app_files_guard():
+        for name in names:
+            if not storage.exists(_file_key(name)):
+                data = gzip.compress((spa_dir / "assets" / name).read_bytes(), 6, mtime=0)
+                storage.put_bytes(_file_key(name), data, durable=False)
+        older = [(build, files) for build, files in _builds().items() if build != current]
+        kept = dict([(current, names), *older[: KEEP_BUILDS - 1]])
+        storage.put_bytes(_INDEX, json.dumps(kept).encode(), durable=False)
+        # Every patch made so far leads to the build that was current until now. By the folders' own lists,
+        # so what an interrupted start left behind goes as well.
+        used = {_file_key(name) for files in kept.values() for name in files}
+        for folder in ("app-files/patches", "app-files/files"):
+            for path in Path(storage.local_path(folder)).glob("*.gz"):
+                if (key := f"{folder}/{path.name}") not in used:
+                    storage.delete(key)
 
 
 async def keep_running_build(spa_dir: Path) -> None:
@@ -206,12 +206,13 @@ def make_patch(old: dict[str, bytes], new: dict[str, bytes]) -> bytes:
 
 def _patch_from(build: str, spa_dir: Path) -> str | None:
     """The storage key of the patch from `build` to the running build, or None when there is none."""
-    builds = _builds()
-    current = next(iter(builds), None)
-    if build not in builds or build == current or current != build_id(spa_dir):
+    builds, current = _builds(), build_id(spa_dir)
+    if build not in builds or build == current or current not in builds:
         return None
     key = _patch_key(build, current)
     if not storage.exists(key):
+        if _free_bytes() < RESERVE_BYTES:
+            return None
         fresh = [name for name in builds[current] if name not in builds[build]]
         stems = {_stem(name) for name in fresh}
         old = {
@@ -225,13 +226,14 @@ def _patch_from(build: str, spa_dir: Path) -> str | None:
 async def patch_response(build: str, spa_dir: Path, *, takes_gzip: bool) -> Response:
     """The answer to `GET /app-patch/<build>` (app/spa.py)."""
     key = None
-    if takes_gzip and build not in _failed:
-        try:
-            async with _working:
-                key = await anyio.to_thread.run_sync(_patch_from, build, spa_dir)
-        except Exception:
-            _failed.add(build)
-            logger.exception("No app patch from build %r – the device loads whole files", build[:40])
+    if takes_gzip:
+        async with _working:
+            if build not in _failed:
+                try:
+                    key = await anyio.to_thread.run_sync(_patch_from, build, spa_dir)
+                except Exception:
+                    _failed.add(build)
+                    logger.exception("No app patch from build %r – the device loads whole files", build[:40])
     if key is None:
         return JSONResponse({"detail": "Not Found"}, status_code=404, headers={"Cache-Control": "no-store"})
     return FileResponse(

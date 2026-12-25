@@ -21,18 +21,16 @@ self.addEventListener('install', () => {
   const installed = kpInstalledBuilds()
   const patches = new Map() // build → Promise of its patch, or of null
   self.fetch = async (input, init) => await kpRebuild(input, installed, patches).catch(() => null)
-    ?? kpSameBuild(await kpNetwork(input, init), patches)
+    ?? kpSameBuild(await kpNetwork(input, init))
 })
 self.addEventListener('activate', () => { self.fetch = kpNetwork })
 
-/** ⚠️ A deploy in the middle of this install: index.html comes from the new server while the files were
- *  rebuilt with the old one's patch, and Workbox would store a mix. Without patches the old files answer
- *  404 and the install fails, to be tried again; so it fails here too. An older server names no build. */
-async function kpSameBuild(response, patches) {
-  const build = response.headers.get('X-App-Build')
-  if (!build) return response
-  const patched = (await Promise.all(patches.values())).filter(Boolean)
-  if (patched.some((patch) => patch.headers.get('X-App-Build') !== build)) throw new Error('the server changed its build during this install')
+/** ⚠️ A deploy in the middle of this install: index.html comes from the new server, and Workbox would store
+ *  it as this build's. Then this install fails, and the next check for an update starts the new one.
+ *  `self.kpBuild` stands at the top of sw.js (vite.config · buildInServiceWorker). A server that names no
+ *  build is an older one. */
+function kpSameBuild(response) {
+  if ((response.headers.get('X-App-Build') ?? self.kpBuild) !== self.kpBuild) throw new Error('the server changed its build during this install')
   return response
 }
 
@@ -79,6 +77,7 @@ async function kpLoadPatch(build, wait) {
   try {
     const response = await kpNetwork(`/app-patch/${build}`, { credentials: 'omit', cache: 'no-store', signal: abort.signal })
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith(KP_PATCH_TYPE)) return null
+    kpSameBuild(response) // else a patch to another build: no file of ours is in it
     return { headers: response.headers, files: kpReadPatch(new Uint8Array(await response.arrayBuffer())) }
   } finally {
     clearTimeout(timer)

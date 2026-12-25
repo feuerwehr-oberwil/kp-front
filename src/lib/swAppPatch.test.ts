@@ -44,6 +44,7 @@ function worker(precached: [string, string][], patches: Record<string, () => Res
     },
   }) }
   const self = {
+    kpBuild: 'b2',
     fetch: network as (input: string | Request, init?: RequestInit) => Promise<Response>,
     location: { href: `${ORIGIN}/sw.js`, origin: ORIGIN },
     registration: { scope: `${ORIGIN}/` },
@@ -75,14 +76,14 @@ describe('sw-app-patch · an installing worker rebuilds what it can', () => {
     for (const url of urls) expect(await (await w.load(url)).text()).toBe(`from the network: ${url}`)
   })
 
-  it('fails the install when the server changed its build after the patch, and only then', async () => {
+  it('fails the install when index.html is of another build, before a patch as well as after it', async () => {
     const index = `${ORIGIN}/index.html`
-    for (const [serves, before] of [['b3', APP], ['b2', APP], [undefined, APP], ['b3', null]] as const) {
+    for (const [serves, before] of [['b3', APP], ['b3', null], ['b2', APP], [undefined, APP]] as const) {
       const w = worker(installed('b1', old), { b1: () => patchAnswer() }, serves)
       w.install()
       if (before) await w.load(before)
       const got = w.load(index).then((r) => r.text(), (e: Error) => e.message)
-      expect(await got).toBe(serves === 'b3' && before ? 'the server changed its build during this install' : `from the network: ${index}`)
+      expect(await got).toBe(serves === 'b3' ? 'the server changed its build during this install' : `from the network: ${index}`)
     }
   })
 

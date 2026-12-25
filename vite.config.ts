@@ -157,6 +157,29 @@ function dropManifestFromPrecache(): Plugin {
   }
 }
 
+/** `self.kpBuild` at the top of sw.js: which build this worker installs, by the name the server uses for it
+ *  (backend/app/app_patches · build_id) – the revision Workbox gives index.html. public/sw-app-patch.js
+ *  compares it, so a deploy in mid-install cannot leave a mix. After VitePWA, like the plugin above. */
+function buildInServiceWorker(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'kp-build-in-service-worker',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir) },
+    closeBundle: {
+      sequential: true,
+      handler() {
+        const swPath = resolve(outDir, 'sw.js')
+        const sw = readFileSync(swPath, 'utf-8')
+        const build = /url:"index\.html",revision:"(\w+)"/.exec(sw)?.[1]
+        if (!build) throw new Error('kp-build-in-service-worker: sw.js names no revision of index.html')
+        writeFileSync(swPath, `self.kpBuild="${build}";${sw}`)
+      },
+    },
+  }
+}
+
 // ⚠️ The Verwaltung (/admin) is NOT precached (2026-09-23). Every device installed the whole
 // AdminApp chunk (~250 KB JS + ~90 KB CSS, plus its lazy map/alignment chunks) with every
 // deploy, although /admin is opened by one person on one laptop, online — it cannot do anything
@@ -567,6 +590,7 @@ export default defineConfig(({ mode }) => {
         adminPrecache.plugin,
         // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
         dropManifestFromPrecache(),
+        buildInServiceWorker(),
         ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
       ]),
     ],

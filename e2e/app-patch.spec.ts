@@ -30,6 +30,7 @@ test('an update rebuilds a changed chunk from the installed one', async ({ page,
   const patch = Buffer.concat([Buffer.from(JSON.stringify({ files: [file] }) + '\n'), Buffer.from(parts.flat())])
 
   let updated = false
+  let indexBuild = revision // the build the server names on index.html
   const asked: string[] = []
   const server = createServer(async (request, response) => {
     const path = new URL(request.url || '/', upstream).pathname
@@ -39,7 +40,8 @@ test('an update rebuilds a changed chunk from the installed one', async ({ page,
       if (updated) asked.push(path)
       if (path === `/app-patch/${oldRevision}`) return send(200, 'application/vnd.kp-front.app-patch', patch)
       if (path === `/assets/${oldChunk}`) return send(200, 'text/javascript', oldBody)
-      if (path === '/sw.js') return send(200, 'text/javascript', updated ? sw : sw.replace(revision, oldRevision).replace(chunk, oldChunk))
+      if (path === '/sw.js') return send(200, 'text/javascript', updated ? sw : sw.replaceAll(revision, oldRevision).replaceAll(chunk, oldChunk))
+      if (path === '/index.html' && updated) response.setHeader('X-App-Build', indexBuild)
       const answer = await fetch(upstream + path, { redirect: 'error' })
       return send(answer.status, answer.headers.get('Content-Type') || 'application/octet-stream', Buffer.from(await answer.arrayBuffer()))
     } catch {
@@ -56,6 +58,20 @@ test('an update rebuilds a changed chunk from the installed one', async ({ page,
 
     await page.locator('body').click({ position: { x: 1, y: 1 } }) // touched: the update waits, no reload
     updated = true
+    // the server changes its build between sw.js and index.html: nothing of this install may stay
+    indexBuild = 'f'.repeat(32)
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready
+      await registration.update()
+      const worker = registration.installing
+      if (worker) await new Promise<void>((resolve) => worker.addEventListener('statechange', () => { if (worker.state === 'redundant' || worker.state === 'installed') resolve() }))
+    })
+    expect(asked).toContain('/index.html')
+    expect(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting)).toBe(false)
+    expect(await page.evaluate(async (url) => !!(await caches.match(url)), `/index.html?__WB_REVISION__=${revision}`)).toBe(false)
+
+    indexBuild = revision
+    asked.length = 0
     await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update() })
     await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting)).toBe(true)
     expect(await inPrecache(chunk)).toBe(body.toString())
