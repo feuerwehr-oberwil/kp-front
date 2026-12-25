@@ -548,10 +548,12 @@ export class JournalStore {
     return true
   }
 
-  /** The answer to a send named a newest row, and not all rows up to it are here. The rows of an
-   *  Einsatz are numbered without gaps (backend journal · append_rows), so counting tells. */
+  /** The answers to our sends left something open that no held pull is woken for: a row they did not
+   *  carry (SentRow), or a newest row with not all rows up to it here. The rows of an Einsatz are
+   *  numbered without gaps (backend journal · append_rows), so counting tells. */
   private missesRows(): boolean {
-    const { rows, latestSeq } = this.state
+    const { rows, latestSeq, sent } = this.state
+    if (sent?.length) return true
     return rows.filter((r) => r.seq > latestSeq && r.seq <= this.serverHead).length < this.serverHead - latestSeq
   }
 

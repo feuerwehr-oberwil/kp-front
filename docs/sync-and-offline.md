@@ -209,9 +209,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 - **An own Verlauf row is read once** (25.12.2026). The row wakes the pull the server holds for
   this device, and that pull brings it. The store also asked by itself after every drain of the
   outbox: two reads per row. Now it asks only when no pull is held (a hidden tab, a loop that eases
-  off, a pull that failed; `journalStore · heldPulls`), or when the answer to a send shows a row
-  this device does not have (`missesRows`: while two servers overlap, a row wakes only the pulls of
-  the server it went to).
+  off, a pull that failed; `journalStore · heldPulls`), or when the answer to a send leaves
+  something open that wakes no held pull (`missesRows`): a row the answer did not carry, or a gap
+  before its newest row (while two servers overlap, a row wakes only the pulls of its own server).
 - **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
   Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
   `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores

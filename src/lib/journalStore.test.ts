@@ -940,6 +940,21 @@ describe('JournalStore — the long-poll round', () => {
     expect(apiGet).toHaveBeenCalledTimes(4)
   })
 
+  it('a row the server acknowledges and does not store is gone at once, under a held pull too', async () => {
+    fakeServer()
+    const s = new JournalStore(INC, false)
+    await s.init([])
+    const plain = apiGet.getMockImplementation()!
+    // nothing was stored, so nothing wakes the held pull
+    apiGet.mockImplementation((path: string) => (path.includes('wait=1') ? new Promise(() => {}) : plain(path)))
+    void s.pull({ wait: true })
+    apiPost.mockResolvedValue({ entries: [], latest_seq: 0 }) // backend journal · observed_by_server
+    s.append(row('vp-1-scene-x'))
+    await settle()
+    await settle()
+    expect(s.display()).toEqual([])
+  })
+
   it('another device\'s row that woke nobody is read as soon as an own answer shows the gap', async () => {
     const server = fakeServer()
     const s = new JournalStore(INC, false)
