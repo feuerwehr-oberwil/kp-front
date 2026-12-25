@@ -3,7 +3,7 @@
 // 09.10.2026) verbatim; the rows themselves are written by the workspace (addJournal,
 // addPlayerEntry, the reminders), which hands its writers in as props.
 
-import { Suspense, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from 'react'
+import { Suspense, type Dispatch, type ReactElement, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { Journal } from '../components/Journal'
 import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
@@ -25,6 +25,9 @@ import { AudioPlayerSheet } from './lazySurfaces'
 
 export interface JournalLayerProps {
   journalOpen: boolean
+  /** a wide screen: the Verlauf stands beside the work (Overlay · beside) */
+  journalBeside: boolean
+  journalClose: RefObject<(() => void) | null>
   guarded: (surface: string, node: ReactNode, toMap?: boolean) => ReactElement
   journal: ReturnType<typeof useJournal>
   auditDelivery: ReturnType<typeof useAuditEvents>
@@ -84,7 +87,7 @@ export interface JournalLayerProps {
 }
 
 export function JournalLayer({
-  journalOpen, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
+  journalOpen, journalBeside, journalClose, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
   timeline, incidentMeta, planDocs, journalLive, focusEvent, replayActive, replayAtMs, seekToEvent, journalLandOn,
   setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
   enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
@@ -100,6 +103,8 @@ export function JournalLayer({
           and AFTER the Rapport sheet so its checklist row can stack the Verlauf on top */}
       {journalOpen && guarded('journal', (
         <Journal
+          beside={journalBeside}
+          closeRef={journalClose}
           deliveryNotice={<JournalDeliveryNotice
             status={combinedSyncStatus(journal.syncStatus, audit.status)}
             // Verlauf rows, not rows plus their audit events (JournalDeliveryNotice · count)
@@ -122,13 +127,16 @@ export function JournalLayer({
           // «already landed» guard inside it resets — and a stale `landOn` left lying around
           // meant the next ordinary open (TopBar, checklist, Rapport) silently jumped to
           // whatever row the Wiedergabe caption had pointed at, possibly hours ago.
-          onClose={() => { setJournalOpen(false); setJournalLandOn(null); if (journalFromRapport) { setJournalFromRapport(false); openRapport() } }}
+          // …and the way back to the Rapport only where the drawer covered it: beside the work the
+          // operator has gone on to another page meanwhile.
+          onClose={() => { setJournalOpen(false); setJournalLandOn(null); if (journalFromRapport) { setJournalFromRapport(false); if (!journalBeside) openRapport() } }}
           onTranscript={!readOnly ? (id, transcript) => journal.appendPatch(id, { transcript: transcript.trim() }) : undefined}
           onReplay={!replayActive ? () => { setJournalOpen(false); enterReplay() } : undefined}
           openReminders={reminders.open}
           onOpenTafel={openTafelPendenzen}
-          // the drawer steps aside for the board it sends you to, landing consumed as on close
-          onShowTrupp={showTrupp && ((id) => { setJournalOpen(false); setJournalLandOn(null); showTrupp(id) })}
+          // the drawer steps aside for the board it sends you to, landing consumed as on close –
+          // beside the work it covers nothing and stays
+          onShowTrupp={showTrupp && ((id) => { if (!journalBeside) { setJournalOpen(false); setJournalLandOn(null) } showTrupp(id) })}
           onReminderTick={!readOnly ? reminders.setDone : undefined}
           // tap a Pendenz → write a Meldung on it. The Verlauf steps aside so the composer is
           // not stacked on a drawer the operator can no longer see behind it.

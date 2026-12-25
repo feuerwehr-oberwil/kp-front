@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { placeStrip } from './stripPlace'
+
+/** a strip whose layout is a table: its width and height per place, and the width its title needs */
+function strip(o: { row: number; hang: number; below?: number; height: number; needs?: number }) {
+  const bar = document.createElement('div')
+  bar.getBoundingClientRect = () => ({ right: 1023 }) as DOMRect
+  const el = document.createElement('div')
+  el.innerHTML = '<span class="ml-title">Atemschutz überfällig</span>'
+  const width = () => (el.dataset.beside === 'row' ? o.row : el.dataset.beside === 'hang' ? o.hang : o.below ?? 860)
+  Object.defineProperties(el, {
+    offsetWidth: { get: width }, offsetHeight: { get: () => o.height }, offsetTop: { get: () => (el.dataset.beside ? 16 : 92) },
+  })
+  Object.defineProperties(el.firstElementChild!, {
+    scrollWidth: { get: () => Math.max(width(), o.needs ?? 0) }, clientWidth: { get: width },
+  })
+  return { el, bar }
+}
+const place = (o: Parameters<typeof strip>[0], refused: { room: number } | null = null) => {
+  const { el, bar } = strip(o)
+  const res = placeStrip(el, bar, refused)
+  expect(el.dataset.beside ?? null).toBe(res.place)
+  return res.place
+}
+
+describe('placeStrip', () => {
+  it('stands beside the bar, whatever is open below, while nothing hangs', () => {
+    expect(place({ row: 756, hang: 300, height: 56 })).toBe('row')
+  })
+  it('hangs its further rows only where the lane is free of the panel at the right', () => {
+    expect(place({ row: 756, hang: 756, height: 110 })).toBe('hang')
+    expect(place({ row: 756, hang: 380, height: 110 })).toBeNull()
+  })
+  it('goes under the bar when a wide bar leaves too little room', () => {
+    expect(place({ row: 500, hang: 500, height: 56 })).toBeNull()
+  })
+  it('never cuts words that are whole under the bar', () => {
+    expect(place({ row: 756, hang: 756, height: 56, needs: 800 })).toBeNull()
+    // cut there as well: beside the bar is no loss
+    expect(place({ row: 756, hang: 756, height: 56, needs: 900 })).toBe('row')
+  })
+  it('does not come back for a few pixels', () => {
+    expect(place({ row: 565, hang: 565, height: 56 }, { room: 555 })).toBeNull()
+    expect(place({ row: 580, hang: 580, height: 56 }, { room: 555 })).toBe('row')
+  })
+})

@@ -13,7 +13,7 @@
 
 /*
  * **Breakpoints have one source** (07.10.2026): `src/lib/breakpoints.ts`. Stylesheets write
- * `@media (--phone)` (also `--phone-landscape`, `--not-phone`, `--tablet`, `--narrow-phone`), and
+ * `@media (--phone)` (also `--phone-landscape`, `--not-phone`, `--tablet`, `--narrow-phone`, `--wide`), and
  * `vite.config · customMedia` writes the query in; `useIsPhone` re-exports the same
  * `PHONE_QUERY`. Never hand-copy a query (`breakpoints.test.ts` fails). A name must stand alone
  * in its query (`(--phone) and (hover: none)` stops the build). ⚠️ A file another module
@@ -44,6 +44,11 @@ export const TABLET_QUERY = '(min-width: 601px) and (min-height: 521px) and (max
  *  column (06-contextpanel · `--ctx-lbl`). */
 export const NARROW_PHONE_QUERY = '(max-width: 359px)'
 
+/** A WIDE screen: Full HD and larger, the monitors in the station. There the first message row
+ *  stands beside the top bar, the Verlauf stands beside the work without a scrim, and the
+ *  Wiedergabe takes the width. ⚠️ Below it nothing of that applies. */
+export const WIDE_QUERY = '(min-width: 1920px)'
+
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */
 export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--phone': PHONE_QUERY,
@@ -51,6 +56,7 @@ export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--not-phone': NOT_PHONE_QUERY,
   '--tablet': TABLET_QUERY,
   '--narrow-phone': NARROW_PHONE_QUERY,
+  '--wide': WIDE_QUERY,
 }
 
 /** Split a media query list on its top-level commas (none of ours nest, but a `(…)` may). */

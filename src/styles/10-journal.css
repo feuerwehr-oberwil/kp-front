@@ -411,6 +411,16 @@
 @media (--not-phone) {
   :root:has(.view-bar) .journal-drawer:not(.is-kb) { bottom: var(--view-bar-reserve); }
 }
+/* ── A WIDE screen: BESIDE the work ── no scrim, and the Karte and the pages stay in use while it is
+   open (Overlay · beside). So it keeps the house channel to the tool rail and follows the rail's
+   width; where no tool rail stands (a page, the Wiedergabe) `--vrail-w` is unset and it stands 16px
+   off the screen's edge. What opens beside the rail – a symbol's panel, Ebenen, Ansichten, an armed
+   tool's column – stands left of it, by `--jr-lane`: its width and a 10px channel. */
+@media (--wide) {
+  :root { --jr-lane: 622px; }
+  .journal-drawer { right: calc(var(--vrail-w, -10px) + 26px); }
+  :root:has(.journal-drawer) :is(.ctx, .layers-card, .mv-dock, .wb-dock-map) { margin-right: var(--jr-lane); }
+}
 @keyframes drawerIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 /* keyboard up (the Verlauf search) on a tablet: the Overlay stands the foot on the keys
    (keyboardLift · --vv-foot) and the top follows iOS's pan, so the drawer is the visible band less
@@ -928,6 +938,8 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    the rails' unveiled night pill (01-tokens · --here-fill, 2.3:1 on the bar) stands – ~2:1 under the
    veil: the same ink pill, as strong as by day. */
 :root[data-theme="night"] .tb-act.on { background: color-mix(in srgb, var(--here-fill), var(--on-here) 24%); color: var(--on-here); }
+/* …and without a veil over it (a wide screen, above) it is the rails' own pill */
+@media (--wide) { :root[data-theme="night"] .tb-act.on { background: var(--here-fill); } }
 
 /* open-Pendenzen count on the Verlauf button: «1 offen», a pill IN THE ROW after the word (owner
    pick UX journeys B2·35, 25.11.2026 – the Pendenzen box's own words; a bare «1» in the corner read

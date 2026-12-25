@@ -563,6 +563,42 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
   })
 
+  // from 1920px the drawer stands beside the work: a tap on the map leaves it, it does not close it
+  it('beside the work: a tap outside saves the typed correction once and the drawer stays', () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText, beside: true })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.pointerDown(document.body)
+    fireEvent.pointerDown(document.body)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('beside the work: Escape leaves the correction’s field, then saves it, and only then closes', async () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText, beside: true })
+    const settle = () => new Promise((r) => setTimeout(r, 30))
+    await settle()
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    await settle()
+    const box = document.querySelector('textarea')!
+    fireEvent.change(box, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    await settle()
+    expect(onEditText).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await settle()
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await settle()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
   // nothing: the correction must never land in the outgoing Einsatz or a replay
   it('writes nothing when the drawer is torn down without its own close', () => {

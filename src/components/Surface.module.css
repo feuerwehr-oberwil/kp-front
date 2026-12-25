@@ -61,6 +61,12 @@
   display: flex;
   background: var(--app-bg); border-radius: var(--r-surface); overflow: hidden; box-shadow: var(--e4);
 }
+/* a wide screen (lib/breakpoints · WIDE_QUERY, literal as this file is composed from): the open Verlauf
+   stands beside the page (10-journal · --jr-lane), so the page ends left of it with every control in
+   reach. */
+@media (min-width: 1920px) {
+  :where(:global(:root:has(.journal-drawer)) .shell) { right: calc(16px + var(--jr-lane)); }
+}
 
 /* THE surface header (tokens · --head-*) — ONE ROW at every width (28.09.2026, owner: «fix the
    headers, especially the one from the trupps, which occupies way too much vertical space»). The
