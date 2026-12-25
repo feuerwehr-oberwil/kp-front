@@ -56,6 +56,18 @@ describe('Journal · landing on one row («im Verlauf» on the Wiedergabe captio
     expect(cls('r1')).not.toContain('jr-flash')
     expect(cls('r3')).not.toContain('jr-flash')
   })
+
+  it('a landing asked for while the open list is searched shows the whole list and lands', () => {
+    const base = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), beside: true }
+    const view = render(<Journal {...base} landOn={null} />)
+    const search = document.querySelector<HTMLInputElement>('input.journal-search, .journal-search input')!
+    fireEvent.change(search, { target: { value: 'Feuer aus' } })
+    expect(cls('r1')).toBe('')
+    view.rerender(<Journal {...base} landOn={{ id: 'r1', nonce: 1 }} />)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(cls('r1')).toContain('jr-flash')
+    expect(search.value).toBe('')
+  })
 })
 
 describe('Journal · a capture the media queue holds', () => {

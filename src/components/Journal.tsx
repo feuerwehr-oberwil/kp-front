@@ -335,6 +335,13 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   const [pageCount, setVisibleCount] = useState(PAGE_ROWS)
   // no observer (jsdom, an old WebView): everything, as before
   const visibleCount = typeof IntersectionObserver === 'undefined' ? Infinity : pageCount
+  // Asked to land on a row that the search or the filter hides (the drawer beside the work is already
+  // open and narrowed): the list is whole again, in this same render, so the landing finds the row.
+  const [landed, setLanded] = useState(landOn)
+  if (landOn !== landed) {
+    setLanded(landOn)
+    if (landOn && !groups.some((g) => g.events.some((e) => e.id === landOn.id))) { setSearch(''); setFilterSel(new Set()) }
+  }
   /** rendered position of every row id — the count a reveal has to reach */
   const rowIndex = useMemo(() => {
     const m = new Map<string, number>()

@@ -474,6 +474,9 @@
   /* the Verlauf stands beside the work (10-journal · --jr-lane): the lane ends left of it, too */
   :root:has(.journal-drawer) :is(.ml, .toaster) {
     --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 24px); }
+  /* …and an armed tool's column stands left of it (10-journal), so it is that much further in */
+  :root:has(.journal-drawer):has(.wb-dock-map) :is(.ml, .toaster, .wb-nearby-banner) {
+    --dock-at: calc(var(--vrail-w, 60px) + 26px + var(--jr-lane) + var(--dock-w, 0px) + 24px); }
   :root:has(.journal-drawer):has(.app .ctx) :is(.ml, .toaster) {
     --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 26px + 360px + 16px); }
 }
