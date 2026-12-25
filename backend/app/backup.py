@@ -98,8 +98,9 @@ def pin_blobs(destination: Path) -> None:
             name
             for name in subdirs
             # `plan-tiles` is DERIVED (app/plan_tiles): thousands of small files per sheet, every
-            # one re-rendered from the plan PDF this backup does carry
-            if not name.startswith(".") and not (parent == root and name in ("backups", "plan-tiles"))
+            # one re-rendered from the plan PDF this backup does carry. `app-files` is the app's own
+            # last builds (app/app_patches)
+            if not name.startswith(".") and not (parent == root and name in ("backups", "plan-tiles", "app-files"))
         ]
         for name in [*subdirs, *files]:
             if (parent / name).is_symlink():

@@ -246,7 +246,7 @@ ci-static:
     gates=$(node scripts/ci-scope.mjs)
     case "$gates" in ci-all|ci-no-backend) just ci-frontend ;; esac
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
-    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
+    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; python3 scripts/check_comments.py; fi
 
 # (Once per clone; every worktree of it then runs the .githooks/ of its own branch. `git push
 # --no-verify` skips the push hook. The clone's value wins over a hook folder the user set for all
@@ -293,46 +293,58 @@ hooks:
 # Run the frontend, coverage, backend and static-analysis gates together (just >=1.56); --jobs 1 runs them serially.
 [group('Quality')]
 [parallel]
-ci-all: ci-frontend ci-lint-typed ci-unit ci-backend ci-static-analysis
+ci-all: ci-frontend ci-lint-typed (ci-unit "half") ci-backend ci-static-analysis
 
-# (With no pytest beside it the suite takes 8 workers: 241 s → 178 s on 19.10.2026.)
 # The frontend gates only: static checks and build beside the unit suite and the static analysis.
 [group('Quality')]
 [parallel]
-ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
+ci-no-backend: ci-frontend ci-lint-typed (ci-unit "half") ci-static-analysis
 
 # (CI's «Frontend static» job. lint: per-rule ratchet against scripts/eslint-baseline.json; knip:
 # against scripts/knip-baseline.json; the e2e specs, the build configs and the sync harness have
-# their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); `pnpm build` holds
-# the app typecheck and is the only step that parses CSS; sourcemaps exist, are referenced by no
+# their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); the build is the
+# only step that parses CSS; sourcemaps exist, are referenced by no
 # shipped file and are not precached (docs/SOURCEMAPS.md); the bundle budget is +5 % against
-# scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
+# scripts/bundle-baseline.json; no shipped script holds a regex the browser floor cannot read; site/ is served verbatim, so its generated pages must match their
 # sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
 # and an expiry; the full tree at moderate is the daily upstream-apis.yml job. The license audit
 # fails on a production dependency with an AGPL-incompatible license. The steps in `_ci-frontend`
 # read nothing but the tree: after a pass they are skipped on the same tree (scripts/tree-stamp.sh).
 # The audit reads the advisory database, so it runs every time.)
-# Frontend static checks and production build (application tsc is part of pnpm build).
+# Frontend static checks and production build.
 [group('Quality')]
 ci-frontend:
     scripts/tree-stamp.sh ci-frontend just _ci-frontend
     pnpm audit --prod --audit-level high
 
-# The steps of `ci-frontend` that read nothing but the tree.
-_ci-frontend:
+# The steps of `ci-frontend` that read nothing but the tree, side by side: in one row they took
+# 106 s on a GitHub runner, most of it `tsc` on one core.
+[parallel]
+_ci-frontend: _frontend-lint _frontend-types _frontend-configs _frontend-build
+
+_frontend-lint:
     pnpm lint
     pnpm knip
+    node site/build.mjs --check
+    python3 scripts/check_licenses.py frontend
+
+# (`_frontend-types` and `_frontend-build` are `pnpm build` in two halves.)
+_frontend-types:
+    pnpm exec tsc --noEmit
+
+_frontend-configs:
     pnpm exec tsc -p tsconfig.e2e.json
     pnpm exec tsc -p tsconfig.node.json
     pnpm exec tsc -p tsconfig.sim.json
     node scripts/check-e2e-suites.mjs
-    pnpm build
+
+_frontend-build:
+    pnpm exec vite build
     node scripts/check-sourcemaps.mjs
     node scripts/check-bundle-size.mjs
-    node site/build.mjs --check
-    python3 scripts/check_licenses.py frontend
+    node scripts/check-browser-syntax.mjs
 
-# (CI's «Frontend static» job runs it after ci-frontend. It is not part of ci-frontend, so the
+# (CI's «Frontend static» job runs it beside ci-frontend. It is not part of ci-frontend, so the
 # pre-push hook skips it: beside the untyped rules eslint went past its heap, and alone it takes
 # about as long as `pnpm lint` – eslint.typed.config.js.)
 # Type-aware lint of src/, per-rule ratchet against scripts/eslint-typed-baseline.json.
@@ -340,28 +352,56 @@ _ci-frontend:
 ci-lint-typed:
     pnpm lint:typed
 
-# (CI's «Frontend unit tests» job. CI's 4-vCPU runner takes 4 workers too.)
-# Full frontend suite and unchanged coverage floor; 4 workers leave cores for tsc and pytest beside it.
+# (As many workers as the machine has room for: scripts/unit-pool.ts · unitWorkers. `just ci-unit 4`
+# sets the number; `ci-unit half` counts on half of the CPUs, for the recipes that run tsc, eslint
+# and pytest beside it.)
+# Full frontend suite and unchanged coverage floor, in one command.
 [group('Quality')]
-ci-unit workers="4":
-    pnpm test:coverage --maxWorkers={{workers}}
+ci-unit workers="":
+    {{ if workers == "half" { "UNIT_CPUS=$((" + num_cpus() + "/2))" } else { "" } }} pnpm test:coverage {{ if workers =~ '^\d+$' { "--maxWorkers=" + workers } else { "" } }}
 
-# Backend checks against a throwaway database on the dev Postgres, including migration/model drift.
+# (`just ci-unit-shard 1/3`: a third of the test files by estimated work. The shards together are
+# the suite. Results and coverage go to .vitest-reports/; a shard checks no coverage floor. Its own
+# coverage folder, because a run empties the folder when it starts: shards may run side by side.)
+# One part of `ci-unit`, for a machine of its own; `just ci-unit-merge` finishes the check.
+[group('Quality')]
+ci-unit-shard shard:
+    pnpm test:coverage --shard={{shard}} --coverage.reportsDirectory=coverage/shard-{{replace(shard, "/", "-")}} --reporter=default {{ if env("GITHUB_ACTIONS", "") == "" { "" } else { "--reporter=github-actions" } }} --reporter=blob
+
+# (Needs the .vitest-reports/ of all shards, from the same commit and the same checkout path. It
+# fails when a test failed, when a test file ran in no shard or in two, and below the floor in
+# scripts/coverage-floor.json. Writes coverage/coverage-summary.json, as `ci-unit` does.)
+# Add up the shards of `ci-unit-shard`: every test file ran, coverage of the whole suite, its floor.
+[group('Quality')]
+ci-unit-merge:
+    pnpm test:coverage --merge-reports
+
+# Backend checks against a throwaway database on the test Postgres, including migration/model drift.
 [group('Quality')]
 ci-backend:
     @just _on-test-db ci-backend-checks
 
-# (CI's «Backend» job, against its Postgres service; `ci-backend` gives it a throwaway database
-# here. pip-audit blocks on every advisory except the one below until it expires.
-# The license audit runs from the repo root; the script cd's into backend/.
-# `-n 4` (pytest-xdist): each worker gets its own database (kpfront_test_gw0 …, tests/conftest.py)
-# and builds the schema once; `-n` is not in addopts, so a plain `uv run pytest` stays serial.
-# `--durations` keeps the slowest tests in sight – one slow test holds up a whole worker.)
+# (CI runs the same recipes on several runners, against a Postgres service each: «Backend static» and
+# «Backend tests». `ci-backend` gives them a throwaway database here. pip-audit blocks on every
+# advisory except the one below until it expires. The license audit runs from the repo root; the
+# script cd's into backend/. Side by side: pytest's workers have databases of their own, so the
+# migrations have the one DATABASE_URL names to themselves.)
 # Backend checks against the database in DATABASE_URL: ruff, mypy, audits, migration drift, pytest.
 [group('Quality')]
-ci-backend-checks: ci-backend-static _schema _audit-backend
+[parallel]
+ci-backend-checks: ci-backend-static _schema _audit-backend _licenses-backend (_pytest "--durations=15")
+
+_licenses-backend:
     python3 scripts/check_licenses.py backend
-    cd backend && uv run pytest -q -n 4 --durations=15
+
+# (CI's «Backend tests (i/n)»; part = i/n, every n-th test – backend/tests/parts.py.)
+# One part of the backend suite against the database in DATABASE_URL.
+[group('Quality')]
+ci-backend-tests part: _needs-database (_pytest "--durations=15" "--part" part)
+
+# Without one pytest runs on SQLite and skips the tests that need Postgres – and is green.
+_needs-database:
+    @[ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: use just ci-backend, or name a test database" >&2; exit 1; }
 
 # CVE-2026-137940 requires ImageMath division or modulo. Neither the app nor its dependencies
 # use ImageMath. Only Pillow's own module may mention it. Remove this exception on upgrade
@@ -401,13 +441,15 @@ _ci-backend-static:
 # (CI's «Static analysis» job. Today's findings are the baseline, so it fails only on new ones:
 # backend/vulture_whitelist.py and [tool.deptry] in backend/pyproject.toml. jscpd fails when the
 # share of duplicated lines goes above `threshold` in .jscpd.json or backend/.jscpd.json. The
-# baseline guard fails a commit that loosens a ratchet or baseline beside other changes. It reads
-# the commits of the branch, so it runs every time. The steps in `_ci-static-analysis` read nothing
+# baseline guard fails a commit that loosens a ratchet or baseline beside other changes, and
+# scripts/check_comments.py refuses new comments that tell history. Both read the commits of the
+# branch, so they run every time. The steps in `_ci-static-analysis` read nothing
 # but the tree: after a pass they are skipped on the same tree – scripts/tree-stamp.sh.)
-# Baselines loosened outside their own commit, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
+# Baselines loosened outside their own commit, history in new comments, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
 [group('Quality')]
 ci-static-analysis:
     node scripts/baseline-guard.mjs
+    python3 scripts/check_comments.py
     scripts/tree-stamp.sh ci-static-analysis just _ci-static-analysis
 
 # The steps of `ci-static-analysis` that read nothing but the tree.
@@ -417,7 +459,7 @@ _ci-static-analysis:
     cd backend && uv run deptry .
     cd backend && ../node_modules/.bin/jscpd .
 
-# (A throwaway database on the dev Postgres, migrated to head, compared with the models'
+# (A throwaway database on the test Postgres, migrated to head, compared with the models'
 # metadata, dropped again — your dev data is never touched.)
 # Check that the migrated schema matches the models (alembic check).
 [group('Quality')]
@@ -432,28 +474,35 @@ _schema:
     cd backend && uv run alembic upgrade head && uv run alembic check
 
 # (One database per invocation: concurrent worktrees must not drop each other's xdist databases.
-# The suite creates and drops its schema, so never point it at the dev database.)
-# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the dev Postgres, dropped after.
+# The server is the tests' own, in memory – docker-compose.dev.yml · db-test.)
+# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the test Postgres, dropped after.
 [positional-arguments]
 _on-test-db *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    docker compose -f docker-compose.dev.yml up -d --wait --no-recreate
+    compose() { docker compose -f docker-compose.dev.yml "$@"; }
+    # again when it fails: of two worktrees that create it at the same moment, one is refused
+    compose up -d --wait --no-recreate db-test || compose up -d --wait --no-recreate db-test
     db="kpfront_test_$$"
-    docker compose -f docker-compose.dev.yml exec -T db createdb -U kpfront "$db"
-    trap 'docker compose -f docker-compose.dev.yml exec -T db dropdb -U kpfront "$db"' EXIT
-    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5434/$db" just "$@"
+    compose exec -T db-test createdb -U kpfront "$db"
+    trap 'compose exec -T db-test dropdb -U kpfront "$db"' EXIT
+    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5435/$db" just "$@"
 
-# (Four workers like CI; extra args go to pytest: `just test-backend -n 0 -x tests/test_x.py`.)
+# (Extra args go to pytest: `just test-backend -n 0 -x tests/test_x.py`.)
 # Backend tests on Postgres, the way CI runs them (not the SQLite fallback).
 [group('Quality')]
 [positional-arguments]
 test-backend *args:
     @just _on-test-db _pytest "$@"
 
+# (pytest-xdist: each worker gets its own database, kpfront_test_gw0 … (backend/tests/conftest.py),
+# and builds the schema once. `auto` is one per core, at most 12; an idle worker takes tests from a
+# busy one. Neither is in addopts, so a plain `uv run pytest` stays serial. `--durations` in the
+# gates keeps the slowest tests in sight – one slow test holds up a whole worker.)
+# pytest against the database in DATABASE_URL.
 [positional-arguments]
 _pytest *args:
-    cd backend && uv run pytest -q -n 4 "$@"
+    cd backend && uv run pytest -q -n auto --dist worksteal "$@"
 
 # (Scope is CI's: `.`, not `app tests` — alembic/ is lint-clean too, and code CI checks but you
 # don't is code that breaks on push rather than on save. Includes the format check.)
@@ -476,12 +525,12 @@ lint-dead: ci-static-analysis
 [group('Quality')]
 test:
     pnpm test
-    cd backend && uv run pytest -q -n 4
+    cd backend && uv run pytest -q -n auto --dist worksteal
 
 # (Vitest's own dependency graph: a test runs when it imports — directly or not — a file that
 # differs from origin/main, committed or not. The backend has no such graph; `--lf` reruns what
-# failed last, `-n 4` runs the whole suite in a few minutes. A first look, not a gate: `just ci`
-# before you push. When `--lf` selects no test (exit 5, e.g. nothing failed last), the recipe
+# failed last, `just test-backend` runs the whole suite in about a minute. A first look, not a
+# gate: `just ci` before you push. When `--lf` selects no test (exit 5, e.g. nothing failed last), the recipe
 # says so instead of passing silently, and names the single-file Postgres run.)
 # Only the frontend tests your branch can have affected, then the backend tests that failed last.
 [group('Quality')]

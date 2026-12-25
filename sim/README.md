@@ -30,6 +30,9 @@ pnpm exec vitest run --config sim/vitest.config.ts sim/engine.sim.test.ts
 # …one seed again (B2 fails with the cause of the failure when the seed fails)
 SIM_SEED=1136 SIM_RUNS=200 pnpm exec vitest run --config sim/vitest.config.ts sim/engine.sim.test.ts -t B2
 
+# …over the real transport, which sends and gets differences instead of whole blobs (`wire.ts`)
+SIM_CHANGES=1 SIM_RUNS=1500 pnpm exec vitest run --config sim/vitest.config.ts sim/engine.sim.test.ts
+
 # Level B: the campaign. A chain of one-minute processes, inside a network namespace without a
 # route, until 2,000,000 command steps brought no new kind of failure or the stop time is reached.
 # One rare kind of failure is known (below, «Filters»)
@@ -53,6 +56,7 @@ run the command inside a network namespace without a route: `unshare -rn pnpm ex
 | `arb.ts` | Generators for the whole blob (`Saved`), typed against the app's types. |
 | `merge.prop.test.ts` | Level A, properties A0–A14. |
 | `world.ts` | Level B: fake server, storage, clock, timers, the model in step with the fakes, the checks. |
+| `wire.ts` | Level B with `SIM_CHANGES=1`: the real `src/lib/api/workspace.ts`, one instance per client, over a fake of the requests below it. A restart loses the server's record; some answers carry wrong changes, some right saves are refused. The same checks hold. |
 | `engine.sim.test.ts` | Level B: the commands, self-tests B0–B2, the campaign B3. |
 | `netblock.ts`, `netblock.test.ts` | No outbound network for the test process. |
 | `campaign.sh` | One campaign as a chain of short processes, with the stop rule counted over the whole chain. |

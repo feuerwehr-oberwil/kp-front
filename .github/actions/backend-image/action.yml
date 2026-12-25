@@ -1,0 +1,16 @@
+name: Build the backend's half of the production image
+description: >-
+  The Dockerfile's `runtime` stage on this runner, over its system and Python packages from the
+  Actions cache: 420 of the image's 445 MB that change with uv.lock or the Dockerfile. ci.yml's job
+  `dockerfile` keeps that entry. `.github/scripts/image.sh whole` finishes the image.
+runs:
+  using: composite
+  steps:
+    - name: The packages from the cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/image-base/base.tar
+        key: image-base-${{ hashFiles('Dockerfile', 'backend/uv.lock', 'backend/pyproject.toml') }}
+    - name: The backend over them
+      shell: bash
+      run: .github/scripts/image.sh backend "$RUNNER_TEMP/image-base/base.tar"

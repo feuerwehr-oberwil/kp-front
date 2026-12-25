@@ -189,7 +189,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
 
         switch rule {
-        case .network(let keep): network(nil, fresh: !keep || request.fresh)
+        // a link's guest never gets the account's answer out of the HTTP cache: the station decides
+        case .network(let keep): network(nil, fresh: !keep || request.fresh || link)
         case .copyFirst(let cache):
             guard may(cache.access, link) else { return network(nil, fresh: true) }
             let copy = store.entry(cache.name, request.path)

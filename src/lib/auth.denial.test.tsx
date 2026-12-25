@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.spyOn(deploymentConfig, 'ensureSessionConfig').mockResolvedValue()
   vi.spyOn(deploymentConfig, 'hasStationConfig').mockReturnValue(true)
 })
-// ⚠️ No global RTL auto-cleanup in this repo (vite.config · test has no setupFiles), and these
+// ⚠️ No global RTL auto-cleanup in this repo (src/test/jsdom.setup.ts cleans up per FILE), and these
 // tests fire a WINDOW event: a provider left mounted by the previous test would answer it too.
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -557,7 +557,7 @@ describe('AuthProvider — the new session gets its own check while the old one 
     act(() => { window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) })
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3)) // its own check went out
     await waitFor(() => expect(denyWorkspaceCache).toHaveBeenCalled()) // …and its refusal counts
-    expect(result.current.user).toBeNull()
+    await waitFor(() => expect(result.current.user).toBeNull())
 
     await act(async () => { refuseOld(new ApiError(401, 'Nicht angemeldet')); await Promise.resolve() })
   })

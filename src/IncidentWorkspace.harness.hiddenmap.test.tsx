@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import type { BoardAnno, Entity, MittelEntry, Trupp } from './types'
-import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, key, mode, openPlan } from './IncidentWorkspace.harness.setup'
+import { AUTH, SYM, rec, registerHarnessHooks, mount, lastMap, lastBoard, meta, truck, workspaceTree, settle, key, mode, openPlan } from './IncidentWorkspace.harness.setup'
 import type { Saved } from './lib/workspace'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import { georefDispatch } from './lib/georefMode'
@@ -152,6 +152,39 @@ describe('(p) the hidden Karte does not render', () => {
     // the frame the Karte fits to on its first show (MapView fits on its own mapReady, frozen or not)
     expect(lastMap().fitPoints).toEqual([truck.coord, truck2.coord])
     expect(lastMap().onSettled).toBeTypeOf('function')
+  })
+})
+
+describe('(p) the Karte behind the opening cover', () => {
+  it.each([true, false])('is told once whether it opens under the cover (%s), and not again when that lifts', async (openCover) => {
+    const { rerender } = await mount({ openCover })
+    expect(lastMap().underCover).toBe(openCover)
+    rerender(workspaceTree(meta(), { openCover: false }).tree)
+    await settle()
+    expect(rec.map.every((p) => p.underCover === openCover)).toBe(true)
+  })
+
+  it('opens as in view when it comes back from «Karte & Objekte»', async () => {
+    const m = meta(), tree = (covered: boolean) => workspaceTree(m, { openCover: false, covered }).tree
+    const { rerender } = render(workspaceTree(m, { openCover: true }).tree)
+    await settle()
+    expect(lastMap().underCover).toBe(true)
+    rerender(tree(true)); await settle()
+    const before = rec.map.length
+    rerender(tree(false)); await settle()
+    expect(rec.map.length).toBeGreaterThan(before)
+    expect(rec.map.slice(before).every((p) => !p.underCover)).toBe(true)
+  })
+
+  it('opens as in view when the cover waits for another surface: it can lift while the tiles are on their way', async () => {
+    const m = meta()
+    savePrefs({ ...loadPrefs(), mode: 'atemschutz', modeIncidentId: m.id })
+    render(workspaceTree(m, { openCover: true }).tree)
+    await settle()
+    expect(mode()).toBe('atemschutz')
+    key('k'); await settle()
+    expect(mode()).toBe('map')
+    expect(rec.map.every((p) => !p.underCover)).toBe(true)
   })
 })
 

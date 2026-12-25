@@ -1,6 +1,7 @@
 // Pure helpers extracted from MapView: world-scaled symbol/shape sizing, GeoJSON
 // feature builders, and the symbol-kind predicates. No React — safe to unit-test.
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson'
+import type { Map as MlMap } from 'maplibre-gl'
 import type { Entity, LayerId, LngLat, ShapeKind } from '../types'
 import { SHAPE_DEFS } from './shapes'
 import { appConfig } from '../config/appConfig'
@@ -225,6 +226,47 @@ export const resumeViewState = (
 ) => (live
   ? { longitude: live.center[0], latitude: live.center[1], zoom: live.zoom, bearing: live.bearing }
   : { longitude: center[0], latitude: center[1], zoom, bearing })
+
+/** What frames `points`: their box – or the one place, when they all stand on it. A loop, because the points
+ *  of all drawings together can be more than a call takes arguments (`Math.min(...lngs)` throws). */
+export function fitFrame(points: readonly LngLat[]): { bounds: [LngLat, LngLat] } | { point: LngLat } {
+  const min: LngLat = [Infinity, Infinity], max: LngLat = [-Infinity, -Infinity]
+  for (const point of points) for (const axis of [0, 1] as const) {
+    min[axis] = Math.min(min[axis], point[axis])
+    max[axis] = Math.max(max[axis], point[axis])
+  }
+  return min[0] === max[0] && min[1] === max[1] ? { point: min } : { bounds: [min, max] }
+}
+/** …the breathing room around that box, and the closest it may go */
+export const FIT_OPTIONS = { padding: 48, maxZoom: 18, duration: 0 } as const
+
+/** Give the map its container's size, when it has another one. ⚠️ MapLibre's `resize()` does not ask: at the
+ *  same size it still clears the canvas and ends in a `moveend`, which renders all of MapView – four
+ *  times after every start (measured). */
+export function fitContainer(map: MlMap) {
+  const { clientWidth, clientHeight } = map.getContainer(), { style } = map.getCanvas()
+  // rounded: a fractional pixel ratio leaves the canvas a fraction of a px off its container
+  if (Math.round(parseFloat(style.width)) !== clientWidth || Math.round(parseFloat(style.height)) !== clientHeight) map.resize()
+}
+
+/** The view a map instance is BORN with: the live one on a remount (`resumeViewState`), else the
+ *  Einsatz's content framed, else its place. The same frame MapView's fit gives it once it has loaded: born on
+ *  the bare Einsatzort, the map first fetched, decoded and drew every tile of a view nobody sees
+ *  (40 at 1280×900), and only then asked for the framed one's 24 – the opening cover waited for both
+ *  (measured). */
+export const firstViewState = (
+  live: { center: LngLat; zoom: number; bearing: number } | null,
+  fitPoints: readonly LngLat[] | undefined,
+  center: LngLat,
+  zoom: number,
+  bearing: number,
+) => {
+  if (live || !fitPoints?.length) return resumeViewState(live, center, zoom, bearing)
+  const frame = fitFrame(fitPoints)
+  return 'point' in frame
+    ? resumeViewState(null, frame.point, zoom, bearing)
+    : { ...resumeViewState(null, center, zoom, bearing), bounds: frame.bounds, fitBoundsOptions: { padding: FIT_OPTIONS.padding, maxZoom: FIT_OPTIONS.maxZoom } }
+}
 
 /** How many insertable segments a measured / edited path has. An area closes back to its first
  *  point, so it has one more than a line of the same vertices — but only once it IS a ring

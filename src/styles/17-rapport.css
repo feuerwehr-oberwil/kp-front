@@ -438,7 +438,7 @@
 .kf-scale-nums i { font-style: normal; }
 .kf-scale-bar { position: absolute; display: flex; outline: .5px solid #1c1c1c; }
 .kf-scale-bar i { flex: 1; }
-.kf-scale-bar i:nth-child(odd) { background: #1c1c1c; }
+:is(.kf-scale-bar i):nth-child(odd) { background: #1c1c1c; }
 .kf-attrib { display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
   overflow: hidden; background: rgba(255, 255, 255, .78); color: #5b6573;
   font-family: var(--body); line-height: 1; }

@@ -74,8 +74,11 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
   Change it in both repositories, on branches with the same name ([`shared/README.md`](shared/README.md)).
 - Replace files in place (no `_v2` / `-new` variants). Name scratch scripts `.x-*` (ignored
   everywhere). Never put them in `site/`, because `site/` is published.
-- Match the surrounding code's style, naming and comment density. Write technical prose (docs,
-  comments, commits) in English and user-facing text in German. Convert relative dates to absolute.
+- Match the surrounding code's style and naming, not its comment density. A comment says what holds
+  now and why, once, in as few lines as it needs. No dates, PR or round numbers, quotes of the owner
+  or «used to»: git keeps the history, and `scripts/check_comments.py` refuses it in new lines.
+- Write technical prose (docs, comments, commits) in English and user-facing text in German. In docs,
+  convert relative dates to absolute.
 - **A correction becomes a check.** When the owner corrects a change and a lint rule
   (`scripts/eslint-kp.mjs`), a test or a type can hold it, build that check in the same PR and name
   the correction in the PR body. Prose comes last: the module's header, or, when the rule spans

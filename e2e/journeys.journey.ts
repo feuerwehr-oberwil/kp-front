@@ -54,7 +54,7 @@ async function open(page: Page, baseURL: string, name: string, { viaKiosk = fals
 /** a workspace save, whichever route it takes: the whole document, or the trupp / record slice
  *  (an editor's Trupp-only save goes the slice since 18.10.2026 — counting `/workspace` alone
  *  would read that as «no saves») */
-const isSave = (x: { method: string; path: string }) => x.method === 'PUT' && /\/workspace(\/(trupps|record))?$/.test(x.path)
+const isSave = (x: { method: string; path: string }) => x.method === 'PUT' && /\/workspace(\/(trupps|record|changes))?$/.test(x.path)
 
 /** what the live follow DOWNLOADED: the workspace reads that carried the blob. On a walk with one
  *  device every one of them is this device's own save coming back — which the follow no longer

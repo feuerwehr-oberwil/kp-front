@@ -1,5 +1,6 @@
 // Compact rows from the official building address register, stored once per station origin.
 import { ApiError, apiGet, isUnverifiable } from '../api'
+import { COMPACT_FORM, plainReference } from '../compactReference'
 import { idbGet, readThrough } from '../idb'
 import type { LngLat } from '../../types'
 import { haversineM } from '../geo'
@@ -24,7 +25,7 @@ export async function storedAddresses() {
 let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export function loadAddressRegister() {
-  pending ??= readThrough(ADDRESSES_CACHE, () => apiGet<Register>('/api/reference/addresses', { revalidate: true }), {
+  pending ??= readThrough(ADDRESSES_CACHE, async () => plainReference(await apiGet<unknown>(`/api/reference/addresses?form=${COMPACT_FORM}`, { cache: 'no-cache' })) as Register, {
     validate: valid,
     shouldFallback: e => isUnverifiable(e) || (e instanceof ApiError && e.status >= 500),
   }).finally(() => { pending = undefined })

@@ -42,7 +42,7 @@
 /* (a group boundary, `.nav-sep`, is the shared hairline `.rail-sep` (04b-rail.css) since 05.11.2026,
    owner pick C12 – it was 6px of air here from 22.09.2026, a hairline on the right rail) */
 .nav-item { display: flex; align-items: center; gap: 8px; height: 46px; flex: none; border: 0; background: transparent; border-radius: var(--r-sm);
-  cursor: pointer; color: var(--ink); font: inherit; padding: 0; width: 100%; position: relative; transition: background .14s var(--ease); }
+  cursor: pointer; color: var(--ink); font: inherit; padding: 0; width: 100%; position: relative; transition: background-color .14s var(--ease); }
 .navrail:not(.expanded) .nav-item, .navrail.dragging .nav-item { justify-content: center; }
 @media (hover: hover) {
   .nav-item:hover { background: var(--hover); }
@@ -300,7 +300,7 @@ html.rail-dragging .layers-card { transition: none; }
 .lbase { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px;
   min-height: 62px; padding: 8px 8px; cursor: pointer; font: inherit; color: var(--ink);
   background: var(--fill-soft); border: none; border-radius: var(--r-ctl);
-  transition: background .14s var(--ease); }
+  transition: background-color .14s var(--ease); }
 @media (hover: hover) { .lbase:not(.on):hover { background: var(--ink-8); } }
 .lbase:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* the picked map is a CHOICE — THE choice fill (01-tokens · --sel, 29.09.2026, K9). It was a blue
@@ -320,7 +320,7 @@ html.rail-dragging .layers-card { transition: none; }
 /* a row, so `--r-ctl` (docs/ui-conventions.md · Buttons: rows and option cells are not buttons) */
 .lrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border: none; background: transparent;
   border-radius: var(--r-ctl); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink); cursor: pointer;
-  transition: opacity .14s, background .14s; }
+  transition: opacity .14s, background-color .14s; }
 /* ⚠️ Gated on `(hover: hover)` — and since 28.08. that gate is APP-WIDE (every :hover in these
    stylesheets sits behind it); this block is where the bug was first understood. On a touchscreen
    — the iPad this panel mostly lives on — a tap leaves :hover ON the row it hit until something

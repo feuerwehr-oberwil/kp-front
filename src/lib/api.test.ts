@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getEventListeners } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable } from './api'
+import { listReference, readReferenceDocument } from './api/reference'
 import { resetServerClock, serverClockOffsetMs } from './serverClock'
 
 // api.ts is the fetch wrapper under EVERY backend call: typed errors, the transparent
@@ -562,6 +563,23 @@ describe('request — the server clock rides along', () => {
     await apiGet('/api/incidents/i1/workspace')
     expect(fetchMock).toHaveBeenCalledWith('/api/incidents/i1/workspace', expect.objectContaining({ cache: 'no-store' }))
     expect(serverClockOffsetMs()).not.toBeNull()
+  })
+
+  it('lets the HTTP cache answer only for an address that names its version, and learns no clock there', async () => {
+    fetchMock.mockResolvedValueOnce(fresh())
+    await readReferenceDocument({ id: 'checklists:fu', current_version: 2, updated_at: '2026-12-22T14:00:00Z' })
+    fetchMock.mockResolvedValueOnce(fresh())
+    await listReference()
+    expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).cache)).toEqual(['default', 'no-cache'])
+    expect(serverClockOffsetMs()).toBeNull()
+  })
+
+  // the answer at hand may be the signed-in account's: the server decides what a link's guest sees
+  it.each(['/l/a12345678', '/l/v12345678'])('asks the server for every document on a link’s page (%s)', async (pathname) => {
+    vi.stubGlobal('location', { pathname })
+    fetchMock.mockResolvedValueOnce(fresh())
+    await readReferenceDocument({ id: 'checklists:fu', current_version: 2, updated_at: '2026-12-22T14:00:00Z' })
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ cache: 'no-store' }))
   })
 })
 

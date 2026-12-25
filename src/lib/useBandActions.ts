@@ -172,14 +172,13 @@ export function useBandActions({ bands, setBands, shifts, setShifts }: BandActio
       return s.personId === person.id && Number.isFinite(f) && Number.isFinite(t2)
         && Math.min(t2, bandTo) > Math.max(f, bandFrom)
     }
-    const stamp = Date.now()
     setShifts((list) => {
       const out: Shift[] = []
       for (const s of list) {
         if (!touches(s)) { out.push(s); continue }
         // wholly inside the window → nothing to cut. Crossing an edge → cut there, so the change
         // stops at the column that asked for it. The sheet showed these pieces before the press.
-        out.push(...splitShiftAtBand(s, band, next === 'confirmed', (n) => `sh${stamp}${n}`))
+        out.push(...splitShiftAtBand(s, band, next === 'confirmed', () => newId('sh')))
       }
       return mergePersonShifts(out, person.id)
     })

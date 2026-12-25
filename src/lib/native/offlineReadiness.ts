@@ -14,6 +14,7 @@ import { fmtDay } from '../buildingCard'
 import { fillTemplate, fmtFileSize } from '../format'
 import type { ReadThroughSource } from '../idb'
 import { ApiError } from '../api'
+import { heldLayerFile } from '../compactReference'
 import { sync } from './planSync'
 
 type RegisterKey = 'address' | 'buildings' | 'catalogue'
@@ -62,7 +63,7 @@ async function readOfflineFacts(revision: number, measureStorage: boolean) {
     areaBuildings: register && { count: Object.keys(register.rows).length, generatedAt: register.generatedAt },
   }, c.device, { day: fmtDay, size: fmtFileSize }).filter(r => r.key !== 'plans' && r.key !== 'map')
   const layers = referenceLayersFromConfig().flatMap(l => l.geojson?.startsWith('/api/reference/geo:') ? [l.geojson] : [])
-  const held = cacheProbeable() ? await Promise.all(layers.map(url => caches.match(url, { cacheName: 'station-geodata' }).catch(() => null))) : null
+  const held = cacheProbeable() ? await Promise.all(layers.map(url => heldLayerFile(url, { cacheName: 'station-geodata' }).catch(() => null))) : null
   const layerSizes = await Promise.all((measureStorage ? held ?? [] : []).map(async response => {
     if (!response) return response === null ? null : 0
     const length = response.headers.get('content-length')

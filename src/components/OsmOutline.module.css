@@ -44,7 +44,7 @@
 .wb-osm-warn :global(.i) { flex: none; width: 16px; height: 16px; color: var(--amber-strong); }
 .wb-osm-barhint { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
 .wb-osm-clear, .wb-osm-take { border: none; cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); border-radius: var(--r-msg-in);
-  min-height: var(--tap); padding: 0 16px; white-space: nowrap; transition: filter .14s var(--ease), background .14s var(--ease); }
+  min-height: var(--tap); padding: 0 16px; white-space: nowrap; transition: filter .14s var(--ease), background-color .14s var(--ease); }
 .wb-osm-clear { background: var(--fill-soft); color: var(--ink-dim); }
 @media (hover: hover) { .wb-osm-clear:hover { background: var(--border); color: var(--ink); } }
 .wb-osm-clear:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }

@@ -9,8 +9,10 @@ import json
 
 import pytest
 
+from app import admin_checklists
 from app.admin_checklists import (
     ChecklistEntry,
+    _amain,
     _expected_ids,
     _read_manifest,
     _template_bytes,
@@ -32,6 +34,24 @@ def test_reads_list_and_checklists_wrapper(tmp_path):
     entry = {"id": "fu", "kind": "action", "title": "FU", "file": "fu.json"}
     assert len(_read_manifest(_write(tmp_path, "a.json", [entry]))) == 1
     assert len(_read_manifest(_write(tmp_path, "b.json", {"checklists": [entry]}))) == 1
+
+
+@pytest.mark.parametrize("manifest", [[], {"checklists": []}])
+@pytest.mark.parametrize("cmd", [["validate"], ["load"], ["load", "--dry-run"], ["push"]])
+async def test_empty_manifest_never_reaches_the_store(tmp_path, monkeypatch, capsys, manifest, cmd):
+    # load and push prune what the manifest does not name: an empty one would delete every checklist
+    async def load(*_a):
+        pytest.fail("load ran with an empty manifest")
+
+    monkeypatch.setattr(admin_checklists, "_load", load)
+    monkeypatch.setattr(admin_checklists, "_push", lambda *_a: pytest.fail("push ran with an empty manifest"))
+    monkeypatch.setenv("KP_BASE_URL", "http://station.invalid")
+    monkeypatch.setenv("KP_ADMIN_SECRET", "invented")
+    path = _write(tmp_path, "m.json", manifest)
+    with pytest.raises(SystemExit) as stopped:
+        await _amain([*cmd, str(path)])
+    assert stopped.value.code == 1
+    assert "lists no checklist" in capsys.readouterr().err
 
 
 def test_duplicate_id_rejected(tmp_path):

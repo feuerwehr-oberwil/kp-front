@@ -284,7 +284,7 @@
   background: var(--green-fill); color: var(--on-fill); font-size: var(--fs-2); font-weight: var(--fw-bold); cursor: pointer; }
 .draw-editor .de-gps-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 /* three moves (stop/continue · on site · here): the odd one out takes the whole second line */
-.draw-editor .de-gps-row > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.draw-editor .de-gps-row > .ip-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .draw-editor .de-gps-back:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 @media (hover: hover) {
   .draw-editor .de-gps-back:hover { background: var(--green-solid-hover); border-color: var(--green-solid-hover); }

@@ -27,6 +27,7 @@ from pydantic import (
 )
 
 from .alarm_validation import CONTACT_GRACE_SEC, CONTACT_INTERVAL_MIN, TruppStatus, in_range, validate_reminder_row
+from .workspace_changes import MAX_STEPS
 
 logger = logging.getLogger(__name__)
 
@@ -380,6 +381,12 @@ class WorkspaceRead(WorkspaceOut):
     """
 
     next_save: str | None = None
+    #: Only when the caller asked with `have`: what each revision since then changed
+    #: (workspace_changes · Step), and `workspace` is left out. Null → the whole blob is in the
+    #: answer – and this server knows changes, which is how a client learns that it may send them.
+    changes: list[list[list[Any]]] | None = None
+    #: With `changes`: the check of the whole blob they lead to (workspace_changes · check_of).
+    check: str | None = None
 
 
 #: Colours a saved drawing may carry.
@@ -525,6 +532,20 @@ class WorkspacePut(BaseModel):
         # Alarm validation needs the current stored workspace to distinguish unchanged
         # malformed legacy records from new invalid data; apply_workspace_put owns it.
         return self
+
+
+class WorkspaceChangesPut(BaseModel):
+    """A full save that carries only what it changes (api/incidents · put_workspace_changes)."""
+
+    #: The steps from the blob at `base_rev` to the saved one (workspace_changes · Step).
+    changes: list[list[Any]] = Field(max_length=MAX_STEPS)
+    #: The check of the WHOLE saved blob (workspace_changes · check_of).
+    check: str = Field(max_length=32)
+    base_rev: int
+    #: see WorkspacePut.edited_at
+    edited_at: datetime | None = None
+    #: see WorkspacePut.save
+    save: str | None = None
 
 
 #: A wide-open workspace holds hundreds of objects; the Atemschutz roster of one Einsatz is a
@@ -1364,6 +1385,10 @@ class ReferenceObjectsOut(BaseModel):
 
     objects: list[ReferenceObjectOut] = Field(default_factory=list)
     generated_at: datetime = Field(serialization_alias="generatedAt")
+    #: what the objects say, as a short word: a device that sends it back (``?have=``) …
+    digest: str | None = None
+    #: … gets this and no objects while they still say the same
+    unchanged: bool | None = None
 
 
 class PlanSourcesOut(BaseModel):

@@ -1,5 +1,5 @@
 # Dev-only Postgres for backend development. The production stack is docker-compose.yml.
-# This brings up JUST the database the backend dev server (uv run uvicorn ...) connects to,
+# This brings up JUST the database (service `db`) the backend dev server (uv run uvicorn ...) connects to,
 # matching the defaults in backend/.env.example (localhost:5434, kpfront/kpfront/kpfront).
 # Bind only to loopback: these public development credentials must never reach the LAN.
 #
@@ -28,6 +28,31 @@ services:
       interval: 3s
       timeout: 5s
       retries: 20
+
+  # The backend tests' own server (`just test-backend`, `just ci-backend`), started by those recipes.
+  # Not the one above: its 100 connections are shared with every dev server on the machine, and 12
+  # pytest workers beside them ran into «too many clients» – which a test may answer by
+  # waiting forever. In memory and without a wait for the disk: nothing here outlives a run, and a
+  # restart also clears the databases that killed runs left behind.
+  db-test:
+    profiles: [test]
+    # CI's image (.github/workflows/ci.yml): the Alpine one sorts text in another order
+    image: mirror.gcr.io/library/postgres:16@sha256:c1b3783309b6499c795eed7c20135a1a4d25cae1b575c3d52c6f536129a1b109
+    command: postgres -c max_connections=500 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=256MB
+    environment:
+      POSTGRES_USER: kpfront
+      POSTGRES_PASSWORD: kpfront
+      POSTGRES_DB: kpfront
+    ports:
+      - "127.0.0.1:5435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data:size=2g
+    healthcheck:
+      # over TCP: the image's first start answers on the socket before it is ready for clients
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kpfront -d kpfront"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
 
 volumes:
   pgdata-dev:

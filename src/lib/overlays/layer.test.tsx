@@ -38,10 +38,10 @@ describe('useLayer', () => {
     expect(under).toHaveBeenCalledTimes(2)
   })
 
-  it('throughBars: a rail tile closes the layer AND gets its tap; the map beside it still only closes it', () => {
+  it.each(['navrail', 'vrail', 'topbar', 'view-bar'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
     const tile = vi.fn()
     const under = vi.fn()
-    const { rerender } = render(<><nav className="navrail"><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card name="Gebäude" throughBars /></>)
+    const { rerender } = render(<><nav className={bar}><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card name="Gebäude" throughBars /></>)
     const sym = screen.getByRole('button', { name: 'Symbol' })
     fireEvent.pointerDown(sym)
     fireEvent.pointerUp(sym)
@@ -49,7 +49,7 @@ describe('useLayer', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(tile).toHaveBeenCalledTimes(1)
     // a fresh card: the map beside it is swallowed as before
-    rerender(<><nav className="navrail"><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card key="2" name="Gebäude" throughBars /></>)
+    rerender(<><nav className={bar}><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card key="2" name="Gebäude" throughBars /></>)
     const map = screen.getByRole('button', { name: 'Karte' })
     fireEvent.pointerDown(map)
     fireEvent.pointerUp(map)

@@ -832,9 +832,10 @@ export class WorkspaceSync {
   }
 
   /** The server's copy for a merge of `entry`. With saves that got no answer, the server is asked
-   *  which save made the revision after theirs (`next_save`). */
+   *  which save made the revision after theirs (`next_save`). `entry.base` goes along as the copy a
+   *  difference can start from (api/workspace · ServerCopy); what comes back is the whole blob. */
   private readFor(entry: CacheEntry | null) {
-    return entry && notesOf(entry).length ? getWorkspace(this.incidentId, entry.baseRev) : getWorkspace(this.incidentId)
+    return getWorkspace(this.incidentId, entry && notesOf(entry).length ? entry.baseRev : undefined, entry?.base ? { rev: entry.baseRev, workspace: entry.base } : undefined)
   }
 
   /**
@@ -1438,7 +1439,7 @@ export class WorkspaceSync {
         if (!this.sessionActive || this.followed || !(e instanceof ApiError && e.status === 422)) throw e
       }
     }
-    return putWorkspace(this.incidentId, workspace, baseRev, editedAt, this.writerId, save)
+    return putWorkspace(this.incidentId, workspace, baseRev, editedAt, this.writerId, save, () => this.sessionActive && !this.followed)
   }
 
   /** `edited_at` for a push — when the newest edit in it was made (CacheEntry.editedAt) */

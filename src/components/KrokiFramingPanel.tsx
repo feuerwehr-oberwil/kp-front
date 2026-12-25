@@ -1,5 +1,5 @@
 import { ShellLoader } from './ShellLoader'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import Map, { Layer, Marker, Source, type MapRef } from 'react-map-gl/maplibre'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -101,7 +101,16 @@ function tagNormal(coords: LngLat[]): [number, number] {
   return [nx, ny]
 }
 
-export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false, atFailed = false, onAtChange, moments = [], startedAtMs = null, landscape = false, onLandscapeChange, trupps = [], captionMode = 'auto', onViewChange }: {
+/**
+ * Memo'd: the Rapport renders with every key typed into any of its fields, and this panel is a
+ * whole map – ~76 markers and their symbols per key on a busy Einsatz. What it shows
+ * and what brings it: the picture → `scene` (ReportPreflight · krokiScene, new when the objects,
+ * the drawings, the layers, the symbol table or the centre are) · names on hoses → `trupps` ·
+ * labels → `captionMode` · the Stand row → `atMs`, `atBusy`, `atFailed`, `moments`, `startedAtMs` ·
+ * the page shape → `landscape` · a Tafel's Kemler → its own `useHazardData` · numbers, legend, the
+ * discs outside, the crop → its own state. The handlers keep one identity (lib/useSteadyFns).
+ */
+export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false, atFailed = false, onAtChange, moments = [], startedAtMs = null, landscape = false, onLandscapeChange, trupps = [], captionMode = 'auto', onViewChange }: {
   scene: { entities: Entity[]; drawings: Drawing[]; layers: LayerDef[]; byName: Record<string, string>; center: LngLat }
   /** the crop this panel opens on — the last one chosen for this Einsatz, else auto-fit */
   initial: KrokiView | null
@@ -773,4 +782,4 @@ export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false,
       </div>
     </div>
   )
-}
+})

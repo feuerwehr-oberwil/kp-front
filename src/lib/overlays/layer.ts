@@ -6,7 +6,7 @@
  *   the board or a list underneath, so it cannot place, select or deselect anything (CONT.1). The
  *   Base UI `Menu` and `Popover` get the same from their modal backdrop; a hand-rolled container
  *   gets it here (`useLayer`).
- * - **…except on a «Bedienleiste»** (`BARS`: the rails, the tool bar, the head) for a layer that
+ * - **…except on a «Bedienleiste»** (`BARS`: the rails, the tool bar, the head, the view bar) for a layer that
  *   opts in with `throughBars` – the Gebäude-Karte (owner pick UX journeys M·2, 25.11.2026; it
  *   narrows call 2 of 17.11.2026). A tap there closes the layer AND does what it says: a rail tile
  *   has nothing under it to protect, and a button that does nothing on the first tap reads as a
@@ -208,8 +208,9 @@ const ABOVE = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-base-
 /** Where the focus says somebody else owns Escape: a dialog, a menu. */
 const KEY_OWNER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 /** The «Bedienleisten» a `throughBars` layer lets a tap reach (owner pick M·2, 25.11.2026): the
- *  surface rail (`.navrail`), the tool rail and the Plan's tools (`.vrail`), the head (`.topbar`). */
-const BARS = '.navrail, .vrail, .topbar'
+ *  surface rail (`.navrail`), the tool rail and the Plan's tools (`.vrail`), the head (`.topbar`)
+ *  and the view bar in the bottom corner (`.view-bar`: Ebenen, Ansichten, zoom). */
+const BARS = '.navrail, .vrail, .topbar, .view-bar'
 
 type HandLayer = { inside: (t: Node) => boolean }
 const handStack: HandLayer[] = []
