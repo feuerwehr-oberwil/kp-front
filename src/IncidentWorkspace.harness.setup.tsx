@@ -86,11 +86,15 @@ export function registerHarnessHooks() {
 }
 
 let seq = 0
+/** 10:00 that day, plus the seconds the clock shows now: the Einsatzuhr turns its minute, and
+ *  renders the top bar, a full minute after the mount. On 10:00:00 sharp it turned with the wall
+ *  clock, and about one mount in fifty met it: one commit more than the render budget allows. */
+const startedAt = () => new Date(Date.parse('2026-09-23T10:00:00Z') + Date.now() % 60_000).toISOString()
 export const meta = (): IncidentMeta => ({
   // a fresh id per test: the per-incident IndexedDB slots never leak between cases
   id: `inc-h${++seq}`, divera_id: null, title: 'Harness', type: null, priority: null, address: 'Teststrasse 1',
   lat: 47.5, lng: 7.6, status: 'offen', source: 'manual', source_ref: null, auto_opened: false,
-  started_at: '2026-09-23T10:00:00Z', closed_at: null, is_archived: false, is_exercise: true,
+  started_at: startedAt(), closed_at: null, is_archived: false, is_exercise: true,
   report_done_at: null, workspace_rev: 0, created_by: null, created_at: '2026-09-23T10:00:00Z', updated_at: '2026-09-23T10:00:00Z',
 })
 export const truck = { id: 'p1', kind: 'symbol', symbol: 'VKF Fahrzeug', coord: [7.6, 47.5] } as Entity
