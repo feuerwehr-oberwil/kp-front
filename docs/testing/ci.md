@@ -429,23 +429,22 @@ required check green.
 
 A run takes about 4 minutes when it has the runners to itself and 5 to 6 when it shares them; until
 25.12.2026 it was 12–17. Only the four aggregates and three short checks wait for another job, so the
-slowest single job sets the time. Seconds per job on five runs of 25.12.2026 – the same job differs by
+slowest single job sets the time. Seconds per job on two runs of 25.12.2026 – the same job differs by
 a third from one runner to the next:
 
 | Job | Jobs | Seconds each |
 | --- | --- | --- |
-| Backend tests | 2 | 167–243 |
-| Browser tests (three suites) | 4 | 143–240 |
-| Visual, Performance walk | 1 + 3 | 142–178 |
-| Frontend unit tests | 5 | 93–159 |
-| Frontend static | 1 | 76–110 |
-| Dockerfile | 1 | 57–81, more after a change to the SPA or the Dockerfile |
-| Shared files, then Secrets, Static analysis, Backend static | 1, then 3 | 10, then 25–45 |
-| Frontend (merges the unit parts) | 1, at the end | 30–38 |
+| Browser tests (two suites) | 6 | 131–206 |
+| Visual, Performance walk | 1 + 3 | 148–186 |
+| Backend tests | 2 | 93–129 |
+| Frontend unit tests | 3 | 75–118 |
+| Frontend static | 1 | 76–136, up to 249 with a cold lint cache |
+| Dockerfile | 1 | 57–81; 196–212 after a change to the SPA or the Dockerfile |
+| Shared files, then Secrets, Static analysis, Backend static | 1, then 3 | 10, then 25–48 |
+| Frontend (merges the unit parts) | 1, at the end | 27–38 |
 
-A browser job spends 60 s of that on its setup. Three suites on one runner take 95–155 s, two take
-75–115 s: when the unit or backend suite needs fewer jobs, give the free places to the browser suites
-(six runners with two suites each).
+A browser job spends 60 s of that on its setup, so more runners with fewer suites help little from
+here. When a part grows, look at the browser suites and the walks first: they set the time of the run.
 
 - **At most 20 jobs run at once** on the organisation's plan, all repositories and workflows together,
   about in the order they were created. A run starts 18 and CodeQL two, so they fit alone. With a
