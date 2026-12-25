@@ -35,6 +35,8 @@ describe.concurrent('a warm worker', () => {
   it('gives each file a clean start in the process of the one before it', async () => {
     const [dom1, dom2, node1, node2] = await files('clean', '--maxWorkers=1', '--exclude=**/hung.fixture.ts')
     expect([dom1, dom2, node1, node2].flatMap(({ failures }) => failures)).toEqual([])
+    // a hook that throws fails the file, not one of its tests
+    expect([dom1, dom2, node1, node2].map(({ file }) => file)).toEqual(['dom1 passed', 'dom2 passed', 'node1 passed', 'node2 passed'])
     expect(dom1.pid).toBe(dom2.pid)
     expect(node1.pid).toBe(node2.pid)
   }, 60_000)
