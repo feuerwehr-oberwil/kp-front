@@ -145,10 +145,11 @@ nobody sees the map, so the map opens in one go:
   Einsatzort with a second view after it;
 - its first style **already holds the one base raster on screen** (`lib/baseRasters` ·
   `firstMapStyle`), so the tiles leave with the map and not after two React passes. Theme, base or
-  link moved meanwhile → `lib/useOpeningTiles` · `useBornStyle` takes that raster out again before it
+  link moved meanwhile → `lib/useOpeningTiles` · `useBornStyle` paints or hides that raster before it
   asks for a tile, and `MapLayers` adds the right one as always;
 - its tiles come **without their 300 ms fade** (`useTileFade`); one second after the cover the fade is back;
-- the drawings and labels are worked out **once the style stands**, while the tiles are on their way.
+- the drawings, the labels and the frame are worked out **once the style stands**, while the tiles are
+  on their way. A tablet turned meanwhile is framed again at `load`.
 
 Tried and measured without a gain on a tablet: the symbol pack and MapLibre's worker asked for with the
 app's chunk. The map then mounts in the workspace's first render, and every render of the start

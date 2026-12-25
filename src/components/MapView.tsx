@@ -343,7 +343,7 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 /** `offScreen` for the map it is mounted in. */
 function MapOffScreen({ on }: { on: boolean }) { useMapOffScreen(on); return null }
 /** …and that map's first moments (lib/useMapOpening). */
-function MapOpening({ onStyled, onWhole }: { onStyled?: (map: MlMap) => void; onWhole: () => void }) { useMapOpening(onStyled, onWhole); return null }
+function MapOpening({ onStyled, loaded, onWhole }: { onStyled?: (map: MlMap) => void; loaded: boolean; onWhole: () => void }) { useMapOpening(onStyled, loaded, onWhole); return null }
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
@@ -423,6 +423,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // used up here, so the flag must not wait for the next real tap.
   const keepClickOnPad = (e: MarkerEvent<MouseEvent>) => { e.originalEvent.stopPropagation(); holdClick.drop() }
   const [mapReady, setMapReady] = useState(false)
+  /** MapLibre's `load` has come; `mapReady` is sooner under the opening cover (`mapStands`) */
+  const [mapLoaded, setMapLoaded] = useState(false)
   // MapLibre paint specs can't read CSS vars, so the two TRANSIENT overlays drawn in the UI blue —
   // the draft shape and the measure path — resolve `--blue` off the live theme (lib/themeToken)
   // rather than freezing a literal into the paint spec, where they stayed dark-on-dark over a
@@ -560,7 +562,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const viewRef = useRef<{ center: LngLat; zoom: number; bearing: number } | null>(null)
   const gl = useGlRecovery(() => mapInst.current, mapReady, () => {
     mapInst.current = null
-    setMapReady(false)
+    setMapReady(false); setMapLoaded(false)
   })
   /** The map can be projected and drawn on. Told at its `load` – and under the opening cover as soon
    *  as its style stands: attached line ends, zones, labels and the frame are then worked out while
@@ -740,7 +742,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   }, [])
 
   // Frame the incident's existing content — ONCE per incident, not once per map instance.
-  // ⚠️ `didFit`, because `mapReady` is not a one-way flag: a lost WebGL context remounts <Map>
+  // ⚠️ `framed`, because `mapReady` is not a one-way flag: a lost WebGL context remounts <Map>
   // under a new key and sets it false→true again (see useGlRecovery). This effect then re-ran and
   // fitted to the whole incident extent a tick AFTER `resumeViewState` had put the operator's own
   // framing back — so every recovery threw away the zoom somebody was working at, and under memory
@@ -750,12 +752,18 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // outlives exactly what it has to: the <Map> instances underneath it.
   // The map is born with this frame already (lib/mapView · firstViewState); this one settles it for a
   // container that had no size yet at construction, and tells the readers of the view (onMoveEnd).
-  const didFit = useRef(false)
+  // Under the opening cover it runs before the tiles: a tablet turned while they are on their way is
+  // framed again at `load`, and never after it.
+  const framed = useRef<{ points: readonly LngLat[]; size: string; last: boolean } | null>(null)
   // (a layout effect: its timer goes before MapOpening's, which waits for the framed picture)
   useLayoutEffect(() => {
     const map = mapInst.current
-    if (!map || !mapReady || !fitPoints?.length || didFit.current) return
-    didFit.current = true
+    if (!map || !mapReady || !fitPoints?.length || framed.current?.last) return
+    const { clientWidth, clientHeight } = map.getContainer()
+    const size = `${clientWidth}×${clientHeight}`
+    const stands = framed.current?.points === fitPoints && framed.current.size === size
+    framed.current = { points: fitPoints, size, last: mapLoaded }
+    if (stands) return
     setTimeout(() => {
       try {
         fitContainer(map)
@@ -767,7 +775,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         }
       } catch { /* map gone */ }
     }, 0)
-  }, [fitPoints, initialBearing, initialZoom, mapReady])
+  }, [fitPoints, initialBearing, initialZoom, mapReady, mapLoaded])
 
   // The first COMPLETE frame, once per MapView: framed, and every tile and source of that view
   // loaded or failed (MapOpening · onWhole). Before it, the basemap arrives in patches.
@@ -1473,6 +1481,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       onLoad={(e) => {
         const m = e.target
         mapStands(m)
+        setMapLoaded(true)
         // the readers of the view get the first one (a framed Einsatz told them already)
         if (!viewRef.current) {
           const { lng, lat } = m.getCenter()
@@ -1584,7 +1593,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
-      <MapOpening onStyled={covered ? mapStands : undefined} onWhole={whole} />
+      <MapOpening onStyled={covered ? mapStands : undefined} loaded={mapLoaded} onWhole={whole} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} underCover={covered} bornStyle={covered ? bornStyle : undefined} />
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen

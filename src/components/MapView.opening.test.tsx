@@ -62,7 +62,7 @@ const noop = () => {}
 const LAYERS: LayerDef[] = [{ id: 'karte', group: 'Basiskarte', label: 'Karte', icon: 'map', base: true, visible: true, tiles: ['https://tiles.test/{z}/{x}/{y}.png'] }]
 const PLACES: [number, number][] = [[7.55, 47.51], [7.56, 47.52]]
 const settled = vi.fn(), viewed = vi.fn()
-const open = (underCover: boolean, fitPoints: [number, number][] | undefined = PLACES) => render(
+const karte = (underCover: boolean, fitPoints: [number, number][]) => (
   <MapView
     entities={[]} layers={LAYERS} byName={{}} initialCenter={[7.555, 47.515]} preparedOverlays={[]} fitPoints={fitPoints}
     isVisible={() => true} selectedId={null} onSelect={noop} onMapClick={noop} underCover={underCover}
@@ -70,12 +70,14 @@ const open = (underCover: boolean, fitPoints: [number, number][] | undefined = P
     onMarkerDragStart={noop} onMarkerMove={noop} onMarkerDragEnd={noop} onView={viewed}
     freehand={null} onFreehand={noop} drawColor="#000" drawWidth={3} drawDashed={false}
     selectedDrawingId={null} onSelectDrawing={noop} onDelete={noop}
-  />,
+  />
 )
+const open = (underCover: boolean, fitPoints = PLACES) => render(karte(underCover, fitPoints))
 const fire = (type: string) => act(() => { for (const fn of [...at(type)]) { at(type).delete(fn); fn() } })
 const styleStands = () => { styled = true; fire('style.load') }
-/** MapLibre's `load`, which reaches MapView through react-map-gl */
-const load = () => { act(() => (seen.props!.onLoad as (e: unknown) => void)({ target: map })); fire('load') }
+/** MapLibre's `load`, which reaches MapView through react-map-gl. The map fires it once, maybe before the
+ *  children of `<Map>` mount: no listener of theirs hears it here. */
+const load = () => { act(() => (seen.props!.onLoad as (e: unknown) => void)({ target: map })) }
 const timers = () => act(() => { vi.advanceTimersByTime(1_000) }) // the feeds poll on: never «all»
 
 beforeEach(() => {
@@ -103,6 +105,17 @@ describe('the Karte under the opening cover', () => {
     expect(asked.fitBounds).toHaveBeenCalledOnce()
     load(); timers()
     expect(asked.fitBounds).toHaveBeenCalledOnce()
+  })
+
+  it('is framed again for a tablet turned while the tiles were on their way, and not after that', () => {
+    const { rerender } = render(karte(true, PLACES))
+    styleStands(); timers()
+    size.w = 900; size.h = 1280
+    load(); timers()
+    expect(asked.fitBounds).toHaveBeenCalledTimes(2)
+    size.w = 1280; size.h = 900
+    rerender(karte(true, [...PLACES])); timers()
+    expect(asked.fitBounds).toHaveBeenCalledTimes(2)
   })
 
   it('counts as whole at the first idle after its sources had their turn, not before', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Map as MlMap, StyleSpecification } from 'maplibre-gl'
-import { TILES_AT_ONCE, TILES_FADE, type TileFade } from './baseRasters'
+import { TILES_AT_ONCE, TILES_FADE, type BaseRaster, type TileFade } from './baseRasters'
 
 // The base map's tiles while the opening cover hides the Karte (components/MapLayers).
 
@@ -28,17 +28,22 @@ export function useTileFade(map: MlMap | undefined, underCover: boolean): TileFa
 
 /** Between the style a map was born with (./baseRasters · firstMapStyle) and its loading, the
  *  theme, the base or the link can move – the daylight at the Einsatzort flips the theme right after
- *  the workspace mounts. A raster that is no longer the one on screen goes before its first tile is
- *  asked for; MapLayers' `<Source>` then adds the right one, as on every other map. */
-export function useBornStyle(map: MlMap | undefined, born: StyleSpecification | undefined, now: () => StyleSpecification) {
-  const latest = useRef(now)
-  useLayoutEffect(() => { latest.current = now })
+ *  the workspace mounts. The raster is then painted, or hidden before it asks for a tile, as
+ *  MapLayers draws it by now (`rasters`). ⚠️ Never taken out: `<Layer>` would add it again on top of the
+ *  overlays, and an opaque base would lie over them. */
+export function useBornStyle(map: MlMap | undefined, born: StyleSpecification | undefined, rasters: readonly BaseRaster[]) {
+  const latest = useRef(rasters)
+  useLayoutEffect(() => { latest.current = rasters })
   useLayoutEffect(() => {
     if (!map || !born?.layers.length) return
     const check = () => {
-      if (JSON.stringify(latest.current()) === JSON.stringify(born)) return
-      for (const l of born.layers) if (map.getLayer(l.id)) map.removeLayer(l.id)
-      for (const id of Object.keys(born.sources)) if (map.getSource(id)) map.removeSource(id)
+      for (const { id, paint } of born.layers) {
+        const now = latest.current.find((r) => `l-${r.id}` === id)
+        map.setLayoutProperty(id, 'visibility', now?.shown ? 'visible' : 'none')
+        // what it was born with and is not painted with any more goes back to MapLibre's own value
+        const keys = Object.keys({ ...paint, ...now?.paint }) as (keyof BaseRaster['paint'])[]
+        for (const key of keys) map.setPaintProperty(id, key, now?.paint[key])
+      }
     }
     if (map.getStyle()) { check(); return }
     map.once('style.load', check)

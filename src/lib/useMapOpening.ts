@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useMap } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 
@@ -13,20 +13,19 @@ import type { Map as MlMap } from 'maplibre-gl'
  * in a render AFTER the style has loaded, so with a quick base (tiles from the device) the map can
  * be `loaded` and `idle` while the drawings are still on their way – the opening cover would lift
  * off a Karte without its Lage.
+ * ⚠️ `loaded` comes from the `onLoad` of `<Map>`, never from a listener in here: the children mount a
+ * render after the map exists, and a map with nothing to fetch can have fired its one `load` by then.
  */
-export function useMapOpening(onStyled: ((map: MlMap) => void) | undefined, onWhole: () => void) {
+export function useMapOpening(onStyled: ((map: MlMap) => void) | undefined, loaded: boolean, onWhole: () => void) {
   const map = useMap().current?.getMap()
   const told = useRef({ onStyled, onWhole })
   useLayoutEffect(() => { told.current = { onStyled, onWhole } })
-  const [loaded, setLoaded] = useState(false)
   useLayoutEffect(() => {
     if (!map) return
     const styled = () => told.current.onStyled?.(map)
-    const load = () => setLoaded(true)
-    if (map.getStyle()) styled()
-    else map.once('style.load', styled)
-    map.once('load', load)
-    return () => { map.off('style.load', styled); map.off('load', load) }
+    if (map.getStyle()) { styled(); return }
+    map.once('style.load', styled)
+    return () => { map.off('style.load', styled) }
   }, [map])
   useEffect(() => {
     if (!map || !loaded) return
