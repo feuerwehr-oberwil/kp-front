@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
-/** What the open Verlauf still holds unsaved, for a shut that is not the drawer's own ✕: «J», «Wiedergabe»,
+/** What the open Verlauf still holds unsaved, for a shut that is not the drawer's own ✕: «J»,
  *  a presenter this device follows. One drawer is open at a time, so there is one. */
 let save: (() => void) | null = null
 

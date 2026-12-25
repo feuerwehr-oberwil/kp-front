@@ -95,7 +95,7 @@ export function JournalLayer({
   // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
   // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
   const audit = useAuditView(auditDelivery)
-  // «J», «Wiedergabe» and a presenter shut the Verlauf from outside: its open correction is saved then too
+  // «J» and a presenter shut the Verlauf from outside: its open correction is saved then too
   useShutSave(journalOpen)
   return (
     <>

@@ -761,7 +761,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   }
   // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
   // save every open correction that was changed, as Esc saves one, once. So does a shut from outside
-  // («J», «Wiedergabe», a presenter: lib/shutSave). A teardown – another Einsatz opened, the app
+  // («J», a presenter: lib/shutSave); «Wiedergabe» saves before its read-only view starts. A teardown – another Einsatz opened, the app
   // left – writes nothing, so a correction never lands in the wrong Einsatz.
   const closed = useRef(false)
   const saveOpen = () => {
@@ -908,7 +908,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           // filtering there is no strip and no ▶: the replay plays the whole picture, so it waits
           // for the whole list.
           <div className="jr-strip-row">
-            <button type="button" className="jr-strip-replay" onClick={onReplay} title={C.replayHint} aria-label={C.replay}>
+            <button type="button" className="jr-strip-replay" onClick={() => { saveOpen(); onReplay() }} title={C.replayHint} aria-label={C.replay}>
               <Icon id="play-circle" />{!phone && <span>{C.replayWord}</span>}
             </button>
             {strip}
