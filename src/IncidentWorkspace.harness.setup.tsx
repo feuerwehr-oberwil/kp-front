@@ -74,7 +74,7 @@ export function registerHarnessHooks() {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
   })
   afterEach(() => {
-    cleanup(); vi.useRealTimers(); vi.unstubAllGlobals()
+    cleanup(); vi.useRealTimers(); settleWindowFaked = false; vi.unstubAllGlobals()
     // a surface that crashed was caught by its SurfaceBoundary and remounted — the assertions ran
     // against the fresh tree and passed (D.3, 23.10.2026: el.scrollIntoView in the Atemschutz board)
     expect(rec.reported, 'a surface crashed and an error boundary caught it').toEqual([])
@@ -112,14 +112,15 @@ export const workspaceTree = (m: IncidentMeta, over: Partial<WsProps>, onRender?
   />
   return { tree: onRender ? <Profiler id="ws" onRender={onRender}>{tree}</Profiler> : tree, onCompleteRapport }
 }
+let settleWindowFaked = false
 /** let the mount's promises (IndexedDB hydrate, the 404s, the lazy chunk) land. After
  *  `fakeSettleWindow` the time passes at once. */
 export const settle = async (ms = 30) => {
-  await act(async () => { await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))) })
+  await act(async () => { await (settleWindowFaked ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))) })
 }
 /** from here to the end of the test a timer is a number, not a wait: for a test that sits out the
  *  4 s in which an edit row settles (IncidentWorkspace · META_LOG_SETTLE_MS) */
-export const fakeSettleWindow = () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }) }
+export const fakeSettleWindow = () => { settleWindowFaked = true; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }) }
 export const mount = async (over: Partial<WsProps> = {}) => {
   const { tree, onCompleteRapport } = workspaceTree(meta(), over)
   const utils = render(tree)
