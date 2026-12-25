@@ -9,7 +9,7 @@
 // none.) 06-contextpanel · `.ctx[data-near]` does the painting; without that attribute it is
 // today's docked panel, for the camera maths too (panelNudge · LANE_PANEL).
 
-import { useLayoutEffect, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, type RefObject } from 'react'
 import { VERY_WIDE_QUERY } from './breakpoints'
 
 interface Rect { left: number; top: number; right: number; bottom: number }
@@ -76,6 +76,17 @@ const standing = new Set<() => void>()
  *  with what the gesture's end rendered. */
 export function surfaceSettled() {
   if (standing.size) requestAnimationFrame(() => standing.forEach((look) => look()))
+}
+
+/** A plan moved without a gesture (wheel, zoom buttons, «Einpassen», «Zentrieren») rests when no
+ *  step follows, as the Karte's wheel does; with a finger down (`pointers`) the gesture's own end
+ *  says so (useBoardGestures · trackUp). */
+export function useBoardSettled(pointers: RefObject<ReadonlyMap<number, unknown>>, scale: number, pos: { x: number; y: number }) {
+  useEffect(() => {
+    if (!standing.size) return
+    const t = setTimeout(() => { if (!pointers.current.size) surfaceSettled() }, 200)
+    return () => clearTimeout(t)
+  }, [pointers, scale, pos])
 }
 
 /** Stand the editor beside its object from VERY_WIDE_QUERY up; below it nothing happens. */

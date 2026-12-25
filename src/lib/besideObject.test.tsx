@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { addStyles, appStylesheets } from '../test/dom.test-utils'
 import { CtxShell } from '../components/SheetGrip'
-import { spotBeside, surfaceSettled } from './besideObject'
+import { spotBeside, surfaceSettled, useBoardSettled } from './besideObject'
 
 const box = (left: number, top: number, w = 100, h = 100) => ({ left, top, right: left + w, bottom: top + h })
 const free = { left: 100, top: 88, right: 3330, bottom: 1340 }
@@ -47,6 +47,13 @@ test('it stands still while the surface moves, and gives way once that rests wit
   expect(x()).toBe('1816px')
   at = box(1200, 400); settle() // not covered: it stays
   expect(x()).toBe('1816px')
+  // a plan's wheel rests when no step follows, but never under a finger
+  const down = new Map([[1, {}]])
+  const board = renderHook(({ s }) => useBoardSettled({ current: down }, s, { x: 0, y: 0 }), { initialProps: { s: 1 } })
+  at = box(1900, 400); board.rerender({ s: 2 }); act(() => { vi.advanceTimersByTime(400) })
+  expect(x()).toBe('1816px')
+  down.clear(); board.rerender({ s: 3 }); act(() => { vi.advanceTimersByTime(400) })
+  expect(x()).toBe('2016px')
 })
 
 test('the soft keyboard lifts its foot without a window resize, and the field in hand is left alone', () => {

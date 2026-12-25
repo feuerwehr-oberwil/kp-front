@@ -16,7 +16,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
-import { surfaceSettled } from '../lib/besideObject'
+import { useBoardSettled } from '../lib/besideObject'
 import { stackSheet } from '../lib/buildingPackBinding'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, TafelPhotoRef, Trupp } from '../types'
@@ -1777,12 +1777,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
     tool, annos, setSelId: (id) => { if (id == null) setLiveOpen(null); setSelId(id) }, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp,
   })
-  // a move without a gesture (wheel, zoom buttons, «Einpassen», «Zentrieren») ends when no step
-  // follows – the Karte's wheel does the same; a gesture reports its own end (trackUp)
-  useEffect(() => {
-    const t = setTimeout(() => { if (!pointers.current.size) surfaceSettled() }, 200)
-    return () => clearTimeout(t)
-  }, [scale, pos, pointers])
+  useBoardSettled(pointers, scale, pos)
 
 
   // the ONLY way a position is recorded: stamp the current spot + time into the trail
