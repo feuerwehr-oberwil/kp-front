@@ -172,34 +172,64 @@ describe('IncidentSwitcher · closed Einsatz', () => {
     status: 'abgeschlossen', is_archived: true, is_exercise: false, closed_at: new Date(Date.now() - 1_800_000).toISOString(),
     last_closed_at: new Date(Date.now() - 600_000).toISOString(),
   } as unknown as IncidentMeta
-  const pill = () => screen.getByRole('button', { name: new RegExp(`^${C.closedAt.replace('{t}', '')}`) })
+  const word = () => document.querySelector('.ip-switch-btn .ip-state-word')?.textContent
 
-  it('replaces «Gespeichert» with the close time and folds out the exits only on tap', async () => {
+  it('replaces «Gespeichert» with the close time and its exits stand open', async () => {
     const reopen = vi.fn(async () => 'ok' as const)
     const back = vi.fn()
     renderActive({ active: closed, onReactivate: reopen, onBackFromArchive: back })
     expect(screen.queryByText(appConfig.copy.incidentSwitcher.saved)).toBeNull()
-    expect(screen.queryByText(C.reactivate)).toBeNull()
-    fireEvent.click(pill())
-    expect(screen.getByText(C.hint)).toBeTruthy()
+    expect(screen.getByText(new RegExp(`^${C.closedAt.replace('{t}', '')}\\d`)).closest('button')).toBeNull()
+    expect(screen.queryByText(C.reactivateOffline)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: C.reactivate }))
     expect(reopen).toHaveBeenCalledTimes(1)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(screen.getByText(C.reactivateOffline)).toBeTruthy()
+    act(() => { window.dispatchEvent(new Event('online')) })
   })
 
-  // button sweep SHEETS.11 (17.11.2026): the card's acts are glyph + word, the fold's exits too
+  // the card's acts are glyph + word, a closed Einsatz's too
   it('gives «Wieder öffnen» and «Zurück» their glyphs', () => {
     renderActive({ active: closed, onReactivate: vi.fn(async () => 'ok' as const), onBackFromArchive: vi.fn() })
-    fireEvent.click(pill())
     const glyph = (name: string) => screen.getByRole('button', { name }).querySelector('use')?.getAttribute('href')
     expect(glyph(C.reactivate)).toBe('#pen')
     expect(glyph(C.back)).toBe('#chevron-left')
   })
 
-  it('is the sentence alone in a link session', () => {
+  it('says «Nur ansehen» in a link session, with no exit', () => {
     renderActive({ active: closed, user: { display_name: 'Link', color: null, role: 'viewer' } })
-    fireEvent.click(pill())
     expect(screen.getByText(C.hintViewOnly)).toBeTruthy()
     expect(screen.queryByRole('button', { name: C.back })).toBeNull()
+  })
+
+  it('says «Abgeschlossen» in the bar, also beside a sync warning; offline and an old Lage go first', () => {
+    const shut = (extra = {}) => { cleanup(); renderActive({ active: closed, ...extra }) }
+    shut()
+    expect(word()).toBe(C.closedShort)
+    shut({ syncStatus: 'error' })
+    expect(word()).toBe(C.closedShort)
+    expect(document.querySelector('.ip-switch-btn .ip-error-chip')).not.toBeNull()
+    shut({ lageFrom: new Date().setHours(1, 12, 0, 0) })
+    expect(word()).toBe('Lage vom 01:12')
+    shut({ lageFrom: Date.now(), syncStatus: 'offline' })
+    expect(word()).toBeUndefined()
+    expect(document.querySelector('.ip-switch-btn .ip-sync-word')).not.toBeNull()
+  })
+
+  it('stands on the clock line of a phone', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderActive({ active: closed })
+      expect(document.querySelector('.ip-switch-clock .ip-state-word')?.textContent).toBe(C.closedShort)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('leads back to the Karte without «Läuft weiter»', () => {
+    const onKarte = vi.fn()
+    renderActive({ active: closed, onKarte })
+    expect(screen.queryByText(/Läuft weiter/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.leaveClosed }))
+    expect(onKarte).toHaveBeenCalledTimes(1)
   })
 
   // the bar is memo'd (perf sweep, 28.11.2026): no workspace render refreshes the lock's time
@@ -299,9 +329,13 @@ describe('IncidentSwitcher · card acts', () => {
     const line = () => document.querySelector('.ip-card-age')?.textContent
     renderActive({ active, lageFrom })
     expect(line()).toBe('Lage vom 01:12 – Server antwortet nicht')
+    const bar = () => document.querySelector('.ip-switch-btn')!
+    expect(bar().querySelector('.ip-state-word')?.textContent).toBe('Lage vom 01:12')
+    expect(bar().getAttribute('aria-label')).toContain('Lage vom 01:12')
     expect(screen.getAllByText(cp.saved).length).toBeGreaterThan(0)
     act(() => { window.dispatchEvent(new Event('offline')) })
     expect(line() ?? '').not.toContain('Lage vom')
+    expect(bar().querySelector('.ip-state-word')).toBeNull()
     act(() => { window.dispatchEvent(new Event('online')) })
     expect(line()).toContain('Lage vom')
   })
@@ -321,7 +355,7 @@ describe('IncidentSwitcher · card acts', () => {
 })
 
 // M6 A (13.11.2026): a session that writes nothing here says «Nur ansehen» in the ✓'s slot, and
-// its reason in the opened card. M11 B: another Einsatz's alarm puts a red dot on the shut pill.
+// its reason in the opened card. M11 B: another Einsatz's alarm puts a red dot on the shut pill, a second Einsatz alone a grey one.
 describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
   const cp = appConfig.copy.incidentSwitcher
   const active = {
@@ -455,25 +489,25 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
   it('dots the shut pill while another running Einsatz has a Trupp at the alarm tier', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse', atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta
     renderShut({ incidents: [active, other] })
-    expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
+    expect(pill().querySelector('.ip-foreign-dot:not(.quiet)')).not.toBeNull()
     expect(pill().getAttribute('aria-label')).toContain(cp.foreignAlarmDot)
     cleanup()
     // its own Trupps are the workspace's alarm, not that dot; once the list is quiet the other
     // real Einsatz still lights it, as a running Einsatz (C10)
     renderShut({ incidents: [{ ...active, atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta, { ...other, atemschutz_due: [] }] })
-    expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
+    expect(pill().querySelector('.ip-foreign-dot.quiet')).not.toBeNull()
     expect(pill().getAttribute('aria-label')).toContain(cp.otherEinsatzDot)
   })
 
   // C10 (17.11.2026): another REAL Einsatz lights the dot too, a parallel Übung alone never
-  it('dots the shut pill for another real Einsatz, not for an Übung', () => {
+  it('dots the shut pill quietly for another real Einsatz, not for an Übung', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse' } as IncidentMeta
     renderShut({ incidents: [active, { ...other, is_exercise: true }] })
     expect(pill().querySelector('.ip-foreign-dot')).toBeNull()
     expect(pill().getAttribute('aria-label')).not.toContain(cp.otherEinsatzDot)
     cleanup()
     renderShut({ incidents: [active, other] })
-    expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
+    expect(pill().querySelector('.ip-foreign-dot.quiet')).not.toBeNull()
     expect(pill().getAttribute('aria-label')).toContain(cp.otherEinsatzDot)
   })
 })

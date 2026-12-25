@@ -383,5 +383,7 @@ export const karteCopy = {
     // the same in the search here, in «Adresse» of the Einsatz form and in the admin's «Lage korrigieren»
     searchCoords: 'Koordinaten',
     searchCoordsHint: 'Tippen setzt den Punkt auf der Karte.',
+    // the same door out of a closed Einsatz, which does not run on
+    leaveClosed: 'Zurück zur Karte',
   },
 }

@@ -123,5 +123,6 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     personsSymbolsOne: '1 simbolo',
     personsSymbols: '{n} simboli',
     personsFoot: 'Non sommare i due elenchi: la stessa persona può comparire in entrambi.',
+    personsChipOpen: 'da salvare',
   },
 }

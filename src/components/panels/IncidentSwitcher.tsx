@@ -276,26 +276,20 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // the head's only movement
   const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const exerciseBadge = <span className="ip-badge ip-badge-exercise">{appConfig.copy.exerciseBadge}</span>
-  // ── a CLOSED Einsatz (27.10.2026, sweep #5 · owner pick B) ──
-  // The lock rides in the pill's ✓ slot — the amber «Einsatz abgeschlossen» chip beside the pill
-  // left the bar — and the card's «Gespeichert» becomes «🔒 Abgeschlossen 01:18 ⌄», at the CURRENT
-  // close (`closeTimeOf`, not the declared Einsatzende). A tap folds out what the state means and
-  // its exits, «Wieder öffnen» / «Zurück»; nothing of it shows until then (owner). A sync WARNING
-  // keeps its own pill beside it: work not on the server outranks the state.
-  // ⚠️ The sentence is the session's OWN (RBAC audit 22.10.2026): «… für alles andere wieder
-  // öffnen» only beside a «Wieder öffnen»; the el / a Führungsansicht, which correct the Rapport
-  // but reopen nothing, hear the first half; everyone else «Nur ansehen».
+  // ── a CLOSED Einsatz ── the bar says «🔒 Abgeschlossen» in the pill's word slot (`stateWord`), so a
+  // sync WARNING in the slot beside the name never takes it away. The card says when, at the CURRENT
+  // close (`closeTimeOf`, not the declared Einsatzende), and its exits «Wieder öffnen» / «Zurück»
+  // stand open where a running Einsatz has its acts. A session that may not reopen reads «Nur ansehen».
   const C = appConfig.copy.archived
   const closed = !!active?.is_archived
   const closedAt = active ? closeTimeOf(active) : null
-  // The lock's time is the bare clock only on the day of the close; at midnight it gains its
-  // date. The switcher no longer renders with the workspace (memo), so it wakes itself then.
-  useLocalDay(!!closedAt)
+  // The time is the bare clock only on its own day; at midnight it gains its date. The switcher does
+  // not render with the workspace (memo), so it wakes itself then.
+  useLocalDay(!!closedAt || lageFrom != null)
   const closedWord = closedAt ? fillTemplate(C.closedAt, { t: fmtWhen(closedAt, { todayShort: true }) }) : C.title
-  const [closedOpen, setClosedOpen] = useState(false)
   // «Wieder öffnen» runs while the card stays up and says so (#6) — the confirm is upstream
   const [reopening, setReopening] = useState(false)
-  // ⚠️ a successful reopen flips this very card live (the fold goes with `closed`), and the
+  // ⚠️ a successful reopen flips this very card live (the exits go with `closed`), and the
   // promise settles a tick later — no state write after an unmount
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -303,13 +297,12 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     if (!onReactivate || reopening) return
     setReopening(true)
     void onReactivate()
-      .then((r) => { if (r === 'ok' && alive.current) { setClosedOpen(false); setOpen(false) } })
-      // a failure is said by the caller's own toast; a cancelled confirm leaves the fold as it was.
+      .then((r) => { if (r === 'ok' && alive.current) setOpen(false) })
+      // a failure is said by the caller's own toast; a cancelled confirm leaves the card as it was.
       // Caught: an offline list refresh upstream may reject after the reopen went through.
       .catch(() => {})
       .finally(() => { if (alive.current) setReopening(false) })
   }
-  const closedMark = closed && shown === 'synced'
   // ── «Nur ansehen» (13.11.2026, owner pick M6 A) ── a session that writes nothing here says so
   // in the ✓'s slot (a viewer saw the green ✓ for work it cannot do); the reason (Betrachter ·
   // Einsatzleitung · Einsatz-Link) is the card's pill. Neutral, not amber: it is not a problem.
@@ -327,12 +320,28 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       <Icon id="cloud-off" />{cp.offlineShort}
     </span>
   )
-  // ── the CLOSED pill's red dot at its chevron, a reason to open the list (M11 B, C10 17.11.2026):
+  // The reads find no server although the device has a network (lib/staleRead): the Lage on screen is
+  // old, and the head says from when. Offline has its own word.
+  const lageAt = lageFrom != null ? fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) : null
+  const lageTime = online && shown !== 'offline' ? lageAt : null
+  const lageWord = active && lageTime ? fillTemplate(cp.lageShort, { time: lageTime }) : ''
+  // THE word under the Einsatz's name, one at a time: «Offline» (`offlineMark`) over an old Lage over
+  // «Abgeschlossen» – what makes the picture unreliable goes before what is only a state
+  const stateWord = active && lageTime ? (
+    <span className="ip-state-word ip-lage-word" title={fillTemplate(cp.lageStale, { time: lageTime })}>
+      <Icon id="warn" /><span>{lageWord}</span>
+    </span>
+  ) : closed && (
+    <span className="ip-state-word" title={closedWord} aria-label={closedWord}>
+      <Icon id="lock" /><span>{C.closedShort}</span>
+    </span>
+  )
+  // ── the SHUT pill's dot at its chevron, a reason to open the list:
   // another Einsatz's Atemschutz alarm (its row carries the red mark, AppMenuRows · foreignMark),
-  // a Divera alarm nobody opened (its bell row in the list, 03.12.2026), or another REAL Einsatz
-  // running – never a parallel Übung alone. No tone, no Meldeleiste row (lib/foreignAlarm ·
-  // pillDot). The alarm goes with the mark: the server's list drops a Trupp once it is
-  // acknowledged or out.
+  // a Divera alarm nobody opened (its bell row in the list), or another REAL Einsatz
+  // running – never a parallel Übung alone. Red for the first two, a quiet grey for the last.
+  // No tone, no Meldeleiste row (lib/foreignAlarm · pillDot). The alarm goes with the mark: the
+  // server's list drops a Trupp once it is acknowledged or out.
   const dot = pillDot(runningOthers(incidents, active?.id ?? null), (alarms?.list.length ?? 0) > 0)
   const dotWord = dot ? { alarm: cp.foreignAlarmDot, waiting: appConfig.copy.intake.newDiveraAlarm, einsatz: cp.otherEinsatzDot }[dot] : ''
   /**
@@ -365,20 +374,20 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
       <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined}
-        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
+        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => setOpen((v) => !v)}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
-          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', twoLine && rapport ? rapport.label : '', dotWord].filter(Boolean).join(', ')
+          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', lageWord, shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', twoLine && rapport ? rapport.label : '', dotWord].filter(Boolean).join(', ')
           : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
           <span className="ip-switch-lines">
             <span className="ip-switch-title">{headName}</span>
-            {(uhr || rapport || viewOnlyMark || offlineMark) && (
+            {(uhr || rapport || viewOnlyMark || offlineMark || stateWord) && (
               // hourglass + digits, no label (round 2b, owner 13.11.2026: «less text»); the tap
-              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen» (M6)
-              // and «Offline» (owner, 22.12.2026) ride on the same line: in the title row they cut
+              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen» (M6),
+              // «Offline» and the state word ride on the same line: in the title row they cut
               // the Einsatz name. Between them the time of the next Rapport (owner pick 24.12.2026):
               // the first thing the bar folds (lib/useHeadFit · 'next-rapport'), the card has it in words
               <span className="ip-switch-clock">
@@ -388,7 +397,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                     <Icon id="people" /><b>{rapport.time}</b>
                   </span>
                 )}
-                {offlineMark || viewOnlyMark}
+                {offlineMark || stateWord || viewOnlyMark}
               </span>
             )}
           </span>
@@ -397,7 +406,9 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             {/* a narrow TABLET bar's last step (fit-10): the title gives way to a doc glyph; the full
                 title heads the dropdown instead */}
             <span className="ip-switch-glyph" aria-hidden><Icon id="doc" /></span>
-            <span className="ip-switch-title">{headName}</span>
+            {stateWord && !offlineMark
+              ? <span className="ip-switch-stack"><span className="ip-switch-title">{headName}</span>{stateWord}</span>
+              : <span className="ip-switch-title">{headName}</span>}
           </>
         )}
         {/* persistent ÜBUNG marker in the chrome — a training must never read as a real
@@ -424,17 +435,14 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>
-        ) : viewOnlyMark ? (twoLine ? null : viewOnlyMark) : active && (closedMark || pendingLate) && (
-          <span className={`ip-status ip-status-${closedMark ? 'closed' : shown}`}
-            title={closedMark ? `${closedWord} · ${savedText}` : savedText} aria-label={closedMark ? closedWord : savedText}>
-            {closedMark ? <Icon id="lock" /> : statusMark}
-          </span>
+        ) : viewOnlyMark ? (twoLine ? null : viewOnlyMark) : active && pendingLate && (
+          <span className={`ip-status ip-status-${shown}`} title={savedText} aria-label={savedText}>{statusMark}</span>
         )}
-        {/* ▾ while the dropdown is shut, ▴ while it stands open (02-base.css · .chev); the red
-            dot (another real Einsatz, or an alarm there) sits on it while the list is shut */}
+        {/* ▾ while the dropdown is shut, ▴ while it stands open (02-base.css · .chev); the dot
+            (an alarm elsewhere, or only another real Einsatz) sits on it while the list is shut */}
         <span className="ip-switch-chev">
           <Icon id="chevron-down" className="chev" />
-          {dot && !open && <span className="ip-foreign-dot" title={dotWord} aria-hidden />}
+          {dot && !open && <span className={`ip-foreign-dot${dot === 'einsatz' ? ' quiet' : ''}`} title={dotWord} aria-hidden />}
         </span>
       </button>
       {open && !sheetOpen && (
@@ -473,10 +481,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   <span className="ip-card-pill ip-card-viewonly"><Icon id="eye" /><span>{cp.viewOnly} · {cp.viewOnlyWhy[viewOnly]}</span></span>
                 )}
                 {closed && (
-                  <button type="button" className="ip-card-pill ip-card-pill-btn ip-card-closed" title={C.title}
-                    aria-expanded={closedOpen} onClick={() => setClosedOpen((v) => !v)}>
-                    <Icon id="lock" /><span>{closedWord}</span><Icon id="chevron-down" className="chev" />
-                  </button>
+                  <span className="ip-card-pill ip-card-closed" title={C.title}><Icon id="lock" /><span>{closedWord}</span></span>
                 )}
                 {(closed ? shown !== 'synced' : user.role !== 'viewer' || shown !== 'synced') && (
                   <span className={`ip-card-pill ip-status-${shown}`} title={savedText}>{statusMark}<span>{savedPill}</span></span>
@@ -504,42 +509,33 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
               {!online || syncStatus === 'offline' ? <CardOfflineAge now={now} />
                 // …and a device with a network whose reads find no server says how old its Lage is:
                 // «Synchronisiert» above is about this device's own entries (lib/staleRead)
-                : lageFrom != null && <CardWarning lines={[fillTemplate(cp.lageStale, { time: fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) })]} />}
-              {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
-                  first and wider, the tile family of the card's own acts (neutral since M2: a button
-                  is not a state) */}
-              {closed && closedOpen && (
-                <div className="ip-card-closed-fold">
-                  <p className="ip-card-closed-say">
-                    {onReactivate ? C.hint : C.hintViewOnly}
-                    {/* offline: «Wieder öffnen» stays (useOnline is a hint, never a gate) but says it needs the server */}
-                    {onReactivate && !online && <small>{C.reactivateOffline}</small>}
-                  </p>
-                  {(onReactivate || onBackFromArchive) && (
-                    <div className="ip-card-acts">
-                      {onReactivate && (
-                        <button type="button" className="ip-card-act head-tile sm ip-card-reopen"
-                          disabled={reopening} aria-busy={reopening} onClick={reopen}>
-                          {/* the reopened Einsatz's own glyph (IncidentClosedMeldung: closed 🔒, reopened ✎);
-                              while it runs, the loader takes its slot */}
-                          {reopening ? <span aria-hidden><SyncGlyph done={false} label={C.reopening} /></span> : <Icon id="pen" />}
-                          <span>{reopening ? C.reopening : C.reactivate}</span>
-                        </button>
-                      )}
-                      {onBackFromArchive && (
-                        <button type="button" className="ip-card-act head-tile sm" disabled={reopening}
-                          onClick={() => { setOpen(false); onBackFromArchive() }}>
-                          <Icon id="chevron-left" /><span>{C.back}</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+                : lageAt && <CardWarning lines={[fillTemplate(cp.lageStale, { time: lageAt })]} />}
               {/* the Alarmmeldung, read-only (owner pick UX journeys B3·4, 25.11.2026): one tap on
                   the title answers «is someone in danger?» – also after «Passt» retired the
                   review row that showed it first */}
               <CardAlarmMessage id={active.id} updatedAt={active.updated_at} />
+              {/* a closed Einsatz's exits, where a running one has its acts: «Wieder öffnen» first and
+                  wider. Offline it stays (useOnline is a hint, never a gate) but says it needs the server. */}
+              {closed && (!onReactivate || !online) && <p className="ip-card-closed-say">{onReactivate ? C.reactivateOffline : C.hintViewOnly}</p>}
+              {closed && (onReactivate || onBackFromArchive) && (
+                <div className="ip-card-acts">
+                  {onReactivate && (
+                    <button type="button" className="ip-card-act head-tile sm ip-card-reopen"
+                      disabled={reopening} aria-busy={reopening} onClick={reopen}>
+                      {/* the reopened Einsatz's own glyph (IncidentClosedMeldung: closed 🔒, reopened ✎);
+                          while it runs, the loader takes its slot */}
+                      {reopening ? <span aria-hidden><SyncGlyph done={false} label={C.reopening} /></span> : <Icon id="pen" />}
+                      <span>{reopening ? C.reopening : C.reactivate}</span>
+                    </button>
+                  )}
+                  {onBackFromArchive && (
+                    <button type="button" className="ip-card-act head-tile sm" disabled={reopening}
+                      onClick={() => { setOpen(false); onBackFromArchive() }}>
+                      <Icon id="chevron-left" /><span>{C.back}</span>
+                    </button>
+                  )}
+                </div>
+              )}
               {/* The Einsatz's own actions, inside its own card. Short labels: the card names the
                   Einsatz one line above, so «Einsatz abschliessen» would say it twice — the full
                   wording rides along as the button's title/aria-label. Glyph + word on EVERY
@@ -610,6 +606,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             isEditor={isEditor}
             user={user}
             onSwitch={(i) => { onSwitch(i); setOpen(false) }}
+            closed={closed}
             onLeave={onKarte && (() => { setOpen(false); onKarte() })}
             onHistory={onHistory}
             onCreate={onDivera}

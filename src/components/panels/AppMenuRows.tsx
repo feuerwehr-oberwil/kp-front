@@ -94,12 +94,14 @@ function InventoryRow({ onOpen }: { onOpen: () => void }) {
 }
 
 export function AppMenuRows({
-  activeId, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
+  activeId, closed = false, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
   onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
   activeId: string | null
+  /** that Einsatz is closed: nothing «läuft weiter» behind the Karte */
+  closed?: boolean
   incidents: IncidentMeta[]
   isEditor: boolean
   user: { display_name: string; color: string | null; role: string }
@@ -234,8 +236,12 @@ export function AppMenuRows({
               it is about THIS Einsatz, so it heads the doors out of it. «verlassen» must never read
               as closing or archiving, so the sub line says the Einsatz runs on, and where the
               viewer picks up again (lib/karte/session · KarteView.label). The map glyph, not the
-              Abmelden one: it says where you go. */}
-          {onLeave && (
+              Abmelden one: it says where you go. A closed Einsatz does not run on, so there the row
+              is only the way: «Zurück zur Karte». */}
+          {onLeave && closed && (
+            <button type="button" className="ip-menu-act" onClick={onLeave}><Icon id="map" /><ActLabel>{appConfig.copy.karte.leaveClosed}</ActLabel></button>
+          )}
+          {onLeave && !closed && (
             <button type="button" className="ip-menu-act ip-menu-act-two" onClick={onLeave}>
               <Icon id="map" />
               <span className="ip-menu-rowmain">

@@ -981,8 +981,8 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    it off the bottom nav bar. What replaced them is ONE ranked strip — `.ml` in `08-toasts.css`,
    model in `src/lib/meldungen.ts`. Five z-indexes became one, four live regions became one, and
    `.rb-btn`'s 42px tap target became the strip's single 44px button class.
-   «Einsatz abgeschlossen» left the layer entirely: it is the lock in the Einsatz pill's status slot
-   (13-incident · .ip-status-closed), because read-only is a property of the incident and not a
+   «Einsatz abgeschlossen» left the layer entirely: it is the word under the Einsatz pill's name
+   (13-incident · .ip-state-word), because read-only is a property of the incident and not a
    message about it. */
 
 
