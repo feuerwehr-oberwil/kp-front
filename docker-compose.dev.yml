@@ -36,7 +36,8 @@ services:
   # restart also clears the databases that killed runs left behind.
   db-test:
     profiles: [test]
-    image: postgres:16-alpine
+    # CI's image (.github/workflows/ci.yml): the Alpine one sorts text in another order
+    image: mirror.gcr.io/library/postgres:16@sha256:c1b3783309b6499c795eed7c20135a1a4d25cae1b575c3d52c6f536129a1b109
     command: postgres -c max_connections=500 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=256MB
     environment:
       POSTGRES_USER: kpfront

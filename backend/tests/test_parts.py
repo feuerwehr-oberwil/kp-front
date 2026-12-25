@@ -24,10 +24,23 @@ def test_a_part_that_does_not_exist_is_refused(value: str):
         parse_part(value)
 
 
+def test_a_test_is_in_the_same_part_in_whatever_order_it_is_collected():
+    suite = [f"tests/test_x.py::test_{n}" for n in range(9)]
+    assert take(reversed(suite), (2, 2)) == take(suite, (2, 2))
+
+
 def test_pytest_keeps_the_part_it_was_asked_for():
     from conftest import pytest_collection_modifyitems
 
+    deselected = []
+
+    class Hook:
+        def pytest_deselected(self, items):
+            deselected.extend(items)
+
     class Config:
+        hook = Hook()
+
         def __init__(self, part):
             self.part = part
 
@@ -35,8 +48,16 @@ def test_pytest_keeps_the_part_it_was_asked_for():
             assert name == "--part"
             return self.part
 
-    items = list(range(10))
+    class Item:
+        def __init__(self, nodeid):
+            self.nodeid = nodeid
+
+    def ids(items):
+        return [item.nodeid for item in items]
+
+    items = [Item(f"t{n}") for n in (3, 0, 2, 1)]
     pytest_collection_modifyitems(Config(None), items)
-    assert items == list(range(10))
+    assert ids(items) == ["t3", "t0", "t2", "t1"]
     pytest_collection_modifyitems(Config((2, 2)), items)
-    assert items == [1, 3, 5, 7, 9]
+    assert ids(items) == ["t3", "t1"]
+    assert ids(deselected) == ["t0", "t2"]

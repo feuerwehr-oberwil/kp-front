@@ -53,6 +53,7 @@ import pytest_asyncio
 from db_guard import refusal
 from net_guard import block_outside
 from parts import parse_part, take
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Ensure config accepts a secret in local runs before app modules import settings.
@@ -105,8 +106,6 @@ def _worker_database_url() -> str | None:
     # pytest_configure stops the run anyway.
     if not (_XDIST_WORKER and _BASE_DATABASE_URL.startswith("postgresql")) or refusal(_BASE_DATABASE_URL):
         return None
-    from sqlalchemy.engine import make_url
-
     url = make_url(_BASE_DATABASE_URL)
     return url.set(database=f"{url.database}_{_XDIST_WORKER}").render_as_string(hide_password=False)
 
@@ -140,9 +139,12 @@ def pytest_addoption(parser) -> None:
     parser.addoption("--part", type=parse_part, metavar="I/N", help="run the I-th of N parts of the suite")
 
 
+@pytest.hookimpl(tryfirst=True)  # before `-k` and `-m`: they do not move a test to another part
 def pytest_collection_modifyitems(config, items: list) -> None:
     if part := config.getoption("--part"):
-        items[:] = take(items, part)
+        mine = take((item.nodeid for item in items), part)
+        config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in mine])
+        items[:] = [item for item in items if item.nodeid in mine]
 
 
 @pytest.hookimpl(optionalhook=True)  # pytest-xdist's
@@ -195,16 +197,12 @@ def pytest_configure(config) -> None:
 
 def pytest_sessionstart(session) -> None:
     if _WORKER_DATABASE_URL:
-        from sqlalchemy.engine import make_url
-
         name = make_url(_WORKER_DATABASE_URL).database
         # DROP first: a run that was killed leaves its database behind, and that is harmless.
         asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)', f'CREATE DATABASE "{name}"'))
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:
-    from sqlalchemy.engine import make_url
-
     # Best effort — a leftover database or table is cleared by the next run, and a failure
     # here must never hide the actual result.
     with contextlib.suppress(Exception):
@@ -254,7 +252,8 @@ class _Cleaner:
         from app.database import Base
 
         if self._connection is None or self._connection.is_closed():
-            self._connection = await asyncpg.connect(url.replace("+asyncpg", "", 1))
+            # the parts as SQLAlchemy reads them, so that both are on the same database
+            self._connection = await asyncpg.connect(**make_url(url).translate_connect_args(username="user"))
         tables = Base.metadata.sorted_tables
         statements = [f'DELETE FROM "{table.name}"' for table in reversed(tables)]  # noqa: S608 – our own models
         statements += [

@@ -367,7 +367,11 @@ _licenses-backend:
 # (CI's «Backend tests (i/n)»; part = i/n, every n-th test – backend/tests/parts.py.)
 # One part of the backend suite against the database in DATABASE_URL.
 [group('Quality')]
-ci-backend-tests part: (_pytest "--durations=15" "--part" part)
+ci-backend-tests part: _needs-database (_pytest "--durations=15" "--part" part)
+
+# Without one pytest runs on SQLite and skips the tests that need Postgres – and is green.
+_needs-database:
+    @[ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: use just ci-backend, or name a test database" >&2; exit 1; }
 
 # CVE-2026-137940 requires ImageMath division or modulo. Neither the app nor its dependencies
 # use ImageMath. Only Pillow's own module may mention it. Remove this exception on upgrade
@@ -445,7 +449,8 @@ _on-test-db *args:
     #!/usr/bin/env bash
     set -euo pipefail
     compose() { docker compose -f docker-compose.dev.yml "$@"; }
-    compose up -d --wait --no-recreate db-test
+    # again when it fails: of two worktrees that create it at the same moment, one is refused
+    compose up -d --wait --no-recreate db-test || compose up -d --wait --no-recreate db-test
     db="kpfront_test_$$"
     compose exec -T db-test createdb -U kpfront "$db"
     trap 'compose exec -T db-test dropdb -U kpfront "$db"' EXIT

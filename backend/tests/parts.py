@@ -6,7 +6,7 @@ stale: 248 / 233 s of test time in two parts, 125 / 122 / 123 / 111 s in four (2
 is in exactly one part, whatever is added (tests/test_parts.py).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 
 
 def parse_part(value: str) -> tuple[int, int]:
@@ -17,6 +17,8 @@ def parse_part(value: str) -> tuple[int, int]:
     return index, total
 
 
-def take[T](items: Sequence[T], part: tuple[int, int]) -> list[T]:
+def take(node_ids: Iterable[str], part: tuple[int, int]) -> set[str]:
+    """The tests of that part. By name, not by place: every runner and every pytest-xdist worker
+    collects for itself, and a test must be in the same part whatever order they come in."""
     index, total = part
-    return list(items[index - 1 :: total])
+    return set(sorted(node_ids)[index - 1 :: total])
