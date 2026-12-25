@@ -34,18 +34,22 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 
 - `just ci-frontend`: lint (the app, the e2e specs, the build configs and `scripts/`),
   browser-spec types and inventory, build-config types (`tsconfig.node.json`: `vite.config.ts`,
-  `vitest.mutation.config.ts`), the types of the sync harness (`tsconfig.sim.json`: `sim/`),
-  the app types and the production build, hidden sourcemaps, bundle/site checks, vulnerability and
-  license audits. Lint, the app types, the other types and the build run side by side.
+  `vitest.config.ts` and its pool, `vitest.mutation.config.ts`), the types of the sync harness
+  (`tsconfig.sim.json`: `sim/`), the app types and the production build, hidden sourcemaps,
+  bundle/site checks, vulnerability and license audits. Lint, the app types, the other types and
+  the build run side by side.
 - `just ci-lint-typed`: the type-aware lint of `src/` (`pnpm lint:typed`, `eslint.typed.config.js`),
   today one rule, `no-floating-promises`. CI's Frontend job runs it beside `ci-frontend`. It is not
   part of `ci-frontend`, so the pre-push hook skips it: with the untyped rules in one process eslint
   ran out of heap (26.11.2026).
-- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
-  four workers so it can coexist with TypeScript and pytest on a developer machine, eight
-  under `ci-no-backend`, where no pytest runs beside it. The plain tests of the sync harness
-  (`sim/repro/`) are part of it. The merge properties, the engine simulator and its campaign
-  are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
+- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It starts as
+  many workers as the machine has room for (`scripts/unit-pool.ts` · `unitWorkers`: three quarters
+  of the CPUs, fewer on a busy machine, all of them on a runner with four); `just ci-unit 4` sets
+  the number. `ci-all` runs four, so it can coexist with TypeScript and pytest, and `ci-no-backend`
+  eight. How the suite runs, and in parts on several machines: [below](#the-unit-suite). The plain
+  tests of the sync harness (`sim/repro/`) are part of it. The merge properties, the engine
+  simulator and its campaign are long by design and run by hand only
+  ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
   (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
@@ -268,6 +272,37 @@ every row of every table and every file's checksum (`.github/scripts/drill-inven
 copy starts, takes the PIN and shows the photo. It gates no merge; a red scheduled run opens the
 `restore-drill` issue, the next green one closes it.
 
+## The unit suite
+
+`vitest.config.ts` runs the test files in **warm workers** (since 25.12.2026): a worker process
+takes one file after the other instead of ending after each. Starting a process, jsdom and React
+again for every one of 895 files was more than half of the bill. Between two files the worker
+clears the timers, closes the jsdom window, evaluates our own modules again and puts the globals
+and `process.env` back (`scripts/unit-worker.ts` lists it; `scripts/unit-pool.test.mjs` proves it
+with files that leave all of that dirty). So a test file still starts clean, with two things to know:
+
+- **Module state of a package stays**, except for the packages named in `server.deps.inline`. A
+  package whose state a test can change belongs into that list.
+- **React prints some warnings once per process.** Assert «no React warning» only for one that it
+  repeats, such as two equal keys.
+
+A file that fails ends its worker, so a test that hangs does not take the next file with it.
+When a test behaves differently in the suite than alone:
+
+- `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.
+- `pnpm test --sequence.seed=7` runs the files in another order, the same one for the same number;
+  with `--sequence.shuffle` the tests inside each file change their order too.
+
+**In parts, on several machines.** `just ci-unit-shard 1/3` runs a third of the files, by estimated
+work, and writes `.vitest-reports/`; `just ci-unit-merge` needs that folder from all shards, from the
+same commit at the same path. It adds up the coverage, checks the floor and writes
+`coverage/coverage-summary.json`. It refuses reports that are not the whole suite: a test file that
+ran in no shard, or in two. A shard alone checks no floor.
+
+**Coverage** is V8's. `scripts/unit-coverage.ts` adds the reports of the test files up 50 at a time
+instead of one by one, which took 42 s after the last test. The files that no test loads count as
+uncovered, as before.
+
 ## Tests, ratchets and holds
 
 Moved here from AGENTS.md on 2026-10-18, wording unchanged.
@@ -456,9 +491,9 @@ That job reads the layer cache (scope `ci-amd64`) and writes it on `main` only: 
 code receives no registry-write token.
 
 The frontend Docker stage copies only its actual inputs: source, public assets, package/lock
-files, TypeScript/Vite config, `index.html`, and the coverage floor read by Vite's config. Add a
-copy when introducing another build-time input: without it «Image» goes red, because the runner
-builds the SPA from the whole checkout and the Dockerfile only from its copies. CI stamps the full revision in its image
+files, TypeScript/Vite config and `index.html`. Add a copy when introducing another build-time
+input: without it «Image» goes red, because the runner builds the SPA from the whole checkout and the
+Dockerfile only from its copies. CI stamps the full revision in its image
 label and runtime via `RUNTIME_GIT_SHA`, leaving the frontend's existing test-build stamp alone.
 Source/release builds still stamp their full revision in both stages, so changing that revision
 also rebuilds their SPA. Python dependencies are installed as the runtime
