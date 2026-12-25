@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.spyOn(deploymentConfig, 'ensureSessionConfig').mockResolvedValue()
   vi.spyOn(deploymentConfig, 'hasStationConfig').mockReturnValue(true)
 })
-// ⚠️ No global RTL auto-cleanup in this repo (vite.config · test has no setupFiles), and these
+// ⚠️ No global RTL auto-cleanup in this repo (src/test/jsdom.setup.ts cleans up per FILE), and these
 // tests fire a WINDOW event: a provider left mounted by the previous test would answer it too.
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 

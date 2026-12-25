@@ -32,7 +32,7 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 
 - `just ci-frontend`: lint (the app, the e2e specs, the build configs and `scripts/`),
   browser-spec types and inventory, build-config types (`tsconfig.node.json`: `vite.config.ts`,
-  `vitest.mutation.config.ts`), the types of the sync harness (`tsconfig.sim.json`: `sim/`),
+  `vitest.config.ts` and its pool, `vitest.mutation.config.ts`), the types of the sync harness (`tsconfig.sim.json`: `sim/`),
   production build (including app types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
 - `just ci-lint-typed`: the type-aware lint of `src/` (`pnpm lint:typed`, `eslint.typed.config.js`),
   today one rule, `no-floating-promises`. CI's Frontend job runs it after `ci-frontend`. It is not
@@ -40,7 +40,8 @@ in parallel, and `just ci-no-backend` runs all but the backend:
   ran out of heap (26.11.2026).
 - `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
   four workers so it can coexist with TypeScript and pytest on a developer machine, eight
-  under `ci-no-backend`, where no pytest runs beside it. The plain tests of the sync harness
+  under `ci-no-backend`, where no pytest runs beside it. How it runs: [below](#the-unit-suite).
+  The plain tests of the sync harness
   (`sim/repro/`) are part of it. The merge properties, the engine simulator and its campaign
   are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
@@ -259,6 +260,27 @@ every row of every table and every file's checksum (`.github/scripts/drill-inven
 copy starts, takes the PIN and shows the photo. It gates no merge; a red scheduled run opens the
 `restore-drill` issue, the next green one closes it.
 
+## The unit suite
+
+`vitest.config.ts` runs the test files in **warm workers** (since 25.12.2026): a worker process
+takes one file after the other instead of ending after each. Starting a process, jsdom and React
+again for every one of 895 files was more than half of the bill. Between two files the worker
+clears the timers, closes the jsdom window, evaluates our own modules again and puts the globals
+and `process.env` back (`scripts/unit-worker.ts` lists it; `scripts/unit-pool.test.mjs` proves it
+with files that leave all of that dirty). So a test file still starts clean, with two things to know:
+
+- **Module state of a package stays**, except for the packages named in `server.deps.inline`. A
+  package whose state a test can change belongs into that list.
+- **React prints some warnings once per process.** Assert «no React warning» only for one that it
+  repeats, such as two equal keys.
+
+A file that fails ends its worker, so a test that hangs does not take the next file with it.
+When a test behaves differently in the suite than alone:
+
+- `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.
+- `pnpm test --sequence.seed=7` runs the files in another order, the same one for the same number;
+  with `--sequence.shuffle` the tests inside each file change their order too.
+
 ## Tests, ratchets and holds
 
 Moved here from AGENTS.md on 2026-10-18, wording unchanged.
@@ -389,8 +411,7 @@ transition; release builds can read both scopes. The standalone «Visual baselin
 still builds its own image through the same composite action.
 
 The frontend Docker stage copies only its actual inputs: source, public assets, package/lock
-files, TypeScript/Vite config, `index.html`, and the coverage floor read by Vite's config. Add a
-copy when introducing another build-time input. Backend/docs/workflow changes should reuse the
+files, TypeScript/Vite config and `index.html`. Add a copy when introducing another build-time input. Backend/docs/workflow changes should reuse the
 SPA layer in CI; frontend changes must invalidate it. CI stamps the full revision in its image
 label and runtime via `RUNTIME_GIT_SHA`, leaving the frontend's existing test-build stamp alone.
 Source/release builds still stamp their full revision in both stages, so changing that revision

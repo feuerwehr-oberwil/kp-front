@@ -1,5 +1,3 @@
-/// <reference types="vitest/config" />
-
 /*
  * **The precache is the field app; `/admin` is online-only** (2026-09-23). Every device used to
  * install the AdminApp chunk (~250 KB JS + ~90 KB CSS) and its lazy map/alignment chunks with
@@ -574,28 +572,6 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // `--mode app`: VITE_API_PROXY is the app's proxy (ios/App/ProxyCheck), which also answers /__kp
       proxy: { [app ? '^/(api|__kp)/' : '/api']: { target: apiTarget, changeOrigin: true } },
-    },
-    test: {
-      // Fast, dependency-light unit tests for pure lib code. jsdom only where a test needs
-      // the DOM (the hook test); most run in the default node environment.
-      environment: 'node',
-      // sim/repro: the plain tests of the sync harness. Its long parts (the merge properties, the
-      // engine simulator) have a config of their own and stay outside this suite (sim/README.md).
-      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'sim/repro/**/*.test.ts'],
-      // jsdom files start with a matchMedia that matches no query (the file says why)
-      setupFiles: ['src/test/jsdom.setup.ts'],
-      // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`pnpm test:coverage`), and
-      // fails below the floor in scripts/coverage-floor.json. The floor only goes up —
-      // `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point of
-      // slack, so an unrelated refactor does not trip it) and never lowers it. Components count
-      // too: a surface without a test should show as a gap, not be outside the measurement.
-      coverage: {
-        provider: 'v8',
-        include: ['src/**/*.{ts,tsx}'],
-        exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.setup.tsx', 'src/**/*.bench.ts', 'src/**/*.d.ts'],
-        reporter: ['text-summary', 'json-summary'],
-        thresholds: JSON.parse(readFileSync(new URL('./scripts/coverage-floor.json', import.meta.url), 'utf-8')).floor,
-      },
     },
     build: {
       // ⚠️ HIDDEN sourcemaps (24.09.2026): written next to every chunk, referenced by none. Without

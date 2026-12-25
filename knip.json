@@ -5,5 +5,5 @@
   "ignoreDependencies": ["@fontsource-variable/sora", "@fontsource-variable/spline-sans-mono"],
   "ignoreIssues": { "src/lib/audioImport.ts": ["duplicates"] },
   "ignoreExportsUsedInFile": true,
-  "vitest": { "config": ["sim/vitest.config.ts"] }
+  "vitest": { "config": ["vitest.config.ts", "sim/vitest.config.ts", "scripts/fixtures/*/vitest.config.ts"] }
 }
