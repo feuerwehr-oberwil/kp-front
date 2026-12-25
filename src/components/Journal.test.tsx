@@ -1001,3 +1001,10 @@ describe('Journal · the device footnote', () => {
     expect(named()).toEqual(['d6'])
   })
 })
+
+it('a row that waits for the network carries one mark, its picture\'s upload included', () => {
+  setup({ unsentIds: new Set(['r3']), mediaStatusOf: (id) => id === 'r1' ? undefined : 'pending' })
+  const marks = (id: string) => [...document.querySelectorAll(`[data-ev="${id}"] .jr-media-state`)].map((m) => m.textContent)
+  expect(marks('r3')).toEqual([appConfig.copy.journal.delivery.onlyHere])
+  expect(marks('r2')).toEqual([appConfig.copy.journal.mediaPending])
+})

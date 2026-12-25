@@ -303,7 +303,8 @@ export const JournalRow = memo(function JournalRow({
                 <span>{appConfig.copy.report.transcript}</span>
               </span>
             )}
-            {mediaState && (
+            {/* «nur auf diesem Gerät» says it for the row's picture or recording too: one mark a row */}
+            {mediaState && !(unsent && mediaState === 'pending') && (
               <span className={`jr-media-state ${mediaState === 'failed' ? 'failed' : 'pending'}`}
                 title={mediaState === 'failed' ? C.mediaFailed : C.mediaPending}>
                 {/* the upload arrow, the one «noch nicht synchronisiert» mark (duck sweep FEEDBACK.7): the ⟳ it
