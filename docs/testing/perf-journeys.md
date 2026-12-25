@@ -31,6 +31,12 @@ Trupps inside. The journeys never measure an empty app.
 `cold-start` and `warm-reload` also record `ready_<wait>_ms` (`sym`, `map`, `plans`, `wx`, and `cap` when the 8 s cap lifted it, `cover` when it was off): when each wait of the opening cover held (`lib/bootCover`, `harness · coverMarks`), so the last one names what kept the snail up. Not in the baseline (26.11.2026): they show as 🆕 and gate nothing until a baseline is accepted.
 `cold-start.login_cover_off_ms` (27.11.2026, not in the baseline either) is when the boot cover is gone over the kiosk roster – what a kiosk user waits for, later than `login_screen_ms` by the snail's entrance.
 
+CI walks the journeys in three parts (`e2e/suites.ts` · `JOURNEY_PARTS`: `idle`, `taps`, `edits`),
+each on a runner of its own with nothing beside it, on a fresh stack, with its own `env`. In one row
+they took 230 s. Every part begins with the cold start, as the one row does: with a warm reload as
+the first thing a fresh stack ever saw, the reload took up to 35 % longer. Only `idle` reports the cold
+start. `just perf` still walks them all in one row, and a new journey goes to `edits` by itself.
+
 Every number is **lower-is-better**. `perf-results/<journey>.json` also records the API routes the
 journey called. When a request count moves, the report shows which routes changed.
 
@@ -40,7 +46,9 @@ journey called. When a request count moves, the report shows which routes change
   The weather and the Overpass building outlines are backend routes that only proxy a third
   party, so they get a canned answer. External requests are still **counted**
   as distinct hosts (`*.external_hosts`): for an offline-first app a new external dependency is a
-  regression. Tile counts are not gated, because how many land inside a window is timing.
+  regression. Tile counts are not gated, because how many land inside a window is timing. In CI the
+  backend's own weather client is off too (`OPEN_METEO_URL` empty): 20 s after its start it writes the real
+  wind to every running Einsatz, and a walk begins about then.
 - **Diagnostics are not app traffic** (08.11.2026). `/api/diag/*` – the launch timing line and the
   crash sink – leaves the API request counts and `cold-start.writes` (`harness · isAppApi`): a
   device sends it once per launch or per error, and whether it lands inside a window is timing.
@@ -73,7 +81,8 @@ journey called. When a request count moves, the report shows which routes change
   re-accepted from CI runs of that change.
 - **Time budgets follow the machine, upwards only.** `env.calibration` times a fixed workload. The
   report scales every `ms` budget by today's calibration over the baseline's, clamped to ×1–1.5
-  (`scripts/perf-gate.mjs · speedFactor`). A runner faster than the baseline's keeps the baseline's
+  (`scripts/perf-gate.mjs · speedFactor`). Each number is scaled by the calibration of the walks that
+  hold it: a slow runner under one part gives the other parts no room. A runner faster than the baseline's keeps the baseline's
   budget: the fast kind of GitHub runner calibrates ×0.76 of the baseline's kind, but the app's
   times there are only ×0.90 (`edit.karte_script_ms` ×0.96). The old floor of ×0.67 failed
   unchanged builds on it seven times between 13.10. and 18.10.2026, every time on the Karte.
@@ -84,8 +93,8 @@ journey called. When a request count moves, the report shows which routes change
   poll could tick inside the window. The journey now starts right after a positions tick, waits
   for the long poll to re-arm after each Meldung (untimed), and waits for the audit POST. Each
   Meldung then costs one POST, one pull and one long-poll wake.
-- **A regression is confirmed before it fails.** If the first run regresses, CI walks the journeys
-  again, and every number takes its best of the two runs. Noise only ever makes a number worse,
+- **A regression is confirmed before it fails.** If the first walk of a part regresses, CI walks that
+  part again, and every number takes its best of the two. Noise only ever makes a number worse,
   so a regression in both runs is real.
 - **The baseline is the typical walk, not the luckiest** (10.11.2026). A build is judged by one
   walk, so `just perf-accept` takes several runs and writes the **median** of every time. See
@@ -152,7 +161,8 @@ changed. The raw numbers are the `perf-results` artifact.
 ## Accepting a baseline
 
 `just perf-accept` downloads the runs' numbers and rewrites `e2e/perf/baseline.json`, keeping the
-`tolerance` block. Take the baseline from CI runs, never from a local one. Counts and bytes would
+`tolerance` block. It writes none when the walks lack a number the old one has: a journey removed on
+purpose is deleted from the baseline by hand first. Take the baseline from CI runs, never from a local one. Counts and bytes would
 match, but times and heap come from a different machine.
 
 **Give it five to seven runs of the same code** whenever they exist: the PR's run plus its
@@ -163,8 +173,8 @@ gh run list --branch main --workflow ci.yml --status success --limit 7
 just perf-accept 42805629593 42805619827 42773242324 …
 ```
 
-Every `perf-results/run*` directory in those runs is one **walk** (a run has two when its first
-one regressed). From the walks, `scripts/perf-gate.mjs · baselineOf` writes:
+Every `perf-results/run*` directory in those runs is one **walk**, or one part of it
+(`run1-idle`, `run1-taps`, `run1-edits`; a part has a `run2-` when its first one regressed). From the walks, `scripts/perf-gate.mjs · baselineOf` writes:
 
 | numbers | rule | Why |
 | --- | --- | --- |
@@ -179,8 +189,11 @@ the others'), and the gate never scales a budget down to answer for it. Its coun
 fast runner debounces twenty edits into 10 saves where the others send 12. The baseline records
 how many walks it was written from (`walks`).
 
-One run id still works and gives that run's numbers (the mean of its two walks' times, if it has
-two). Use it for a brand-new journey or when a change has only one run. The next accept from
+The parts of one run can land on different kinds of runner. When the parts left out were the only
+ones that hold a number, the command writes nothing and names it: give it one more run.
+
+One run id still works when its three parts ran on one kind of runner, and gives that run's numbers
+(the mean of its two walks' times, if a part has two). Use it for a brand-new journey or when a change has only one run. The next accept from
 several runs replaces it.
 
 **Only some numbers moved, for a reason outside the app** (a browser bump, 21.11.2026): move only

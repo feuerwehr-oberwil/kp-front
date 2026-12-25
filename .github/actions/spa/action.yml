@@ -1,0 +1,27 @@
+name: Build the SPA on the runner
+description: >-
+  The same `vite build` as the Dockerfile's `frontend` stage, laid out as that stage leaves it, so
+  the image build can take the folder in the stage's place (.github/scripts/image.sh whole). Here it
+  takes ~15 s, in the stage ~110 s: the dependencies are installed already, and types are checked in
+  «Frontend static». Needs node-deps first.
+outputs:
+  dir:
+    description: The folder that stands in for the `frontend` stage (it holds app/dist)
+    value: ${{ steps.build.outputs.dir }}
+  fingerprint:
+    description: The built files as one hash (scripts/spa-fingerprint.mjs)
+    value: ${{ steps.build.outputs.fingerprint }}
+runs:
+  using: composite
+  steps:
+    - name: vite build
+      id: build
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/spa"
+        # no .git in the Dockerfile's build context: the same build stamp here (vite.config · gitSha)
+        GIT_DIR=/dev/null pnpm exec vite build
+        mkdir -p "$dir/app"
+        mv dist "$dir/app/dist"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "fingerprint=$(node scripts/spa-fingerprint.mjs "$dir/app/dist")" >> "$GITHUB_OUTPUT"

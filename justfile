@@ -303,8 +303,8 @@ ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 
 # (CI's «Frontend static» job. lint: per-rule ratchet against scripts/eslint-baseline.json; knip:
 # against scripts/knip-baseline.json; the e2e specs, the build configs and the sync harness have
-# their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); `pnpm build` holds
-# the app typecheck and is the only step that parses CSS; sourcemaps exist, are referenced by no
+# their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); the build is the
+# only step that parses CSS; sourcemaps exist, are referenced by no
 # shipped file and are not precached (docs/SOURCEMAPS.md); the bundle budget is +5 % against
 # scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
 # sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
@@ -312,27 +312,39 @@ ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 # fails on a production dependency with an AGPL-incompatible license. The steps in `_ci-frontend`
 # read nothing but the tree: after a pass they are skipped on the same tree (scripts/tree-stamp.sh).
 # The audit reads the advisory database, so it runs every time.)
-# Frontend static checks and production build (application tsc is part of pnpm build).
+# Frontend static checks and production build.
 [group('Quality')]
 ci-frontend:
     scripts/tree-stamp.sh ci-frontend just _ci-frontend
     pnpm audit --prod --audit-level high
 
-# The steps of `ci-frontend` that read nothing but the tree.
-_ci-frontend:
+# The steps of `ci-frontend` that read nothing but the tree, side by side: in one row they took
+# 106 s on a GitHub runner (24.12.2026), most of it `tsc` on one core.
+[parallel]
+_ci-frontend: _frontend-lint _frontend-types _frontend-configs _frontend-build
+
+_frontend-lint:
     pnpm lint
     pnpm knip
+    node site/build.mjs --check
+    python3 scripts/check_licenses.py frontend
+
+# (`_frontend-types` and `_frontend-build` are `pnpm build` in two halves.)
+_frontend-types:
+    pnpm exec tsc --noEmit
+
+_frontend-configs:
     pnpm exec tsc -p tsconfig.e2e.json
     pnpm exec tsc -p tsconfig.node.json
     pnpm exec tsc -p tsconfig.sim.json
     node scripts/check-e2e-suites.mjs
-    pnpm build
+
+_frontend-build:
+    pnpm exec vite build
     node scripts/check-sourcemaps.mjs
     node scripts/check-bundle-size.mjs
-    node site/build.mjs --check
-    python3 scripts/check_licenses.py frontend
 
-# (CI's «Frontend static» job runs it after ci-frontend. It is not part of ci-frontend, so the
+# (CI's «Frontend static» job runs it beside ci-frontend. It is not part of ci-frontend, so the
 # pre-push hook skips it: beside the untyped rules eslint went past its heap, and alone it takes
 # about as long as `pnpm lint` – eslint.typed.config.js.)
 # Type-aware lint of src/, per-rule ratchet against scripts/eslint-typed-baseline.json.
@@ -345,6 +357,27 @@ ci-lint-typed:
 [group('Quality')]
 ci-unit workers="4":
     pnpm test:coverage --maxWorkers={{workers}}
+
+# (CI's «Frontend unit tests (i/n)»; part = i/n. The results go to .vitest-reports/ for ci-unit-merge.
+# A part covers a part of src/, so the floor is off here and held once, over all parts, there.)
+# One part of the frontend suite with its coverage.
+[group('Quality')]
+ci-unit-shard part workers="4":
+    rm -rf .vitest-reports
+    pnpm test:coverage --maxWorkers={{workers}} --shard={{part}} --reporter=default --reporter=blob --coverage.reporter=text-summary \
+      --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+
+# (CI's «Frontend (tsc + build)», after every part.)
+# Merge .vitest-reports/ into one result and hold the global coverage floor.
+[group('Quality')]
+ci-unit-merge:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # blob-<i>-<n>.json: a part that is missing would only show as less coverage
+    want=$(ls .vitest-reports | sed -nE 's/^blob-[0-9]+-([0-9]+)\.json$/\1/p' | sort -u)
+    have=$(ls .vitest-reports | grep -c '^blob-')
+    [ "$have" = "$want" ] || { echo "ci-unit-merge: $have part(s) in .vitest-reports, want: ${want:-none}" >&2; exit 1; }
+    pnpm exec vitest run --merge-reports --coverage --reporter=dot
 
 # Backend checks against a throwaway database on the test Postgres, including migration/model drift.
 [group('Quality')]
