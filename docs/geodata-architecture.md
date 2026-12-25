@@ -177,7 +177,8 @@ nobody sees the map, so the map opens in one go:
   `firstMapStyle`), so the tiles leave with the map and not after two React passes. Theme, base or
   link moved meanwhile → `lib/useOpeningTiles` · `useBornStyle` paints or hides that raster before it
   asks for a tile, and `MapLayers` adds the right one as always;
-- its tiles come **without their 300 ms fade** (`useTileFade`); one second after the cover the fade is back;
+- its tiles stand **at once**, as on every other map of the app: MapLibre fades the tiles of a raster that comes with
+  the style, unless its paint says 0 (`lib/baseRasters` · `TILES_AT_ONCE`);
 - the drawings, the labels and the frame are worked out **once the style stands**, while the tiles are
   on their way. A tablet turned meanwhile is framed again at `load`.
 

@@ -53,7 +53,7 @@ import { MapMarkers } from './MapMarkers'
 import { LinePumpMarkers, RelayPumpMarkers } from './RelayPumpMarkers'
 import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
-import { firstMapStyle, TILES_AT_ONCE } from '../lib/baseRasters'
+import { firstMapStyle } from '../lib/baseRasters'
 import { WeatherRadarSource } from './weatherLazy'
 // long-press to delete a path vertex (touch — desktop right-click kept); the placed-object
 // move threshold lives in MapMarkers with the entity-drag logic.
@@ -579,7 +579,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   /** only the map the cover hides: one rebuilt after a lost WebGL context is in view */
   const covered = !!underCover && gl.generation === 0
   const [bornStyle] = useState(() => (underCover
-    ? firstMapStyle(layers, { isVisible, online: navigator.onLine !== false, night, tileFade: TILES_AT_ONCE })
+    ? firstMapStyle(layers, { isVisible, online: navigator.onLine !== false, night })
     : undefined))
   // ── the line-end magnets: a dragged end and a line being drawn (components/useMapMagnet) ──
   const {
@@ -1600,7 +1600,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
       <MapOpening onStyled={covered ? mapStands : undefined} loaded={mapLoaded} onWhole={whole} />
-      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} underCover={covered} bornStyle={covered ? bornStyle : undefined} />
+      <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={covered ? bornStyle : undefined} />
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen
           owns visibility + transparency; they sit above the basemap and below every tactical

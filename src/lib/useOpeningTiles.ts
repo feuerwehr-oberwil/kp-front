@@ -1,30 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { Map as MlMap, StyleSpecification } from 'maplibre-gl'
-import { TILES_AT_ONCE, TILES_FADE, type BaseRaster, type TileFade } from './baseRasters'
+import type { BaseRaster } from './baseRasters'
 
 // The base map's tiles while the opening cover hides the Karte (components/MapLayers).
-
-/** After the cover's own fade, so the repaint does not land in it. */
-const TILE_FADE_BACK_MS = 1_000
-
-/**
- * The paint that says how a raster tile appears: it fades in (300 ms), but not while the opening
- * cover hides the map. MapLibre reports `idle` only once the last tile's fade is over, and the cover
- * waits for that `idle`: every start stood 300 ms behind a picture that was already whole. The fade
- * is back a moment after the first `idle`, for the pans and zooms that follow.
- */
-export function useTileFade(map: MlMap | undefined, underCover: boolean): TileFade {
-  const [fade, setFade] = useState<TileFade>(underCover ? TILES_AT_ONCE : {})
-  const instant = fade === TILES_AT_ONCE
-  useEffect(() => {
-    if (!instant || !map) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const settled = () => { timer = setTimeout(() => setFade(TILES_FADE), TILE_FADE_BACK_MS) }
-    map.once('idle', settled)
-    return () => { map.off('idle', settled); clearTimeout(timer) }
-  }, [instant, map])
-  return fade
-}
 
 /** Between the style a map was born with (./baseRasters · firstMapStyle) and its loading, the
  *  theme, the base or the link can move – the daylight at the Einsatzort flips the theme right after

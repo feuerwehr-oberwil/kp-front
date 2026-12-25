@@ -19,12 +19,11 @@ const NIGHT_BASE_PAINT = { 'raster-brightness-max': 0.6, 'raster-saturation': -0
 // it near 0.14 when retuning, and the labels (≥ ~0.55 in the source) clip to white.
 const DARK_BASE_PAINT = { 'raster-brightness-min': 0.75, 'raster-contrast': 0.83 } as const
 
-/** How a raster tile appears: MapLibre's own fade, none, or that fade said out loud.
- *  ⚠️ «Back to the default» has to be the NUMBER: MapLibre takes an `undefined` as the duration of
- *  the fade itself, and no tile of that layer ever faded in again (6.14, TileManager). */
-export type TileFade = { 'raster-fade-duration'?: number }
-export const TILES_AT_ONCE: TileFade = { 'raster-fade-duration': 0 }
-export const TILES_FADE: TileFade = { 'raster-fade-duration': 300 }
+/** A tile stands at once. ⚠️ MapLibre (6.14) fades the tiles of a raster that comes with the style, and of
+ *  one whose fade was SET later – a `<Layer>` that only adds itself never fades. With a fade it
+ *  holds back the `idle` the opening cover waits for, and it keeps and draws the tiles of the zooms beside
+ *  the current one, ~15 % more work for each move of the map. */
+const TILES_AT_ONCE = { 'raster-fade-duration': 0 } as const
 
 /** What decides which raster of which base is on screen, and how it is painted. */
 export interface BaseLook {
@@ -32,7 +31,6 @@ export interface BaseLook {
   /** the browser's link state (lib/useOnline · useNetworkLink) */
   online: boolean
   night: boolean
-  tileFade: TileFade
 }
 
 /** The base on screen: the chosen one, or offline the one this device holds tiles of. */
@@ -63,10 +61,10 @@ export interface BaseRaster {
  * And MapLibre fixes maxzoom at source creation: the online and the offline source are both kept,
  * so a disconnect during a tile load cannot retain the online zoom ceiling.
  */
-export function baseRasters(b: LayerDef, shown: boolean, { online, night, tileFade }: Omit<BaseLook, 'isVisible'>): BaseRaster[] {
+export function baseRasters(b: LayerDef, shown: boolean, { online, night }: Omit<BaseLook, 'isVisible'>): BaseRaster[] {
   const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
   const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
-  const paint = { 'raster-opacity': (b.opacity ?? 100) / 100, ...tileFade }
+  const paint = { 'raster-opacity': (b.opacity ?? 100) / 100, ...TILES_AT_ONCE }
   return [false, true].flatMap((offline) => {
     const id = b.id + (offline ? '-offline' : '')
     const selected = shown && offline === !online

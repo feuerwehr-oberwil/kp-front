@@ -7,7 +7,7 @@ import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
 import { isNativeApp } from '../lib/nativePlatform'
 import { baseRasters, shownBase } from '../lib/baseRasters'
-import { useBornStyle, useTileFade } from '../lib/useOpeningTiles'
+import { useBornStyle } from '../lib/useOpeningTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
@@ -113,8 +113,6 @@ interface Props {
   preparedOverlays: PreparedMapOverlay[]
   isVisible: (id: LayerId) => boolean
   mapReady: boolean
-  /** the map is mounted under the opening cover (lib/bootCover) – lib/useOpeningTiles */
-  underCover?: boolean
   /** the style the map was constructed with, when it holds a base already – lib/useOpeningTiles */
   bornStyle?: StyleSpecification
 }
@@ -124,12 +122,11 @@ interface Props {
  * overlays, local Leitungskataster GeoJSON (point/line), and the prepared incident
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
-export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, underCover = false, bornStyle }: Props) {
+export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornStyle }: Props) {
   const map = useMap().current?.getMap()
-  const tileFade = useTileFade(map, underCover)
   const online = useNetworkLink()
   const night = useNightTheme()
-  const look = { isVisible, online, night, tileFade }
+  const look = { isVisible, online, night }
   const baseLayers = layers.filter((l) => l.base)
   const base = shownBase(layers, look)
   useBornStyle(map, bornStyle, baseLayers.flatMap((b) => baseRasters(b, b === base, look)))
@@ -190,7 +187,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, under
       {/* overlay raster layers (e.g. canton WMS) — above base, below zones/markers */}
       {layers.filter((l) => !l.base && l.tiles).map((o) => (
         <Source key={o.id} id={`s-${o.id}`} type="raster" tiles={o.tiles} tileSize={256} maxzoom={o.maxzoom} attribution={o.attribution}>
-          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id) && (online || !isNativeApp()))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100, ...tileFade }} />
+          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id) && (online || !isNativeApp()))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
         </Source>
       ))}
 
