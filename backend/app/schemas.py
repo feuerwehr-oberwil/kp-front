@@ -533,6 +533,20 @@ class WorkspacePut(BaseModel):
         return self
 
 
+class WorkspaceChangesPut(BaseModel):
+    """A full save that carries only what it changes (api/incidents · put_workspace_changes)."""
+
+    #: The steps from the blob at `base_rev` to the saved one (workspace_changes · Step).
+    changes: list[list[Any]]
+    #: The check of the WHOLE saved blob (workspace_changes · check_of).
+    check: str = Field(max_length=32)
+    base_rev: int
+    #: see WorkspacePut.edited_at
+    edited_at: datetime | None = None
+    #: see WorkspacePut.save
+    save: str | None = None
+
+
 #: A wide-open workspace holds hundreds of objects; the Atemschutz roster of one Einsatz is a
 #: handful of Trupps. The cap is a bad-client guard, not a doctrine limit.
 MAX_TRUPPS = 200

@@ -173,6 +173,17 @@ def check_of(text: str) -> str:
     return f"{zlib.crc32(raw):08x}-{len(raw)}"
 
 
+def rebuild(stored: Any, steps: list[Step], check: str) -> dict[str, Any] | None:
+    """The blob a device saved as steps on the `stored` one, or None when the steps do not lead to
+    the blob whose `check` it sent. A value of its own: it shares nothing with `stored`."""
+    try:
+        text = text_of(apply(stored, steps))
+        blob = json.loads(text) if check_of(text) == check else None
+    except (ValueError, RecursionError):
+        return None
+    return blob if isinstance(blob, dict) else None
+
+
 # --- What the last revisions changed ------------------------------------------------------------
 #
 # In-process, like live_wait's record of who wrote a revision, and for the same reason harmless

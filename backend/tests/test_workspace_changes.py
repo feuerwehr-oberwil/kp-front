@@ -13,10 +13,17 @@ import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from app import workspace_changes as wc
+from app.models import Incident, IncidentEvent
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "workspace_changes.json").read_text(encoding="utf-8"))["cases"]
+
+
+pg_only = pytest.mark.skipif(
+    not os.environ.get("KPF_TEST_BASE_DATABASE_URL"), reason="needs JSONB's key order: SQLite keeps the client's"
+)
 
 
 async def _login(client, user) -> None:
@@ -238,9 +245,7 @@ async def test_the_servers_own_write_is_on_record_too(client, editor, db_session
     assert _follow(held, answer) == (await _read(client, inc))["workspace"]
 
 
-@pytest.mark.skipif(
-    not os.environ.get("KPF_TEST_BASE_DATABASE_URL"), reason="needs JSONB's key order: SQLite keeps the client's"
-)
+@pg_only
 async def test_any_run_of_saves_leads_every_follower_to_the_blob(client, editor):
     """Random edits by two devices on every route; followers that are any number of revisions
     behind. Each one ends with the blob a download gives, and none of them had to download it."""
@@ -284,3 +289,169 @@ async def test_any_run_of_saves_leads_every_follower_to_the_blob(client, editor)
                 assert answer["changes"] is not None and len(answer["changes"]) == behind
                 assert wc.text_of(_follow(held.get(have, whole), answer)) == wc.text_of(whole)
         held[rev + 1] = whole
+
+
+# ── the save as changes ────────────────────────────────────────────────────────────────────────
+
+
+async def _save_changes(client, inc: str, rev: int, before: dict, after: dict, **more):
+    body = {"changes": wc.diff(before, after), "check": wc.check_of(wc.text_of(wc._as_stored(after))), "base_rev": rev}
+    return await client.put(
+        f"/api/incidents/{inc}/workspace/changes", json={**body, **more}, headers={"X-Workspace-Writer": "a"}
+    )
+
+
+async def _record(db, inc: str) -> list:
+    """What the audit says about the saves of an Einsatz, without what every Einsatz has of its own."""
+    rows = await db.execute(
+        select(IncidentEvent.op_type, IncidentEvent.source, IncidentEvent.user_id, IncidentEvent.payload_json)
+        .where(IncidentEvent.incident_id == uuid.UUID(inc), IncidentEvent.op_type.like("workspace.%"))
+        .order_by(IncidentEvent.seq)
+    )
+    return [tuple(row) for row in rows]
+
+
+@pg_only
+async def test_a_save_as_changes_is_the_full_save(client, editor, db_session):
+    """The same saves on two Einsätze, whole on one and as changes on the other: the same blob, the
+    same audit. With what the server itself does to a blob: a hostile colour is scrubbed, the
+    vehicles' `gps` stands, a check-in is noted."""
+    await _login(client, editor)
+    whole, changes = await _incident(client), await _incident(client)
+    gps = {"id": "tlf", "gps": {"zone": "vorOrt", "at": "2026-12-24T20:00:00Z"}}
+    states = [
+        {"schemaVersion": 4, "objects": [_row(f"o{i}", x=i / 7) for i in range(9)], "attendance": {}},
+        {
+            "schemaVersion": 4,
+            "objects": [_row(f"o{i}", x=i / 7) for i in range(9)],
+            "attendance": {"p1": {"in": "20:00"}},
+        },
+        {
+            "schemaVersion": 4,
+            "objects": [_row("o1", x=1 / 7, color='red" onload="x')],
+            "attendance": {"p1": {"in": "20:00"}},
+        },
+        {"schemaVersion": 4, "objects": [], "attendance": {}, "reportMeta": {"fahrzeuge": [gps], "note": "ü"}},
+        {
+            "schemaVersion": 4,
+            "objects": [],
+            "attendance": {},
+            "reportMeta": {"fahrzeuge": [{"id": "tlf"}], "note": "ü"},
+        },
+    ]
+    for rev, state in enumerate(states):
+        save = f"sv176080000000{rev}-1abc"
+        r = await client.put(
+            f"/api/incidents/{whole}/workspace", json={"workspace": state, "base_rev": rev, "save": save}
+        )
+        assert r.status_code == 200, r.text
+        held = (await _read(client, changes))["workspace"] or {}
+        r = await _save_changes(client, changes, rev, held, state, save=save)
+        if held:
+            assert (r.status_code, r.json()) == (200, {"workspace": None, "workspace_rev": rev + 1})
+        else:  # an Einsatz nobody saved yet has no blob to change
+            assert r.status_code == 422
+            await _save(client, changes, rev, state)
+        one, other = await _read(client, whole), await _read(client, changes)
+        assert wc.text_of(one["workspace"]) == wc.text_of(other["workspace"])
+    assert (await _record(db_session, whole))[1:] == (await _record(db_session, changes))[1:]
+
+
+@pytest.mark.parametrize("spoil", ["check", "steps", "path"])
+async def test_changes_that_do_not_lead_to_the_devices_blob_store_nothing(client, editor, spoil):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"a": 1})
+    body = {"changes": [["=", ["a"], 2]], "check": wc.check_of('{"a":2}'), "base_rev": 1}
+    if spoil == "check":
+        body["check"] = wc.check_of('{"a":3}')
+    elif spoil == "steps":
+        body["changes"] = [["=", ["a"], 3]]
+    else:
+        body["changes"] = [["=", ["b", "c"], 2]]
+    r = await client.put(f"/api/incidents/{inc}/workspace/changes", json=body)
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "workspace_changes_mismatch")
+    assert await _read(client, inc) == {"workspace": {"a": 1}, "workspace_rev": 1}
+
+
+async def test_a_stale_save_as_changes_is_the_same_conflict(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"a": 1})
+    await _save(client, inc, 1, {"a": 2})
+    r = await _save_changes(client, inc, 1, {"a": 1}, {"a": 3})
+    full = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": {"a": 3}, "base_rev": 1})
+    assert r.status_code == full.status_code == 409
+    assert r.json() == full.json()
+    assert (await _read(client, inc))["workspace"] == {"a": 2}
+
+
+async def test_a_closed_einsatz_refuses_and_takes_the_same_as_from_a_full_save(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    first = {"objects": [_row("o1", x=1)], "reportMeta": {"note": "a"}}
+    await _save(client, inc, 0, first)
+    assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": True})).status_code == 200
+
+    moved = {**first, "objects": [_row("o1", x=2)]}
+    r = await _save_changes(client, inc, 1, first, moved)
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "incident_closed")
+    r = await _save_changes(client, inc, 1, first, {**first, "reportMeta": {"note": "b"}})
+    assert r.status_code == 200  # the record stays open to a late correction
+    before = {**first, "reportMeta": {"note": "b"}}
+    r = await _save_changes(
+        client, inc, 2, before, {**moved, "reportMeta": {"note": "b"}}, edited_at="2020-01-01T00:00:00Z"
+    )
+    assert r.status_code == 200  # made before the close, arrived after it
+    assert (await _read(client, inc))["workspace"] == {**moved, "reportMeta": {"note": "b"}}
+
+
+async def test_an_older_builds_save_as_changes_is_refused_like_its_full_save(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"schemaVersion": 99, "a": 1})
+    r = await _save_changes(client, inc, 1, {"schemaVersion": 99, "a": 1}, {"schemaVersion": 3, "a": 1})
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "workspace_older_build")
+
+
+async def test_a_trupp_the_full_save_refuses_is_refused(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    trupp = {"id": "t1", "name": "Trupp 1", "status": "aktiv", "entryTime": "2026-09-25T12:00:00Z"}
+    await _save(client, inc, 0, {"trupps": [trupp]})
+    r = await _save_changes(client, inc, 1, {"trupps": [trupp]}, {"trupps": [{**trupp, "status": "erfunden"}]})
+    assert r.status_code == 422
+    assert (await _read(client, inc))["workspace"] == {"trupps": [trupp]}
+
+
+async def test_the_route_is_the_editors(client, editor, viewer):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"a": 1})
+    await client.post("/api/auth/logout")
+    await _login(client, viewer)
+    assert (await _save_changes(client, inc, 1, {"a": 1}, {"a": 2})).status_code == 403
+
+
+async def test_a_save_as_changes_is_followed_like_any_other(client, editor):
+    """Its device is told «only your own saves», the others get the change, and a device whose
+    answer was lost hears which save landed."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"a": 1})
+    save = "sv1760800000000-1abc"
+    assert (await _save_changes(client, inc, 1, {"a": 1}, {"a": 2}, save=save)).status_code == 200
+    own = await client.get(f"/api/incidents/{inc}/workspace?since=1&writer=a&have=1")
+    assert (own.status_code, own.headers["X-Workspace-Rev"]) == (304, "2")
+    assert (await _read(client, inc, "?since=1&writer=b&have=1"))["changes"] == [[["=", ["a"], 2]]]
+    assert (await _read(client, inc, "?after=1"))["next_save"] == save
+
+
+async def test_the_stored_row_is_not_touched_by_a_refused_rebuild(client, editor, db_session):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _save(client, inc, 0, {"rows": [_row("a", n=[1, 2])]})
+    stored = (await db_session.get(Incident, uuid.UUID(inc))).map_workspace_json
+    blob = wc.rebuild(stored, [["=", ["rows", "a", "x"], 1]], wc.check_of('{"rows":[{"n":[1,2],"x":1,"id":"a"}]}'))
+    assert blob is not None and blob["rows"][0]["n"] is not stored["rows"][0]["n"]
+    assert stored == {"rows": [_row("a", n=[1, 2])]}

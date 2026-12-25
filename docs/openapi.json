@@ -2253,6 +2253,92 @@
         }
       }
     },
+    "/api/incidents/{incident_id}/workspace/changes": {
+      "put": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Put Workspace Changes",
+        "description": "The full save, sent as what it changes: one edit is a few hundred bytes of a blob of\n~38 KB gzipped, and it travelled whole with every save (25.12.2026).\n\n⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the\nrow lock, and `check` proves that it IS the blob the device holds. From there it is the full\nPUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the\ndevice then sends the whole blob. So this route never has to say why a save is wrong.",
+        "operationId": "put_workspace_changes_api_incidents__incident_id__workspace_changes_put",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "X-Workspace-Writer",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Writer"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceChangesPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/workspace/trupps": {
       "put": {
         "tags": [
@@ -29543,6 +29629,58 @@
         ],
         "title": "WorkbookPreview",
         "description": "The whole confirmation screen's payload. Nothing is written to produce it."
+      },
+      "WorkspaceChangesPut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Check"
+          },
+          "base_rev": {
+            "type": "integer",
+            "title": "Base Rev"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "save": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes",
+          "check",
+          "base_rev"
+        ],
+        "title": "WorkspaceChangesPut",
+        "description": "A full save that carries only what it changes (api/incidents · put_workspace_changes)."
       },
       "WorkspaceOut": {
         "properties": {

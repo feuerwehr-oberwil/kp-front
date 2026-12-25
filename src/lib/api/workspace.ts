@@ -6,7 +6,7 @@ import { ApiError, apiBeacon, apiGet, apiGetRaw, apiPut, LONG_POLL_TIMEOUT_MS } 
 import type { Trupp } from '../../types'
 import type { CachedWithout, Out } from './wire'
 import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
-import { applyWorkspaceSteps, checkOf, storedText, type Step } from './workspaceChanges'
+import { applyWorkspaceSteps, checkOf, diffWorkspace, storedText, type Step } from './workspaceChanges'
 
 /** The blob on the wire. The app's typed view is `Saved` (lib/workspace): a `Saved` is a
  *  Workspace as it stands, and the way back in is sanitizeWorkspace, never a cast. */
@@ -29,6 +29,8 @@ export interface ServerCopy { rev: number; workspace: Workspace }
  *  is rebuilt from it is compared with the server's check, and thrown away when it is not equal. */
 let lastCopy: (ServerCopy & { id: string }) | null = null
 const copyOf = (id: string) => (lastCopy?.id === id ? lastCopy : null)
+/** Whether the server takes a save as changes: it said so when it answered `have`. */
+let takesChanges = false
 
 /** What a read answers when it was asked with `have`: the whole blob, or the steps of each
  *  revision since and the check of the blob they lead to. An older backend has neither field. */
@@ -43,10 +45,11 @@ function keep(id: string, read: WorkspaceRead): WorkspaceRead {
  *  blob from the copy held here – the caller then asks again for all of it. */
 function wholeOf(id: string, answer: ReadAnswer, held: ServerCopy | null): WorkspaceRead | null {
   const { changes, check, ...read } = answer
+  takesChanges = changes !== undefined
   if (changes) {
     let text: string | null = null
     try { text = held && storedText(changes.reduce(applyWorkspaceSteps, held.workspace as unknown)) } catch { /* they do not fit */ }
-    if (text === null || checkOf(text) !== check) { lastCopy = null; return null }
+    if (text === null || checkOf(text) !== check) { lastCopy = null; takesChanges = false; return null }
     // parsed anew, as a download is: no object is shared with the copy (or with what is on screen)
     read.workspace = JSON.parse(text) as Workspace
   }
@@ -78,13 +81,40 @@ export async function getWorkspace(id: string, after?: number, cached?: ServerCo
 // `edited_at` (review of #235): when the newest edit in this save was made — a closed Einsatz
 // takes a save made before its close (backend · happened_after_close). Omitted when unknown.
 // `save` (also on the slices and their beacons): the id of this save, see getWorkspace.
-export const putWorkspace = (id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string) =>
-  apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace?slim=1`, {
-    workspace,
-    base_rev,
-    ...(edited_at ? { edited_at } : {}),
-    ...(save ? { save } : {}),
-  }, writerHeader(writer))
+export async function putWorkspace(id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string): Promise<WorkspaceOut> {
+  const path = `/api/incidents/${id}/workspace`
+  const stamps = { base_rev, ...(edited_at ? { edited_at } : {}), ...(save ? { save } : {}) }
+  const difference = changesSince(id, base_rev, workspace)
+  let answer: WorkspaceOut | null = null
+  if (difference) {
+    try {
+      answer = await apiPut<WorkspaceOut>(`${path}/changes`, { ...difference, ...stamps }, writerHeader(writer))
+    } catch (e) {
+      // ⚠️ Only what says «not in this form» is answered with the other form. A conflict, a refusal, a
+      // lost line or a server that is down is the answer to the SAVE, and the engine's to handle:
+      // sent again at once, it would be a second save that nobody asked for.
+      if (!(e instanceof ApiError) || !NOT_IN_THIS_FORM.has(e.status)) throw e
+      takesChanges = false
+    }
+  }
+  answer ??= await apiPut<WorkspaceOut>(`${path}?slim=1`, { workspace, ...stamps }, writerHeader(writer))
+  lastCopy = { id, rev: answer.workspace_rev, workspace }
+  return answer
+}
+/** The route is not there (an older server after a rollback), the changes do not lead to the check,
+ *  or the server tripped over them. Nothing was stored. */
+const NOT_IN_THIS_FORM = new Set([400, 404, 405, 422, 500])
+
+/** `workspace` as changes to the server's copy at `rev`, with the check of the whole. Null when it
+ *  has to travel whole: the server does not take changes, its copy is not known here, or they
+ *  are no smaller than half of it. */
+function changesSince(id: string, rev: number, workspace: Workspace): { changes: Step[]; check: string } | null {
+  const from = copyOf(id)
+  if (!takesChanges || from?.rev !== rev) return null
+  const changes = diffWorkspace(from.workspace, workspace)
+  const text = storedText(workspace)
+  return JSON.stringify(changes).length * 2 > text.length ? null : { changes, check: checkOf(text) }
+}
 
 // --- the trupp slice on its own ------------------------------------------------------------
 // An Atemschutz-Link session (auth · AuthUser.link_kind) may write the Überwachungstafel and
@@ -96,14 +126,19 @@ export const putWorkspace = (id: string, workspace: Workspace, base_rev: number,
 // ⚠️ Each slice carries the `schemaVersion` of the blob it was cut from (since 30.10.2026): the
 // server refuses a slice older than its stored blob, which a build that could not read everything
 // would otherwise overwrite wholesale (backend workspace_kinds · refuse_older_build).
-export const putWorkspaceTrupps = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, writer?: string, schemaVersion?: number, save?: string) =>
-  apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace/trupps`, {
+export async function putWorkspaceTrupps(id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, writer?: string, schemaVersion?: number, save?: string): Promise<WorkspaceOut> {
+  const answer = await apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace/trupps`, {
     trupps,
     base_rev,
     ...(edited_at ? { edited_at } : {}),
     ...(schemaVersion != null ? { schemaVersion } : {}),
     ...(save ? { save } : {}),
   }, writerHeader(writer))
+  // what the route stored: its blob at that revision with these Trupps
+  const from = copyOf(id)
+  if (from?.rev === base_rev) lastCopy = { id, rev: answer.workspace_rev, workspace: { ...from.workspace, trupps } }
+  return answer
+}
 /** Fire-and-forget twin of putWorkspaceTrupps for page teardown (api · apiBeacon, keepalive):
  *  survives the document unloading, the response is never read. */
 export const putWorkspaceTruppsBeacon = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, schemaVersion?: number, save?: string) =>

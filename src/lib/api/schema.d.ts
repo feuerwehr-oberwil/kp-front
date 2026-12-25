@@ -733,6 +733,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/workspace/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Workspace Changes
+         * @description The full save, sent as what it changes: one edit is a few hundred bytes of a blob of
+         *     ~38 KB gzipped, and it travelled whole with every save (25.12.2026).
+         *
+         *     ⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the
+         *     row lock, and `check` proves that it IS the blob the device holds. From there it is the full
+         *     PUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the
+         *     device then sends the whole blob. So this route never has to say why a save is wrong.
+         */
+        put: operations["put_workspace_changes_api_incidents__incident_id__workspace_changes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/workspace/trupps": {
         parameters: {
             query?: never;
@@ -9429,6 +9455,22 @@ export interface components {
              */
             ok?: boolean;
         };
+        /**
+         * WorkspaceChangesPut
+         * @description A full save that carries only what it changes (api/incidents · put_workspace_changes).
+         */
+        WorkspaceChangesPut: {
+            /** Changes */
+            changes: unknown[][];
+            /** Check */
+            check: string;
+            /** Base Rev */
+            base_rev: number;
+            /** Edited At */
+            edited_at?: string | null;
+            /** Save */
+            save?: string | null;
+        };
         /** WorkspaceOut */
         WorkspaceOut: {
             /** Workspace */
@@ -10594,6 +10636,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspacePut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_workspace_changes_api_incidents__incident_id__workspace_changes_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-Writer"?: string | null;
+            };
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceChangesPut"];
             };
         };
         responses: {

@@ -109,7 +109,7 @@ test('a device downloads nothing of its own saves on the live follow', async ({ 
   await page.waitForTimeout(2_000) // the opening's own traffic
   const from = Date.now()
   const saves: string[] = []
-  page.on('requestfinished', (req) => { if (req.method() === 'PUT' && /\/workspace(\/trupps)?$/.test(new URL(req.url()).pathname)) saves.push(req.url()) })
+  page.on('requestfinished', (req) => { if (req.method() === 'PUT' && /\/workspace(\/(trupps|changes))?$/.test(new URL(req.url()).pathname)) saves.push(req.url()) })
   for (const name of seeded.trupps) {
     await card(page, name).getByRole('button', { name: 'Kontakt', exact: true }).click()
     await expect(contactFresh(page, name)).toBeVisible()
@@ -160,7 +160,7 @@ test('two devices on one login: each gets the other\'s Kontakt and Notfall promp
   // 3 · an Atemschutznotfall raised elsewhere (the Atemschutz-Link's route) the moment after A's own
   //     save landed — the change that comes in between A's save and its poll's re-arm
   await a.waitForTimeout(3_000)
-  const ownSave = a.waitForResponse((r) => r.request().method() === 'PUT' && /\/workspace(\/trupps)?$/.test(new URL(r.url()).pathname) && r.ok(), { timeout: 15_000 })
+  const ownSave = a.waitForResponse((r) => r.request().method() === 'PUT' && /\/workspace(\/(trupps|changes))?$/.test(new URL(r.url()).pathname) && r.ok(), { timeout: 15_000 })
   // t2: A's own last Kontakt (a Trupp another device confirmed seconds ago asks «Kontakt schon
   // bestätigt» first — which is the dedupe working on the Kontakt A got from B)
   await card(a, t2).getByRole('button', { name: 'Kontakt', exact: true }).click()

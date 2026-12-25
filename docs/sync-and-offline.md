@@ -336,8 +336,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 ## The difference instead of the blob (25.12.2026)
 
 One edit changes a few hundred bytes. The blob it changes is ~100 KB (~38 KB gzipped) on the
-busiest Einsatz on record, and every device that follows downloaded all of it for every save of
-another device. Now the server sends what changed, when it can.
+busiest Einsatz on record. It travelled whole with every save, and every device that follows
+downloaded all of it again. Now both directions carry what changed, when they can.
 
 **The rule: a difference is only another spelling of the same blob, and nobody trusts it.** It
 travels with a check of the WHOLE blob it must lead to. On any doubt the whole blob travels, as
@@ -346,8 +346,8 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
 
 | | Holds | On a doubt |
 |---|---|---|
-| **The device** | the last blob the server had, with its revision: in the memory of the transport for one Einsatz (`lastCopy`), and after a reload the ancestor of the cache entry (`entry.base` at `baseRev`) | the changes do not fit, or do not lead to the check → it asks once more, without `have`, and gets the blob |
-| **The server** | the blob in the database, and in memory what each of the last 32 revisions changed (`app/workspace_changes`, at most 64 KB per answer, 8 Einsätze) | one revision not on record → the blob |
+| **The device** | the last blob the server had, with its revision: in the memory of the transport for one Einsatz (`lastCopy`), and after a reload the ancestor of the cache entry (`entry.base` at `baseRev`) | the changes do not fit, or do not lead to the check → it asks once more, without `have`, and gets the blob. A save that is refused in this form → the same save again, whole |
+| **The server** | the blob in the database, and in memory what each of the last 32 revisions changed (`app/workspace_changes`, at most 64 KB per answer, 8 Einsätze) | one revision not on record → the blob. A save whose changes do not lead to its check → 422 `workspace_changes_mismatch`, nothing stored |
 
 - **The read.** `GET …/workspace` takes `have=<rev>`, the revision of the copy the device holds
   (`-1`: none), on the follow, on opening and on the read before a merge. When everything since is
@@ -355,6 +355,20 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
   `workspace`. Else it has the `workspace`, and `changes: null`. `have` is not `since`: it says
   what the device can start from, not what it has shown, and it changes nothing about the 304, the
   wait or `writer`.
+- **The save.** An editor's full save goes `PUT …/workspace/changes`: the steps from the blob at
+  `base_rev`, the check of the blob the device holds, and `edited_at`, `save` and the writer id as
+  before. The server rebuilds the blob from the stored one, under the row lock, and compares. From
+  there it is the full PUT: one function (`api/incidents · _save_whole`) with the same body, so
+  the conditional UPDATE, the 409, the closed Einsatz, the older build, the validation and the
+  audit are the same. The slices and the teardown beacons are as they were.
+- **When a save goes whole:** the server did not answer `have` in this page (an older server); the
+  copy at `base_rev` is not known; the changes are more than half of the blob; or the changes were
+  refused with 400, 404, 405, 422 or 500 – then at once, and for the saves that follow until the next
+  read says that the server takes changes. ⚠️ Every other refusal (401, 403, 409, 503, no answer)
+  is the answer to the SAVE and goes to the engine. Sent again whole, it would be a second save.
+- **The save id covers both forms.** When the changes landed and their answer was lost, `next_save`
+  names that save. The whole blob sent after a refusal carries the same id, and at most one of the
+  two can land: both are conditional on `base_rev`.
 - ⚠️ **The check comes from the blob that this very read loaded**, never from the record. A record
   can be wrong without harm: after a restore or the demo reset a revision number comes a second
   time with other content; an in-place change in the page's memory spoils the copy. Both end in
@@ -369,12 +383,13 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
 - **After a restart of the server** its record is empty: a device that is behind downloads once,
   and a device that is not behind downloads nothing (`changes: []` needs no record).
 - **An older build** on either side is not affected: an older app does not send `have` and gets the
-  answer it knows; an older server ignores `have` and sends the blob.
+  answer it knows; an older server ignores `have`, sends the blob, and is never sent changes.
 
 Guarded by `lib/api/workspaceChanges.twoDevice.test.ts` (two devices, offline and back, a reload, a
-lost answer, a restart, a restore, a switch of the Einsatz, an older server),
+lost answer, a restart, a restore, a switch of the Einsatz, an older server, a rollback),
 `lib/api/workspaceChanges.test.ts` (any edit of any blob) and
-`backend/tests/test_workspace_changes.py` (the same on Postgres, over any run of saves).
+`backend/tests/test_workspace_changes.py` (the same on Postgres, over any run of saves; the same
+saves in both forms give the same blob and the same audit).
 
 ## What a merge decides, case by case
 

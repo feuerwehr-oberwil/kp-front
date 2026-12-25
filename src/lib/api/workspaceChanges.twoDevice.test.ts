@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkOf, diffWorkspace, storedText, type Step } from './workspaceChanges'
+import { applyWorkspaceSteps, checkOf, diffWorkspace, storedText, type Step } from './workspaceChanges'
 
 // TWO DEVICES THAT EXCHANGE DIFFERENCES (docs/sync-and-offline.md · «The difference instead of the
 // blob»). Each device is a page of its own: its own copy of the modules (so its own memory of the
@@ -15,7 +15,8 @@ import { checkOf, diffWorkspace, storedText, type Step } from './workspaceChange
 
 type Row = { id: string } & Record<string, unknown>
 type Ws = { objects: Row[]; trupps: Row[] } & Record<string, unknown>
-type Request = { method: string; path: string; have: string | null; answered: 'whole' | 'changes' | 'none'; status: number }
+/** `answered`: what a read brought. `sent`: what a save carried. */
+type Request = { method: string; path: string; have: string | null; answered: 'whole' | 'changes' | 'none'; sent?: 'whole' | 'changes' | 'trupps'; status: number }
 
 class Server {
   blobs = new Map<string, { text: string; rev: number; closed?: boolean }>()
@@ -29,6 +30,8 @@ class Server {
   offline = false
   /** the save lands, and its answer is lost on the way back */
   loseAnswer = false
+  /** the next saves are answered with this, and nothing is stored */
+  refuse: { status: number; body: unknown } | null = null
 
   restart() { this.record.clear(); this.writers.clear() }
   ws(id = 'inc') { return JSON.parse(this.blobs.get(id)!.text) as Ws }
@@ -75,11 +78,19 @@ class Server {
       entry.answered = 'whole'
       return answer(200, { workspace: JSON.parse(at.text), workspace_rev: at.rev, ...named, ...(have === null || this.older ? {} : { changes: null }) })
     }
-    const body = JSON.parse(String(init.body)) as { workspace?: Ws; trupps?: Row[]; base_rev: number; save?: string }
+    const text = init.body instanceof Blob ? await new Response(init.body.stream().pipeThrough(new DecompressionStream('gzip'))).text() : String(init.body)
+    const body = JSON.parse(text) as { workspace?: Ws; trupps?: Row[]; changes?: Step[]; check?: string; base_rev: number; save?: string }
     const writer = (init.headers as Record<string, string>)['X-Workspace-Writer'] ?? null
-    if (slice && slice !== 'trupps') return answer(404, { detail: 'Not Found' })
+    entry.sent = body.changes ? 'changes' : body.trupps ? 'trupps' : 'whole'
+    if (slice === 'changes' && this.older) return answer(404, { detail: 'Not Found' })
+    if (this.refuse) return answer(this.refuse.status, this.refuse.body)
     if (body.base_rev !== at.rev) return answer(409, { detail: { message: 'Workspace wurde zwischenzeitlich geändert', server_rev: at.rev } })
-    this.put(id, slice === 'trupps' ? { ...this.ws(id), trupps: body.trupps } : body.workspace, writer, body.save ?? null)
+    let next: unknown = slice === 'trupps' ? { ...this.ws(id), trupps: body.trupps } : body.workspace
+    if (body.changes) {
+      try { next = applyWorkspaceSteps(this.ws(id), body.changes) } catch { return answer(422, { detail: { code: 'workspace_changes_mismatch' } }) }
+      if (checkOf(storedText(next)) !== body.check) return answer(422, { detail: { code: 'workspace_changes_mismatch' } })
+    }
+    this.put(id, next, writer, body.save ?? null)
     if (this.loseAnswer) { this.loseAnswer = false; throw new TypeError('Failed to fetch') }
     return answer(200, { workspace: null, workspace_rev: at.rev })
   }
@@ -127,6 +138,7 @@ const add = (id: string) => (ws: Ws): Ws => ({ ...ws, objects: [...ws.objects, {
 const labelOf = (ws: Ws, id: string) => (ws.objects.find((o) => o.id === id)?.entity as { label: string } | undefined)?.label
 /** The claim: what this device holds is the server's blob, to the letter. */
 const holdsTheServersBlob = (page: Page, id = 'inc') => expect(JSON.stringify(page.shown)).toBe(JSON.stringify(server.ws(id)))
+const sent = () => server.log.flatMap((r) => r.sent ?? []) // (one that reached the server)
 const wholeDownloads = () => server.log.filter((r) => r.answered === 'whole').length
 
 // the first load of the engine's modules takes seconds on a busy machine: not on the first test's clock
@@ -252,5 +264,100 @@ describe('the follow', () => {
     await follow(b)
     holdsTheServersBlob(b)
     expect(server.log.slice(-2).map((r) => r.answered)).toEqual(['changes', 'whole'])
+  })
+})
+
+describe('the save', () => {
+  it('two devices take turns: each save is what it changes, and both end with the same blob', async () => {
+    const [a, b] = [await openPage(), await openPage()]
+    for (let i = 0; i < 6; i++) {
+      const [one, other] = i % 2 ? [b, a] : [a, b]
+      await edit(one, i === 2 ? add('neu') : i === 3 ? (ws) => ({ ...ws, objects: ws.objects.filter((o) => o.id !== 'o5') }) : label(`o${i}`, `Runde ${i}`))
+      expect(storedText(one.shown)).toBe(server.blobs.get('inc')!.text)
+      await follow(other)
+      holdsTheServersBlob(other)
+    }
+    expect(sent()).toEqual(Array(6).fill('changes'))
+    expect(wholeDownloads()).toBe(2)
+  })
+
+  it('both save on one revision: the second merges and saves again, still as changes', async () => {
+    const [a, b] = [await openPage(), await openPage()]
+    await edit(a, label('o1', 'von a'))
+    await edit(b, label('o2', 'von b'))
+    await vi.waitFor(() => expect(b.sync.hasUnsynced).toBe(false))
+    await follow(a)
+    holdsTheServersBlob(a)
+    expect([labelOf(server.ws(), 'o1'), labelOf(server.ws(), 'o2')]).toEqual(['von a', 'von b'])
+    expect(server.log.filter((r) => r.method === 'PUT').map((r) => [r.sent, r.status])).toEqual([['changes', 200], ['changes', 409], ['changes', 200]])
+  })
+
+  it('a save of the Trupps in between: the next one still knows the server\'s blob', async () => {
+    const [a, b] = [await openPage(), await openPage()]
+    await edit(a, (ws) => ({ ...ws, trupps: ws.trupps.map((t) => ({ ...t, n: 2 })) }))
+    await edit(a, label('o1', 'danach'))
+    await follow(b)
+    holdsTheServersBlob(b)
+    expect(sent()).toEqual(['trupps', 'changes'])
+  })
+
+  it('offline and back, a lost answer, a server restart: the difference needs nothing the server could forget', async () => {
+    const [a, b] = [await openPage(), await openPage()]
+    server.offline = true
+    await edit(a, label('o1', 'offline')).catch(() => {})
+    server.offline = false
+    server.restart()
+    server.loseAnswer = true
+    await a.sync.flush().catch(() => {})
+    await edit(a, label('o2', 'nach der verlorenen Antwort'))
+    await vi.waitFor(() => expect(a.sync.hasUnsynced).toBe(false))
+    await follow(b)
+    holdsTheServersBlob(b)
+    expect([labelOf(server.ws(), 'o1'), labelOf(server.ws(), 'o2')]).toEqual(['offline', 'nach der verlorenen Antwort'])
+    expect(new Set(sent())).toEqual(new Set(['changes']))
+  })
+
+  it('a server that is rolled back to an older build: the whole blob, from the first refusal on', async () => {
+    const a = await openPage()
+    await edit(a, label('o1', 'mit dem neuen Server'))
+    server.older = true
+    await edit(a, label('o2', 'mit dem alten'))
+    await edit(a, label('o3', 'nochmals'))
+    expect(sent()).toEqual(['changes', 'changes', 'whole', 'whole'])
+    expect(storedText(a.shown)).toBe(server.blobs.get('inc')!.text)
+  })
+
+  it('an older server from the start is never asked', async () => {
+    server.older = true
+    const a = await openPage()
+    await edit(a, label('o1', 'neu'))
+    expect(sent()).toEqual(['whole'])
+  })
+
+  it('a copy that is not the server\'s: refused, and the blob goes whole in the same save', async () => {
+    const a = await openPage()
+    server.blobs.set('inc', { text: storedText(label('o9', 'eine andere Revision 5')(START())), rev: 5 })
+    await edit(a, label('o1', 'von a'))
+    expect(server.log.filter((r) => r.method === 'PUT').map((r) => [r.sent, r.status])).toEqual([['changes', 422], ['whole', 200]])
+    expect(storedText(a.shown)).toBe(server.blobs.get('inc')!.text)
+    expect(a.sync.hasUnsynced).toBe(false)
+  })
+
+  it.each([
+    ['a closed Einsatz', 409, { detail: { code: 'incident_closed', message: 'geschlossen' } }],
+    ['a refused role', 403, { detail: 'Keine Berechtigung' }],
+    ['a server that restarts', 503, { detail: 'gleich wieder da' }],
+  ])('%s is an answer to the save: it is not sent again in the other form', async (_name, status, body) => {
+    const a = await openPage()
+    server.refuse = { status, body }
+    await edit(a, label('o1', 'x')).catch(() => {})
+    expect(sent()[0]).toBe('changes')
+    expect(sent().filter((s) => s === 'whole')).toEqual([])
+  })
+
+  it('a save that changes most of the blob goes whole', async () => {
+    const a = await openPage()
+    await edit(a, (ws) => ({ ...ws, objects: ws.objects.map((o) => ({ ...o, entity: { label: 'alles neu', more: 'x'.repeat(50) } })) }))
+    expect(sent()).toEqual(['whole'])
   })
 })
