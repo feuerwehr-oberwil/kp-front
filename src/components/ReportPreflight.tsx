@@ -52,7 +52,7 @@ import type { AssignableRole } from '../lib/roleAssignment'
 import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
 import { addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage } from '../lib/partnerOrgs'
 import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
-import type { ReportDraft, ReportOptions } from '../lib/report'
+import type { KrokiView, ReportDraft, ReportOptions } from '../lib/report'
 import {
   defaultReportOptions, formatDateTime, hasVisiblePlanAnnotation, journalPhotos, missingTranscriptCount, pendenzRows, proofLabel,
 } from '../lib/report'
@@ -80,6 +80,7 @@ import { Stepper } from './Stepper'
 import { Menu, Popover } from '../lib/overlays'
 import { CheckRow, StatusMark } from './ReportCheckRow'
 import { dirtyFormMeta, formToMeta, geretteteMeta, numOrU, partnerFilled, partnersMeta, remoteForm, rueckMeta, type ReportForm } from './reportForm'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { normCount, normIso, normList, normPartners, normText, useBlurTick, useSyncedField } from './useSyncedField'
 import { ReportHandover } from './ReportHandover'
 import { ReportSignatures } from './ReportSignatures'
@@ -507,6 +508,14 @@ export function ReportPreflight({
 
   /** the Lage the printed Kroki is built from: the reconstructed one when a moment is chosen */
   const effScene = kroki.pastScene && scene ? { ...scene, entities: kroki.pastScene.entities, drawings: kroki.pastScene.drawings } : scene
+  // …and what the framing panel draws of it, one object while none of it changes: `scene` is built
+  // anew with every render of the Einsatz, and the panel is memo'd
+  const { entities: krokiEntities, drawings: krokiDrawings, layers: krokiLayers, byName: krokiByName, center: krokiCenter } = effScene ?? {}
+  const krokiScene = useMemo(
+    () => (krokiEntities && krokiDrawings && krokiLayers && krokiByName && krokiCenter
+      ? { entities: krokiEntities, drawings: krokiDrawings, layers: krokiLayers, byName: krokiByName, center: krokiCenter } : null),
+    [krokiEntities, krokiDrawings, krokiLayers, krokiByName, krokiCenter],
+  )
 
   const presetOrgs = getDeploymentConfig().report?.partnerOrgs ?? []
   /** One row per organisation: the station's list (ticked or not), then any recorded org that is
@@ -929,6 +938,10 @@ export function ReportPreflight({
     optionOverrides.current = { ...optionOverrides.current, ...patch }
     setOptions((o) => ({ ...o, ...patch }))
   }
+  const krokiFns = useSteadyFns({
+    onLandscapeChange: (v: boolean) => patchOpt({ krokiLandscape: v }),
+    onViewChange: (v: KrokiView) => patchOpt({ krokiView: v }),
+  })
   // is there anything on the SERVER to archive? Journal photos/recordings and Rapport-Beilagen
   // are all Media rows; blob: URLs are uploads still in flight and not fetchable as a ZIP yet
   const hasStoredMedia = useMemo(() => (
@@ -2515,11 +2528,11 @@ export function ReportPreflight({
               framing. This panel decides what the printed Kroki shows, so a crop nobody chose is
               not a cosmetic bug. Above 600px `isPhone` is false and this is the same always-on
               panel it was. */}
-          {krokiPanel && effScene && (!isPhone || phoneTab === 'beilagen') && (
+          {krokiPanel && krokiScene && (!isPhone || phoneTab === 'beilagen') && (
             <section className="report-pre-section rp-kroki" data-tab="beilagen">
               <h3>{P.krokiHead}</h3>
               <KrokiFramingPanel
-                  scene={effScene}
+                  scene={krokiScene}
                   initial={options.krokiView}
                   // WHEN the picture shows. One picture is one Lage at one time; naming the
                   // moment is the honest answer to «die Rettung ist weg», and the map redraws
@@ -2531,12 +2544,12 @@ export function ReportPreflight({
                   moments={kroki.moments}
                   startedAtMs={Date.parse(meta.startedAt ?? incident.started_at) || null}
                   landscape={options.krokiLandscape}
-                  onLandscapeChange={(v) => patchOpt({ krokiLandscape: v })}
+                  onLandscapeChange={krokiFns.onLandscapeChange}
                   // the preview has to show what the sheet will show: the Trupp in a hose's end
                   // tag and the same Beschriftungen setting the export resolves captions under
                   trupps={trupps}
                   captionMode={scene?.captionMode ?? 'auto'}
-                  onViewChange={(v) => patchOpt({ krokiView: v })}
+                  onViewChange={krokiFns.onViewChange}
                 />
             </section>
           )}
