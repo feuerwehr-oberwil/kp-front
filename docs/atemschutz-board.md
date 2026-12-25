@@ -108,6 +108,13 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
     24px air (`.stateBoard`). «Wie gesetzt» stays one slot-keeping grid (a card never jumps when
     its Trupp comes out — 17.08., 23.10.2026) and «Name» an alphabet. No Sicherungstrupp section
     on the grid: a standing «Sichern» crew is a Bereit card with its Auftrag chip.
+  - *The wall board* (from 1920px; `AtemschutzView · zones`): the crews inside stand first as large
+    cards whose contact clock reads across the room, everybody else compact under them – in EVERY
+    order, so on such a screen «Wie gesetzt» and «Name» keep their sequence inside each zone, not
+    one slot over the whole board. The 4 s hold, the tiers and the captions are those of the grid;
+    ‹ › steps to the next card of the same zone. Sizes follow the card (`cqi`), no card is under
+    350px, three large columns at most and six from the seventh crew inside. Not on the
+    handed-over Tafel.
   - *Quiet facts, one loud action per card* (04.11.2026): the fact chips are quiet fields (no edge,
     `--ink-5` fill, 500) that still open their sheets; the tiles and the head's tiles are 700, 800 is
     kept for Kontakt and the filled primaries. «Wieder in den Einsatz» stays the out card's one

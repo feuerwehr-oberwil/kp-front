@@ -3,7 +3,7 @@
 // Trupp that has come out, the Trupp form on the phone and the Reihenfolge menu.
 // Shared setup: AtemschutzView.setup.tsx.
 import { readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
@@ -13,7 +13,7 @@ import { fillTemplate } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { Trupp, TruppFields, TruppReading } from '../types'
 import { requestSafetyPick } from '../lib/safetyPick'
-import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
+import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, noop, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 registerAtemschutzViewHooks()
@@ -645,6 +645,41 @@ describe('the Reihenfolge menu', () => {
     expect(heads()).toEqual([])
     expect(names()).toEqual(['Fertig', 'Steiner'])
     expect(screen.getByText(az.outFor)).toBeTruthy()
+  })
+
+  describe('on a wall screen', () => {
+    beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(min-width: 1920px)', addEventListener: noop, removeEventListener: noop })))
+    afterEach(() => vi.unstubAllGlobals())
+    const crew = (id: string, name: string, order: number, out = false): Trupp => ({ ...aktivTrupp(), id, name, order,
+      ...(out ? { status: 'raus' as const, exitTime: iso(60_000) } : {}) })
+    const board = () => [crew('o1', 'Aus1', 0, true), crew('i1', 'Drin1', 1), crew('o2', 'Aus2', 2, true), crew('o3', 'Aus3', 3, true), crew('i2', 'Drin2', 4)]
+    const colors = Object.fromEntries(board().map((t) => [t.id, '#336699']))
+
+    it('stands the crews inside first and large, each zone in the hand-set order', () => {
+      mount({ trupps: board(), truppColors: colors })
+      expect(names()).toEqual(['Drin1', 'Drin2', 'Aus1', 'Aus2', 'Aus3'])
+      const large = document.querySelector(`.${s.gridLarge}`)!
+      expect([...large.querySelectorAll(`.${s.trowNameTxt}`)].map((e) => e.textContent)).toEqual(['Drin1', 'Drin2'])
+    })
+
+    it('keeps the handed-over Tafel in its slots', () => {
+      mount({ trupps: board(), truppColors: colors, lite: { subtitle: '' } })
+      expect(names()).toEqual(['Aus1', 'Drin1', 'Aus2', 'Aus3', 'Drin2'])
+    })
+
+    it('moves a card past the hidden neighbours of the other zone, and not off the end of its own', () => {
+      const onMove = vi.fn()
+      mount({ trupps: board(), truppColors: colors, onMove })
+      const move = (card: number, label: string) => {
+        fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[card])
+        fireEvent.click(screen.getByRole('menuitem', { name: label }))
+      }
+      move(0, az.moveForward)
+      expect(onMove.mock.calls).toEqual([['i1', 1], ['i1', 1], ['i1', 1]])
+      onMove.mockClear()
+      move(1, az.moveForward)
+      expect(onMove).not.toHaveBeenCalled()
+    })
   })
 
   it('…and within one of those groups the Auftrag still orders the alphabet, with none last', () => {
