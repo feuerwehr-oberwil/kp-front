@@ -385,5 +385,7 @@ export const karteCopy = {
     searchCoordsHint: 'Tippen setzt den Punkt auf der Karte.',
     // «+N» on the running chip while another real Einsatz has an Atemschutz alarm (spoken only)
     runningMoreAlarm: 'Weitere offen: {n}, mit Atemschutz-Alarm: {a} – Menü öffnen',
+    // the same door out of a closed Einsatz, which does not run on
+    leaveClosed: 'Zurück zur Karte',
   },
 }

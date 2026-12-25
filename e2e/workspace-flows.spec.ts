@@ -197,7 +197,6 @@ test('«Zurück» out of a closed Einsatz lands in the one being worked, live ag
   })
   const back = async () => {
     await card.click()
-    await page.getByRole('button', { name: /^Abgeschlossen/ }).click()
     await page.getByRole('button', { name: 'Zurück', exact: true }).click()
   }
   await back()

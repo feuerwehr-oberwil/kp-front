@@ -217,8 +217,7 @@ describe('folded plan tile', () => {
   })
 })
 
-// The badge on the folded «Einsatz» tile is what the Rapport still has OPEN (26.09.2026) — it was
-// the head count, which read as «open» beside a Rapport chip saying another number. The whole
+// The badge on the «Rapport» tile is what the Rapport still has OPEN, on every size. The whole
 // chain (chip = Abschluss = badge = chooser row) is pinned in rapportOneCount.test.tsx.
 describe('the open count on the Rapport tile', () => {
   const rapport = () => screen.getByRole('button', { name: /^(Rapport|Einsatz)/ })
@@ -238,10 +237,10 @@ describe('the open count on the Rapport tile', () => {
     expect(rapport().getAttribute('aria-label')).toBe('Rapport')
   })
 
-  // on a tablet the Rapport has its own tile and its own chip, right there
-  it('is a phone badge only', () => {
+  it('is on the rail of a tablet and a monitor too', () => {
     setup({ openCount: 6 })
-    expect(rapport().querySelector('.nav-count')).toBeNull()
+    expect(rapport().querySelector('.nav-count')?.textContent).toBe('6')
+    expect(rapport().getAttribute('aria-label')).toBe('Rapport · 6 offen')
   })
 
   it('caps a three-figure count so the badge stays a badge', () => {

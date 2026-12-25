@@ -8,16 +8,17 @@ import { useOnlyOpenCard } from '../lib/floatCards'
 import { useLayer } from '../lib/overlays/layer'
 import { useScrollEdges } from '../lib/overlays/useScrollEdges'
 import { useRailLabels } from '../lib/useDevicePrefs'
+import { useWordsIfRoom } from '../lib/useWordsIfRoom'
 import type { PersonsOverview, PersonsRow } from '../lib/personsOverview'
 import { ListGroup, ListRow } from './ListRow'
 import r from './ReadingsChip.module.css'
 import s from './PersonsChip.module.css'
 
 /**
- * «Personen» in the floating chip row – the Karte's and every plan's, beside «Messungen» (owner
- * picks, 24.12.2026). The chip wears the persons on a «Rettung» that is not «gerettet»; a tap
- * opens the «Personenübersicht» (PersonsCard below). A row goes to its symbol and closes the
- * card. Nothing here is typed, stored or printed.
+ * «Personen» in the floating chip row – the Karte's and every plan's, beside «Messungen».
+ * The chip wears the persons on a «Rettung» that is not «gerettet» – on a tablet or monitor in
+ * words, «Personen · 1 nicht gerettet», where the row has the room; a tap opens the
+ * «Personenübersicht» (PersonsCard below). A row goes to its symbol and closes the card. Nothing here is typed, stored or printed.
  * Rendered only while a counted symbol stands on the picture. Chip, dock and way out are the
  * «Messungen» list's (ReadingsChip): a tile on a phone, one card of the row at a time, Esc, the
  * chip, a tap beside it or the native back close it.
@@ -38,6 +39,8 @@ export function PersonsChip({ overview, compact = false, onGo }: {
   const anchor = useRef<HTMLSpanElement>(null)
   const chip = useRef<HTMLButtonElement>(null)
   useLayer({ open: shown, onClose: () => setOpen(false), inside: [anchor], returnFocus: chip })
+  const more = worded && !compact && overview.open > 0
+  useWordsIfRoom(anchor, more && counted ? `${overview.open}·${open}` : '')
   if (!counted) return null
   const C = appConfig.copy.building
   const label = fillTemplate(C.personsChipLabel, { n: overview.open })
@@ -50,7 +53,7 @@ export function PersonsChip({ overview, compact = false, onGo }: {
         data-holdname={!worded || undefined}
         title={label} aria-label={label} onClick={() => setOpen(!open)}>
         {/* the number leads a tile (over the word), the word leads a chip */}
-        {compact ? <>{badge}{worded && <span>{C.personsChip}</span>}</> : <>{worded && <span>{C.personsChip}</span>}{badge}</>}
+        {compact ? <>{badge}{worded && <span>{C.personsChip}</span>}</> : <>{worded && <span>{C.personsChip}</span>}{more && <span className={s.more}>·</span>}{badge}{more && <span className={s.more}>{C.personsChipOpen}</span>}</>}
         {open && worded && <Icon id="chevron-down" className="wb-chip-chev" />}
       </button>
       {shown && <PersonsCard overview={overview} onGo={(row) => { setOpen(false); onGo(row) }} />}

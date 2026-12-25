@@ -117,7 +117,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Alles im **Menü** oben links – im Einsatz trägt es den Einsatznamen, auf «Karte & Objekte» das Zeichen der Wehr.' },
           { kind: 'list', items: [
             'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
-            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn daneben ein weiterer Ernstfall läuft, ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat.',
+            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat, und einen grauen, wenn nur ein weiterer Ernstfall läuft.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
             '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',

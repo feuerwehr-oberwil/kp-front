@@ -728,7 +728,7 @@ contract above), and the crews' restart rows derive their ids from it — so an 
 offline would count its crews from another moment on every device. (A device that hears «running»
 before that row, or loses its network in between, counts from the moment it saw the reopen:
 `useReopenBoundary`; the alarm never pauses for the row.) Offline the doors stay
-(useOnline is a hint) but say so: «Braucht Verbindung zum Server» in the Einsatz card's closed fold, one
+(useOnline is a hint) but say so: «Braucht Netz» over the closed Einsatz's buttons in its card, one
 line over «Alle Einsätze», and an unreachable server answers with `reactivateNeedsServer`, not
 a raw network error. An offline reopen would need a client-stamped reopen time and a
 precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), the reopen sent BEFORE any outbox on reconnect, and closed

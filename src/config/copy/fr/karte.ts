@@ -337,5 +337,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     searchCoords: 'Coordonnées',
     searchCoordsHint: 'Toucher pose le point sur la carte.',
     runningMoreAlarm: 'Autres ouvertes : {n}, avec alarme PR : {a} – ouvrir le menu',
+    leaveClosed: 'Retour à la carte',
   },
 }

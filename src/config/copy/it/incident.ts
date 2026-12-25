@@ -68,10 +68,10 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     login: 'Accedi',
     otherEinsatzDot: 'È in corso un altro intervento',
     lageStale: 'Situazione alle {time} – il server non risponde',
+    lageShort: 'Situazione alle {time}',
   },
   archived: {
     title: 'Intervento chiuso',
-    hint: 'Riaprire per modificare.',
     hintViewOnly: 'Sola visualizzazione.',
     reactivate: 'Riapri',
     reactivateOffline: 'Serve la rete',
@@ -94,6 +94,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Di nuovo modificabile – le voci successive appaiono come aggiunte.',
     reopenedParkedOne: 'Di nuovo modificabile. 1 voce di questo dispositivo non ripresa dopo la chiusura viene sincronizzata ora – come aggiunta.',
     reopenedParked: 'Di nuovo modificabile. {n} voci di questo dispositivo non riprese dopo la chiusura vengono sincronizzate ora – come aggiunte.',
+    closedShort: 'Chiuso',
   },
   duplicateReview: {
     kicker: 'Sincronizzazione',
