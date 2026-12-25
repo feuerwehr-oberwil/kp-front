@@ -64,6 +64,13 @@ it('fails when a stack or a state was not shot', () => {
   expect(spawnSync(process.execPath, ['scripts/visual-report.mjs', path, dir]).status).not.toBe(0)
 })
 
+it('fails for a state that broke before its picture, not for one that is only new', () => {
+  const { code, table } = verdict([{ status: 'passed' }, { status: 'timedOut', errors: [{ message: 'Test timeout of 30000ms exceeded.' }] }])
+  expect(code).toBe(4)
+  expect(table).toContain('`state-1` | 💥 broke before the shot: Test timeout of 30000ms exceeded.')
+  expect(verdict([{ status: 'failed', errors: [{ message: "A snapshot doesn't exist at state-0.png, writing actual." }] }]).code).toBe(0)
+})
+
 it('says so when one of the stacks shot nothing, and still counts an error of the other', () => {
   const { code, table } = verdict(null, [{ status: 'failed', attachments: [{ name: 'client-errors.json' }], errors: [{ message: 'boom' }] }])
   expect(code).toBe(3)

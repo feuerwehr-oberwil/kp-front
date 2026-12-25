@@ -66,7 +66,10 @@ for (const suite of suites) {
       const px = message.match(/(\d+) pixels \(ratio/)
       if (px && actual) verdict = `❌ changed: ${px[1]} px (${(100 * Number(px[1]) / pngArea(actual)).toFixed(2)} %)`
       else if (/Expected an image \d+px by \d+px/.test(message)) verdict = '❌ changed size'
-      else verdict = `💥 broke before the shot: ${(message.split('\n').find((l) => l.trim()) ?? result.status).trim().slice(0, 120)}`
+      else {
+        verdict = `💥 broke before the shot: ${(message.split('\n').find((l) => l.trim()) ?? result.status).trim().slice(0, 120)}`
+        if (!actual) incomplete = true
+      }
     }
     rows.push({ title, verdict, ok: result.status === 'passed' || result.status === 'skipped', clientErrors })
   }
