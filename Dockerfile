@@ -20,10 +20,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 # Only SPA inputs: a backend, workflow or docs edit must not rebuild the frontend. Vite's
 # config imports the iOS launch-image generator (vite.config · iosStartupImages), the .br/.gz writer
-# (vite.config · precompress), what a browser's build leaves out (vite.config · browserOnly) and what the
+# (vite.config · precompress), the split view's CSS fallback (container-fallback), what a browser's build leaves out (vite.config · browserOnly) and what the
 # phone apps' builds change (vite.config · nativeApp).
 COPY index.html vite.config.ts tsconfig.json ./
-COPY scripts/startup-images.mjs scripts/precompress.mjs scripts/browser-build.ts scripts/native-build.ts ./scripts/
+COPY scripts/startup-images.mjs scripts/precompress.mjs scripts/container-fallback.mjs scripts/browser-build.ts scripts/native-build.ts ./scripts/
 COPY src ./src
 COPY public ./public
 # .git is dockerignored, so the build stamp's sha comes in as a build arg: Railway passes
