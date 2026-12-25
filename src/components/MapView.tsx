@@ -60,6 +60,7 @@ import { useNodeHold } from '../lib/nodeHold'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import { useGlRecovery } from '../lib/useGlRecovery'
 import { useMapOffScreen } from '../lib/useMapOffScreen'
+import { useMapOpening } from '../lib/useMapOpening'
 import { useNightTheme } from '../lib/useNightTheme'
 import { themeToken, uiBlue } from '../lib/themeToken'
 import { fillTemplate } from '../lib/format'
@@ -340,6 +341,8 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 
 /** `offScreen` for the map it is mounted in. */
 function MapOffScreen({ on }: { on: boolean }) { useMapOffScreen(on); return null }
+/** …and that map's first moments (lib/useMapOpening). */
+function MapOpening({ onStyled, onWhole }: { onStyled?: (map: MlMap) => void; onWhole: () => void }) { useMapOpening(onStyled, onWhole); return null }
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
@@ -347,7 +350,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     onView, onBasemapUnavailable, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
-    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
+    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, underCover } = props
   // the drawings and entities as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
   // a drag writes the store once, on release, and everything below follows the finger from here
   const storedDrawings = useLiveDrawings(writtenDrawings)
@@ -558,6 +561,20 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     mapInst.current = null
     setMapReady(false)
   })
+  /** The map can be projected and drawn on. Told at its `load` – and under the opening cover as soon
+   *  as its style stands: attached line ends, zones, labels and the frame are then worked out while
+   *  the tiles are on their way, instead of after the last one (~0.2 s on a tablet, 25.12.2026). In
+   *  view it stays at `load`: the zones would stand on a blank ground first. */
+  const mapStands = (m: MlMap) => {
+    if (mapInst.current === m) return
+    mapInst.current = m
+    // two fingers turn the Karte only after a deliberate twist (lib/mapTwist) — never
+    // incidentally inside a pan or a pinch, which is what turned it on an iPad (23.09.2026)
+    gateTouchRotation(m)
+    setMapReady(true)
+  }
+  /** only the map the cover hides: one rebuilt after a lost WebGL context is in view */
+  const covered = !!underCover && gl.generation === 0
   // ── the line-end magnets: a dragged end and a line being drawn (components/useMapMagnet) ──
   const {
     endpointDrag, attachmentLines, beginEndpointDrag, moveEndpointDrag, finishEndpointDrag,
@@ -730,7 +747,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The map is born with this frame already (lib/mapView · firstViewState); this one settles it for a
   // container that had no size yet at construction, and tells the readers of the view (onMoveEnd).
   const didFit = useRef(false)
-  useEffect(() => {
+  // (a layout effect: its timer goes before MapOpening's, which waits for the framed picture)
+  useLayoutEffect(() => {
     const map = mapInst.current
     if (!map || !mapReady || !fitPoints?.length || didFit.current) return
     didFit.current = true
@@ -747,19 +765,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     }, 0)
   }, [fitPoints, initialBearing, initialZoom, mapReady])
 
-  // The first COMPLETE frame: framed (the fit above runs in a timeout-0 scheduled before this
-  // one) and every tile and source of that view loaded or failed — MapLibre's `idle`. Before it,
-  // the basemap arrives in patches and the content sits where the initial center put it.
+  // The first COMPLETE frame, once per MapView: framed, and every tile and source of that view
+  // loaded or failed (MapOpening · onWhole). Before it, the basemap arrives in patches.
   const settled = useRef(false)
-  const onSettledRef = useRef(onSettled)
-  useEffect(() => { onSettledRef.current = onSettled })
-  useEffect(() => {
-    const map = mapInst.current
-    if (!map || !mapReady || settled.current) return
-    const fire = () => { if (!settled.current) { settled.current = true; onSettledRef.current?.() } }
-    const t = setTimeout(() => { try { map.once('idle', fire) } catch { /* map gone */ } }, 0)
-    return () => { clearTimeout(t); try { map.off('idle', fire) } catch { /* map gone */ } }
-  }, [mapReady])
+  const whole = () => { if (!settled.current) { settled.current = true; onSettled?.() } }
 
   // The point symbols (hydrant, Schieber …), the arrowheads and the Schraffur tiles are
   // registered by <MapImages> — the first child of <Map>, because an effect waiting for
@@ -1459,11 +1468,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       interactiveLayerIds={['l-draw-hit', 'l-draw-line', 'l-draw-line-dash', 'l-draw-fill', 'l-draw-hatch']}
       onLoad={(e) => {
         const m = e.target
-        mapInst.current = m
-        // two fingers turn the Karte only after a deliberate twist (lib/mapTwist) — never
-        // incidentally inside a pan or a pinch, which is what turned it on an iPad (23.09.2026)
-        gateTouchRotation(m)
-        setMapReady(true)
+        mapStands(m)
         // the readers of the view get the first one (a framed Einsatz told them already)
         if (!viewRef.current) {
           const { lng, lat } = m.getCenter()
@@ -1575,6 +1580,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
+      <MapOpening onStyled={covered ? mapStands : undefined} onWhole={whole} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} />
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen

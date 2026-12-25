@@ -113,6 +113,8 @@ export interface MapStageProps {
   camera: LiveValue<MapCamera>
   onBasemapUnavailable: () => void
   onMapSettled: () => void
+  /** this Einsatz opened under the cover (IncidentWorkspace · openCover) */
+  underCover?: boolean
   /** the tool, the place gesture and the selection (lib/useTacticalSelection) */
   selection: ReturnType<typeof useTacticalSelection>
   /** the tactical store (lib/useObjectStore) */
@@ -154,7 +156,7 @@ export interface MapStageProps {
 export function MapStage({
   sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
   georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
-  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
+  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, underCover, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,
   trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode, planTwins,
@@ -216,6 +218,7 @@ export function MapStage({
           initialCenter={incidentView.center}
           showOrigin={incidentView.located}
           fitPoints={initialFitPoints}
+          underCover={underCover}
           locateNonce={locateReq}
           editNoteId={editNoteId}
           onNoteText={noteTextLive}
