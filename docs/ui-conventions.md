@@ -50,6 +50,9 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   Verlauf row 1412 (now 562). Like children say it with `span:where(:not(:first-child))`; a position
   goes behind a class, or behind `:is(.x > *)`, which the browser tests first. The same test fails on
   the shape (`src/admin/` is a page of its own and is left out).
+- **A `transition` names `background-color`, not `background`** (25.12.2026). The shorthand also moves
+  `background-position` between the minifier's `0 0` and a `var()` fill's `0% 0%` – nothing to see,
+  8–9 repainted frames per tapped tile. `src/styles/paintCost.test.ts` fails on it.
 - **The icon sprite stays `display: none`** (`lib/icons · IconSprite`): its ~400 elements are then
   never styled. It holds only while no symbol carries a gradient, mask, clipPath, filter or pattern.
 - **New CSS picks from the scales** (07.10.2026, UI sweep C1–C5; `01-tokens.css` · «THE SCALES»,

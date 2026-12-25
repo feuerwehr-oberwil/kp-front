@@ -18,7 +18,7 @@
 .tb-share:empty { display: none; }
 .tb-act { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); border: none; cursor: pointer;
   background: var(--fill-soft); color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); min-height: 42px; font-size: var(--fs-1);
-  font-weight: var(--fw-bold); transition: background .14s var(--ease), color .14s var(--ease); }
+  font-weight: var(--fw-bold); transition: background-color .14s var(--ease), color .14s var(--ease); }
 .tb-act .i { width: 15px; height: 15px; }
 /* ⚠️ The undo/redo glyphs (lib/icons · #undo/#redo) are NOT centred in their own 24×24 viewBox
    the way the sprite's other icons are (their curve reaches y 22, the arrowhead only y 7 — true
@@ -54,7 +54,7 @@
    goes for .tb-gps below – the status chips of the bar share one shape. */
 .tb-az { display: inline-flex; align-items: center; gap: var(--sp-2); border: none; cursor: pointer; border-radius: var(--r-sm);
   font-family: var(--body); font-size: var(--fs-1); font-weight: var(--fw-bold); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); margin-right: 2px;
-  flex: 0 1 auto; min-width: 0; transition: background .14s var(--ease); }
+  flex: 0 1 auto; min-width: 0; transition: background-color .14s var(--ease); }
 .tb-az .i { width: 15px; height: 15px; flex: none; }
 /* the name yields before the clock does — «wie lange schon» is the number you act on — but it
    never vanishes: a bare timer that names nobody is useless when two Trupps are inside */
@@ -189,7 +189,7 @@
 /* weather readout in the bar (condition · temp · downwind arrow · speed), sat next to Eintrag */
 .tb-weather { display: inline-flex; align-items: center; gap: var(--sp-1); border: none; cursor: pointer; background: transparent;
   color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-2); min-height: 42px;
-  font-variant-numeric: tabular-nums; white-space: nowrap; transition: background .14s var(--ease), color .14s var(--ease); }
+  font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .tb-weather:hover:not(:disabled) { color: var(--ink); background: var(--fill-soft); }
 }
@@ -349,7 +349,7 @@
   padding: var(--sp-2) var(--sp-3); min-height: 42px;
   background: var(--surface); border: 1px solid var(--glass-line); border-radius: var(--r-sm);
   box-shadow: var(--e3); font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim);
-  transition: background .12s var(--ease), color .12s var(--ease), transform .12s var(--ease); }
+  transition: background-color .12s var(--ease), color .12s var(--ease), transform .12s var(--ease); }
 .hold-target .i { width: 15px; height: 15px; }
 /* the one the finger is over — this is the whole feedback of the gesture, so it is not subtle.
    The nudge is what makes a slide feel like it LANDED rather than merely recoloured something. */

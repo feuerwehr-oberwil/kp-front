@@ -34,7 +34,7 @@
    label 64px where a tool handed 76 — «Vergrössern» clipped while the longer «Absperrkreis» in
    the list above it did not. Twelve pixels of browser default, invisible in the stylesheet. */
 .vrail-nbtn { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none; border: none; background: transparent; padding: 0;
-  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background .14s var(--ease), color .14s var(--ease); }
+  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-nbtn, .vrail.dragging .vrail-nbtn { justify-content: center; }
 @media (hover: hover) {
   .vrail-nbtn:not(.on):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
@@ -74,7 +74,7 @@
 /* `position: relative` is the box the shortcut badge (.rail-key · 04b-rail.css) is placed in */
 .vrail-tool { position: relative; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none;
   border: none; background: transparent; border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; padding: 0; width: 100%;
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-tool, .vrail.dragging .vrail-tool { justify-content: center; }
 .vrail-glyph { width: 46px; min-width: 46px; height: 46px; display: grid; place-items: center; }
 .vrail-glyph .i { width: 22px; height: 22px; }
