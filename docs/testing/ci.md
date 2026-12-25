@@ -439,8 +439,9 @@ One job that builds the image for all was tried first (25.12.2026): the browser 
 and then took 15–35 s to load what it had built.
 
 The Dockerfile's own `frontend` stage is what Railway and a station build. The job `dockerfile` builds
-the whole file on every run, and «Image» fails when its SPA files differ from the ones the browsers
-drove (`scripts/spa-fingerprint.mjs`; only the build stamp may differ).
+the whole file on every run, boots the result and smokes it (health, seed, login), and «Image» fails
+when its SPA files differ from the ones any of the browser runners drove (`scripts/spa-fingerprint.mjs`;
+only the build stamp may differ).
 
 That job reads the layer cache (scope `ci-amd64`) and writes it on `main` only: a layer with
 `node_modules` is ~400 MB of the repository's 10 GB. Release builds read it too. The standalone workflows
@@ -468,6 +469,12 @@ Run `node scripts/check-e2e-suites.mjs` after changing project/spec selection (i
 `just ci-frontend`). It discovers the real Playwright inventory, including new files/projects,
 without launching a browser or app, and rejects empty suites, duplicate cases or missing cases, the
 same for the journeys, and a suite or a part that `ci.yml` does not run exactly once.
+
+A part that never ran must not pass. GitHub has reported a matrix as passed although one of its jobs
+never got a runner, so each check that sums parts up asks for every one: «Backend» and «Image» for an
+output per part (the script above holds their number), «Frontend» for every part's result file,
+«Performance» for every number of the baseline (`perf-report.mjs --complete`), «Visual» for a report of
+each stack with every state in it.
 
 Every browser job (the suites, Performance, Visual, «Visual baselines») installs its
 browsers through `.github/actions/playwright-browsers`: `~/.cache/ms-playwright` comes from the

@@ -2,7 +2,8 @@
 // CI's browser suites (e2e/suites.ts) must cover every ordinary Playwright case exactly once,
 // newly added specs/projects included, and ci.yml must give each suite exactly one stack. The same
 // for the performance journeys and their parts, except that every part opens with the calibration and the
-// cold start. And no job of ci.yml may be skipped because another one failed.
+// cold start. And no job of ci.yml may be skipped because another one failed, nor pass because a part of
+// it never ran.
 // Discovery only: no browser, database or application is started.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -72,6 +73,16 @@ const booted = [...job('e2e').matchAll(/^\s+- stacks: (.+)$/gm)].flatMap(([, lis
 assert.deepEqual(booted.sort(), names.sort(), 'ci.yml · e2e must name every suite of e2e/suites.ts exactly once')
 const measured = job('perf-walk').match(/^\s+part: \[(.+)\]$/m)?.[1].split(',').map((name) => name.trim()) ?? []
 assert.deepEqual(measured.sort(), parts.sort(), 'ci.yml · perf-walk must name every part of e2e/suites.ts exactly once')
+// GitHub has reported a matrix as passed although one of its jobs never got a runner: each part leaves an
+// output of its own, and the job that sums them up asks for every one (`frontend` and `perf` count the
+// parts' files instead)
+const parted = [['e2e', 'image', 'spa', [...job('e2e').matchAll(/^\s+- stacks: /gm)].length], ['backend-tests', 'backend', 'part', job('backend-tests').match(/^\s+part: \[(.+)\]$/m)?.[1].split(',').length]]
+for (const [matrix, sum, name, count] of parted) {
+  const wanted = Array.from({ length: count }, (_, i) => `${name}-${i}`)
+  const given = [...job(matrix).matchAll(new RegExp(`^ {6}(${name}-\\d+): `, 'gm'))].map(([, output]) => output)
+  const asked = [...job(sum).matchAll(new RegExp(`needs\\.${matrix}\\.outputs\\.(${name}-\\d+)`, 'g'))].map(([, output]) => output)
+  assert.deepEqual([given, asked], [wanted, wanted], `ci.yml · ${matrix} has ${count} parts: each needs its output there, and ${sum} must ask for it`)
+}
 // GitHub skips a job when one it needs failed, and branch protection counts a skipped check as passed
 const skippable = [...jobs].filter(([, text]) => /^ {4}needs:/m.test(text) && !/^ {4}if: (always\(\)|\$\{\{ !cancelled\(\) \}\})/m.test(text)).map(([id]) => id)
 assert.deepEqual(skippable, [], 'ci.yml · a job with `needs` must run after a failure too: `if: always()` or `if: ${{ !cancelled() }}`')

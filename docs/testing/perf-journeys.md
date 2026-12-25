@@ -161,7 +161,8 @@ changed. The raw numbers are the `perf-results` artifact.
 ## Accepting a baseline
 
 `just perf-accept` downloads the runs' numbers and rewrites `e2e/perf/baseline.json`, keeping the
-`tolerance` block. Take the baseline from CI runs, never from a local one. Counts and bytes would
+`tolerance` block. It writes none when the walks lack a number the old one has: a journey removed on
+purpose is deleted from the baseline by hand first. Take the baseline from CI runs, never from a local one. Counts and bytes would
 match, but times and heap come from a different machine.
 
 **Give it five to seven runs of the same code** whenever they exist: the PR's run plus its

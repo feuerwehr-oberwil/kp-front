@@ -9,8 +9,9 @@
 //   - copies every state's NEW picture to <out-dir>/actual/<state>.png, and the diff images to
 //     <out-dir>/diff/<state>.png. `just visual-accept <run-id>` takes <out-dir>/actual from the
 //     run's artifact into e2e/visual/baseline/ — the same layout visual-baselines.yml uploads;
-//   - exits 3 when the app reported a client error in a state (e2e/guard.ts attaches it), else 0:
-//     a changed picture is advisory, an error in the app fails the check (ci.yml · visual).
+//   - exits 3 when the app reported a client error in a state (e2e/guard.ts attaches it), 4 when a
+//     state was not shot or a stack left no report, else 0: a changed picture is advisory, an error
+//     in the app and a picture nobody took fail the check (ci.yml · visual).
 //
 // No dependencies: the report is JSON, and a PNG's size sits at a fixed offset of its header.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -25,15 +26,12 @@ if (!reportPaths.length || !outDir) {
 }
 
 const lines = ['### Screenshots vs `e2e/visual/baseline/`', '']
-const written = reportPaths.filter((path) => existsSync(path))
-if (written.length < reportPaths.length) {
+const suitesOf = reportPaths.map((path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).suites ?? [] : []))
+let incomplete = suitesOf.some((suites) => !suites.length)
+if (incomplete) {
   lines.push('> [!WARNING]', '> No Playwright report from every stack: a run broke before any state was shot. See the job log.', '')
 }
-if (!written.length) {
-  console.log(lines.join('\n'))
-  process.exit(0)
-}
-const suites = written.flatMap((path) => JSON.parse(readFileSync(path, 'utf8')).suites ?? [])
+const suites = suitesOf.flat()
 
 /** width × height of a PNG, from its IHDR chunk */
 function pngArea(path) {
@@ -51,7 +49,7 @@ for (const suite of suites) {
   for (const { title, test } of tests(suite)) {
     if (test.projectName !== 'visual') continue
     const result = test.results.at(-1)
-    if (!result) continue
+    if (!result) { incomplete = true; rows.push({ title, verdict: '💥 not shot', ok: false }); continue }
     const attach = (suffix) => result.attachments.find((a) => a.path && a.name.endsWith(suffix))?.path
     const actual = attach('-actual.png')
     const diff = attach('-diff.png')
@@ -87,3 +85,4 @@ if (rows.some((r) => !r.ok)) {
 }
 console.log(lines.join('\n'))
 if (rows.some((r) => r.clientErrors)) process.exitCode = 3
+else if (incomplete) process.exitCode = 4

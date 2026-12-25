@@ -15,6 +15,7 @@ const verdict = (...stacks) => {
     const path = join(dir, `report-${s}.json`)
     const specs = results?.map((r) => ({ title: `state-${n++}`, tests: [{ projectName: 'visual', results: [{ attachments: [], errors: [], ...r }] }] }))
     if (specs) writeFileSync(path, JSON.stringify({ suites: [{ specs }] }))
+    else rmSync(path, { force: true })
     return path
   })
   const run = spawnSync(process.execPath, ['scripts/visual-report.mjs', ...reports, dir], { encoding: 'utf8' })
@@ -44,6 +45,23 @@ it('puts the states of every stack into one table', () => {
   expect(code).toBe(0)
   expect(table).toMatch(/state-0` \| ✅ same[^]*state-1` \| ❌ changed size/)
   expect(existsSync(join(dir, 'actual', 'state-1.png'))).toBe(true)
+})
+
+it('fails when a stack or a state was not shot', () => {
+  const same = { status: 'passed' }
+  expect(verdict([same], [same]).code).toBe(0)
+  const { code, table } = verdict([same], null)
+  expect(code).toBe(4)
+  expect(table).toContain('No Playwright report from every stack')
+  expect(verdict(null, null).code).toBe(4)
+
+  const path = join(dir, 'broken-off.json')
+  writeFileSync(path, JSON.stringify({ suites: [{ specs: [{ title: 'lage-phone', tests: [{ projectName: 'visual', results: [] }] }] }] }))
+  const run = spawnSync(process.execPath, ['scripts/visual-report.mjs', path, dir], { encoding: 'utf8' })
+  expect([run.status, run.stdout]).toEqual([4, expect.stringContaining('`lage-phone` | 💥 not shot')])
+
+  writeFileSync(path, '{"suites": [')
+  expect(spawnSync(process.execPath, ['scripts/visual-report.mjs', path, dir]).status).not.toBe(0)
 })
 
 it('says so when one of the stacks shot nothing, and still counts an error of the other', () => {

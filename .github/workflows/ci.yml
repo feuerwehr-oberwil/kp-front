@@ -333,6 +333,9 @@ jobs:
     name: Backend tests (${{ matrix.part }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs: # one per part: `backend` below asks for each
+      part-0: ${{ steps.passed.outputs.part-0 }}
+      part-1: ${{ steps.passed.outputs.part-1 }}
     strategy:
       fail-fast: false
       matrix:
@@ -361,8 +364,11 @@ jobs:
 
       - name: Pytest, this part (just ci-backend-tests)
         run: just ci-backend-tests ${{ matrix.part }}/${{ strategy.job-total }}
+      - id: passed
+        run: echo "part-${{ strategy.job-index }}=passed" >> "$GITHUB_OUTPUT"
 
-  # Preserve the required check's name. Failed, cancelled or skipped children never pass it.
+  # Preserve the required check's name. Failed, cancelled or skipped children never pass it, nor does a part
+  # that never ran: GitHub has reported a matrix as passed although one of its jobs never got a runner.
   backend:
     name: Backend (ruff + alembic + pytest)
     needs: [backend-static, backend-tests]
@@ -374,7 +380,8 @@ jobs:
         env:
           STATIC: ${{ needs.backend-static.result }}
           TESTS: ${{ needs.backend-tests.result }}
-        run: test "$STATIC" = success && test "$TESTS" = success
+          PARTS: ${{ needs.backend-tests.outputs.part-0 }} ${{ needs.backend-tests.outputs.part-1 }}
+        run: test "$STATIC" = success && test "$TESTS" = success && test "$PARTS" = 'passed passed'
 
   # --- Image: lint + build + boot + smoke the actual production container ------------
   # CI builds the real Dockerfile/compose stack that Railway and self-hosters run, so a
@@ -382,7 +389,7 @@ jobs:
   # to GHCR happens in release.yml, which runs this same workflow first.
   #
   # Two ways to the image, side by side:
-  #   · here, the whole Dockerfile from end to end, as Railway and a station build it;
+  #   · here, the whole Dockerfile from end to end, as Railway and a station build it, booted and smoked;
   #   · in every browser job, the same Dockerfile on the job's own runner in ~35 s: the system and
   #     Python packages from the cache, the SPA from the runner's `vite build` (.github/scripts/image.sh).
   # A shared image made every browser job wait 75 s for one other job and then load it for 20 s.
@@ -393,6 +400,11 @@ jobs:
     timeout-minutes: 10
     outputs:
       spa: ${{ steps.spa.outputs.fingerprint }}
+    env: # what the boot below needs – see the notes in «Browser tests»
+      SEED_PIN: '194731'
+      ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
+      ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
+      COMPOSE_FILE: docker-compose.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Lint Dockerfile (hadolint)
@@ -417,6 +429,19 @@ jobs:
       - name: Fingerprint the SPA
         id: spa
         run: echo "fingerprint=$(node scripts/spa-fingerprint.mjs "$RUNNER_TEMP/dist")" >> "$GITHUB_OUTPUT"
+      # The browser jobs put theirs together from parts, with the packages out of the cache. This is the
+      # one that ships, so it has to come up as well.
+      - name: Load it into Docker
+        uses: ./.github/actions/build-image
+        with:
+          builder: same
+      - name: Database
+        run: .github/scripts/stacks.sh prepare
+      - name: Boot and smoke it (health + seed + kiosk login)
+        run: .github/scripts/stacks.sh up && .github/scripts/stacks.sh smoke
+      - name: Container logs (on failure)
+        if: failure()
+        run: .github/scripts/stacks.sh logs
       # For the browser jobs of the next runs. Without an entry they install the packages themselves.
       - name: Are the image's packages in the cache?
         id: base
@@ -452,7 +477,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      spa: ${{ steps.spa.outputs.fingerprint }} # of the job that ends last; they all build one commit
+      # what each runner drove: `image` below asks for each
+      spa-0: ${{ steps.drove.outputs.spa-0 }}
+      spa-1: ${{ steps.drove.outputs.spa-1 }}
+      spa-2: ${{ steps.drove.outputs.spa-2 }}
+      spa-3: ${{ steps.drove.outputs.spa-3 }}
     strategy:
       fail-fast: false
       matrix:
@@ -544,6 +573,8 @@ jobs:
           E2E_ADMIN_SECRET: ${{ env.ADMIN_SECRET }}  # unlocks /admin for the row-menu spec
           E2E_FLEET_SECRET: ${{ env.ALARM_WEBHOOK_SECRET }}  # parks the fake TLF (field scenario)
         run: .github/scripts/stacks.sh run bash -c 'E2E_SUITE=$STACK pnpm exec playwright test'
+      - id: drove
+        run: echo "spa-${{ strategy.job-index }}=${{ steps.spa.outputs.fingerprint }}" >> "$GITHUB_OUTPUT"
 
       # `retries: 1` turns a flake into a green run; this names every test that needed the retry
       # in the job summary and as a warning, so it is seen before it becomes a red `main`.
@@ -582,14 +613,15 @@ jobs:
           DOCKERFILE: ${{ needs.dockerfile.result }}
           E2E: ${{ needs.e2e.result }}
         run: test "$DOCKERFILE" = success && test "$E2E" = success
-      # The browsers drove the runner's build of the SPA; stations and Railway run the Dockerfile's.
+      # The browsers drove the runners' builds of the SPA; stations and Railway run the Dockerfile's. A
+      # runner that never started has no build to show (`backend` above says when that happens).
       - name: The browsers saw the SPA the Dockerfile builds
         env:
-          DRIVEN: ${{ needs.e2e.outputs.spa }}
+          DRIVEN: ${{ needs.e2e.outputs.spa-0 }} ${{ needs.e2e.outputs.spa-1 }} ${{ needs.e2e.outputs.spa-2 }} ${{ needs.e2e.outputs.spa-3 }}
           SHIPPED: ${{ needs.dockerfile.outputs.spa }}
         run: |
-          [ -n "$SHIPPED" ] && [ "$DRIVEN" = "$SHIPPED" ] && exit 0
-          echo "::error::The Dockerfile's SPA stage builds other files ($SHIPPED) than the runner ($DRIVEN). «Browser tests» (step «The SPA») and «Dockerfile» list each file's hash: the first line that differs says where. Usual cause: a file the Dockerfile does not COPY, or another Node or pnpm."
+          [ -n "$SHIPPED" ] && [ "$DRIVEN" = "$SHIPPED $SHIPPED $SHIPPED $SHIPPED" ] && exit 0
+          echo "::error::The Dockerfile's SPA stage builds other files ($SHIPPED) than the runners ($DRIVEN), or one of them never ran. «Browser tests» (step «The SPA») and «Dockerfile» list each file's hash: the first line that differs says where. Usual cause: a file the Dockerfile does not COPY, or another Node or pnpm."
           exit 1
 
   # --- Performance: real user journeys, measured against a baseline -----------------------
@@ -698,7 +730,7 @@ jobs:
         continue-on-error: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }} # see perf-walk
         run: |
           set +e
-          node scripts/perf-report.mjs --summary perf-results/report.md perf-results/run*/
+          node scripts/perf-report.mjs --complete --summary perf-results/report.md perf-results/run*/
           judged=$?
           if ls perf-results/unwalked-* 2>/dev/null; then
             printf '\n> [!WARNING]\n> A journey failed to walk, so its numbers are missing above. The Playwright report is in the run'"'"'s artifacts.\n' >> perf-results/report.md
@@ -760,7 +792,7 @@ jobs:
 
       # ADVISORY since 15.11.2026 (owner): the job runs and reports – summary, pictures, a warning –
       # but a changed screenshot no longer blocks the merge. A stack that fails to boot still does,
-      # and so does an error the app reported in a state (the step after the upload).
+      # and so does a state that nobody shot or in which the app reported an error (the last two steps).
       - name: Screenshots vs baseline (browser → running container) + report
         id: shots
         continue-on-error: true
@@ -772,7 +804,11 @@ jobs:
           .github/scripts/stacks.sh run bash -c 'pnpm exec playwright test --project visual --shard=${STACK#shots-}/2'
           shot=$?
           node scripts/visual-report.mjs test-results/shots-{1,2}/report.json visual-results >> "$GITHUB_STEP_SUMMARY"
-          [ $? = 3 ] && echo "client-errors=true" >> "$GITHUB_OUTPUT"
+          case $? in
+            0) ;;
+            3) echo "client-errors=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "incomplete=true" >> "$GITHUB_OUTPUT" ;; # a state nobody shot, or no readable report
+          esac
           exit $shot
 
       # expected / actual / diff per state, and the html report with its slider. `actual/` is what
@@ -794,6 +830,10 @@ jobs:
       - name: Say so when the screenshots differ (advisory)
         if: steps.shots.outcome == 'failure'
         run: echo "::warning title=Visual differs from baseline::see the job summary and the visual-results artifact. Intended? Take the baselines with just visual-accept ${{ github.run_id }} in its own commit."
+
+      - name: A state was not shot
+        if: steps.shots.outputs.incomplete == 'true'
+        run: echo "::error title=Not every state was shot::a run of the screenshots broke off – see the job summary and the log of «Screenshots vs baseline»" && exit 1
 
       - name: The app reported an error in a state
         if: steps.shots.outputs.client-errors == 'true'

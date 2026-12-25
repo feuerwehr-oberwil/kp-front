@@ -3,6 +3,7 @@
 //
 //   node scripts/perf-report.mjs perf-results                      # one run
 //   node scripts/perf-report.mjs perf-results/run1 perf-results/run2  # best of two runs
+//   node scripts/perf-report.mjs --complete <run-dir> [run-dir …]   # CI: a number that is missing fails
 //   node scripts/perf-report.mjs --update <run-dir> [run-dir …]     # accept: rewrite the baseline
 //
 // Each run directory holds the <journey>.json files e2e/journeys.journey.ts wrote: one walk, or one
@@ -20,7 +21,8 @@
 // what they are live in scripts/perf-gate.mjs.
 //
 // Exit 0 = nothing regressed, 1 = a regression, 2 = usage. A metric with no number (its journey
-// failed, or was filtered out) is listed but does not fail: Playwright's own exit code covers that.
+// failed, or was filtered out) is listed, and fails with `--complete`: CI's report runs on another
+// machine than the walks, so a part whose numbers never came would else look like a green one.
 // docs/testing/perf-journeys.md has the whole picture.
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,10 +31,11 @@ import { baselineOf, bestOf, CALIBRATION, judge, speedFactor } from './perf-gate
 const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v }
 const update = args.includes('--update') && args.splice(args.indexOf('--update'), 1)
+const complete = args.includes('--complete') && args.splice(args.indexOf('--complete'), 1)
 const baselinePath = flag('--baseline') ?? 'e2e/perf/baseline.json'
 const summaryPath = flag('--summary') ?? process.env.GITHUB_STEP_SUMMARY
 const runs = args
-if (!runs.length) { console.error('usage: perf-report.mjs [--update] [--baseline file] [--summary file] <run-dir> [run-dir …]'); process.exit(2) }
+if (!runs.length) { console.error('usage: perf-report.mjs [--update | --complete] [--baseline file] [--summary file] <run-dir> [run-dir …]'); process.exit(2) }
 
 function readRun(dir) {
   if (!existsSync(dir)) throw new Error(`${dir}: no such directory — did the journeys run?`)
@@ -61,6 +64,11 @@ if (update) {
     console.error(`no baseline written: only the walks left out hold ${lost.join(', ')}. Accept one more run: just perf-accept <run-id> <run-id> …`)
     process.exit(1)
   }
+  const gone = Object.keys(baseline.metrics ?? {}).filter((key) => !(key in metrics))
+  if (gone.length) {
+    console.error(`no baseline written: these walks do not hold ${gone.join(', ')} – did a part not walk? For a journey removed on purpose, delete its numbers from ${baselinePath} first.`)
+    process.exit(1)
+  }
   const details = routesOf(kept.map((i) => loaded[i]))
   const out = {
     $comment: 'Written by `node scripts/perf-report.mjs --update` from CI runs (`just perf-accept <run-id> …`): times are the median of `walks` walks, the rest their best. Hand-edit only `tolerance`. docs/testing/perf-journeys.md',
@@ -85,12 +93,17 @@ const speedOf = (key) => speedFactor(current[key].calibration, baseline.calibrat
 const rows = []
 let failed = 0
 let warned = 0
+let missing = 0
 for (const key of [...new Set([...Object.keys(baseline.metrics ?? {}), ...Object.keys(current)])].sort()) {
   const base = baseline.metrics?.[key]
   const now = current[key]
   const unit = now?.unit ?? base?.unit
-  // a journey that failed to walk already failed the run (and `just perf -g …` walks only some)
-  if (!now) { rows.push({ key, unit, base: base.value, now: undefined, limit: undefined, status: 'missing' }); warned++; continue }
+  if (!now) { // `just perf -g …` walks only some
+    rows.push({ key, unit, base: base.value, now: undefined, limit: undefined, status: 'missing' })
+    if (complete) missing++
+    else warned++
+    continue
+  }
   if (!base) { rows.push({ key, unit, base: undefined, now: now.value, limit: undefined, status: 'new' }); continue }
   const { expected, limit, status } = judge({ key, unit, base: base.value, now: now.value, speed: speedOf(key), overrides: baseline.tolerance })
   if (status === 'regressed') failed++
@@ -103,7 +116,8 @@ const fmt = (v, unit) => (v === undefined ? '—' : unit === 'count' ? String(Ma
 const delta = (r) => (r.base === undefined || r.now === undefined || r.base === 0 ? '' : `${r.now >= r.base ? '+' : ''}${Math.round(((r.now - r.base) / r.base) * 100)} %`)
 
 const lines = []
-const verdict = failed ? `❌ **${failed} regression${failed > 1 ? 's' : ''}**` : warned ? `⚠️ no regression, ${warned} number${warned > 1 ? 's' : ''} drifting` : '✅ no regression'
+const red = [failed && `${failed} regression${failed > 1 ? 's' : ''}`, missing && `${missing} number${missing > 1 ? 's' : ''} not measured`].filter(Boolean)
+const verdict = red.length ? `❌ **${red.join(', ')}**` : warned ? `⚠️ no regression, ${warned} number${warned > 1 ? 's' : ''} drifting` : '✅ no regression'
 lines.push(`## Performance journeys — ${verdict}`, '')
 // one machine, or one per part of the journeys: say how far apart they were
 const spread = (values, digits, unit) => [...new Set([Math.min(...values), Math.max(...values)].map((v) => v.toFixed(digits)))].join('–') + unit
@@ -139,4 +153,4 @@ if (rows.some((r) => r.status === 'improved')) lines.push('🟢 = better than th
 const md = lines.join('\n')
 console.log(md)
 if (summaryPath) appendFileSync(summaryPath, md + '\n')
-process.exit(failed ? 1 : 0)
+process.exit(red.length ? 1 : 0)

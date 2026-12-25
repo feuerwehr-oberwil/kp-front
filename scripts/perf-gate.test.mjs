@@ -175,5 +175,12 @@ describe('perf-report.mjs on the logged runs', () => {
   it('writes no baseline that has lost a journey', () => {
     expect(report([[46.4, undefined], [46.2, undefined], [28.6, 1275.4]], '--update')).toBe(1)
     expect(report([[28.5, undefined], [46.2, undefined], [28.6, 1275.4]], '--update')).toBe(0)
+    // the part that holds it never walked, so no walk says that a number is missing
+    expect(report([[46.4, undefined], [46.2, undefined]], '--update')).toBe(1)
+  })
+  it('fails for a number nobody measured when every part should have walked', () => {
+    expect(report([[46.4, undefined]])).toBe(0) // `just perf -g …` walks only some
+    expect(report([[46.4, undefined]], '--complete')).toBe(1)
+    expect(report([[46.4, undefined], [28.6, 1275.4]], '--complete')).toBe(0)
   })
 })
