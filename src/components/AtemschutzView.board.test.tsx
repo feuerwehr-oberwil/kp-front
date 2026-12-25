@@ -673,15 +673,16 @@ describe('the Reihenfolge menu', () => {
       mount({ trupps: board(), truppColors: colors, onMove })
       fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[0])
       fireEvent.click(screen.getByRole('menuitem', { name: az.moveForward }))
-      expect(onMove.mock.calls).toEqual([['i1', 1, true]])
+      expect(onMove.mock.calls).toEqual([['i1', 1, ['i1', 'i2']]])
     })
 
     it('holds zones and sizes for 4 s after «Raus», through a second tap, then moves the crew', () => {
       vi.useFakeTimers()
+      const onMove = vi.fn()
       try {
         const Board = () => {
           const [trupps, setTrupps] = useState([crew('o1', 'Aus1', 0, true), crew('i1', 'Drin1', 1), crew('i2', 'Drin2', 2), crew('i3', 'Drin3', 3)])
-          return <AtemschutzView {...propsFor({ trupps, truppColors: colors })}
+          return <AtemschutzView {...propsFor({ trupps, truppColors: colors, onMove })}
             setTruppStatus={(id) => setTrupps((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'raus', exitTime: iso(0) } : t)))} />
         }
         render(<Board />)
@@ -698,6 +699,10 @@ describe('the Reihenfolge menu', () => {
         raus('Drin1')
         expect(screen.getByText('Drin1').closest(`.${s.trowCard}`)!.textContent).toContain(az.actReenter)
         asBefore()
+        // a step during the hold passes the neighbour the operator sees
+        fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[1])
+        fireEvent.click(screen.getByRole('menuitem', { name: az.moveBack }))
+        expect(onMove.mock.calls).toEqual([['i2', -1, ['i1', 'i2', 'i3']]])
         wait(3000)
         raus('Drin2')
         wait(3000)
@@ -705,6 +710,24 @@ describe('the Reihenfolge menu', () => {
         wait(1000)
         expect(names()).toEqual(['Drin3', 'Aus1', 'Drin1', 'Drin2'])
         expect(largeNames()).toEqual(['Drin3'])
+      } finally { vi.useRealTimers() }
+    })
+
+    it('keeps the column count for the 4 s when the seventh crew comes out, under the state heads too', () => {
+      vi.useFakeTimers()
+      try {
+        const Board = () => {
+          const [trupps, setTrupps] = useState(Array.from({ length: 7 }, (_, i) => crew(`i${i}`, `Drin${i}`, i)))
+          return <AtemschutzView {...propsFor({ trupps, order: 'dringlichkeit' })}
+            setTruppStatus={(id) => setTrupps((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'raus', exitTime: iso(0) } : t)))} />
+        }
+        render(<Board />)
+        const six = () => document.querySelectorAll(`.${s.trowMany}`).length
+        fireEvent.click(within(screen.getByText('Drin3').closest<HTMLElement>(`.${s.trowCard}`)!).getByRole('button', { name: az.actExit }))
+        fireEvent.click(screen.getByRole('button', { name: az.exitNoBar }))
+        expect(six()).toBe(6)
+        act(() => { vi.advanceTimersByTime(4000) })
+        expect(six()).toBe(0)
       } finally { vi.useRealTimers() }
     })
 

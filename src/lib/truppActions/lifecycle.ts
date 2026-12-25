@@ -14,7 +14,7 @@ import type { TruppColorActions } from './colors'
 import type { TruppLineActions } from './lines'
 import type { TruppPlacementActions } from './placement'
 import { refuse } from '../meldungenRefusal'
-import { truppInside, truppOut } from '../truppPhase'
+import { truppOut } from '../truppPhase'
 
 // The Trupp LIFECYCLE family — a Trupp's record from Anmeldung to Löschen: register, edit,
 // re-deploy, crew transfer, the hand-set board order, remove / restore — and the pure wording
@@ -71,32 +71,6 @@ export function nextMoveOrder(ordered: { key: number }[], i: number, dir: -1 | 1
   // strictly past the neighbour, or the move is invisible — also catches the float running out
   // of room after very many moves
   return (dir < 0 ? mid < nb : mid > nb) ? mid : nb + dir
-}
-
-type HandSlot = { t: Trupp; key: number }
-
-/**
- * One step past the next Trupp on the same side of inside / not inside, as ONE new list; every
- * other pair keeps its order. Re-keys only the moved card where the keys leave a gap for it. Where
- * they are tied there is none, and the visible Trupps are numbered as they stand: on two zones a
- * jump past the whole tied group would land somewhere nobody asked for.
- */
-function moveInZone(ts: Trupp[], hand: HandSlot[], section: HandSlot[], self: Trupp, dir: -1 | 1): Trupp[] {
-  const zone = section.filter((e) => truppInside(e.t) === truppInside(self))
-  const target = zone[zone.findIndex((e) => e.t.id === self.id) + dir]
-  if (!target) return ts
-  const beyond = section[section.indexOf(target) + dir]?.key
-  const key = beyond === undefined ? target.key + dir : (target.key + beyond) / 2
-  if ((key - target.key) * dir > 0 && (beyond === undefined || (beyond - key) * dir > 0)) {
-    return ts.map((t) => (t.id === self.id ? { ...t, order: key } : t))
-  }
-  const ids = hand.map((e) => e.t.id).filter((id) => id !== self.id)
-  ids.splice(ids.indexOf(target.t.id) + (dir > 0 ? 1 : 0), 0, self.id)
-  const slot = new Map(ids.map((id, i) => [id, i]))
-  return ts.map((t) => {
-    const order = slot.get(t.id)
-    return order === undefined || order === t.order ? t : { ...t, order }
-  })
 }
 
 /**
@@ -311,9 +285,9 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
    *  device touches nothing this move wrote. Not logged: where a card sits is a way of looking at
    *  the board, not something that happened at the Einsatz — and the Verlauf is thin enough to
    *  keep for what did.
-   *  `zoned` (a wall screen, AtemschutzView · `cards`): crews inside and the others stand apart
-   *  there, so the step goes past the next card on the same side (`moveInZone`). */
-  const moveTrupp = (id: string, dir: -1 | 1, zoned = false) => setTrupps((ts) => {
+   *  `among`: the cards of the zone it stands in, where the board draws zones (a wall screen,
+   *  AtemschutzView · `cards`) – the step then passes the next card of that zone. */
+  const moveTrupp = (id: string, dir: -1 | 1, among?: readonly string[]) => setTrupps((ts) => {
     // ⚠️ over the VISIBLE Trupps only. A soft-deleted one (types · Trupp.removedAt) still sits in
     // the array, so «nach oben» swapped places with a card nobody can see: the board did not move,
     // and the second tap was the one that appeared to work. At 3am that reads as a dead button.
@@ -327,10 +301,8 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     // «nach unten» left a above b (CodeRabbit on #755).
     const self = ts.find((t) => t.id === id)
     if (!self) return ts
-    const hand = handOrder(ts.filter((t) => !t.removedAt))
-    const ordered = hand
-      .filter((e) => isAtemschutzTrupp(e.t) === isAtemschutzTrupp(self))
-    if (zoned) return moveInZone(ts, hand, ordered, self, dir)
+    const ordered = handOrder(ts.filter((t) => !t.removedAt))
+      .filter((e) => isAtemschutzTrupp(e.t) === isAtemschutzTrupp(self) && (!among || among.includes(e.t.id)))
     const next = nextMoveOrder(ordered, ordered.findIndex((e) => e.t.id === id), dir)
     if (next === null) return ts
     return ts.map((t) => (t.id === id ? { ...t, order: next } : t))

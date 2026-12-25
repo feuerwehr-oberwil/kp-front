@@ -263,9 +263,9 @@ export function AtemschutzView({
   /** how the board is arranged (device pref) — überfällig floats regardless, see sortTrupps */
   order?: TruppOrder
   onOrder?: (o: TruppOrder) => void
-  /** move a card one slot in the hand-set order – `zoned`: among the crews on its own side of
-   *  inside / not inside, as a wall screen draws them; only offered while that order is the one shown */
-  onMove?: (id: string, dir: -1 | 1, zoned?: boolean) => void
+  /** move a card one slot in the hand-set order – among the cards of its zone, where a wall screen
+   *  draws zones; only offered while that order is the one shown */
+  onMove?: (id: string, dir: -1 | 1, among?: readonly string[]) => void
   createTrupp: (t: Trupp) => void
   /** place a Trupp's marker — targetId is the Lage map or a plan (see App's placeTargets) */
   placeTrupp: (id: string, targetId?: string) => void
@@ -844,7 +844,7 @@ export function AtemschutzView({
   const heldZone = gridGrouped ? null : frozen
   const large = (t: Trupp) => isAtemschutzTrupp(t) && (heldZone?.inside.get(t.id) ?? truppInside(t))
   // from the seventh crew inside up to six columns, so a big deployment stays on one screen
-  const many = heldZone?.many ?? paBoard.filter(large).length > 6
+  const many = frozen?.many ?? paBoard.filter(large).length > 6
   /* The Atemschutznotfall (F1, 08.10.2026): who is in one, and who can go in for them — the one
    * model of a READY Sicherungstrupp the board has (lib/atemschutz · safetyReady), in hand order.
    * A closed Einsatz shows none: its Tafel alarms nothing (R3).
@@ -1346,7 +1346,11 @@ export function AtemschutzView({
     place: (id: string) => handlePlace(id),
     showPlan: (id: string) => focusTruppOnPlan(id),
     showLine: (id: string) => showTruppLine(id),
-    move: (id: string, dir: -1 | 1) => onMove?.(id, dir, wall),
+    move: (id: string, dir: -1 | 1) => {
+      const self = trupps.find((t) => t.id === id)
+      // the zone as it is DRAWN: during the 4 s hold a crew that came out still stands inside
+      onMove?.(id, dir, wall && self ? trupps.filter((t) => large(t) === large(self)).map((t) => t.id) : undefined)
+    },
     notfall: (id: string) => { freezeOrder(); triggerNotfall?.(id) },
     notfallEnd: (id: string) => { freezeOrder(); endNotfall?.(id) },
     flashSeen: (id: string, nonce: number) => flashSeen.current.get(id) === nonce,
