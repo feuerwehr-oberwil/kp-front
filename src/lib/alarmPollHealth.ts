@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { ReadinessKey, ReadinessRow } from './alarmReadiness'
 
 // Did the open app reach the server? The Karte head shows «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 – karte/AlarmReadiness · AlarmReadyPill).
 // The two always-on watches that bring an alarm to the screen report every round here: the
@@ -36,10 +37,40 @@ export function pollReadiness(h: AlarmPollHealth, now: number): 'ready' | 'down'
 
 export interface NativeReadiness { offline: boolean; alarm: boolean }
 
-/** Web follows the connection alone. Native stays amber until its offline copy and alarm are ready. */
-export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null) {
+/** Red without a connection, on every device. Web is amber while push is known to be missing
+ *  (`pushMissing`): the open app hears an alarm, the locked device does not. Native stays amber until
+ *  its offline copy and alarm are ready. */
+export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null, pushMissing = false) {
   if (connection === 'down') return 'down'
+  if (device === undefined && pushMissing) return 'warn'
   return device === undefined || (device?.offline && device.alarm) ? 'ready' : 'warn'
+}
+
+/** Is push KNOWN to be missing on this browser: refused, never allowed, not registered, or a station
+ *  that sends none (`available` false)? Never while the station's answer is open (`available` null),
+ *  after «Mitteilungen ausschalten», or for a session without an account of its own.
+ *  `'settling'`: allowed but not registered – the page may be registering right now (lib/push). */
+export function pushMissing(rows: readonly ReadinessRow[], c: { available: boolean | null; optedOut: boolean; account: boolean }): boolean | 'settling' {
+  if (c.available == null || c.optedOut || !c.account) return false
+  if (!c.available) return true
+  const red = (key: ReadinessKey) => rows.some((r) => r.key === key && r.state === 'red')
+  return red('permission') || (red('subscription') && 'settling')
+}
+
+/** How long a page may take to register before «not registered» is said. */
+const REGISTER_HOLD_MS = 10_000
+
+/** `pushMissing` over time: a registration that may still be under way counts as unknown for
+ *  REGISTER_HOLD_MS; one shown as missing stays so until it goes through. */
+export function useSettled(missing: boolean | 'settling'): boolean {
+  const [said, setSaid] = useState(false)
+  useEffect(() => {
+    if (!missing) return
+    const t = setTimeout(() => setSaid(true), missing === 'settling' ? REGISTER_HOLD_MS : 0)
+    return () => clearTimeout(t)
+  }, [missing])
+  if (!missing && said) setSaid(false)
+  return missing === true || (missing === 'settling' && said)
 }
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }

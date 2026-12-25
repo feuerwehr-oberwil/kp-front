@@ -8,20 +8,21 @@ import { patchReadinessStore } from '../../lib/alarmReadiness'
 // home's card, and a slip turned alarm push off without a word. It answers with the house undo
 // toast now, and «Rückgängig» switches push on again.
 
-const { disablePush, enablePush, register, testPush } = vi.hoisted(() => ({
+const { disablePush, enablePush, push, register, testPush } = vi.hoisted(() => ({
+  push: { available: true as boolean | null, user: { id: 'u1' } as { id: string; link_scoped?: boolean } | null },
   testPush: { running: false, changed: () => {}, send: vi.fn<typeof import('../../lib/push').sendTestPush>() },
   // never answers, as in a browser with no service worker (navigator.serviceWorker.ready)
   disablePush: vi.fn(() => new Promise<void>(() => {})), enablePush: vi.fn(() => Promise.resolve(true)), register: vi.fn(),
 }))
 vi.mock('../../lib/push', () => ({
   disablePush, enablePush,
-  pushAvailable: () => Promise.resolve(true),
+  pushAvailable: () => Promise.resolve(push.available),
   ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush: testPush.send,
   testPushRunning: () => testPush.running,
   subscribeTestPush: (l: () => void) => { testPush.changed = l; return () => { testPush.changed = () => {} } },
 }))
 vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => 'granted' }))
-vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: push.user }) }))
 vi.mock('../../lib/installPrompt', () => ({
   isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
 }))
@@ -92,6 +93,71 @@ describe('«Alarmabruf aktiv» in the Karte head', () => {
     expect(screen.getByRole('button', { name: A.pillReady })).toBeTruthy()
     act(() => markAlarmPoll(false))
     expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+  })
+})
+
+// the sign of a browser that hears an alarm only while the app is open
+describe('«Mitteilungen fehlen» in the Karte head', () => {
+  const show = async (phone = false) => {
+    const { AlarmReadyPill } = await import('./AlarmReadiness')
+    const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
+    act(() => markAlarmPoll(true))
+    render(<AlarmReadyPill phone={phone} />)
+    await act(async () => { await Promise.resolve() })
+    return { markAlarmPoll, sign: () => screen.getByRole('button').getAttribute('data-alarm-ready') }
+  }
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  beforeEach(() => { vi.useFakeTimers(); push.available = true; push.user = { id: 'u1' } })
+  afterEach(() => { vi.useRealTimers(); push.available = true; push.user = { id: 'u1' } })
+
+  it.each(['denied', 'default'])('is amber at once while the permission is «%s», and red without a connection', async (permission) => {
+    vi.stubGlobal('Notification', { permission })
+    const { markAlarmPoll, sign } = await show()
+    expect(sign()).toBe('warn')
+    expect(screen.getByRole('button', { name: A.notReady }).textContent).toBe(A.notReady)
+    act(() => markAlarmPoll(false))
+    expect(sign()).toBe('down')
+    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+  })
+
+  it('is amber where the station sends no push at all', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    patchReadinessStore({ subscribedAt: Date.now() })
+    push.available = false
+    expect((await show()).sign()).toBe('warn')
+  })
+
+  it('is an amber dot on a phone', async () => {
+    vi.stubGlobal('Notification', { permission: 'denied' })
+    const { sign } = await show(true)
+    expect(sign()).toBe('warn')
+    expect(screen.getByRole('button', { name: A.notReady }).textContent).toBe('')
+  })
+
+  it('gives a registration under way its time, then says it is missing, and turns green when it goes through', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    const { markAlarmPoll, sign } = await show()
+    expect(sign()).toBe('ready')
+    await later(9_000)
+    expect(sign()).toBe('ready')
+    await later(1_500)
+    expect(sign()).toBe('warn')
+    act(() => { patchReadinessStore({ subscribedAt: Date.now() }); markAlarmPoll(true) })
+    expect(sign()).toBe('ready')
+  })
+
+  it.each([
+    ['push was switched off on purpose', () => { patchReadinessStore({ optedOut: true }) }],
+    ['the station has not answered yet', () => { push.available = null }],
+    ['a link session has no push', () => { push.user = { id: 'u1', link_scoped: true } }],
+    ['nobody is signed in', () => { push.user = null }],
+  ])('stays green when %s', async (_, given) => {
+    vi.stubGlobal('Notification', { permission: 'denied' })
+    given()
+    const { markAlarmPoll, sign } = await show()
+    await later(11_000)
+    act(() => markAlarmPoll(true))
+    expect(sign()).toBe('ready')
   })
 })
 

@@ -383,5 +383,7 @@ export const karteCopy = {
     // the same in the search here, in «Adresse» of the Einsatz form and in the admin's «Lage korrigieren»
     searchCoords: 'Koordinaten',
     searchCoordsHint: 'Tippen setzt den Punkt auf der Karte.',
+    // «+N» on the running chip while another real Einsatz has an Atemschutz alarm (spoken only)
+    runningMoreAlarm: 'Weitere offen: {n}, mit Atemschutz-Alarm: {a} – Menü öffnen',
   },
 }

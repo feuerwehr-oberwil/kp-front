@@ -10,8 +10,9 @@
 //
 // Beside them, the Karte head's sign «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 –
 // `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red
-// «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth); a phone shows the dot
-// alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
+// «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth), amber «Mitteilungen fehlen» in a
+// browser whose push is known to be missing (`usePushMissing`); a phone shows the dot alone.
+// A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useState, type ComponentType, type ComponentProps } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
@@ -23,7 +24,7 @@ import { fmtDay } from '../../lib/buildingCard'
 import { Icon } from '../../lib/icons'
 import { isStandalone } from '../../lib/installPrompt'
 import { fixLabel, readinessReason, useAlarmFixes } from './useAlarmFixes'
-import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
+import { useAlarmReadiness, usePushMissing, useRecordAlarmCheck } from './useAlarmReadiness'
 import {
   LATER_DAYS, alarmReady, nudgeDue, patchReadinessStore, readinessSummary,
   type ReadinessFix, type ReadinessRow, type ReadinessState,
@@ -164,7 +165,8 @@ const loadPlanPill = () => import('./NativePlanPill')
 
 /** The Karte head's readiness sign (owner pick UX journeys B3·6, 25.11.2026): a quiet pill after
  *  the weather – green «Alarmabruf aktiv» while the last alarm poll is under 60 s old, red
- *  «Alarmabruf unterbrochen» once it fails (lib/alarmPollHealth). `phone`: the dot
+ *  «Alarmabruf unterbrochen» once it fails (lib/alarmPollHealth), amber «Mitteilungen fehlen» while
+ *  the poll works but this browser gets no push. `phone`: the dot
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {
@@ -178,10 +180,12 @@ function ReadinessPill({ phone }: { phone: boolean }) {
   const device = isNativeApp() ? null : undefined
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
+  const noPush = usePushMissing()
   if (state == null) return null
   const ready = state === 'ready'
-  const tone = readinessTone(state, device)
-  const word = ready ? device === null ? appConfig.copy.karte.offlineScreen.pending : A.pillReady : A.pillDown
+  const tone = readinessTone(state, device, noPush)
+  const word = !ready ? A.pillDown : device === null ? appConfig.copy.karte.offlineScreen.pending
+    : tone === 'warn' ? A.notReady : A.pillReady
   const at = (t: number) => formatTime(new Date(t), true)
   // down: no answer since the last good one – or none at all since this page started
   const sub = okAt == null ? A.connectionNever

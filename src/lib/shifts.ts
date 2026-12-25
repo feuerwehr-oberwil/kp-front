@@ -242,12 +242,29 @@ export interface CoverageSlot {
   actual: number
 }
 
+/** The three counts AT `nowMs`: whose shift covers this moment, and who is on site. An open block
+ *  has no end yet, so it counts here as long as it has begun; each person counts once. */
+export function coverageNow(shifts: Shift[], attendance: AttendanceState, nowMs: number): Omit<CoverageSlot, 'at'> {
+  const covers = (sh: Shift) => { const s = shiftSpan(sh); return !!s && s.from <= nowMs && nowMs < s.to }
+  const here = (iv: PresenceInterval) => {
+    const from = ms(iv.from)
+    const to = ms(iv.to)
+    return from != null && from <= nowMs && (to == null || nowMs < to)
+  }
+  return {
+    available: shifts.filter((x) => !x.confirmed && covers(x)).length,
+    planned: shifts.filter((x) => x.confirmed && covers(x)).length,
+    actual: Object.values(attendance).filter((e) => intervalsOf(e).some(here)).length,
+  }
+}
+
 /**
  * How many people are planned — and how many are actually there — in each slot of the window.
  *
  * This is the point of the whole surface: a wall of bars does not show the hole at 02:00, a
- * coverage row does. `actual` counts open blocks up to `nowMs` only, so the future never pretends
- * to know who will be there.
+ * coverage row does. A slot is counted at its middle; the RUNNING one at `nowMs` (`coverageNow`),
+ * so the line and the «now» numbers agree. `actual` is 0 after it: the future never pretends to
+ * know who will be there.
  */
 export function coverage(shifts: Shift[], attendance: AttendanceState, span: Span, nowMs: number): CoverageSlot[] {
   const slots: CoverageSlot[] = []
@@ -264,6 +281,7 @@ export function coverage(shifts: Shift[], attendance: AttendanceState, span: Spa
     }
   }
   for (let at = span.from; at < span.to; at += SLOT_MS) {
+    if (at <= nowMs && nowMs < at + SLOT_MS) { slots.push({ at, ...coverageNow(shifts, attendance, nowMs) }); continue }
     const mid = at + SLOT_MS / 2
     const covering = (list: Span[]) => list.filter((s) => s.from <= mid && mid < s.to).length
     slots.push({

@@ -162,6 +162,16 @@
    input's place and size – grown from the field's own width, not from `.ci`'s 100%, which as the
    flex basis pushed the field onto a line of its own in a row that wraps (a hint under it) */
 :is(.field, .kv-row, .draw-editor .de-row) > .ci { flex: 1 1 auto; width: auto; }
+/* …and the one whose long text wraps (components/WrapField): the input and its text at rest share one
+   grid cell, so the text sizes the box and the input fills it. The text may use the ✕'s empty edge */
+:is(.field, .kv-row, .draw-editor .de-row) > .wf { flex: 1 1 auto; min-width: 0; display: grid; }
+.wf > * { grid-area: 1 / 1; }
+:is(.field, .kv-row, .draw-editor .de-row) > .wf .ci-input { height: 100%; }
+.draw-editor .wf .wf-text, .field .wf .wf-text, .kv-row .wf .wf-text { height: auto; min-height: var(--tap); padding-block: var(--sp-2);
+  padding-right: calc(var(--tap) - var(--sp-4)); background: none; border-color: transparent; color: var(--ink); pointer-events: none;
+  display: flex; align-items: center; line-height: normal; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.wf:focus-within .wf-text { visibility: hidden; }
+.wf-filled:not(:focus-within) .ci-input { color: transparent; }
 .field span { color: var(--ink-dim); font-weight: var(--fw-medium); min-width: 0; }
 /* a field's read-out VALUE is free text («Müller Hans», «Keller Nord», «Hydrant»): the body face,
    its digits in tabular nums (T1) – mono only where the value IS a figure (`.kv-figure`, below) */

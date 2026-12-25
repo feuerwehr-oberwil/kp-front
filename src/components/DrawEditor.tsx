@@ -4,6 +4,7 @@ import { prefersReducedMotion } from '../lib/reducedMotion'
 import { Icon } from '../lib/icons'
 import { Combo } from './Combo'
 import { ClearableInput } from './ClearableInput'
+import { WrapField } from './WrapField'
 import { CtxShell, SheetGrip, useSheetDrag } from './SheetGrip'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
@@ -681,12 +682,14 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
         {!readOnly && (isLine || isArea) && (
           <div className="de-group">
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
-              <ClearableInput className="de-input" value={drawing.label ?? ''}
-                placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={onLabel}
-                // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
-                // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
-                onCommit={onLabelCommit} />
+              <WrapField value={drawing.label ?? ''} className="de-input">
+                <ClearableInput className="de-input" value={drawing.label ?? ''}
+                  placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
+                  onChange={onLabel}
+                  // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
+                  // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
+                  onCommit={onLabelCommit} />
+              </WrapField>
             </div>
             {isLine && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.marker}</span>

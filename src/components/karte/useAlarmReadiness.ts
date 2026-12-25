@@ -8,6 +8,7 @@ import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
 import { onReadinessStore, patchReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
+import { pushMissing, useSettled } from '../../lib/alarmPollHealth'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -58,9 +59,14 @@ export function useAlarmReadiness() {
     role: user?.role ?? null,
   })
   const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
-  return { now, rows, store, available, deviceReady, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
+  return { now, rows, store, available, deviceReady, refresh, account: !!user && !user.link_scoped, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
+/** Push is known to be missing on this browser (lib/alarmPollHealth · pushMissing). */
+export function usePushMissing(): boolean {
+  const { rows, store, available, account } = useAlarmReadiness()
+  return useSettled(pushMissing(rows, { available, optedOut: store.optedOut, account }))
+}
 
 /** Seeing a ready alarm renews the reminder clock at most once a day. */
 export function useRecordAlarmCheck(visibleAndReady: boolean, lastCheck: number | null) {

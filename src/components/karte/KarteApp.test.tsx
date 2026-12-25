@@ -792,6 +792,30 @@ describe('KarteApp', () => {
     expect(onOpenAlarm).toHaveBeenCalledWith(expect.objectContaining({ id: 'Zimmerbrand' }), 'c')
   })
 
+  it('turns «+N» red and says so when another real Einsatz has an alarm, never for an Übung', () => {
+    type Meta = KarteAppProps['running'][number]
+    const due = [{ id: 't', name: 'Weber', reason: 'contact' }]
+    const inc = (id: string, is_exercise: boolean, alarm: boolean) =>
+      ({ id, title: id, status: 'offen', is_archived: false, started_at: '2026-11-13T02:00:00Z', is_exercise, atemschutz_due: alarm ? due : [] }) as unknown as Meta
+    const more = () => document.querySelector('[data-karte-running-more]')!
+    mount({ running: [inc('Brand', false, true), inc('Übung', true, true), inc('Ölspur', false, false)] })
+    expect(more().getAttribute('aria-label')).toBe('Weitere offen: 2 – Menü öffnen')
+    expect(more().className).not.toContain('Alarm')
+    cleanup()
+    mount({ running: [inc('Brand', false, true), inc('Ölspur', false, true), inc('Übung', true, true)] })
+    expect(more().getAttribute('aria-label')).toBe('Weitere offen: 2, mit Atemschutz-Alarm: 1 – Menü öffnen')
+    expect(more().className).toContain('Alarm')
+  })
+
+  it('on a phone the name has its own line, the alarms and the address stand under it', () => {
+    rec.phone = true
+    mount({ running: [{ id: 'e1', title: 'Zimmerbrand', address: 'Schlossgasse 9, 9999 Musterdorf', status: 'offen', is_archived: false, started_at: '2026-11-13T02:00:00Z', is_exercise: false,
+      atemschutz_due: [{ id: 't', name: 'Weber', reason: 'contact' }] } as unknown as KarteAppProps['running'][number]] })
+    const chip = document.querySelector('[data-karte-running-chip]')!
+    expect(chip.querySelector('b')!.parentElement!.textContent).toBe('Zimmerbrand')
+    expect(chip.querySelector('small')!.textContent).toMatch(/^1 Alarm · Schlossgasse 9/)
+  })
+
   it('keeps no dot with nothing running and no alarm to take', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
