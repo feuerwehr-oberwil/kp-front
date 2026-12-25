@@ -41,11 +41,14 @@ describe('the crew list on a wide screen', () => {
   beforeEach(() => { vi.useFakeTimers(); stubMatchMedia((q) => q === WIDE_QUERY) })
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
-  it('stands in three groups, each A–Z, an empty one with its heading', () => {
+  it('stands in groups, each A–Z; «gegangen» has one only once somebody has gone', () => {
     render(<Host />)
-    expect(screen.getAllByRole('region').map((el) => el.querySelector('h3 > span')?.textContent))
-      .toEqual([`${A.statusPresent} 1`, `${A.statusFrei} 3`, `${A.statusLeft} 0`])
+    const heads = () => screen.getAllByRole('region').map((el) => el.querySelector('h3 > span')?.textContent)
+    expect(heads()).toEqual([`${A.statusPresent} 1`, `${A.statusFrei} 3`])
     expect(group(A.statusFrei)).toEqual(['Bieri Anna', 'Christen Uli', 'Dietrich Eva'])
+    fireEvent.click(row('Bieri Anna'))
+    fireEvent.click(row('Bieri Anna'))
+    expect(heads()).toEqual([`${A.statusPresent} 1`, `${A.statusFrei} 2`, `${A.statusLeft} 1`])
   })
 
   it('a tap moves the person: the row keeps the focus, the heading names who came, undo moves back', () => {

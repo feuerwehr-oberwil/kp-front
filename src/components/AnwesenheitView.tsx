@@ -759,7 +759,8 @@ export function AnwesenheitView({
     // to echo. The word is the state; the two Ort glyphs below stand indented under it.
     { key: 'frei', cls: [], mark: null, label: A.statusFrei },
     { key: 'present', cls: [], mark: null, label: A.statusPresent },
-    { key: 'left', cls: [], mark: null, label: A.statusLeft },
+    // only while somebody has gone – or while the pick is on, so that it can be taken back
+    ...(counts.left > 0 || stateSel.has('left') ? [{ key: 'left' as const, cls: [], mark: null, label: A.statusLeft }] : []),
     // the two places, under the state they refine — both mean «anwesend, und zwar dort»
     { key: 'scene', cls: [s.markOrt], mark: <Icon id="pin" />, label: A.ortScene },
     { key: 'station', cls: [s.markOrt, s.markOrtStation], mark: <Icon id="station" />, label: A.ortStation },
@@ -827,6 +828,8 @@ export function AnwesenheitView({
    * the new place and named in that group's heading, which stays in view while the list scrolls. */
   const listRef = useRef<HTMLDivElement>(null)
   const byState = wide && view === 'list'
+  /** «gegangen» has a group only once somebody has gone; a search that finds none of them keeps it */
+  const stateGroups = STATE_GROUPS.filter((state) => state !== 'left' || counts.left > 0)
   const stateWord = { present: A.statusPresent, frei: A.statusFrei, left: A.statusLeft }
   const states = useMemo(() => new Map([...people, ...guests].map((p) => [p.id, presenceState(attendance[p.id])])),
     [people, guests, attendance])
@@ -1337,8 +1340,8 @@ export function AnwesenheitView({
       ) : byState ? (
         <div className={s.states} ref={listRef}>
           {anrueckend}
-          <div className={s.stateCols}>
-            {STATE_GROUPS.map((state) => {
+          <div className={cx(s.stateCols, counts.left > 0 && s.withLeft)}>
+            {stateGroups.map((state) => {
               const group = rows.filter((p) => presenceState(attendance[p.id]) === state)
               return (
                 <section key={state} aria-labelledby={`anw-${state}`}>
