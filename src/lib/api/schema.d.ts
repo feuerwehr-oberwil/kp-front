@@ -2521,6 +2521,9 @@ export interface paths {
          * @description Every station object for «Karte & Objekte» — including the plan-less ones an organizer
          *     created (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).
          *     ``lastVisit`` only where the station runs Objektbesuche (or for the admin session).
+         *
+         *     Every open of the Karte asks. A device that names the catalogue it holds (``?have=<digest>``)
+         *     gets ``unchanged: true`` and no objects.
          */
         get: operations["list_reference_objects_api_reference_objects_get"];
         put?: never;
@@ -2611,7 +2614,8 @@ export interface paths {
         };
         /**
          * List Reference
-         * @description Global datasets only (symbols + geodata); per-object plans live under /objects.
+         * @description Global datasets only (symbols + geodata); per-object plans live under /objects. Every start of
+         *     the app asks for it and it changes a few times a month, so an unchanged list is a 304.
          */
         get: operations["list_reference_api_reference_get"];
         put?: never;
@@ -8656,6 +8660,10 @@ export interface components {
              * Format: date-time
              */
             generatedAt: string;
+            /** Digest */
+            digest?: string | null;
+            /** Unchanged */
+            unchanged?: boolean | null;
         };
         /**
          * ReferencePlanOut
@@ -13936,7 +13944,12 @@ export interface operations {
     };
     list_reference_objects_api_reference_objects_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
+                /** @description The `digest` this device already holds */
+                have?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -13971,6 +13984,8 @@ export interface operations {
             query?: {
                 /** @description The `fetchedAt` this device already holds */
                 have?: string | null;
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
             };
             header?: never;
             path?: never;
@@ -14006,6 +14021,8 @@ export interface operations {
             query?: {
                 /** @description The `fetchedAt` this device already holds */
                 have?: string | null;
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
             };
             header?: never;
             path?: never;
@@ -14143,6 +14160,8 @@ export interface operations {
             query?: {
                 /** @description Crop geo: GeoJSON to west,south,east,north */
                 bbox?: string | null;
+                /** @description `c1` = geo:/addresses/gwr in columns where that is exact */
+                form?: string | null;
                 /** @description Exact pinned revision (plans) */
                 v?: number | null;
             };

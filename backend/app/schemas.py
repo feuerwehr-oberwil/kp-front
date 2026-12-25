@@ -1364,6 +1364,10 @@ class ReferenceObjectsOut(BaseModel):
 
     objects: list[ReferenceObjectOut] = Field(default_factory=list)
     generated_at: datetime = Field(serialization_alias="generatedAt")
+    #: what the objects say, as a short word: a device that sends it back (``?have=``) …
+    digest: str | None = None
+    #: … gets this and no objects while they still say the same
+    unchanged: bool | None = None
 
 
 class PlanSourcesOut(BaseModel):

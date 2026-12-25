@@ -40,6 +40,9 @@ dependencies = [
     # directories of a PMTiles archive. apsw: any OSI licence; pmtiles: BSD-3.
     "apsw>=3.50",
     "pmtiles>=3.7",
+    # The station's layers and registers go out in brotli (app/reference_encoding): the browsers and
+    # the apps all take it, and the column form is 15 % smaller than in gzip. MIT.
+    "brotli>=1.2.1",
 ]
 
 [project.optional-dependencies]
