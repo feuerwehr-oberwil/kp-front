@@ -10,7 +10,10 @@
  *   opts in with `throughBars` – the Gebäude-Karte (owner pick UX journeys M·2, 25.11.2026; it
  *   narrows call 2 of 17.11.2026). A tap there closes the layer AND does what it says: a rail tile
  *   has nothing under it to protect, and a button that does nothing on the first tap reads as a
- *   frozen app at 3am. A tap on the map beside the layer still only closes it.
+ *   frozen app at 3am. A tap on the map beside the layer still only closes it. Beside a page (lib/splitView)
+ *   a tap on the OTHER side acts and leaves the layer open: the card opens by itself on the Karte, and it
+ *   took the first «Kontakt» on the Trupps otherwise. So does a tap on the messages over the Karte, and
+ *   Escape goes to the side tapped last.
  * - **One Esc closes one thing.** The key is taken in the CAPTURE phase on `window` and stopped, so
  *   no surface ladder (Lage, Plan, Karte) peels a second layer with the same press (CONT.2). A
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
@@ -34,6 +37,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
+import { besideKarte, keysFor, sideOf } from '../splitView'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
 
@@ -212,7 +216,7 @@ const KEY_OWNER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="
  *  and the view bar in the bottom corner (`.view-bar`: Ebenen, Ansichten, zoom). */
 const BARS = '.navrail, .vrail, .topbar, .view-bar'
 
-type HandLayer = { inside: (t: Node) => boolean }
+type HandLayer = { inside: (t: Node) => boolean; hearsEsc: () => boolean }
 const handStack: HandLayer[] = []
 
 /** inside ANY open hand-rolled layer – that one is not «above», it is the next layer down */
@@ -260,11 +264,17 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
   useBackLayer(open && back, onClose)
   useEffect(() => {
     if (!open || suspended) return
-    const layer: HandLayer = { inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)) }
+    const side = () => sideOf(latest.current.inside.find((r) => r.current)?.current)
+    const layer: HandLayer = {
+      inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)),
+      // beside a page Escape belongs to the side tapped last (lib/splitView)
+      hearsEsc: () => { const at = side(); return !at || keysFor(at) },
+    }
     handStack.push(layer)
     // under a page that covers the app (the phone apps' karte/OfflineHost) the layer waits
     const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[data-covered]'))
     const top = () => handStack[handStack.length - 1] === layer && !covered()
+    const topForEsc = () => { const hears = handStack.filter((l) => l.hearsEsc()); return hears[hears.length - 1] === layer && !covered() }
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
       if (!outside || !t || !top() || layer.inside(t)) return
@@ -272,13 +282,16 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       // ComboMenu's own sheet: a tap on the next field there is «beside» the list)
       const host = t.closest(ABOVE)
       if (host && !inHandLayer(t) && !latest.current.inside.some((r) => !!r.current && host.contains(r.current))) return
+      // the other side of a split view: a hand works there, and this layer covers nothing of it
+      // (…and the messages, which stand over the Karte)
+      if (throughBars && besideKarte() && sideOf(t) !== side() && (sideOf(t) || t.closest('[data-split-edge], .ml'))) return
       // a Bedienleiste's tile: close, and let the press go on to the tile
       if (throughBars && t.closest(BARS)) { latest.current.onClose(); return }
       swallowGesture(e)
       latest.current.onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (!escape || e.key !== 'Escape' || !top() || e.defaultPrevented) return
+      if (!escape || e.key !== 'Escape' || !topForEsc() || e.defaultPrevented) return
       const t = e.target instanceof Element ? e.target : null
       // a field leaves itself first (its own Esc keeps what was typed and blurs)
       if (t && isTextField(t)) return

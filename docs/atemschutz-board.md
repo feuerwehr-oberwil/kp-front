@@ -108,7 +108,8 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
     24px air (`.stateBoard`). «Wie gesetzt» stays one slot-keeping grid (a card never jumps when
     its Trupp comes out — 17.08., 23.10.2026) and «Name» an alphabet. No Sicherungstrupp section
     on the grid: a standing «Sichern» crew is a Bereit card with its Auftrag chip.
-  - *The wall board* (from 1920px; `AtemschutzView · cards`): the crews inside stand first as large
+  - *The wall board* (from a screen 1920px wide, beside the Karte too: only the columns follow the
+    page's width; `AtemschutzView · cards`): the crews inside stand first as large
     cards whose contact clock reads across the room, everybody else compact under them – in EVERY
     order, so on such a screen «Wie gesetzt» and «Name» keep their sequence inside each zone, not
     one slot over the whole board. The 4 s hold keeps zone and size of every card too, so nothing

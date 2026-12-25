@@ -1,0 +1,86 @@
+/* ============================================================
+   The split view of a very wide screen (lib/splitView): a page LEFT, the Karte right
+   ============================================================ */
+/* lib/useSplit writes `data-split` (narrow · half · full) on <html> while a page has an edge,
+   `data-split-map` while the Karte is seen beside it. Without them the two panes have no box at all
+   and every surface lies in `.app` as on a smaller screen. */
+.page-pane, .map-pane { display: contents; }
+
+/* What a page may count on is the width of its `page` container, not the screen's: the app, or its
+   pane. The page's own breakpoints ask this (lib/pageWidth is the script's half). */
+.app { container: page / inline-size; }
+
+/* --split-x: where the page ends (lib/splitView · splitPx). --split-r: what the Verlauf takes off the
+   Karte where it is a third column (below). */
+[data-split='narrow'] { --split-x: 1040px; }
+[data-split='half'] { --split-x: 50vw; }
+[data-split='full'] { --split-x: calc(100vw - 28px); }
+[data-split] .app { background: var(--app-bg); }
+
+/* The pane holds what a page pins with `position: fixed`, too (contain). */
+[data-split] .page-pane { display: block; position: absolute; top: 0; bottom: 0; left: 0; width: var(--split-x);
+  z-index: var(--z-surface); contain: layout; container: page / inline-size; background: var(--app-bg); }
+[data-split-map] .page-pane { box-shadow: var(--e2);
+  /* its own tool rail and view bar (ToolRail), not the Karte's */
+  --vrail-w: var(--page-vrail-w); --view-bar-w: var(--page-view-bar-w);
+  /* the Verlauf stands on the Karte's side */
+  --jr-lane: 0px; }
+/* (the wash under a page would lie on the Karte) */
+[data-split-map] .app::before { content: none; }
+
+/* The Karte's chrome in a pane of its own. The nav rail is not beside it: -12px turns every
+   «rail + 28» into the house's 16px inset. */
+[data-split-map] .map-pane { display: block; position: absolute; top: 0; bottom: 0; left: var(--split-x); right: var(--split-r, 0px);
+  z-index: var(--z-map-util); contain: layout; pointer-events: none; --rail-w: -12px; }
+[data-split-map] :where(.map-pane > *) { pointer-events: auto; }
+/* …and the map itself, re-laid-out as for «Karte verknüpfen» (09-whiteboard; react-map-gl writes its
+   width inline, hence the !important). It is no child of the pane: what is drawn over it is placed
+   by the screen's coordinates. */
+[data-split-map] .app > .maplibregl-map { visibility: visible; margin-left: var(--split-x);
+  width: calc(100vw - var(--split-x) - var(--split-r, 0px)) !important; }
+[data-split-map] .app > .maplibregl-map .sel-bar { left: calc((100vw + var(--split-x) - var(--split-r, 0px)) / 2); }
+/* a plan's editor moves its own Ebenen aside (06-contextpanel), not the Karte's */
+[data-split-map] .app.mode-plans .map-pane .layers-card { right: calc(var(--vrail-w, 60px) + 26px); }
+/* «‹ Rapport» stays with its page */
+[data-split-map] .app > .rp-return { left: calc((var(--split-x) + var(--rail-w)) / 2); }
+
+/* The messages stand over the Karte and cover no page, so none moves down for them. */
+[data-split-map] :is(.ml, .toaster) { --lane-l: calc(var(--split-x) + 16px) !important; }
+[data-split-map] .page-pane [data-ml-reader] { --ml-h: 0px !important; --ml-push: 0px !important; }
+/* …and never under the panels there: where the Verlauf and an editor leave the lane no room, the strip
+   takes the pane's width (lib/stripPlace · `over`), the Verlauf starts under it, and a pill keeps a
+   readable width */
+[data-split-map] .ml[data-beside]:not([data-beside='hang']) { right: calc(var(--split-r, 0px) + 32px + var(--vrail-w, 60px)); }
+@media (max-width: 2999px) {
+  [data-split-map]:has(.ml[data-beside='over']) .journal-drawer:not(.is-kb) { top: max(88px, calc(100px + var(--ml-h, 0px))); }
+}
+/* …and so does the head of an editor, with its ✕ */
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx { --under-strip: calc(100px + var(--ml-h, 0px)); }
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx:not([data-near]) { top: max(var(--rail-top), var(--under-strip));
+  max-height: calc(100dvh - max(var(--rail-top), var(--under-strip)) - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px))); }
+[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx[data-near] { --near-top: max(calc(var(--rail-top) + var(--near-lid, 0px)), var(--under-strip)); }
+[data-split-map] .toaster { right: min(max(var(--lane-r), calc(100vw - var(--lane-c) - 430px)), calc(100vw - var(--lane-l) - 480px)); }
+/* an editor open on the page takes no width from them */
+[data-split-map]:has(.page-pane .ctx):not(:has(.map-pane .ctx, .journal-drawer)) :is(.ml, .toaster) { --lane-r: calc(var(--vrail-w, 60px) + 40px) !important; }
+/* the Trupps board folds its rows into a count because they covered it (08-toasts) */
+[data-split-map]:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: flex; }
+[data-split-map]:has(.az-tafel) .ml { max-height: calc(100dvh - 32px); }
+[data-split-map]:has(.az-tafel) .ml-more { display: none; }
+
+/* The Verlauf: on the Karte (10-journal), or a column of its own where there is room for three. */
+@media (--third-column) {
+  [data-split-map]:has(.journal-drawer) { --jr-lane: 644px; --split-r: 644px; }
+  [data-split-map] .map-pane { --jr-lane: 0px; }
+  [data-split-map]:has(.view-bar) .journal-drawer:not(.is-kb) { top: calc(16px + env(safe-area-inset-top)); right: 16px; bottom: 16px; }
+}
+
+/* The keys act on the side tapped last: the other side's tools show no letters. */
+[data-split-side='page'] .map-pane .rail-key, [data-split-side='map'] .page-pane .rail-key { visibility: hidden; }
+
+/* the Karte beside a page: its tile in the rail is lit, the page's is the one that is on */
+.nav-item.beside { background: var(--blue-12, color-mix(in srgb, var(--blue) 12%, transparent)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 45%, transparent); }
+
+/* Tab goes page, edge, Karte: the map comes first in the document (it is mounted once, under all
+   surfaces). Engines without reading-flow keep the document's order. */
+[data-split-map] .app { reading-flow: source-order; }
+[data-split-map] .app > .maplibregl-map { reading-order: 1; }

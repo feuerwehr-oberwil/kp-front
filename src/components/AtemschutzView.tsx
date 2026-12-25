@@ -745,6 +745,8 @@ export function AtemschutzView({
   // note beside `openRow` below says why, and why a Trupp-count trigger was dropped.
   const compact = isPhone
   // the handed-over Tafel keeps its fixed arrangement at every width
+  // the SCREEN's width, not the page's: beside the Karte (lib/splitView) the crews inside stand first
+  // and large, too – the cards' columns follow the page (`.wallBody`)
   const wall = useSyncExternalStore(subscribeWall, onWall) && !lite
 
   // 4 s after the LAST tap (KP phone, 29.11.2026): 2 s held for one tap, but an Überwacher calls,

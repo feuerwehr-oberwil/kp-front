@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel'
+  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel' | 'split'
 
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Loading …',
@@ -50,5 +50,10 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     emptyHint: 'Place a team on the map or a plan under «Teams» or with the team tool.',
     raus: 'out',
     titleShort: 'Find a team',
+  },
+  split: {
+    edge: 'Divider between page and map',
+    narrow: 'Page narrow', half: 'Page half', full: 'Page full',
+    narrower: 'Narrower page', wider: 'Wider page', close: 'Map only',
   },
 }

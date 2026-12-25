@@ -6,6 +6,7 @@ import { useFieldFirst } from '../lib/overlays/fieldFirst'
 import { PHONE_QUERY } from '../lib/breakpoints'
 import { useBackLayer } from '../lib/overlays/layer'
 import { useBesideObject } from '../lib/besideObject'
+import { readsStrip, useReaderRef } from '../lib/laneVars'
 
 /**
  * The drag gesture behind the phone bottom sheet, as handlers any element can wear.
@@ -169,10 +170,11 @@ export function CtxShell({ className, beside = false, onClose, children }: { cla
   // the keyboard goes first, as on every modal sheet (overlays/fieldFirst, CONT.5): with Bezeichnung
   // or Notizen focused the first ✕ only puts the keys away, the second closes
   const { onFocusCapture, onClickCapture } = useFieldFirst(true)
-  const root = useRef<HTMLDivElement>(null)
+  // beside a page its head stands under a strip that takes the Karte's width (21-split)
+  const [root, attach] = useReaderRef<HTMLDivElement>(readsStrip)
   useBesideObject(root, beside)
   return (
-    <div ref={root} className={className ? `ctx ${className}` : 'ctx'}
+    <div ref={attach} className={className ? `ctx ${className}` : 'ctx'}
       style={kbInset > 0 ? ({ '--kb-inset': `${kbInset}px` } as CSSProperties) : undefined}
       {...swipe}
       onFocusCapture={onFocusCapture} onClickCapture={onClickCapture}

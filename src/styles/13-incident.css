@@ -2338,7 +2338,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .report-preflight-body > .rp-col { display: flex; flex-direction: column; gap: var(--page-gap); min-width: 0; }
 /* 1080px = an iPad in landscape, the narrowest screen where two columns of ~460px still fit
    beside the rail. Below it the surface stays the single column it is on a phone. */
-@media (min-width: 1080px) {
+@container page (min-width: 1080px) {
   .report-preflight-surface > .report-preflight-body {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--page-gap);
     /* start, not stretch: the two columns are different lengths and neither should be padded
@@ -2355,7 +2355,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    2 × 16), so there the cap does not bite and the cards stand on the head's own 16 inset at both
    edges. The cap begins on a wider screen, where the HEAD stays full width (B1: heads are never
    capped, «keep things right aligned») and the columns centre under it. */
-@media (min-width: 1181px) {
+@container page (min-width: 1181px) {
   .report-preflight-surface { --content-max: 1400px; }
 }
 /* THREE columns on a very wide monitor: the form, the round-up, and what goes out of the house
@@ -2363,7 +2363,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    is the tail of the side column lifted beside it, so DOM, reading and tab order stay the printed
    one, left to right. The two tall columns span every row and only the last, flexible one takes
    their height – the third column's cards stack at their own. */
-@media (min-width: 2200px) {
+@container page (min-width: 2200px) {
   .report-preflight-surface { --content-max: 2120px; }
   .report-preflight-surface > .report-preflight-body {
     grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, auto) 1fr;
@@ -2381,7 +2381,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    and its eyebrow (or the round-up row's title) as the head. The first section of the page — of
    the TAB on a phone, below — draws no line: the head's own edge is right above it. Two columns
    (1080+) keep their cards: there they are what faces the column opposite. */
-@media (max-width: 1079px) {
+@container page (max-width: 1079px) {
   .report-preflight-body, .report-preflight-body > .rp-col, .rp-col-form > .report-fieldset, .rp-checks { gap: 16px; }
   .report-preflight-body :is(.report-pre-section, .rp-check) {
     border: 0; border-top: 1px solid var(--glass-edge); border-radius: 0; background: none; padding: 16px 0 0;

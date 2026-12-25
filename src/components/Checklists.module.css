@@ -54,7 +54,7 @@
   padding: var(--sp-6) clamp(var(--sp-5), 4vw, var(--sp-7)); background: var(--surface); }
 .cl-main > * { margin-inline: auto; }
 /* a wide monitor: the column stands beside its list – centred, it was a head-turn away from it */
-@media (min-width: 1920px) { .cl-main > * { margin-inline: 0 auto; } }
+@container page (min-width: 1920px) { .cl-main > * { margin-inline: 0 auto; } }
 
 /* --- action / rapport runner --- */
 .cl-runner { max-width: var(--cl-col, 760px); }

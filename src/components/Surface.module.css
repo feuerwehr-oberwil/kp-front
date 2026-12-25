@@ -178,8 +178,12 @@
 /* one block at the right end: only the first of the two takes the free width */
 :where(.head[data-fit-search]) > :where(.headActions) + :where(.headSearch),
 :where(.head[data-fit-search]) > :where(.headSearch) + :where(.headActions) { margin-left: 0; }
-@media (min-width: 1920px) {
+@container page (min-width: 1920px) {
   .searchLine > :global(.ui-search) { max-width: 760px; }
+}
+/* (by hand: this file is composed, so scripts/container-fallback does not reach every copy of it) */
+@supports not (container-type: inline-size) {
+  @media (min-width: 1920px) { .searchLine > :global(.ui-search) { max-width: 760px; } }
 }
 
 /* ===== THE PAGE GRID (hill climb r21, 05.11.2026) ========================================= */

@@ -12,7 +12,8 @@ import { useMovedRow } from '../lib/useMovedRow'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { useFieldDraft } from '../lib/useFieldDraft'
 import { appConfig } from '../config/appConfig'
-import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { useIsPhone } from '../lib/useIsPhone'
+import { usePageQuery, useWholeWidth } from '../lib/pageWidth'
 import { WIDE_QUERY } from '../lib/breakpoints'
 import { incidentSlot, useIncidentSlot } from '../lib/draftKeep'
 import { usePageHeadFit } from '../lib/pageHeadFit'
@@ -522,7 +523,7 @@ const STATE_GROUPS = ['present', 'frei', 'left'] as const
 // pick M·7, 25.11.2026) so chips don't reflow under your finger while you tap.
 export function AnwesenheitView({
   people, attendance, canEdit, loading, error, blockedIds, truppOfPerson,
-  onAddGuest, onMarkPresent, onMarkLeft, onClear, onSetOrt, onJumpToTrupp, onReload, onUndo, onRedo, canUndo = false, canRedo = false, topBarUndoHidden = false, onSetTimes, onRemoveBlock, onSetNote, captureUsage,
+  onAddGuest, onZeitplan, onMarkPresent, onMarkLeft, onClear, onSetOrt, onJumpToTrupp, onReload, onUndo, onRedo, canUndo = false, canRedo = false, topBarUndoHidden = false, onSetTimes, onRemoveBlock, onSetNote, captureUsage,
   shifts, bands, onCreateBand, onSaveBand, onRemoveBand, onCycleCell, onSetCellState, onPutCellState,
   startedAt, onAddShift, onAddShiftSpan, onReplaceShift, onSetShiftTime, onRemoveShift,
   onPrintZeitplan, onDownloadZeitplan, zeitplanPrintOnline,
@@ -537,6 +538,8 @@ export function AnwesenheitView({
   blockedIds: Set<string>
   /** record somebody who is not on the Mannschaftsliste — see useAttendanceActions · addGuest */
   onAddGuest?: (name: string) => void
+  /** the Zeitplan is on screen, or no longer: it asks for the whole width (lib/useSplit) */
+  onZeitplan?: (on: boolean) => void
   onMarkPresent: (p: Person) => void
   /** flip a present person between Einsatzort and Magazin — «wen könnte ich noch
    *  nachziehen» (see lib/attendanceOrt). Absent for a session that may not write. */
@@ -707,7 +710,7 @@ export function AnwesenheitView({
   const rosterProvider = personnelProviderName()
   /** From Full HD the crew list stands in its three states side by side (`STATE_GROUPS`): a tap
    *  moves the person to another group. Below, it is one list A–Z. */
-  const wide = useMediaQuery(WIDE_QUERY)
+  const wide = usePageQuery(WIDE_QUERY)
 
   // Distinct ranks present in the roster, most senior first — drives the quick-filter chips.
   // Only shown when at least one member carries a rank (else the row is noise).
@@ -890,6 +893,8 @@ export function AnwesenheitView({
   // The views take their writers unconditionally and call none of them while `canEdit` is off.
   const planAvailable = !!shifts
   const showPlan = planAvailable && view === 'plan'
+  // the time axis takes the whole screen, whatever stands beside the page (lib/useSplit)
+  useWholeWidth(showPlan, onZeitplan)
   // the Schichten grid is a reading of the same shift slice, so it rides the same gate – for a
   // session that cannot create a band only once there IS one: an empty grid offering nothing to
   // a viewer is worse than no third tab
