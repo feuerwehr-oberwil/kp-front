@@ -31,6 +31,8 @@ export function leavesAndFindsNothing(file: string) {
     expect(NAME in navigator).toBe(false)
     expect(process.env[NAME]).toBeUndefined()
     expect(vi.isFakeTimers()).toBe(false)
+    // Vitest reports an error nobody caught only while its own listener is alone
+    for (const event of ['uncaughtException', 'unhandledRejection']) expect(process.listenerCount(event)).toBe(1)
     // and a failure still names the line it happened on
     const { stack } = new Error()
     const line = readFileSync(new URL(import.meta.url), 'utf8').split('\n').findIndex((text) => text.includes('new Error()')) + 1
@@ -75,6 +77,8 @@ export function leavesAndFindsNothing(file: string) {
     native.structuredClone = () => NAME
     for (const target of [AbortSignal, Response.prototype, navigator]) Object.defineProperty(target, NAME, { configurable: true, value: true })
     process.env[NAME] = 'x'
+    process.on('uncaughtException', () => {})
+    process.once('unhandledRejection', () => {})
     setInterval(() => { native[`${NAME}-ticks`] = true }, 5)
     if (isWindow) {
       localStorage.setItem(NAME, 'x')
