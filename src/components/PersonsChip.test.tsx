@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PersonsChip } from './PersonsChip'
 import { personsOverview } from '../lib/personsOverview'
 import type { Entity } from '../types'
@@ -52,6 +52,41 @@ describe('PersonsChip', () => {
     cleanup()
     render(<PersonsChip overview={scene} compact onGo={() => {}} />)
     expect(chip().textContent).toBe('4Personen')
+  })
+
+  describe('beside other tiles of its row', () => {
+    const box = (left: number, right: number, top = 700) => ({ left, right, top, bottom: top + 50, width: right - left }) as DOMRect
+    const short = () => chip().parentElement?.hasAttribute('data-short')
+    // the row: the chip 100–320, then a radar pill; the view bar at 900; «+ UG» at 300
+    const draw = (radar: DOMRect, floors = false) => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return { radar, 'view-bar': box(900, 1100), 'wb-floor-add-down': box(300, 360, 500) }[this.className] ?? box(100, 320)
+      })
+      const row = (add: boolean) => <><div className="wb-botleft"><PersonsChip overview={scene} onGo={() => {}} /><div className="radar" /></div>{add && <div className="wb-floor-add-down" />}<div className="view-bar" /></>
+      const { rerender } = render(row(floors))
+      return (add: boolean) => rerender(row(add))
+    }
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('gives its words up when they push a later tile onto a second line or into the view bar', () => {
+      draw(box(330, 670))
+      expect(short()).toBe(false)
+      cleanup(); vi.restoreAllMocks()
+      draw(box(100, 440, 760))
+      expect(short()).toBe(true)
+      cleanup(); vi.restoreAllMocks()
+      draw(box(570, 910))
+      expect(short()).toBe(true)
+    })
+
+    it('says them again once «+ UG» is gone, and drops them when it comes', async () => {
+      const show = draw(box(330, 670), true)
+      expect(short()).toBe(true)
+      show(false)
+      await waitFor(() => expect(short()).toBe(false))
+      show(true)
+      await waitFor(() => expect(short()).toBe(true))
+    })
   })
 
   it('draws nothing while no counted symbol stands on the picture', () => {

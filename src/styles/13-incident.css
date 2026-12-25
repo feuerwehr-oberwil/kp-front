@@ -68,7 +68,9 @@
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: var(--sp-3); bottom: var(--sp-1); }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
-.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-badge, .ip-error-chip) { transform: translateY(-7px); }
+/* a sync warning beside the name stands clear of the word below it, however short the name is */
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word):has(.ip-error-chip, .ip-status) > .ip-switch-title { min-width: 76px; text-align: left; }
 /* the other words of that place – «🔒 Abgeschlossen» and an old Lage's «⚠ Lage vom 14:32» (IncidentSwitcher ·
    stateWord): the same size and spot, in the flow, because the pill must be as wide as they are.
    A past state is quiet ink, an old Lage amber. On a phone they stand on the clock line. */
@@ -85,6 +87,7 @@
 /* «Nur ansehen» (M6 A, 13.11.2026) – the same tag in ink, not amber: a state to know, not a
    problem. Body type also inside the phone's mono clock line, where it rides (IncidentSwitcher). */
 .ip-viewonly-chip { color: var(--ink); background: var(--ink-12); font-family: var(--body); }
+.ip-viewonly-eye { display: inline-flex; flex: none; margin-left: var(--sp-1); color: var(--ink-dim); }
 .ip-switch-btn .ip-viewonly-chip svg { width: 14px; height: 14px; opacity: 1; }
 /* the chevron's dot (lib/foreignAlarm · pillDot): red for an alarm elsewhere, grey while another
    Einsatz merely runs – 9px, ringed in the pill's paper so it reads off the chevron */

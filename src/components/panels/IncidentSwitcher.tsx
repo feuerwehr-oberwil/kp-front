@@ -308,22 +308,26 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // Einsatzleitung · Einsatz-Link) is the card's pill. Neutral, not amber: it is not a problem.
   // Never beside the closed lock (viewOnlyReason is null then) and never over a sync warning. On
   // a phone it rides the clock line — in the title row it cut the Einsatz name.
+  const viewOnlyText = viewOnly ? `${cp.viewOnly} · ${cp.viewOnlyWhy[viewOnly]}` : undefined
   const viewOnlyMark = active && viewOnly && shown === 'synced' && (
-    <span className="ip-offline-chip ip-viewonly-chip" title={`${cp.viewOnly} · ${cp.viewOnlyWhy[viewOnly]}`}>
+    <span className="ip-offline-chip ip-viewonly-chip" title={viewOnlyText}>
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
   )
-  // «Offline» stands under the Einsatz's name. The bar turns amber with the connection itself, also
-  // while a sync warning keeps its own word (04-topbar · [data-offline] on the pill)
-  const offlineMark = active && shown === 'offline' && (
-    <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
+  // «Offline» stands under the Einsatz's name whenever the connection is gone, whatever the sync says:
+  // a sync warning has its own slot beside the name. The bar turns amber with it (04-topbar ·
+  // [data-offline] on the pill)
+  const offline = !online || shown === 'offline'
+  const offlineText = shown === 'offline' ? savedText : `${cp.offlineShort} · ${syncedText}`
+  const offlineMark = active && offline && (
+    <span className="ip-offline-chip ip-sync-word" title={offlineText} aria-label={offlineText}>
       <Icon id="cloud-off" />{cp.offlineShort}
     </span>
   )
   // The reads find no server although the device has a network (lib/staleRead): the Lage on screen is
   // old, and the head says from when. Offline has its own word.
   const lageAt = lageFrom != null ? fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) : null
-  const lageTime = online && shown !== 'offline' ? lageAt : null
+  const lageTime = offline ? null : lageAt
   const lageWord = active && lageTime ? fillTemplate(cp.lageShort, { time: lageTime }) : ''
   // THE word under the Einsatz's name, one at a time: «Offline» (`offlineMark`) over an old Lage over
   // «Abgeschlossen» – what makes the picture unreliable goes before what is only a state
@@ -374,11 +378,11 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
       <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined}
-        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => setOpen((v) => !v)}
+        data-offline={offline ? '' : undefined} onClick={() => setOpen((v) => !v)}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
-          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', lageWord, shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', twoLine && rapport ? rapport.label : '', dotWord].filter(Boolean).join(', ')
+          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', offline ? cp.offlineShort : lageWord, shown === 'storage' ? cp.storageShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', twoLine && rapport ? rapport.label : '', dotWord].filter(Boolean).join(', ')
           : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
@@ -398,6 +402,10 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   </span>
                 )}
                 {offlineMark || stateWord || viewOnlyMark}
+                {/* a word took the place of «Nur ansehen»: its eye stays */}
+                {stateWord && viewOnlyMark && (
+                  <span className="ip-viewonly-eye" title={viewOnlyText} aria-label={cp.viewOnly}><Icon id="eye" /></span>
+                )}
               </span>
             )}
           </span>
@@ -427,11 +435,12 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             under the name (`offlineMark`), on an amber bar. */}
         {/* Storage-full is the loudest of the three: offline and sync-error both still mean the
             work is safely cached on this device, this one means it is not saved ANYWHERE. */}
+        {!twoLine && offlineMark}
         {active && shown === 'storage' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="storage" /><span className="ip-chip-word">{cp.storageShort}</span>
           </span>
-        ) : offlineMark ? (twoLine ? null : offlineMark) : active && shown === 'error' ? (
+        ) : active && shown === 'error' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>

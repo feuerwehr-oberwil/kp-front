@@ -41,7 +41,7 @@ test('core surfaces render and survive reload', async ({ page }) => {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expectNoCrash(page, name)
   }
-  await page.locator('nav.navrail').getByRole('button', { name: 'Rapport', exact: true }).click()
+  await page.locator('nav.navrail').getByRole('button', { name: /^Rapport(?: ·|$)/ }).click()
   await expect(page.locator('.report-preflight-body')).toBeVisible()
   await expectNoCrash(page, 'Rapport')
 

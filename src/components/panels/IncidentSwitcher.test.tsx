@@ -216,6 +216,22 @@ describe('IncidentSwitcher · closed Einsatz', () => {
     expect(document.querySelector('.ip-switch-btn .ip-sync-word')).not.toBeNull()
   })
 
+  it('without a connection says «Offline» whatever the sync says, and keeps the sync warning beside it', () => {
+    const cp = appConfig.copy.incidentSwitcher
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      for (const [syncStatus, chip] of [['error', cp.errorShort], ['storage', cp.storageShort]] as const) {
+        cleanup()
+        renderActive({ active: closed, lageFrom: Date.now(), syncStatus })
+        const pill = document.querySelector('.ip-switch-btn')
+        expect(word()).toBeUndefined()
+        expect(pill?.querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+        expect(pill?.querySelector('.ip-error-chip')?.textContent).toBe(chip)
+        expect(pill?.getAttribute('aria-label')).toContain(`${cp.offlineShort}, ${chip}`)
+      }
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   it('stands on the clock line of a phone', () => {
     stubMatchMedia(() => true)
     try {
@@ -376,6 +392,17 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     expect(pill().querySelector('.ip-status')).toBeNull()
     fireEvent.click(pill())
     expect(screen.getByText(`${cp.viewOnly} · ${cp.viewOnlyWhy.viewer}`)).toBeTruthy()
+  })
+
+  it('on a phone keeps the eye beside an old Lage, named like the pill', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderShut({ viewOnly: 'viewer', lageFrom: new Date().setHours(1, 12, 0, 0) })
+      const line = pill().querySelector('.ip-switch-clock')
+      expect(line?.querySelector('.ip-state-word')?.textContent).toBe('Lage vom 01:12')
+      expect(line?.querySelector('.ip-viewonly-eye')?.getAttribute('aria-label')).toBe(cp.viewOnly)
+      expect(pill().getAttribute('aria-label')).toContain(`Lage vom 01:12, ${cp.viewOnly}`)
+    } finally { vi.unstubAllGlobals() }
   })
 
   // round 2b (owner's pick «Only show problems»): all saved → no mark; the ✓ is the card's

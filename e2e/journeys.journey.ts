@@ -65,7 +65,8 @@ function recordFollowPulls(r: Results, reqs: { method: string; path: string; byt
   r.set('workspace_pull_kb', pulls.reduce((a, x) => a + x.bytes, 0) / 1024, 'kb')
 }
 
-const railButton = (page: Page, label: string) => page.locator('nav.navrail').getByRole('button', { name: label, exact: true })
+// (the Rapport's name carries its open count: «Rapport · 4 noch offen»)
+const railButton = (page: Page, label: string) => page.locator('nav.navrail').getByRole('button', { name: new RegExp(`^${label}(?: ·|$)`) })
 
 /** the surface is on: the app is in its mode and its rail button is the pressed one (Gebäude and
  *  Tafel share the mode `plans`) */
