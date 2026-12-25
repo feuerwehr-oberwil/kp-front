@@ -66,7 +66,7 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
   return <>
     <ListCard className={s.summary}><h2>{c.hero}</h2><small>{c.intro}</small>{intro}</ListCard>
     <ol className={s.steps}>
-      <Step n={1} current={current} title={p.pick}>{folderName && <small>{folderName}</small>}{pick && <ListCard>{pick}</ListCard>}</Step>
+      <Step n={1} current={current} title={p.pick}>{folderName && <small className={s.folder}>{folderName}</small>}{pick && <ListCard>{pick}</ListCard>}</Step>
       <Step n={2} current={current} title={c.load}><ListCard>{downloads}
         <ListRow title={c.registers} sub={registers} aria-expanded={registersOpen} onClick={() => setRegistersOpen(!registersOpen)} />
         {registersOpen && registerRows}{actions}</ListCard></Step>

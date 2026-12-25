@@ -85,6 +85,7 @@ install_log_redaction()
 
 logger = logging.getLogger(__name__)
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -98,6 +99,7 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import visits
+from .app_patches import keep_running_build
 from .auth.cookies import ACCESS_COOKIE, ADMIN_COOKIE, REFRESH_COOKIE
 from .auth.incident_link import LINK_COOKIE, enforce_link_scope
 from .auth.microsoft import router as microsoft_login_router
@@ -187,6 +189,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception:
         logger.exception("Sweeping stale upload temp files failed (continuing)")
 
+    # This build's app files, kept so that the next deploy reaches the devices as a patch. Beside the
+    # start, not in it: half a second for a new build, and it only ever costs traffic when it fails.
+    keep_build = asyncio.create_task(keep_running_build(Path(spa_index_path()).parent))
+
     # The public demo starts fresh on every boot, i.e. on every wake (app/demo_sleep). Before
     # the scheduler and before the port opens, so nobody is served a half-reset demo.
     from .demo_sleep import reset_on_boot
@@ -205,6 +211,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
+    await keep_build
     await token_blocklist.stop_cleanup_task()
     try:
         from .scheduler import stop_scheduler

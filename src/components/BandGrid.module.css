@@ -359,7 +359,7 @@
 .splitBarBox { margin: var(--sp-2) 0 0; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 16px; }
 .splitBar { display: flex; align-items: stretch; min-width: 100%; height: 16px; }
 .splitBar > span { position: relative; flex-basis: 0; min-width: 52px; border-radius: 2px; }
-.splitBar > span + span { margin-left: 2px; }
+.splitBar > span:where(:not(:first-child)) { margin-left: 2px; }
 .splitBar em {
   position: absolute; top: 100%; left: 0; padding-top: var(--sp-1);
   font: var(--fw-medium) var(--fs-micro) var(--mono); font-style: normal; color: var(--ink-dim); white-space: nowrap;
@@ -373,5 +373,5 @@
 .splitLegend { display: flex; align-items: center; gap: var(--sp-2); margin: 4px 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
 .splitLegend i { width: 12px; height: 8px; border-radius: 2px; flex: none; }
 /* the legend is «swatch text swatch text»: the element after a swatch is the second swatch (text is
-   no element). Named, not `+ *` – see styles/selectorCost.test.ts; `:where()` keeps the specificity. */
-.splitLegend i + :where(i) { margin-right: var(--sp-2); }
+   no element). Not `i + i` – see styles/selectorCost.test.ts; `:where()` keeps the specificity. */
+.splitLegend i:where(:not(:first-child)) { margin-right: var(--sp-2); }

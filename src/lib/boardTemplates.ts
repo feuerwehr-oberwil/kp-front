@@ -1,4 +1,4 @@
-import { apiGet } from './api'
+import { readReferenceDocument, sharedReferenceList } from './api/reference'
 import { readThrough } from './idb'
 import { isBoardTemplate, type BoardTemplate } from './boardTemplate'
 import fksErsteFuehrung from '../data/boardTemplates/fks-erste-fuehrung.json'
@@ -35,14 +35,14 @@ export async function loadBoardTemplates(): Promise<BoardTemplate[]> {
   const { value } = await readThrough<BoardTemplate[]>(
     CACHE_KEY,
     async () => {
-      const list = await apiGet<{ id: string }[]>('/api/reference')
-      const ids = (list ?? []).map((d) => d.id).filter(isTafelTemplateId).sort()
+      const list = await sharedReferenceList()
+      const sets = (list ?? []).filter((d) => isTafelTemplateId(d.id)).sort((a, b) => (a.id < b.id ? -1 : 1))
       // ⚠️ ALL or nothing (review of #338): one template that did not arrive, or arrived as
       // something this build cannot read, must not be cached as a shorter set — it throws, and the
       // last complete set answers (readThrough · the cache), else the bundled one
-      return Promise.all(ids.map(async (id) => {
-        const j = await apiGet<unknown>(`/api/reference/${id}`)
-        if (!isBoardTemplate(j)) throw new Error(`board template ${id} is not readable`)
+      return Promise.all(sets.map(async (d) => {
+        const j = await readReferenceDocument(d)
+        if (!isBoardTemplate(j)) throw new Error(`board template ${d.id} is not readable`)
         return j
       }))
     },

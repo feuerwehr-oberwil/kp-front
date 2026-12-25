@@ -83,6 +83,9 @@ export interface MapViewBaseProps {
   /** stop at the visible base map's last sharp zoom («Karte & Objekte», owner on #383) instead
    *  of the map's own 21 (the Einsatz: precise placement) — lib/mapView · mapMaxZoom */
   zoomCapAtBase?: boolean
+  /** mounted under the opening cover (lib/bootCover): nobody sees the map open, so it opens in one
+   *  go (docs/geodata-architecture.md · «The first view, under the opening cover») */
+  underCover?: boolean
   /** the quiet Einsatzort ring at `initialCenter` — off where the centre is no incident's place
    *  («Karte & Objekte»: just where the station view opens; an Einsatz without a pin: the
    *  fallback centre, Incident · located) */

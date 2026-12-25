@@ -561,7 +561,7 @@
 .ip-menu-username { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ip-menu-logout { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; border: none;
   border-radius: var(--r-sm); background: var(--ink-5); color: var(--ink-dim); cursor: pointer;
-  font: var(--fw-bold) var(--fs-1) var(--body); transition: background .14s var(--ease), color .14s var(--ease); }
+  font: var(--fw-bold) var(--fs-1) var(--body); transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-menu-logout:hover { background: var(--red-12); color: var(--red-strong); }
 }
@@ -1451,8 +1451,8 @@ button.rp-sign-row:disabled { cursor: default; }
   margin-bottom: 8px; }
 .sl-ring i { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--ink-faint);
   opacity: .28; animation: sl-breathe 6s cubic-bezier(.2, .7, .3, 1) infinite; }
-.sl-ring i:nth-child(2) { animation-delay: 2s; }
-.sl-ring i:nth-child(3) { animation-delay: 4s; }
+:is(.sl-ring i):nth-child(2) { animation-delay: 2s; }  /* the ring inside the `:is()` – 06-contextpanel · .field */
+:is(.sl-ring i):nth-child(3) { animation-delay: 4s; }
 .sl-ring svg { position: relative; width: 46px; height: 46px; color: var(--ink-dim); stroke-width: 1.4; }
 @keyframes sl-breathe {
   0% { transform: scale(.66); opacity: .34; }
@@ -1480,7 +1480,7 @@ button.rp-sign-row:disabled { cursor: default; }
    for whether an animation may be dropped outright rather than merely slowed. */
 @media (prefers-reduced-motion: reduce) {
   .sl-ring i { animation: none; opacity: .2; }
-  .sl-ring i:nth-child(2), .sl-ring i:nth-child(3) { display: none; }
+  :is(.sl-ring i):nth-child(2), :is(.sl-ring i):nth-child(3) { display: none; }
   .sl-blip { animation: none; opacity: .7; }
 }
 
@@ -1544,7 +1544,7 @@ button.rp-sign-row:disabled { cursor: default; }
   font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .cv-status:empty { display: none; }
 .cv-status .cv-kp-live { margin: 0; color: inherit; }
-.cv-status span + span { margin-left: auto; }
+.cv-status > span:where(:not(:first-child)) { margin-left: auto; }
 .cv-form:not(.cv-wide) .cv-sidebar { position: fixed; inset: auto 0 0; z-index: 6; background: var(--surface);
   padding: var(--sp-2) max(var(--sp-2), env(safe-area-inset-right)) calc(var(--sp-2) + env(safe-area-inset-bottom))
     max(var(--sp-2), env(safe-area-inset-left)); border-top: 1px solid var(--glass-edge); }
@@ -2647,7 +2647,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* the foot's doors are --tap tall like every control (style sweep T4, 15.11.2026 – they were ~31px) */
 .ip-foot-logout { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: none; border-radius: var(--r-sm);
   background: none; cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint);
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-foot-logout:hover { background: var(--red-12); color: var(--red-strong); }
 }
@@ -2655,7 +2655,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-emptyapp-utils { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .ip-foot-util { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: none; border-radius: var(--r-sm);
   background: none; cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim);
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-foot-util:hover { background: var(--hover-strong); color: var(--ink); }
 }

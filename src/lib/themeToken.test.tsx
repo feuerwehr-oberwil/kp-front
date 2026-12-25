@@ -61,6 +61,16 @@ it('an inline token on <html> (the deployment branding) is read again when it ch
   delete TOKENS.day['--accent']
 })
 
+it('a rail publishing its width on <html> does not read the tokens again', () => {
+  const { rerender } = renderHook(useTokens)
+  vi.mocked(window.getComputedStyle).mockClear()
+  document.documentElement.style.setProperty('--vrail-w', '64px')
+  rerender()
+  document.documentElement.style.removeProperty('--vrail-w')
+  rerender()
+  expect(vi.mocked(window.getComputedStyle)).not.toHaveBeenCalled()
+})
+
 it('a read before the stylesheet is there gives the fallback but does not keep it', () => {
   TOKENS.day['--boot-only'] = '#424d5e' // read by no other test: nothing cached it before
   stylesReady = false

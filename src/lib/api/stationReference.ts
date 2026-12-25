@@ -14,6 +14,7 @@
 // hints — and a building never wears another one's facts.
 import { offlineBuilding, registerUnavailable } from '../karte/stationBuildings'
 import { apiGet, isDenial } from '../api'
+import { COMPACT_FORM, plainReference } from '../compactReference'
 import { idbDel, idbKeys, idbRead, idbSet, readThrough, type ReadThroughSource } from '../idb'
 import { buildingWhere, isBuildingInfo, type BuildingInfo } from './building'
 import type { CachedWithout, Out } from './wire'
@@ -40,20 +41,37 @@ export type StationPlan = CachedWithout<Out<'ReferencePlanOut'>, 'updatedAt'>
 export type StationObject = CachedWithout<Omit<Out<'ReferenceObjectOut'>, 'plans'> & { plans: StationPlan[] },
   'locality' | 'outline' | 'underground' | 'measures' | 'remarks' | 'measuresSource' | 'updatedAt'>
 
-export type StationObjects = Omit<Out<'ReferenceObjectsOut'>, 'objects'> & { objects: StationObject[] }
+/** `digest` names what the objects say; an older server sends none. `unchanged` = it is
+ *  the catalogue this device asked with, sent without its objects. */
+export type StationObjects = Omit<CachedWithout<Out<'ReferenceObjectsOut'>, 'digest' | 'unchanged'>, 'objects'> & { objects: StationObject[] }
 
 export const isStationObjects = (v: unknown): v is StationObjects =>
   !!v && typeof v === 'object' && Array.isArray((v as StationObjects).objects)
 
 const OBJECTS_CACHE = 'kp-front-station-objects'
 
+/** The outlines, which are most of the catalogue, come in columns (lib/compactReference). */
+function withPlainOutlines(c: StationObjects): StationObjects {
+  if (!isStationObjects(c)) return c
+  return { ...c, objects: c.objects.map((o) => ({
+    ...o,
+    footprint: plainReference(o.footprint) as StationObject['footprint'],
+    underground: plainReference(o.underground) as StationObject['underground'],
+  })) }
+}
+
 /** The catalogue: fresh when the server answers, the device's copy when it cannot be asked.
+ *  Asked with the one this device holds (`?have=`), so an unchanged one costs a line.
  *  A refusal (401/403) still throws — a session that may not read the station must not be shown
  *  yesterday's copy of it. */
 export async function loadStationObjects(): Promise<{ value: StationObjects; source: ReadThroughSource }> {
-  const r = await readThrough<StationObjects>(OBJECTS_CACHE, () => apiGet<StationObjects>('/api/reference/objects'), {
-    validate: isStationObjects,
-  })
+  const r = await readThrough<StationObjects>(OBJECTS_CACHE, async () => {
+    const mine = await storedStationObjects()
+    const held = mine?.digest ? `&have=${mine.digest}` : ''
+    const fresh = await apiGet<StationObjects>(`/api/reference/objects?form=${COMPACT_FORM}${held}`)
+    // the same objects still: only the time of asking is new
+    return fresh.unchanged && mine ? { ...mine, generatedAt: fresh.generatedAt } : withPlainOutlines(fresh)
+  }, { validate: isStationObjects })
   return { ...r, value: withRetiredKinds(r.value) }
 }
 
@@ -152,7 +170,8 @@ interface OutlineAnswer {
   fetchedAt?: string | null
   count?: number
   unchanged?: boolean
-  geometry?: OutlineSet['geometry']
+  /** in columns, or plain (lib/compactReference) */
+  geometry?: unknown
 }
 
 export const isOutlineSet = (v: unknown): v is OutlineSet => {
@@ -173,7 +192,7 @@ async function loadOutlineSet(path: string, cacheKey: string): Promise<OutlineSe
   const mine = held.ok && isOutlineSet(held.value) ? held.value : null
   let r: OutlineAnswer
   try {
-    r = await apiGet<OutlineAnswer>(`${path}${mine ? `?have=${encodeURIComponent(mine.fetchedAt)}` : ''}`)
+    r = await apiGet<OutlineAnswer>(`${path}?form=${COMPACT_FORM}${mine ? `&have=${encodeURIComponent(mine.fetchedAt)}` : ''}`)
   } catch (e) {
     if (isDenial(e)) throw e
     return mine
@@ -183,7 +202,7 @@ async function loadOutlineSet(path: string, cacheKey: string): Promise<OutlineSe
     return null
   }
   if (r.unchanged && mine) return mine
-  const fresh = { fetchedAt: r.fetchedAt, count: r.count ?? 0, geometry: r.geometry }
+  const fresh = { fetchedAt: r.fetchedAt, count: r.count ?? 0, geometry: plainReference(r.geometry) }
   if (!isOutlineSet(fresh)) return mine // not asked yet on the server: what the device has
   void idbSet(cacheKey, fresh)
   return fresh

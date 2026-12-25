@@ -4,11 +4,13 @@ import { DEFAULT_INK } from './lineStyle'
 const cache = new Map<string, string>()
 let cacheKey = ''
 
-/** What decides a token's value on `<html>`: the theme attribute (`applyTheme`), the inline style
- *  (the deployment branding sets `--accent` there) and the sheets loaded so far. All three are plain
- *  reads – none of them forces a style recalc. */
+/** What decides a token's value on `<html>`: the theme attribute (`applyTheme`), the one token the
+ *  deployment branding sets inline (`--accent`, lib/deploymentConfig) and the sheets loaded so far.
+ *  All three are plain reads – none of them forces a style recalc. ⚠️ Not the whole `style`
+ *  attribute: the rails publish their widths there (lib/rootVar), and every surface switch threw
+ *  the tokens away and read them back off a dirty page (526 elements per switch). */
 const styleKey = (root: HTMLElement) =>
-  `${root.dataset.theme ?? ''}|${root.getAttribute('style') ?? ''}|${document.styleSheets.length}`
+  `${root.dataset.theme ?? ''}|${root.style.getPropertyValue('--accent')}|${document.styleSheets.length}`
 
 /**
  * Read a live design token off `<html>`.

@@ -1549,6 +1549,11 @@ function IncidentWorkspaceView({
   // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
+  // Is it the KARTE the cover waits for? (Opened on another surface, the map comes into view while it
+  // still loads.) Asked once: `openCover` drops when the cover lifts – no render of the map for that.
+  const [openedUnderCover, setOpenedUnderCover] = useState(!!openCover && mode === 'map')
+  // …and only of the map it opened with: another surface in front takes that one down, and the next is in view
+  if (covered && openedUnderCover) setOpenedUnderCover(false)
   const coverPhase = useBootCover(!!openCover, {
     sym: sym.ready || !!sym.error,
     map: mode !== 'map' || mapSettled,
@@ -3548,7 +3553,7 @@ function IncidentWorkspaceView({
         sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
         symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
-        onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
+        onBasemapUnavailable, onMapSettled, underCover: openedUnderCover, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm: pictureAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
         deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode,

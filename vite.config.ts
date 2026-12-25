@@ -1,5 +1,3 @@
-/// <reference types="vitest/config" />
-
 /*
  * **The precache is the field app; `/admin` is online-only** (2026-09-23). Every device used to
  * install the AdminApp chunk (~250 KB JS + ~90 KB CSS) and its lazy map/alignment chunks with
@@ -157,6 +155,29 @@ function dropManifestFromPrecache(): Plugin {
   }
 }
 
+/** `self.kpBuild` at the top of sw.js: which build this worker installs, by the name the server uses for it
+ *  (backend/app/app_patches · build_id) – the revision Workbox gives index.html. public/sw-app-patch.js
+ *  compares it, so a deploy in mid-install cannot leave a mix. After VitePWA, like the plugin above. */
+function buildInServiceWorker(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'kp-build-in-service-worker',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir) },
+    closeBundle: {
+      sequential: true,
+      handler() {
+        const swPath = resolve(outDir, 'sw.js')
+        const sw = readFileSync(swPath, 'utf-8')
+        const build = /url:"index\.html",revision:"(\w+)"/.exec(sw)?.[1]
+        if (!build) throw new Error('kp-build-in-service-worker: sw.js names no revision of index.html')
+        writeFileSync(swPath, `self.kpBuild="${build}";${sw}`)
+      },
+    },
+  }
+}
+
 // ⚠️ The Verwaltung (/admin) is NOT precached (2026-09-23). Every device installed the whole
 // AdminApp chunk (~250 KB JS + ~90 KB CSS, plus its lazy map/alignment chunks) with every
 // deploy, although /admin is opened by one person on one laptop, online — it cannot do anything
@@ -299,7 +320,11 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         injectRegister: 'auto',
         // App shell is precached for offline launch on station/vehicle tablets.
-        includeAssets: ['icons/apple-touch-icon.png'],
+        // The two 512 px icons stay outside (104 KB on every fresh install): only the OS reads them,
+        // while it installs the app, and the web manifest that names them comes from the network too.
+        // icon-192 is the picture of an alarm's notification, which also fires offline (lib/alarm).
+        includeAssets: ['icons/apple-touch-icon.png', 'icons/icon-192.png'],
+        includeManifestIcons: false,
         manifest: {
           // The defaults a fresh station installs; a station's own identity.appName overlays
           // name and short_name (backend/app/webmanifest.py). The description is the landing
@@ -373,7 +398,9 @@ export default defineConfig(({ mode }) => {
           // they are several times the size of the code they describe. `**/*.map` is not matched
           // by the patterns above today — this says so explicitly, and scripts/check-sourcemaps.mjs
           // (CI) fails the build if a `.map` ever reaches the manifest anyway.
-          globIgnores: ['**/*.map'],
+          // The worker's own scripts (importScripts below) are not precached either: the browser keeps
+          // them with the registration, and no page asks for them.
+          globIgnores: ['**/*.map', 'sw-*.js'],
           // …and the generated service worker gets none: vite-plugin-pwa inherits `build.sourcemap`
           // for it but not the `hidden` part, so sw.js and workbox-*.js came out POINTING at maps
           // of Workbox's own code, which nobody will ever need to symbolicate.
@@ -382,7 +409,8 @@ export default defineConfig(({ mode }) => {
           // incident-media cache, and the map + plan tiles in IndexedDB. Imported before Workbox
           // registers routes; sw-media-cache owns /api/media/* itself, sw-tile-store the tiles
           // and plan-tile manifests (out of Cache Storage: its size is a launch cost on iOS).
-          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js'],
+          // sw-app-patch rebuilds an update's files from the installed ones (app/app_patches.py).
+          importScripts: ['sw-boot-timing.js', 'sw-notify.js', 'sw-media-cache.js', 'sw-tile-store.js', 'sw-app-patch.js'],
           // maplibre + pdf.worker chunks are large; precache them so the shell works offline.
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',
@@ -462,6 +490,17 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
+              // The registry's JSON documents by version (lib/api/reference · readReferenceDocument): the
+              // Checklisten, the Tafel pages, the vehicles' lists. The browser's own store answers them
+              // while the version stands, and their offline copy is IndexedDB. In the 50 entries of the
+              // generic rule below, a station's four dozen Checklisten pushed out the map layers an
+              // Einsatz had just downloaded for offline (measured: 2 of 9 were left after one restart).
+              // A name may have an umlaut («%C3%BC»); a second colon is a picture, by the rule further down.
+              urlPattern: /\/api\/reference\/(?:checklists|tafel|inventory)(?:%3A|:)(?:[^/?:%]|%(?!3A))+\?v=\d+&at=\d+$/i,
+              handler: 'NetworkOnly',
+              options: { plugins: [referenceSessionPlugin] },
+            },
+            {
               // A PINNED plan revision (`/api/reference/plan:x?v=3`) is IMMUTABLE by construction
               // — replaced bytes are a new `plan_revisions` row and therefore a new `v` — so it
               // is cache-first: opened once, it opens offline and costs no request again. Its own
@@ -514,7 +553,8 @@ export default defineConfig(({ mode }) => {
               // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
               // layers cut to its box: a few Einsätze of those would push the whole ones out of the
               // 50 entries of the rule below, and the Karte loses its layers without a network.
-              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
+              // `form=c1` = the same layer in columns (lib/compactReference)
+              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?(?:v=\d+)?&?(?:form=c1)?)?$/,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'station-geodata',
@@ -560,6 +600,7 @@ export default defineConfig(({ mode }) => {
         adminPrecache.plugin,
         // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
         dropManifestFromPrecache(),
+        buildInServiceWorker(),
         ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
       ]),
     ],
@@ -574,28 +615,6 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // `--mode app`: VITE_API_PROXY is the app's proxy (ios/App/ProxyCheck), which also answers /__kp
       proxy: { [app ? '^/(api|__kp)/' : '/api']: { target: apiTarget, changeOrigin: true } },
-    },
-    test: {
-      // Fast, dependency-light unit tests for pure lib code. jsdom only where a test needs
-      // the DOM (the hook test); most run in the default node environment.
-      environment: 'node',
-      // sim/repro: the plain tests of the sync harness. Its long parts (the merge properties, the
-      // engine simulator) have a config of their own and stay outside this suite (sim/README.md).
-      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'sim/repro/**/*.test.ts'],
-      // jsdom files start with a matchMedia that matches no query (the file says why)
-      setupFiles: ['src/test/jsdom.setup.ts'],
-      // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`pnpm test:coverage`), and
-      // fails below the floor in scripts/coverage-floor.json. The floor only goes up —
-      // `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point of
-      // slack, so an unrelated refactor does not trip it) and never lowers it. Components count
-      // too: a surface without a test should show as a gap, not be outside the measurement.
-      coverage: {
-        provider: 'v8',
-        include: ['src/**/*.{ts,tsx}'],
-        exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.setup.tsx', 'src/**/*.bench.ts', 'src/**/*.d.ts'],
-        reporter: ['text-summary', 'json-summary'],
-        thresholds: JSON.parse(readFileSync(new URL('./scripts/coverage-floor.json', import.meta.url), 'utf-8')).floor,
-      },
     },
     build: {
       // ⚠️ HIDDEN sourcemaps (24.09.2026): written next to every chunk, referenced by none. Without

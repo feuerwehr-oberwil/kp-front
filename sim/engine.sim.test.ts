@@ -12,11 +12,13 @@
 //   SIM_LINKS     how many of them are link sessions that write only Trupps (default 1)
 //   SIM_STOP_STEPS  stop rule of the campaign: command steps without a new failure class (default 2,000,000)
 //   SIM_COMMANDS  most commands in one run (default 40)
+//   SIM_CHANGES   1 = over the real transport, which sends and gets differences (sim/wire.ts)
 //   SIM_OUT       folder for `seeds.tsv`, `counters.json` and one file per failure
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import * as fc from 'fast-check'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import * as Wire from './wire'
 import * as W from './world'
 import { WorkspaceSync } from '../src/lib/api/workspaceSync'
 
@@ -30,15 +32,45 @@ vi.mock('../src/lib/idb', async (importOriginal) => ({
   idbUpdate: (key: string, update: (current: unknown) => unknown) => W.storage.idbUpdate(key, update),
   idbDel: (key: string) => W.storage.idbDel(key),
 }))
-vi.mock('../src/lib/api/workspace', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/api/workspace')>()),
-  getWorkspace: (id: string, after?: number) => W.transport.getWorkspace(id, after),
-  putWorkspace: (id: string, ws: W.Blob, baseRev: number, _at?: string, _writer?: string, save?: string) => W.transport.putWorkspace(id, ws, baseRev, save),
-  putWorkspaceTrupps: (id: string, trupps: unknown[], baseRev: number, _at?: string, _writer?: string, _version?: number, save?: string) => W.transport.putWorkspaceTrupps(id, trupps, baseRev, save),
-  putWorkspaceTruppsBeacon: (id: string, trupps: unknown[], baseRev: number, _at?: string, _version?: number, save?: string) => W.transport.putWorkspaceTruppsBeacon(id, trupps, baseRev, save),
-  putWorkspaceRecord: () => W.transport.putWorkspaceRecord(),
-  putWorkspaceRecordBeacon: () => W.transport.putWorkspaceRecordBeacon(),
+vi.mock('../src/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/api')>()),
+  apiGet: (path: string) => Wire.wire.apiGet(path),
+  apiGetRaw: (path: string) => Wire.wire.apiGetRaw(path),
+  apiPut: (path: string, body: Parameters<typeof Wire.wire.apiPut>[1]) => Wire.wire.apiPut(path, body),
+  apiBeacon: (path: string, body: Parameters<typeof Wire.wire.apiBeacon>[1]) => Wire.wire.apiBeacon(path, body),
 }))
+const CHANGES = process.env.SIM_CHANGES === '1'
+vi.mock('../src/lib/api/workspace', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/lib/api/workspace')>()
+  if (process.env.SIM_CHANGES === '1') return { ...real, ...lazyPages }
+  return {
+    ...real,
+    getWorkspace: (id: string, after?: number) => W.transport.getWorkspace(id, after),
+    putWorkspace: (id: string, ws: W.Blob, baseRev: number, _at?: string, _writer?: string, save?: string) => W.transport.putWorkspace(id, ws, baseRev, save),
+    putWorkspaceTrupps: (id: string, trupps: unknown[], baseRev: number, _at?: string, _writer?: string, _version?: number, save?: string) => W.transport.putWorkspaceTrupps(id, trupps, baseRev, save),
+    putWorkspaceTruppsBeacon: (id: string, trupps: unknown[], baseRev: number, _at?: string, _version?: number, save?: string) => W.transport.putWorkspaceTruppsBeacon(id, trupps, baseRev, save),
+    putWorkspaceRecord: () => W.transport.putWorkspaceRecord(),
+    putWorkspaceRecordBeacon: () => W.transport.putWorkspaceRecordBeacon(),
+  }
+})
+/** The pages of a run over the real transport, filled in before the first test. */
+const lazyPages = vi.hoisted(() => {
+  const held: { pages?: ReturnType<typeof import('./wire').pagesOf> } = {}
+  return {
+    held,
+    getWorkspace: (...a: [string, number?, never?]) => held.pages!.getWorkspace(...a),
+    putWorkspace: (...a: [string, never, number]) => held.pages!.putWorkspace(...a),
+    putWorkspaceTrupps: (...a: [string, never, number]) => held.pages!.putWorkspaceTrupps(...a),
+    putWorkspaceTruppsBeacon: (...a: [string, never, number]) => held.pages!.putWorkspaceTruppsBeacon(...a),
+  }
+})
+beforeAll(async () => {
+  if (!CHANGES) return
+  // `?page=n`: an instance of the module for each client, as each page has one
+  lazyPages.held.pages = Wire.pagesOf(await Promise.all(Array.from({ length: CLIENTS }, (_, i) =>
+    vi.importActual<typeof import('../src/lib/api/workspace')>(`../src/lib/api/workspace?page=${i}`))))
+  W.followThroughTransport(lazyPages.held.pages.follow)
+})
 
 const env = (name: string, fallback: number): number => (process.env[name] ? Number(process.env[name]) : fallback)
 const SEED = env('SIM_SEED', 1)
@@ -84,7 +116,7 @@ const tick = fc.constantFrom(50, 300, 1_000, 3_000, 8_000, 30_000, 60_000).map((
 const poll = client.map((c) => command(`follow(c${c})`, (w) => w.poll(w.clients[c])))
 const reload = client.map((c) => command(`reload(c${c})`, (w) => w.restart(w.clients[c], 'reload')))
 const crash = client.map((c) => command(`crash(c${c})`, (w) => w.restart(w.clients[c], 'crash')))
-const serverDown = fc.constant(command('serverDown()', (w) => { if (!w.server.down) W.count('server restarts'); w.server.down = true }))
+const serverDown = fc.constant(command('serverDown()', (w) => { if (!w.server.down) W.count('server restarts'); w.server.down = true; w.onRecord.clear() }))
 const serverUp = fc.constant(command('serverUp()', (w) => { w.server.down = false }))
 const shiftClock = fc.tuple(client, fc.constantFrom(-3_600_000, -5_000, 5_000, 3_600_000)).map(([c, ms]) =>
   command(`shiftClock(c${c}, ${ms})`, (w) => { w.clients[c].clockShift = ms; W.count('clock shifts') }))
@@ -190,6 +222,7 @@ describe('Level B – the engine simulator', () => {
       'conflicts (409)', 'merges with a server state', 'offline periods', 'retries: a save sent again after one that failed',
       'reloads', 'crashes', 'messages dropped: request', 'messages dropped: answer', 'messages duplicated', 'server restarts',
       'clock shifts', 'server states adopted by the follow', 'opens: from the cache', 'saves accepted: trupps', 'timers fired',
+      ...(CHANGES ? ['answers: changes', 'answers: whole', 'answers: wrong changes', 'saves: as changes', 'saves: as changes, refused', 'saves: whole'] : []),
     ]) expect(W.counters[name] ?? 0, name).toBeGreaterThan(0)
   })
 

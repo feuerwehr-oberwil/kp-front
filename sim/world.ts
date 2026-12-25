@@ -249,6 +249,10 @@ let runSeq = 0
 export class World {
   readonly clients: Client[]
   readonly server = { blob: {} as Blob, rev: 1, doc: emptyDoc(), down: false, savedBy: {} as SavedBy }
+  /** The blob of every revision, as text (sim/wire.ts: what a save as changes starts from). */
+  readonly history = new Map([[1, '{}']])
+  /** The revisions whose changes the server has on record. A restart forgets them. */
+  readonly onRecord = new Set<number>()
   readonly ops: OpRec[] = []
   /** the accept-order model: writes in the order the server accepted them (sim/model.ts) */
   readonly naive = new ServerOrderModel()
@@ -293,6 +297,7 @@ export class World {
       }
     }
     this.server.blob = jsonb(blob)
+    this.history.set(this.server.rev, JSON.stringify(this.server.blob))
   }
 
   // ── globals ────────────────────────────────────────────────────────────────────────────────
@@ -520,6 +525,8 @@ export class World {
     this.server.blob = jsonb(kind === 'full' ? (body as Blob) : { ...this.server.blob, trupps: body })
     this.server.rev++
     this.server.savedBy = { ...this.server.savedBy, [this.server.rev]: save }
+    this.history.set(this.server.rev, JSON.stringify(this.server.blob))
+    this.onRecord.add(this.server.rev)
     this.server.doc = sent
     count(`saves accepted: ${kind}`)
     for (const o of carried) {
@@ -642,7 +649,9 @@ export class World {
     const gen = c.gen
     if (!engine || !c.ready || engine.hasUnsynced) return
     this.net(c, 'GET (follow)', () => this.serverGet()).then(
-      ({ res, doc }) => {
+      async ({ res: sent, doc }) => {
+        const through = followThrough
+        const res = through ? await this.in(c, () => through(c.incident, engine.rev, sent)) : sent
         if (c.gen !== gen || engine.hasUnsynced || res.workspace_rev <= engine.rev) return
         if (c.ref.pending.length) this.fail(`c${c.i}: the follow adopts a server state while writes are owed`)
         c.ref = { ...c.ref, base: doc, mine: doc, baseRev: res.workspace_rev, dirty: false, sent: [] }
@@ -650,8 +659,10 @@ export class World {
         c.view = res.workspace
         count('server states adopted by the follow')
       },
-      () => count('follow rounds failed'),
-    )
+    ).catch((e: unknown) => {
+      if (!(e instanceof ApiError)) this.fail(`the follow of c${c.i} threw: ${String(e)}`)
+      count('follow rounds failed')
+    })
   }
 
   setOnline(c: Client, online: boolean): void {
@@ -878,13 +889,16 @@ function sending(w: World, c: Client, kind: 'full' | 'trupps', body: Blob | unkn
   return { sent: from.mine, carried: from.pending, opCount: from.opCount }
 }
 
-async function put(kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: number, save?: string): Promise<{ workspace: null; workspace_rev: number }> {
+/** What a save that leaves now carries, as the model holds it. */
+export const refToSend = (c: Client): Ref => c.refLanded ?? c.ref
+
+async function put(kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: number, save?: string, from?: Ref): Promise<{ workspace: null; workspace_rev: number }> {
   const w = theWorld()
   const { c, live } = w.here()
   if (!live) return never()
   const stored = structuredClone(body)
   // the engine sends a save after the cache write that names it landed: it carries that state
-  const { sent, carried, opCount } = sending(w, c, kind, stored, baseRev, c.refLanded ?? c.ref, save)
+  const { sent, carried, opCount } = sending(w, c, kind, stored, baseRev, from ?? refToSend(c), save)
   if (c.failedSave) count('retries: a save sent again after one that failed')
   c.failedSave = false
   const res = await w.net(c, `PUT ${kind}`, () => w.serverPut(c, kind, stored, baseRev, sent, carried, save)).catch((e: unknown) => {
@@ -908,13 +922,26 @@ function beacon(kind: 'trupps', body: unknown[], baseRev: number, save?: string)
   w.net(c, 'BEACON trupps', () => w.serverPut(c, kind, stored, baseRev, sent, carried, save), { answer: false }).catch(() => count('teardown beacons lost'))
 }
 
-/** What replaces the transport functions of src/lib/api/workspace. */
+type Read = { workspace: Blob; workspace_rev: number }
+/** Set by a run over the real transport (sim/wire.ts): what the page makes of the answer to a follow round. */
+let followThrough: ((id: string, since: number, sent: Read) => Promise<Read>) | null = null
+export const followThroughTransport = (through: typeof followThrough): void => { followThrough = through }
+/** The world of this run and the client that calls. */
+export const caller = (): { w: World; c: Client; live: boolean } => {
+  const w = theWorld()
+  return { w, ...w.here() }
+}
+export const dead = never
+
+/** What replaces the transport functions of src/lib/api/workspace. `used` says false when the page
+ *  will throw this answer away and ask again (sim/wire.ts): the model does not take it then. */
 export const transport = {
-  async getWorkspace(_id: string, after?: number): Promise<{ workspace: Blob; workspace_rev: number; next_save?: string | null }> {
+  async getWorkspace(_id: string, after?: number, used: (read: Read) => boolean = () => true): Promise<{ workspace: Blob; workspace_rev: number; next_save?: string | null }> {
     const w = theWorld()
     const { c, live } = w.here()
     if (!live) return never()
     const { res, doc, savedBy } = await w.net(c, 'GET', () => w.serverGet(after))
+    if (!used(res)) return res
     // the engine now merges its unsent writes with this state, or takes it as it is
     const r = c.ref
     const from = ancestor(r, savedBy)
@@ -923,7 +950,8 @@ export const transport = {
     c.ref = { ...r, mine: r.dirty ? modelMerge(from, r.mine, doc) : doc, base: doc, baseRev: res.workspace_rev, sent: res.workspace_rev === r.baseRev ? r.sent : [] }
     return res
   },
-  putWorkspace: (_id: string, workspace: Blob, baseRev: number, save?: string) => put('full', workspace, baseRev, save),
+  /** `from`: what the model held when this save left first (a save sent again in another form, sim/wire.ts). */
+  putWorkspace: (_id: string, workspace: Blob, baseRev: number, save?: string, from?: Ref) => put('full', workspace, baseRev, save, from),
   putWorkspaceTrupps: (_id: string, trupps: unknown[], baseRev: number, save?: string) => put('trupps', trupps, baseRev, save),
   putWorkspaceTruppsBeacon: (_id: string, trupps: unknown[], baseRev: number, save?: string) => beacon('trupps', trupps, baseRev, save),
   putWorkspaceRecord: (): never => { throw new SimFailure('sim: the record slice is not part of the simulator') },

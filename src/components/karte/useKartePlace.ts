@@ -8,6 +8,7 @@ import { geocodeReverse, type GeoHit } from '../../lib/incidents'
 import { loadStationBuilding, type StationObject } from '../../lib/api/stationReference'
 import { isHydrantLayer, nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint, type NearRow } from '../../lib/karte/places'
 import type { Sel } from '../../lib/karte/selection'
+import { fetchLayerFile, plainReference } from '../../lib/compactReference'
 import { withTimeout } from '../../lib/withTimeout'
 import { listVisits } from '../../objectVisits/api'
 import type { LayerDef, LngLat } from '../../types'
@@ -116,9 +117,9 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
   useEffect(() => {
     if (!wantHydrants || !hydrantLayer?.geojson || hydrants.length) return
     let alive = true
-    const read = fetch(hydrantLayer.geojson, { credentials: 'same-origin' })
+    const read = fetchLayerFile(hydrantLayer.geojson, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(fc, 'h')) })
+      .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(plainReference(fc), 'h')) })
     withTimeout(read, HYDRANTS_HOLD_MS).catch(() => {}).finally(() => { if (alive) setAnswered(true) })
     return () => { alive = false }
   }, [wantHydrants, hydrantLayer, hydrants.length])

@@ -1,11 +1,13 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Source, Layer } from 'react-map-gl/maplibre'
+import type { StyleSpecification } from 'maplibre-gl'
+import { Source, Layer, useMap } from 'react-map-gl/maplibre'
 import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
 import { isNativeApp } from '../lib/nativePlatform'
-import { OFFLINE_RASTER_MAX_ZOOM, offlineBase } from '../lib/offlineTiles'
+import { baseRasters, shownBase } from '../lib/baseRasters'
+import { useBornStyle } from '../lib/useOpeningTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
@@ -14,22 +16,6 @@ import { prefersReducedMotion } from '../lib/reducedMotion'
 import { loadLayerData, useLayerData } from '../lib/layerData'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
 import { vectorBaseLayers } from '../lib/swissMap'
-
-// Night mode dims the basemap so it's mostly dark without losing detail (buildings/roads stay
-// visible) — a gentle dim, NOT a full dark/black swap. Applied to the BASE raster only, so the
-// tactical overlays/symbols keep their real colours. Each basemap stays itself (no swap), just
-// darker; satellite imagery is left untouched.
-const NIGHT_BASE_PAINT = { 'raster-brightness-max': 0.6, 'raster-saturation': -0.1, 'raster-contrast': 0.1 } as const
-// A true-dark raster (Carto Dark Matter, or the night swap) renders buildings near-black on black:
-// measured off a z17 tile (20.09.2026) the whole picture lives in 0–33 of 255 – buildings 0,
-// ground 8, roads 25. MapLibre's shader is `mix(min, max, (v − .5) · f + .5)` with
-// f = 1 / (1 − contrast), so the separation between two dark tones is scaled by f · (max − min).
-// `raster-brightness-min` ALONE lifts the floor but squeezes that span (0.34 → ×0.63: everything
-// landed in 91–112, one flat grey). The pair does both: a high min sets the floor, a high
-// positive contrast stretches the dark end back out underneath it (×1.47 here: 36–84, the floor
-// DARKER than before and the roads further from it). Floor = .5 + .5·min − .5·f·(1 − min); keep
-// it near 0.14 when retuning, and the labels (≥ ~0.55 in the source) clip to white.
-const DARK_BASE_PAINT = { 'raster-brightness-min': 0.75, 'raster-contrast': 0.83 } as const
 
 /** One prepared overlay as GeoJSON — the same object for the same overlay, so a re-render hands
  *  react-map-gl the data it already has and MapLibre is not made to re-tile it. That matters for
@@ -127,6 +113,8 @@ interface Props {
   preparedOverlays: PreparedMapOverlay[]
   isVisible: (id: LayerId) => boolean
   mapReady: boolean
+  /** the style the map was constructed with, when it holds a base already – lib/useOpeningTiles */
+  bornStyle?: StyleSpecification
 }
 
 /**
@@ -134,12 +122,14 @@ interface Props {
  * overlays, local Leitungskataster GeoJSON (point/line), and the prepared incident
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
-export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Props) {
+export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornStyle }: Props) {
+  const map = useMap().current?.getMap()
   const online = useNetworkLink()
-  const baseLayers = layers.filter((l) => l.base)
-  const selectedBase = baseLayers.find(b => isVisible(b.id))
-  const shownBase = online ? selectedBase : offlineBase(baseLayers, selectedBase)
   const night = useNightTheme()
+  const look = { isVisible, online, night }
+  const baseLayers = layers.filter((l) => l.base)
+  const base = shownBase(layers, look)
+  useBornStyle(map, bornStyle, baseLayers.flatMap((b) => baseRasters(b, b === base, look)))
   /* The GeoJSON overlays (Leitungskataster) are fetched by the app, not by MapLibre: the Ebenen
      row has to be able to say how far a multi-megabyte Leitungen file has got (lib/layerData),
      and a source pointed at the URL would download it a second time inside the worker. Started
@@ -159,8 +149,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
           (Carto Dark Matter) for a real dark map; bases without a dark variant get a gentle dim
           instead (satellite + already-dark bases are left untouched). */}
       {baseLayers.map((b) => {
-        const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
-        const visible = b === shownBase
+        const visible = b === base
         // a vector base (the phone apps) has its own night colours and is sharp from one zoom level,
         // with or without a network: one stable source, the colour of the area abroad below it
         if (b.vector) {
@@ -174,33 +163,13 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
             </Fragment>
           )
         }
-        // a base WITH a dark variant renders BOTH rasters as STABLE sources and just toggles
-        // their visibility on theme change — NEVER remounting the base source. Re-keying it
-        // (the old approach) made react-map-gl re-add the base layer ON TOP of the drawings,
-        // burying them until a refresh. react-map-gl appends every layer without a beforeId and
-        // re-adds late-loading sources on each `styledata`, so a raster that loads after the
-        // (synchronous) draw layers lands ON TOP and paints over them. MapView keeps the base
-        // pinned below the drawings via a styledata re-order (keepBaseBelowDrawings).
-        const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
         return (
           <Fragment key={b.id}>
-            {/* MapLibre fixes maxzoom at source creation. Keep both sources stable so a
-                disconnect during a tile load cannot retain the online zoom ceiling. */}
-            {[false, true].map(offline => {
-              const id = b.id + (offline ? '-offline' : '')
-              const selected = visible && offline === !online
-              const maxzoom = offline ? Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM) : b.maxzoom
-              return <Fragment key={id}>
-                <Source id={`s-${id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
-                  <Layer id={`l-${id}`} type="raster" layout={vis(selected && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
-                </Source>
-                {hasNight && (
-                  <Source id={`s-${id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
-                    <Layer id={`l-${id}-night`} type="raster" layout={vis(selected && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
-                  </Source>
-                )}
-              </Fragment>
-            })}
+            {baseRasters(b, visible, look).map((r) => (
+              <Source key={r.id} id={`s-${r.id}`} type="raster" tiles={r.tiles} tileSize={256} maxzoom={r.maxzoom} attribution={b.attribution}>
+                <Layer id={`l-${r.id}`} type="raster" layout={vis(r.shown)} paint={r.paint} />
+              </Source>
+            ))}
             {/* the names over an unlabelled raster, day and night alike (lib/basemapLabels). Same
                 stable-source rule as above; the `l-base…` ids keep them in keepBaseBelowDrawings. */}
             {b.labels && (

@@ -315,6 +315,26 @@ describe('serverClock — which answers may teach it', () => {
     for (const name of ['addresses', 'gwr']) expect(firstRoute('/api/reference/' + name)?.handler).toBe('NetworkOnly')
   })
 
+  // the documents have a copy in IndexedDB; here they took the places of the map's offline cut-outs
+  it('keeps the versioned documents out of the store of the map cut-outs', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { asked.push(url); return new Response('{}') }))
+    const { readReferenceDocument } = await import('./api/reference')
+    for (const id of ['checklists:brand', 'tafel:board', 'inventory:tlf']) {
+      await readReferenceDocument({ id, current_version: 3, updated_at: '2026-12-01T00:00:00Z' })
+    }
+    expect(asked).toHaveLength(3)
+    const swift = readFileSync(new URL('../../ios/App/App/Station/KpRules.swift', import.meta.url), 'utf8')
+    const twin = [...swift.matchAll(/\(#"(\^\/api\/reference\/.*)"#, \.(\w+)\(/g)].map(([, body, rule]) => ({ re: new RegExp(body), rule }))
+    for (const url of asked) {
+      expect(firstRoute(url)?.handler, url).toBe('NetworkOnly')
+      expect(twin.find((r) => r.re.test(url))?.rule, url).toBe('network')
+    }
+    const picture = '/api/reference/checklists%3Abrand%3Ap1?v=3'
+    expect(firstRoute(picture)?.handler).toBe('CacheFirst')
+    expect(twin.find((r) => r.re.test(picture))?.rule).toBe('copyFirst')
+  })
+
   it('the alignments are never answered from the service worker cache', () => {
     for (const url of ['/api/reference/plan%3Agym-m6/alignments?v=4', '/api/reference/plan:gym-m6/alignments?v=12']) {
       expect(firstRoute(url)?.handler).toBe('NetworkOnly')

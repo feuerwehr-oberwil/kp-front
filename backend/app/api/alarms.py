@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_update, audit
+from .. import alarm_update, audit, workspace_changes
 from ..alarms import (
     HANDOVER_ROW_PREFIX,
     create_incident_from_alarm,
@@ -417,7 +417,8 @@ async def cas_workspace(
             )
         ).scalar_one()
         base_rev = inc.workspace_rev or 0
-        new_ws, changed = mutate(inc.map_workspace_json if isinstance(inc.map_workspace_json, dict) else None)
+        stored = inc.map_workspace_json if isinstance(inc.map_workspace_json, dict) else None
+        new_ws, changed = mutate(stored)
         if not changed:
             return False
         result = await execute_dml(
@@ -430,6 +431,7 @@ async def cas_workspace(
             # This path bumps workspace_rev itself instead of going through apply_workspace_put,
             # so it owes the wake-up too — otherwise a Meilenstein reaches the DB instantly and
             # the tablets still take a full long-poll timeout to show it (see app/live_wait).
+            workspace_changes.record_after_commit(db, incident_id, base_rev + 1, stored or {}, new_ws)
             notify_after_commit(db, workspace_topic(incident_id))
             return True
     # Someone rewrote the blob under us five times running. The sender retries with backoff

@@ -34,7 +34,7 @@
    label 64px where a tool handed 76 — «Vergrössern» clipped while the longer «Absperrkreis» in
    the list above it did not. Twelve pixels of browser default, invisible in the stylesheet. */
 .vrail-nbtn { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none; border: none; background: transparent; padding: 0;
-  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background .14s var(--ease), color .14s var(--ease); }
+  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-nbtn, .vrail.dragging .vrail-nbtn { justify-content: center; }
 @media (hover: hover) {
   .vrail-nbtn:not(.on):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
@@ -74,7 +74,7 @@
 /* `position: relative` is the box the shortcut badge (.rail-key · 04b-rail.css) is placed in */
 .vrail-tool { position: relative; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none;
   border: none; background: transparent; border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; padding: 0; width: 100%;
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-tool, .vrail.dragging .vrail-tool { justify-content: center; }
 .vrail-glyph { width: 46px; min-width: 46px; height: 46px; display: grid; place-items: center; }
 .vrail-glyph .i { width: 22px; height: 22px; }
@@ -194,11 +194,12 @@
 /* − + are glyph-only squares in both – «Verkleinern» / «Vergrössern» need no reading (the title
    says it), and two words that long would double the bar. A hairline sets them off from the
    buttons that open something; it goes with them on a touch screen (.vrail-zoom is display:none
-   there). */
+   there). «The zoom that follows no zoom», not «the one after another button»: while a menu of the
+   bar is open, its trigger has an invisible focus guard beside it. */
 .view-bar.labelled .vrail-zoom { min-width: 46px; width: 46px; padding: 0; }
 .view-bar.labelled .vrail-zoom .vrail-label { display: none; }
-.view-bar :not(.vrail-zoom) + .vrail-zoom { margin-left: var(--sp-2); }
-.view-bar :not(.vrail-zoom) + .vrail-zoom::before { content: ''; position: absolute; left: -6px; top: 25%; bottom: 25%;
+.view-bar :where(.vrail-zoom):not(.vrail-zoom + .vrail-zoom) { margin-left: var(--sp-2); }
+.view-bar :where(.vrail-zoom):not(.vrail-zoom + .vrail-zoom)::before { content: ''; position: absolute; left: -6px; top: 25%; bottom: 25%;
   width: 1px; background: var(--border); }
 /* the rail's foot stands above the bar; it still hangs from --rail-top and only a list taller
    than the band that is left scrolls */

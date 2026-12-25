@@ -61,10 +61,11 @@ enum KpRules {
         (#"^/api/reference/map(?:%3[Aa]|:)(?:base|photo)(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/[^/?]+/alignments(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/(?:underground|houses|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
+        (#"^/api/reference/(?:checklists|tafel|inventory)(?:%3[Aa]|:)(?:[^/?:%]|%(?!3[Aa]))+\?v=\d+&at=\d+$"#, .network(keep: true)),
         (#"^/api/reference/plan(?:%3[Aa]|:)[^?]*\?(?:[^#]*&)?v=\d+"#, .copyFirst(KpCache(name: "reference-plans", max: 60))),
         (#"^/api/reference/checklists(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)p\d+(?:\?v=\d+)?$"#, .copyFirst(KpCache(name: "checklist-assets", max: 400, maxAge: 180 * day))),
         (#"^/api/reference/plans/manifest(?:\?|$)"#, .network(keep: false)),
-        (#"^/api/reference/geo(?:%3[Aa]|:)[^/?]+(?:\?v=\d+)?$"#, .copyThenFresh(KpCache(name: "station-geodata", max: 100, maxAge: 30 * day))),
+        (#"^/api/reference/geo(?:%3[Aa]|:)[^/?]+(?:\?(?:v=\d+)?&?(?:form=c1)?)?$"#, .copyThenFresh(KpCache(name: "station-geodata", max: 100, maxAge: 30 * day))),
         (#"^/api/reference/"#, .copyThenFresh(KpCache(name: "reference-data", max: 50, maxAge: 30 * day))),
     ] as [(String, KpRule)]).map { (expression($0.0), $0.1) }
 

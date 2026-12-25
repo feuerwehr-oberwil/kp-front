@@ -1,27 +1,27 @@
 """Reference data (global): list, download, replace, fetch-trigger (deferred)."""
 
-import gzip
 import hashlib
+import inspect
 import json
 import re
-from collections import OrderedDict
+from collections.abc import Callable
+from types import ModuleType
 from urllib.parse import quote
 
 import anyio
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import plan_tiles, storage
+from .. import compact_reference, plan_tiles, storage
 from ..auth.dependencies import CurrentAdmin, OptionalUser, UserOrAdmin
 from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
-from ..config import settings
 from ..database import get_db
 from ..deployment_config import read_config
-from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
 from ..plan_manifest import PlanManifest, current_plan_manifest
@@ -36,6 +36,7 @@ from ..plans import (
     pull_one_plan,
     store_plan,
 )
+from ..reference_encoding import EncodedCache, encoded_response, etag_matches
 from ..schemas import ReferenceDatasetOut
 from ..services.vehicle_inventory import inventory_problem
 from .media import refuse_too_many_pixels
@@ -144,15 +145,23 @@ def _validate_inventory(dataset_id: str, data: bytes) -> None:
         raise HTTPException(status_code=422, detail=problem)
 
 
+_LISTING = TypeAdapter(list[ReferenceDatasetOut])
+
+
 @router.get("", response_model=list[ReferenceDatasetOut])
-async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)):
-    """Global datasets only (symbols + geodata); per-object plans live under /objects."""
+async def list_reference(request: Request, _user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> Response:
+    """Global datasets only (symbols + geodata); per-object plans live under /objects. Every start of
+    the app asks for it and it changes a few times a month, so an unchanged list is a 304."""
     rows = (
         await db.execute(
             select(ReferenceDataset).where(ReferenceDataset.object_id.is_(None)).order_by(ReferenceDataset.id)
         )
     ).scalars()
-    return list(rows)
+    body = _LISTING.dump_json(_LISTING.validate_python(rows.all(), from_attributes=True))
+    headers = {"ETag": f'W/"{hashlib.sha256(body).hexdigest()[:32]}"', "Cache-Control": _CURRENT_CACHE_CONTROL}
+    if etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+        return Response(status_code=304, headers={**headers, "Vary": "Accept-Encoding"})
+    return Response(body, media_type="application/json", headers=headers)
 
 
 @router.get("/plans/manifest")
@@ -193,99 +202,82 @@ def _load_geojson(storage_key: str) -> dict:
     return json.loads(storage.get_bytes(storage_key))
 
 
-def _cropped_geojson(storage_key: str, qbox: tuple[float, float, float, float]) -> bytes | None:
-    """Read, parse, crop to `qbox` AND encode – the whole job, in one worker thread (hunt
-    24.11.2026, performance F6): the crop walks every coordinate of a region-wide layer and the
-    encode writes megabytes, and both ran on the event loop, stalling every other request. Bytes
-    as JSONResponse would render them; None when the file is no FeatureCollection."""
+type _Box = tuple[float, float, float, float]
+
+
+def _crop(storage_key: str, qbox: _Box) -> dict | None:
+    """The layer's features that touch `qbox`; None when the file is no FeatureCollection."""
     fc = _load_geojson(storage_key)
     feats = fc.get("features") if isinstance(fc, dict) else None
     if not isinstance(feats, list):
         return None
-    kept = [f for f in feats if (bb := _feature_bbox(f)) is None or _overlaps(bb, qbox)]
-    return json.dumps({**fc, "features": kept}, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    return {**fc, "features": [f for f in feats if (bb := _feature_bbox(f)) is None or _overlaps(bb, qbox)]}
 
 
-type _Box = tuple[float, float, float, float]
-type _CropKey = tuple[str, _Box]
+def _cropped_geojson(storage_key: str, qbox: _Box) -> bytes | None:
+    """Read, parse, crop to `qbox` AND encode – the whole job, in one worker thread (hunt
+    24.11.2026, performance F6): the crop walks every coordinate of a region-wide layer and the
+    encode writes megabytes, and both ran on the event loop, stalling every other request. Bytes
+    as JSONResponse would render them; None when the file is no FeatureCollection."""
+    crop = _crop(storage_key, qbox)
+    return None if crop is None else compact_reference.dump(crop)
 
 
-def _gzipped_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
-    """`_cropped_geojson`, gzipped as the middleware would, plus the raw length – one thread hop."""
-    body = _cropped_geojson(storage_key, qbox)
-    return None if body is None else (gzip.compress(body, COMPRESS_LEVEL, mtime=0), len(body))
+def _compact_crop(storage_key: str, qbox: _Box) -> bytes | None:
+    """The same cut in columns (app/compact_reference), or as GeoJSON where they cannot say it."""
+    crop = _crop(storage_key, qbox)
+    return None if crop is None else compact_reference.compact_geojson(crop) or compact_reference.dump(crop)
 
 
-class _CropCache:
-    """LRU of finished crops, `(storage_key, box) → (gzip body, raw length)`, capped by the gzip
-    bytes it holds. One per process, used by `_cached_crop` only. Never stale: a replaced layer is
-    written under a NEW storage key (`storage.new_key`), so its old crops just age out."""
-
-    def __init__(self, max_bytes: int) -> None:
-        self.max_bytes = max_bytes
-        self.size = 0
-        self._entries: OrderedDict[_CropKey, tuple[bytes, int]] = OrderedDict()
-
-    def get(self, key: _CropKey) -> tuple[bytes, int] | None:
-        hit = self._entries.get(key)
-        if hit is not None:
-            self._entries.move_to_end(key)
-        return hit
-
-    def put(self, key: _CropKey, crop: tuple[bytes, int]) -> None:
-        if len(crop[0]) > self.max_bytes:
-            return  # would only flush every other crop and then itself
-        self._entries[key] = crop
-        self.size += len(crop[0])
-        while self.size > self.max_bytes:
-            _, (dropped, _) = self._entries.popitem(last=False)
-            self.size -= len(dropped)
-
-    def clear(self) -> None:
-        self._entries.clear()
-        self.size = 0
+#: Finished answers: crops, whole layers, the registers. ~0.7 MB is one Einsatz area across the
+#: station's nine layers and ~2 MB every layer and register whole, so ~30 areas beside them.
+_crop_cache = EncodedCache(max_bytes=25 * 1024 * 1024)
+_crop_locks = _crop_cache.locks
 
 
-#: ~1.4 MB of gzip is one Einsatz area across the station's nine layers, so ~17 areas.
-_crop_cache = _CropCache(max_bytes=25 * 1024 * 1024)
-#: One lock per crop being cut: at alarm time every device warms the same layers for the same box
-#: at once (`useOfflinePrefetch`), and each cut parses megabytes while holding the GIL.
-_crop_locks: dict[_CropKey, anyio.Lock] = {}
+def _source(*parts: Callable[..., object] | ModuleType) -> str:
+    return hashlib.sha256("".join(inspect.getsource(part) for part in parts).encode()).hexdigest()
 
 
-async def _cached_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
-    """The gzipped crop and its raw length: cut once per (stored bytes, box) and process, every
-    later request answered from `_crop_cache`. Requests that arrive during a cut wait for it.
-    None (not a FeatureCollection) is not kept; a failed read raises as `_cropped_geojson` does."""
-    key = (storage_key, qbox)
-    if (hit := _crop_cache.get(key)) is not None:
-        return hit
-    lock = _crop_locks.setdefault(key, anyio.Lock())
+#: What decides an answer besides the stored bytes: the code that cuts it and lays it out. In the ETag
+#: instead of the build's commit, which made every deploy send every device its unchanged crops again.
+_CUT_CODE = _source(_coords_bbox, _feature_bbox, _overlaps, _load_geojson, _crop, _cropped_geojson, _compact_crop)
+_COLUMNS_CODE = _source(compact_reference)
+
+
+def _derived_etag(storage_key: str, *, compact: bool, qbox: _Box | None = None) -> str:
+    """The tag of what is made from the stored bytes, the same in every coding (hence weak). Bytes
+    under a storage key never change (`storage.new_key`), so the key stands for them."""
+    parts = [storage_key, _COLUMNS_CODE if compact else "", *((_CUT_CODE, str(qbox)) if qbox else ())]
+    return f'W/"{hashlib.sha256("|".join(parts).encode()).hexdigest()[:32]}"'
+
+
+#: The stored JSON that has a column form (app/compact_reference), by the first part of its id.
+_COMPACT: dict[str, Callable[[object], bytes | None]] = {
+    "geo": compact_reference.compact_geojson,
+    "addresses": compact_reference.compact_addresses,
+    "gwr": compact_reference.compact_buildings,
+}
+
+
+def _stored_answer(storage_key: str, compact: Callable[[object], bytes | None] | None) -> bytes:
+    """The stored file, or its column form where it has one that says exactly the same."""
+    raw = storage.get_bytes(storage_key)
+    if compact is None:
+        return raw
     try:
-        async with lock:
-            if (hit := _crop_cache.get(key)) is None:
-                hit = await anyio.to_thread.run_sync(_gzipped_crop, storage_key, qbox)
-                if hit is not None:
-                    _crop_cache.put(key, hit)
-            return hit
-    finally:
-        # A release hands the lock straight to the next waiter, so it stays locked until the last.
-        # A cancelled waiter may resume after a newer lock took this key – leave that one alone.
-        if not lock.locked() and _crop_locks.get(key) is lock:
-            del _crop_locks[key]
+        return compact(json.loads(raw)) or raw
+    except ValueError:  # stored although it is no JSON (`replace_reference` keeps a broken layer)
+        return raw
 
 
-def _crop_etag(storage_key: str, qbox: _Box) -> str:
-    """Weak (the gzip and the plain answer are the same crop), and per build, so a deploy that
-    changes the cut never confirms a device's old copy."""
-    digest = hashlib.sha256(f"{settings.build['commit']}|{storage_key}|{qbox}".encode()).hexdigest()[:32]
-    return f'W/"{digest}"'
+#: Text goes out compressed and kept. Larger than this it is no station file, and stays on the disk.
+_MAX_KEPT_FILE = 64 * 1024 * 1024
+_TEXT_TYPES = ("application/json", "application/geo+json", "text/json", "image/svg+xml")
 
 
-def _etag_matches(if_none_match: str | None, etag: str) -> bool:
-    """Weak comparison (RFC 9110 §13.1.2) against every tag the client lists."""
-    opaque = etag.removeprefix("W/")
-    return any(tag.strip().removeprefix("W/") == opaque for tag in (if_none_match or "").split(","))
+def _is_text(media_type: str | None) -> bool:
+    return (media_type or "").startswith(_TEXT_TYPES)
 
 
 #: The same two headers `api/branding · serve_branding` puts on an admin-uploaded asset, and
@@ -341,6 +333,9 @@ async def download_reference(
     request: Request,
     _user: UserOrAdmin,
     bbox: str | None = Query(default=None, description="Crop geo: GeoJSON to west,south,east,north"),
+    form: str | None = Query(
+        default=None, max_length=16, description="`c1` = geo:/addresses/gwr in columns where that is exact"
+    ),
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -365,51 +360,92 @@ async def download_reference(
         ).first() is not None
         if has_revisions:
             raise HTTPException(status_code=404, detail="Planversion nicht gefunden")
+    # Everything is read. The answer below may wait for others that are being made (`_make_slots`), and
+    # must not keep a database connection from the rest of the server meanwhile.
+    await db.commit()
     # Optional spatial crop: the Leitungskataster layers are region-wide (tens of MB); a client
     # caching/rendering only the incident area passes a bbox so we return just the intersecting
     # features. Cheap AABB test on each feature's coordinate bounds (errs toward inclusion).
+    compact = _COMPACT.get(dataset_id.partition(":")[0]) if form == compact_reference.FORM else None
     if bbox and dataset_id.startswith("geo:"):
         try:
             w, s, e, n = (float(v) for v in bbox.split(","))
             qbox = (min(w, e), min(s, n), max(w, e), max(s, n))
             # The crop is a function of the stored bytes and the box, so its ETag is too: a
             # device revalidating its copy gets a 304 before any cut or cache lookup.
-            # Vary on every variant, the 304 included: gzip and plain share the ETag.
+            # Vary on every variant, the 304 included: every coding shares the ETag.
             headers = {
-                "ETag": _crop_etag(ds.storage_key, qbox),
+                "ETag": _derived_etag(ds.storage_key, compact=compact is not None, qbox=qbox),
                 "Cache-Control": _CURRENT_CACHE_CONTROL,
                 "Vary": "Accept-Encoding",
             }
-            if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+            if etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
                 return Response(status_code=304, headers=headers)
-            # Read, parse, crop, encode and gzip in ONE thread hop, once per layer and box
-            # (_cached_crop): at tens of megabytes each step would otherwise freeze the event
+            # Read, parse, crop, encode and compress in ONE thread hop, once per layer and box:
+            # at tens of megabytes each step would otherwise freeze the event
             # loop – every other tablet's polling stalls behind one bbox crop.
-            crop = await _cached_crop(ds.storage_key, qbox)
-            if crop is not None:
-                gz, raw_len = crop
-                headers[_RAW_BYTES_HEADER] = str(raw_len)
-                if "gzip" in request.headers.get("accept-encoding", ""):
-                    # A set Content-Encoding makes the gzip middleware pass the body untouched.
-                    headers["Content-Encoding"] = "gzip"
-                    return Response(gz, media_type="application/geo+json", headers=headers)
-                body = await anyio.to_thread.run_sync(gzip.decompress, gz)
-                return Response(body, media_type="application/geo+json", headers=headers)
+            storage_key = ds.storage_key
+            cut = _compact_crop if compact else _cropped_geojson
+            answer = await encoded_response(
+                request,
+                _crop_cache,
+                (storage_key, compact is not None, qbox),
+                lambda: cut(storage_key, qbox),
+            )
+            if answer is not None:
+                response, raw_len = answer
+                response.headers.update({**headers, _RAW_BYTES_HEADER: str(raw_len)})
+                response.headers["Content-Type"] = "application/json" if compact else "application/geo+json"
+                return response
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
-    headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
-    if ds.kind in {"addresses", "gwr", "map:base", "map:photo"} and ds.source_digest:
-        headers.update({"ETag": f'W/"{ds.source_digest}"', "Vary": "Accept-Encoding"})
-        if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
-            return Response(status_code=304, headers=headers)
+    # Replaced between the device's look at the list and this request: these are the new bytes, and the
+    # browser must not keep them for a year under the old version's address.
+    headers = _download_headers(v == ds.current_version, media_type)
+    # An ETag for every stored file, and the 304 that goes with it: `FileResponse` sends a tag but
+    # never answers one, so a device paid for a whole Leitungen layer on every look at the map.
+    if ds.kind in {"addresses", "gwr", "map:base", "map:photo"} and ds.source_digest and not compact:
+        headers["ETag"] = f'W/"{ds.source_digest}"'
+    else:
+        headers["ETag"] = _derived_etag(ds.storage_key, compact=compact is not None)
+        if not _is_text(media_type):  # sent byte for byte: a strong tag, which a range request needs
+            headers["ETag"] = headers["ETag"].removeprefix("W/")
+    headers["Vary"] = "Accept-Encoding"
+    if etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+        return Response(status_code=304, headers=headers)
     if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
         headers["X-Plan-Version"] = str(ds.current_version)
+    kept = await _kept_file(request, ds.storage_key, media_type, compact) if "range" not in request.headers else None
+    if kept is not None:
+        response, raw_len = kept
+        response.headers.update({**headers, _RAW_BYTES_HEADER: str(raw_len)})
+        response.headers["Content-Type"] = "application/json" if compact else media_type or ""
+        return response
     return FileResponse(
         storage.local_path(ds.storage_key),
         media_type=media_type,
-        headers=headers,
+        headers={**headers, **_raw_bytes(ds.storage_key)},
     )
+
+
+async def _kept_file(
+    request: Request, storage_key: str, media_type: str | None, compact: Callable[[object], bytes | None] | None
+) -> tuple[Response, int] | None:
+    """A stored text file, compressed once and kept (app/reference_encoding); None for every other file
+    (a PDF, a picture, a map slice), which goes out from the disk as it is."""
+    try:
+        if not _is_text(media_type) or storage.size(storage_key) > _MAX_KEPT_FILE:
+            return None
+        return await encoded_response(
+            request,
+            _crop_cache,
+            (storage_key, compact is not None),
+            lambda: _stored_answer(storage_key, compact),
+            improve=compact is not None,
+        )
+    except OSError:
+        return None
 
 
 async def _plan_revision_key(db: AsyncSession, dataset_id: str, v: int) -> str:

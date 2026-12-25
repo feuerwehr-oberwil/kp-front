@@ -14,8 +14,9 @@ vi.mock('../api', async original => ({ ...await original<typeof import('../api')
 /** the server did not answer, and now it does – no `online` event comes for that */
 const recover = () => { noteUnreached(); noteAnswered() }
 const asked = () => vi.mocked(apiGet).mock.calls.map(([url]) => url)
-const both = ['/api/reference/addresses', '/api/reference/gwr']
-const answers = async (url: string) => (url.endsWith('gwr')
+const both = ['/api/reference/addresses?form=c1', '/api/reference/gwr?form=c1']
+const isGwr = (url: string) => url.startsWith('/api/reference/gwr')
+const answers = async (url: string) => (isGwr(url)
   ? { generatedAt: 'today', plantsAt: null, maxDistance: 60, rows: {} }
   : { generatedAt: 'today', rows: [] })
 
@@ -53,7 +54,7 @@ it('stores both lists at session start and asks again a day later, not at every 
 })
 
 it('asks again for the one list that did not come or left the device', async () => {
-  vi.mocked(apiGet).mockImplementation(async url => { if (url.endsWith('gwr')) throw new Error('no answer'); return answers(url) })
+  vi.mocked(apiGet).mockImplementation(async url => { if (isGwr(url)) throw new Error('no answer'); return answers(url) })
   await warmRegisters()
   vi.mocked(apiGet).mockImplementation(answers)
   await warmRegisters()

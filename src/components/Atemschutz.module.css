@@ -174,7 +174,7 @@
    margin, so a head that followed a list of cards sat flush on the last card — and the
    Sicherungstrupp zone's own 4px top / 18px bottom made two more numbers for one boundary. ONE
    adjacency rule, whichever sections happen to be on screen; the first one stays at the top. */
-.phoneBoard > * + :is(.sect, .safetyZone) { margin-top: var(--sp-5); }
+.phoneBoard > :is(.sect, .safetyZone):where(:not(:first-child)) { margin-top: var(--sp-5); }
 /* …and the wide grid under the same heads (AtemschutzView · `gridGrouped`, «Dringlichkeit» /
    «Auftrag»): each section is one wrapper (head + grid), the same 24px between them. */
 .stateBoard > :where(:not(:first-child)) { margin-top: var(--sp-5); } /* = `* + *` – styles/selectorCost.test.ts */
@@ -256,8 +256,10 @@
    value – never inside either, so «263 bar» stays together (Sol review, PR #702; it was clipped). */
 .metaLine > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-1); min-width: 0; }
 .metaLine > span > * { white-space: nowrap; }
-.metaLine > span + span { position: relative; }
-.metaLine > span + span::before { content: '·'; position: absolute; right: 100%; width: var(--meta-gap); text-align: center;
+/* `:not(:first-child)`, not `span + span`: that shape restyles every later span of the page on any
+   insertion (styles/selectorCost.test.ts) */
+.metaLine > span:where(:not(:first-child)) { position: relative; }
+.metaLine > span:where(:not(:first-child))::before { content: '·'; position: absolute; right: 100%; width: var(--meta-gap); text-align: center;
   color: var(--ink-faint); opacity: .7; }
 /* a WORD on the line in the values' ink and 700 (hill climb r11, 04.11.2026) – today only the
    «Verlauf» of a line with no value. Only the figures stay mono. */

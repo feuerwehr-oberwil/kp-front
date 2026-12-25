@@ -11,7 +11,7 @@
   background: var(--ink-8); color: var(--ink);
   font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body);
   text-align: center; cursor: pointer;
-  transition: background .14s var(--ease);
+  transition: background-color .14s var(--ease);
   -webkit-tap-highlight-color: transparent;
 }
 .chip svg { width: 16px; height: 16px; flex: none; }

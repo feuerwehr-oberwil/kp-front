@@ -86,7 +86,9 @@ describe('the Atemschutz alarm during a replay', () => {
   const rows = () => [...document.querySelectorAll('.ml-row')].map((r) => r.querySelector('.ml-title')?.textContent ?? '')
   const replayBar = () => screen.queryByRole('region', { name: appConfig.copy.replay.region })
   /** mount on the Karte with one overdue Trupp inside, open the Verlauf and start the replay —
-   *  then forget the tone so far and let the 1 Hz alarm tick run once IN the replay */
+   *  then forget the tone so far and let the 1 Hz alarm tick run once IN the replay. Only the
+   *  intervals are held and moved by hand: the real second was more than half of each test, and on
+   *  a busy machine the rest already needs most of the 5 s a test may take. */
   const replaying = async (m: IncidentMeta, tone: { mockClear: () => void }, over: Partial<WsProps> = {}, trupps = [overdue()]) => {
     // two Verlauf rows an hour apart: the Verlauf's time strip — where «Wiedergabe starten»
     // stands — needs a span to draw
@@ -101,13 +103,14 @@ describe('the Atemschutz alarm during a replay', () => {
     const ws = { entities: [truck], trupps } as unknown as Saved
     const sync = new WorkspaceSync(m.id)
     const tree = (more: Partial<WsProps> = {}) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, ...over, ...more }).tree}</>
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { rerender } = render(tree())
     await settle(60)
     fireEvent.click(document.querySelector('button.tb-act[aria-expanded]')!)
     fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.journal.replay }, { timeout: 10_000 }))
     await waitFor(() => expect(replayBar()).toBeTruthy())
     tone.mockClear()
-    await settle(1_100)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
     /** the same workspace with other props — e.g. covered by Karte & Objekte */
     return (over: Partial<WsProps>) => rerender(tree(over))
   }

@@ -1,8 +1,8 @@
 # CI and local validation
 
 CI keeps the production-container, browser, visual, performance, coverage and security gates.
-Independent work runs alongside other checks; browser suites share an image, never a database
-or fake fleet. Workflow definitions live in `.github/workflows/ci.yml`.
+Independent work runs alongside other checks; browser suites may share a runner and its image,
+never a database or fake fleet. Workflow definitions live in `.github/workflows/ci.yml`.
 
 ## Fast local feedback
 
@@ -24,25 +24,32 @@ prints which stack runs and the file that pulled it in:
 - Docs, examples and CI workflows run neither stack unless a test reads them.
 
 GitHub CI still runs every gate on every PR, so a wrong skip turns the PR red, never main.
-CI's Frontend, Backend and Static analysis jobs call the recipes below – one recipe per job,
-after the job's own setup – so a check added to a recipe runs on both sides. Each side keeps its
-own Postgres: CI a service container, `just ci-backend` a throwaway database on the dev Postgres.
+CI's Frontend, Backend and Static analysis jobs call the recipes below, after the job's own setup,
+so a check added to a recipe runs on both sides. (CI runs the parts of `ci-unit` and
+`ci-backend-checks` on several runners – [below](#why-a-run-takes-as-long-as-it-does).) Each side keeps its
+own Postgres: CI a service container, `just ci-backend` a throwaway database on the tests'
+own server.
 `just ci-all` forces everything (it requires just 1.56 or later); its five dependencies run
 in parallel, and `just ci-no-backend` runs all but the backend:
 
 - `just ci-frontend`: lint (the app, the e2e specs, the build configs and `scripts/`),
   browser-spec types and inventory, build-config types (`tsconfig.node.json`: `vite.config.ts`,
-  `vitest.mutation.config.ts`), the types of the sync harness (`tsconfig.sim.json`: `sim/`),
-  production build (including app types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
+  `vitest.config.ts` and its pool, `vitest.mutation.config.ts`), the types of the sync harness
+  (`tsconfig.sim.json`: `sim/`), the app types and the production build, hidden sourcemaps,
+  bundle/site checks, vulnerability and license audits. Lint, the app types, the other types and
+  the build run side by side.
 - `just ci-lint-typed`: the type-aware lint of `src/` (`pnpm lint:typed`, `eslint.typed.config.js`),
-  today one rule, `no-floating-promises`. CI's Frontend job runs it after `ci-frontend`. It is not
+  today one rule, `no-floating-promises`. CI's Frontend job runs it beside `ci-frontend`. It is not
   part of `ci-frontend`, so the pre-push hook skips it: with the untyped rules in one process eslint
   ran out of heap (26.11.2026).
-- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
-  four workers so it can coexist with TypeScript and pytest on a developer machine, eight
-  under `ci-no-backend`, where no pytest runs beside it. The plain tests of the sync harness
-  (`sim/repro/`) are part of it. The merge properties, the engine simulator and its campaign
-  are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
+- `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It starts as
+  many workers as the machine has room for (`scripts/unit-pool.ts` · `unitWorkers`: three quarters
+  of the CPUs, fewer on a busy machine, all of them on a runner with four); `just ci-unit 4` sets
+  the number. `ci-all` runs four, so it can coexist with TypeScript and pytest, and `ci-no-backend`
+  eight. How the suite runs, and in parts on several machines: [below](#the-unit-suite). The plain
+  tests of the sync harness (`sim/repro/`) are part of it. The merge properties, the engine
+  simulator and its campaign are long by design and run by hand only
+  ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
   (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
 - `just ci-static-analysis`: history in new comments (`scripts/check_comments.py`), duplicates (jscpd),
@@ -98,7 +105,13 @@ to force a cold typecheck. Changed source/configuration still invalidates the re
 For targeted backend checks, `just test-backend -n 0 -x tests/test_example.py` uses a database
 named for that invocation, with a separate database per xdist worker. Parallel worktrees must
 not create/drop a shared `kpfront_test_gwN`. The parent test database is removed on exit; the
-test fixtures own worker cleanup. Development data is never the test target.
+test fixtures own worker cleanup. Development data is never the test target: the databases live on a
+server of their own (`docker-compose.dev.yml` · `db-test`, `127.0.0.1:5435`), in memory, which the
+recipes start. `docker compose -f docker-compose.dev.yml --profile test rm -sf db-test` removes it.
+
+`just ci-backend-tests 1/2` runs one part of the backend suite against `DATABASE_URL`: every second
+test, so the parts take the same time and nobody keeps a list (`backend/tests/parts.py`). What keeps
+the suite fast, and what a new test must not do: [`backend/README.md`](../../backend/README.md) › Tests.
 
 Local PostgreSQL containers (development, performance and visual checks) publish their ports
 on `127.0.0.1` only. Their public test credentials must not expose a database to the LAN.
@@ -259,6 +272,39 @@ every row of every table and every file's checksum (`.github/scripts/drill-inven
 copy starts, takes the PIN and shows the photo. It gates no merge; a red scheduled run opens the
 `restore-drill` issue, the next green one closes it.
 
+## The unit suite
+
+`vitest.config.ts` runs the test files in **warm workers** (since 25.12.2026): a worker process
+takes one file after the other instead of ending after each. Starting a process, jsdom and React
+again for every one of 895 files was more than half of the bill. Between two files the worker
+clears the timers, closes the jsdom window, evaluates our own modules again and puts the globals
+and `process.env` back (`scripts/unit-worker.ts` lists it; `scripts/unit-pool.test.mjs` proves it
+with files that leave all of that dirty). So a test file still starts clean, with two things to know:
+
+- **Module state of a package stays**, except for the packages named in `server.deps.inline`. A
+  package whose state a test can change belongs into that list.
+- **React prints some warnings once per process.** Assert «no React warning» only for one that it
+  repeats, such as two equal keys.
+
+A file that fails ends its worker, so a test that hangs does not take the next file with it. Only with
+`--maxWorkers=1` one worker takes all files, whatever fails. A test counts as hung after 15 s, not
+Vitest's 5 s: the workers keep every CPU busy, and the slowest tests need 3 s of one.
+When a test behaves differently in the suite than alone:
+
+- `pnpm test --pool=forks --isolate <file>` runs it in a process of its own, as Vitest does by default.
+- `pnpm test --sequence.seed=7` runs the files in another order, the same one for the same number;
+  with `--sequence.shuffle` the tests inside each file change their order too.
+
+**In parts, on several machines.** `just ci-unit-shard 1/3` runs a third of the files, by estimated
+work, and writes `.vitest-reports/`; `just ci-unit-merge` needs that folder from all shards, from the
+same commit at the same path. It adds up the coverage, checks the floor and writes
+`coverage/coverage-summary.json`. It refuses reports that are not the whole suite: a test file that
+ran in no shard, or in two. A shard alone checks no floor.
+
+**Coverage** is V8's. `scripts/unit-coverage.ts` adds the reports of the test files up 50 at a time
+instead of one by one, which took 42 s after the last test. The files that no test loads count as
+uncovered, as before.
+
 ## Tests, ratchets and holds
 
 Moved here from AGENTS.md on 2026-10-18, wording unchanged.
@@ -301,7 +347,7 @@ stay CI's.
   against `scripts/bundle-baseline.json` (`scripts/check-bundle-size.mjs`, CI), and so do two
   sums: `preload`, every chunk `index.html` modulepreloads (loaded on every start beside the
   entry), and `precache`, every file the service worker precaches (what a fresh install
-  downloads; an update re-fetches only the changed files). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
+  downloads; an update comes as a patch, `app/app_patches.py`). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
   `--update` in its own commit, with the reason.
 - **No regex lookbehind in the build** (`scripts/check-browser-syntax.mjs`, CI, after `pnpm build`):
   Safari reads it from 16.4 and the browser floor is 15.4. It reads the built files, so a library's
@@ -371,30 +417,87 @@ The required checks retain their names, so branch protection needs no migration:
 
 | Required check | Execution |
 | --- | --- |
-| Frontend (tsc + build) | Requires both static/build checks and the complete coverage run; they start in parallel. |
-| Backend (ruff + alembic + pytest) | Locked Python install, real PostgreSQL, migrations/schema check, four-worker pytest and audits. |
-| Image (hadolint + build + smoke) | Requires the image build and all three isolated browser suites. Builds the real production image once, then drives every e2e spec against it except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
-| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures; a failed stack or an error the app reports in a state fails it. |
-| Performance (user journeys vs baseline) | Loads that run's image into its own stack; unchanged journeys, calibration, confirmation and budgets. Reports without failing on a Dependabot PR. |
+| Frontend (tsc + build) | Requires the static checks and every part of the unit suite, then merges the parts and holds the one global coverage floor. |
+| Backend (ruff + alembic + pytest) | Requires «Backend static» (Ruff, mypy, migrations/schema check, audits) and the suite's two parts, each with a locked Python install and a real PostgreSQL of its own. |
+| Image (hadolint + build + smoke) | Requires hadolint, the whole Dockerfile built from end to end, the same SPA files in it as in the image the browsers drove, and all twelve isolated browser suites. They drive every e2e spec against the production container except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
+| Visual (screenshots vs baseline) | Two stacks of its own, half of the states on each; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures; a failed stack or an error the app reports in a state fails it. |
+| Performance (user journeys vs baseline) | Requires the three walks, each alone on a runner with its own stack and calibration, and judges their numbers in one report; unchanged journeys, confirmation and budgets. Reports without failing on a Dependabot PR. |
 | Secrets (gitleaks) | Scans the tracked tree. On a pull request it also scans the commits of that pull request, so a secret that one commit adds and a later one removes is found. |
 | Shared files match KP Rück | Compares the shared manifest against the paired/default sibling branch. |
 | Static analysis (jscpd + vulture + deptry) | `just ci-static-analysis`: duplicates in both stacks, dead backend code, unused and missing backend dependencies. |
 
-The two aggregate checks run even after a dependency fails and accept only `success` from
-every child. A failed, skipped or cancelled child cannot make the required check green.
+The aggregate checks (Frontend, Backend, Image, Performance) run even after a dependency fails and
+accept only `success` from every child. A failed, skipped or cancelled child cannot make the
+required check green.
 
-The image producer exports a Docker archive, compresses it once with fast Zstandard, and stores
-it as a one-day artifact (without recompressing it in the artifact action). Consumers
-download only from their own workflow run and verify the image's revision label against
-`GITHUB_SHA` before booting. PR code receives no registry-write token. The producer is the only
-CI job exporting the `ci-amd64` layer cache. It also reads the old default scope during the
-transition; release builds can read both scopes. The standalone «Visual baselines» workflow
-still builds its own image through the same composite action.
+### Why a run takes as long as it does
+
+A run takes about 4 minutes when it has the runners to itself and 5 to 6 when it shares them; until
+25.12.2026 it was 12–17. Only the four aggregates and three short checks wait for another job, so the
+slowest single job sets the time. Seconds per job on two runs of 25.12.2026 – the same job differs by
+a third from one runner to the next:
+
+| Job | Jobs | Seconds each |
+| --- | --- | --- |
+| Browser tests (two suites) | 6 | 131–206 |
+| Visual, Performance walk | 1 + 3 | 148–186 |
+| Backend tests | 2 | 93–129 |
+| Frontend unit tests | 3 | 75–118 |
+| Frontend static | 1 | 76–136, up to 249 with a cold lint cache |
+| Dockerfile | 1 | 57–81; 196–212 after a change to the SPA or the Dockerfile |
+| Shared files, then Secrets, Static analysis, Backend static | 1, then 3 | 10, then 25–48 |
+| Frontend (merges the unit parts) | 1, at the end | 27–38 |
+
+A browser job spends 60 s of that on its setup, so more runners with fewer suites help little from
+here. When a part grows, look at the browser suites and the walks first: they set the time of the run.
+
+- **At most 20 jobs run at once** on the organisation's plan, all repositories and workflows together,
+  about in the order they were created. A run starts 18 and CodeQL two, so they fit alone. With a
+  second pull request at the same time, or the native builds, jobs wait: such a run took 296–339 s.
+  Before you add a job, put the work beside other work on a runner.
+- **The short checks do not take a place from a long job.** «Secrets», «Static analysis» and «Backend
+  static» start when «Shared files» ends, after 10 s. ⚠️ Each has `if: !cancelled()`: without it a red
+  «Shared files» would skip them, and GitHub counts a skipped required check as passed.
+- **When a part grows**, move work, do not add workers to a stack: a browser suite's specs are in
+  `e2e/suites.ts` with their seconds, the journeys' parts below them, the unit and backend parts are
+  the `matrix` of their job.
+- **Several stacks on one runner** (`.github/scripts/stacks.sh`): each suite has a compose project of
+  its own – database, volumes, app, fake fleet, one browser worker – and shares the image and the
+  processors. ⚠️ Not «Performance»: it measures time, so nothing runs beside a walk.
+- Those runners keep Docker's storage in memory: unpacking the image takes 8 s there and 20 s on the
+  runner's disk. «Performance» keeps the disk, as its baseline was measured.
+
+### The image
+
+Every browser job builds the production image itself, in ~35 s beside its other setup
+(`.github/scripts/image.sh`):
+
+1. The Dockerfile's `runtime` stage. The system packages and Python dependencies under it (stage
+   `runtime-deps`, ~420 of 445 MB) come from the Actions cache (`image-base-…`, keyed on the Dockerfile and
+   `uv.lock`), so a run asks no apt mirror. Without an entry the job installs them (+20 s), and the job
+   `dockerfile` stores one for the next run.
+2. At the same time the SPA on the runner (`.github/actions/spa`), without the type check, which
+   «Frontend» does.
+3. The Dockerfile's last stage over both: the built SPA takes the place of the `frontend` stage
+   (a named build context).
+
+One job that builds the image for all was tried first (25.12.2026): the browser jobs waited 75 s for it
+and then took 15–35 s to load what it had built.
+
+The Dockerfile's own `frontend` stage is what Railway and a station build. The job `dockerfile` builds
+the whole file on every run, boots the result and smokes it (health, seed, login), and «Image» fails
+when its SPA files differ from the ones any of the browser runners drove (`scripts/spa-fingerprint.mjs`;
+only the build stamp may differ).
+
+That job reads the layer cache (scope `ci-amd64`) and writes it on `main` only: a layer with
+`node_modules` is ~400 MB of the repository's 10 GB. Release builds read it too. The standalone workflows
+(«Visual baselines», «Restore drill») build the whole Dockerfile through the same composite action. PR
+code receives no registry-write token.
 
 The frontend Docker stage copies only its actual inputs: source, public assets, package/lock
-files, TypeScript/Vite config, `index.html`, and the coverage floor read by Vite's config. Add a
-copy when introducing another build-time input. Backend/docs/workflow changes should reuse the
-SPA layer in CI; frontend changes must invalidate it. CI stamps the full revision in its image
+files, TypeScript/Vite config and `index.html`. Add a copy when introducing another build-time
+input: without it «Image» goes red, because the runner builds the SPA from the whole checkout and the
+Dockerfile only from its copies. CI stamps the full revision in its image
 label and runtime via `RUNTIME_GIT_SHA`, leaving the frontend's existing test-build stamp alone.
 Source/release builds still stamp their full revision in both stages, so changing that revision
 also rebuilds their SPA. Python dependencies are installed as the runtime
@@ -402,17 +505,28 @@ user so copying a new SPA does not recursively re-own the entire virtualenv.
 
 ## Browser suite selection
 
-Set `E2E_SUITE=field`, `recovery`, or `workspace` only against a disposable stack configured for
-that suite. With no value, local project selection is unchanged. Do not set it for journeys or
-screenshots: those retain their separate projects and measurement environments. Run
-`node scripts/check-e2e-suites.mjs` after changing project/spec selection. It discovers the real
-Playwright inventory, including new files/projects, without launching a browser or app, and
-rejects empty suites, duplicate cases or missing cases.
+`e2e/suites.ts` names the suites and what is in each, split by measured time. Set
+`E2E_SUITE=<suite>` only against a disposable stack configured like CI's. With no value, local
+project selection is unchanged. Do not set it for journeys or screenshots: those retain their
+separate projects and measurement environments (`PERF_PART` picks a part of the journeys). A new
+spec goes to `core` by itself.
 
-Every browser job (the three suites, Performance, Visual, «Visual baselines») installs its
+Run `node scripts/check-e2e-suites.mjs` after changing project/spec selection (it is part of
+`just ci-frontend`). It discovers the real Playwright inventory, including new files/projects,
+without launching a browser or app, and rejects empty suites, duplicate cases or missing cases, the
+same for the journeys, and a suite or a part that `ci.yml` does not run exactly once.
+
+A part that never ran must not pass. GitHub has reported a matrix as passed although one of its jobs
+never got a runner, so each check that sums parts up asks for every one: «Backend» and «Image» for an
+output per part (the script above holds their number), «Frontend» for every part's result file,
+«Performance» for every number of the baseline (`perf-report.mjs --complete`), «Visual» for a report of
+each stack with every state in it.
+
+Every browser job (the suites, Performance, Visual, «Visual baselines») installs its
 browsers through `.github/actions/playwright-browsers`: `~/.cache/ms-playwright` comes from the
-Actions cache, keyed on the runner image, the Playwright version and the browser list, and a hit
-installs only the apt dependencies. The CDN download was what stalled jobs into their 10-minute
+Actions cache, keyed on the runner image, the Playwright version and the browser list. So do the
+apt packages it needs, fonts included, keyed on the runner image's version too: a hit installs the same
+files without asking a mirror. The CDN download was what stalled jobs into their 10-minute
 timeout (seven of sixteen runs re-run by hand in October 2026); a Playwright bump starts one cold
 run per key. The action reads the release from the runner’s `/etc/os-release`. The Actions
 expression for `env.ImageOS` yielded an empty key component on 2026-11-17.
@@ -423,7 +537,7 @@ browsers per Ubuntu release and the visual baselines are shot on this one. On 20
 start (`libicudata.so.74`), and every recovery run failed without a line of the diff being at
 fault. Move the pin in its own PR, in all four jobs at once, and expect one cold run per key.
 
-Before installing system packages, the action selects the official Ubuntu archive and security
+Before it fetches system packages, the action selects the official Ubuntu archive and security
 mirrors when the runner lists the archive. It drops the higher-priority Azure and regional EC2
 entries in that case. Both have trickled packages without tripping apt's stall timeout. Recovery
 spent 477 seconds downloading 119 MB on 2026-10-27

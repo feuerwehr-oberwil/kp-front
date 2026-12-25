@@ -10,6 +10,8 @@ import {
   polyFeat,
   pxPerM,
   groundShapePx,
+  firstViewState,
+  fitContainer,
   resumeViewState,
   shapePx,
   effectiveLayer,
@@ -186,6 +188,62 @@ describe('resumeViewState — surviving a context-loss remount', () => {
   it('keeps a zeroed live view rather than falling back to the initial one', () => {
     const live = { center: [0, 0] as LngLat, zoom: 0, bearing: 0 }
     expect(resumeViewState(live, center, 17.6, 30)).toEqual({ longitude: 0, latitude: 0, zoom: 0, bearing: 0 })
+  })
+})
+
+// Born on the bare Einsatzort, the map loaded a whole screen of tiles nobody sees before it was fitted
+// to the Einsatz's content and loaded the second – the opening cover waited for both.
+describe('firstViewState — the frame a map is born with', () => {
+  const center: LngLat = [7.6, 47.5]
+  const content: LngLat[] = [[7.61, 47.52], [7.59, 47.49], [7.6, 47.5]]
+
+  it('frames the content of the Einsatz from the first tile on, with the fit\'s own padding and zoom cap', () => {
+    expect(firstViewState(null, content, center, 17.6, 0)).toMatchObject({
+      bounds: [[7.59, 47.49], [7.61, 47.52]],
+      fitBoundsOptions: { padding: 48, maxZoom: 18 },
+    })
+  })
+
+  it('frames an Einsatz with more drawing points than a call takes arguments', () => {
+    const line = Array.from({ length: 200_000 }, (_, i): LngLat => [7.5 + i / 1e6, 47.4 + i / 2e6])
+    expect(firstViewState(null, line, center, 17.6, 0)).toMatchObject({ bounds: [line[0], line[199_999]] })
+  })
+
+  it('stands on the one place when all the content is there, at the opening zoom', () => {
+    expect(firstViewState(null, [[7.61, 47.52], [7.61, 47.52]], center, 17.6, 0))
+      .toEqual({ longitude: 7.61, latitude: 47.52, zoom: 17.6, bearing: 0 })
+  })
+
+  it('stands on the Einsatzort when there is no content', () => {
+    expect(firstViewState(null, [], center, 17.6, 0)).toEqual({ longitude: 7.6, latitude: 47.5, zoom: 17.6, bearing: 0 })
+  })
+
+  it('never frames over a live view: a rebuilt map comes back where it was', () => {
+    const live = { center: [7.7, 47.6] as LngLat, zoom: 19.2, bearing: 142 }
+    expect(firstViewState(live, content, center, 17.6, 0)).toEqual({ longitude: 7.7, latitude: 47.6, zoom: 19.2, bearing: 142 })
+  })
+})
+
+// MapLibre's own resize() does not look: at the same size it clears the canvas and ends in a moveend.
+describe('fitContainer — a resize only for a container that has another size', () => {
+  const map = (container: [number, number], canvas: [string, string]) => {
+    const resize = vi.fn()
+    fitContainer({
+      getContainer: () => ({ clientWidth: container[0], clientHeight: container[1] }),
+      getCanvas: () => ({ style: { width: canvas[0], height: canvas[1] } }),
+      resize,
+    } as unknown as Parameters<typeof fitContainer>[0])
+    return resize
+  }
+
+  it('leaves a map alone that fills its container, at a fractional pixel ratio too', () => {
+    expect(map([1280, 900], ['1280px', '900px'])).not.toHaveBeenCalled()
+    expect(map([1023, 767], ['1023.2px', '766.8px'])).not.toHaveBeenCalled()
+  })
+
+  it('gives it the new size, also from the size MapLibre assumes for a container without one', () => {
+    expect(map([1280, 900], ['400px', '300px'])).toHaveBeenCalledOnce()
+    expect(map([1280, 860], ['1280px', '900px'])).toHaveBeenCalledOnce()
   })
 })
 

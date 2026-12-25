@@ -510,14 +510,15 @@ async function throwApiError(res: Response): Promise<never> {
  *  (teardown / incident switch / tab hidden); `timeoutMs` lifts the bound above the server's
  *  hold (see LONG_POLL_TIMEOUT_MS). Everything else keeps the plain defaults. */
 export interface GetOpts {
-  /** Revalidate a private reference response with its ETag on every read. */
-  revalidate?: boolean
+  /** How the browser's HTTP cache may answer. Left out: not at all. `no-cache`: an unchanged answer
+   *  is a 304. `default`: only for an address that names its version (`readReferenceDocument`). */
+  cache?: RequestCache
   signal?: AbortSignal
   timeoutMs?: number
 }
 
 export function apiGet<T>(path: string, opts?: GetOpts): Promise<T> {
-  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.revalidate ? 'no-cache' : 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.cache ?? 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 }
 
 // Compress large JSON request bodies (the workspace blob is highly repetitive JSON —

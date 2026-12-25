@@ -714,10 +714,44 @@ export interface paths {
          *     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
          *     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
          *     wrote them). Absent → no `next_save` in the answer.
+         *
+         *     `have` is the revision of the copy the caller holds (-1: none). When what every revision since
+         *     then changed is on record here, the answer is those `changes` and the `check` of the whole blob
+         *     instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
+         *     (app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+         *     what the record says: a record that is wrong, or of a revision number that was given twice (the
+         *     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
+         *     older client) → the blob.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
         put: operations["put_workspace_api_incidents__incident_id__workspace_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/workspace/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Workspace Changes
+         * @description The full save, sent as what it changes: one edit is a few hundred bytes of a blob of
+         *     ~38 KB gzipped.
+         *
+         *     ⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the
+         *     row lock, and `check` proves that it IS the blob the device holds. From there it is the full
+         *     PUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the
+         *     device then sends the whole blob. So this route never has to say why a save is wrong.
+         */
+        put: operations["put_workspace_changes_api_incidents__incident_id__workspace_changes_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2521,6 +2555,9 @@ export interface paths {
          * @description Every station object for «Karte & Objekte» — including the plan-less ones an organizer
          *     created (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).
          *     ``lastVisit`` only where the station runs Objektbesuche (or for the admin session).
+         *
+         *     Every open of the Karte asks. A device that names the catalogue it holds (``?have=<digest>``)
+         *     gets ``unchanged: true`` and no objects.
          */
         get: operations["list_reference_objects_api_reference_objects_get"];
         put?: never;
@@ -2611,7 +2648,8 @@ export interface paths {
         };
         /**
          * List Reference
-         * @description Global datasets only (symbols + geodata); per-object plans live under /objects.
+         * @description Global datasets only (symbols + geodata); per-object plans live under /objects. Every start of
+         *     the app asks for it and it changes a few times a month, so an unchanged list is a 304.
          */
         get: operations["list_reference_api_reference_get"];
         put?: never;
@@ -8686,6 +8724,10 @@ export interface components {
              * Format: date-time
              */
             generatedAt: string;
+            /** Digest */
+            digest?: string | null;
+            /** Unchanged */
+            unchanged?: boolean | null;
         };
         /**
          * ReferencePlanOut
@@ -9451,6 +9493,22 @@ export interface components {
              */
             ok?: boolean;
         };
+        /**
+         * WorkspaceChangesPut
+         * @description A full save that carries only what it changes (api/incidents · put_workspace_changes).
+         */
+        WorkspaceChangesPut: {
+            /** Changes */
+            changes: unknown[][];
+            /** Check */
+            check: string;
+            /** Base Rev */
+            base_rev: number;
+            /** Edited At */
+            edited_at?: string | null;
+            /** Save */
+            save?: string | null;
+        };
         /** WorkspaceOut */
         WorkspaceOut: {
             /** Workspace */
@@ -9491,6 +9549,10 @@ export interface components {
             workspace_rev: number;
             /** Next Save */
             next_save?: string | null;
+            /** Changes */
+            changes?: unknown[][][] | null;
+            /** Check */
+            check?: string | null;
         };
     };
     responses: never;
@@ -10558,6 +10620,7 @@ export interface operations {
             query?: {
                 since?: number | null;
                 after?: number | null;
+                have?: number | null;
                 wait?: boolean;
                 open?: boolean | null;
                 writer?: string | null;
@@ -10611,6 +10674,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspacePut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_workspace_changes_api_incidents__incident_id__workspace_changes_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-Writer"?: string | null;
+            };
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceChangesPut"];
             };
         };
         responses: {
@@ -13966,7 +14068,12 @@ export interface operations {
     };
     list_reference_objects_api_reference_objects_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
+                /** @description The `digest` this device already holds */
+                have?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -14001,6 +14108,8 @@ export interface operations {
             query?: {
                 /** @description The `fetchedAt` this device already holds */
                 have?: string | null;
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
             };
             header?: never;
             path?: never;
@@ -14036,6 +14145,8 @@ export interface operations {
             query?: {
                 /** @description The `fetchedAt` this device already holds */
                 have?: string | null;
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
             };
             header?: never;
             path?: never;
@@ -14173,6 +14284,8 @@ export interface operations {
             query?: {
                 /** @description Crop geo: GeoJSON to west,south,east,north */
                 bbox?: string | null;
+                /** @description `c1` = geo:/addresses/gwr in columns where that is exact */
+                form?: string | null;
                 /** @description Exact pinned revision (plans) */
                 v?: number | null;
             };
