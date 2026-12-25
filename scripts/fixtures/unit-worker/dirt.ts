@@ -48,9 +48,11 @@ export function leavesAndFindsNothing(file: string) {
   })
 
   if (isWindow) {
-    it(`${file} sees its own document through screen`, () => {
-      render(createElement('p', null, file))
+    it(`${file} sees its own document through screen, and React takes no owner stacks`, () => {
+      const [one, two] = [createElement('p', null, file), createElement('p')] as unknown as { _debugStack: Error }[]
+      render(one as never)
       expect(screen.getByText(file)).toBe(document.querySelector('p'))
+      expect(one._debugStack).toBe(two._debugStack)
     })
 
     it(`${file} gets React's onSelect, although the file before never released the mouse`, () => {
