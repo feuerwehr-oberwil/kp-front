@@ -225,18 +225,9 @@ jobs:
         with:
           fetch-depth: 0 # scripts/baseline-guard.mjs reads every commit since the merge base with main
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: ./.github/actions/python-deps
         with:
-          enable-cache: true
-          cache-dependency-glob: backend/uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
-
-      - name: Sync backend dependencies (incl. dev)
-        working-directory: backend
-        run: uv sync --locked --extra dev
+          extras: dev
 
       - uses: ./.github/actions/node-deps
 
