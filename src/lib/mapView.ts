@@ -226,6 +226,35 @@ export const resumeViewState = (
   ? { longitude: live.center[0], latitude: live.center[1], zoom: live.zoom, bearing: live.bearing }
   : { longitude: center[0], latitude: center[1], zoom, bearing })
 
+/** What frames `points`: their box – or the one place, when they all stand on it. */
+export function fitFrame(points: readonly LngLat[]): { bounds: [LngLat, LngLat] } | { point: LngLat } {
+  const lngs = points.map((p) => p[0])
+  const lats = points.map((p) => p[1])
+  const min: LngLat = [Math.min(...lngs), Math.min(...lats)], max: LngLat = [Math.max(...lngs), Math.max(...lats)]
+  return min[0] === max[0] && min[1] === max[1] ? { point: min } : { bounds: [min, max] }
+}
+/** …the breathing room around that box, and the closest it may go */
+export const FIT_OPTIONS = { padding: 48, maxZoom: 18, duration: 0 } as const
+
+/** The view a map instance is BORN with: the live one on a remount (`resumeViewState`), else the
+ *  Einsatz's content framed, else its place. The same frame MapView's fit gives it once it has loaded: born on
+ *  the bare Einsatzort, the map first fetched, decoded and drew every tile of a view nobody sees
+ *  (40 at 1280×900), and only then asked for the framed one's 24 – the opening cover waited for both
+ *  (measured 25.12.2026). */
+export const firstViewState = (
+  live: { center: LngLat; zoom: number; bearing: number } | null,
+  fitPoints: readonly LngLat[] | undefined,
+  center: LngLat,
+  zoom: number,
+  bearing: number,
+) => {
+  if (live || !fitPoints?.length) return resumeViewState(live, center, zoom, bearing)
+  const frame = fitFrame(fitPoints)
+  return 'point' in frame
+    ? resumeViewState(null, frame.point, zoom, bearing)
+    : { ...resumeViewState(null, center, zoom, bearing), bounds: frame.bounds, fitBoundsOptions: { padding: FIT_OPTIONS.padding, maxZoom: FIT_OPTIONS.maxZoom } }
+}
+
 /** How many insertable segments a measured / edited path has. An area closes back to its first
  *  point, so it has one more than a line of the same vertices — but only once it IS a ring
  *  (two points are still just a line). Shared by the tap-the-line hit test and the "+" handles

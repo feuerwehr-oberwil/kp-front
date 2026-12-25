@@ -10,6 +10,7 @@ import {
   polyFeat,
   pxPerM,
   groundShapePx,
+  firstViewState,
   resumeViewState,
   shapePx,
   effectiveLayer,
@@ -186,6 +187,34 @@ describe('resumeViewState — surviving a context-loss remount', () => {
   it('keeps a zeroed live view rather than falling back to the initial one', () => {
     const live = { center: [0, 0] as LngLat, zoom: 0, bearing: 0 }
     expect(resumeViewState(live, center, 17.6, 30)).toEqual({ longitude: 0, latitude: 0, zoom: 0, bearing: 0 })
+  })
+})
+
+// Born on the bare Einsatzort, the map loaded a whole screen of tiles nobody sees before it was fitted
+// to the Einsatz's content and loaded the second – the opening cover waited for both.
+describe('firstViewState — the frame a map is born with', () => {
+  const center: LngLat = [7.6, 47.5]
+  const content: LngLat[] = [[7.61, 47.52], [7.59, 47.49], [7.6, 47.5]]
+
+  it('frames the content of the Einsatz from the first tile on, with the fit\'s own padding and zoom cap', () => {
+    expect(firstViewState(null, content, center, 17.6, 0)).toMatchObject({
+      bounds: [[7.59, 47.49], [7.61, 47.52]],
+      fitBoundsOptions: { padding: 48, maxZoom: 18 },
+    })
+  })
+
+  it('stands on the one place when all the content is there, at the opening zoom', () => {
+    expect(firstViewState(null, [[7.61, 47.52], [7.61, 47.52]], center, 17.6, 0))
+      .toEqual({ longitude: 7.61, latitude: 47.52, zoom: 17.6, bearing: 0 })
+  })
+
+  it('stands on the Einsatzort when there is no content', () => {
+    expect(firstViewState(null, [], center, 17.6, 0)).toEqual({ longitude: 7.6, latitude: 47.5, zoom: 17.6, bearing: 0 })
+  })
+
+  it('never frames over a live view: a rebuilt map comes back where it was', () => {
+    const live = { center: [7.7, 47.6] as LngLat, zoom: 19.2, bearing: 142 }
+    expect(firstViewState(live, content, center, 17.6, 0)).toEqual({ longitude: 7.7, latitude: 47.6, zoom: 19.2, bearing: 142 })
   })
 })
 

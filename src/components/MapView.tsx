@@ -29,7 +29,7 @@ import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { SelectionBar } from './SelectionBar'
 import { SelectionTurn } from './SelectionTurn'
 import { useArmedTransform } from '../lib/useArmedTransform'
-import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, resumeViewState, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
+import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, FIT_OPTIONS, firstViewState, fitFrame, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
 import { TeilstueckFork, EndTag, hasLineDecor } from '../lib/lineDecor'
 import { WAND_MAP_PX } from '../lib/grundriss'
 import { cachedLabelSize, MARKER_Z } from '../lib/labelPass'
@@ -727,6 +727,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // side, as a map that keeps zooming out by itself.
   // The ref belongs to MapView, which stays mounted across surfaces for the whole incident, so it
   // outlives exactly what it has to: the <Map> instances underneath it.
+  // The map is born with this frame already (lib/mapView · firstViewState); this one settles it for a
+  // container that had no size yet at construction, and tells the readers of the view (onMoveEnd).
   const didFit = useRef(false)
   useEffect(() => {
     const map = mapInst.current
@@ -735,18 +737,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     setTimeout(() => {
       try {
         map.resize()
-        if (fitPoints.length === 1) {
-          map.jumpTo({ center: fitPoints[0], zoom: initialZoom, bearing: initialBearing })
-          return
-        }
-        const lngs = fitPoints.map((p) => p[0])
-        const lats = fitPoints.map((p) => p[1])
-        const minLng = Math.min(...lngs), maxLng = Math.max(...lngs)
-        const minLat = Math.min(...lats), maxLat = Math.max(...lats)
-        if (minLng === maxLng && minLat === maxLat) map.jumpTo({ center: [minLng, minLat], zoom: initialZoom, bearing: initialBearing })
+        const frame = fitFrame(fitPoints)
+        if ('point' in frame) map.jumpTo({ center: frame.point, zoom: initialZoom, bearing: initialBearing })
         else {
           map.setBearing(initialBearing)
-          map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 48, duration: 0, maxZoom: 18 })
+          map.fitBounds(frame.bounds, { ...FIT_OPTIONS })
         }
       } catch { /* map gone */ }
     }, 0)
@@ -1432,7 +1427,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // back to the incident's initial one. Putting the live view in state would re-render the
       // map on every pan.
       // eslint-disable-next-line react-hooks/refs
-      initialViewState={resumeViewState(viewRef.current, initialCenter, initialZoom, initialBearing)}
+      initialViewState={firstViewState(viewRef.current, fitPoints, initialCenter, initialZoom, initialBearing)}
       mapStyle={EMPTY_STYLE}
       // Map/style/tile errors were only console.error'd by react-map-gl's default handler, so a
       // field failure was invisible to the deployer. Report, but never rethrow: a failed tile
