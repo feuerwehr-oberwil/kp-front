@@ -21,7 +21,7 @@ vi.mock('../api', () => ({
 }))
 
 import { __resetIdbForTests, idbRead } from '../idb'
-import fixture from '../../../backend/tests/fixtures/compact_reference.json'
+import { COMPACT_REFERENCE as fixture } from '../../test/compactReference'
 import { loadHouses, loadStationObjects, loadUnderground, outlineRings, storedStationObjects, type UndergroundSet } from './stationReference'
 
 const sq = (lng: number, lat: number) => [[lng, lat], [lng + 0.001, lat], [lng + 0.001, lat + 0.001], [lng, lat + 0.001], [lng, lat]]

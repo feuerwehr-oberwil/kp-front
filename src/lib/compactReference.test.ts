@@ -2,7 +2,7 @@
 // writes exactly these columns from exactly these plain answers); all of it is made up.
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../../backend/tests/fixtures/compact_reference.json'
+import { COMPACT_REFERENCE as fixture } from '../test/compactReference'
 import { fetchLayerFile, heldLayerFile, layerFileUrl, layerWarmUrl, plainReference } from './compactReference'
 
 describe('plainReference', () => {

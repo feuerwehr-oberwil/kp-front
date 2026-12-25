@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../../backend/tests/fixtures/compact_reference.json'
+import { COMPACT_REFERENCE as fixture } from '../test/compactReference'
 import { __resetLayerData, layerDataSnapshot, loadLayerData, subscribeLayerData, type LayerData } from './layerData'
 
 /** a Response whose body arrives in chunks, the way a multi-megabyte Leitungen file does */
