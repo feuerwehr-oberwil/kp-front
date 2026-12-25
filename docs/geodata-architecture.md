@@ -167,6 +167,28 @@ stands alone, an empty file says «Keine Daten in dieser Ebene», and a
 refused one says so and is retried by switching the layer off and on. Parsed collections stay in
 memory, so a second toggle costs nothing.
 
+**The first view, under the opening cover** (25.12.2026). An Einsatz opens behind the snail
+(`lib/bootCover`), and the snail waits for the Karte's first complete frame. While it stands,
+nobody sees the map, so the map opens in one go:
+
+- it is **born with the frame it ends on** (`lib/mapView` · `firstViewState`), not on the
+  Einsatzort with a second view after it;
+- its first style **already holds the one base raster on screen** (`lib/baseRasters` ·
+  `firstMapStyle`), so the tiles leave with the map and not after two React passes. Theme, base or
+  link moved meanwhile → `lib/useOpeningTiles` · `useBornStyle` takes that raster out again before it
+  asks for a tile, and `MapLayers` adds the right one as always;
+- its tiles come **without their 300 ms fade** (`useTileFade`); one second after the cover the fade is back;
+- the drawings and labels are worked out **once the style stands**, while the tiles are on their way.
+
+Tried and measured without a gain on a tablet: the symbol pack and MapLibre's worker asked for with the
+app's chunk. The map then mounts in the workspace's first render, and every render of the start
+carries it.
+
+⚠️ The cover lifts on the first `idle` **after** the first React pass that follows `load`
+(`lib/useMapOpening`). An earlier `idle` can be a base map without its Lage. A map that opens in
+view (Karte & Objekte, a map rebuilt after a lost WebGL context) keeps the old order: base first
+and fading in, drawings with `load`.
+
 ## Why it's shaped this way
 
 - **No station data in the repo** → clean open-source, no licensing/security exposure; each

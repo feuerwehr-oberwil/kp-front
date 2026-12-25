@@ -24,6 +24,7 @@ vi.mock('./ui', async (real) => ({ ...await real<typeof import('./ui')>(), toast
 vi.mock('react-map-gl/maplibre', () => ({
   Source: (p: { id: string; children?: React.ReactNode }) => createElement('div', { 'data-source': p.id }, p.children),
   Layer: (p: { layout?: { visibility?: string } }) => createElement('span', { 'data-visibility': p.layout?.visibility }),
+  useMap: () => ({}), // no map around it
 }))
 
 // MapLibre's own tile id (its request URL), from the installed package's source – loaded by a
