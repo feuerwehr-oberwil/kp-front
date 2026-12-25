@@ -77,8 +77,7 @@ final class AppUITests: XCTestCase {
         for surface in ["Checkliste", "Rapport", "Trupps"] {
             XCTAssert(tap(surface, 20))
             sleep(3)
-            let open = app.webViews.firstMatch.switches.matching(NSPredicate(format: "label BEGINSWITH %@ AND value == '1'", surface)).firstMatch
-            XCTAssert(open.exists, "\(surface) is not the open one")
+            XCTAssert(isOpen(surface), "\(surface) is not the open one")
             shot(surface.lowercased())
         }
         tree("trupps")
@@ -107,7 +106,7 @@ final class AppUITests: XCTestCase {
         for (name, way) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
             XCUIDevice.shared.orientation = way
             sleep(3)
-            for surface in ["Karte", "Trupps", "Checkliste", "Rapport"] { check(name + "-" + surface.lowercased(), tap(surface, 15) && { sleep(3); return true }()) }
+            for surface in ["Karte", "Trupps", "Checkliste", "Rapport"] { check(name + "-" + surface.lowercased(), tap(surface, 15) && isOpen(surface)) }
         }
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
@@ -600,6 +599,14 @@ final class AppUITests: XCTestCase {
             sleep(2)
         }
         return false
+    }
+
+    /// The surface is the one that shows; a slow machine needs a moment, and one more for the picture.
+    private func isOpen(_ surface: String) -> Bool {
+        let open = app.webViews.firstMatch.switches.matching(NSPredicate(format: "label BEGINSWITH %@ AND value == '1'", surface)).firstMatch
+        guard open.waitForExistence(timeout: 10) else { return false }
+        sleep(2)
+        return true
     }
 
     /// A button that opens a menu is no button for iOS but a group with a name.
