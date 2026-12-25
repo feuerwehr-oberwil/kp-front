@@ -51,7 +51,7 @@ describe.concurrent('a warm worker', () => {
 it.each([
   ['CI', { cpus: 4, freeGb: 14, load: 1 }, 4],
   ['a quiet workstation', { cpus: 16, freeGb: 20, load: 3 }, 12],
-  ['one with other work', { cpus: 16, freeGb: 20, load: 16.4 }, 7],
+  ['one with other work', { cpus: 16, freeGb: 20, load: 8.4 }, 7],
   ['a busy one', { cpus: 16, freeGb: 20, load: 40 }, 4],
   ['one short of memory', { cpus: 16, freeGb: 7.5, load: 3 }, 3],
 ])('workers on %s', (_, { cpus, freeGb, load }, workers) => { expect(unitWorkers(cpus, freeGb, load)).toBe(workers) })

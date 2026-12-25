@@ -293,13 +293,12 @@ hooks:
 # Run the frontend, coverage, backend and static-analysis gates together (just >=1.56); --jobs 1 runs them serially.
 [group('Quality')]
 [parallel]
-ci-all: ci-frontend ci-lint-typed (ci-unit "4") ci-backend ci-static-analysis
+ci-all: ci-frontend ci-lint-typed (ci-unit "half") ci-backend ci-static-analysis
 
-# (With no pytest beside it the suite takes 8 workers: 241 s → 178 s on 19.10.2026.)
 # The frontend gates only: static checks and build beside the unit suite and the static analysis.
 [group('Quality')]
 [parallel]
-ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
+ci-no-backend: ci-frontend ci-lint-typed (ci-unit "half") ci-static-analysis
 
 # (CI's «Frontend static» job. lint: per-rule ratchet against scripts/eslint-baseline.json; knip:
 # against scripts/knip-baseline.json; the e2e specs, the build configs and the sync harness have
@@ -319,7 +318,7 @@ ci-frontend:
     pnpm audit --prod --audit-level high
 
 # The steps of `ci-frontend` that read nothing but the tree, side by side: in one row they took
-# 106 s on a GitHub runner (24.12.2026), most of it `tsc` on one core.
+# 106 s on a GitHub runner, most of it `tsc` on one core.
 [parallel]
 _ci-frontend: _frontend-lint _frontend-types _frontend-configs _frontend-build
 
@@ -354,11 +353,12 @@ ci-lint-typed:
     pnpm lint:typed
 
 # (As many workers as the machine has room for: scripts/unit-pool.ts · unitWorkers. `just ci-unit 4`
-# sets the number: `ci-all` does, to leave cores for tsc and pytest beside it.)
+# sets the number; `ci-unit half` counts on half of the CPUs, for the recipes that run tsc, eslint
+# and pytest beside it.)
 # Full frontend suite and unchanged coverage floor, in one command.
 [group('Quality')]
 ci-unit workers="":
-    pnpm test:coverage {{ if workers == "" { "" } else { "--maxWorkers=" + workers } }}
+    {{ if workers == "half" { "UNIT_CPUS=$((" + num_cpus() + "/2))" } else { "" } }} pnpm test:coverage {{ if workers =~ '^\d+$' { "--maxWorkers=" + workers } else { "" } }}
 
 # (`just ci-unit-shard 1/3`: a third of the test files by estimated work. The shards together are
 # the suite. Results and coverage go to .vitest-reports/; a shard checks no coverage floor. Its own

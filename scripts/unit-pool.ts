@@ -2,7 +2,7 @@
 // keeps them warm, and shards of about equal length.
 //
 // Vitest's default starts a fresh process per test file. On 895 files that was most of the bill
-// (25.12.2026, CPU seconds over all workers): 409 s to load and build jsdom, 119 s for the setup
+// (CPU seconds over all workers): 409 s to load and build jsdom, 119 s for the setup
 // file, 248 s of imports, and every test ran on code V8 had not optimized yet. Here a worker
 // process stays, and unit-worker.ts gives each FILE the same things a fresh process would: its own
 // jsdom window, its own globals, its own copy of every module of ours. What the files share is the
@@ -65,8 +65,8 @@ export class WarmSequencer extends BaseSequencer {
   }
 
   /** Every shard takes the next largest file as soon as it is the emptiest. The estimate is the
-   *  file's size, four times as much for a jsdom file: within 13 % of the mean on the times of
-   *  25.12.2026, and there is no table of times to keep. Same checkout, same shards. */
+   *  file's size, four times as much for a jsdom file: within 13 % of the mean of the measured
+   *  times, and there is no table of times to keep. Same checkout, same shards. */
   override async shard(files: TestSpecification[]) {
     const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 }
     const work = files.map((file) => ({ file, cost: 4000 + statSync(file.moduleId).size * (isDom(file) ? 4 : 1) }))
@@ -100,11 +100,12 @@ function shuffled(files: TestSpecification[], seed: number) {
 }
 
 /** Worker processes for this machine. CI's runner has 4 CPUs and nothing beside the suite: all of
- *  them. A larger one: three quarters of the CPUs it may use (a container's quota counts); fewer
- *  when it is busy already, so that no more than one and a half processes want each CPU and the
- *  tests stay clear of their 5 s; and no more than fit into memory at 1 GB each, with 4 GB left. */
-export function unitWorkers(cpus = availableParallelism(), freeGb = process.availableMemory() / 2 ** 30, load = loadavg()[0]): number {
+ *  them. A larger one: three quarters of the CPUs it may use (a container's quota counts, and
+ *  `UNIT_CPUS` for a suite that runs beside others: `just ci-all`); fewer when it is busy already,
+ *  so that no more than one process wants each CPU and the tests stay clear of their 5 s; and no
+ *  more than fit into memory at 1 GB each, with 4 GB left. */
+export function unitWorkers(cpus = Number(process.env.UNIT_CPUS) || availableParallelism(), freeGb = process.availableMemory() / 2 ** 30, load = loadavg()[0]): number {
   if (cpus <= 4) return cpus
-  const room = Math.max(4, Math.min(Math.floor(cpus * 0.75), Math.floor(cpus * 1.5 - load)))
+  const room = Math.max(4, Math.min(Math.floor(cpus * 0.75), Math.floor(cpus - load)))
   return Math.max(2, Math.min(room, Math.floor(freeGb - 4)))
 }
