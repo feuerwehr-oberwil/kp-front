@@ -459,6 +459,36 @@ describe('mediaQueue · where the bytes lie', () => {
     expect((await listMediaQueue(INC)).map((i) => [i.rowId, i.status])).toEqual([['e1', 'pending'], ['e2', 'pending']])
   })
 
+  it('sends the others when the store cannot give one picture, and keeps that one for the next try', async () => {
+    for (const n of [1, 2]) await enqueueMedia(INC, `e${n}`, 'photo', blob(`picture ${n}`), 'p', `${n}`)
+    __resetMediaQueueForTests()
+    const read = idb.idbRead
+    const broken = vi.spyOn(idb, 'idbRead').mockImplementation((key) =>
+      key.includes('e1:photo') ? Promise.resolve({ ok: false, error: new Error('io') }) : read(key))
+    const sent: string[] = []
+    const upload: MediaUploader = async (_, bytes) => { sent.push(await bytes.text()); return { url: '/api/media/x' } }
+    expect((await flushMediaQueue(INC, upload)).remaining.map((i) => [i.rowId, i.status])).toEqual([['e1', 'failed'], ['e2', 'uploaded']])
+    broken.mockRestore()
+    await flushMediaQueue(INC, upload, { retry: true })
+    expect(sent).toEqual(['picture 2', 'picture 1'])
+  })
+
+  it('knows nothing, and writes nothing, while the store gives neither pictures nor queue', async () => {
+    await enqueueMedia(INC, 'e1', 'photo', blob('picture 1'), 'p', '1')
+    __resetMediaQueueForTests()
+    const read = idb.idbRead
+    let asleep = false
+    vi.spyOn(idb, 'idbRead').mockImplementation((key) => {
+      if (key.includes('mediab')) asleep = true // it falls asleep between the queue and its bytes
+      return asleep ? Promise.resolve({ ok: false, error: new Error('closed') }) : read(key)
+    })
+    const write = vi.spyOn(idb, 'idbSetTogether')
+    expect(await enqueueMedia(INC, 'e2', 'photo', blob('picture 2'), 'p', '2')).toBe(false)
+    expect(write).not.toHaveBeenCalled()
+    vi.mocked(idb.idbRead).mockRestore()
+    expect((await listMediaQueue(INC)).map((i) => [i.rowId, i.status])).toEqual([['e1', 'pending'], ['e2', 'pending']])
+  })
+
   it('never deletes bytes that another tab has just stored', async () => {
     const theirs = `kp-front-mediab-${INC}/e9:photo/mq9`
     await idb.idbSetTogether(new Map([[theirs, blob('theirs')]]))

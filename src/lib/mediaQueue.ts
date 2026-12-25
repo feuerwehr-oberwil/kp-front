@@ -185,7 +185,7 @@ async function withBytes(entry: StoredMediaItem): Promise<MediaQueueItem | null>
   if ('blob' in entry || entry.status === 'uploaded') return entry
   const key = bytesKey(entry)
   let read = await idbRead<Blob>(key)
-  if (!read.ok) read = await idbRead<Blob>(key) // one failed read must not hide the whole queue
+  if (!read.ok) read = await idbRead<Blob>(key)
   if (!read.ok) return null
   if (!(read.value instanceof Blob)) return withoutBytes(entry)
   storedAs.set(read.value, key)
@@ -232,8 +232,10 @@ const readQueue = (incidentId: string): Promise<{ items: MediaQueueItem[]; known
     const items: MediaQueueItem[] = []
     for (const entry of entries) {
       const item = await withBytes(entry)
-      if (!item) return null
-      items.push(item)
+      // A store that fell asleep answers nothing: the queue is unknown. One that still gives the array
+      // lost this file alone: that capture counts as failed and holds nobody back.
+      if (!item && !(await idbRead(keyFor(incidentId))).ok) return null
+      items.push(item ?? withoutBytes(entry))
     }
     return items
   })
@@ -246,15 +248,17 @@ async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<
   // tab may just have stored a capture. A receipt still names its own – the row shows them until its
   // link is acknowledged.
   const before = await idbRead<StoredMediaItem[]>(queue)
+  if (!before.ok) return false // or the bytes it names would stay for good
   const named = new Set(items.map(bytesKey))
-  const gone = (before.ok ? before.value ?? [] : []).map(bytesKey).filter((key) => !named.has(key))
+  const gone = (before.value ?? []).map(bytesKey).filter((key) => !named.has(key))
   if (!items.length) return idbSetTogether(new Map(), [queue, ...gone])
   const bytes = new Map<string, Blob>()
   const entries = items.map((item): StoredMediaItem => {
-    if (isReceipt(item) || !(item.blob instanceof Blob)) return item
+    if (isReceipt(item)) return item
+    // without `blob` also when its bytes could not be read: the next read asks for them again
     const { blob, ...entry } = item
     const key = bytesKey(item)
-    if (storedAs.get(blob) !== key) bytes.set(key, blob)
+    if (blob instanceof Blob && storedAs.get(blob) !== key) bytes.set(key, blob)
     return entry
   })
   const ok = await withTileEviction(() => idbSetTogether(new Map<string, unknown>([[queue, entries], ...bytes]), gone))

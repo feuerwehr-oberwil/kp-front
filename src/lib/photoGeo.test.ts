@@ -44,7 +44,9 @@ describe('the session cache', () => {
   it('keeps the local clock of a picture from the phone apps\' camera', () => {
     const at = new Date(2026, 11, 25, 14, 35).getTime()
     expect(givePhotoGeo('blob:cam', { at, lat: 47.5, lon: 7.5 })).toBe(true)
-    expect(photoGeoOf('blob:cam')?.takenAt).toMatch(/^2026-12-25T14:35:00[+-]\d{2}:\d{2}$/)
+    const takenAt = photoGeoOf('blob:cam')?.takenAt ?? ''
+    expect(takenAt).toMatch(/^2026-12-25T14:35:00[+-]\d{2}:\d{2}$/)
+    expect(Date.parse(takenAt)).toBe(at)
     forgetPhotoGeo('blob:cam')
   })
 
