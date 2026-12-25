@@ -417,7 +417,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, place, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -445,6 +445,8 @@ export const TruppCard = memo(function TruppCard({
   alarm: TruppAlarm
   /** the Funkkontakt-Intervall (min) — the Verlauf's timing head names the next due time */
   intervalMin: number
+  /** the card's place and size on the board's grid, as a class (AtemschutzView · `cards`, the wall) */
+  place?: string
   /** the Einsatz is closed: the clock stands at the close and the band says so (R3) */
   frozen?: boolean
   /** the colour this Trupp wears on the Lage / plan (useTruppActions · truppColors) — set for
@@ -519,6 +521,9 @@ export const TruppCard = memo(function TruppCard({
   // «why can I not tick this person» was still a search. The nonce replays both scroll and ring
   // when the same notification is tapped again while this card remains mounted.
   const cardRef = useRef<HTMLDivElement>(null)
+  // The wall board mostly shows every card: centring one there would push the clocks of the row
+  // above out of view, so it scrolls only as far as it takes to see the card.
+  const onWall = place !== undefined
   // `onFlashed` rides in a ref so its (per-render) identity never restarts the flash effect.
   const onFlashedRef = useRef(onFlashed)
   const flashSeenRef = useRef(flashSeen)
@@ -526,7 +531,7 @@ export const TruppCard = memo(function TruppCard({
   useEffect(() => {
     const el = cardRef.current
     if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
-    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: onWall ? 'nearest' : 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
@@ -536,7 +541,7 @@ export const TruppCard = memo(function TruppCard({
     // the card for good — visibly so under prefers-reduced-motion, where `.cardFlash` is a static
     // ring rather than an animation that ends by itself.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll, t.id])
+  }, [focusNonce, focusScroll, onWall, t.id])
   const inField = truppInside(t)
   const auftrag = truppAuftragLabel(t.auftrag)
   // ⚠️ forced to 0 off the Atemschutz section rather than trusted from `alarm`: every tint, every
@@ -1226,7 +1231,7 @@ export const TruppCard = memo(function TruppCard({
   // the static head and a page head carry the crew line themselves; the phone's collapse button cannot
   const crewBelow = rowMode && !pageHead && crewLine
   return (
-    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), conflict && s.cardConflict)}>
+    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), place, conflict && s.cardConflict)}>
       {head}
       {crewBelow}
       {page ? (
