@@ -22,6 +22,8 @@ interface Args {
   stack: boolean
   /** client point → normalized 0..1 in plan space */
   toNorm: (clientX: number, clientY: number) => [number, number] | null
+  /** client point → board px, also beside the storeys */
+  toBoardPx: (clientX: number, clientY: number) => [number, number] | null
   /** where each storey stands, and the way between a pointer, stack space and a stored point */
   geo: BoardGeometry
   /** the sheet's size in board px at the current zoom */
@@ -81,7 +83,7 @@ interface Args {
  * (manipMove/manipUp), which is why the two drag refs are handed back.
  */
 export function useWbVertexEdit({
-  annos, selId, tool, readOnly, stack, toNorm, geo, sW, sH,
+  annos, selId, tool, readOnly, stack, toNorm, toBoardPx, geo, sW, sH,
   resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show, land, emit, activeId,
   onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef,
   allFloorsTTB, revealFloor, centerOnceLaidOut, scaleRef, draftFloor, setDraft, tileAR, snapWallVertex, snapDraftVertex,
@@ -130,7 +132,8 @@ export function useWbVertexEdit({
       // release, and it springs back. Mirrors the Lage map's moveEndpointDrag exactly.
       if (magnetic.attached) {
         const o = magnetic.origin
-        const detach = detachProgress([mapX(o[2] ?? 0, o[0]) * sW, mapY(o[2] ?? 0, o[1]) * sH], pointer)
+        // by the finger itself: a socket at a storey's edge is left by pulling off the storey too
+        const detach = detachProgress([mapX(o[2] ?? 0, o[0]) * sW, mapY(o[2] ?? 0, o[1]) * sH], toBoardPx(e.clientX, e.clientY) ?? pointer)
         setPlanEndpointDrag({ ...magnetic, point, detach, attached: detach < 1, candidate: null, dwell: EMPTY_DWELL })
         if (detach >= 1) buzz()
         return

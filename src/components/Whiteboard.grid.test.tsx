@@ -113,6 +113,21 @@ describe('the Gebäude side by side', () => {
     expect(second.x - top.x - top.w).toBeLessThan(32)
   })
 
+  it('a docked hose end at the edge comes off when it is pulled off the storey', () => {
+    const { container, onChange, tiles: [top] } = mount([
+      { id: 's', kind: 'symbol', symbol: 'VKF Feuer', x: 0.02, y: 0.5, floor: 3 },
+      { id: 'l', kind: 'draw', floor: 3, pts: [[0.6, 0.5, 3], [0.02, 0.5, 3]], endAttachment: { target: { kind: 'object', id: 's' }, routing: 'direct' } },
+    ])
+    const hit = [...container.querySelectorAll('polyline')].find((p) => p.getAttribute('stroke') === 'transparent')!
+    drag(hit, on(top, 0.4, 0.5), on(top, 0.4, 0.5))
+    const grip = [...container.querySelectorAll('.wb-vertex')].pop()!
+    const away = { clientX: top.x - 200, clientY: top.y + top.h / 2 }
+    press(grip, on(top, 0.02, 0.5)); move(grip, away); move(grip, away); letGo(grip, away)
+    const line = onChange.mock.lastCall![0].find((a) => a.id === 'l')!
+    expect(line.endAttachment).toBeUndefined()
+    expect([line.pts![1][0], line.pts![1][2]]).toEqual([0, 3])
+  })
+
   it("a Fläche's corner dragged over the next storey stays at the edge of its own", () => {
     const { container, onChange, tiles: [top, second] } = mount([{ id: 'f', kind: 'area', floor: 3, pts: [[0.3, 0.3, 3], [0.6, 0.3, 3], [0.6, 0.7, 3]] }])
     const hit = [...container.querySelectorAll('polygon')].find((p) => p.getAttribute('stroke') === 'transparent')!

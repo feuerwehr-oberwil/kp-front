@@ -9,12 +9,13 @@ import { floorBadge } from './symbolRender'
 import { boxesOverlap, type LabelBox } from './labelPass'
 import { arrowTipLeadPx } from './lineAttachments'
 import { lookbackPoint } from './lineStyle'
+import { floorSections } from './whiteboard'
 import { abbreviateName } from './personnel'
 import type { BoardGeometry } from './floorArrangement'
 import type { BoardAnno } from '../types'
 
 /** a stored point's place on the board (lib/floorArrangement · boardGeometry) */
-type Place = Pick<BoardGeometry, 'mapX' | 'mapY'>
+type Place = Pick<BoardGeometry, 'mapX' | 'mapY' | 'apart'>
 
 /** The end tag's own facts as one string – «1 · S · +2» (Leitung-Nr, content letter, storey); the
  *  name rides after it (EndTag). Empty for a line without any. */
@@ -148,8 +149,27 @@ export function tagSize(text: string): { w: number; h: number } {
 }
 
 /** a Linie's points in board px, each on its own storey's section */
-export const boardPts = (a: BoardAnno, sW: number, sH: number, { mapX, mapY }: Place) =>
+export const boardPts = (a: BoardAnno, sW: number, sH: number, { mapX, mapY }: Pick<Place, 'mapX' | 'mapY'>) =>
   (a.pts ?? []).map(([x, y, floor]) => [mapX(floor ?? a.floor, x) * sW, mapY(floor ?? a.floor, y) * sH] as [number, number])
+
+/** The pieces of a Linie that are drawn, in board px, and the index of each one's first vertex: the whole
+ *  line, or where the storeys stand apart its run on each – the way between two is not drawn. */
+export function drawnRuns(a: BoardAnno, sW: number, sH: number, place: Place): { from: number; px: [number, number][] }[] {
+  const px = boardPts(a, sW, sH, place)
+  if (!place.apart) return [{ from: 0, px }]
+  let from = 0
+  return floorSections(a.pts ?? [], a.floor).map(({ length }) => {
+    const run = { from, px: px.slice(from, from + length) }
+    from += length
+    return run
+  })
+}
+/** …and the piece its end marks and tag take their direction from; a run of one vertex has none, so
+ *  there it is the way the line comes */
+export function drawnTail(a: BoardAnno, sW: number, sH: number, place: Place): [number, number][] {
+  const runs = drawnRuns(a, sW, sH, place), { px } = runs[runs.length - 1]
+  return px.length > 1 ? px : boardPts(a, sW, sH, place)
+}
 
 /**
  * Every Linie's end-tag centre on this sheet, in board px (sweep 28.10.2026 #8b): each tag dodges
@@ -165,7 +185,7 @@ export function planEndTagSpots(annos: readonly BoardAnno[], obstacles: readonly
     const text = endTagLabel(a)
     if (!text) continue
     const { w, h } = tagSize(text)
-    const at = placeEndTag(boardPts(a, sW, sH, place), w, h, taken, planArrowBackPx(a))
+    const at = placeEndTag(drawnTail(a, sW, sH, place), w, h, taken, planArrowBackPx(a))
     spots.set(a.id, at)
     taken.push({ x: at[0] - w / 2, y: at[1] - h / 2, w, h })
   }

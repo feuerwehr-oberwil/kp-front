@@ -126,7 +126,7 @@ export function useBoardView(
    *  would wipe the view of the plan coming in. */
   const takeRest = (rest: BoardRest, hold: boolean) => {
     const was = restRef.current
-    if (isAt(rest, was) && rest.top === was.top && rest.cols === was.cols) return
+    if (isAt(rest, was) && rest.top === was.top && rest.cols === was.cols && rest.shiftX === was.shiftX) return
     restRef.current = rest
     if (rested.current && !(hold && rest.top !== was.top)) show(rest.scale, { x: rest.x, y: rest.y })
   }
@@ -164,8 +164,9 @@ export function useBoardView(
     if (n < rest.scale) { applyView(n, { x: 0, y: rest.y }); return }
     const k = n / s
     // board is rendered centred + `centreShift` lower (see the board transform), so
-    // the y focal centre is the canvas centre shifted down by the same amount
-    const cx = el.clientWidth / 2, cy = el.clientHeight / 2 + shiftRef.current
+    // the y focal centre is the canvas centre shifted down by the same amount – and the grid of
+    // storeys, off centre between its side lanes, shifts the x one (`shiftX`)
+    const cx = el.clientWidth / 2 + (rest.shiftX ?? 0), cy = el.clientHeight / 2 + shiftRef.current
     const fx = mx ?? cx, fy = my ?? cy
     applyView(n, { x: (fx - cx) * (1 - k) + k * p.x, y: (fy - cy) * (1 - k) + k * p.y })
   }
@@ -174,6 +175,9 @@ export function useBoardView(
   useEffect(() => {
     const el = canvasEl ?? canvasRef.current; if (!el) return
     const onWheel = (e: WheelEvent) => {
+      // a Messungen list longer than the board scrolls under the wheel (a pinch still zooms the board)
+      const list = !e.ctrlKey && e.target instanceof Element && e.target.closest('.wb-readings-list')
+      if (list && list.scrollHeight > list.clientHeight) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
       zoomNow.current(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top)

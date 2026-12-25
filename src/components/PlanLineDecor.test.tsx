@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react'
 import { PlanLineDecor } from './PlanLineDecor'
 import type { BoardAnno } from '../types'
 import { tagSize } from '../lib/endTagSpots'
-import { boardGeometry } from '../lib/floorArrangement'
+import { boardGeometry, floorGrid } from '../lib/floorArrangement'
 
 afterEach(cleanup)
 
@@ -36,6 +36,28 @@ describe('PlanLineDecor — the end tag is pinned to its line', () => {
       expect(t.endX - (t.x + tagSize('1 · +2').w / 2)).toBeCloseTo(4)
       expect(t.lineY - t.y - tagSize('1 · +2').h / 2).toBe(5.5)
     }
+  })
+})
+
+// Storeys side by side: the way from one to the next is not drawn, so nothing is read off it.
+describe('PlanLineDecor – a Leitung over two storeys that stand apart', () => {
+  const grid = floorGrid({ count: 2, tileAR: 1, room: { w: 2000, h: 700 }, stackW: 300 })
+  const geo = boardGeometry(true, [1, 0], 2, grid)
+  const show = (a: BoardAnno) => render(
+    <PlanLineDecor a={a} sW={600} sH={1200} geo={geo} onSection={() => true} trupps={[]}
+      planMetres={() => null} tool="pan" labelDown={vi.fn()} labelMove={vi.fn()} labelUp={vi.fn()} />).container
+
+  it('its arrow points along the piece on the last storey, however short that is', () => {
+    const c = show({ id: 'l', kind: 'draw', floor: 1, arrow: true, pts: [[0.2, 0.5, 1], [0.8, 0.5, 1], [0.2, 0.5, 0], [0.2, 0.51, 0]] })
+    expect(c.querySelector('.wb-arrowhead path')!.getAttribute('transform')).toBe('rotate(90)')
+  })
+
+  it('each storey carries a marker, and the gap between them none', () => {
+    const c = show({ id: 'l', kind: 'draw', floor: 1, marker: 'W', pts: [[0.98, 0.5, 1], [1, 0.5, 1], [0, 0.5, 0], [0.02, 0.5, 0]] })
+    const xs = [...c.querySelectorAll<HTMLElement>('.wb-line-marker')].map((m) => parseFloat(/translate\(([\d.-]+)/.exec(m.style.transform)![1]) / 600)
+    expect(xs).toHaveLength(2)
+    expect(xs[0]).toBeLessThanOrEqual(1)
+    expect(xs[1]).toBeGreaterThanOrEqual(1 + grid!.gap)
   })
 })
 

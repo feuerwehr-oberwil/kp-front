@@ -11,7 +11,7 @@ import type { BoardAnno, BoardTool, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
 import { markerParamsAlong, markerSpacing, markerGlyph, lerpPoint, lookbackPoint } from '../lib/lineStyle'
 import { TeilstueckFork, EndTag } from '../lib/lineDecor'
-import { boardPts, endTagLabel, endTagPerson, placeEndTag, planArrowBackPx, planArrowHead, tagSize } from '../lib/endTagSpots'
+import { boardPts, drawnRuns, drawnTail, endTagLabel, endTagPerson, placeEndTag, planArrowBackPx, planArrowHead, tagSize } from '../lib/endTagSpots'
 import { truppForLine, truppLineTone } from '../lib/truppLines'
 import { fmtDistance, hoseLengthHint } from '../lib/geo'
 import { hoseLines } from '../lib/hydraulics'
@@ -45,6 +45,7 @@ interface Props {
 export function PlanLineDecor({ a, sW, sH, geo, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp, photo = false }: Props) {
   const p = a.pts!
   const bpx = boardPts(a, sW, sH, geo)
+  const tail = drawnTail(a, sW, sH, geo)
   const end = bpx[bpx.length - 1]
   const midIdx = Math.floor((bpx.length - 1) / 2)
   const mid = bpx[midIdx]
@@ -61,7 +62,7 @@ export function PlanLineDecor({ a, sW, sH, geo, onSection, trupps, truppSeveriti
   const { halfW: ahw, len: ahl, lead: fwd } = planArrowHead(a.width ?? 5)
   // bearing from a point sampled back along the stroke (stable; the last freehand
   // segment is tiny + jittery), so the head points the way the line actually travels
-  const ref = lookbackPoint(bpx, Math.max(ahl, 16))
+  const ref = lookbackPoint(tail, Math.max(ahl, 16))
   const dxr = end[0] - ref[0], dyr = end[1] - ref[1]
   const dlen = Math.hypot(dxr, dyr) || 1
   const ang = Math.atan2(dyr, dxr) * 180 / Math.PI
@@ -71,15 +72,14 @@ export function PlanLineDecor({ a, sW, sH, geo, onSection, trupps, truppSeveriti
   // `deg` rides along so an FKS chain glyph stands on the line; a letter ignores it.
   // Board px are screen px here (the board is only translated/scaled), so the bearing
   // is directly usable — the same value the Lage map computes from projected px.
-  const markerPts: { at: [number, number]; deg: number }[] = a.marker
-    ? (() => {
-      const along = markerParamsAlong(bpx, markerSpacing(a.marker))
-      const ps = along.map(({ seg, t, deg }) => ({ seg, at: lerpPoint(bpx[seg], bpx[seg + 1], t), deg }))
-      return (ps.length ? ps : [{ seg: midIdx, at: mid, deg: 0 }])
-        // …and none on a leg between two storeys that stand apart: it is not drawn
-        .filter((m) => onLine(m.seg, m.at) && !(geo.apart && p[m.seg + 1] && (p[m.seg][2] ?? a.floor ?? 0) !== (p[m.seg + 1][2] ?? a.floor ?? 0))).map(({ at, deg }) => ({ at, deg }))
-    })()
-    : []
+  const markerPts = !a.marker ? [] : drawnRuns(a, sW, sH, geo).flatMap(({ from, px }) => {
+    const along = markerParamsAlong(px, markerSpacing(a.marker))
+    const ps = along.map(({ seg, t, deg }) => ({ seg: from + seg, at: lerpPoint(px[seg], px[seg + 1], t), deg }))
+    // a run too short for the spacing carries one, on its middle vertex
+    const half = Math.floor((px.length - 1) / 2)
+    return (ps.length ? ps : px.length > 1 ? [{ seg: from + half, at: px[half], deg: 0 }] : [])
+      .filter((m) => onLine(m.seg, m.at)).map(({ at, deg }) => ({ at, deg }))
+  })
   // distance read-out (calibrated plans only); falls back to a "calibrate first" nudge
   // the Atemschutz-Trupp on this Leitung (anchor or number) and how it is doing
   const lineTrupp = truppForLine(a, trupps)
@@ -119,7 +119,7 @@ export function PlanLineDecor({ a, sW, sH, geo, onSection, trupps, truppSeveriti
       {(a.content || a.lineNo != null || a.floorTag != null || lineTrupp || endTagPerson(a)) && (() => {
         const text = endTagLabel(a)
         const { w, h } = tagSize(text)
-        const at = tagAt ?? placeEndTag(bpx, w, h, [], planArrowBackPx(a))
+        const at = tagAt ?? placeEndTag(tail, w, h, [], planArrowBackPx(a))
         if (!onLine(bpx.length - 1, at)) return null
         return (
           <span className="wb-line-deco" style={{ transform: `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)` }}>

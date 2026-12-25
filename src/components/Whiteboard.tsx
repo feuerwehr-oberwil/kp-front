@@ -1059,7 +1059,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }, [room, boardAspect, inset, spanX, spanY])
   // «eingepasst» under a message strip: a view of that fit, not another fit, so a message never moves
   // a sheet somebody has zoomed – nor one a tool, a selection or the georef mode works on
-  const rest = { ...restView(room, boardAspect, inset, laneTop + pad), x: 0, top: laneTop, cols: geo.cols }
+  const rest = { ...restView(room, boardAspect, inset, laneTop + pad), x: 0, top: laneTop, cols: geo.cols, shiftX: apart ? (side.l - side.r) / 2 : 0 }
   useBoardRest(view.takeRest, rest, armedTool !== 'pan' || !!selId || selIds.length > 0 || !!liveOpen || georefArmed)
   const remembered = views?.current[activeId]
   useArrangedView({ view, planId: activeId, geo, floorsTTB, fit, savedCols: remembered && (remembered.cols ?? 1) })
@@ -1092,6 +1092,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const toNorm = (clientX: number, clientY: number): [number, number] | null => {
     const u = boardUnit()
     return u && toStack((clientX - u.left) / u.w, (clientY - u.top) / u.h)
+  }
+  /** client point → board px, also beside the storeys (toNorm keeps to the nearest one) */
+  const toBoardPx = (clientX: number, clientY: number): [number, number] | null => {
+    const u = boardUnit()
+    return u && [((clientX - u.left) / u.w) * sW, ((clientY - u.top) / u.h) * sH]
   }
   /** a stored point → where it is on the glass */
   const toClient = (floor: number | undefined, x: number, y: number): { x: number; y: number } | null => {
@@ -1778,7 +1783,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     vertDrag, draftVert, vertDown, vertMove, vertUp, climbLine, extendLine, insertVertex, deleteVertex,
     draftVertDown, draftVertMove, draftVertUp, draftInsert, draftDeleteVertex,
   } = useWbVertexEdit({
-    annos, selId, tool, readOnly, stack, toNorm, geo, sW, sH,
+    annos, selId, tool, readOnly, stack, toNorm, toBoardPx, geo, sW, sH,
     resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show: showDragOf, land: landDrag, emit, activeId,
     onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef: planDwellTimer,
     allFloorsTTB, revealFloor, centerOnceLaidOut: (x, y, floor, atScale) => centerOnceLaidOut(x, y, floor, atScale), scaleRef,
@@ -2009,14 +2014,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     patchCommit(id, { floor: from + delta, pts: moved })
   }
 
-  const centerOnPoint = (x: number, y: number, floor: number, atScale?: number) =>
-    centerOnDrawn(mapX(floor, x), mapY(floor, y), atScale)
-  const centerNow = useLatest(centerOnPoint)
-  /** …after a storey was unfolded in the same tap: the next frame, through the layout that then stands */
-  const centerOnceLaidOut = (x: number, y: number, floor: number, atScale?: number) => {
-    requestAnimationFrame(() => centerNow.current(x, y, floor, atScale))
-  }
-  /** the same for a spot of the drawn board (lib/floorArrangement) */
+  /** Brings a spot of the drawn board (lib/floorArrangement) to the middle of the free area. */
   const centerOnDrawn = (x: number, y: number, atScale?: number) => {
     const s = atScale ?? scaleRef.current, w = fit.w * s, h = fit.h * s
     const canvas = canvasRef.current?.getBoundingClientRect()
@@ -2028,6 +2026,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       x: target.x - baseX - (x - spanX / 2) * w,
       y: target.y - baseY - (y - spanY / 2) * h,
     })
+  }
+  /** the same for a stored point */
+  const centerOnPoint = (x: number, y: number, floor: number, atScale?: number) =>
+    centerOnDrawn(mapX(floor, x), mapY(floor, y), atScale)
+  const centerNow = useLatest(centerOnPoint)
+  /** …after a storey was unfolded in the same tap: the next frame, through the layout that then stands */
+  const centerOnceLaidOut = (x: number, y: number, floor: number, atScale?: number) => {
+    requestAnimationFrame(() => centerNow.current(x, y, floor, atScale))
   }
 
   // keep the tapped object visible: the shared .ctx editor overlay covers the right band of
@@ -2981,7 +2987,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             // their difference — exactly what `vShift` does for the top bar (and the Gebäude's
             // chip row below). While the orientation preview stands, nothing on it takes a press:
             // what it draws is not where the sheet's objects are yet (`previewAnnos`).
-            style={{ width: boardW || undefined, height: boardH || undefined, transform: `translate(-50%, -50%) translate(${pos.x + (side.l - side.r) / 2}px, ${pos.y + vShift}px)`, pointerEvents: previewing ? 'none' : undefined }}
+            style={{ width: boardW || undefined, height: boardH || undefined, transform: `translate(-50%, -50%) translate(${pos.x + (side.l - side.r) / 2}px, ${pos.y + vShift}px)`, pointerEvents: previewing ? 'none' : undefined, ...(apart && { '--wb-zoom': scale }) } as React.CSSProperties}
           >
             {/* the Präsentationsmodus' fading rings, in plan space (z above every anno) */}
             {presentation && <BoardRings rings={presentation.rings} strokes={presentation.strokes} presenter={presentation.presenter} at={(f, x, y) => ({ x: mapX(f, x) / spanX, y: mapY(f, y) / spanY })} size={{ w: boardW, h: boardH }} onUnmark={presentation.onUnmark} />}
