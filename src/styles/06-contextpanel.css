@@ -126,7 +126,9 @@
 }
 :is(.field, .draw-editor .de-row) { display: flex; align-items: center; gap: var(--ctx-col-gap); min-height: 52px; padding: 4px 0; font-size: var(--fs-2); }
 :is(.field, .draw-editor .de-row) > :first-child { flex: 0 0 var(--ctx-lbl); min-width: 0; overflow-wrap: break-word; }
-:is(.field, .draw-editor .de-row) > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+/* the parent INSIDE the `:is()`, so it is what the browser tests first: `… > :nth-child(2)` is asked of
+   every element of the page and marks every parent as position-dependent (styles/selectorCost.test.ts) */
+:is(.field > *, .draw-editor .de-row > *):nth-child(2) { flex: 1 1 auto; min-width: 0; }
 /* THE panel label – a property's name in the label column: 14/500 in --ink-dim («Von Geschoss»,
    «Horizontal», «Zustand», a custom field's key). `.ctx-lbl` in markup; the read-only key and
    the Entwicklung label join the list. A `.field`'s own label span gets the same look from
@@ -180,7 +182,7 @@
 .useg-btn { appearance: none; border: 0; background: transparent; border-radius: var(--useg-in, var(--r-sm)); padding: 8px 12px;
   min-height: calc(var(--tap) - 6px);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; }
+  font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); cursor: pointer; white-space: nowrap; transition: background-color .12s, color .12s; }
 .useg-btn .i { width: 15px; height: 15px; }
 @media (hover: hover) {
   .useg-btn:hover:not(.on):not(:disabled) { color: var(--ink); }
@@ -422,7 +424,7 @@
 /* nothing typed yet: the zones stay as a faint guide, so the first digit does not move the row */
 .reading-bar.empty { opacity: .35; }
 .reading-bar i { position: absolute; top: 0; height: 4px; border-radius: 2px; background: var(--hover-strong); }
-.reading-bar i + i { margin-left: 2px; }
+.reading-bar i:where(:not(:first-child)) { margin-left: 2px; }
 .reading-bar i.a1 { background: var(--amber); }
 .reading-bar i.a2 { background: var(--red-fill); }
 .reading-bar b { position: absolute; top: -3px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px;
@@ -535,7 +537,7 @@
    so the thin stroke still reads as «stopped». The pad reaches over the capsule's 1px border, top
    and bottom: on a fractional row offset the bare 44 measured 43 (hill climb r34). */
 .spread-btn { position: relative; width: 44px; height: 44px; padding: 0; border: none; background: transparent; color: var(--ink);
-  cursor: pointer; display: grid; place-items: center; transition: background .14s var(--ease), color .14s var(--ease); }
+  cursor: pointer; display: grid; place-items: center; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .spread-btn::after { content: ''; position: absolute; inset: -1px 0; }
 .spread-btn .i { width: 22px; height: 22px; stroke-width: 2.4; }
 .spread-btn.grenze .i { stroke-width: 3; }

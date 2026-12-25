@@ -99,7 +99,7 @@
   display: flex; align-items: stretch; min-height: 46px; padding: 1px;
   box-shadow: var(--item-ring); background: var(--surface); border-radius: var(--r-ctl);
   overflow: hidden; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink);
-  transition: background .1s var(--ease), box-shadow .1s var(--ease);
+  transition: background-color .1s var(--ease), box-shadow .1s var(--ease);
 }
 @media (hover: hover) { .person:hover:has(.personMain:not(:disabled)) { --item-ring: 0 0 0 1px var(--ink-faint); } }
 .personMain {

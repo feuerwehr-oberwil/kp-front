@@ -53,7 +53,7 @@
      left: planAlignment.css · .adm-pairing-map.) */
   .maplibregl-ctrl-group { display: flex; }
   .maplibregl-ctrl-group button { width: var(--tap); height: var(--tap); }
-  .maplibregl-ctrl-group button + button { border-top: 0; border-left: 1px solid #ddd; }
+  .maplibregl-ctrl-group button:not(:first-child) { border-top: 0; border-left: 1px solid #ddd; }
   .maplibregl-ctrl-top-right > .maplibregl-ctrl-group { margin: var(--sp-1) var(--sp-1) 0 0; }
   /* …and the attribution ⓘ of a map that carries them stays in its corner: the phone's lift of
      that corner over the field rail and FAB (15-mobile) put it 148px up, onto the zoom buttons. */
@@ -168,12 +168,20 @@
 /* «this one came back» – the ring a ↶ / ↷ puts on the object it named (lib/undoFlash ·
    ringStepObject, owner pick UX journeys M·11, 25.11.2026): the shared two-beat ink ring
    (02-base · ui-flash-ring), round around the glyph, on the pseudo-element the touch pad leaves
-   free. Ink, not the selection's blue: it points, it does not select. */
+   free. Ink, not the selection's blue: it points, it does not select.
+   ⚠️ The same beats and the same ink as ui-flash-ring, said as OPACITY on a ring that stands: a
+   `box-shadow` that animates repaints the page on the main thread, ~90 frames after every ↶ on the
+   Karte (tablet, 25.12.2026, CPU ÷4: about half of all it cost). This pseudo-element is nothing but its
+   ring, so the compositor can fade the whole of it. */
 .marker.step-flash::after { content: ''; position: absolute; left: 50%; top: 50%; z-index: 0; pointer-events: none;
   width: max(calc(var(--gpx) + 16px), 56px); height: max(calc(var(--gpx) + 16px), 56px);
-  transform: translate(-50%, -50%); border-radius: 50%; animation: ui-flash-ring 1.9s ease-out 1; }
+  transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 4px var(--ink-62); opacity: 0; animation: step-ring 1.9s ease-out 1; }
+@keyframes step-ring {
+  0%, 22%, 48%, 74% { opacity: 1; }
+  11%, 36%, 62%, 100% { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .marker.step-flash::after { animation: none; box-shadow: 0 0 0 4px var(--ink-62); }
+  .marker.step-flash::after { animation: none; opacity: 1; }
 }
 .marker.sel .ts, .marker.sel .shape-glyph, .marker.sel .note-pill { position: relative; z-index: 1; }
 /* ⚠️ The separating ring is `--surface`, not a frozen #fff: in day it is the white rim that lifts

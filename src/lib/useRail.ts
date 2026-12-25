@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ComponentProps, type PointerEvent } from 'react'
+import { useEffect, useInsertionEffect, useRef, useState, type ComponentProps, type PointerEvent } from 'react'
 import { afterPaint } from './idle'
 import { clampRailWidth, snapExpanded } from './navRail'
 import type { RailLabels } from './prefs'
+import { claimRootVar, setRootVar } from './rootVar'
 import { scrollBehavior } from './reducedMotion'
 
 // The rail MECHANIC, shared by the left NavRail and the right ToolRail: edge-of-scroll
@@ -82,7 +83,7 @@ export function useRail(o: RailOptions) {
   const [dragging, setDragging] = useState(false)
 
   /** write the live width so everything that sits beside the rail can follow it via calc() */
-  const setRailVar = (px: number) => document.documentElement.style.setProperty(varName, `${px}px`)
+  const setRailVar = (px: number) => setRootVar(varName, `${px}px`)
 
   // The rail scrolls when its list outgrows the band it is given. Without a cue that's invisible,
   // so we mark whichever edge still has content behind it — the fade (and, on the vertical rail,
@@ -181,15 +182,16 @@ export function useRail(o: RailOptions) {
   // the right rail does on every surface switch, has to publish the WIDE width it shows).
   // ⚠️ Switching the words ON also collapses an expanded rail — its «Einklappen» chevron is gone
   // in that mode, so an expanded rail would be 216px wide with nothing left to close it.
-  useEffect(() => {
-    const release = o.releaseOnUnmount ? () => { document.documentElement.style.removeProperty(varName) } : undefined
-    if (labels === 'short' && expanded) { setExpanded(false); setRailVar(compactW); return release }
-    setRailVar(expanded ? wideW : compactW)
-    return release
+  // ⚠️ An insertion effect: the width is known without measuring, so it goes out with the commit's
+  // DOM changes, before the first effect that measures (lib/rootVar).
+  const folds = labels === 'short' && expanded
+  useInsertionEffect(() => {
+    const release = claimRootVar(varName, `${expanded && !folds ? wideW : compactW}px`)
+    return o.releaseOnUnmount ? release : undefined
     // pref-driven; `expanded` is read, not tracked: every toggle goes through apply(), which
     // publishes the width itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compactW, labels])
+  useEffect(() => { if (folds) setExpanded(false) }, [folds, setExpanded])
 
   // pull the grip to resize (pointer-capture pattern mirrors lib/useHoldEntry); labels stay
   // hidden during the drag so they never clip mid-resize — they fade in on snap. The start width

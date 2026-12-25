@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useInsertionEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { RailLabels } from '../lib/prefs'
 import { appConfig } from '../config/appConfig'
 import { RAIL_COMPACT, RAIL_LABELLED, RAIL_WIDE } from '../lib/navRail'
+import { claimRootVar } from '../lib/rootVar'
 import { useRail } from '../lib/useRail'
 import { useIsPhone } from '../lib/useIsPhone'
 import { addFace, barTools } from '../lib/toolFold'
@@ -205,18 +206,22 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
       <button className={`vrail-grip rail-grip${rail.dragging ? ' drag' : ''}`} aria-label={nav.resize} {...rail.gripProps} />
     </aside>
   )
-  return phone || controls == null ? aside : <>{aside}<ViewBar label={nav.viewBar} labelled={labels === 'short'}>{controls}</ViewBar></>
+  return phone || controls == null ? aside : <>{aside}<ViewBar of={className} label={nav.viewBar} labelled={labels === 'short'}>{controls}</ViewBar></>
 }
 
 /** A tile's shortcut letter (lib/hotkeys) – the same badge as the left rail, shown in CSS
  *  (04b-rail · .rail-key) only with a mouse and keyboard, in the tile's top-left corner. Never on a phone: its folded bar's
  *  tiles are doors to many tools. The rail puts it on its tools; a surface puts it on a view-bar
  *  button whose key its keyboard layer binds (MapToolDocks and KarteApp · Ebenen B, Whiteboard ·
- *  Einpassen 0). The tile must be `position: relative`. */
-export function RailKey({ k }: { k: string | undefined }) {
+ *  Einpassen 0). The tile must be `position: relative`. Memo'd: it shows `k` and the phone question,
+ *  which it asks itself, and both rails render with every render of the Einsatz. */
+export const RailKey = memo(function RailKey({ k }: { k: string | undefined }) {
   const phone = useIsPhone()
   return k && !phone ? <span className="rail-key" aria-hidden>{k}</span> : null
-}
+})
+
+/** each surface's view bar as last measured, for its next mount (ViewBar) */
+const barWidths = new Map<string, string>()
 
 /** The tablet/laptop home of a ToolRail's view controls: one small bar in the bottom corner on
  *  the rail's side (07-toolrail · .view-bar), its buttons in a row – with their words under the
@@ -228,18 +233,30 @@ export function RailKey({ k }: { k: string | undefined }) {
  *  makes it the containing block of anything positioned within, and the stylesheet keys off the
  *  pair (`:has(+ .view-bar)` lifts the rail's foot above the bar; a rule that hides the rail
  *  hides `+ .view-bar` with it). Its measured width goes out as `--view-bar-w` – the map's ⓘ
- *  stands just left of it (03-map) – and is released on unmount, like the rail's `--vrail-w`. */
-export function ViewBar({ label, labelled, children }: { label: string; labelled: boolean; children: React.ReactNode }) {
+ *  stands just left of it (03-map) – and is released on unmount, like the rail's `--vrail-w`.
+ *  `of` names the surface the bar stands on: its buttons, so its width, are the same every time. */
+export function ViewBar({ of, label, labelled, children }: { of: string | undefined; label: string; labelled: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  // the width this surface's last bar had goes out with the commit (lib/rootVar); the observer's
+  // first report – after layout, before the paint – puts a different one right
+  const kind = `${of}|${labelled}`
+  useInsertionEffect(() => {
+    const known = barWidths.get(kind)
+    return known ? claimRootVar('--view-bar-w', known) : undefined
+  }, [kind])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const root = document.documentElement
-    const publish = () => root.style.setProperty('--view-bar-w', `${Math.round(el.getBoundingClientRect().width)}px`)
-    publish()
+    let release: (() => void) | undefined
+    const publish = () => {
+      const w = `${Math.round(el.getBoundingClientRect().width)}px`
+      barWidths.set(kind, w)
+      release = claimRootVar('--view-bar-w', w)
+    }
+    if (!barWidths.has(kind)) publish()
     const ro = new ResizeObserver(publish)
     ro.observe(el)
-    return () => { ro.disconnect(); root.style.removeProperty('--view-bar-w') }
-  }, [])
+    return () => { ro.disconnect(); release?.() }
+  }, [kind])
   return <div ref={ref} className={`view-bar${labelled ? ' labelled' : ''}`} role="group" aria-label={label}>{children}</div>
 }

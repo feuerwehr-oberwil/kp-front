@@ -123,7 +123,7 @@
 .replay-lane { position: relative; height: 18px; margin-top: 1px; }
 .replay-jr { position: absolute; top: 3px; width: 3px; height: 12px; padding: 0; border: none;
   border-radius: 2px; background: var(--ink-faint); opacity: .55; cursor: pointer;
-  transform: translateX(-50%); transition: opacity .12s, background .12s; }
+  transform: translateX(-50%); transition: opacity .12s, background-color .12s; }
 /* the 3px tick stays the visual; the finger gets the lane's full height and ~24px of width */
 .replay-jr::before { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 22px;
   transform: translate(-50%, -50%); }

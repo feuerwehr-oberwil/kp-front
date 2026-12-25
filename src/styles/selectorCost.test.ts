@@ -15,6 +15,17 @@
 // structural pseudo-class (`:not(:last-child) + *`), and any sibling inside `:not()`; a `+ *` after
 // a plain class (`.label + *`) was not in it. Name the subject (`:where(…)` keeps the
 // specificity), or say `:not(:first-child)` for `* + *`.
+// A THIRD shape (25.12.2026, the whole app in use): the same two sets with a TAG for a key –
+// `.metaLine > span + span`, `.name:not(:last-child) + span` – and a position asked of every element
+// (`.field > :nth-child(2)`), which marks every parent of the page as position-dependent. Any
+// insertion then restyled every later span, div, button and icon beside or below it: one Verlauf row
+// from another device 1412 elements, a symbol's card opening 495, closing 356 (Chromium trace,
+// 1024×768; with the 15 rules rewritten 562, 214 and 74). `X + X` of like children is
+// `X:where(:not(:first-child))`; a position goes behind a class, or behind `:is(.parent > *)`, which
+// is tested first. ⚠️ `:not(.a) + .b` («something else before it») is «a .b after no .b» –
+// `.b:not(.b + .b)`: naming the neighbour's class loses the rule while Base UI has a focus guard
+// between the two (styles/viewBar.test.ts).
+// (/admin is a page of its own and keeps its table columns.)
 import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
@@ -83,6 +94,14 @@ export function siblingOverUniversal(selector: string, inside = false): boolean 
   return here || nested(selector).some((n) => siblingOverUniversal(n, true))
 }
 
+/** Whether a `+` or `~` stands behind a compound with no class, id or attribute to key it (outside
+ *  a nested selector), or an `:nth-…()` is asked before anything keyed in its compound. */
+export function positionOverTag(selector: string): boolean {
+  const tokens = splitTop(selector.replace(/\s*([>+~])\s*(?![^(]*\))/g, ' $1 ').replace(/\s+/g, ' '), ' ')
+  return tokens.some((t, i) => ((t === '+' || t === '~') && i > 0 && !siblingKey(tokens[i - 1]))
+    || (/:nth-/.test(t) && !/[.#[]/.test(t.slice(0, t.indexOf(':nth-')))))
+}
+
 /** every complex selector of a stylesheet (comments and at-rule preludes left out) */
 function selectors(raw: string): string[] {
   const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -133,6 +152,29 @@ describe('no stylesheet keeps a sibling combinator over a universal subject', ()
   it('has no rule of the shape', () => {
     const found = globSync('src/**/*.css', { cwd: process.cwd() }).sort()
       .flatMap((f) => selectors(readFileSync(f, 'utf8')).filter((x) => siblingOverUniversal(x)).map((s) => `${f}: ${s}`))
+    expect(found).toEqual([])
+  })
+})
+
+describe('positionOverTag', () => {
+  it('finds a sibling or a position the browser can only key on a tag', () => {
+    expect(positionOverTag('.metaLine > span + span::before')).toBe(true)
+    expect(positionOverTag('.name:not(:last-child) + :where(span)')).toBe(true)
+    expect(positionOverTag('.phoneBoard > * + :is(.sect, .safetyZone)')).toBe(true)
+    expect(positionOverTag(':is(.field, .draw-editor .de-row) > :nth-child(2)')).toBe(true)
+    expect(positionOverTag('.sl-ring i:nth-child(2)')).toBe(true)
+    expect(positionOverTag('.metaLine > span:where(:not(:first-child))::before')).toBe(false)
+    expect(positionOverTag('.name.name + :where(span)')).toBe(false)
+    expect(positionOverTag(':is(.field > *, .draw-editor .de-row > *):nth-child(2)')).toBe(false)
+    expect(positionOverTag('.list > .group:nth-child(-n+2)')).toBe(false) // a `+` inside an argument is no combinator
+    expect(positionOverTag('.ml-row ~ .ml-row')).toBe(false)
+  })
+})
+
+describe('no stylesheet of the field app keys a sibling or a position on a tag', () => {
+  it('has no rule of the shape', () => {
+    const found = globSync('src/**/*.css', { cwd: process.cwd() }).filter((f) => !f.startsWith('src/admin/')).sort()
+      .flatMap((f) => selectors(readFileSync(f, 'utf8')).filter(positionOverTag).map((s) => `${f}: ${s}`))
     expect(found).toEqual([])
   })
 })

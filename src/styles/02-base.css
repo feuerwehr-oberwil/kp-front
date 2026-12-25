@@ -102,7 +102,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 
 /* shared interaction feel for all floating glass controls */
 .vrail-tool, .ctx-x, .sym-close, .chip, .btn {
-  transition: background .16s var(--ease), color .16s var(--ease),
+  transition: background-color .16s var(--ease), color .16s var(--ease),
     box-shadow .16s var(--ease);
 }
 /* THE house press rule: a press answers instantly with an ink wash. It is a

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { useGrowToText } from './useGrowToText'
 
@@ -29,5 +29,17 @@ describe('useGrowToText', () => {
     expect(el.style.height).toBe('62px')
     view.rerender(<Field value="" />)
     expect(el.style.height).toBe('22px')
+  })
+
+  it('lays the page out only for a text that changed, not for a render of the form around it', () => {
+    layOut()
+    const view = render(<Field value="eine Zeile" />)
+    const measured = vi.fn(() => 40)
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get: measured })
+    view.rerender(<Field value="eine Zeile" />)
+    view.rerender(<Field value="eine Zeile" />)
+    expect(measured).not.toHaveBeenCalled()
+    view.rerender(<Field value="eine Zeile mehr" />)
+    expect(measured).toHaveBeenCalledTimes(1)
   })
 })
