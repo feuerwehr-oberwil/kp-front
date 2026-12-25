@@ -246,7 +246,7 @@ ci-static:
     gates=$(node scripts/ci-scope.mjs)
     case "$gates" in ci-all|ci-no-backend) just ci-frontend ;; esac
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
-    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
+    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; python3 scripts/check_comments.py; fi
 
 # (Once per clone; every worktree of it then runs the .githooks/ of its own branch. `git push
 # --no-verify` skips the push hook. The clone's value wins over a hook folder the user set for all
