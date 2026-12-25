@@ -303,6 +303,9 @@ stay CI's.
   entry), and `precache`, every file the service worker precaches (what a fresh install
   downloads; an update re-fetches only the changed files). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
   `--update` in its own commit, with the reason.
+- **No regex lookbehind in the build** (`scripts/check-browser-syntax.mjs`, CI, after `pnpm build`):
+  Safari reads it from 16.4 and the browser floor is 15.4. It reads the built files, so a library's
+  regex counts too, and Node knows the syntax, so no unit test can see it.
 - **The baseline guard holds that rule** (`scripts/baseline-guard.mjs`, first step of
   `just ci-static-analysis`). For every commit since the merge base with `origin/main` it compares
   the limits each baseline file sets with the commit's parent's: the eslint, knip and style-debt
