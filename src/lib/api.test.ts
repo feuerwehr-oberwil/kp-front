@@ -572,6 +572,14 @@ describe('request — the server clock rides along', () => {
     expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).cache)).toEqual(['default', 'no-cache'])
     expect(serverClockOffsetMs()).toBeNull()
   })
+
+  // the answer at hand may be the signed-in account's: the server decides what a link's guest sees
+  it.each(['/l/a12345678', '/l/v12345678'])('asks the server for every document on a link’s page (%s)', async (pathname) => {
+    vi.stubGlobal('location', { pathname })
+    fetchMock.mockResolvedValueOnce(fresh())
+    await apiGet('/api/reference/checklists%3Afu?v=2', { immutable: true })
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ cache: 'no-store' }))
+  })
 })
 
 // D1
