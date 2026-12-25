@@ -24,6 +24,13 @@ env:
   SIBLING_REPO: "feuerwehr-oberwil/kp-rueck"
 
 jobs:
+  # Nothing here waits for something it does not need, and the longest single job sets the wall time.
+  # The org's plan runs 20 jobs at once. This run starts 18 and CodeQL two, so nothing queues. Hence
+  # three short checks (Secrets, Static analysis, Backend static) wait for the 10 s of a fourth, Shared
+  # files: a short check with a place of its own from the start makes a long one wait for the next. A
+  # new job belongs beside other work on a runner, or behind Shared files. The timings behind the
+  # split, and what to do when a part grows: docs/testing/ci.md.
+
   # --- Frontend: lint + types + production build -------------------------------------
   frontend-static:
     name: Frontend static (lint + types + build)
@@ -127,6 +134,8 @@ jobs:
   # --- Secrets: fail the build if a credential-looking string is committed -----------
   secrets:
     name: Secrets (gitleaks)
+    needs: shared-files
+    if: ${{ !cancelled() }} # its place, not its result: a skipped required check counts as passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -195,6 +204,13 @@ jobs:
           if [ -z "$ref" ]; then
             ref=$(printf '%s\n' "$HEAD_MESSAGE" | head -n 1 | sed -nE 's|^Merge pull request #[0-9]+ from [^/]+/(.+)$|\1|p')
           fi
+          # Exit 2 = the sibling answered and has no such branch, the normal case: do not try to check
+          # it out, that retries for 30 s. Any other failure (private, unreachable) goes the old way.
+          if [ -n "$ref" ] && [ -n "${SIBLING_REPO:-}" ]; then
+            missing=0
+            git ls-remote --exit-code --heads "https://github.com/$SIBLING_REPO" "refs/heads/$ref" > /dev/null || missing=$?
+            [ "$missing" = 2 ] && ref=''
+          fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       # `continue-on-error`: no branch of that name is the normal case, not a failure.
@@ -245,6 +261,8 @@ jobs:
   # backend/.jscpd.json stay JSON without comments: jscpd silently ignores a config it cannot parse.
   static-analysis:
     name: Static analysis (jscpd + vulture + deptry)
+    needs: shared-files
+    if: ${{ !cancelled() }} # its place, not its result: a skipped required check counts as passed
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -268,6 +286,8 @@ jobs:
   # suite in two parts below. What a job needs of the setup is in actions/python-deps.
   backend-static:
     name: Backend static (ruff + mypy + alembic + audits)
+    needs: shared-files
+    if: ${{ !cancelled() }} # its place, not its result: a skipped required check counts as passed
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services: &postgres

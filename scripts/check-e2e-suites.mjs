@@ -2,7 +2,7 @@
 // CI's browser suites (e2e/suites.ts) must cover every ordinary Playwright case exactly once,
 // newly added specs/projects included, and ci.yml must give each suite exactly one stack. The same
 // for the performance journeys and their parts, except that every part opens with the calibration and the
-// cold start.
+// cold start. And no job of ci.yml may be skipped because another one failed.
 // Discovery only: no browser, database or application is started.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -72,4 +72,8 @@ const booted = [...job('e2e').matchAll(/^\s+- stacks: (.+)$/gm)].flatMap(([, lis
 assert.deepEqual(booted.sort(), names.sort(), 'ci.yml · e2e must name every suite of e2e/suites.ts exactly once')
 const measured = job('perf-walk').match(/^\s+part: \[(.+)\]$/m)?.[1].split(',').map((name) => name.trim()) ?? []
 assert.deepEqual(measured.sort(), parts.sort(), 'ci.yml · perf-walk must name every part of e2e/suites.ts exactly once')
+// GitHub skips a job when one it needs failed, and branch protection counts a skipped check as passed
+const skippable = [...jobs].filter(([, text]) => /^ {4}needs:/m.test(text) && !/^ {4}if: (always\(\)|\$\{\{ !cancelled\(\) \}\})/m.test(text)).map(([id]) => id)
+assert.deepEqual(skippable, [], 'ci.yml · a job with `needs` must run after a failure too: `if: always()` or `if: ${{ !cancelled() }}`')
+
 console.log(`All ${expected.length} ordinary browser cases and ${journeys.length - 1} journeys are assigned exactly once, and ci.yml runs every suite and part`)
