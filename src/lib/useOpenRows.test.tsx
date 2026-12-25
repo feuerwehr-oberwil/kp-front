@@ -6,7 +6,7 @@ import { glideRow } from './rowGlide'
 import { useOpenRows } from './useOpenRows'
 
 const stop = vi.fn()
-vi.mock('./rowGlide', () => ({ glideRow: vi.fn(() => stop) }))
+vi.mock('./rowGlide', () => ({ glideRow: vi.fn(() => stop), holdRow: (_port: unknown, _row: unknown, change: () => void) => change() }))
 
 type Props = { sections: Record<string, string>; point?: { id: string; nonce: number } | null }
 function Rows({ sections, point }: Props) {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react'
-import { glideRow } from './rowGlide'
+import { glideRow, holdRow } from './rowGlide'
 
 /**
  * The rows of a list that unfold in place: which stand open, and every movement the list makes on
@@ -26,14 +26,12 @@ export function useOpenRows({ enabled, port, list, point, placeOf, inset }: {
   const stop = useRef<(() => void) | null>(null)
 
   const rowOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
-  const topOf = (id: string) => rowOf(id)?.getBoundingClientRect().top ?? 0
   const setRowOpen = (id: string, open: boolean) => {
     if (openRows.has(id) === open) return
-    const el = port.current, height = rowOf(id)?.offsetHeight, top = topOf(id)
-    stop.current?.()
-    // a glide that was still running let go of its row's height: the tapped one stays where it is
-    if (el) el.scrollTop += topOf(id) - top
-    tapped.current = { id, height, scrollTop: el?.scrollTop ?? 0 }
+    const row = rowOf(id), height = row?.offsetHeight
+    // a glide that still runs lets go of its row's height: the tapped one stays where it is
+    if (port.current && row) holdRow(port.current, row, () => stop.current?.())
+    tapped.current = { id, height, scrollTop: port.current?.scrollTop ?? 0 }
     last.current = { id, place: placeOf(id) }
     setOpenRows((rows) => { const next = new Set(rows); if (open) next.add(id); else next.delete(id); return next })
   }

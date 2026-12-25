@@ -29,6 +29,13 @@ export function trimRoom(port: HTMLElement, list: HTMLElement) {
   if (pad && !gliding.has(port)) setPad(list, Math.min(pad, Math.max(0, port.scrollTop + port.clientHeight - contentHeight(port, list))))
 }
 
+/** Do something that changes the heights of a list while one row stays where it is on the screen. */
+export function holdRow(port: HTMLElement, row: HTMLElement, change: () => void) {
+  const top = row.getBoundingClientRect().top
+  change()
+  port.scrollTop += row.getBoundingClientRect().top - top
+}
+
 /**
  * Unfold or fold one row of a scrolling list in place, as ONE movement: its head stays where the
  * finger is, the rows below follow its height, and the list scrolls only when the row would not fit
