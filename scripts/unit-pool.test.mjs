@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import coverage from './unit-coverage.ts'
 import { unitWorkers } from './unit-pool.ts'
 
 // Real runs of the unit suite's own config (vitest.config.ts), on small files in fixtures/.
@@ -52,3 +53,31 @@ it.each([
   ['a busy one', { cpus: 16, freeGb: 20, load: 40 }, 4],
   ['one short of memory', { cpus: 16, freeGb: 7.5, load: 3 }, 3],
 ])('workers on %s', (_, { cpus, freeGb, load }, workers) => { expect(unitWorkers(cpus, freeGb, load)).toBe(workers) })
+
+describe.concurrent('coverage', () => {
+  it('counts what a test covered in either file, and the file no test loads', async () => {
+    await vitest('unit-coverage', '--coverage', `--coverage.reportsDirectory=${join(dir, 'whole')}`, '--maxWorkers=2')
+    expect(json('whole/coverage-summary.json').total.functions).toMatchObject({ total: 3, covered: 2 })
+  }, 60_000)
+
+  it('adds the reports up in batches, not one by one', async () => {
+    const provider = await coverage.getProvider()
+    // the reports of 120 test files that all ran the same function once, as Vitest leaves them
+    const report = { result: [{ url: 'file:///a.ts', startOffset: 7, functions: [{ functionName: 'a', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 9, count: 1 }] }] }] }
+    const file = join(dir, 'one-report.json')
+    writeFileSync(file, JSON.stringify(report))
+    Object.assign(provider, {
+      ctx: { getProjectByName: () => 'unit' }, options: { processingConcurrency: 8 }, pendingPromises: [],
+      coverageFiles: new Map([['unit', { ssr: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`${i}.test.ts`, file])) }]]),
+    })
+    const sums = []
+    let finished
+    await provider.readCoverageFiles({
+      onDebug: { enabled: false },
+      onFileRead: ({ result: [{ startOffset, functions }] }) => { sums.push([startOffset, functions[0].ranges[0].count]) },
+      onFinished: async () => { finished = sums.length },
+    })
+    expect(sums).toEqual([[7, 50], [7, 50], [7, 20]])
+    expect(finished).toBe(3) // the last batch is in before Vitest converts the sum
+  })
+})

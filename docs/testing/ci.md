@@ -281,6 +281,10 @@ When a test behaves differently in the suite than alone:
 - `pnpm test --sequence.seed=7` runs the files in another order, the same one for the same number;
   with `--sequence.shuffle` the tests inside each file change their order too.
 
+**Coverage** is V8's. `scripts/unit-coverage.ts` adds the reports of the test files up 50 at a time
+instead of one by one, which took 42 s after the last test. The files that no test loads count as
+uncovered, as before.
+
 ## Tests, ratchets and holds
 
 Moved here from AGENTS.md on 2026-10-18, wording unchanged.
