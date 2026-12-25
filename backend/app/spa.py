@@ -226,7 +226,7 @@ def mount_spa(app: FastAPI) -> None:
         # In here, not as a route of its own: a phone on an Einsatz-Link updates its app too, and this
         # route is the one its session may read (auth/incident_link).
         if full_path.startswith("app-patch/"):
-            takes_gzip = "gzip" in _accepted_codings(", ".join(request.headers.getlist("accept-encoding")))
+            takes_gzip = "gzip" in accepted_codings(", ".join(request.headers.getlist("accept-encoding")))
             return await patch_response(full_path.removeprefix("app-patch/"), Path(spa_dir), takes_gzip=takes_gzip)
         built = revalidated.get(full_path)
         if built is not None and os.path.isfile(built):
