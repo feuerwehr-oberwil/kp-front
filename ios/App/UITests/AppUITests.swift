@@ -34,7 +34,10 @@ final class AppUITests: XCTestCase {
     /// the top bar where the demo was reset since the last start (it then greets again, and no Einsatz is open).
     private func enter() {
         app.launch()
-        let first = app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15)
+        // one of the two first screens, however long a slow machine takes
+        let door = app.staticTexts["Mit deiner Feuerwehr verbinden"]
+        for _ in 0..<60 where !door.exists && !button("Trupps").exists && !button("Los geht").exists { sleep(1) }
+        let first = door.exists
         if first {
             tap("Demo ansehen")
             XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 60))
@@ -86,6 +89,73 @@ final class AppUITests: XCTestCase {
             sleep(1)
             shot("entry-attach"); tree("attach")
         }
+    }
+
+    /// The review notes in the demo, sentence by sentence, as far as a simulator can go. One run answers for all of
+    /// them («tree-checks»); the pictures show both directions of the screen. Nothing is written into the demo.
+    func testReviewNotes() {
+        let started = Date()
+        enter()
+        continueAfterFailure = true
+        var said = ["yes  in the demo after \(Int(Date().timeIntervalSince(started))) s"]
+        func check(_ name: String, _ ok: Bool) { said.append("\(ok ? "yes" : "NO ")  \(name)"); shot("rn-" + name); XCTAssert(ok, name) }
+        let web = app.webViews.firstMatch, board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(6)
+        check("row-klingelt-nicht", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'klingelt nicht für die Trupps'")).firstMatch.exists)
+        tree("home")
+        tap("Schliessen", 2)
+        for (name, way) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
+            XCUIDevice.shared.orientation = way
+            sleep(3)
+            for surface in ["Karte", "Trupps", "Checkliste", "Rapport"] { check(name + "-" + surface.lowercased(), tap(surface, 15) && { sleep(3); return true }()) }
+        }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+
+        // the question for the microphone, in the language of the device
+        let language = ProcessInfo.processInfo.environment["KP_LANGUAGE"] ?? "en"
+        let words = ["de": "Mit dem Mikrofon", "en": "With the microphone", "fr": "Avec le micro", "it": "Con il microfono"][language] ?? "?"
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
+            let asks = board.alerts.firstMatch.waitForExistence(timeout: 8)
+            check("microphone-question-" + language, asks && board.alerts.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists)
+            tree("question", board)
+            allow(); sleep(3)
+            check("voice-note", tap("Aufnahme stoppen", 8))
+            tap("Verwerfen", 2); tap("Schliessen", 2); sleep(1); tap("Schliessen", 1); tap("Verwerfen", 1); tap("Löschen", 1)
+        } else { check("microphone-question-" + language, false) }
+        sleep(1)
+
+        // the menu behind the address
+        func menu(_ row: String) -> Bool {
+            guard tapHead() else { return false }
+            if !button(row).waitForExistence(timeout: 2) || !button(row).isHittable {
+                web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+                sleep(1)
+            }
+            return tapAny(row, 3)
+        }
+        check("menu", tapHead()); tree("menu")
+        check("report", menu("Inhalt melden") && web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '@feuerwehr-oberwil.ch'")).firstMatch.waitForExistence(timeout: 5))
+        app.activate(); sleep(1)
+        check("licenses", menu("Lizenzen") && web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Apache'")).firstMatch.waitForExistence(timeout: 10))
+        tap("Schliessen", 3); sleep(1)
+        check("privacy", menu("Datenschutz") && { sleep(8); return true }())
+        app.activate(); sleep(2)
+        check("station-change", menu("Station wechseln") && button("Abmelden und wechseln").waitForExistence(timeout: 5))
+        tap("Abbrechen", 3)
+        for _ in 0..<2 { tap("Schliessen", 1) }
+
+        // the running clock on the lock screen, by itself
+        tap("Trupps", 5); sleep(4)
+        XCUIDevice.shared.press(.home); sleep(2)
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")); sleep(2)
+        XCUIDevice.shared.press(.home); sleep(3)
+        check("lock-screen-clock", board.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Trupp '")).firstMatch.exists)
+        tree("lock-screen", board)
+        let text = XCTAttachment(string: said.joined(separator: "\n"))
+        text.name = "tree-checks"
+        text.lifetime = .keepAlways
+        add(text)
     }
 
     /// Pictures for the store, from the demo's invented Einsatz.
@@ -521,8 +591,15 @@ final class AppUITests: XCTestCase {
     @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
         let found = button(label)
         guard found.waitForExistence(timeout: wait) else { return false }
-        if found.isHittable { found.tap() } else { found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-        return true
+        // by its place: on a slow machine the page's tree is gone for a moment between the look and the tap
+        for _ in 0..<4 {
+            if let place = try? found.snapshot().frame, !place.isEmpty {
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+                return true
+            }
+            sleep(2)
+        }
+        return false
     }
 
     /// A button that opens a menu is no button for iOS but a group with a name.
@@ -541,7 +618,7 @@ final class AppUITests: XCTestCase {
     /// iOS asks for a permission.
     private func allow() {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for word in ["Allow", "Erlauben", "Always Allow", "Immer erlauben", "Allow While Using App", "OK"] where system.buttons[word].exists { return system.buttons[word].tap() }
+        for word in ["Allow", "Erlauben", "Autoriser", "Consenti", "Always Allow", "Immer erlauben", "Allow While Using App", "OK"] where system.buttons[word].exists { return system.buttons[word].tap() }
     }
 
     /// What the accessibility tree says, to write the next step of a test from.
