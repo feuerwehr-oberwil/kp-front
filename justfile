@@ -346,7 +346,7 @@ ci-lint-typed:
 ci-unit workers="4":
     pnpm test:coverage --maxWorkers={{workers}}
 
-# Backend checks against a throwaway database on the dev Postgres, including migration/model drift.
+# Backend checks against a throwaway database on the test Postgres, including migration/model drift.
 [group('Quality')]
 ci-backend:
     @just _on-test-db ci-backend-checks
@@ -417,7 +417,7 @@ _ci-static-analysis:
     cd backend && uv run deptry .
     cd backend && ../node_modules/.bin/jscpd .
 
-# (A throwaway database on the dev Postgres, migrated to head, compared with the models'
+# (A throwaway database on the test Postgres, migrated to head, compared with the models'
 # metadata, dropped again — your dev data is never touched.)
 # Check that the migrated schema matches the models (alembic check).
 [group('Quality')]
@@ -432,17 +432,18 @@ _schema:
     cd backend && uv run alembic upgrade head && uv run alembic check
 
 # (One database per invocation: concurrent worktrees must not drop each other's xdist databases.
-# The suite creates and drops its schema, so never point it at the dev database.)
-# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the dev Postgres, dropped after.
+# The server is the tests' own, in memory – docker-compose.dev.yml · db-test.)
+# Run `just <recipe> [args]` with DATABASE_URL on a fresh database on the test Postgres, dropped after.
 [positional-arguments]
 _on-test-db *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    docker compose -f docker-compose.dev.yml up -d --wait --no-recreate
+    compose() { docker compose -f docker-compose.dev.yml "$@"; }
+    compose up -d --wait --no-recreate db-test
     db="kpfront_test_$$"
-    docker compose -f docker-compose.dev.yml exec -T db createdb -U kpfront "$db"
-    trap 'docker compose -f docker-compose.dev.yml exec -T db dropdb -U kpfront "$db"' EXIT
-    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5434/$db" just "$@"
+    compose exec -T db-test createdb -U kpfront "$db"
+    trap 'compose exec -T db-test dropdb -U kpfront "$db"' EXIT
+    DATABASE_URL="postgresql+asyncpg://kpfront:kpfront@localhost:5435/$db" just "$@"
 
 # (Four workers like CI; extra args go to pytest: `just test-backend -n 0 -x tests/test_x.py`.)
 # Backend tests on Postgres, the way CI runs them (not the SQLite fallback).
