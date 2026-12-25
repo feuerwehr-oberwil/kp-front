@@ -183,6 +183,10 @@ def _read_manifest(path: Path) -> list[ChecklistEntry]:
             fail(f"ERROR: {path}: duplicate entry id {entry.id!r}.")
         seen.add(entry.id)
         entries.append(entry)
+    # load and push prune what the manifest does not name, so an empty one would delete every
+    # checklist of the station, /admin uploads too – a broken generator, never a wish
+    if not entries:
+        fail(f"ERROR: {path} lists no checklist. (Removing them all is /admin › Checklisten's job.)")
     return entries
 
 
