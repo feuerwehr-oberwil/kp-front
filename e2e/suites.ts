@@ -57,3 +57,18 @@ export const SUITES: Record<string, Suite> = {
   // every other chromium spec (45), a new one included
   core: { chromium: { testIgnore: [...spec('touch'), ...taken] } },
 }
+
+// «Performance» walks its journeys (journeys.journey.ts) in three parts, each alone on a runner, on a
+// stack of its own, with the calibration of ITS runner: PERF_PART picks one. In one row they took
+// 230 s, the longest thing in CI once the suites above were split. Seconds of 24.12.2026 in brackets.
+// Every part begins as the whole row does, with the calibration and the cold start (8): the journeys
+// after it were measured on a stack that had been used. Only `idle` reports the cold start (ci.yml).
+const OPENING = /calibration:|cold start:/
+const IDLE = /idle:/ // (69)
+const TAPS = /surface tour:|phone tabs:|trupps:/ // (22 + 20 + 35)
+export const JOURNEY_PARTS: Record<string, Pick<Project, 'grep' | 'grepInvert'>> = {
+  idle: { grep: [OPENING, IDLE] },
+  taps: { grep: [OPENING, TAPS] },
+  // (18 + 26 + 33) every other journey, a new one included
+  edits: { grepInvert: [IDLE, TAPS] },
+}

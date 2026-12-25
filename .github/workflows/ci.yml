@@ -528,26 +528,35 @@ jobs:
           exit 1
 
   # --- Performance: real user journeys, measured against a baseline -----------------------
-  # The production container again (its own runner, in parallel with «Image»), and Chromium walking
-  # what a crew does on a busy Einsatz: cold start through the kiosk, a reload of the installed app,
-  # every surface four times, Linien and Absperrkreise, ten Meldungen, Funkkontakte, an idle minute.
+  # The production container again, and Chromium walking what a crew does on a busy Einsatz: cold
+  # start through the kiosk, a reload of the installed app, every surface four times, Linien and
+  # Absperrkreise, ten Meldungen, Funkkontakte, an idle minute.
   # Requests, bytes, writes, heap/DOM growth and interaction times are compared against
-  # e2e/perf/baseline.json (scripts/perf-report.mjs, docs/testing/perf-journeys.md). A first run
+  # e2e/perf/baseline.json (scripts/perf-report.mjs, docs/testing/perf-journeys.md). A first walk
   # that regresses gets a second one, and the verdict takes each number's best: noise only ever
-  # makes a number worse, so a regression in both runs is real. The table lands in the job summary.
-  perf:
-    name: Performance (user journeys vs baseline)
+  # makes a number worse, so a regression in both walks is real.
+  #
+  # The journeys are walked in three parts (e2e/suites.ts · JOURNEY_PARTS). ⚠️ Each part has a runner
+  # to ITSELF, Docker on its disk as the baseline had it, and measures the runner's own calibration:
+  # never put a second stack or any other work beside a walk.
+  perf-walk:
+    name: Performance walk (${{ matrix.part }})
     runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [idle, taps, edits]
     env:
-      SEED_PIN: '194731'   # the same throwaway values as «Image» — see the notes there
+      SEED_PIN: '194731'   # the same throwaway values as «Browser tests» — see the notes there
       ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
       COMPOSE_FILE: docker-compose.yml
-      OPEN_METEO_URL: '' # the backend records the real wind 20 s after its start
+      # No weather client in the backend: 20 s after its start it writes the real wind to every running
+      # Einsatz. The walk begins about then, and the pictures of «Visual» showed it (25.12.2026).
+      OPEN_METEO_URL: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
       - *fetch-cache-action
       - *backend-half
       - *databases
@@ -559,29 +568,80 @@ jobs:
 
       # Advisory on a Dependabot PR (owner, 15.11.2026): a dependency bump moves bytes and timings
       # nobody chose, and its PR has no author to fix them – the job still walks and reports.
-      - name: Performance journeys (browser → running container) + report
+      - name: Performance journeys (browser → running container)
         continue-on-error: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         env:
           E2E_BASE_URL: http://localhost:8000
           E2E_PIN: ${{ env.SEED_PIN }}
           PERF_JOURNEYS: '1'
+          PERF_PART: ${{ matrix.part }}
         run: |
           set +e
-          PERF_OUT=perf-results/run1 pnpm exec playwright test --project journeys
-          walked=$?
-          if [ "$walked" = 0 ] && ! node scripts/perf-report.mjs --summary /dev/null perf-results/run1 >/dev/null; then
-            echo "::notice::a number regressed on the first run — walking the journeys a second time to confirm"
-            PERF_OUT=perf-results/run2 pnpm exec playwright test --project journeys
+          # Every part starts with the cold start, like the whole walk: without it the first journey
+          # met a stack nobody had used, and a warm reload took +35 % (25.12.2026). One part reports it.
+          walk() {
+            PERF_OUT=perf-results/$1-$PERF_PART pnpm exec playwright test --project journeys
             walked=$?
+            [ "$PERF_PART" = idle ] || rm -f "perf-results/$1-$PERF_PART/cold-start.json"
+          }
+          mkdir perf-results
+          walk run1
+          if [ "$walked" = 0 ] && ! node scripts/perf-report.mjs --summary /dev/null "perf-results/run1-$PERF_PART" >/dev/null; then
+            echo "::notice::a number regressed on the first walk — walking these journeys a second time to confirm"
+            walk run2
           fi
-          node scripts/perf-report.mjs --summary perf-results/report.md perf-results/run*
+          [ "$walked" = 0 ] || { echo "::error::a journey failed to walk — its numbers are missing from the report"; touch "perf-results/unwalked-$PERF_PART"; }
+          exit "$walked"
+
+      - name: Hand the numbers to the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: perf-walk-${{ matrix.part }}
+          path: perf-results/
+          retention-days: 1
+
+      - name: Playwright report (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: perf-playwright-report-${{ matrix.part }}
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Client errors reported by the app (on failure)
+        if: failure()
+        run: .github/scripts/stacks.sh logs 'kpfront\.clienterror'
+
+  # Preserve the required check's name. Failed, cancelled or skipped walks never pass it.
+  perf:
+    name: Performance (user journeys vs baseline)
+    needs: perf-walk
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Fetch every part's numbers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: perf-walk-*
+          path: perf-results
+          merge-multiple: true
+
+      - name: Numbers vs baseline (perf-report.mjs)
+        continue-on-error: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }} # see perf-walk
+        run: |
+          set +e
+          node scripts/perf-report.mjs --summary perf-results/report.md perf-results/run*/
           judged=$?
-          [ "$walked" = 0 ] || echo "::error::a journey failed to walk — its numbers are missing from the report"
-          [ "$walked" = 0 ] || printf '\n> [!WARNING]\n> A journey failed to walk, so its numbers are missing above. The Playwright report is in the run'"'"'s artifacts.\n' >> perf-results/report.md
+          if ls perf-results/unwalked-* 2>/dev/null; then
+            printf '\n> [!WARNING]\n> A journey failed to walk, so its numbers are missing above. The Playwright report is in the run'"'"'s artifacts.\n' >> perf-results/report.md
+          fi
           cat perf-results/report.md >> "$GITHUB_STEP_SUMMARY"
           # perf-comment.yml posts report.md on the PR; it runs with a write token this job never has
           echo "${{ github.event.pull_request.number }}" > perf-results/pr-number
-          exit $(( walked || judged ))
+          exit "$judged"
 
       # `just perf-accept <run-id>` downloads this to make it the new baseline; perf-comment.yml
       # reads report.md + pr-number from it to post the table on the PR
@@ -593,18 +653,11 @@ jobs:
           path: perf-results/
           retention-days: 30
 
-      - name: Playwright report (on failure)
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: perf-playwright-report
-          path: playwright-report/
-          retention-days: 7
-
-      - name: Client errors reported by the app (on failure)
-        if: failure()
-        run: .github/scripts/stacks.sh logs 'kpfront\.clienterror'
-
+      - name: Every part was walked
+        if: always()
+        env:
+          WALKS: ${{ needs.perf-walk.result }}
+        run: test "$WALKS" = success
 
   # --- Visual: screenshot regression tests against committed baselines ---------------------
   # Sixteen frozen states of the production container (Lage, Plan, Trupps, Verlauf, Rapport, kiosk,

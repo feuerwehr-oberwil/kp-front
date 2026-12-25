@@ -5,15 +5,16 @@
 //   node scripts/perf-report.mjs perf-results/run1 perf-results/run2  # best of two runs
 //   node scripts/perf-report.mjs --update <run-dir> [run-dir …]     # accept: rewrite the baseline
 //
-// Each run directory holds the <journey>.json files e2e/journeys.journey.ts wrote: one walk.
+// Each run directory holds the <journey>.json files e2e/journeys.journey.ts wrote: one walk, or one
+// part of it (CI walks the journeys in three parts, each on its own runner: run1-idle, run1-taps, …).
 // Comparing, every metric takes its BEST value of the walks: all of them are lower-is-better, and
 // noise only ever makes a number worse. That is how CI confirms a regression before it fails
-// (ci.yml · perf). Accepting (`--update`), a time takes the MEDIAN of the walks and the rest their
+// (ci.yml · perf-walk). Accepting (`--update`), a time takes the MEDIAN of the walks and the rest their
 // best, over walks of one kind of runner (perf-gate.mjs · baselineOf): a build is judged by one
 // walk, so its baseline is the typical walk, not the luckiest.
 //
 // Every time budget is scaled by how fast the machine was today (`env.calibration`, a fixed
-// workload) against the machine the baseline was taken on, clamped to ×1–1.5: a slow GitHub
+// workload; of a part, its own runner's) against the machine the baseline was taken on, clamped to ×1–1.5: a slow GitHub
 // runner is not a slow build, and a fast one is not a faster app (perf-gate.mjs · speedFactor).
 // Counts and sizes are not scaled. The judgement of one number, the tolerances and why they are
 // what they are live in scripts/perf-gate.mjs.
@@ -54,8 +55,12 @@ const routesOf = (some) => Object.assign({}, ...some.map((r) => r.details))
 
 if (update) {
   // the typical walk of one kind of runner: perf-gate.mjs · baselineOf has the rules and the why
-  const { metrics, calibration, kept, dropped } = baselineOf(walks)
+  const { metrics, calibration, kept, dropped, lost } = baselineOf(walks)
   for (const i of dropped) console.log(`left out: ${runs[i]} (calibration ${walks[i][CALIBRATION].value} ms, another kind of runner than the median's)`)
+  if (lost.length) {
+    console.error(`no baseline written: only the walks left out hold ${lost.join(', ')}. Accept one more run: just perf-accept <run-id> <run-id> …`)
+    process.exit(1)
+  }
   const details = routesOf(kept.map((i) => loaded[i]))
   const out = {
     $comment: 'Written by `node scripts/perf-report.mjs --update` from CI runs (`just perf-accept <run-id> …`): times are the median of `walks` walks, the rest their best. Hand-edit only `tolerance`. docs/testing/perf-journeys.md',
@@ -74,9 +79,9 @@ if (update) {
 
 // ── compare ──────────────────────────────────────────────────────────────────────────────────
 
-const { metrics: current, calibration } = bestOf(walks)
+const { metrics: current } = bestOf(walks)
 const details = routesOf(loaded)
-const speed = speedFactor(calibration, baseline.calibration)
+const speedOf = (key) => speedFactor(current[key].calibration, baseline.calibration)
 const rows = []
 let failed = 0
 let warned = 0
@@ -87,7 +92,7 @@ for (const key of [...new Set([...Object.keys(baseline.metrics ?? {}), ...Object
   // a journey that failed to walk already failed the run (and `just perf -g …` walks only some)
   if (!now) { rows.push({ key, unit, base: base.value, now: undefined, limit: undefined, status: 'missing' }); warned++; continue }
   if (!base) { rows.push({ key, unit, base: undefined, now: now.value, limit: undefined, status: 'new' }); continue }
-  const { expected, limit, status } = judge({ key, unit, base: base.value, now: now.value, speed, overrides: baseline.tolerance })
+  const { expected, limit, status } = judge({ key, unit, base: base.value, now: now.value, speed: speedOf(key), overrides: baseline.tolerance })
   if (status === 'regressed') failed++
   else if (status === 'warn') warned++
   rows.push({ key, unit, base: expected, now: now.value, limit, status })
@@ -100,8 +105,12 @@ const delta = (r) => (r.base === undefined || r.now === undefined || r.base === 
 const lines = []
 const verdict = failed ? `❌ **${failed} regression${failed > 1 ? 's' : ''}**` : warned ? `⚠️ no regression, ${warned} number${warned > 1 ? 's' : ''} drifting` : '✅ no regression'
 lines.push(`## Performance journeys — ${verdict}`, '')
-lines.push(`Best of ${runs.length} run${runs.length > 1 ? 's' : ''} against \`${baselinePath}\` (recorded ${baseline.recorded ?? '—'}). ` +
-  `Machine speed today ×${speed.toFixed(2)} of the baseline's (calibration ${calibration ?? '—'} ms vs ${baseline.calibration ?? '—'} ms); time budgets scale with it.`, '')
+// one machine, or one per part of the journeys: say how far apart they were
+const spread = (values, digits, unit) => [...new Set([Math.min(...values), Math.max(...values)].map((v) => v.toFixed(digits)))].join('–') + unit
+const machines = walks.map((w) => w[CALIBRATION]?.value).filter((v) => typeof v === 'number')
+const speeds = Object.keys(current).map(speedOf)
+lines.push(`Best of ${runs.length} walk${runs.length > 1 ? 's' : ''} (whole or in parts) against \`${baselinePath}\` (recorded ${baseline.recorded ?? '—'}). ` +
+  `Machine speed today ×${speeds.length ? spread(speeds, 2, '') : '1.00'} of the baseline's (calibration ${machines.length ? spread(machines, 1, ' ms') : '—'} vs ${baseline.calibration ?? '—'} ms); time budgets scale with it.`, '')
 const notable = rows.filter((r) => r.status !== 'ok')
 if (notable.length) {
   lines.push('| | metric | baseline | now | limit | Δ |', '| --- | --- | ---: | ---: | ---: | ---: |')

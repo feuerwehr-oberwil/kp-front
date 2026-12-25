@@ -1,5 +1,5 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
-import { SUITES } from './e2e/suites'
+import { JOURNEY_PARTS, SUITES } from './e2e/suites'
 
 // End-to-end smoke configuration.
 //
@@ -23,6 +23,9 @@ const executablePath = process.env.PW_EXECUTABLE_PATH || undefined
 // CI splits the ordinary specs over isolated stacks: E2E_SUITE picks one suite of e2e/suites.ts.
 const suite = process.env.E2E_SUITE
 if (suite && !SUITES[suite]) throw new Error(`Unknown E2E_SUITE: ${suite}`)
+// …and the journeys over three runners (PERF_PART). Without it all of them run: `just perf`.
+const journeys = process.env.PERF_PART
+if (journeys && !JOURNEY_PARTS[journeys]) throw new Error(`Unknown PERF_PART: ${journeys}`)
 // Several stacks of one runner write side by side (.github/scripts/stacks.sh sets STACK), and
 // Playwright empties its output folder at the start: each stack gets folders of its own.
 const own = process.env.STACK ? `/${process.env.STACK}` : ''
@@ -77,7 +80,7 @@ export default defineConfig({
     // `just perf` and CI's «Performance» job — the performance journeys, compared against a baseline
     // (e2e/journeys.journey.ts, docs/testing/perf-journeys.md). Skipped unless PERF_JOURNEYS is set.
     // No trace and no screenshots: both cost main-thread time inside the very numbers it measures.
-    { name: 'journeys', testMatch: '**/*.journey.ts', use: { browserName: 'chromium', trace: 'off', screenshot: 'off', launchOptions: executablePath ? { executablePath } : {} } },
+    { name: 'journeys', testMatch: '**/*.journey.ts', ...(journeys ? JOURNEY_PARTS[journeys] : {}), use: { browserName: 'chromium', trace: 'off', screenshot: 'off', launchOptions: executablePath ? { executablePath } : {} } },
     // `just visual` and CI's «Visual» job — screenshot regression tests on frozen states, compared
     // against e2e/visual/baseline/ (e2e/screens.visual.ts, docs/testing/visual-regression.md).
     // Skipped unless VISUAL is set. Each state builds its own context (visual/harness · frozenContext).
