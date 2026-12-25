@@ -115,6 +115,21 @@ describe('this browser’s registration', () => {
     stop()
   })
 
+  it('registers and cleans up all the same when a listener throws, and the other listeners still hear it', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: unknown[] = []
+    const stops = [onPushRegistration(() => { throw new Error('a broken sign') }), onPushRegistration(() => heard.push(pushRegistration()))]
+    expect(await ensurePushSubscription(true)).toBe(true)
+    expect(apiPost).toHaveBeenCalledOnce()
+    await forgetPushRegistration(3_000)
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(heard.slice(-2)).toEqual(['ok', null])
+    stops.forEach((stop) => stop())
+  })
+
   it('unsubscribes the browser even when the DELETE does not get through, and never rejects', async () => {
     const { unsubscribe } = browserWithSubscription()
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))

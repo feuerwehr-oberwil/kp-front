@@ -11,7 +11,7 @@
 // Beside them, the Karte head's sign «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 –
 // `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red
 // «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth), amber «Mitteilungen fehlen» in a
-// browser whose push is known to be missing (`usePushMissing`); a phone shows the dot alone.
+// browser whose push is known to be missing (`useAlarmReadiness · noPush`); a phone shows the dot alone.
 // A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useState, type ComponentType, type ComponentProps } from 'react'
@@ -24,7 +24,7 @@ import { fmtDay } from '../../lib/buildingCard'
 import { Icon } from '../../lib/icons'
 import { isStandalone } from '../../lib/installPrompt'
 import { fixLabel, readinessReason, useAlarmFixes } from './useAlarmFixes'
-import { useAlarmReadiness, usePushMissing, useRecordAlarmCheck } from './useAlarmReadiness'
+import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
 import {
   LATER_DAYS, alarmReady, nudgeDue, patchReadinessStore, readinessSummary,
   type ReadinessFix, type ReadinessRow, type ReadinessState,
@@ -180,7 +180,7 @@ function ReadinessPill({ phone }: { phone: boolean }) {
   const device = isNativeApp() ? null : undefined
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
-  const noPush = usePushMissing(okAt)
+  const { noPush } = useAlarmReadiness(okAt)
   if (state == null) return null
   const ready = state === 'ready'
   const tone = readinessTone(state, device, noPush)

@@ -8,7 +8,7 @@ import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
 import { onReadinessStore, patchReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
-import { pushMissing, usePushState } from '../../lib/alarmPollHealth'
+import { liveRows, pushMissing, usePushState } from '../../lib/alarmPollHealth'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -16,8 +16,10 @@ export const permissionNow = (): NotificationPermission | 'unsupported' =>
 
 /** The facts, re-read whenever something that moves them happens: the device record, the
  *  install state, the page coming back (the person may have allowed notifications in the
- *  system settings meanwhile), or a fix this surface ran. */
-export function useAlarmReadiness() {
+ *  system settings meanwhile), or a fix this surface ran. In a browser the registration's row and
+ *  `noPush` follow what the browser really holds (lib/alarmPollHealth · pushMissing). `polledAt`: the
+ *  last good poll – once a minute it has the browser looked at again, on a tablet nobody touches. */
+export function useAlarmReadiness(polledAt: number | null = null) {
   const { user } = useAuth()
   // the clock the rows are judged against — moved on every re-read, never read in render
   const [now, setNow] = useState(() => Date.now())
@@ -53,21 +55,17 @@ export function useAlarmReadiness() {
     return () => { alive = false; window.removeEventListener('online', check) }
   }, [native, recheck])
   const sessionUntil = user?.session_until ? new Date(user.session_until).getTime() : null
-  const rows = readinessRows({
+  const recorded = readinessRows({
     now, standalone: isStandalone(), platform: getInstallPlatform(), native, permission: native ? nativePermission : permissionNow(),
     subscribedAt: native && (!user || store.nativeUserId !== user.id) ? null : store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
     role: user?.role ?? null,
   })
-  const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
-  return { now, rows, store, available, deviceReady, refresh, account: !!user && !user.link_scoped, linkSession: !!user?.link_scoped, role: user?.role ?? null }
-}
-
-/** Push is known to be missing on this browser (lib/alarmPollHealth · pushMissing). `polledAt`: the last
- *  good poll – once a minute it has the subscription looked at again, on a tablet nobody touches. */
-export function usePushMissing(polledAt: number | null): boolean {
-  const { now, rows, store, available, account } = useAlarmReadiness()
+  const account = !!user && !user.link_scoped
   const push = usePushState(`${now}|${Math.floor((polledAt ?? 0) / 60_000)}`)
-  return pushMissing(rows, { available, optedOut: store.optedOut, account, ...push })
+  const noPush = !native && pushMissing(recorded, { available, optedOut: store.optedOut, account, ...push })
+  const rows = liveRows(recorded, noPush)
+  const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
+  return { now, rows, store, available, deviceReady, refresh, noPush, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
 /** Seeing a ready alarm renews the reminder clock at most once a day. */

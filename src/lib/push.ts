@@ -94,7 +94,8 @@ let registrationTry = 0
 const registrationListeners = new Set<() => void>()
 function setRegistration(next: Registration | null) {
   registration = next
-  for (const fn of registrationListeners) fn()
+  // called in the middle of a registration and of a clean-up: a listener's error must stop neither
+  for (const fn of registrationListeners) { try { fn() } catch (e) { console.error(e) } }
 }
 /** null: none was tried since the page started or since «Abmelden» */
 export const pushRegistration = () => registration

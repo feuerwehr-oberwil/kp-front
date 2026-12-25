@@ -61,15 +61,25 @@ export function pushMissing(rows: readonly ReadinessRow[], c: {
   return c.registration === 'failed' || c.held === false || red('subscription')
 }
 
+/** The rows as the sign says it: a registration known to be missing is red with its «Erneuern», whatever
+ *  date the device's record holds. While the permission is what is missing, that row stands for it. */
+export function liveRows(rows: readonly ReadinessRow[], missing: boolean): readonly ReadinessRow[] {
+  if (!missing || rows.some((r) => r.key === 'permission' && r.state === 'red')) return rows
+  return rows.map((r) => (r.key === 'subscription' && r.state === 'ok' ? { ...r, state: 'red', fix: 'renew', sub: 'none', at: null } : r))
+}
+
+/** the last look, so a popover that opens starts from it instead of moving its rows a moment later */
+let lastSeen: { registration: Registration | null; held: boolean | null } | null = null
+
 /** What `pushMissing` asks of the browser: this page's registration, and whether it holds a
  *  subscription – looked at again whenever `again` moves. `held` is unknown right after a
  *  registration ended, until it was looked at. */
 export function usePushState(again: unknown): { registration: Registration | null; held: boolean | null } {
   const registration = useSyncExternalStore(onPushRegistration, pushRegistration, pushRegistration)
-  const [seen, setSeen] = useState<{ registration: Registration | null; held: boolean | null } | null>(null)
+  const [seen, setSeen] = useState(lastSeen)
   useEffect(() => {
     let alive = true
-    void pushSubscribed().then((held) => { if (alive) setSeen({ registration, held }) })
+    void pushSubscribed().then((held) => { if (alive) setSeen(lastSeen = { registration, held }) })
     return () => { alive = false }
   }, [registration, again])
   return { registration, held: seen?.registration === registration ? seen.held : null }

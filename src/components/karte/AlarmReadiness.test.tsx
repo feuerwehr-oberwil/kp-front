@@ -146,6 +146,25 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
     expect(sign()).toBe('warn')
   })
 
+  it('opens on the same answer: the lost subscription is a red row with «Erneuern», green again once it is through', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    patchReadinessStore({ subscribedAt: Date.now() })
+    push.held = false
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: A.notReady }))
+    const row = () => document.querySelector('[data-alarm-row="subscription"]')
+    await vi.waitFor(() => expect(row()?.getAttribute('data-state')).toBe('red'))
+    expect(document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')).toBe('red')
+    expect(row()!.textContent).toContain(A.subscriptionSub.none)
+    fireEvent.click(screen.getByRole('button', { name: A.renew }))
+    expect(register).toHaveBeenCalledExactlyOnceWith(true)
+    push.held = true
+    await registration('pending')
+    await registration('ok')
+    expect(row()).toBeNull()
+    expect(document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')).not.toBe('red')
+  })
+
   it('waits for a registration under way, however long, and says what came of it', async () => {
     vi.useFakeTimers()
     try {

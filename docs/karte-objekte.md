@@ -1125,6 +1125,8 @@ What the browser and installed PWA show offline:
   missing (refused, never allowed, not registered, or the browser lost its subscription). It stays
   green after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
   unknown – a registration under way counts as unknown (`lib/alarmPollHealth · pushMissing`).
+  The «Alarm-Abo» row behind it (also in the Einstellungen and on the nudge card) says the same and
+  offers «Erneuern» (`liveRows`).
   A phone shows only the lamp. A tap shows connection details and notification setup.
   The lamp stays hidden until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
