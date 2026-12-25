@@ -17,11 +17,10 @@ import { useRef } from 'react'
 import type React from 'react'
 import type { BoardAnno, BoardPoint, BoardTool } from '../types'
 import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
-import type { floorGeometry } from '../lib/whiteboard'
+import type { BoardGeometry } from '../lib/floorArrangement'
 import { doorsOn, shiftStoreys } from '../lib/grundriss'
 import type { useBoardDoc } from './useBoardDoc'
 
-type FloorGeometry = ReturnType<typeof floorGeometry>
 type BoardDoc = ReturnType<typeof useBoardDoc>
 
 interface Args {
@@ -39,13 +38,14 @@ interface Args {
   /** the board's px size as drawn (the ink's px space) – a moved node is translated in it */
   sW: number
   sH: number
-  boardPts: FloorGeometry['boardPts']
-  moveRigid: FloorGeometry['moveRigid']
-  localY: FloorGeometry['localY']
-  mapY: FloorGeometry['mapY']
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
+  /** the board on the glass: its corner, one storey's width and all their heights in client px */
+  boardUnit: () => { left: number; top: number; w: number; h: number } | null
+  /** client point → stack space */
+  toNorm: (clientX: number, clientY: number) => [number, number] | null
   /** the Gebäude stack: a stroke dragged onto another storey tile moves to that storey */
   stack: boolean
-  floorAt: FloorGeometry['floorAt']
   /** the storeys the board draws (a stroke never moves onto one it does not) */
   floorsTTB: readonly number[]
   /** the storey tile a drag would drop onto (highlighted), null = its own */
@@ -77,7 +77,8 @@ function shift(n: Element, dx: number, dy: number) {
 }
 
 /** The Plan's ink body drags; see the file header. */
-export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, show, land, emit, activeId, snapMove, panFrom, stopPan }: Args) {
+export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, boardUnit, toNorm, sW, sH, geo, stack, floorsTTB, setDropFloor, pushPast, patch, show, land, emit, activeId, snapMove, panFrom, stopPan }: Args) {
+  const { boardPts, moveRigid, localY, stackY, floorAt, step } = geo
   // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
   const hold = useHoldToDrag({ enabled: tool === 'pan' })
   /** The one press rule for every body (see the file header): `select` runs on the tap (or at
@@ -102,7 +103,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
   // the latest sample wrote it, which is what the release reports. `orig` is the stroke as the
   // press found it and `f0` the storey tile under the press – a drag onto another tile shifts it there.
   // `crossed`: a frame has left the press's storey, so every later frame names its storey.
-  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; f0: number; crossed: boolean } | null>(null)
+  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; from: [number, number]; f0: number; crossed: boolean } | null>(null)
 
   // --- single freehand-stroke select + drag (tap the fat hit-line in WbInkLayer, pan mode) ---
   const drawDown = (id: string, e: React.PointerEvent) => {
@@ -127,14 +128,14 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     press(e, id, select, canDrag ? (sx, sy) => {
       // snapshot the vertices in board-space (y mapped to the stacked board), so the delta is always
       // applied to the original geometry — no drift across re-renders (mirrors the group-move math)
-      const rect = boardRef.current?.getBoundingClientRect()
-      const f0 = stack && rect?.height ? floorAt((sy - rect.top) / rect.height) : a.floor ?? 0
-      drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, f0, crossed: false }
+      const from = toNorm(sx, sy) ?? [0, 0]
+      const f0 = stack ? floorAt(from[1]) : a.floor ?? 0
+      drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, from, f0, crossed: false }
     } : null)
   }
   const drawMove = (e: React.PointerEvent) => {
     const st = drawDrag.current; if (!st) return
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
+    const unit = boardUnit(); if (!unit) return
     // tap-vs-drag threshold: a finger never lands perfectly still, so without this a plain TAP on
     // a selected area/line nudged it (and stamped an undo step). Inside DRAG_DEADZONE_PX it's a
     // tap → no move, so tapping just keeps the selection (and tapping empty space still
@@ -143,18 +144,19 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < DRAG_DEADZONE_PX) return
       pushPast(); st.moved = true // one checkpoint per drag
     }
-    let ndx = (e.clientX - st.sx) / rect.width, ndy = (e.clientY - st.sy) / rect.height
+    const drag = step(st.from, (e.clientX - st.sx) / unit.w, (e.clientY - st.sy) / unit.h)
     const a = annos.find((x) => x.id === st.id)
     // On the Gebäude stack the stroke goes to the storey under the pointer (27.10.2026): every
     // storey it is on shifts by the same step, and the tile jump comes off the translation so it
     // lands where it was dropped on the new tile. A docked stroke, or one that would leave the
     // stack, stays on its storeys (shiftStoreys → null).
-    const f1 = stack ? floorAt((e.clientY - rect.top) / rect.height) : st.f0
+    const f1 = stack ? drag.floor : st.f0
     const docked = !!(st.orig.startAttachment || st.orig.endAttachment)
     const across = f1 !== st.f0 && !docked ? shiftStoreys(st.orig, f1 - st.f0, floorsTTB) : null
+    let [ndx, ndy] = across ? drag.across : drag.held
     const home = across?.floor ?? st.floor
     const bpts = across ? boardPts(across.pts ?? [], home) : st.bpts
-    const jump = across ? mapY(f1, 0) - mapY(st.f0, 0) : 0
+    const jump = across ? stackY(f1, 0) - stackY(st.f0, 0) : 0
     // a Wand lands on what it is moved next to (round 3, 27.10.2026): the whole wall shifts so its
     // nearest corner sits on a Wand, a Fläche edge or the outline of the storey it goes to
     const snap = st.orig.role === 'wand' && stack
@@ -211,7 +213,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
   // (`live`, Whiteboard · showDrag): the ring is clipped to its storey's section, and a translated
   // clip would move along.
   const circleDrag = useRef<{
-    id: string; sx: number; sy: number; x0: number; by0: number; floor: number; moved: boolean
+    id: string; sx: number; sy: number; from: [number, number]; x0: number; by0: number; floor: number; moved: boolean
     /** the floor as stored (absent on a flat sheet) – what the audit row names */
     storedFloor: number | undefined
     live: boolean; nodes: Element[]
@@ -229,12 +231,12 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     const select = () => { setAnnoTap(tap); setSelId(id); setSelIds([]) }
     // selected for its read-only panel, never moved (see drawDown)
     press(e, id, select, readOnly ? null : (sx, sy) => {
-      circleDrag.current = { id, sx, sy, x0: a.x ?? 0, by0: mapY(a.floor, a.y ?? 0), floor: a.floor ?? 0, storedFloor: a.floor, moved: false, live: stack, nodes: [], last: null }
+      circleDrag.current = { id, sx, sy, from: toNorm(sx, sy) ?? [0, 0], x0: a.x ?? 0, by0: stackY(a.floor, a.y ?? 0), floor: a.floor ?? 0, storedFloor: a.floor, moved: false, live: stack, nodes: [], last: null }
     })
   }
   const circleMove = (e: React.PointerEvent) => {
     const st = circleDrag.current; if (!st) return
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
+    const unit = boardUnit(); if (!unit) return
     if (!st.moved) {
       if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < DRAG_DEADZONE_PX) return
       if (st.live) pushPast() // one checkpoint per drag (off the stack: on release)
@@ -242,13 +244,13 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       else st.nodes = [...(boardRef.current?.querySelectorAll('[data-circle-id]') ?? [])].filter((n) => n.getAttribute('data-circle-id') === st.id)
       st.moved = true
     }
-    const ndx = (e.clientX - st.sx) / rect.width, ndy = (e.clientY - st.sy) / rect.height
+    const [ndx, ndy] = step(st.from, (e.clientX - st.sx) / unit.w, (e.clientY - st.sy) / unit.h).held
     // the storey stays put (a cordon belongs to the sheet it was drawn on): board-global y is
     // re-localised back into that same tile, exactly as the stroke drag does
     const last = { x: st.x0 + ndx, y: localY(st.by0 + ndy, st.floor) }
     st.last = last
     if (st.live) { show(st.id, last); return }
-    const dx = (last.x - st.x0) * sW, dy = (mapY(st.floor, last.y) - st.by0) * sH
+    const dx = (last.x - st.x0) * sW, dy = (stackY(st.floor, last.y) - st.by0) * sH
     st.nodes.forEach((n) => shift(n, dx, dy))
   }
   const circleUp = () => {
@@ -303,13 +305,13 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // so dragging the label "moved everything". Stop it here (after the ours-check, before the
     // threshold return so sub-threshold frames don't leak to the stage either).
     e.stopPropagation()
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
+    const unit = boardUnit(); if (!unit) return
     if (!st.moved) {
       if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < 6) return // tap, not a drag
       st.moved = true
     }
-    const ndx = st.dx0 + (e.clientX - st.sx) / rect.width
-    const ndy = st.dy0 + (e.clientY - st.sy) / rect.height
+    const ndx = st.dx0 + (e.clientX - st.sx) / unit.w
+    const ndy = st.dy0 + (e.clientY - st.sy) / unit.h
     st.last = { labelDx: ndx, labelDy: ndy }
     shift(st.el, (ndx - st.dx0) * sW, (ndy - st.dy0) * sH)
   }

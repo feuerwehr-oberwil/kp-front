@@ -31,6 +31,7 @@ import type { usePlanDraft } from './usePlanDraft'
 import type { usePlanMeasure } from './usePlanMeasure'
 import type { useWbRotor } from './useWbRotor'
 import type { PlanLogExtra } from './Whiteboard'
+import { thinAcross, type BoardGeometry } from '../lib/floorArrangement'
 
 const TEAM_COLORS = appConfig.drawing.teamColors // distinct accent per team (cycled)
 
@@ -56,9 +57,12 @@ interface Args {
    *  one takes its storey (lib/floorPackBinding · withDrawingStorey); empty elsewhere */
   drawings: readonly SheetDrawing[]
   toNorm: (clientX: number, clientY: number) => [number, number] | null
-  floorAt: (y: number) => number
-  localY: (y: number, floor: number) => number
-  mapY: (floor: number | undefined, ly: number) => number
+  /** the board on the glass: `w` is one storey's width in client px */
+  boardUnit: () => { w: number } | null
+  /** a stored point → client px */
+  toClient: (floor: number | undefined, x: number, y: number) => { x: number; y: number } | null
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   sW: number
   sH: number
   /** a storey tile's height / width (lib/whiteboard · tileAspectOf) – a Durchgang's turn on its wall */
@@ -69,7 +73,6 @@ interface Args {
   applyView: BoardView['applyView']
   zoomTo: BoardView['zoomTo']
   canvasRef: React.RefObject<HTMLDivElement | null>
-  boardRef: React.RefObject<HTMLDivElement | null>
   /** the placement press in flight — the Whiteboard's, because the rotor's claim ring reads it too */
   inkTapRef: React.MutableRefObject<InkTap | null>
   /** the hooks this one drives: the draft in the hand, the Rotation's claim ring, Maßstab/Messen */
@@ -107,10 +110,11 @@ interface Args {
 /** The ink overlay's pointer handlers and the placement they make; see the file header. */
 export function usePlanCreate({
   tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings,
-  toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef,
+  toNorm, toClient, boardUnit, geo, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, inkTapRef,
   planDraft, rotor, measure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
   sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId, tapZoomPress, tapZoomOwns,
 }: Args) {
+  const { floorAt, place, held, localY, stackY, mapX, mapY } = geo
   const {
     draft, setDraft, circleDraft, setCircleDraft, draftAttachmentsRef, draftFloorRef, setDraftRole, inking, noding, lineMode, areaMode,
     updatePlanDraftMagnet, finishPlanDraftMagnet, addLine, addArea, addCircle, grundriss, tapPoint, showRing,
@@ -118,7 +122,7 @@ export function usePlanCreate({
   // a Leitung's ends couple (the draft magnet); a Wand is layout and couples to nothing
   const magnetic = tool === 'line' && !grundriss
   const { claimRotTarget, clearRotMagnet, rotMagnetRef, rotPanPaused: rotPanPausedRef } = rotor
-  const { calNodes, setCalNodes, setCalPrompt, calWhyRef, setRefMInput, lastRefM, calibrated, setMeasPath } = measure
+  const { calNodes, setCalNodes, setCalPrompt, calWhyRef, setRefMInput, lastRefM, calibrated, setMeasPath, measMode } = measure
   // two-finger pinch tracking ON the create-tool ink overlay, so the user can pinch-zoom the
   // plan WITHOUT leaving the active draw/measure tool (the overlay otherwise swallows pointers)
   const inkPtrs = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -166,9 +170,9 @@ export function usePlanCreate({
   const hoverDoor = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' || tool !== 'symbol' || pending !== DOOR_SYMBOL || !stack) { if (doorGhost) setDoorGhost(null); return }
     const n = toNorm(e.clientX, e.clientY); if (!n) return
-    const floor = floorAt(n[1]), y = localY(n[1], floor)
-    const seat = doorSeat(n[0], y, floor)
-    setDoorGhost(seat ? { x: seat.x, y: seat.y, floor, rotation: seat.rotation } : { x: n[0], y, floor, rotation: 0 })
+    const floor = floorAt(n[1]), [x, y] = place(n, floor)
+    const seat = doorSeat(x, y, floor)
+    setDoorGhost(seat ? { x: seat.x, y: seat.y, floor, rotation: seat.rotation } : { x, y, floor, rotation: 0 })
   }
 
   // --- create-tool interactions (on the ink overlay) ---
@@ -195,7 +199,7 @@ export function usePlanCreate({
     const n = toNorm(e.clientX, e.clientY); if (!n) return
     e.stopPropagation() // placement owns this pointer — don't let the stage ALSO start a board pan
     const floor = stack ? floorAt(n[1]) : 0
-    const x = n[0], y = localY(n[1], floor)
+    const [x, y] = place(n, floor)
     if (magnetic) {
       const atStart = !draft?.length
       if (atStart) draftAttachmentsRef.current = {}
@@ -229,7 +233,7 @@ export function usePlanCreate({
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     inkTapRef.current = { x: e.clientX, y: e.clientY, px: posRef.current.x, py: posRef.current.y, moved: false }
     // …and a two-point shape's tap may claim a symbol: press, hold until the ring closes, let go
-    if (rotPlacing) claimRotTarget({ x: e.clientX, y: e.clientY })
+    if (rotPlacing) claimRotTarget({ x: e.clientX, y: e.clientY }, floor)
     // a finger sees where the point will land while it presses (the mouse already did, hovering)
     if (noding) showRing(n, floor, e.pointerType === 'mouse')
   }
@@ -256,7 +260,7 @@ export function usePlanCreate({
   const placeNode = (e: React.PointerEvent) => {
     const n = toNorm(e.clientX, e.clientY); if (!n) return
     let floor = stack ? floorAt(n[1]) : 0
-    let x = n[0], y = localY(n[1], floor)
+    let [x, y] = place(n, floor)
     // a two-point shape's tap lands ON the symbol whose ring closed under it, not beside it
     if (rotPlacing) {
       const claimed = rotMagnetRef.current?.armed ? rotMagnetRef.current : null
@@ -277,7 +281,8 @@ export function usePlanCreate({
       // «Massstab» (usePlanMeasure); a locked surface just can't measure until someone with edit
       // rights has set the scale – the panel says exactly that.
       if (!calibrated) return
-      setMeasPath((p) => [...p, n])
+      // a Fläche is measured on one storey, its first point's; a Strecke may go on on another
+      setMeasPath((p) => [...p, measMode === 'area' && p.length ? held(n, floorAt(p[0][1])) : n])
       return
     }
     if (noding) {
@@ -343,7 +348,10 @@ export function usePlanCreate({
         // ⚠️ y is normalized against the board HEIGHT and sizeN against its WIDTH, so the two
         // axes are only comparable once y is scaled by the board's own proportions
         const f0 = rotStart[2] ?? floor
-        const gy0 = mapY(f0, rotStart[1]), gy1 = mapY(floor, y)
+        // …and where the storeys stand apart its second point stays on the first one's storey: a loop
+        // over the gap would lie on neither
+        if (geo.apart && floor !== f0) { [x, y] = place([x, stackY(floor, y)], f0); floor = f0 }
+        const gy0 = stackY(f0, rotStart[1]), gy1 = stackY(floor, y)
         const dx = x - rotStart[0], dy = (gy1 - gy0) * (sH / sW)
         const span = Math.hypot(dx, dy)
         const apart = span >= SHAPE_MIN_N
@@ -393,7 +401,8 @@ export function usePlanCreate({
       // a two-point shape's press keeps its claim under the travelling finger
       if (rotPlacing) {
         const wasPaused = rotPanPausedRef.current
-        claimRotTarget({ x: e.clientX, y: e.clientY })
+        const at = toNorm(e.clientX, e.clientY)
+        claimRotTarget({ x: e.clientX, y: e.clientY }, at && stack ? floorAt(at[1]) : 0)
         // while the ring fills the board must not pan (rotPanPaused): the wobble budget is the
         // magnet radius, not the tap threshold below. Leaving the ring hands the pan back —
         // re-anchored to where the finger rests now, so the board doesn't jump by the wobble.
@@ -409,7 +418,7 @@ export function usePlanCreate({
       }
       const n = toNorm(e.clientX, e.clientY)
       const floor = n && stack ? floorAt(n[1]) : draftFloorRef.current
-      if (magnetic && n) updatePlanDraftMagnet([n[0], localY(n[1], floor), floor], 'move')
+      if (magnetic && n) updatePlanDraftMagnet(place(n, floor), 'move')
       // node tool: drag pans the board (and disqualifies the tap). 8px of slop tolerates finger
       // jitter so a still tap still places. Pan from the recorded origin, like useBoardGestures.
       const st = inkTapRef.current, dx = e.clientX - st.x, dy = e.clientY - st.y
@@ -428,17 +437,16 @@ export function usePlanCreate({
       return
     }
     if (circleDraft) {
-      // the board rect IS the plan's px box (toNorm works in the same space), so the radius is
-      // the pointer's distance from the centre as a fraction of the sheet's width
-      const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
-      const cx = rect.left + circleDraft.x * rect.width, cy = rect.top + mapY(circleDraft.floor, circleDraft.y) * rect.height
-      setCircleDraft({ ...circleDraft, r: Math.hypot(e.clientX - cx, e.clientY - cy) / rect.width })
+      // the radius is the pointer's distance from the centre as a fraction of the sheet's width
+      const c = toClient(circleDraft.floor, circleDraft.x, circleDraft.y), unit = boardUnit(); if (!c || !unit) return
+      setCircleDraft({ ...circleDraft, r: Math.hypot(e.clientX - c.x, e.clientY - c.y) / unit.w })
       return
     }
     if (!inking || !draft) return
     const n = toNorm(e.clientX, e.clientY); if (n) {
-      const floor = stack ? floorAt(n[1]) : draftFloorRef.current
-      const p: BoardPoint = [n[0], localY(n[1], floor), floor]
+      // a Fläche is one storey's: where the storeys stand apart it stays on its first, at its edge
+      const floor = stack && !(geo.apart && tool === 'area') ? floorAt(n[1]) : draftFloorRef.current
+      const p = place(n, floor)
       if (tool === 'line') { updatePlanDraftMagnet(p, 'move'); ink.push(p) }
       else setDraft((d) => (d ? [...d, p] : [p]))
     }
@@ -474,7 +482,7 @@ export function usePlanCreate({
     // A dragged Fläche: the same thinned stroke as a freehand Linie, closed into a ring. No
     // magnet and no attachments — those belong to a Leitung's ends, and an area has none.
     if (tool === 'area' && areaMode === 'freehand' && draft) {
-      const px = draft.map(([x, y, floor]): [number, number] => [x * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
+      const px = draft.map(([x, y, floor]): [number, number] => [mapX(floor ?? draftFloorRef.current, x) * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
       if (released && !isTapStroke(px)) {
         const idx = rdpIndices(px, FREEHAND_SIMPLIFY_PX)
         if (idx.length >= minPoints('area')) addArea(idx.map((i) => draft[i]))
@@ -491,13 +499,15 @@ export function usePlanCreate({
       // thin the raw stroke into a clean, editable polyline (drops the point clusters a slow finger
       // dumps at the start/end). Node-mode lines keep their explicit taps (finishShape doesn't thin).
       const stroke = [...draft, ...ink.take()]
-      const px = stroke.map(([x, y, floor]): [number, number] => [x * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
-      if (released && !isTapStroke(px)) {
-        const idx = rdpIndices(px, FREEHAND_SIMPLIFY_PX)
-        addLine(idx.map((i) => stroke[i]))
-      } else {
+      const px = stroke.map(([x, y, floor]): [number, number] => [mapX(floor ?? draftFloorRef.current, x) * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
+      const { startAttachment, endAttachment } = draftAttachmentsRef.current
+      const line = !released || isTapStroke(px) ? []
+        : geo.apart ? thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
+          : rdpIndices(px, FREEHAND_SIMPLIFY_PX).map((i) => stroke[i])
+      if (line.length) addLine(line)
+      else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────
-        // The stroke went nowhere (or was cut off), so nothing may be left behind — least of all the start
+        // The stroke went nowhere (or was cut off, or shows on no storey), so nothing may be left behind — least of all the start
         // attachment that armed the instant the finger landed on a target (lineAttachments ·
         // armDwell). Without this the next line drawn anywhere on the plan inherited it.
         draftAttachmentsRef.current = {}

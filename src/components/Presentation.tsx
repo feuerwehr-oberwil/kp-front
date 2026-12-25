@@ -359,31 +359,32 @@ export function MapRings({ mapRef, rings, strokes = [], presenter, onUnmark }: {
   )
 }
 
-/** The rings and lines on a plan: children of the board, placed in plan space (`mapY` stacks
- *  storeys). */
-export function BoardRings({ rings, strokes = [], presenter, mapY, size, onUnmark }: {
+/** The rings and lines on a plan: children of the board, placed in plan space (`at`: a stored
+ *  point → 0..1 of the drawn board). */
+export function BoardRings({ rings, strokes = [], presenter, at: spot, size, onUnmark }: {
   rings: Ring[]
   strokes?: Stroke[]
   presenter: string | null
   onUnmark?: Unmark
-  mapY: (floor: number | undefined, y: number) => number
+  at: (floor: number, x: number, y: number) => { x: number; y: number }
   /** the board's drawn size (px), so the tags can be kept apart on screen */
   size: { w: number; h: number }
 }) {
-  const at = (r: Ring) => (r.at.x == null || r.at.y == null ? null : { x: r.at.x * size.w, y: mapY(r.at.floor ?? 0, r.at.y) * size.h })
-  const tags = tagsFor(rings, at)
+  const spotOf = (r: Ring) => (r.at.x == null || r.at.y == null ? null : spot(r.at.floor ?? 0, r.at.x, r.at.y))
+  const tags = tagsFor(rings, (r) => { const q = spotOf(r); return q && { x: q.x * size.w, y: q.y * size.h } })
   if (!rings.length && !strokes.length) return null
   return (
     <div className="present-rings">
       {strokes.map((s) => {
-        const pts = s.line.points.map(([x, y]) => ({ x, y: mapY(s.line.floor ?? 0, y) }))
+        const pts = s.line.points.map(([x, y]) => spot(s.line.floor ?? 0, x, y))
         const last = pts[pts.length - 1]
         return <LineMark key={s.key} s={s} presenter={presenter} d={pathOf(pts)} scaled tip={last ? { x: `${last.x * 100}%`, y: `${last.y * 100}%` } : null} onUnmark={onUnmark} />
       })}
-      {rings.map((r) => r.at.x == null || r.at.y == null ? null : (
-        <RingMark key={r.key} r={r} presenter={presenter} tag={tags[r.key]} onUnmark={onUnmark}
-          style={{ left: `${r.at.x * 100}%`, top: `${mapY(r.at.floor ?? 0, r.at.y) * 100}%` }} />
-      ))}
+      {rings.map((r) => {
+        const q = spotOf(r)
+        return q && <RingMark key={r.key} r={r} presenter={presenter} tag={tags[r.key]} onUnmark={onUnmark}
+          style={{ left: `${q.x * 100}%`, top: `${q.y * 100}%` }} />
+      })}
     </div>
   )
 }

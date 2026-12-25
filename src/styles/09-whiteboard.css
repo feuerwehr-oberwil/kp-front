@@ -558,6 +558,23 @@
 /* the rows are THE ListRow, rail density (--tap), the Messungen chip's row (LISTS.8, 17.11.2026) */
 .wb-readings .list-card { padding: 0 var(--sp-1); }
 
+/* The storeys side by side on a very wide screen (lib/floorArrangement): the board is only the room
+   they stand in, and each storey is a sheet of its own with the stack's outline. Its name stands in
+   the strip above it, left – never on the drawing, never over the column beside it. The strip shrinks
+   with the board, so a board zoomed out (--wb-zoom under 1) shrinks the name to stay in it. */
+.wb-board-grid, :root[data-theme="night"] .wb-board-grid { background: none; box-shadow: none; }
+.wb-board-grid > .wb-floor, :root[data-theme="night"] .wb-board-grid > .wb-floor { border-bottom: none; }
+.wb-board-grid > .wb-floor { background: var(--board-bg); box-shadow: inset 0 0 0 1.5px var(--ink-45), var(--e3); }
+:root[data-theme="night"] .wb-board-grid > .wb-floor { box-shadow: inset 0 0 0 2px var(--ink-28), var(--e3); }
+.wb-board-grid > .wb-floor.wb-floor-drop, :root[data-theme="night"] .wb-board-grid > .wb-floor.wb-floor-drop {
+  background: linear-gradient(var(--sel-wash), var(--sel-wash)), var(--board-bg); box-shadow: inset 0 0 0 2px var(--sel); }
+.wb-board-grid .wb-floor-label { --fit: min(1, var(--wb-zoom, 1) * 1.15); top: auto; bottom: calc(100% + 6px * var(--fit)); left: 0; right: auto; translate: none;
+  scale: var(--fit); transform-origin: 0 100%; }
+/* …and the Messungen are one list beside them, storey after storey; longer than the board it scrolls
+   (useBoardView leaves it the wheel) */
+.wb-readings-list { right: calc(100% + var(--sp-4)); display: flex; flex-direction: column; gap: var(--sp-2); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.wb-readings-list section { position: static; flex: none; overflow: visible; }
+
 /* (.wb-north-dial / -btn / -ring / -needle / -n are gone, 30.08.: the north dial was drawn ON the
    topmost storey tile, so it panned and zoomed with the paper. It is a tile in the plan rail's
    footer now, like the Karte's compass — PlanCompass.module.css.) */

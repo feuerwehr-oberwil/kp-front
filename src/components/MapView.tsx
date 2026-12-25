@@ -81,7 +81,7 @@ import { clearLiveGeometry, holdLiveGesture, showLiveGeometry, useLiveDrawing, u
 import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
-import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
+import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointSignRadiusPx } from '../lib/mapImages'
 import { layerDataSnapshot } from '../lib/layerData'
 import { magnetLayerPoints } from '../lib/layerPoints'
 import { attachInsetPx, lineJoints, boundaryPoint, DETACH_SHOW_PROGRESS, dwellFor, forkPortPoint, gpsGuard, moveLineBody, relationshipNetwork, resolveLinePoints, TRUPP_AIM_DWELL_MS, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
@@ -642,14 +642,14 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     const ll = map.unproject(port)
     return [ll.lng, ll.lat]
   }
-  // an end on an Ebene's point (a Hydrant) stops at its white plate's edge, which lies UNDER the
+  // an end on an Ebene's point (a Hydrant) stops at its ring's edge, which lies UNDER the
   // ink (MapLayers draws the Ebenen first) – so no tuck, unlike a glyph. From the point the
   // attachment carries, Ebene on or off: the line stays where it was drawn (types · LayerPointTarget).
   const layerPoint = (target: LayerPointTarget, toward: LngLat): LngLat => {
     const map = mapReady ? mapInst.current : null
     if (!map) return target.at
     const c = map.project(target.at), t = map.project(toward)
-    const ll = map.unproject(boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: pointPlateRadiusPx(zoom) }, [t.x, t.y], 0))
+    const ll = map.unproject(boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: pointSignRadiusPx(zoom) }, [t.x, t.y], 0))
     return [ll.lng, ll.lat]
   }
   for (const l of attachmentLines) resolved.set(l.id, resolveLinePoints(l, { lines: attachmentLines, objectPoint, linePoint, layerPoint }))

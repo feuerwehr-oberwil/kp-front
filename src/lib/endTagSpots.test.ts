@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { endTagLabel, endTagOffset, endTagSide, endTagText, placeEndTag, planArrowBackPx, tagSize } from './endTagSpots'
+import { boardPts, drawnTail, endTagLabel, endTagOffset, endTagSide, endTagText, placeEndTag, planArrowBackPx, tagSize } from './endTagSpots'
+import { boardGeometry } from './floorArrangement'
 
 // Sweep 28.10.2026 #8b: the plan's end tag is pinned to its line and dodges what stands there –
 // «i'm a bit worried if there are other symbols in the vicinity that they'll get blocked».
@@ -68,5 +69,15 @@ describe('the person on a Leitung, on its end tag', () => {
 
   it('a second row makes the estimated box one line taller, as wide as its longer row', () => {
     expect(tagSize('1\nFrei N.')).toEqual({ w: tagSize('Frei N.').w, h: tagSize('1').h + 12.5 })
+  })
+})
+
+describe('drawnTail — in the stack', () => {
+  it('is the line itself to the last digit, so its tag keeps its side', () => {
+    const stack = boardGeometry(true, [0], 1, null)
+    const line = { id: 'l', kind: 'draw' as const, floor: 0, lineNo: 1, pts: [[200, 250.1, 0], [210, 260.1, 0]] as [number, number, number][] }
+    const pts = boardPts(line, 1, 1, stack)
+    expect(drawnTail(line, 1, 1, stack)).toEqual(pts)
+    expect(endTagSide(drawnTail(line, 1, 1, stack))).toBe(endTagSide(pts))
   })
 })

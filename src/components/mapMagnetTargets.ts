@@ -2,7 +2,7 @@ import type { Drawing, Entity, LineAttachment, LngLat, Trupp } from '../types'
 import { boundaryPoint, DEFAULT_OBJECT_ROUTING, DETACH_RADIUS_PX, isMagnetEntity, lineEndTargets, MAGNET_RADIUS_PX, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { markerTakesLineEnd, truppIdForAttachment, type LinkableLine } from '../lib/truppLines'
 import { symPx, teamStripPx, TEAM_DOT_PX } from '../lib/mapView'
-import { pointPlateRadiusPx } from '../lib/mapImages'
+import { pointSignRadiusPx } from '../lib/mapImages'
 import type { LayerPoint } from '../lib/layerPoints'
 
 /** The slice of a MapLibre map the target walk needs — the live map passes as it is. */
@@ -39,7 +39,7 @@ export const DRAFT_SOURCE = '__draft__'
  * one magnet (lib/useDraftMagnet, MapView · candidatesAt; the Plan's twin is Whiteboard ·
  * planCandidatesAt). Symbols offer the nearest point of their glyph box, a Trupp marker the
  * nearest point of its [dot][name] strip, an Ebene's point (a Hydrant) the nearest point of its
- * white plate, and line ends their free ports. `draftStart` is the
+ * ring, and line ends their free ports. `draftStart` is the
  * claim a draft's first end has already made, so one stroke cannot put a Trupp on both ends.
  * ⚠️ Hidden is no magnet, for every kind (owner, Üben feedback 27.11.2026): a symbol, vehicle or
  * Trupp marker on a layer switched off (`entityShown`), an Ebene that is off (the caller's
@@ -81,20 +81,20 @@ export function mapMagnetTargets(map: MapProjector, scene: MagnetScene, sourceId
   // is covered too). The reach is the held target's, which is wider than a new one's.
   const layerTargets: MagneticTarget[] = []
   if (layerPoints.length) {
-    const plate = pointPlateRadiusPx(zoom)
-    const reach = Math.max(MAGNET_RADIUS_PX, DETACH_RADIUS_PX) + plate + 5
+    const signR = pointSignRadiusPx(zoom)
+    const reach = Math.max(MAGNET_RADIUS_PX, DETACH_RADIUS_PX) + signR + 5
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => map.unproject([pointer.x + sx * reach, pointer.y + sy * reach]))
     const w = Math.min(...corners.map((c) => c.lng)), e = Math.max(...corners.map((c) => c.lng))
     const s = Math.min(...corners.map((c) => c.lat)), n = Math.max(...corners.map((c) => c.lat))
     // a point under a PLACED symbol or vehicle on screen is that object's: the operator's own
-    // Hydrant set on the layer one must win the snap, not the smaller plate beneath it
+    // Hydrant set on the layer one must win the snap, not the smaller sign beneath it
     const covers = entities.flatMap((x) => (x.kind === 'symbol' || x.kind === 'vehicle') && Array.isArray(x.coord) && entityShown(x)
       ? [{ c: map.project(x.coord), r: symPx(x.kind, x.coord[1], zoom, symMul) / 2 }] : [])
     for (const points of layerPoints) for (const p of points) {
       if (p.at[0] < w || p.at[0] > e || p.at[1] < s || p.at[1] > n) continue
       const c = map.project(p.at)
       if (covers.some((o) => Math.hypot(o.c.x - c.x, o.c.y - c.y) < o.r)) continue
-      layerTargets.push({ key: `layer:${p.layer}:${p.id}`, target: { kind: 'layer', ...p }, point: boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: plate }, [pointer.x, pointer.y]), defaultRouting: DEFAULT_OBJECT_ROUTING })
+      layerTargets.push({ key: `layer:${p.layer}:${p.id}`, target: { kind: 'layer', ...p }, point: boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: signR }, [pointer.x, pointer.y]), defaultRouting: DEFAULT_OBJECT_ROUTING })
     }
   }
   const px = (c: LngLat): [number, number] => { const p = map.project(c); return [p.x, p.y] }
