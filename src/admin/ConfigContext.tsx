@@ -40,8 +40,11 @@ type Child<T, K> = T extends readonly (infer E)[] ? (K extends number ? E : neve
 export type ConfigPath = Path<DeploymentConfig>
 type ConfigValue<P extends ConfigPath> = PathValue<DeploymentConfig, P>
 /** The paths whose value is a `V` (when set): `ConfigPathTo<number>` for a number box. */
-export type ConfigPathTo<V> = ConfigPath extends infer P
-  ? P extends ConfigPath ? (NonNullable<ConfigValue<P>> extends V ? P : never) : never
+export type ConfigPathTo<V> = PathTo<ConfigPath, V>
+// ⚠️ `P` is bound to «some tuple», not to `ConfigPath`: with that bound the compiler compares each of
+// the 300 paths with all others, which made 2.4 million types – most of the memory of the type check.
+type PathTo<P extends readonly unknown[], V> = P extends unknown
+  ? (NonNullable<PathValue<DeploymentConfig, P>> extends V ? P : never)
   : never
 
 // Immutably set a nested path on the draft, creating intermediate containers as needed.

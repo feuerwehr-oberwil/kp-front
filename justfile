@@ -306,7 +306,7 @@ ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 # their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); the build is the
 # only step that parses CSS; sourcemaps exist, are referenced by no
 # shipped file and are not precached (docs/SOURCEMAPS.md); the bundle budget is +5 % against
-# scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
+# scripts/bundle-baseline.json; no shipped script holds a regex the browser floor cannot read; site/ is served verbatim, so its generated pages must match their
 # sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
 # and an expiry; the full tree at moderate is the daily upstream-apis.yml job. The license audit
 # fails on a production dependency with an AGPL-incompatible license. The steps in `_ci-frontend`
@@ -343,6 +343,7 @@ _frontend-build:
     pnpm exec vite build
     node scripts/check-sourcemaps.mjs
     node scripts/check-bundle-size.mjs
+    node scripts/check-browser-syntax.mjs
 
 # (CI's «Frontend static» job runs it beside ci-frontend. It is not part of ci-frontend, so the
 # pre-push hook skips it: beside the untyped rules eslint went past its heap, and alone it takes

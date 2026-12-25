@@ -222,6 +222,17 @@ describe('report journal rows', () => {
     expect(rows[1].area).toBe('Info')
   })
 
+  it('prints what somebody wrote with the word «verschoben» in it – only a move row stays off the paper', () => {
+    const row = (id: string, icon: string, text: string): TimelineEvent =>
+      ({ id, t: '09:00', at: '2026-06-23T07:00:00.000Z', icon, text, kind: 'symbol' })
+    const rows = journalRows([
+      row('note', 'pen', 'Notiz «Tor verschoben nach Süden»'),
+      row('field', 'pen', 'Abschnitt Nord: Auftrag: Tor verschoben'),
+      row('move', 'select', 'Lüfter verschoben'),
+    ], plans)
+    expect(rows.map((r) => r.id)).toEqual(['note', 'field'])
+  })
+
   // staging walk-through 25.09.2026: the paper printed «Symbol «Feuer» gesetzt» and dropped the
   // ↶ row that withdrew it, so the journal described a fire the Kroki beside it did not show.
   // Append-only means BOTH rows print.

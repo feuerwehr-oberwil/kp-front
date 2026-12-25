@@ -242,13 +242,15 @@
 /* ⚠️ The «·» stands IN the gap, not in the item after it: inside the item it travelled with it,
    so a wrapped line (a viewer's «drin 22:01 · 210 bar · ≈ 135 bar») STARTED with the
    dot. Placed in the gap, a line-leading dot falls left of the line's own box and
-   `overflow-x: clip` drops it; a line break between two values shows no separator at all
+   `overflow: clip` drops it; a line break between two values shows no separator at all
    (UI sweep 07.10.2026). Where `clip` is unknown (iOS < 16) the dot simply stays visible.
+   Both axes, not `overflow-x`: with one axis iOS 16.4 left the whole first item unpainted, so a crew's
+   card said «300 bar» without «drin 12:10» (25.12.2026).
    20px of gap (16 until hill climb r20): ~8px clear either side of the dot, well over the ~3px
    between a figure and its unit (TruppCard · UnitVal), so «29:00 · 175 bar» groups as two items,
    not as «29:00 · 175 | bar». */
 .metaLine { --meta-gap: calc(var(--sp-4) + var(--sp-1));
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px var(--meta-gap); overflow-x: clip;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px var(--meta-gap); overflow: clip;
   padding: var(--sp-2) var(--sp-3) 0; font: var(--fw-medium) var(--fs-1)/17px var(--body); color: var(--ink-dim); }
 /* An item is ONE unit, but an item wider than the whole line breaks between its word and its
    value – never inside either, so «263 bar» stays together (Sol review, PR #702; it was clipped). */

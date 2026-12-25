@@ -5110,7 +5110,10 @@ export interface components {
         };
         /** Body_capture_upload_media_api_capture_incidents__incident_id__media_post */
         Body_capture_upload_media_api_capture_incidents__incident_id__media_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_handover_pdf_api_incidents__incident_id__handover_pdf_post */
@@ -5120,36 +5123,54 @@ export interface components {
         };
         /** Body_import_csv_api_personnel_import_csv_post */
         Body_import_csv_api_personnel_import_csv_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Decisions */
             decisions?: string | null;
         };
         /** Body_import_csv_preview_api_personnel_import_csv_preview_post */
         Body_import_csv_preview_api_personnel_import_csv_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_workbook_api_station_workbook_import_post */
         Body_import_workbook_api_station_workbook_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Digest */
             digest?: string | null;
         };
         /** Body_preview_workbook_api_station_workbook_preview_post */
         Body_preview_workbook_api_station_workbook_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_read_inventory_api_station_workbook_inventory_post */
         Body_read_inventory_api_station_workbook_inventory_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_replace_reference_api_reference__dataset_id__put */
         Body_replace_reference_api_reference__dataset_id__put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Title */
             title?: string | null;
@@ -5183,12 +5204,18 @@ export interface components {
         };
         /** Body_upload_branding_api_branding__slot__post */
         Body_upload_branding_api_branding__slot__post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_media_api_incidents__incident_id__media_post */
         Body_upload_media_api_incidents__incident_id__media_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Kind */
             kind: string;
@@ -5197,7 +5224,10 @@ export interface components {
         };
         /** Body_upload_plan_api_objects__object_id__plans__module__put */
         Body_upload_plan_api_objects__object_id__plans__module__put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Title */
             title?: string | null;
