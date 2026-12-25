@@ -519,14 +519,15 @@ export async function idbSetStrict(key: string, value: unknown): Promise<boolean
 }
 
 /**
- * Write several keys in ONE transaction: all of them, or none. IndexedDB only, like `idbSetStrict` –
- * for a Blob and the record that names it (mediaQueue). Resolves true once committed.
+ * Write several keys and delete others in ONE transaction: all of it, or nothing. IndexedDB only, like
+ * `idbSetStrict` – for a Blob and the record that names it (mediaQueue). Resolves true once committed.
  */
-export async function idbSetTogether(values: ReadonlyMap<string, unknown>): Promise<boolean> {
+export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone: readonly string[] = []): Promise<boolean> {
   if (idbUnavailable) { setDegraded(true); return false }
   try {
     await tx('readwrite', (store) => {
       try {
+        for (const key of gone) store.delete(key)
         const [first] = Array.from(values, ([key, value]) => store.put(value, key))
         first.transaction?.commit?.() // before a reload can interrupt it (putValue)
         return first
