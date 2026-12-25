@@ -1108,7 +1108,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     HEADS.2/.8, 17.11.2026): framed, `--ink` (dim is `:disabled` only), a 16px glyph – Anwesenheit,
     Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste» and the Verlauf's «Art». **A list's search
     and filters sit in its LIST ROW under the head, never in the head** (owner pick 25 B,
-    17.11.2026): the field always in view and taking the slack, the filter tiles after it – the
+    17.11.2026) – except from 1920px, where they stand in the head while the field keeps 300px there
+    (`lib/pageHeadFit` · `data-search-slot`; the field is at most 760px, in the head or in its row): the field always in view and taking the slack, the filter tiles after it – the
     Anwesenheit's, the Mittel's and the Verlauf's row (a lens and an ⓘ «Legende» in the Verlauf's
     head cut its title to «V…»). **Acts up** (owner pick 2A, 18.11.2026 evening; it replaces pick
     26): every ACTION of a page stands in its head, at the right – «+ Anderes Material» in the

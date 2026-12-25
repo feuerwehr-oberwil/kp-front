@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { matchesQuery, searchQuery } from '../lib/search'
@@ -26,11 +26,13 @@ import {
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import s from './Mittel.module.css'
 import { readsStrip } from '../lib/laneVars'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { EXTRA_WIDE_QUERY, WIDE_QUERY } from '../lib/breakpoints'
+import { balanceColumns } from '../lib/balanceColumns'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
-import { ToolHits } from './inventory/ToolHits'
+import { MAX_TOOL_HITS, ToolHits } from './inventory/ToolHits'
 import { findTools, useInventory, type VehicleInventory } from '../lib/inventory'
 
 /** (the draft type lives with the Mittel rules, lib/mittel; re-exported for the view's callers) */
@@ -60,6 +62,27 @@ function StockLeft({ remaining, total }: { remaining: number; total: number }) {
   return remaining < 0
     ? <span className={cx(s.noch, s.over)}>{fillTemplate(M.stockOver, { n: -remaining })}</span>
     : <span className={s.noch}>{fillTemplate(M.stockLeft, { n: remaining, total })}</span>
+}
+
+/** One group of the list, as `GroupColumns` places it. */
+interface ListGroup { key: string; rows: number; node: ReactNode }
+
+/** The groups of the list. On a wide screen in columns without holes: 3 from Full HD, 4 on a 27-inch
+ *  monitor, read (and tabbed) down one column, then the next. A group's height counts its rows at
+ *  rest, so a row that opens never sends a group to another column. Below, the groups are the list's
+ *  own children and its grid places them. */
+function GroupColumns({ groups }: { groups: ListGroup[] }) {
+  const wide = useMediaQuery(WIDE_QUERY)
+  const extraWide = useMediaQuery(EXTRA_WIDE_QUERY)
+  if (!wide) return groups.map((g) => g.node)
+  return (
+    <div className={s.columns}>
+      {/* the group's head and the gap under it take about a row */}
+      {balanceColumns(groups, extraWide ? 4 : 3, (g) => g.rows + 1).map((col) => (
+        <div key={col[0].key}>{col.map((g) => g.node)}</div>
+      ))}
+    </div>
+  )
 }
 
 // The Mittel surface: a deliberately lean material-use log. ONE primary list (decision
@@ -302,9 +325,73 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     ? <ToolHits hits={toolHits} label={appConfig.copy.inventory.onVehicles} onRecord={canEdit ? recordTool : undefined} />
     : null
 
+  /** the tools as one more group of the list, as high as it is drawn: the hits past the cap are one row */
+  const toolGroup: ListGroup[] = toolRows ? [{ key: 'tools', rows: Math.min(toolHits.length, MAX_TOOL_HITS + 1), node: <Fragment key="tools">{toolRows}</Fragment> }] : []
+
   // ONE ROW (lib/pageHeadFit)
   const headRef = useRef<HTMLElement>(null)
-  usePageHeadFit(headRef, [lines, captureUsage?.writes, captureUsage?.lastAt, canEdit].join('|'))
+  const hasSearch = !empty || inventory.length > 0
+  const searchInHead = usePageHeadFit(headRef, [lines, captureUsage?.writes, captureUsage?.lastAt, canEdit, hasSearch, categories.length > 1].join('|'))
+
+  /* the search line — the search and its filters, nothing else (pick 2A, 18.11.2026: «+ Anderes
+      Material» went up into the head). «ich suche X – X gibt es nicht – also erfasse ich X»
+      stays one motion through the create row under the list, which carries the typed name. */
+  const searchLine = (
+    <>
+      <SearchField className={c.search} value={q} onChange={setQ} placeholder={M.searchPlaceholder}
+        aria-label={M.searchPlaceholder} inputMode="search" />
+      {/* «In Verwendung» is a FILTER, not a second way of reading the surface — it narrows
+          the same catalogue to what was actually used, grouped by Fahrzeug. As a tab beside
+          «Alle» it claimed a whole segmented track in the header to say one bit. Always
+          rendered (disabled while nothing is recorded) so recording the first position does
+          not shift the line under the thumb. */}
+      <button
+        type="button"
+        className={cx(c.iconBtn, view === 'source' && c.iconBtnOn)}
+        aria-pressed={view === 'source'} disabled={lines === 0}
+        title={M.viewBySource} aria-label={M.viewBySource}
+        onClick={() => setView((v) => (v === 'source' ? 'list' : 'source'))}
+      >
+        {/* a TICK, not a truck: what the filter does is «show only the Positionen that have
+            a number on them». Grouping those by Fahrzeug is a consequence of that, not the
+            point, and a truck in a row of filters reads as a vehicle list. */}
+        {/* worded on every device (SurfaceControls · `.word`, ELEM.13): the long word beside
+            the glyph on a tablet, the short one under it on a phone */}
+        <Icon id="check" /><span className={c.word} aria-hidden="true">{phone ? M.viewBySourceWord : M.viewBySource}</span>
+      </button>
+      {/* ONE filter button, not a row of chips — the same control the Anwesenheit uses. A
+          category row is only worth its space if it is used often, and in the field it is
+          not: you search for the thing. What is picked is in the tooltip and ticked in the
+          menu; it is never printed on the button, because a label that comes and goes
+          changes the button's width and re-anchors the dropdown. Off in the source view, which has
+          no categories, but still THERE: without it «In Verwendung» slid 132px to the right
+          under the finger that had just pressed it (22.12.2026). */}
+      {categories.length > 1 && (
+        <Menu
+          trigger={
+            <button className={cx(c.iconBtn, view === 'list' && categorySel.size > 0 && c.iconBtnOn)} disabled={view !== 'list'}
+              aria-label={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}
+              title={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}>
+              <Icon id="filter" /><span className={c.word} aria-hidden="true">{M.categoryFilterWord}</span>
+            </button>
+          }
+          // headed and multi-select, like the Anwesenheit's: «Schläuche + Geräte» is a real
+          // question, and Base UI keeps the menu open on a checkbox so a set can be composed
+          // in one visit. «Alle» stays as the readable «nothing is filtered» row.
+          items={[
+            { kind: 'head' as const, label: M.categoryFilterLabel },
+            { kind: 'check' as const, label: M.categoryAll, checked: categorySel.size === 0, onChange: () => setCategorySel(new Set()) },
+            ...categories.map((c) => ({
+              kind: 'check' as const,
+              label: c,
+              checked: categorySel.has(c),
+              onChange: () => setCategorySel((sel) => { const next = new Set(sel); if (!next.delete(c)) next.add(c); return next }),
+            })),
+          ]}
+        />
+      )}
+    </>
+  )
 
   return (
     <>
@@ -316,6 +403,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
           <h2>{M.title}</h2>
           <p data-fit-check>{lines ? M.summary(lines) : M.summaryEmpty}</p>
         </div>
+        {hasSearch && <div className={s.headSearch} data-search-slot data-search-line={searchInHead || undefined}>{searchInHead && searchLine}</div>}
         <div className={s.headActions}>
           {/* the poster read-out: a footnote, so the first (and only) thing the head's ladder takes
               away when the one row runs out (lib/pageHeadFit) */}
@@ -340,71 +428,13 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
         </div>
       </header>
 
-      {/* the search line — the search and its filters, nothing else (pick 2A, 18.11.2026: «+ Anderes
-          Material» went up into the head). «ich suche X – X gibt es nicht – also erfasse ich X»
-          stays one motion through the create row under the list, which carries the typed name. */}
-      {(!empty || inventory.length > 0) && (
-        <div className={c.controls}>
-          <SearchField className={c.search} value={q} onChange={setQ} placeholder={M.searchPlaceholder}
-            aria-label={M.searchPlaceholder} inputMode="search" />
-          {/* «In Verwendung» is a FILTER, not a second way of reading the surface — it narrows
-              the same catalogue to what was actually used, grouped by Fahrzeug. As a tab beside
-              «Alle» it claimed a whole segmented track in the header to say one bit. Always
-              rendered (disabled while nothing is recorded) so recording the first position does
-              not shift the line under the thumb. */}
-          <button
-            type="button"
-            className={cx(c.iconBtn, view === 'source' && c.iconBtnOn)}
-            aria-pressed={view === 'source'} disabled={lines === 0}
-            title={M.viewBySource} aria-label={M.viewBySource}
-            onClick={() => setView((v) => (v === 'source' ? 'list' : 'source'))}
-          >
-            {/* a TICK, not a truck: what the filter does is «show only the Positionen that have
-                a number on them». Grouping those by Fahrzeug is a consequence of that, not the
-                point, and a truck in a row of filters reads as a vehicle list. */}
-            {/* worded on every device (SurfaceControls · `.word`, ELEM.13): the long word beside
-                the glyph on a tablet, the short one under it on a phone */}
-            <Icon id="check" /><span className={c.word} aria-hidden="true">{phone ? M.viewBySourceWord : M.viewBySource}</span>
-          </button>
-          {/* ONE filter button, not a row of chips — the same control the Anwesenheit uses. A
-              category row is only worth its space if it is used often, and in the field it is
-              not: you search for the thing. What is picked is in the tooltip and ticked in the
-              menu; it is never printed on the button, because a label that comes and goes
-              changes the button's width and re-anchors the dropdown. Off in the source view, which has
-              no categories, but still THERE: without it «In Verwendung» slid 132px to the right
-              under the finger that had just pressed it (22.12.2026). */}
-          {categories.length > 1 && (
-            <Menu
-              trigger={
-                <button className={cx(c.iconBtn, view === 'list' && categorySel.size > 0 && c.iconBtnOn)} disabled={view !== 'list'}
-                  aria-label={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}
-                  title={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}>
-                  <Icon id="filter" /><span className={c.word} aria-hidden="true">{M.categoryFilterWord}</span>
-                </button>
-              }
-              // headed and multi-select, like the Anwesenheit's: «Schläuche + Geräte» is a real
-              // question, and Base UI keeps the menu open on a checkbox so a set can be composed
-              // in one visit. «Alle» stays as the readable «nothing is filtered» row.
-              items={[
-                { kind: 'head' as const, label: M.categoryFilterLabel },
-                { kind: 'check' as const, label: M.categoryAll, checked: categorySel.size === 0, onChange: () => setCategorySel(new Set()) },
-                ...categories.map((c) => ({
-                  kind: 'check' as const,
-                  label: c,
-                  checked: categorySel.has(c),
-                  onChange: () => setCategorySel((sel) => { const next = new Set(sel); if (!next.delete(c)) next.add(c); return next }),
-                })),
-              ]}
-            />
-          )}
-        </div>
-      )}
+      {hasSearch && !searchInHead && <div className={cx(c.controls, s.searchLine)} data-search-line>{searchLine}</div>}
       {/* WHAT narrows the list, and the way back (button sweep HEADS.3, 17.11.2026): «In
           Verwendung», or the categories – they do not combine, the source view has no categories.
           The count only for the categories and while nothing is typed: the source view is grouped
           by Fahrzeug, so its rows are not the catalogue's. */}
       {!empty && (view === 'source' ? lines > 0 : categoryOn) && (
-        <FilterStrip className={c.strip} what={view === 'source' ? M.viewBySource : categoryOn}
+        <FilterStrip className={cx(c.strip, s.filterStrip)} what={view === 'source' ? M.viewBySource : categoryOn}
           count={view === 'source' || q.trim() ? undefined
             : { n: groups.reduce((k, g) => k + g.rows.length, 0), m: allGroups.reduce((k, g) => k + g.rows.length, 0) }}
           onClear={() => { setView('list'); setCategorySel(new Set()) }} />
@@ -454,7 +484,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
         </div>
       ) : sourceView ? (
         <div className={s.list}>
-          {bySourceShown.map((g) => (
+          <GroupColumns groups={[...bySourceShown.map((g) => ({ key: g.sourceKey, rows: g.items.length, node: (
             <section key={g.sourceKey} className={s.group}>
               <h3 className={cx(s.groupHead, !g.hasSource && s.muted)}>{g.sourceLabel}</h3>
               {g.items.map((c) => {
@@ -490,14 +520,13 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                 )
               })}
             </section>
-          ))}
-          {toolRows}
+          ) })), ...toolGroup]} />
           {createRow}
         </div>
       ) : (
         // the unified stepper list — catalogue by category, then the free-typed «Weitere»
         <div className={s.list}>
-          {groups.map((g) => (
+          <GroupColumns groups={[...groups.map((g) => ({ key: g.category, rows: g.rows.length, node: (
             <section key={g.category} className={s.group}>
               <h3 className={cx(s.groupHead, g.custom && s.muted)}>{g.category}</h3>
               {g.rows.map((row) => {
@@ -632,8 +661,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                 )
               })}
             </section>
-          ))}
-          {toolRows}
+          ) })), ...toolGroup]} />
           {createRow}
         </div>
       )}

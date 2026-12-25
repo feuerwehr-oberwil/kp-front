@@ -8,10 +8,12 @@ import { ageMinutes, type LivePerson } from '../lib/usePersonPositions'
 import { fmtDistance, haversineM } from '../lib/geo'
 import type { ZeitplanSheet } from '../lib/zeitplanPrint'
 import { cx } from '../lib/cx'
+import { useMovedRow } from '../lib/useMovedRow'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { useFieldDraft } from '../lib/useFieldDraft'
 import { appConfig } from '../config/appConfig'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { WIDE_QUERY } from '../lib/breakpoints'
 import { incidentSlot, useIncidentSlot } from '../lib/draftKeep'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { fillTemplate, fmtSpanShort, hhmm, stripUnprintable } from '../lib/format'
@@ -369,7 +371,7 @@ type PersonRowActions = {
  */
 const PersonRow = memo(function PersonRow({
   id, name, rank, guest, inactive, state, ort, hasNote, hasBlocks, locked, canEdit,
-  rosterProvider, liveText, liveAtScene, actions, copy: A,
+  rosterProvider, liveText, liveAtScene, moved, actions, copy: A,
 }: {
   id: string
   name: string
@@ -388,6 +390,8 @@ const PersonRow = memo(function PersonRow({
   /** the live-position reading, absent while this person is not sharing */
   liveText?: string
   liveAtScene: boolean
+  /** just came into this state's group (wide screens) – the row is ringed for a moment */
+  moved: boolean
   actions: PersonRowActions
   copy: typeof appConfig.copy.anwesenheit
 }) {
@@ -396,7 +400,7 @@ const PersonRow = memo(function PersonRow({
   const left = state === 'left'
   const ortLabel = ort === 'station' ? A.ortStation : A.ortScene
   return (
-    <div className={cx(s.person, present && s.isPresent, left && s.isLeft)}>
+    <div data-person={id} className={cx(s.person, present && s.isPresent, left && s.isLeft, moved && s.moved)}>
       <button
         type="button"
         className={s.personMain}
@@ -510,6 +514,9 @@ const PersonRow = memo(function PersonRow({
 /** a row's presence state from its attendance entry */
 const presenceState = (a: AttendanceEntry | undefined): 'frei' | 'present' | 'left' =>
   isPresent(a) ? 'present' : a ? 'left' : 'frei'
+
+/** The crew list's groups on a wide screen, in reading order. */
+const STATE_GROUPS = ['present', 'frei', 'left'] as const
 
 // marking them gone (the checkout rule). Order is stable alphabetical by name (A–Z, not by Grad –
 // pick M·7, 25.11.2026) so chips don't reflow under your finger while you tap.
@@ -698,6 +705,9 @@ export function AnwesenheitView({
   const isPhone = useIsPhone()
   // the roster's source, named only where this station has one (see deploymentConfig)
   const rosterProvider = personnelProviderName()
+  /** From Full HD the crew list stands in its three states side by side (`STATE_GROUPS`): a tap
+   *  moves the person to another group. Below, it is one list A–Z. */
+  const wide = useMediaQuery(WIDE_QUERY)
 
   // Distinct ranks present in the roster, most senior first — drives the quick-filter chips.
   // Only shown when at least one member carries a rank (else the row is noise).
@@ -810,11 +820,21 @@ export function AnwesenheitView({
     searchRef.current?.focus()
   }
 
+  /* Wide screens: a person whose state changes moves to another group. ONE that moves is ringed in
+   * the new place and named in that group's heading, which stays in view while the list scrolls. */
+  const listRef = useRef<HTMLDivElement>(null)
+  const byState = wide && view === 'list'
+  const stateWord = { present: A.statusPresent, frei: A.statusFrei, left: A.statusLeft }
+  const states = useMemo(() => new Map([...people, ...guests].map((p) => [p.id, presenceState(attendance[p.id])])),
+    [people, guests, attendance])
+  const { moved, keepFocus } = useMovedRow(states, rows, byState, listRef)
+
   // frei → anwesend → gegangen → frei. A present+locked member jumps to the Trupp instead.
   const cycle = (p: Person) => {
     const status = attendance[p.id]?.status
     // a locked row jumps to its Trupp instead – that leaves the list, so the search stays as it is
     if (status === 'present' && blockedIds.has(p.id)) { onJumpToTrupp(truppOfPerson.get(p.id)); return }
+    keepFocus(p.id)
     nextSearch()
     if (status === 'present') {
       onMarkLeft(p)
@@ -934,10 +954,160 @@ export function AnwesenheitView({
 
   // ONE ROW (lib/pageHeadFit): refit when what the head carries changes
   const headRef = useRef<HTMLElement>(null)
-  usePageHeadFit(headRef, [
+  const searchInHead = usePageHeadFit(headRef, [
     counts.present, counts.station, counts.scene, counts.left, captureUsage?.writes, captureUsage?.lastAt,
-    !!error, reloadPhase, loading, view, showPlan, showBands, shownH, horizonEndLabel,
+    !!error, reloadPhase, loading, view, showPlan, showBands, shownH, horizonEndLabel, rankGroup,
   ].join('|'))
+
+  /* the search and its filters, in the head or on a row of their own (`searchInHead`) – always,
+     even on an empty surface: the search is also the Gast entry */
+  const searchLine = (
+    <>
+      {/* ⚠️ This field is a search AND the entry for somebody who is not on the
+            Mannschaftsliste (see `guestOffer`), so what is typed here can end up on the
+            Personalblatt: `stripUnprintable` on the way in, and the NAME's length cap — there
+            is no second field left to clean it. Enter takes the offer when the roster has no
+            answer at all, which is the one case where the query can only have been a name. */}
+      <SearchField
+        ref={searchRef} className={c.search} value={q} onChange={(v) => setQ(stripUnprintable(v))} placeholder={A.searchPlaceholder}
+        aria-label={A.searchPlaceholder} inputMode="search" maxLength={80}
+        // a typed name nothing matches becomes the Gast (Enter adds it): capitalised as a name
+        autoCapitalize={onAddGuest ? 'words' : 'none'}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!rows.length) addGuest() } }}
+      />
+      {/* THE QUICK FILTER — «Nur Anwesende», one tap, on all three tabs (see the note at
+          `presentOnly`). It sits between the search and the funnel because that is the order
+          the questions come in: who, then who right now, then which Grad / which Status. It
+          is a plain pressed button rather than a row inside the funnel on purpose — the one
+          narrowing asked for often enough to cost a tap and not a menu. */}
+      <button
+        type="button"
+        className={cx(c.iconBtn, presentOnly && c.iconBtnOn)}
+        aria-pressed={presentOnly}
+        // The button NAMES the filter and lets `aria-pressed` carry the state, the way the
+        // «Filter» tile beside it does. A label that flips to «tippen für …» on every press is an
+        // instruction, and it made the accessible name of a control change under the finger.
+        title={A.onlyPresent}
+        aria-label={A.onlyPresent}
+        onClick={toggleOnlyPresent}
+      >
+        {/* a TICK, the same glyph Mittel's «In Verwendung» carries: both mean «show only
+            the ones that count right now». It used to be the people glyph, which read as a
+            Grad filter. */}
+        <Icon id="check" />
+        {/* its WORD, on every device (SurfaceControls · `.word`, ELEM.13): under the glyph on a
+            phone like the nav bar's tiles (EL phone sweep D2), beside it on a tablet */}
+        <span className={c.word} aria-hidden="true">{A.onlyPresentWord}</span>
+      </button>
+      {/* ⚠️ ONE «Filter» tile, one menu with a group per QUESTION – «welcher Grad» and «wer ist
+          wo» (owner pick 19, button round 17.11.2026; two tiles «Grad» + «Status» until then,
+          which made the search line three tiles wide beside a phone's field). The groups narrow
+          independently and AND together – «Of» + «anwesend» is one question; inside a group the
+          picks OR. The tile never PRINTS what it has on (that changed its width and re-anchored
+          the dropdown): the «Gefiltert:» strip under the line names both groups, the tooltip too.
+          Modal like every menu (owner, 17.11.2026 – a tap beside a menu only closes it, it never
+          cycles the presence of the name row under the finger). Grad only where the Mannschaft
+          has more than one; Status only on the crew list – the two planning tabs are about time,
+          and «wer ist im Magazin» is not a question you ask of a Zeitplan. */}
+      {(rankGroup || view === 'list') && (
+        <Menu
+          trigger={
+            <button className={cx(c.iconBtn, (rankSel.size > 0 || stateSel.size > 0 || noteOnly) && c.iconBtnOn)}
+              aria-label={facetsOn ? `${A.filterLabel} – ${facetsOn}` : A.filterLabel}
+              title={facetsOn ? `${A.filterLabel} – ${facetsOn}` : A.filterLabel}>
+              <Icon id="filter" />
+              <span className={c.word} aria-hidden="true">{A.filterWord}</span>
+            </button>
+          }
+          // CHECKBOXES, not a one-of-N: «Of + Wm» is the Kader, and that is a real question.
+          // Base UI keeps the menu open on a checkbox, which is what composing a set needs.
+          // «Alle» leads each group – the readable «nothing is filtered» state of THAT group;
+          // un-ticking your way back out is a gesture nobody would find at 3am.
+          items={[
+            ...(rankGroup ? [
+              { kind: 'head' as const, label: A.rankFilterWord },
+              { kind: 'check' as const, label: A.rankAll, checked: rankSel.size === 0, onChange: () => setRankSel(new Set()) },
+              // rankDisplay, NOT rankLabel: a rank the station's list does not cover came out
+              // as a blank row (see lib/rank)
+              ...ranksPresent.map((r) => ({
+                kind: 'check' as const,
+                label: rankDisplay(r),
+                checked: rankSel.has(r),
+                onChange: () => setRankSel((sel) => toggled(sel, r)),
+              })),
+            ] : []),
+            ...(view === 'list' ? [
+              { kind: 'head' as const, label: A.statusFilterWord },
+              // «Alle» clears the states but LEAVES the Bemerkung flag: they are separate
+              // questions, and a row under «Status» that silently switched off a checkbox
+              // below the rule would be the same trap the split Ort group was.
+              { kind: 'check' as const, label: A.statusAll, checked: stateSel.size === 0, onChange: () => setStateSel(new Set()) },
+              ...stateEntries.map((e) => ({
+                kind: 'check' as const,
+                label: <span className={cx(s.markRow, ...e.cls)}>{e.mark}{e.label}</span>,
+                checked: stateSel.has(e.key),
+                onChange: () => setStateSel((sel) => toggled(sel, e.key)),
+              })),
+              // a CHECKBOX, not one more state: «hat eine Bemerkung» is the one flag that
+              // really is orthogonal — anybody in any state can carry one. A rule divides it
+              // from the states inside the Status group (overlays/Menu: only a head ends one).
+              { kind: 'sep' as const },
+              {
+                kind: 'check' as const,
+                // ⚠️ `.markNote`, not `.statusNote` — the latter is the COPY key beside it
+                // (`A.statusNote`), and there is no such CSS class. CSS Modules resolved it to
+                // undefined and cx dropped it, so this was the one row of the menu whose mark
+                // was an empty 9px hole while every other row carried its own.
+                label: <span className={cx(s.markRow, s.markNote)}><i />{A.noteOnly}</span>,
+                checked: noteOnly,
+                onChange: setNoteOnly,
+              },
+            ] : []),
+          ]}
+        />
+      )}
+      {/* (no «+» beside the search any more: the search field itself takes a name that is not
+          on the Mannschaftsliste — see `guestOffer` and the last row of the list.) */}
+      {/* (the inline legend strip and its phone ⓘ popover are gone — both facets live in
+          the «Filter» menu above, which is also where the marks are looked up now.) */}
+    </>
+  )
+  /* «Anrückend» — the Divera answers, as the grid's first cell across all columns. Only
+   * on the unfiltered list: a search or a narrowing asks about the Mannschaft, and a block
+   * that ignored it would stand there answering a different question. */
+  const anrueckend = diveraResponsesFor && !narrowed && (
+    <AnrueckendBlock incidentId={diveraResponsesFor} people={people} attendance={attendance}
+      canEdit={canEdit} onMarkPresent={onMarkPresent} />
+  )
+
+  const personRow = (p: Person) => {
+    const a = attendance[p.id]
+    const state = presenceState(a)
+    const live = livePositions?.get(p.id)
+    const reading = live ? livePositionReading(live, incidentCenter, minuteNow) : undefined
+    return (
+      <PersonRow key={p.id} id={p.id} name={p.displayName} rank={p.rank} guest={!!p.guest}
+        inactive={!p.active} state={state} ort={ortOf(a)} hasNote={!!a?.note}
+        hasBlocks={intervalsOf(a).length > 0}
+        locked={state === 'present' && blockedIds.has(p.id)}
+        canEdit={canEdit} rosterProvider={rosterProvider}
+        liveText={reading?.text} liveAtScene={!!reading?.atScene}
+        moved={moved === p.id} actions={rowActions} copy={A} />
+    )
+  }
+
+  /* THE GAST DOOR, LAST under the matches — the same place and the same shape the Trupp
+   * picker gives it. It carries the typed name itself, so the row says what the tap will
+   * do instead of opening a field to ask again; and it wears the «Gast» badge the row it
+   * is about to create will wear, in the slot a Grad would take. */
+  const guestRow = guestOffer ? (
+    <div className={s.person}>
+      <button type="button" className={s.personMain} onClick={addGuest}>
+        <span className="ip-badge ip-badge-arch">{A.guestBadge}</span>
+        <span className={s.name}>{fillTemplate(A.addGuest, { name: guestOffer })}</span>
+      </button>
+    </div>
+  ) : null
 
   return (
     <div className={s.surface} ref={readsStrip}>
@@ -1073,6 +1243,7 @@ export function AnwesenheitView({
             </Button>
           )}
         </div>
+        <div className={s.headSearch} data-search-slot data-search-line={searchInHead || undefined}>{searchInHead && searchLine}</div>
         {/* The three readings of this Mannschaft, in a slot of their OWN rather than inside the
             action cluster. Only offered where a Zeitplan can actually be edited/read — the surface
             is inert without the shift slice wired up.
@@ -1092,116 +1263,7 @@ export function AnwesenheitView({
       {/* a closed Einsatz says so before the first tap, the Rapport's own strip (ClosedStrip) */}
       {closed && <ClosedStrip onReopen={onReopen} />}
 
-      {/* always, even on an empty surface: the search is also the Gast entry */}
-      <div className={c.controls}>
-        {/* ⚠️ This field is a search AND the entry for somebody who is not on the
-              Mannschaftsliste (see `guestOffer`), so what is typed here can end up on the
-              Personalblatt: `stripUnprintable` on the way in, and the NAME's length cap — there
-              is no second field left to clean it. Enter takes the offer when the roster has no
-              answer at all, which is the one case where the query can only have been a name. */}
-        <SearchField
-          ref={searchRef} className={c.search} value={q} onChange={(v) => setQ(stripUnprintable(v))} placeholder={A.searchPlaceholder}
-          aria-label={A.searchPlaceholder} inputMode="search" maxLength={80}
-          // a typed name nothing matches becomes the Gast (Enter adds it): capitalised as a name
-          autoCapitalize={onAddGuest ? 'words' : 'none'}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!rows.length) addGuest() } }}
-        />
-        {/* THE QUICK FILTER — «Nur Anwesende», one tap, on all three tabs (see the note at
-            `presentOnly`). It sits between the search and the funnel because that is the order
-            the questions come in: who, then who right now, then which Grad / which Status. It
-            is a plain pressed button rather than a row inside the funnel on purpose — the one
-            narrowing asked for often enough to cost a tap and not a menu. */}
-        <button
-          type="button"
-          className={cx(c.iconBtn, presentOnly && c.iconBtnOn)}
-          aria-pressed={presentOnly}
-          // The button NAMES the filter and lets `aria-pressed` carry the state, the way the
-          // «Filter» tile beside it does. A label that flips to «tippen für …» on every press is an
-          // instruction, and it made the accessible name of a control change under the finger.
-          title={A.onlyPresent}
-          aria-label={A.onlyPresent}
-          onClick={toggleOnlyPresent}
-        >
-          {/* a TICK, the same glyph Mittel's «In Verwendung» carries: both mean «show only
-              the ones that count right now». It used to be the people glyph, which read as a
-              Grad filter. */}
-          <Icon id="check" />
-          {/* its WORD, on every device (SurfaceControls · `.word`, ELEM.13): under the glyph on a
-              phone like the nav bar's tiles (EL phone sweep D2), beside it on a tablet */}
-          <span className={c.word} aria-hidden="true">{A.onlyPresentWord}</span>
-        </button>
-        {/* ⚠️ ONE «Filter» tile, one menu with a group per QUESTION – «welcher Grad» and «wer ist
-            wo» (owner pick 19, button round 17.11.2026; two tiles «Grad» + «Status» until then,
-            which made the search line three tiles wide beside a phone's field). The groups narrow
-            independently and AND together – «Of» + «anwesend» is one question; inside a group the
-            picks OR. The tile never PRINTS what it has on (that changed its width and re-anchored
-            the dropdown): the «Gefiltert:» strip under the line names both groups, the tooltip too.
-            Modal like every menu (owner, 17.11.2026 – a tap beside a menu only closes it, it never
-            cycles the presence of the name row under the finger). Grad only where the Mannschaft
-            has more than one; Status only on the crew list – the two planning tabs are about time,
-            and «wer ist im Magazin» is not a question you ask of a Zeitplan. */}
-        {(rankGroup || view === 'list') && (
-          <Menu
-            trigger={
-              <button className={cx(c.iconBtn, (rankSel.size > 0 || stateSel.size > 0 || noteOnly) && c.iconBtnOn)}
-                aria-label={facetsOn ? `${A.filterLabel} – ${facetsOn}` : A.filterLabel}
-                title={facetsOn ? `${A.filterLabel} – ${facetsOn}` : A.filterLabel}>
-                <Icon id="filter" />
-                <span className={c.word} aria-hidden="true">{A.filterWord}</span>
-              </button>
-            }
-            // CHECKBOXES, not a one-of-N: «Of + Wm» is the Kader, and that is a real question.
-            // Base UI keeps the menu open on a checkbox, which is what composing a set needs.
-            // «Alle» leads each group – the readable «nothing is filtered» state of THAT group;
-            // un-ticking your way back out is a gesture nobody would find at 3am.
-            items={[
-              ...(rankGroup ? [
-                { kind: 'head' as const, label: A.rankFilterWord },
-                { kind: 'check' as const, label: A.rankAll, checked: rankSel.size === 0, onChange: () => setRankSel(new Set()) },
-                // rankDisplay, NOT rankLabel: a rank the station's list does not cover came out
-                // as a blank row (see lib/rank)
-                ...ranksPresent.map((r) => ({
-                  kind: 'check' as const,
-                  label: rankDisplay(r),
-                  checked: rankSel.has(r),
-                  onChange: () => setRankSel((sel) => toggled(sel, r)),
-                })),
-              ] : []),
-              ...(view === 'list' ? [
-                { kind: 'head' as const, label: A.statusFilterWord },
-                // «Alle» clears the states but LEAVES the Bemerkung flag: they are separate
-                // questions, and a row under «Status» that silently switched off a checkbox
-                // below the rule would be the same trap the split Ort group was.
-                { kind: 'check' as const, label: A.statusAll, checked: stateSel.size === 0, onChange: () => setStateSel(new Set()) },
-                ...stateEntries.map((e) => ({
-                  kind: 'check' as const,
-                  label: <span className={cx(s.markRow, ...e.cls)}>{e.mark}{e.label}</span>,
-                  checked: stateSel.has(e.key),
-                  onChange: () => setStateSel((sel) => toggled(sel, e.key)),
-                })),
-                // a CHECKBOX, not one more state: «hat eine Bemerkung» is the one flag that
-                // really is orthogonal — anybody in any state can carry one. A rule divides it
-                // from the states inside the Status group (overlays/Menu: only a head ends one).
-                { kind: 'sep' as const },
-                {
-                  kind: 'check' as const,
-                  // ⚠️ `.markNote`, not `.statusNote` — the latter is the COPY key beside it
-                  // (`A.statusNote`), and there is no such CSS class. CSS Modules resolved it to
-                  // undefined and cx dropped it, so this was the one row of the menu whose mark
-                  // was an empty 9px hole while every other row carried its own.
-                  label: <span className={cx(s.markRow, s.markNote)}><i />{A.noteOnly}</span>,
-                  checked: noteOnly,
-                  onChange: setNoteOnly,
-                },
-              ] : []),
-            ]}
-          />
-        )}
-        {/* (no «+» beside the search any more: the search field itself takes a name that is not
-            on the Mannschaftsliste — see `guestOffer` and the last row of the list.) */}
-        {/* (the inline legend strip and its phone ⓘ popover are gone — both facets live in
-            the «Filter» menu above, which is also where the marks are looked up now.) */}
-      </div>
+      {!searchInHead && <div className={cx(c.controls, s.searchLine)} data-search-line>{searchLine}</div>}
       {/* WHAT narrows the list, on every tab (the three read the same filtered Mannschaft) – and
           the way back (button sweep HEADS.3, 17.11.2026). The count only while nothing is typed. */}
       {filterOn && (
@@ -1267,42 +1329,30 @@ export function AnwesenheitView({
           onReplace={onReplaceShift ?? noop}
           horizonH={horizonH}
         />
+      ) : byState ? (
+        <div className={s.states} ref={listRef}>
+          {anrueckend}
+          <div className={s.stateCols}>
+            {STATE_GROUPS.map((state) => {
+              const group = rows.filter((p) => presenceState(attendance[p.id]) === state)
+              return (
+                <section key={state} aria-labelledby={`anw-${state}`}>
+                  <h3 className={s.stateHead}>
+                    <span id={`anw-${state}`}>{stateWord[state]} <b>{group.length}</b></span>
+                    <span className={s.stateMoved} role="status">{group.find((p) => p.id === moved)?.displayName}</span>
+                  </h3>
+                  <div className={s.stateList}>{group.map(personRow)}</div>
+                </section>
+              )
+            })}
+          </div>
+          {guestRow}
+        </div>
       ) : (
         <div className={s.grid}>
-          {/* «Anrückend» — the Divera answers, as the grid's first cell across all columns. Only
-              on the unfiltered list: a search or a narrowing asks about the Mannschaft, and a block
-              that ignored it would stand there answering a different question. */}
-          {diveraResponsesFor && !narrowed && (
-            <AnrueckendBlock incidentId={diveraResponsesFor} people={people} attendance={attendance}
-              canEdit={canEdit} onMarkPresent={onMarkPresent} />
-          )}
-          {rows.map((p) => {
-            const a = attendance[p.id]
-            const state = presenceState(a)
-            const live = livePositions?.get(p.id)
-            const reading = live ? livePositionReading(live, incidentCenter, minuteNow) : undefined
-            return (
-              <PersonRow key={p.id} id={p.id} name={p.displayName} rank={p.rank} guest={!!p.guest}
-                inactive={!p.active} state={state} ort={ortOf(a)} hasNote={!!a?.note}
-                hasBlocks={intervalsOf(a).length > 0}
-                locked={state === 'present' && blockedIds.has(p.id)}
-                canEdit={canEdit} rosterProvider={rosterProvider}
-                liveText={reading?.text} liveAtScene={!!reading?.atScene}
-                actions={rowActions} copy={A} />
-            )
-          })}
-          {/* THE GAST DOOR, LAST under the matches — the same place and the same shape the Trupp
-              picker gives it. It carries the typed name itself, so the row says what the tap will
-              do instead of opening a field to ask again; and it wears the «Gast» badge the row it
-              is about to create will wear, in the slot a Grad would take. */}
-          {guestOffer && (
-            <div className={s.person}>
-              <button type="button" className={s.personMain} onClick={addGuest}>
-                <span className="ip-badge ip-badge-arch">{A.guestBadge}</span>
-                <span className={s.name}>{fillTemplate(A.addGuest, { name: guestOffer })}</span>
-              </button>
-            </div>
-          )}
+          {anrueckend}
+          {rows.map(personRow)}
+          {guestRow}
         </div>
       )}
 
