@@ -141,6 +141,22 @@ describe('BuildingFloat', () => {
     expect(reads).toEqual(['read', 'read', 'read'])
   })
 
+  it('an alarm on a phone: the card that opened by itself steps aside unread and comes back; one opened by hand stays', () => {
+    const read = vi.fn()
+    const at = (alarm: boolean) => <BuildingFloat info={base} autoOpen={!alarm} waits={alarm} onRead={read} />
+    const { rerender } = render(at(false))
+    rerender(at(true))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    rerender(at(false))
+    expect(screen.getByRole('dialog', { name: 'Gebäude' })).toBeTruthy()
+    rerender(at(true))
+    fireEvent.click(screen.getByRole('button', { name: /Steckbrief öffnen/ }))
+    rerender(<BuildingFloat info={base} autoOpen={false} onRead={read} />)
+    rerender(at(true))
+    expect(screen.getByRole('dialog', { name: 'Gebäude' })).toBeTruthy()
+  })
+
   // owner, 27.10.2026: «a clear two-step thing: first "Sofortmassnahmen" then "Gebäude"» – the
   // hazards lead the Gebäude section, no longer the card
   it('Sofortmassnahmen first, then Gebäude with its hazards ahead of the facts', () => {

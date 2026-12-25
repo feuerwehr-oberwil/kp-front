@@ -104,6 +104,18 @@ export function useMeldungKindPending(kind: Meldung['kind']): boolean {
   )
 }
 
+/**
+ * Does one of these messages stand OPEN on the strip – painted, not put aside? On a phone what can wait
+ * (the ringing question, the Gebäude card's first open) waits for it: one thing at a time.
+ */
+export function useMeldungOpen(...kinds: Meldung['kind'][]): boolean {
+  return useSyncExternalStore(
+    subscribeMeldungen,
+    () => snapshot.some((m) => kinds.includes(m.kind) && !getFolded().has(m.id)),
+    () => false,
+  )
+}
+
 export function useMeldung(m: Meldung | null) {
   const id = m?.id
   // No dependency array on purpose: the record is rebuilt every render and its handlers close

@@ -2,19 +2,24 @@ import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../config/appConfig'
 import { PhoneSettings } from '../lib/native/features'
 import type { TruppWatchSwitch } from '../lib/native/useTruppWatch'
-import { useMeldung } from '../lib/useMeldung'
+import { useIsPhone } from '../lib/useIsPhone'
+import { useMeldung, useMeldungOpen } from '../lib/useMeldung'
 
 // The phone apps, while a Trupp is inside: what this phone does NOT do for it. It stands until
 // somebody answers, because a toast at the Eintritt never reached a phone that opened the Einsatz
 // later (owner, 24.12.2026). «Klingelt hier» is the same switch as on the Trupps bell; the ✕ means
 // «not this phone», for this Einsatz.
+// On a phone's small screen the question waits while an alarm stands open on the strip; a ringing that
+// FAILED never waits.
 export function TruppWatchMeldung({ watch, canEdit }: {
   watch?: TruppWatchSwitch
   /** only who may write the Trupps does the Überwachung */
   canEdit: boolean
 }) {
   const az = appConfig.copy.atemschutz
-  const ask = canEdit ? watch?.ask : null
+  const alarmOpen = useMeldungOpen('notfall', 'atemschutz', 'alarm')
+  const waits = useIsPhone() && alarmOpen && watch?.ask !== 'failed'
+  const ask = canEdit && !waits ? watch?.ask : null
   useMeldung(!watch || !ask ? null : {
     id: 'trupp-watch',
     kind: 'watch',

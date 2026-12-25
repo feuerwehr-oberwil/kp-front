@@ -38,6 +38,9 @@ unchanged.
 - *«Einpassen» on a Plan is the bar's tile*; the top bar's twin (`TopBar · mapNav`) survives only
   where there is no bar at all (viewer-only Modul, Gebäude pick surface, replay — 20.09.2026).
 
+- *Centred cards and questions stand on the bars' edge*: the login card, every question and every small
+  centred card are `--phone-card` wide (01-tokens), one `--float-gap` from the edge. Bottom sheets keep
+  the full width.
 - *The tool stack keeps ONE gap* (sweep 30.10.2026 #7, owner's iPhone with Linie armed: «the
   unequal spacing between the toolrail, tool specific rail, "linie" info, and info» – it was 6, 6,
   8 and 16px): nav bar → tool bar → a tool's dock (led by the armed tool's name) → Messen's
