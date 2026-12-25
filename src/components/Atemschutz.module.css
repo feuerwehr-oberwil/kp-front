@@ -617,7 +617,7 @@
    the sheet's gate is wider than this one, a picker between the two widths goes full-screen. */
 @media (--phone) {
   .placeModal { top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(360px, calc(100vw - 32px)); height: auto; max-height: calc(100dvh - 32px);
+    width: var(--phone-card); height: auto; max-height: calc(100dvh - 32px);
     border-radius: var(--r-hero); }
 }
 .placeOpts { padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-2);
