@@ -9,7 +9,7 @@ brotli – every browser and both apps over HTTPS – gets that:
 * then, for a whole file in columns (app/compact_reference), at quality 10 behind the first answer:
   12–20 % smaller, and 1–5 s in a worker thread that does not hold the GIL. The next device gets it.
   An Einsatz's cut-outs stay at 5: they are made in the minute of the alarm, when the server has
-  better things to do. So does the plain form: only an app from before 25.12.2026 asks for it, and
+  better things to do. So does the plain form: only an app that does not know the columns asks for it, and
   its megabytes would take 25 s.
 
 Used by api/reference (stored files, crops) and api/station_reference (outlines). An answer sets its

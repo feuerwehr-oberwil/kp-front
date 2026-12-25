@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // The Rapport's map preview draws for what it shows, not for what is typed beside it: the sheet
-// renders with every key, and the panel is a whole map (~76 markers per key on a busy Einsatz,
-// 25.12.2026). Counted at the map element, with the real panel under the real sheet.
+// renders with every key, and the panel is a whole map (~76 markers per key on a busy Einsatz).
+// Counted at the map element, with the real panel under the real sheet.
 import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'

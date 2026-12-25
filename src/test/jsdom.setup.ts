@@ -9,7 +9,7 @@
 //   the moment it is imported, and a worker imports it once for many files (scripts/unit-pool.ts).
 // - React without owner stacks: in development every `<Element>` takes a stack trace, so that a
 //   React warning can name who created it. That was a quarter to 40 % of the time of the large
-//   component tests (25.12.2026). React stops by itself after 10,000 elements a second, and this
+//   component tests. React stops by itself after 10,000 elements a second, and this
 //   tells it that they are used up. Warnings still come, with the component stack.
 // - a `mouseup` at its end. React notes per process that the mouse is down and sends no `onSelect`
 //   until it is up again: a test that only presses would silence it for the next file.

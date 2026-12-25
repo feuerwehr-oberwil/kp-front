@@ -15,7 +15,7 @@
 // structural pseudo-class (`:not(:last-child) + *`), and any sibling inside `:not()`; a `+ *` after
 // a plain class (`.label + *`) was not in it. Name the subject (`:where(…)` keeps the
 // specificity), or say `:not(:first-child)` for `* + *`.
-// A THIRD shape (25.12.2026, the whole app in use): the same two sets with a TAG for a key –
+// A THIRD shape (found in the whole app in use): the same two sets with a TAG for a key –
 // `.metaLine > span + span`, `.name:not(:last-child) + span` – and a position asked of every element
 // (`.field > :nth-child(2)`), which marks every parent of the page as position-dependent. Any
 // insertion then restyled every later span, div, button and icon beside or below it: one Verlauf row

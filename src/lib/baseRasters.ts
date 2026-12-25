@@ -82,7 +82,7 @@ export function baseRasters(b: LayerDef, shown: boolean, { online, night, tileFa
  * The style a map opens with under the opening cover: the empty one plus the ONE base raster on
  * screen, exactly as MapLayers draws it – react-map-gl finds both in place and leaves them. A
  * `<Source>` can only add itself once the style has loaded and React has rendered again, and the
- * first tile left that much later (~0.25 s on a tablet, 25.12.2026). The vector base (the phone
+ * first tile left that much later (~0.25 s on a tablet). The vector base (the phone
  * apps) still arrives with MapLayers.
  */
 export function firstMapStyle(layers: readonly LayerDef[], look: BaseLook): StyleSpecification {

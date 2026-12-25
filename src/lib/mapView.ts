@@ -239,7 +239,7 @@ export const FIT_OPTIONS = { padding: 48, maxZoom: 18, duration: 0 } as const
 
 /** Give the map its container's size, when it has another one. ⚠️ MapLibre's `resize()` does not ask: at the
  *  same size it still clears the canvas and ends in a `moveend`, which renders all of MapView – four
- *  times after every start (measured 25.12.2026). */
+ *  times after every start (measured). */
 export function fitContainer(map: MlMap) {
   const { clientWidth, clientHeight } = map.getContainer(), { style } = map.getCanvas()
   // rounded: a fractional pixel ratio leaves the canvas a fraction of a px off its container
@@ -250,7 +250,7 @@ export function fitContainer(map: MlMap) {
  *  Einsatz's content framed, else its place. The same frame MapView's fit gives it once it has loaded: born on
  *  the bare Einsatzort, the map first fetched, decoded and drew every tile of a view nobody sees
  *  (40 at 1280×900), and only then asked for the framed one's 24 – the opening cover waited for both
- *  (measured 25.12.2026). */
+ *  (measured). */
 export const firstViewState = (
   live: { center: LngLat; zoom: number; bearing: number } | null,
   fitPoints: readonly LngLat[] | undefined,

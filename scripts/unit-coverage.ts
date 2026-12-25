@@ -3,7 +3,7 @@
 //
 // 1. It adds the reports up 50 at a time. There is one per test file, and Vitest adds each to the
 //    sum of all before it, which goes through the whole sum again every time: 42 s after the last
-//    test for about 900 reports, 2 s in batches (25.12.2026).
+//    test for about 900 reports, 2 s in batches.
 // 2. A shard measures only the files its tests loaded, and prints no percentage: the floor is for
 //    the whole suite. `just ci-unit-merge` adds the shards up, and once the files no test loads –
 //    never forget those: they are what keeps an untested surface visible as a gap, and without them

@@ -122,7 +122,7 @@ describe('the «Einsatz läuft» dot', () => {
 // `transition: background` animates the shorthand's position too: the minifier writes `background:
 // transparent` as `0 0`, a `var()` fill stands at `0% 0%`, and between the two the browser ran a
 // transition nobody can see – in the Chromium trace of a surface switch the only one that could not
-// go to the compositor, 8–9 frames of style, paint and commit for each tile tapped (25.12.2026).
+// go to the compositor, 8–9 frames of style, paint and commit for each tile tapped.
 // Nothing else of the shorthand fades here: a pressed tile's gradient comes at once either way.
 describe('a transition names the fill it fades', () => {
   it('says background-color, not the shorthand', () => {

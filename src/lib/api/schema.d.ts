@@ -718,7 +718,7 @@ export interface paths {
          *     `have` is the revision of the copy the caller holds (-1: none). When what every revision since
          *     then changed is on record here, the answer is those `changes` and the `check` of the whole blob
          *     instead of the blob – ~38 KB per follower and save on the busiest Einsatz on record
-         *     (25.12.2026, app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
+         *     (app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
          *     what the record says: a record that is wrong, or of a revision number that was given twice (the
          *     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
          *     older client) → the blob.
@@ -744,7 +744,7 @@ export interface paths {
         /**
          * Put Workspace Changes
          * @description The full save, sent as what it changes: one edit is a few hundred bytes of a blob of
-         *     ~38 KB gzipped, and it travelled whole with every save (25.12.2026).
+         *     ~38 KB gzipped.
          *
          *     ⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the
          *     row lock, and `check` proves that it IS the blob the device holds. From there it is the full

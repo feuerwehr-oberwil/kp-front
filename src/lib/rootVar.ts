@@ -5,7 +5,7 @@
  * ⚠️ A changed inherited property on <html> restyles every element of the page, and the next layout
  * read pays for it on the spot. A surface switch unmounts one rail and mounts its twin with the SAME
  * width: removed, measured, set again and measured again, it restyled the page twice more per switch
- * (tablet, 25.12.2026, CPU ÷4: 526 elements ~50 ms on the Karte, 671 ~70 ms on the Gebäude).
+ * (tablet, CPU ÷4: 526 elements ~50 ms on the Karte, 671 ~70 ms on the Gebäude).
  * So a width that is known without measuring is claimed in a `useInsertionEffect`, which runs with
  * the commit's DOM changes and before anything measures: `useInsertionEffect(() => claimRootVar(…),
  * […])`. A value that changes with a Meldung or an armed tool does not belong on <html> at all – see

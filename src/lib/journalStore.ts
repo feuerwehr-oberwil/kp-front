@@ -541,7 +541,7 @@ export class JournalStore {
       if (!(await this.flushBatch())) return false // failures wait for the existing poll/online retry
     }
     // Converge without moving the push cursor. A pull the server holds does that by itself: these
-    // rows wake it, and it brings them – asking beside it cost a second read per row (25.12.2026).
+    // rows wake it, and it brings them – asking beside it cost a second read per row.
     // ⚠️ Not when the answer shows a row this device does not have: while two servers overlap (a
     // deploy) the pull is held by one and the rows went to the other, which wakes nobody here.
     if (!this.disposed && !this.readOnly && (!this.heldPulls || this.missesRows())) void this.pull()

@@ -2,7 +2,7 @@
 // The view bar's hairline stands before the first zoom button whatever stands before it: while the
 // compass menu is open, Base UI puts a focus guard (a <span>) on each side of its trigger, and a
 // rule that asked for «a button before it» dropped the line and the gap for as long as the menu
-// stood (25.12.2026).
+// stood.
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 

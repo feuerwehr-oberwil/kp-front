@@ -2,7 +2,7 @@
 // arrives as a patch of the files this device already has (backend app/app_patches.py).
 //
 // A deploy gives most chunks a new name and changes a few lines of some. Workbox fetches every
-// file whose name is new, whole: ~1 MB per deploy and device (25.12.2026, last ten merges; the
+// file whose name is new, whole: ~1 MB per deploy and device (over ten merges; the
 // patches of the same ten: ~50 kB each).
 //
 // Workbox still decides WHAT the new build needs, stores it and activates nothing until all of it

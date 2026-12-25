@@ -4,7 +4,7 @@ A Leitungen layer says ``{"type":"Feature","geometry":{"type":"LineString","coor
 for each of its 45 000 lines, the building register its 16 field names for each building. Written as
 columns – every repeated part once, every coordinate as its distance from the one before – the
 station's nine layers go out in 1.6 MB instead of 3.5 MB, and a device parses a sixth of the text
-(measured 25.12.2026: gzip level 6 of the file against brotli of the columns, app/reference_encoding).
+(measured: gzip level 6 of the file against brotli of the columns, app/reference_encoding).
 
 ⚠️ **Lossless or not at all.** Every function here returns None when a file has something the columns
 cannot say exactly (a height, more than seven decimals, a geometry collection, an unknown field);

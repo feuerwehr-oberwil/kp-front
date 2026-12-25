@@ -133,8 +133,8 @@ const wholeLayer = (url: string): string => url.replace(/[?&]bbox=[^&]*/, '')
 
 /** Every address this device may hold the layer under, the best one first. The whole layer in columns
  *  comes before a cut-out: a device that has it asks for it again at every Einsatz and for no cut-out
- *  any more (`layerWarmUrl`), so its cut-outs are older. The plain ones are what a build before
- *  25.12.2026 kept. */
+ *  any more (`layerWarmUrl`), so its cut-outs are older. The plain ones are what a build
+ *  without the columns kept. */
 const layerAddresses = (url: string): string[] =>
   [...new Set([layerFileUrl(wholeLayer(url)), layerFileUrl(url), url, wholeLayer(url)])]
 

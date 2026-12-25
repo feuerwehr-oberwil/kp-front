@@ -566,7 +566,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   })
   /** The map can be projected and drawn on. Told at its `load` – and under the opening cover as soon
    *  as its style stands: attached line ends, zones, labels and the frame are then worked out while
-   *  the tiles are on their way, instead of after the last one (~0.2 s on a tablet, 25.12.2026). In
+   *  the tiles are on their way, instead of after the last one (~0.2 s on a tablet). In
    *  view it stays at `load`: the zones would stand on a blank ground first. */
   const mapStands = (m: MlMap) => {
     if (mapInst.current === m) return

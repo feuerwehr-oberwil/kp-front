@@ -139,7 +139,7 @@ async def test_push_runs_after_commit_and_not_after_rollback(db_session, monkeyp
 
 async def _reached(event: asyncio.Event, request: asyncio.Task) -> None:
     """The request got to the point the test cancels it at. One that failed on the way (no database
-    connection left, 25.12.2026) raises here; waiting for the event alone never ended."""
+    connection left) raises here; waiting for the event alone never ended."""
     waiting = asyncio.create_task(event.wait())
     done, _ = await asyncio.wait({waiting, request}, return_when=asyncio.FIRST_COMPLETED)
     if waiting not in done:

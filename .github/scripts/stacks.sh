@@ -112,7 +112,7 @@ smoke() {
 }
 
 # Each with a cache of its own for the compiled specs: three Playwrights that start together on an empty
-# one read each other's half-written files (seen in scripts/check-e2e-suites.mjs, 25.12.2026).
+# one read each other's half-written files (seen in scripts/check-e2e-suites.mjs).
 on_stack() {
   local i=${*: -1}
   STACK=${stacks[$i]} E2E_BASE_URL=$(url "$i") PLAYWRIGHT_TRANSFORM_CACHE_DIR="$RUNNER_TEMP/specs-${stacks[$i]}" "${@:1:$#-1}"

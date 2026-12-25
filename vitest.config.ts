@@ -1,5 +1,5 @@
 // The unit suite: `pnpm test`, `just ci-unit`. Vitest reads this file and not vite.config.ts, whose
-// plugins, aliases and defines it takes over. On its own since 25.12.2026, because the pool needs
+// plugins, aliases and defines it takes over. On its own, because the pool needs
 // `vitest/node`, and `vite dev` and `vite build` should not load the test runner to start.
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
@@ -31,7 +31,7 @@ export default defineConfig((env) => ({
     // and in a merge of shards, which starts with their module lists, it takes every module of the
     // project for loaded already.
     server: { deps: { inline: [/fake-indexeddb/, /@capacitor\//, /@base-ui\//, /pdfjs-dist/], external: [/scripts\/unit-coverage\.ts/] } },
-    // Coverage (08.10.2026): CI measures the whole suite ONCE (`just ci-unit`, or its shards and
+    // Coverage: CI measures the whole suite ONCE (`just ci-unit`, or its shards and
     // `just ci-unit-merge`) and fails below the floor in scripts/coverage-floor.json. The floor only
     // goes up – `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point
     // of slack, so an unrelated refactor does not trip it) and never lowers it. Components count

@@ -18,8 +18,8 @@ type WorkspaceOut = Out<'WorkspaceOut'>
 type WorkspaceRead = Omit<CachedWithout<Out<'WorkspaceRead'>, 'next_save'>, 'changes' | 'check'>
 
 // --- the difference instead of the blob ------------------------------------------------------
-// One edit changes a few hundred bytes of a blob of ~38 KB gzipped, and every follower downloaded
-// all of it (25.12.2026). So this module keeps the last copy the server is known to have, tells the
+// One edit changes a few hundred bytes of a blob of ~38 KB gzipped, and every follower would
+// download all of it. So this module keeps the last copy the server is known to have, tells the
 // server which revision that is (`have`), and gets only what changed since. Callers see none of
 // it: they get the whole blob, the one a download gives (docs/sync-and-offline.md · «The
 // difference instead of the blob»).

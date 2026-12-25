@@ -4,7 +4,7 @@
 // resize grip and the overflow away. Re-measured when its text and when its width changes (a
 // rotation, a column that folds, a phone tab that shows it) – the Tafel cell's rule (TafelFormPage).
 // ⚠️ Not on every render: measuring lays the page out twice, and the Rapport renders with every key
-// typed into any of its fields (25.12.2026, CPU ÷4: ~15 ms per key for two fields nobody touched).
+// typed into any of its fields (CPU ÷4: ~15 ms per key for two fields nobody touched).
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
 

@@ -7,7 +7,7 @@ import { memo } from 'react'
 // clones a symbol out of a sprite that is not rendered. That holds only while no symbol carries a
 // gradient, mask, clipPath, filter or pattern: a `url(#…)` into a display:none sprite paints nothing.
 // Memo'd without props, so it renders once: its ~400 elements were built and compared again with
-// every render of the Einsatz around it (68 times over a tour of the app, 25.12.2026).
+// every render of the Einsatz around it (68 times over a tour of the app).
 export const IconSprite = memo(function IconSprite() {
   return (
     <svg style={{ display: 'none' }} aria-hidden>
@@ -311,7 +311,7 @@ export function EntryGlyph() {
 }
 
 /** THE UI glyph: one `<use>` into the sprite. Memo'd – it shows its two strings and nothing else, and
- *  it was 18 % of all components rendered over a tour of the app (25.12.2026). */
+ *  it was 18 % of all components rendered over a tour of the app. */
 export const Icon = memo(function Icon({ id, className }: { id: string; className?: string }) {
   return (
     <svg className={`i ${className ?? ''}`}><use href={`#${id}`} /></svg>

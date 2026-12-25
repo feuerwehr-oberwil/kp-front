@@ -41,7 +41,7 @@ async function discover(selection = {}, project) {
 const names = Object.keys(SUITES)
 const parts = Object.keys(JOURNEY_PARTS)
 // First alone: it compiles every spec into Playwright's cache. Seventeen at once on an empty cache read
-// each other's half-written source maps, and one test was found on two lines (25.12.2026).
+// each other's half-written source maps, and one test was found on two lines.
 const expected = await discover()
 const [journeys, perSuite, perPart] = await Promise.all([
   discover({}, 'journeys'),

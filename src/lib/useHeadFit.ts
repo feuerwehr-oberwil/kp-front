@@ -176,7 +176,7 @@ export function useHeadFit(
     window.addEventListener('resize', on)
     // fonts arriving late change every width in the bar
     // ⚠️ asked only while they load: reading `ready` lays the page out there and then, and the
-    // surface that just mounted had dirtied it again (25.12.2026: 644 elements per Checkliste)
+    // surface that just mounted had dirtied it again (644 elements per Checkliste)
     if (!last.current?.fonts) void document.fonts?.ready.then(() => { if (!last.current?.fonts) on() })
     // …and so does a chip coming or going inside the pill (a sync chip, the ÜBUNG marker): the
     // bar's own renders do not see those. Child lists only — the clock's text ticks every second.

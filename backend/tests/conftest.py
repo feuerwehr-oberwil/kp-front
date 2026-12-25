@@ -71,12 +71,12 @@ os.environ.setdefault("ADMIN_SECRET", TEST_ADMIN_SECRET)
 # switch it on per test and feed the service directly (tests/test_weather_layer.py).
 os.environ.setdefault("WEATHER_LAYER_ENABLED", "false")
 # The product hashes PINs at bcrypt cost 12 (~0.25 s each). Nearly every test makes a user and signs
-# in, and that was 42 % of the suite's CPU time (1294 → 748 s, 25.12.2026). The tests hash at
+# in, and that was 42 % of the suite's CPU time (1294 → 748 s). The tests hash at
 # bcrypt's lowest cost; the product's own is held by tests/test_auth_pin.py.
 os.environ["PIN_BCRYPT_ROUNDS"] = "4"
 
 # numpy's BLAS starts a thread per core in EVERY worker, and they spend their time waiting for each
-# other (tests/test_georef_suggest.py: 19.8 → 12.8 s of CPU with one, 25.12.2026).
+# other (tests/test_georef_suggest.py: 19.8 → 12.8 s of CPU with one).
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 # Geocoding, Overpass and the rest fail at once unless a test stubs them (tests/net_guard.py).
 block_outside()
@@ -157,9 +157,8 @@ def pytest_xdist_auto_num_workers(config) -> int | None:
 
 
 def pytest_configure(config) -> None:
-    # A storage folder per process, before app.storage reads the setting. All workers – and the dev
-    # server – shared `data/storage` until 25.12.2026: a test that stubs no root could lose its file
-    # to another worker, and deleted the developer's.
+    # A storage folder per process, before app.storage reads the setting. In the shared `data/storage` a
+    # test that stubs no root could lose its file to another worker, and delete the developer's.
     storage = tempfile.mkdtemp(prefix="kpfront-test-storage-")
     config.add_cleanup(lambda: shutil.rmtree(storage, ignore_errors=True))
     os.environ["MEDIA_STORAGE_DIR"] = storage
@@ -240,7 +239,7 @@ class _Cleaner:
     It was most of what a test costs, one statement at a time on the test's own connection: 62 ms.
     Now all of them go in one round trip (6 ms), on ONE connection that stays open for the whole
     process: a new one plans all 49 statements with empty caches, 28 ms of the server's CPU against
-    1.3 ms (25.12.2026). The connection belongs to an event loop, and a test's loop ends with the
+    1.3 ms. The connection belongs to an event loop, and a test's loop ends with the
     test – hence a loop of its own, which only runs between tests.
     """
 

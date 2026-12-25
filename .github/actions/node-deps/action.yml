@@ -7,7 +7,7 @@ runs:
   using: composite
   steps:
     # From npm, like the Dockerfile. pnpm/action-setup installs a pnpm of its own first and lets
-    # that one fetch the pinned version: 6–11 s per job against 2 s (25.12.2026).
+    # that one fetch the pinned version: 6–11 s per job against 2 s.
     - name: Install pnpm
       shell: bash
       run: npm install --global "$(node -p 'require("./package.json").packageManager')"

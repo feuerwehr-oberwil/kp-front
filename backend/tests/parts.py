@@ -2,7 +2,7 @@
 
 Every n-th test, not every n-th file. A slow file (the PDFs, the media) is then spread over all
 parts like a fast one, so they take the same time without a table of measured seconds that goes
-stale: 248 / 233 s of test time in two parts, 125 / 122 / 123 / 111 s in four (25.12.2026). Every test
+stale: 248 / 233 s of test time in two parts, 125 / 122 / 123 / 111 s in four. Every test
 is in exactly one part, whatever is added (tests/test_parts.py).
 """
 

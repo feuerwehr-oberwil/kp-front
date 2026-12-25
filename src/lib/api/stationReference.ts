@@ -41,7 +41,7 @@ export type StationPlan = CachedWithout<Out<'ReferencePlanOut'>, 'updatedAt'>
 export type StationObject = CachedWithout<Omit<Out<'ReferenceObjectOut'>, 'plans'> & { plans: StationPlan[] },
   'locality' | 'outline' | 'underground' | 'measures' | 'remarks' | 'measuresSource' | 'updatedAt'>
 
-/** `digest` names what the objects say; a server before 25.12.2026 sends none. `unchanged` = it is
+/** `digest` names what the objects say; an older server sends none. `unchanged` = it is
  *  the catalogue this device asked with, sent without its objects. */
 export type StationObjects = Omit<CachedWithout<Out<'ReferenceObjectsOut'>, 'digest' | 'unchanged'>, 'objects'> & { objects: StationObject[] }
 

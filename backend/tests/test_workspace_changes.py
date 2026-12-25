@@ -1,4 +1,4 @@
-"""The difference instead of the blob (app/workspace_changes, 25.12.2026).
+"""The difference instead of the blob (app/workspace_changes).
 
 What every test holds: whatever the server answers to a device that says which copy it has, the
 device ends with the blob a download gives – and when the server is not sure, it sends the blob.

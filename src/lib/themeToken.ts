@@ -8,7 +8,7 @@ let cacheKey = ''
  *  deployment branding sets inline (`--accent`, lib/deploymentConfig) and the sheets loaded so far.
  *  All three are plain reads – none of them forces a style recalc. ⚠️ Not the whole `style`
  *  attribute: the rails publish their widths there (lib/rootVar), and every surface switch threw
- *  the tokens away and read them back off a dirty page (25.12.2026: 526 elements per switch). */
+ *  the tokens away and read them back off a dirty page (526 elements per switch). */
 const styleKey = (root: HTMLElement) =>
   `${root.dataset.theme ?? ''}|${root.style.getPropertyValue('--accent')}|${document.styleSheets.length}`
 

@@ -66,7 +66,7 @@ set (CI provides a postgres:16 service) and otherwise falls back to an ephemeral
 SQLite. The suite drops its schema, so `tests/db_guard.py` refuses any `DATABASE_URL` that is not
 a loopback Postgres named `kpfront_test` or `kpfront_test_*` (`just test-backend` makes one).
 
-The whole suite takes about a minute on Postgres with 12 workers (25.12.2026). Four things keep it
+The whole suite takes about a minute on Postgres with 12 workers. Four things keep it
 there; `tests/conftest.py` says why at each one:
 
 - **No test reaches the internet.** A host name that is not this machine fails to resolve at once

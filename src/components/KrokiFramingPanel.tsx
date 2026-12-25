@@ -103,7 +103,7 @@ function tagNormal(coords: LngLat[]): [number, number] {
 
 /**
  * Memo'd: the Rapport renders with every key typed into any of its fields, and this panel is a
- * whole map – ~76 markers and their symbols per key on a busy Einsatz (25.12.2026). What it shows
+ * whole map – ~76 markers and their symbols per key on a busy Einsatz. What it shows
  * and what brings it: the picture → `scene` (ReportPreflight · krokiScene, new when the objects,
  * the drawings, the layers, the symbol table or the centre are) · names on hoses → `trupps` ·
  * labels → `captionMode` · the Stand row → `atMs`, `atBusy`, `atFailed`, `moments`, `startedAtMs` ·

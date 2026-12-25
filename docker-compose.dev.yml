@@ -31,7 +31,7 @@ services:
 
   # The backend tests' own server (`just test-backend`, `just ci-backend`), started by those recipes.
   # Not the one above: its 100 connections are shared with every dev server on the machine, and 12
-  # pytest workers beside them ran into «too many clients» (25.12.2026) – which a test may answer by
+  # pytest workers beside them ran into «too many clients» – which a test may answer by
   # waiting forever. In memory and without a wait for the disk: nothing here outlives a run, and a
   # restart also clears the databases that killed runs left behind.
   db-test:

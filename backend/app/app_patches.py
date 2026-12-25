@@ -2,7 +2,7 @@
 
 One changed line gives its chunk a new content hash, every chunk that imports it gets a new one
 too, and the minifier hands out other short names. So a deploy cost every device ~1 MB, although
-the builds were almost the same text (measured 25.12.2026 over the last ten merges: 9.7 MB of whole
+the builds were almost the same text (measured over ten merges: 9.7 MB of whole
 files, 0.5 MB as patches).
 
 * `keep_running_build` (main · lifespan) keeps the installed app files of the last `KEEP_BUILDS` builds

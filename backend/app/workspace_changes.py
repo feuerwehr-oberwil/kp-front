@@ -1,8 +1,7 @@
 """The difference between two states of the workspace blob, and what the last revisions changed.
 
 One edit changes a few hundred bytes of a blob that is ~38 KB gzipped on the busiest Einsatz on
-record, and it used to travel whole: up with every save, down to every device that follows
-(25.12.2026). With this module both directions can carry the difference instead
+record. With this module a save and every device that follows carry the difference instead
 (api/incidents · `have` on the read, `PUT …/workspace/changes`). The client half is
 src/lib/api/workspaceChanges.ts; both are tested against tests/fixtures/workspace_changes.json.
 

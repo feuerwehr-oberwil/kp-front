@@ -171,7 +171,7 @@
    free. Ink, not the selection's blue: it points, it does not select.
    ⚠️ The same beats and the same ink as ui-flash-ring, said as OPACITY on a ring that stands: a
    `box-shadow` that animates repaints the page on the main thread, ~90 frames after every ↶ on the
-   Karte (tablet, 25.12.2026, CPU ÷4: about half of all it cost). This pseudo-element is nothing but its
+   Karte (tablet, CPU ÷4: about half of all it cost). This pseudo-element is nothing but its
    ring, so the compositor can fade the whole of it. */
 .marker.step-flash::after { content: ''; position: absolute; left: 50%; top: 50%; z-index: 0; pointer-events: none;
   width: max(calc(var(--gpx) + 16px), 56px); height: max(calc(var(--gpx) + 16px), 56px);

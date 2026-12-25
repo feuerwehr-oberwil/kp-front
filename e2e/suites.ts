@@ -5,7 +5,7 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 // scripts/check-e2e-suites.mjs holds both halves: every case is in exactly one suite, every suite
 // is in the workflow.
 //
-// Split by measured time (runs of 24.12.2026, seconds on a GitHub runner in brackets): the longest
+// Split by measured time (seconds on a GitHub runner in brackets): the longest
 // suite is what the whole check waits for, so a suite aims at 50–75 s alone on a runner; ci.yml puts
 // two together. A new spec goes to `core` by itself; when that grows past the others, move a file.
 // Never give one stack a second worker instead: the specs of a suite share its Einsätze and its fleet.
@@ -60,7 +60,7 @@ export const SUITES: Record<string, Suite> = {
 
 // «Performance» walks its journeys (journeys.journey.ts) in three parts, each alone on a runner, on a
 // stack of its own, with the calibration of ITS runner: PERF_PART picks one. In one row they took
-// 230 s, the longest thing in CI once the suites above were split. Seconds of 24.12.2026 in brackets.
+// 230 s, the longest thing in CI once the suites above were split. Seconds in brackets.
 // Every part begins as the whole row does, with the calibration and the cold start (8): the journeys
 // after it were measured on a stack that had been used. Only `idle` reports the cold start (ci.yml).
 const OPENING = /calibration:|cold start:/
