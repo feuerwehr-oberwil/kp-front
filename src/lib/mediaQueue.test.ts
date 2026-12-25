@@ -334,7 +334,7 @@ describe('mediaQueue · a capture the device could not store', () => {
     const upload: MediaUploader = vi.fn(async () => ({ url: 'https://srv/held' }))
     const out = await flushMediaQueue(INC, upload)
     expect(out.uploaded.map((u) => u.localUrl)).toEqual(['blob:held'])
-    expect(isMediaQueueDurable(INC)).toBe(true) // the receipt has no bytes: it could be stored
+    expect(isMediaQueueDurable(INC)).toBe(false) // the receipt is held in memory too
     await retireMediaReceipts(INC, (await listMediaQueue(INC)).filter(isReceipt))
     expect(isMediaQueueDurable(INC)).toBe(true) // nothing is left that needs storing
     write.mockRestore()
@@ -392,8 +392,9 @@ describe('mediaQueue · where the bytes lie', () => {
     expect(await bytesHeld()).toBe(2) // the uploaded one is gone with its receipt
   })
 
+  const old = (n: number) => ({ id: `e${n}:photo`, incidentId: INC, rowId: `e${n}`, kind: 'photo', filename: 'p', createdAt: `${n}`, attempts: 0, status: 'pending', blob: blob(`old ${n}`) })
+
   it('takes over a queue that an older build stored with the pictures inside', async () => {
-    const old = (n: number) => ({ id: `e${n}:photo`, incidentId: INC, rowId: `e${n}`, kind: 'photo', filename: 'p', createdAt: `${n}`, attempts: 0, status: 'pending', blob: blob(`old ${n}`) })
     await idb.idbSet(`kp-front-mediaq-${INC}`, [old(1), old(2)])
     await enqueueMedia(INC, 'e3', 'photo', blob('new 3'), 'p', '3')
     __resetMediaQueueForTests()
@@ -401,6 +402,35 @@ describe('mediaQueue · where the bytes lie', () => {
     expect(await bytesHeld()).toBe(3)
     await clearIncidentMedia(INC)
     expect(await bytesHeld()).toBe(0)
+  })
+
+  it('takes over the other pictures when WebKit lost the file of one', async () => {
+    await idb.idbSet(`kp-front-mediaq-${INC}`, [old(1), old(22), old(3)])
+    const read = Blob.prototype.arrayBuffer
+    vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(function (this: Blob) {
+      return this.size === 'old 22'.length ? Promise.reject(new DOMException('', 'NotFoundError')) : read.call(this)
+    })
+    expect(await enqueueMedia(INC, 'e4', 'photo', blob('new 4'), 'p', '4')).toBe(true)
+    __resetMediaQueueForTests()
+    expect((await listMediaQueue(INC)).map((i) => [i.rowId, i.status])).toEqual([['e1', 'pending'], ['e22', 'failed'], ['e3', 'pending'], ['e4', 'pending']])
+    const upload = vi.fn<MediaUploader>().mockResolvedValue({ url: '/api/media/x' })
+    expect((await flushMediaQueue(INC, upload)).uploaded.map((u) => u.rowId)).toEqual(['e1', 'e3', 'e4'])
+  })
+
+  it('writes a taken-over picture once when a new capture comes during its refused upload', async () => {
+    await idb.idbSet(`kp-front-mediaq-${INC}`, [old(1)])
+    const written = watchBlobs()
+    await flushMediaQueue(INC, async () => { await enqueueMedia(INC, 'e2', 'photo', blob('new 2'), 'p', '2'); throw new ApiError(500, 'x') })
+    expect(written).toEqual([0, 1, 1, 0]) // the array with both pictures' bytes, then the array alone
+  })
+
+  it('never deletes bytes that another tab has just stored', async () => {
+    const theirs = `kp-front-mediab-${INC}/e9:photo/mq9`
+    await idb.idbSetTogether(new Map([[theirs, blob('theirs')]]))
+    await enqueueMedia(INC, 'e1', 'photo', blob('mine'), 'p', '1')
+    await flushMediaQueue(INC, async () => ({ url: '/api/media/1' }))
+    await retireMediaReceipts(INC, (await listMediaQueue(INC)).filter(isReceipt))
+    expect(await idb.idbKeys('kp-front-mediab-')).toEqual({ ok: true, value: [theirs] })
   })
 })
 
@@ -564,9 +594,9 @@ describe('mediaQueue · no answer at all', () => {
     expect(pauses).toEqual([5, 10, 20, 40, 80, 160, 300, 300, 300, 300].map((s) => s * 1000))
   })
 
-  it('rewrites the queue (Blobs included) at most 8 times in 10 minutes', async () => {
+  it('rewrites the queue at most 8 times in 10 minutes', async () => {
     await enqueueMedia(INC, 'cellar', 'photo', blob(), 'p', '')
-    const writes = vi.spyOn(idb, 'idbSet')
+    const writes = vi.spyOn(idb, 'idbSetTogether')
     const upload = noAnswer()
     const end = Date.now() + 600_000
     for (;;) {
@@ -657,7 +687,7 @@ describe('mediaQueue · no answer at all', () => {
     const upload = noAnswer()
     await flushMediaQueue(INC, upload) // a miss: the pause runs
     await flushMediaQueue(INC, upload, { due: 'reachable' }) // the one early try
-    const write = vi.spyOn(idb, 'idbSet')
+    const write = vi.spyOn(idb, 'idbSetTogether')
     const before = await listMediaQueue(INC)
     for (let poll = 0; poll < 5; poll++) expect((await flushMediaQueue(INC, upload, { due: 'reachable' })).remaining).toEqual(before)
     await flushMediaQueue(INC, upload) // the timer, before the pause is over

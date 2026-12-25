@@ -45,7 +45,7 @@
 
 import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbDel, idbKeys, idbRead, idbSet, idbSetTogether } from './idb'
+import { idbDel, idbKeys, idbRead, idbSetTogether } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
@@ -182,18 +182,32 @@ const storedAs = new WeakMap<Blob, string>()
 
 /** A stored entry with its bytes, or null when the store does not give them now. */
 async function withBytes(entry: StoredMediaItem): Promise<MediaQueueItem | null> {
-  if (!('blob' in entry)) {
-    if (entry.status === 'uploaded') return entry
-    const key = bytesKey(entry)
-    const read = await idbRead<Blob>(key)
-    if (!read.ok) return null
-    if (!(read.value instanceof Blob)) return { ...entry, status: 'failed', blob: null, lastError: 'Stored media has no binary data' }
-    storedAs.set(read.value, key)
-    return { ...entry, blob: read.value }
-  }
-  if (!(entry.blob instanceof Blob)) return entry
-  const bytes = await entry.blob.arrayBuffer().catch(() => null)
-  return bytes && { ...entry, blob: new Blob([bytes], { type: entry.blob.type }) }
+  if ('blob' in entry || entry.status === 'uploaded') return entry
+  const key = bytesKey(entry)
+  const read = await idbRead<Blob>(key)
+  if (!read.ok) return null
+  if (!(read.value instanceof Blob)) return withoutBytes(entry)
+  storedAs.set(read.value, key)
+  return { ...entry, blob: read.value }
+}
+const withoutBytes = (entry: StoredMediaItem): UnreadableCapture =>
+  ({ ...entry, status: 'failed', blob: null, lastError: 'Stored media has no binary data' })
+
+/** The array with the bytes an older build stored inside it copied into memory. A picture whose file
+ *  WebKit lost is asked for twice – the second time from a fresh read, so a store that only fell asleep
+ *  is not taken for a loss – and then counts as failed: it must not keep the others back. */
+async function copyInlineBytes(incidentId: string, stored: StoredMediaItem[]): Promise<StoredMediaItem[] | null> {
+  const copy = (entries: StoredMediaItem[]) => Promise.all(entries.map(async (entry) => {
+    if (!('blob' in entry) || !(entry.blob instanceof Blob)) return entry
+    const bytes = await entry.blob.arrayBuffer().catch(() => null)
+    return bytes ? { ...entry, blob: new Blob([bytes], { type: entry.blob.type }) } : null
+  }))
+  const first = await copy(stored)
+  if (first.every((entry) => entry !== null)) return first
+  const again = await idbRead<StoredMediaItem[]>(keyFor(incidentId))
+  if (!again.ok) return null
+  const second = await copy(again.value ?? [])
+  return second.map((entry, i) => entry ?? withoutBytes((again.value ?? [])[i]))
 }
 
 /** The queue as it stands: stored (as `load` gives it), plus whatever is held in memory.
@@ -212,8 +226,10 @@ async function readStored<T extends StoredMediaItem>(
 }
 const readQueue = (incidentId: string): Promise<{ items: MediaQueueItem[]; known: boolean }> =>
   readStored(incidentId, async (stored) => {
+    const entries = await copyInlineBytes(incidentId, stored)
+    if (!entries) return null
     const items: MediaQueueItem[] = []
-    for (const entry of stored) {
+    for (const entry of entries) {
       const item = await withBytes(entry)
       if (!item) return null
       items.push(item)
@@ -224,7 +240,14 @@ const readQueue = (incidentId: string): Promise<{ items: MediaQueueItem[]; known
  *  that exists ONLY here until it uploads, so a full device evicts map tiles to make room rather
  *  than dropping it — scenery is re-downloadable, the capture is not. */
 async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<boolean> {
-  if (!items.length) { await dropQueue(incidentId); return true }
+  const queue = keyFor(incidentId)
+  // Bytes go with the entry that named them, never because no entry of THIS tab names them: another
+  // tab may just have stored a capture. A receipt still names its own – the row shows them until its
+  // link is acknowledged.
+  const before = await idbRead<StoredMediaItem[]>(queue)
+  const named = new Set(items.map(bytesKey))
+  const gone = (before.ok ? before.value ?? [] : []).map(bytesKey).filter((key) => !named.has(key))
+  if (!items.length) { for (const key of [queue, ...gone]) await idbDel(key); return true }
   const bytes = new Map<string, Blob>()
   const entries = items.map((item): StoredMediaItem => {
     if (isReceipt(item) || !(item.blob instanceof Blob)) return item
@@ -233,24 +256,9 @@ async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<
     if (storedAs.get(blob) !== key) bytes.set(key, blob)
     return entry
   })
-  const ok = await withTileEviction(() => bytes.size
-    ? idbSetTogether(new Map<string, unknown>([...bytes, [keyFor(incidentId), entries]]))
-    : idbSet(keyFor(incidentId), entries))
-  if (!ok) return false
-  for (const [key, blob] of bytes) storedAs.set(blob, key)
-  await dropBytes(incidentId, new Set(items.map(bytesKey)))
-  return true
-}
-/** Delete the bytes no entry names any more. A receipt still names its own: the row shows them until
- *  its link is acknowledged. */
-async function dropBytes(incidentId: string, named: ReadonlySet<string>): Promise<void> {
-  const keys = await idbKeys(bytesPrefix(incidentId))
-  if (keys.ok) await Promise.all((keys.value ?? []).filter((key) => !named.has(key)).map(idbDel))
-}
-/** The array first: bytes without an entry are deleted later, an entry without bytes would be a loss. */
-async function dropQueue(incidentId: string): Promise<void> {
-  await idbDel(keyFor(incidentId))
-  await dropBytes(incidentId, new Set())
+  const ok = await withTileEviction(() => idbSetTogether(new Map<string, unknown>([[queue, entries], ...bytes]), gone))
+  if (ok) for (const [key, blob] of bytes) storedAs.set(blob, key)
+  return ok
 }
 /** Store the queue, or hold it in memory when that is not possible. Returns durability. */
 async function storeQueue(incidentId: string, items: MediaQueueItem[], known: boolean): Promise<boolean> {
@@ -339,7 +347,7 @@ export async function waitingCaptures(owner: string, unreadable?: () => void): P
 
 /** Drop the whole queue for an incident (called when an incident is archived/closed). */
 export const clearIncidentMedia = (incidentId: string): Promise<void> =>
-  laneFor(incidentId).edit(() => { unstored.delete(incidentId); return dropQueue(incidentId) })
+  laneFor(incidentId).edit(() => { unstored.delete(incidentId); return writeQueue(incidentId, []).then(() => {}) })
 
 /**
  * Drop an archived incident's queue — UNLESS something is still waiting in it.
@@ -361,7 +369,7 @@ export function clearUploadedMedia(incidentId: string): Promise<number> {
     const { items: pending, known } = await readQueue(incidentId)
     if (pending.length) return pending.length
     // a queue that could not be read may still hold captures: leave it for the next open
-    if (known) await dropQueue(incidentId).catch(() => {})
+    if (known) await writeQueue(incidentId, [])
     return 0
   })
 }
@@ -463,7 +471,11 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
       // already this one
       if (!settled.length && !unstored.has(incidentId)) return current
       if (stop?.()) return current // another tab holds the queue now: its own pass records these
-      const next = current.map((cur) => settled.find((x) => sameCapture(x.item, cur))?.next ?? cur)
+      const next = current.map((cur) => {
+        const done = settled.find((x) => sameCapture(x.item, cur))?.next
+        // still a capture: its bytes as they are stored now, so they are not written a second time
+        return !done || isReceipt(done) || isReceipt(cur) ? done ?? cur : { ...done, blob: cur.blob } as MediaQueueItem
+      })
       await storeQueue(incidentId, next, known)
       return next
     })
