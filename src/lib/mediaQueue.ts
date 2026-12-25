@@ -45,7 +45,7 @@
 
 import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbDel, idbKeys, idbRead, idbSetTogether } from './idb'
+import { idbKeys, idbRead, idbSetTogether } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
@@ -184,7 +184,8 @@ const storedAs = new WeakMap<Blob, string>()
 async function withBytes(entry: StoredMediaItem): Promise<MediaQueueItem | null> {
   if ('blob' in entry || entry.status === 'uploaded') return entry
   const key = bytesKey(entry)
-  const read = await idbRead<Blob>(key)
+  let read = await idbRead<Blob>(key)
+  if (!read.ok) read = await idbRead<Blob>(key) // one failed read must not hide the whole queue
   if (!read.ok) return null
   if (!(read.value instanceof Blob)) return withoutBytes(entry)
   storedAs.set(read.value, key)
@@ -247,7 +248,7 @@ async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<
   const before = await idbRead<StoredMediaItem[]>(queue)
   const named = new Set(items.map(bytesKey))
   const gone = (before.ok ? before.value ?? [] : []).map(bytesKey).filter((key) => !named.has(key))
-  if (!items.length) { for (const key of [queue, ...gone]) await idbDel(key); return true }
+  if (!items.length) return idbSetTogether(new Map(), [queue, ...gone])
   const bytes = new Map<string, Blob>()
   const entries = items.map((item): StoredMediaItem => {
     if (isReceipt(item) || !(item.blob instanceof Blob)) return item
@@ -276,7 +277,7 @@ async function storeQueue(incidentId: string, items: MediaQueueItem[], known: bo
 
 /** Is everything queued for this incident durably stored on the device? False while a capture
  *  lives only in page memory (a refused write, or a queue that could not be read). */
-export const isMediaQueueDurable = (incidentId: string): boolean => !unstored.has(incidentId)
+export const isMediaQueueDurable = (incidentId: string): boolean => !unstored.get(incidentId)?.items.length
 
 /** Persist a captured blob for later upload, replacing any prior entry with the same queue id
  *  (a re-recorded voice memo supersedes the old one; photos key per picture, so they stack).

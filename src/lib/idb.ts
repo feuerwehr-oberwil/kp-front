@@ -527,17 +527,18 @@ export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone:
   try {
     await tx('readwrite', (store) => {
       try {
-        for (const key of gone) store.delete(key)
-        const [first] = Array.from(values, ([key, value]) => store.put(value, key))
-        first.transaction?.commit?.() // before a reload can interrupt it (putValue)
-        return first
+        const requests: IDBRequest[] = [
+          ...gone.map((key) => store.delete(key)), ...Array.from(values, ([key, value]) => store.put(value, key)),
+        ]
+        store.transaction.commit?.() // before a reload can interrupt it (putValue)
+        return requests[0]
       } catch (e) {
         store.transaction.abort() // a value that cannot be cloned must not leave the others behind
         throw e
       }
     })
     // an older JSON fallback would outrank what was just committed (idbSet)
-    const cleared = Array.from(values.keys(), (key) => clearFallback(key) && lsDel(key)).every(Boolean)
+    const cleared = [...values.keys(), ...gone].map((key) => clearFallback(key) && lsDel(key)).every(Boolean)
     setDegraded(!cleared)
     return cleared
   } catch {

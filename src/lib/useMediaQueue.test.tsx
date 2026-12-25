@@ -7,7 +7,7 @@ vi.mock('./incidents', () => ({ uploadMedia: upload }))
 vi.mock('./idb', () => ({
   idbRead: async (key: string) => ({ ok: true, value: state.store.get(key) ?? null }),
   idbSet: async (key: string, value: unknown) => { state.store.set(key, value); return true },
-  idbSetTogether: async (values: Map<string, unknown>) => { values.forEach((value, key) => state.store.set(key, value)); return true },
+  idbSetTogether: async (values: Map<string, unknown>, gone: string[] = []) => { gone.forEach((key) => state.store.delete(key)); values.forEach((value, key) => state.store.set(key, value)); return true },
   idbDel: async (key: string) => { state.store.delete(key) },
   idbKeys: async (prefix: string) => ({ ok: true, value: [...state.store.keys()].filter((k) => k.startsWith(prefix)) }),
 }))

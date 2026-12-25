@@ -424,6 +424,26 @@ describe('mediaQueue · where the bytes lie', () => {
     expect(written).toEqual([0, 1, 1, 0]) // the array with both pictures' bytes, then the array alone
   })
 
+  it('keeps every picture when the emptied queue cannot be deleted', async () => {
+    await enqueueMedia(INC, 'e1', 'photo', blob('kept'), 'p', '1')
+    const del = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => { throw new DOMException('', 'UnknownError') })
+    await clearIncidentMedia(INC)
+    del.mockRestore()
+    expect(await Promise.all((await listMediaQueue(INC)).map((i) => capture(i).blob.text()))).toEqual(['kept'])
+  })
+
+  it('lists the queue when one picture answers only the second read', async () => {
+    for (const n of [1, 2]) await enqueueMedia(INC, `e${n}`, 'photo', blob(`picture ${n}`), 'p', `${n}`)
+    const read = idb.idbRead
+    let failed = false
+    vi.spyOn(idb, 'idbRead').mockImplementation((key) => {
+      if (failed || !key.includes('mediab')) return read(key)
+      failed = true
+      return Promise.resolve({ ok: false, error: new Error('io') })
+    })
+    expect((await listMediaQueue(INC)).map((i) => [i.rowId, i.status])).toEqual([['e1', 'pending'], ['e2', 'pending']])
+  })
+
   it('never deletes bytes that another tab has just stored', async () => {
     const theirs = `kp-front-mediab-${INC}/e9:photo/mq9`
     await idb.idbSetTogether(new Map([[theirs, blob('theirs')]]))
