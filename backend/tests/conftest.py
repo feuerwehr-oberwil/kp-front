@@ -19,10 +19,13 @@ way they are on Postgres. A session that rolls back undoes whatever another sess
 written but not yet committed. Only concurrency exposes that (a background task writing while
 a request runs); such a test lets the task finish first (see ``test_stt._poll_done``).
 
-On Postgres the schema is built ONCE per process and every test ends by emptying it (rows
-deleted, serial counters restarted) — not by dropping and re-creating 41 tables, which was most
+On Postgres the schema is built ONCE per process and every test ends by emptying it (``_Cleaner``:
+rows deleted, serial counters restarted) — not by dropping and re-creating 43 tables, which was most
 of the suite's 15 CI minutes. A test still starts on empty tables, exactly as before; one that
 drops a table on purpose (``test_integration_credentials``) makes the next test rebuild it.
+
+What else a test does not get: the internet (``tests/net_guard.py``), the product's bcrypt cost (4
+here, 12 there).
 
 Under pytest-xdist (``-n 4``) each worker gets its OWN database, ``<name>_gw0`` … next to the
 one ``DATABASE_URL`` names, created at session start and dropped at the end. Workers sharing
@@ -38,13 +41,15 @@ Fixtures:
 - ``editor`` / ``viewer``: seeded users with a known PIN.
 """
 
+import asyncio
+import contextlib
 import os
 
+import asyncpg
 import pytest
 import pytest_asyncio
 from db_guard import refusal
 from net_guard import block_outside
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Ensure config accepts a secret in local runs before app modules import settings.
@@ -65,7 +70,6 @@ os.environ.setdefault("WEATHER_LAYER_ENABLED", "false")
 # in, and that was 42 % of the suite's CPU time (1294 → 748 s, 25.12.2026). The tests hash at
 # bcrypt's lowest cost; the product's own is held by tests/test_auth_pin.py.
 os.environ["PIN_BCRYPT_ROUNDS"] = "4"
-
 
 # Geocoding, Overpass and the rest fail at once unless a test stubs them (tests/net_guard.py).
 block_outside()
@@ -160,8 +164,6 @@ def pytest_configure(config) -> None:
 
 def pytest_sessionstart(session) -> None:
     if _WORKER_DATABASE_URL:
-        import asyncio
-
         from sqlalchemy.engine import make_url
 
         name = make_url(_WORKER_DATABASE_URL).database
@@ -170,13 +172,12 @@ def pytest_sessionstart(session) -> None:
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:
-    import asyncio
-    import contextlib
-
     from sqlalchemy.engine import make_url
 
     # Best effort — a leftover database or table is cleared by the next run, and a failure
     # here must never hide the actual result.
+    with contextlib.suppress(Exception):
+        _cleaner.close()
     with contextlib.suppress(Exception):
         if _WORKER_DATABASE_URL:
             name = make_url(_WORKER_DATABASE_URL).database
@@ -200,27 +201,54 @@ async def _drop_schema(url: str) -> None:
         await eng.dispose()
 
 
-async def _empty_tables(eng) -> None:
-    """Every row gone and every serial counter back at 1 — what a freshly created table is.
+class _Cleaner:
+    """Empties the tables after each test: every row gone and every serial counter back at 1 — what
+    a freshly created table is. Postgres only.
 
-    DELETE, not TRUNCATE: on empty-ish tables it is ~40 ms where TRUNCATE (a new file per table)
-    took 1–2.5 s on a Postgres that fsyncs. Children first (reverse dependency order), so no
-    foreign key is ever in the way.
+    DELETE, not TRUNCATE: TRUNCATE makes a new file per table and took 1–2.5 s on a Postgres that
+    fsyncs. Children first (reverse dependency order), so no foreign key is ever in the way.
+
+    It was most of what a test costs, one statement at a time on the test's own connection: 62 ms.
+    Now all of them go in one round trip (6 ms), on ONE connection that stays open for the whole
+    process: a new one plans all 49 statements with empty caches, 28 ms of the server's CPU against
+    1.3 ms (25.12.2026). The connection belongs to an event loop, and a test's loop ends with the
+    test – hence a loop of its own, which only runs between tests.
     """
-    from sqlalchemy import text
 
-    from app.database import Base
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._connection: asyncpg.Connection | None = None
 
-    async with eng.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            await conn.execute(table.delete())
-        for table in Base.metadata.sorted_tables:
-            col = table.autoincrement_column
-            if col is not None:
-                await conn.execute(
-                    text("SELECT setval(pg_get_serial_sequence(:t, :c), 1, false)"),
-                    {"t": table.name, "c": col.name},
-                )
+    async def _empty(self, url: str) -> None:
+        from app.database import Base
+
+        if self._connection is None or self._connection.is_closed():
+            self._connection = await asyncpg.connect(url.replace("+asyncpg", "", 1))
+        tables = Base.metadata.sorted_tables
+        statements = [f'DELETE FROM "{table.name}"' for table in reversed(tables)]  # noqa: S608 – our own models
+        statements += [
+            f"SELECT setval(pg_get_serial_sequence('{table.name}', '{table.autoincrement_column.name}'), 1, false)"
+            for table in tables
+            if table.autoincrement_column is not None
+        ]
+        # Several statements in one simple query are one transaction: all of it or nothing.
+        await self._connection.execute("; ".join(statements))
+
+    def empty(self, url: str) -> None:
+        """Call it outside a running event loop (a sync fixture)."""
+        self._loop = self._loop or asyncio.new_event_loop()
+        self._loop.run_until_complete(self._empty(url))
+
+    def close(self) -> None:
+        if self._loop is None:
+            return
+        if self._connection is not None:
+            self._loop.run_until_complete(self._connection.close())
+        self._loop.close()
+        self._loop = self._connection = None
+
+
+_cleaner = _Cleaner()
 
 
 def _install_sqlite_shims() -> None:
@@ -273,8 +301,22 @@ def database_url() -> str:
     return url
 
 
+@pytest.fixture
+def _empty_tables_after(database_url: str):
+    """The database half of ``engine``, torn down after it, when the test's connections are closed."""
+    yield
+    if database_url.startswith("sqlite"):
+        return  # the in-memory database is gone with its engine
+    global _SCHEMA_READY
+    try:
+        _cleaner.empty(database_url)
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError):
+        # The test dropped or broke a table on purpose — the next one rebuilds the schema.
+        _SCHEMA_READY = False
+
+
 @pytest_asyncio.fixture
-async def engine(database_url: str):
+async def engine(database_url: str, _empty_tables_after):
     is_sqlite = database_url.startswith("sqlite")
     if is_sqlite:
         _install_sqlite_shims()
@@ -324,11 +366,6 @@ async def engine(database_url: str):
     try:
         yield eng
     finally:
-        try:
-            await _empty_tables(eng)
-        except DBAPIError:
-            # The test dropped or broke a table on purpose — the next one rebuilds the schema.
-            _SCHEMA_READY = False
         await eng.dispose()
 
 
