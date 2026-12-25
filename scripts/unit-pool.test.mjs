@@ -54,7 +54,9 @@ it.each([
   ['one with other work', { cpus: 16, freeGb: 20, load: 8.4 }, 7],
   ['a busy one', { cpus: 16, freeGb: 20, load: 40 }, 4],
   ['one short of memory', { cpus: 16, freeGb: 7.5, load: 3 }, 3],
-])('workers on %s', (_, { cpus, freeGb, load }, workers) => { expect(unitWorkers(cpus, freeGb, load)).toBe(workers) })
+  ['half of a quiet one', { cpus: 32, freeGb: 20, load: 3, share: 16 }, 12],
+  ['half of one with other work', { cpus: 32, freeGb: 20, load: 21, share: 16 }, 11],
+])('workers on %s', (_, { cpus, freeGb, load, share }, workers) => { expect(unitWorkers(cpus, freeGb, load, share)).toBe(workers) })
 
 describe.concurrent('coverage', () => {
   const covered = (name, ...args) => vitest('unit-coverage', '--coverage', `--coverage.reportsDirectory=${join(dir, name)}`, '--maxWorkers=2', ...args)

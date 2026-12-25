@@ -100,12 +100,12 @@ function shuffled(files: TestSpecification[], seed: number) {
 }
 
 /** Worker processes for this machine. CI's runner has 4 CPUs and nothing beside the suite: all of
- *  them. A larger one: three quarters of the CPUs it may use (a container's quota counts, and
- *  `UNIT_CPUS` for a suite that runs beside others: `just ci-all`); fewer when it is busy already,
- *  so that no more than one process wants each CPU and the tests stay clear of their 5 s; and no
- *  more than fit into memory at 1 GB each, with 4 GB left. */
-export function unitWorkers(cpus = Number(process.env.UNIT_CPUS) || availableParallelism(), freeGb = process.availableMemory() / 2 ** 30, load = loadavg()[0]): number {
-  if (cpus <= 4) return cpus
-  const room = Math.max(4, Math.min(Math.floor(cpus * 0.75), Math.floor(cpus - load)))
+ *  them. A larger one: three quarters of the suite's `share` of the CPUs (a container's quota counts;
+ *  `UNIT_CPUS` is the share of a suite that runs beside others: `just ci-all`); no more than the
+ *  machine has idle, so that no more than one process wants each CPU; and no more than fit into
+ *  memory at 1 GB each, with 4 GB left. */
+export function unitWorkers(cpus = availableParallelism(), freeGb = process.availableMemory() / 2 ** 30, load = loadavg()[0], share = Number(process.env.UNIT_CPUS) || cpus): number {
+  if (share <= 4) return share
+  const room = Math.max(4, Math.min(Math.floor(share * 0.75), Math.floor(cpus - load)))
   return Math.max(2, Math.min(room, Math.floor(freeGb - 4)))
 }
