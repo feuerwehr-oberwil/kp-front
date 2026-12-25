@@ -1,4 +1,4 @@
-import { useInsertionEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useInsertionEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { RailLabels } from '../lib/prefs'
 import { appConfig } from '../config/appConfig'
@@ -213,11 +213,12 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
  *  (04b-rail · .rail-key) only with a mouse and keyboard, in the tile's top-left corner. Never on a phone: its folded bar's
  *  tiles are doors to many tools. The rail puts it on its tools; a surface puts it on a view-bar
  *  button whose key its keyboard layer binds (MapToolDocks and KarteApp · Ebenen B, Whiteboard ·
- *  Einpassen 0). The tile must be `position: relative`. */
-export function RailKey({ k }: { k: string | undefined }) {
+ *  Einpassen 0). The tile must be `position: relative`. Memo'd: it shows `k` and the phone question,
+ *  which it asks itself, and both rails render with every render of the Einsatz. */
+export const RailKey = memo(function RailKey({ k }: { k: string | undefined }) {
   const phone = useIsPhone()
   return k && !phone ? <span className="rail-key" aria-hidden>{k}</span> : null
-}
+})
 
 /** each surface's view bar as last measured, for its next mount (ViewBar) */
 const barWidths = new Map<string, string>()

@@ -1,10 +1,14 @@
+import { memo } from 'react'
+
 // Minimal inline line-icon set for UI chrome (NOT tactical symbols — those come from FireGIS).
 // ⚠️ `display: none`, not a 0×0 box (29.11.2026): the sprite's ~400 elements sit inside `.app`,
 // and a styled sprite is restyled with the whole page each time an inherited value changes above
 // it (a phone tab switch to the Rapport flips `--rp-tabs-safe` on :root, 15-mobile). `<use>` still
 // clones a symbol out of a sprite that is not rendered. That holds only while no symbol carries a
 // gradient, mask, clipPath, filter or pattern: a `url(#…)` into a display:none sprite paints nothing.
-export function IconSprite() {
+// Memo'd without props, so it renders once: its ~400 elements were built and compared again with
+// every render of the Einsatz around it (68 times over a tour of the app, 25.12.2026).
+export const IconSprite = memo(function IconSprite() {
   return (
     <svg style={{ display: 'none' }} aria-hidden>
       <symbol id="cursor" viewBox="0 0 24 24"><path d="M5 3l15 6.5-6.5 2.2L11 21z" /></symbol>
@@ -286,7 +290,7 @@ export function IconSprite() {
       <symbol id="phone" viewBox="0 0 24 24"><path d="M21 16.4v2.6a1.9 1.9 0 0 1-2.1 1.9 18.9 18.9 0 0 1-8.2-2.9 18.6 18.6 0 0 1-5.7-5.7A18.9 18.9 0 0 1 2.1 4.1 1.9 1.9 0 0 1 4 2h2.6a1.9 1.9 0 0 1 1.9 1.6c.12.9.34 1.8.66 2.7a1.9 1.9 0 0 1-.43 2L7.6 9.5a15.2 15.2 0 0 0 5.7 5.7l1.2-1.2a1.9 1.9 0 0 1 2-.43c.86.32 1.76.54 2.67.66A1.9 1.9 0 0 1 21 16.4z" /></symbol>
     </svg>
   )
-}
+})
 
 /** The Eintrag glyph's one path (#entry): three writing lines, the pencil on the last. */
 const ENTRY_PATH = 'M4 6h12M4 10.5h8M4 15h3.5M10.5 19.5l.8-3.3 7.4-7.4a1.7 1.7 0 0 1 2.5 2.5l-7.4 7.4z'
@@ -306,8 +310,10 @@ export function EntryGlyph() {
   </>
 }
 
-export function Icon({ id, className }: { id: string; className?: string }) {
+/** THE UI glyph: one `<use>` into the sprite. Memo'd – it shows its two strings and nothing else, and
+ *  it was 18 % of all components rendered over a tour of the app (25.12.2026). */
+export const Icon = memo(function Icon({ id, className }: { id: string; className?: string }) {
   return (
     <svg className={`i ${className ?? ''}`}><use href={`#${id}`} /></svg>
   )
-}
+})
