@@ -1549,7 +1549,9 @@ function IncidentWorkspaceView({
   // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
-  const [openedUnderCover] = useState(!!openCover) // `openCover` drops when the cover lifts – no render of the map for that
+  // Is it the KARTE the cover waits for? (Opened on another surface, the map comes into view while it
+  // still loads.) Asked once: `openCover` drops when the cover lifts – no render of the map for that.
+  const [openedUnderCover] = useState(!!openCover && mode === 'map')
   const coverPhase = useBootCover(!!openCover, {
     sym: sym.ready || !!sym.error,
     map: mode !== 'map' || mapSettled,

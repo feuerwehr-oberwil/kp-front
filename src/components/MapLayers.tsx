@@ -6,7 +6,7 @@ import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
 import { isNativeApp } from '../lib/nativePlatform'
-import { baseRasters, firstMapStyle, shownBase } from '../lib/baseRasters'
+import { baseRasters, shownBase } from '../lib/baseRasters'
 import { useBornStyle, useTileFade } from '../lib/useOpeningTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
@@ -132,7 +132,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, under
   const look = { isVisible, online, night, tileFade }
   const baseLayers = layers.filter((l) => l.base)
   const base = shownBase(layers, look)
-  useBornStyle(map, bornStyle, () => firstMapStyle(layers, look))
+  useBornStyle(map, bornStyle, baseLayers.flatMap((b) => baseRasters(b, b === base, look)))
   /* The GeoJSON overlays (Leitungskataster) are fetched by the app, not by MapLibre: the Ebenen
      row has to be able to say how far a multi-megabyte Leitungen file has got (lib/layerData),
      and a source pointed at the URL would download it a second time inside the worker. Started

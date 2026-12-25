@@ -17,17 +17,16 @@ const fake = vi.hoisted(() => {
   const at = (type: string) => listeners.get(type) ?? listeners.set(type, new Set()).get(type)!
   const map = {
     styled: false,
-    gone: [] as string[],
+    /** what was set on a layer after the map had it: `<layer> <property>` → value */
+    set: {} as Record<string, unknown>,
     getStyle: () => (map.styled ? {} : undefined),
-    getLayer: () => map.styled || undefined,
-    getSource: () => map.styled || undefined,
-    removeLayer: (id: string) => { map.gone.push(id) },
-    removeSource: (id: string) => { map.gone.push(id) },
+    setLayoutProperty: (id: string, key: string, value: unknown) => { map.set[`${id} ${key}`] = value },
+    setPaintProperty: (id: string, key: string, value: unknown) => { map.set[`${id} ${key}`] = value },
     once: (type: string, fn: () => void) => { at(type).add(fn) },
     off: (type: string, fn: () => void) => { at(type).delete(fn) },
     fire: (type: string) => { for (const fn of [...at(type)]) { at(type).delete(fn); fn() } },
     waiting: (type: string) => at(type).size,
-    reset: () => { listeners.clear(); map.styled = false; map.gone = [] },
+    reset: () => { listeners.clear(); map.styled = false; map.set = {} },
   }
   return map
 })
@@ -88,18 +87,28 @@ describe('the style a covered map is born with', () => {
     expect(drawn.layers.get(`l-${id}`)).toEqual(rest)
     // toEqual: an absent key and one that is `undefined` are the same to MapLibre
     expect(drawn.sources.get(`s-${id}`)).toEqual(style.sources[`s-${id}`])
-    // …and it stays: nothing changed before the style stood
+    // …and it stays that: nothing changed before the style stood
     fake.styled = true; fake.fire('style.load')
-    expect(fake.gone).toEqual([])
+    expect(fake.set).toEqual({ [`${layerId} visibility`]: 'visible', ...Object.fromEntries(Object.entries(rest.paint ?? {}).map(([key, value]) => [`${layerId} ${key}`, value])) })
   })
 
-  it('goes before its first tile when the theme flipped meanwhile, so the right one can come', () => {
+  // never taken out of the map: added again it would lie over the overlays
+  it('is hidden before its first tile when the theme flipped meanwhile to the dark variant', () => {
     const layer = base({ nightTiles: ['https://tiles.test/n/{z}/{x}/{y}.png'] })
     const style = firstMapStyle([layer], look())
     goNight()
     show([layer], { underCover: true, bornStyle: style })
     fake.styled = true; fake.fire('style.load')
-    expect(fake.gone).toEqual(['l-base-x', 's-base-x'])
+    expect(fake.set['l-base-x visibility']).toBe('none')
+  })
+
+  it.each([['night', false], ['day', true]])('is painted for the %s that came meanwhile, also on a map styled before its children', (_, bornAtNight) => {
+    const style = firstMapStyle([base({})], look({ night: bornAtNight }))
+    if (!bornAtNight) goNight()
+    fake.styled = true
+    show([base({})], { underCover: true, bornStyle: style })
+    expect(fake.set).toMatchObject({ 'l-base-x visibility': 'visible', 'l-base-x raster-opacity': 1, 'l-base-x raster-brightness-max': bornAtNight ? undefined : 0.6 })
+    expect(Object.keys(fake.set)).toContain('l-base-x raster-brightness-max')
   })
 
   it('is the empty one for a vector base and with no base on screen', () => {

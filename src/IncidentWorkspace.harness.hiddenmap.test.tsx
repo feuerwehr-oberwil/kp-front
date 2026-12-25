@@ -163,6 +163,17 @@ describe('(p) the Karte behind the opening cover', () => {
     await settle()
     expect(rec.map.every((p) => p.underCover === openCover)).toBe(true)
   })
+
+  it('opens as in view when the cover waits for another surface: it can lift while the tiles are on their way', async () => {
+    const m = meta()
+    savePrefs({ ...loadPrefs(), mode: 'atemschutz', modeIncidentId: m.id })
+    render(workspaceTree(m, { openCover: true }).tree)
+    await settle()
+    expect(mode()).toBe('atemschutz')
+    key('k'); await settle()
+    expect(mode()).toBe('map')
+    expect(rec.map.every((p) => !p.underCover)).toBe(true)
+  })
 })
 
 describe('(p) the shown Karte renders as before', () => {

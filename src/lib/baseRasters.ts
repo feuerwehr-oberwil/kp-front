@@ -1,4 +1,4 @@
-import type { StyleSpecification } from 'maplibre-gl'
+import type { RasterLayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { LayerDef } from '../types'
 import { EMPTY_STYLE, vis } from './mapView'
 import { OFFLINE_RASTER_MAX_ZOOM, offlineBase } from './offlineTiles'
@@ -42,6 +42,15 @@ export function shownBase(layers: readonly LayerDef[], { isVisible, online }: Pi
   return online ? selected : offlineBase(bases, selected)
 }
 
+/** One raster of a base: `s-<id>` is its source, `l-<id>` its layer. */
+export interface BaseRaster {
+  id: string
+  tiles: string[] | undefined
+  maxzoom: number | undefined
+  shown: boolean
+  paint: NonNullable<RasterLayerSpecification['paint']>
+}
+
 /**
  * The rasters one base is drawn with, in drawing order – one `<Source>` + `<Layer>` pair each.
  *
@@ -54,7 +63,7 @@ export function shownBase(layers: readonly LayerDef[], { isVisible, online }: Pi
  * And MapLibre fixes maxzoom at source creation: the online and the offline source are both kept,
  * so a disconnect during a tile load cannot retain the online zoom ceiling.
  */
-export function baseRasters(b: LayerDef, shown: boolean, { online, night, tileFade }: Omit<BaseLook, 'isVisible'>) {
+export function baseRasters(b: LayerDef, shown: boolean, { online, night, tileFade }: Omit<BaseLook, 'isVisible'>): BaseRaster[] {
   const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
   const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
   const paint = { 'raster-opacity': (b.opacity ?? 100) / 100, ...tileFade }
