@@ -58,6 +58,7 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
   const pan = useRef<{ x: number; y: number; px: number; py: number; obj: boolean; far: boolean } | null>(null)
+  /** what is down on the board now */
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map())
   const pinchDist = useRef<number | null>(null)
   const pinchMid = useRef<{ x: number; y: number } | null>(null)
@@ -268,8 +269,5 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   const tapZoomPress = (e: ReactPointerEvent, allow: OneFingerZoom) =>
     applyTapZoom(allow.step || allow.drag ? tapZoom.down(sample(e), allow) : tapZoom.cancel())
 
-  /** a finger or button is down on the board */
-  const held = () => pointers.current.size > 0
-
-  return { marquee, held, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
+  return { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
 }

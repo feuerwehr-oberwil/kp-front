@@ -1774,15 +1774,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // pan / pinch-zoom / marquee multi-select + the shared stage pointer dispatcher live in
   // useBoardGestures; object manipulation is reached through manipMove/manipUp above.
-  const { marquee, held, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
+  const { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns, panFrom, stopPan } = useBoardGestures({
     tool, annos, setSelId: (id) => { if (id == null) setLiveOpen(null); setSelId(id) }, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp,
   })
   // a move without a gesture (wheel, zoom buttons, «Einpassen», «Zentrieren») ends when no step
   // follows – the Karte's wheel does the same; a gesture reports its own end (trackUp)
   useEffect(() => {
-    const t = setTimeout(() => { if (!held()) surfaceSettled() }, 200)
+    const t = setTimeout(() => { if (!pointers.current.size) surfaceSettled() }, 200)
     return () => clearTimeout(t)
-  }, [scale, pos]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scale, pos, pointers])
 
 
   // the ONLY way a position is recorded: stamp the current spot + time into the trail
