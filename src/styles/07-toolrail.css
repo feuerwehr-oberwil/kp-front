@@ -383,6 +383,19 @@
    keys their share (scroll sweep 15.11.2026 #5; the phone's sheet: 15-mobile) */
 .sym-modal.is-kb { height: min(620px, calc(100dvh - var(--kb-inset, 0px) - 24px)); }
 .sym-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+/* A wide monitor has the room for every symbol at once: a larger window, its categories in three
+   columns read top to bottom, left to right (the DOM order). They stand on an inner box, because a
+   column set inside the scroller's own fixed height would overflow sideways. */
+@media (min-width: 1920px) {
+  .sym-modal:not(.is-kb) { width: min(1760px, 94vw); height: min(1180px, 100dvh - 48px); }
+  .sym-all { columns: 3; column-gap: var(--sp-6); }
+  .sym-all > section { break-inside: avoid; }
+}
+/* a Full HD screen: closer rows, so the last one is not below the fold with nothing saying so */
+@media (min-width: 1920px) and (max-height: 1200px) {
+  .sym-all .sym-cell { padding-block: var(--sp-1); }
+  .sym-all .sym-ghead { padding-block: var(--sp-2) var(--sp-1); }
+}
 .sym-ghead { position: sticky; top: 0; z-index: 1;
   /* the sheet's own tone, laid opaque so a scrolled row never shows through the head */
   background: linear-gradient(var(--glass), var(--glass)), var(--surface);

@@ -522,6 +522,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Mouse', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'Lo scorrimento zooma; il **clic destro** su un punto di misura, di linea o di superficie lo rimuove.',
+            '**Monitor grande:** se su un monitor 4K tutto è troppo piccolo, lo zoom del browser ingrandisce tutta l’app – di solito va bene il 150 % ([[Ctrl]] [[+]], su Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Tasti', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [

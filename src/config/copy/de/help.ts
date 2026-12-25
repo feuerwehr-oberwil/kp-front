@@ -551,6 +551,7 @@ export const helpCopy = {
           { kind: 'sub', text: 'Maus', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'Scrollen zoomt; **Rechtsklick** auf einen Mess-, Linien- oder Flächenpunkt entfernt ihn.',
+            '**Grosser Monitor:** Ist auf einem 4K-Monitor alles zu klein, macht der Browser-Zoom die ganze App grösser – 150 % passt meistens ([[Ctrl]] [[+]], am Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Tasten', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [

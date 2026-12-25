@@ -27,6 +27,7 @@ import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
 import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
+import { LANE_PANEL } from '../lib/panelNudge'
 import { useZeigen } from '../lib/useZeigen'
 import { storedPresentName, type BoardPresentation, type Presentation } from '../workspace/usePresentation'
 import { Chip } from './Chip'
@@ -204,7 +205,7 @@ interface Arrow { key: string; label: string; tone: string; x: number; y: number
 function shownRect(host: Element): Rect {
   const r = host.getBoundingClientRect()
   const out = { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(window.innerWidth, r.right), bottom: Math.min(window.innerHeight, r.bottom) }
-  const ctx = document.querySelector('.ctx')?.getBoundingClientRect()
+  const ctx = document.querySelector(LANE_PANEL)?.getBoundingClientRect()
   if (ctx && ctx.width && ctx.left < out.right && ctx.right > out.left && ctx.top < out.bottom && ctx.bottom > out.top) {
     if (ctx.width >= (out.right - out.left) * 0.9) out.bottom = Math.min(out.bottom, ctx.top)
     else out.right = Math.min(out.right, ctx.left)

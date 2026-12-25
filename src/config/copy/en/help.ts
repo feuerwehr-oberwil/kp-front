@@ -524,6 +524,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Mouse', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'Scroll to zoom; **right-click** on a measure, line or area point removes it.',
+            '**Large monitor:** if everything is too small on a 4K monitor, the browser zoom makes the whole app larger – 150 % usually fits ([[Ctrl]] [[+]], on a Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Keys', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [

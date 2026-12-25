@@ -56,6 +56,13 @@
     max-width: calc(100vw - var(--vrail-w, 60px) - var(--plan-ctx-w) - 52px);
   }
 }
+/* Beside its object on a very wide screen (lib/besideObject sets the place). While an object is
+   dragged the editor lets the hand through and shows what is under it; on a plan it left the lane,
+   so Ebenen keeps its own place there. */
+@media (min-width: 2200px) {
+  body.geom-dragging .ctx[data-near] { opacity: .3; pointer-events: none; }
+  .app.mode-plans:has(.ctx[data-near]) .layers-card { right: calc(var(--vrail-w, 60px) + 26px); max-width: calc(100vw - 16px); }
+}
 /* Pin the header (with its close button) + photo + caption + footer actions; scroll ONLY the
    body. So a long panel (e.g. a Gefahrentafel with the full UN-hazard block) stays a sane height,
    never overflows the viewport, and the ✕ / Löschen buttons are always reachable. The draw editor
