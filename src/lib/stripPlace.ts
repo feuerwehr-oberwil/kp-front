@@ -12,10 +12,13 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  *
  * It fits when no title and no sub-line is cut that is whole under the bar: an alarm says as much here
  * as there. ⚠️ All tries run in one layout pass and nothing is painted in between, and the answer does
- * not depend on where the strip stands. After a «no» the room has to grow by `REGAIN` before the same
- * words are tried again, so a bar that changes by a few pixels moves nothing.
+ * not depend on where the strip stands. After a «no» the room of THAT place has to grow by `REGAIN`
+ * before the same words are tried there again, so a bar that changes by a few pixels moves nothing –
+ * and a panel that closes gives `hang` its room back while `row` is as wide as before.
  */
 export type StripPlace = 'row' | 'hang' | null
+/** the width each place was refused at */
+type Refused = Partial<Record<'row' | 'hang', number>>
 
 /** px between the bar and the strip */
 const GAP = 12
@@ -33,39 +36,38 @@ const setPlace = (el: HTMLElement, place: StripPlace) => {
   else delete el.dataset.beside
 }
 
-export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: { room: number } | null): { place: StripPlace; room: number } {
+export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused): { place: StripPlace; refused: Refused } {
   el.style.setProperty('--ml-x', `${Math.ceil(bar.getBoundingClientRect().right) + GAP}px`)
   setPlace(el, null)
   const cutBelow = cutTexts(el)
-  let room = 0
+  const no: Refused = {}
   // over the Karte home's alarm card the strip stands under that card (08-toasts · --nudge-reserve)
   if (!document.querySelector('[data-alarm-nudge]')) {
     for (const place of ['row', 'hang'] as const) {
       setPlace(el, place)
       const width = el.offsetWidth
-      room = Math.max(room, width)
-      if (width < MIN_WIDTH || (refused && width < refused.room + REGAIN)) continue
-      if (place === 'row' && el.offsetTop + el.offsetHeight > ROW_FOOT) continue
-      if (cutTexts(el) <= cutBelow) return { place, room }
+      const last = refused[place]
+      if (last !== undefined && width < last + REGAIN) { no[place] = Math.min(last, width); continue }
+      const fits = width >= MIN_WIDTH && (place === 'hang' || el.offsetTop + el.offsetHeight <= ROW_FOOT) && cutTexts(el) <= cutBelow
+      if (fits) return { place, refused: {} }
+      no[place] = width
     }
   }
   setPlace(el, null)
-  return { place: null, room }
+  return { place: null, refused: no }
 }
 
 /** Keeps the strip at its place while `on`. `words` = what the rows say: other words are tried anew.
  *  Call it before the effect that publishes the strip's height. */
 export function useStripPlace(on: boolean, box: RefObject<HTMLElement | null>, host: HTMLElement | null, words: string): void {
-  const refused = useRef<{ words: string; room: number } | null>(null)
+  const refused = useRef<{ words: string; at: Refused }>({ words, at: {} })
   useLayoutEffect(() => {
     const el = box.current
     const bar = el?.parentElement?.querySelector<HTMLElement>('.topbar')
     if (!on || !el || !bar) return
     let size = ''
     const place = () => {
-      const last = refused.current?.words === words ? refused.current : null
-      const now = placeStrip(el, bar, last)
-      refused.current = now.place ? null : { words, room: last ? Math.min(last.room, now.room) : now.room }
+      refused.current = { words, at: placeStrip(el, bar, refused.current.words === words ? refused.current.at : {}).refused }
       size = `${el.offsetWidth}x${el.offsetHeight}`
     }
     place()

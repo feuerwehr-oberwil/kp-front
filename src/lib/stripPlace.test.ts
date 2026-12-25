@@ -17,7 +17,7 @@ function strip(o: { row: number; hang: number; below?: number; height: number; n
   })
   return { el, bar }
 }
-const place = (o: Parameters<typeof strip>[0], refused: { room: number } | null = null) => {
+const place = (o: Parameters<typeof strip>[0], refused: { row?: number; hang?: number } = {}) => {
   const { el, bar } = strip(o)
   const res = placeStrip(el, bar, refused)
   expect(el.dataset.beside ?? null).toBe(res.place)
@@ -41,7 +41,12 @@ describe('placeStrip', () => {
     expect(place({ row: 756, hang: 756, height: 56, needs: 900 })).toBe('row')
   })
   it('does not come back for a few pixels', () => {
-    expect(place({ row: 565, hang: 565, height: 56 }, { room: 555 })).toBeNull()
-    expect(place({ row: 580, hang: 580, height: 56 }, { room: 555 })).toBe('row')
+    expect(place({ row: 565, hang: 565, height: 56 }, { row: 555, hang: 555 })).toBeNull()
+    expect(place({ row: 580, hang: 580, height: 56 }, { row: 555, hang: 555 })).toBe('row')
+  })
+  it('hangs again when a panel closes, though the first row is as wide as before', () => {
+    const shut = strip({ row: 756, hang: 380, height: 110 })
+    const { refused } = placeStrip(shut.el, shut.bar, {})
+    expect(place({ row: 756, hang: 756, height: 110 }, refused)).toBe('hang')
   })
 })

@@ -781,13 +781,12 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
     onClose()
   }
-  /** Beside the work a press outside does not close the drawer, but it saves what a close would save
-   *  and takes the ticked Pendenzen out of the pinned box: an Einsatz switched, or the drawer shut from
-   *  outside, then finds no correction that only this component holds. An unchanged editor stays. */
+  /** Beside the work a press outside does not close the drawer, but it saves the correction a close
+   *  would save: an Einsatz switched, or the drawer shut from outside, then finds none that only this
+   *  component holds. Nothing else in the drawer changes – a ticked Pendenz stays, to be taken back. */
   const leaveDrawer = () => {
     if (txDirty()) saveTranscript()
     if (rowDirty()) saveRowText()
-    if (tickedHere.size) setTickedHere(new Map())
   }
   // the «J» key shuts the drawer from outside this component: through the saving close
   useImperativeHandle(beside ? closeRef : undefined, () => closeDrawer)

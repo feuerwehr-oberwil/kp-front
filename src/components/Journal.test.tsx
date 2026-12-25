@@ -599,6 +599,15 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('beside the work: a tap outside leaves a ticked Pendenz in the box, to be taken back', () => {
+    const base = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), onReminderTick: vi.fn(), beside: true }
+    const view = render(<Journal {...base} openReminders={[pendenz('p1', 'Absperrmaterial Kreuzung')]} />)
+    fireEvent.click(document.querySelector('.jr-pinned-row [role="checkbox"]')!)
+    view.rerender(<Journal {...base} openReminders={[]} />)
+    fireEvent.pointerDown(document.body)
+    expect(document.querySelector('.jr-pinned-row [role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+  })
+
   // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
   // nothing: the correction must never land in the outgoing Einsatz or a replay
   it('writes nothing when the drawer is torn down without its own close', () => {

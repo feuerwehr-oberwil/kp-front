@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { Overlay } from './Overlay'
 import { markEscapeUsed } from './layer'
+import { DockInfo } from '../../components/DockInfo'
 
 afterEach(cleanup)
 
@@ -78,6 +79,21 @@ describe('Overlay · beside the work', () => {
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     await settle()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('an Escape that folds a tool’s ⓘ closes the ⓘ alone', async () => {
+    const onClose = vi.fn()
+    render(<><DockInfo text="Tippen zum Setzen" /><Overlay open beside onClose={onClose} className="journal-drawer" ariaLabel="Test">x</Overlay></>)
+    await settle()
+    const info = screen.getByLabelText('Tippen zum Setzen')
+    press(info); info.focus()
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.keyDown(info, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    await settle()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(info, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
   })
 

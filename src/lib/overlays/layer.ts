@@ -375,10 +375,11 @@ export function useBesideLayer({ on, popup, onLeave, escape, close }: {
   useEffect(() => {
     if (!on) return
     let inside = true
-    let timer = 0
-    // a field focused while React commits finds the ref empty for that moment: the last frame stands
+    let atEnd: ((e: KeyboardEvent) => void) | null = null
+    // a field focused while React commits finds the ref empty for that moment: the last frame stands,
+    // and before the first one nothing is known, so the hand stays where it was
     let frame: HTMLElement | null = null
-    const within = (t: Element) => { frame = popup.current ?? frame; return !!frame?.contains(t) }
+    const within = (t: Element) => { frame = popup.current ?? frame; return frame ? frame.contains(t) : inside }
     const over = (t: Element) => !!t.closest(OVER)
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
@@ -408,14 +409,19 @@ export function useBesideLayer({ on, popup, onLeave, escape, close }: {
         latest.current.escape()
         return
       }
-      // after every other listener of this key had its turn
-      timer = window.setTimeout(() => { if (!e.defaultPrevented && !usedEscapes.has(e)) latest.current.close() }, 0)
+      // The surface has its turn first: this listener is added while the key is on its way down, so
+      // it is the last one on `window` as the key comes up. A control that stopped the key (a tool's
+      // ⓘ) used it, and it never gets here.
+      forget()
+      atEnd = (up) => { atEnd = null; if (up === e && !e.defaultPrevented && !usedEscapes.has(e)) latest.current.close() }
+      window.addEventListener('keydown', atEnd, { once: true })
     }
+    const forget = () => { if (atEnd) window.removeEventListener('keydown', atEnd); atEnd = null }
     window.addEventListener('pointerdown', onDown, true)
     document.addEventListener('focusin', onFocus)
     window.addEventListener('keydown', onKey, true)
     return () => {
-      clearTimeout(timer)
+      forget()
       window.removeEventListener('pointerdown', onDown, true)
       document.removeEventListener('focusin', onFocus)
       window.removeEventListener('keydown', onKey, true)
