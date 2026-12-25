@@ -412,7 +412,7 @@ The required checks retain their names, so branch protection needs no migration:
 
 | Required check | Execution |
 | --- | --- |
-| Frontend (tsc + build) | Requires the static checks and the unit suite's five parts, then merges the parts and holds the one global coverage floor. |
+| Frontend (tsc + build) | Requires the static checks and every part of the unit suite, then merges the parts and holds the one global coverage floor. |
 | Backend (ruff + alembic + pytest) | Requires «Backend static» (Ruff, mypy, migrations/schema check, audits) and the suite's two parts, each with a locked Python install and a real PostgreSQL of its own. |
 | Image (hadolint + build + smoke) | Requires hadolint, the whole Dockerfile built from end to end, the same SPA files in it as in the image the browsers drove, and all twelve isolated browser suites. They drive every e2e spec against the production container except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
 | Visual (screenshots vs baseline) | Two stacks of its own, half of the states on each; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures; a failed stack or an error the app reports in a state fails it. |

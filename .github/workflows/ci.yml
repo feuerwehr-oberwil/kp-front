@@ -64,7 +64,7 @@ jobs:
           - name: Type-aware lint (just ci-lint-typed)
             run: just ci-lint-typed
 
-  # The unit suite in five parts on five runners. The coverage floor stays ONE global number over the
+  # The unit suite in three parts on three runners. The coverage floor stays ONE global number over the
   # complete run: `frontend` below merges the parts and holds it.
   frontend-tests:
     name: Frontend unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/node-deps
@@ -467,7 +467,7 @@ jobs:
           key: ${{ steps.base.outputs.cache-primary-key }}
 
   # The ordinary specs in suites of 60–90 s (e2e/suites.ts), each on an isolated stack of its own:
-  # database, app, fake fleet and one browser worker. Three stacks share a runner and nothing else.
+  # database, app, fake fleet and one browser worker. Two stacks share a runner and nothing else.
   e2e:
     name: Browser tests (${{ matrix.stacks }})
     # ⚠️ PINNED, not `ubuntu-latest`: Playwright's browsers are built per Ubuntu release, and the
@@ -482,19 +482,23 @@ jobs:
       spa-1: ${{ steps.drove.outputs.spa-1 }}
       spa-2: ${{ steps.drove.outputs.spa-2 }}
       spa-3: ${{ steps.drove.outputs.spa-3 }}
+      spa-4: ${{ steps.drove.outputs.spa-4 }}
+      spa-5: ${{ steps.drove.outputs.spa-5 }}
     strategy:
       fail-fast: false
       matrix:
         # every suite of e2e/suites.ts, once (scripts/check-e2e-suites.mjs)
         include:
-          # Put together so that the runners end at about the same time. Three that work the processor
-          # hard slow each other down two to three times (text-tablet, flows and core did, 25.12.2026).
+          # Put together so that the runners end at about the same time. Two slow each other down a
+          # little, three that work the processor hard two to three times (25.12.2026).
           # WebKit takes 20 s more to install, so its runner has the least to do.
-          - stacks: engines flows core
+          - stacks: engines back
             browsers: chromium webkit
-          - stacks: text-tablet field text-phone
-          - stacks: alert field-visits follow
-          - stacks: back nodes photo
+          - stacks: text-tablet flows
+          - stacks: text-phone follow
+          - stacks: alert field
+          - stacks: nodes field-visits
+          - stacks: photo core
     env:
       STACKS: ${{ matrix.stacks }}
       # compose hardcodes ENVIRONMENT=production, and since 23a4441 seeding refuses to run
@@ -617,10 +621,10 @@ jobs:
       # runner that never started has no build to show (`backend` above says when that happens).
       - name: The browsers saw the SPA the Dockerfile builds
         env:
-          DRIVEN: ${{ needs.e2e.outputs.spa-0 }} ${{ needs.e2e.outputs.spa-1 }} ${{ needs.e2e.outputs.spa-2 }} ${{ needs.e2e.outputs.spa-3 }}
+          DRIVEN: ${{ needs.e2e.outputs.spa-0 }} ${{ needs.e2e.outputs.spa-1 }} ${{ needs.e2e.outputs.spa-2 }} ${{ needs.e2e.outputs.spa-3 }} ${{ needs.e2e.outputs.spa-4 }} ${{ needs.e2e.outputs.spa-5 }}
           SHIPPED: ${{ needs.dockerfile.outputs.spa }}
         run: |
-          [ -n "$SHIPPED" ] && [ "$DRIVEN" = "$SHIPPED $SHIPPED $SHIPPED $SHIPPED" ] && exit 0
+          [ -n "$SHIPPED" ] && [ "$DRIVEN" = "$SHIPPED $SHIPPED $SHIPPED $SHIPPED $SHIPPED $SHIPPED" ] && exit 0
           echo "::error::The Dockerfile's SPA stage builds other files ($SHIPPED) than the runners ($DRIVEN), or one of them never ran. «Browser tests» (step «The SPA») and «Dockerfile» list each file's hash: the first line that differs says where. Usual cause: a file the Dockerfile does not COPY, or another Node or pnpm."
           exit 1
 

@@ -7,7 +7,7 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 //
 // Split by measured time (runs of 24.12.2026, seconds on a GitHub runner in brackets): the longest
 // suite is what the whole check waits for, so a suite aims at 50–75 s alone on a runner; ci.yml puts
-// three together. A new spec goes to `core` by itself; when that grows past the others, move a file.
+// two together. A new spec goes to `core` by itself; when that grows past the others, move a file.
 // Never give one stack a second worker instead: the specs of a suite share its Einsätze and its fleet.
 
 type Project = NonNullable<PlaywrightTestConfig['projects']>[number]
