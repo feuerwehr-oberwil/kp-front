@@ -140,7 +140,7 @@ private struct DoorView: View {
             VStack(alignment: .leading) {
                 Text("KP").font(.system(size: 34, weight: .heavy))
                 Spacer()
-                Text("Einsatz öffnen").font(.system(size: 15, weight: .semibold))
+                Text("KP Front öffnen").font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).onOwnBackground(kpRed)
         }
