@@ -46,8 +46,9 @@ enum KpRules {
     static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", "/api/auth/refresh", signOut].contains(plain(path)) }
     /// The other answer that says who is signed in.
     static func saysWho(_ method: String, _ path: String) -> Bool { method == "GET" && plain(path) == "/api/auth/me" }
-    /// The names on the login screen: the same for everybody, and asked while a sign-out still runs.
-    static func isForAll(_ path: String) -> Bool { plain(path) == "/api/auth/roster" }
+    /// The names and the station's logo on the login screen: the same for everybody, and asked while a
+    /// sign-out still runs.
+    static func isForAll(_ path: String) -> Bool { plain(path) == "/api/auth/roster" || plain(path).hasPrefix("/api/branding/file/") }
 
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",
