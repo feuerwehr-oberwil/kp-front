@@ -66,6 +66,9 @@ export default {
         }
         const all = this.createCoverageMap()
         for (const shard of shards) all.merge(shard)
+        // Vitest gives every module the shards knew of an empty text here, also one that a loaded file
+        // only names (mocked, or a lazy import): without this, such a file counts as «nothing to cover»
+        for (const { vite } of this.ctx.projects) for (const { moduleGraph } of Object.values(vite.environments)) moduleGraph.invalidateAll()
         // a private method upstream: the same step a run without shards takes at its end
         const { getCoverageMapForUncoveredFiles: untested } = this as unknown as { getCoverageMapForUncoveredFiles(tested: string[]): Promise<CoverageMap> }
         all.merge(await untested.call(this, all.files()))

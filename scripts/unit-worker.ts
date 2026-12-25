@@ -9,12 +9,14 @@
 //   · every module of ours is evaluated again for the next file, and so are the packages in
 //     `server.deps.inline` (vitest.config.ts): the ones that keep state a test can change;
 //   · `globalThis`, the objects and classes on it (`URL.createObjectURL = …`, a property on
-//     `navigator`) and `process.env` go back to what they were when the process started.
+//     `navigator`) and `process.env` go back to what they were when the process started;
+//   · its listeners for errors nobody catches are removed: they would hide the next file's errors.
 // What a file still shares with the ones before it: the module state of the other packages (React,
 // react-dom, Testing Library, MapLibre). ⚠️ React prints some warnings once per process, so «this
 // renders without a React warning» may only be asserted for a warning it repeats (two equal keys).
 //
 // scripts/unit-pool.test.mjs runs two files that dirty all of this through one worker.
+import type { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import { init, runBaseTests, setupEnvironment } from 'vitest/worker'
 
@@ -90,6 +92,16 @@ function restoreEnv() {
   for (const [key, value] of Object.entries(env)) if (process.env[key] !== value && !isVitestsEnv(key)) process.env[key] = value
 }
 
+// ── Errors nobody catches ───────────────────────────────────────────────────────────────────────
+/** Vitest reports such an error only while its own listener, named like the event, is the only one:
+ *  a listener a file left behind would hide the errors of every file after it. */
+function restoreErrorListeners() {
+  const errors: EventEmitter = process // its own types want one call per event name
+  for (const event of ['uncaughtException', 'unhandledRejection']) {
+    for (const listener of errors.listeners(event)) if (listener.name !== event) errors.off(event, listener as () => void)
+  }
+}
+
 // ── Modules ─────────────────────────────────────────────────────────────────────────────────────
 /** Forget what the modules evaluated to, keep their code: the next file runs them again without
  *  asking the main process. A module the file mocked is forgotten whole, because its entry says so. */
@@ -137,6 +149,7 @@ async function runFile(method: 'run' | 'collect', state: State, traces: Traces) 
     restoreModules(state.evaluatedModules)
     restoreGlobals()
     restoreEnv()
+    restoreErrorListeners()
     process.exit = exit // Vitest makes it throw while a file runs
   }
 }
