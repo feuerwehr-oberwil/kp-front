@@ -176,19 +176,13 @@ export function eventIso(e: TimelineEvent, fallbackDate?: string): string | null
   return d.toISOString()
 }
 
-// ⚠️ NOT the ↶/↷ rows any more (staging walk-through, 25.09.2026): the Verlauf is append-only, so
-// a taken-back act is TWO rows, and the paper has to print both — with only the first, the
-// printed Einsatzjournal said «Symbol «Feuer» gesetzt» about a fire the Kroki beside it did not
-// show. `journalRows` prints `kind: 'history'` rows for the same reason.
-const OMIT_TEXT = [
-  appConfig.copy.log.objectMoved.replace('{name}', ''),
-]
-
 /** Does the act this ↶ / ↷ row names print a row of its own? The row is «{action} rückgängig
  *  gemacht» / «{action} wiederhergestellt» (copy · log.undoNamed / redoNamed); the action is held
  *  to the same rule its own row is printed by. A row that names no action (the generic «Aktion
  *  rückgängig gemacht», a domain word) cannot be matched and prints — it is the record's only
- *  statement that something was taken back. */
+ *  statement that something was taken back.
+ *  ⚠️ Print both halves (staging walk-through, 25.09.2026): the Verlauf is append-only, and with only
+ *  the first the paper said «Symbol «Feuer» gesetzt» about a fire the Kroki beside it did not show. */
 function historyCountersPrintedRow(e: TimelineEvent): boolean {
   const text = e.text.trim()
   for (const tpl of recordCopies().flatMap((c) => [c.log.undoNamed, c.log.redoNamed])) {
@@ -207,7 +201,8 @@ function printableTacticalText(e: TimelineEvent): boolean {
   // a Messpunkt's reading (and its ↶ / ↷) is in the Verlauf, but on paper only in the «Messungen»
   // table (owner, 10.11.2026: «in the pdf just in the separate table») – lib/readingLog
   if (isReadingRow(e)) return false
-  if (OMIT_TEXT.some((p) => p && text.includes(p))) return false
+  // an edit row ('pen') quotes what somebody wrote, and «Tor verschoben» is their sentence, not a move
+  if (e.icon === 'pen') return true
   if (/verschoben$/i.test(text)) return false
   // …and a move logged in another language of the record; only at the end, a note may say it inside
   if (recordCopies().some((c) => text.endsWith(c.log.objectMoved.replace('{name}', '')))) return false
