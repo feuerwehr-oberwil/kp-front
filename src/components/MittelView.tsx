@@ -32,7 +32,7 @@ import { balanceColumns } from '../lib/balanceColumns'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
-import { ToolHits } from './inventory/ToolHits'
+import { MAX_TOOL_HITS, ToolHits } from './inventory/ToolHits'
 import { findTools, useInventory, type VehicleInventory } from '../lib/inventory'
 
 /** (the draft type lives with the Mittel rules, lib/mittel; re-exported for the view's callers) */
@@ -325,8 +325,8 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     ? <ToolHits hits={toolHits} label={appConfig.copy.inventory.onVehicles} onRecord={canEdit ? recordTool : undefined} />
     : null
 
-  /** the tools as one more group of the list */
-  const toolGroup: ListGroup[] = toolRows ? [{ key: 'tools', rows: toolHits.length, node: <Fragment key="tools">{toolRows}</Fragment> }] : []
+  /** the tools as one more group of the list, as high as it is drawn: the hits past the cap are one row */
+  const toolGroup: ListGroup[] = toolRows ? [{ key: 'tools', rows: Math.min(toolHits.length, MAX_TOOL_HITS + 1), node: <Fragment key="tools">{toolRows}</Fragment> }] : []
 
   // ONE ROW (lib/pageHeadFit)
   const headRef = useRef<HTMLElement>(null)
