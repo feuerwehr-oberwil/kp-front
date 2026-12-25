@@ -61,15 +61,17 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
         do {
             if !files.fileExists(atPath: directory.path) { call.resolve(["paths": []]); return }
             var paths: [String] = []
-            func scan(_ dir: URL) throws {
+            // Named on the way down, never cut out of the full path: a real iPhone lists «/private/var/…» for a folder
+            // asked as «/var/…», a simulator does not.
+            func scan(_ dir: URL, _ under: String) throws {
                 for file in try files.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
-                    let info = try file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    let info = try file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]), path = under + file.lastPathComponent
                     if info.isSymbolicLink == true { continue }
-                    if info.isDirectory == true { try scan(file) }
-                    else if file.pathExtension.lowercased() == "pdf" { paths.append(String(file.path.dropFirst(directory.path.count + 1))) }
+                    if info.isDirectory == true { try scan(file, path + "/") }
+                    else if file.pathExtension.lowercased() == "pdf" { paths.append(path) }
                 }
             }
-            try scan(directory)
+            try scan(directory, "")
             call.resolve(["paths": paths])
         } catch { call.reject("Inventory failed") }
     }

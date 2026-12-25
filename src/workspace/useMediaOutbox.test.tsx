@@ -30,6 +30,12 @@ vi.mock('../lib/idb', async (importOriginal) => ({
     disk.store.set(key, value)
     return true
   },
+  idbSetTogether: async (values: Map<string, unknown>, gone: string[] = []) => {
+    if ([...values].some(([key, value]) => disk.hang(key, value))) return new Promise<boolean>(() => {})
+    gone.forEach((key) => disk.store.delete(key))
+    values.forEach((value, key) => disk.store.set(key, value))
+    return true
+  },
   idbDel: async (key: string) => { disk.store.delete(key) },
   idbKeys: async (prefix: string) => ({ ok: true, value: [...disk.store.keys()].filter((k) => k.startsWith(prefix)) }),
 }))

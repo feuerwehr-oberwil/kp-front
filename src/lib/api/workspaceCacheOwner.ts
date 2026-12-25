@@ -33,16 +33,18 @@ export interface UnsentWorkspace {
  * screen, which has no engine to ask and must say WHOSE work is waiting (sweep 09.11.2026, UX.2).
  * It reports who and when, never what: the blobs stay under their keys, untouched. The orphan,
  * refused and role slots are not listed (no sign-in sends them). An unreadable store or slot
- * lists nothing — the answer only informs, it never decides anything.
+ * lists nothing — the answer only informs, it never decides anything. Whoever acts on «nothing»
+ * passes `unreadable`: it is called when the list may be short.
  */
-export async function unsentWorkspaces(): Promise<UnsentWorkspace[]> {
+export async function unsentWorkspaces(unreadable?: () => void): Promise<UnsentWorkspace[]> {
   const prefix = cacheKey('')
   const keys = await idbKeys(prefix)
-  if (!keys.ok) return []
+  if (!keys.ok) { unreadable?.(); return [] }
   const found = await Promise.all((keys.value ?? []).map(async (key): Promise<UnsentWorkspace | null> => {
     const [incidentId, slot] = key.slice(prefix.length).split('::')
     if (!incidentId || (slot?.startsWith('__') && !slot.startsWith(quotaPrefix))) return null
     const read = await idbRead<StoredEntry>(key)
+    if (!read.ok) unreadable?.()
     const entry = read.ok ? read.value : null
     if (!entry?.dirty || !entry.owner) return null
     return { owner: entry.owner, incidentId, editedAt: entry.editedAt ?? 0 }

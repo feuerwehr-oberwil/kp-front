@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as idb from '../idb'
 import { __resetIdbForTests, idbGet, idbSet } from '../idb'
 import { journalSlot } from '../journalSlots'
 import { holdCapture } from '../tabLock'
@@ -185,6 +186,21 @@ it('keeps the original editable on a stale match and never accepts an acknowledg
   fetch.mockResolvedValueOnce(Response.json({ source_id: id, incident_id: 'm2' }))
   expect(await attachOriginal(id, 'm1')).toBe('retry')
   expect(await idbGet(slot)).toEqual(journal)
+})
+
+it('sends the photos the queue names and deletes their bytes with it', async () => {
+  const { id, ack } = await held()
+  const [queue, bytes] = ['kp-front-mediaq-' + id, `kp-front-mediab-${id}/r1:photo/mq1`]
+  await idbSet(queue, [{ id: 'r1:photo', incidentId: id, owner: owner + ':login', rowId: 'r1', kind: 'photo', filename: 'keller.jpg', createdAt: at, attempts: 0, status: 'pending', rev: 'mq1' }])
+  await idbSet(bytes, new Blob(['Keller']))
+  // jsdom's Blob does not survive this fake IndexedDB
+  const read = idb.idbRead
+  vi.spyOn(idb, 'idbRead').mockImplementation(async <T,>(key: string) => key === bytes ? { ok: true, value: new Blob(['Keller']) as T } : read<T>(key))
+  fetch.mockResolvedValueOnce(ack())
+  expect(await attachOriginal(id, 'm1')).toBe('attached')
+  const files = (fetch.mock.calls[0][1].body as FormData).getAll('files') as File[]
+  expect(files.map(f => [f.name, f.size])).toEqual([['keller.jpg', 6]])
+  expect((await idb.idbKeys('kp-front-media'))).toEqual({ ok: true, value: [] })
 })
 
 it('blocks an unreadable photo, another owner’s workspace and a second editing tab before sending', async () => {

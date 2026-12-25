@@ -5,8 +5,13 @@
 // the capture, and the upload is retried automatically when connectivity returns.
 //
 // Storage: one array per incident under an IDB key (mirrors the workspace-cache keying in
-// incidents.ts), so draining or clearing an incident's pending media is a single read/write.
-// Blobs ride in the entry directly — IndexedDB stores Blob natively via structured clone.
+// incidents.ts) holds what is known of each capture; its bytes lie under a key of their own
+// (`bytesKey`), written ONCE and deleted when the entry leaves the array.
+// ⚠️ Never put a Blob that was READ from IndexedDB back into it, and never store two captures' bytes
+// in one value. WebKit keeps a stored Blob as a numbered file, and a Blob read back is only a pointer
+// to that number. Writing the value again deletes and renumbers the files: older pointers – also
+// those WebKit itself stores next – then lead to nothing or to ANOTHER capture's picture. Bytes in
+// the array itself (stored by an older build) are copied into memory before anything uses them.
 // NOTE: on the localStorage fallback path (idb.ts, when IndexedDB is unavailable — Safari
 // private mode, locked-down WebViews) a Blob does NOT survive JSON serialization, so queuing
 // keeps the original Blob in RAM and reports a storage failure. Never claim local durability
@@ -24,8 +29,8 @@
 // target remains a journal row, including every queue entry stored by older builds.
 //
 // ⚠️ An upload that lands leaves a RECEIPT, never a gap (audit F06, 26.10.2026). An entry runs
-// capture (`pending`/`failed`, bytes aboard) → receipt (`uploaded`: the server URL, the bytes
-// dropped) → retired. The flush used to delete the entry in the same write that settled the
+// capture (`pending`/`failed`, with its bytes) → receipt (`uploaded`: the server URL instead of the
+// bytes) → retired. The flush used to delete the entry in the same write that settled the
 // upload and only then hand the URL to the Verlauf — so a tab killed in between left the bytes
 // on the server and the row unlinked for good. Now the flush writes the receipt; the React
 // binding (useMediaQueue · replay) hands every receipt to the Verlauf, after each flush and on
@@ -40,13 +45,17 @@
 
 import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbDel, idbKeys, idbRead, idbSet } from './idb'
+import { idbKeys, idbRead, idbSet, idbSetTogether } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
 
 const PREFIX = 'kp-front-mediaq-'
 export const keyFor = (incidentId: string) => `${PREFIX}${incidentId}`
+const bytesPrefix = (incidentId: string) => `kp-front-mediab-${incidentId}/`
+/** Where a capture's bytes lie: a key per CAPTURE, so a re-recorded voice memo gets a new one. */
+export const bytesKey = (item: Pick<MediaQueueEntry, 'incidentId' | 'id' | 'rev' | 'createdAt'>) =>
+  `${bytesPrefix(item.incidentId)}${item.id}/${item.rev ?? item.createdAt}`
 
 /** A capture's state: `pending` = waiting for its next automatic attempt (never attempted, offline,
  *  or the backend was down – 502/503/504); `failed` = the server rejected it repeatedly (a real
@@ -96,6 +105,9 @@ export interface MediaCapture extends MediaQueueEntry { status: MediaStatus; blo
 export interface MediaReceipt extends MediaQueueEntry { status: 'uploaded'; url: string }
 type UnreadableCapture = MediaQueueEntry & { status: 'failed'; blob: null }
 export type MediaQueueItem = MediaCapture | UnreadableCapture | MediaReceipt
+/** An entry as the array holds it. A capture without `blob` has its bytes under `bytesKey`; an older
+ *  build stored them right here. */
+export type StoredMediaItem = MediaQueueItem | Omit<MediaCapture, 'blob'>
 
 export const isReceipt = (item: MediaQueueItem): item is MediaReceipt => item.status === 'uploaded'
 
@@ -165,24 +177,94 @@ const navigatorOnline = () => (typeof navigator !== 'undefined' ? navigator.onLi
  *  queue could not even be read — which must then never be written over (lib/idb · idbRead). */
 const unstored = new Map<string, { items: MediaQueueItem[]; known: boolean }>()
 
-/** The queue as it stands: stored, plus whatever is held in memory. `known: false` = the store
- *  could not be read, so `items` is only the part this page holds. */
-async function readQueue(incidentId: string): Promise<{ items: MediaQueueItem[]; known: boolean }> {
+/** Which key a Blob of this page is stored under: those bytes are never written again. */
+const storedAs = new WeakMap<Blob, string>()
+
+/** A stored entry with its bytes, or null when the store does not give them now. */
+async function withBytes(entry: StoredMediaItem): Promise<MediaQueueItem | null> {
+  if ('blob' in entry || entry.status === 'uploaded') return entry
+  const key = bytesKey(entry)
+  let read = await idbRead<Blob>(key)
+  if (!read.ok) read = await idbRead<Blob>(key)
+  if (!read.ok) return null
+  if (!(read.value instanceof Blob)) return withoutBytes(entry)
+  storedAs.set(read.value, key)
+  return { ...entry, blob: read.value }
+}
+const withoutBytes = (entry: StoredMediaItem): UnreadableCapture =>
+  ({ ...entry, status: 'failed', blob: null, lastError: 'Stored media has no binary data' })
+
+/** The array with the bytes an older build stored inside it copied into memory. A picture whose file
+ *  WebKit lost is asked for twice – the second time from a fresh read, so a store that only fell asleep
+ *  is not taken for a loss – and then counts as failed: it must not keep the others back. */
+async function copyInlineBytes(incidentId: string, stored: StoredMediaItem[]): Promise<StoredMediaItem[] | null> {
+  const copy = (entries: StoredMediaItem[]) => Promise.all(entries.map(async (entry) => {
+    if (!('blob' in entry) || !(entry.blob instanceof Blob)) return entry
+    const bytes = await entry.blob.arrayBuffer().catch(() => null)
+    return bytes ? { ...entry, blob: new Blob([bytes], { type: entry.blob.type }) } : null
+  }))
+  const first = await copy(stored)
+  if (first.every((entry) => entry !== null)) return first
+  const again = await idbRead<StoredMediaItem[]>(keyFor(incidentId))
+  if (!again.ok) return null
+  const second = await copy(again.value ?? [])
+  return second.map((entry, i) => entry ?? withoutBytes((again.value ?? [])[i]))
+}
+
+/** The queue as it stands: stored (as `load` gives it), plus whatever is held in memory.
+ *  `known: false` = the store could not be read, so `items` is only the part this page holds. */
+async function readStored<T extends StoredMediaItem>(
+  incidentId: string, load: (stored: StoredMediaItem[]) => Promise<T[] | null>,
+): Promise<{ items: (T | MediaQueueItem)[]; known: boolean }> {
   const held = unstored.get(incidentId)
-  const read = await idbRead<MediaQueueItem[]>(keyFor(incidentId))
-  if (!read.ok) return held ?? { items: [], known: false }
-  const stored = read.value ?? []
+  const read = await idbRead<StoredMediaItem[]>(keyFor(incidentId))
+  if (held?.known) return held // the newer whole queue whose write failed
+  const stored = read.ok ? await load(read.value ?? []) : null
+  if (!stored) return held ?? { items: [], known: false }
   if (!held) return { items: stored, known: true }
-  if (held.known) return held // the newer whole queue whose write failed
   const heldIds = new Set(held.items.map((i) => i.id))
   return { items: [...stored.filter((i) => !heldIds.has(i.id)), ...held.items], known: true }
 }
+const readQueue = (incidentId: string): Promise<{ items: MediaQueueItem[]; known: boolean }> =>
+  readStored(incidentId, async (stored) => {
+    const entries = await copyInlineBytes(incidentId, stored)
+    if (!entries) return null
+    const items: MediaQueueItem[] = []
+    for (const entry of entries) {
+      const item = await withBytes(entry)
+      // A store that fell asleep answers nothing: the queue is unknown. One that still gives the array
+      // lost this file alone: that capture counts as failed and holds nobody back.
+      if (!item && !(await idbRead(keyFor(incidentId))).ok) return null
+      items.push(item ?? withoutBytes(entry))
+    }
+    return items
+  })
 /** Returns whether the queue is durably stored. A queued photo/voice memo is an incident record
  *  that exists ONLY here until it uploads, so a full device evicts map tiles to make room rather
  *  than dropping it — scenery is re-downloadable, the capture is not. */
 async function writeQueue(incidentId: string, items: MediaQueueItem[]): Promise<boolean> {
-  if (!items.length) { await idbDel(keyFor(incidentId)); return true }
-  return withTileEviction(() => idbSet(keyFor(incidentId), items))
+  const queue = keyFor(incidentId)
+  // Bytes go with the entry that named them, never because no entry of THIS tab names them: another
+  // tab may just have stored a capture. A receipt still names its own – the row shows them until its
+  // link is acknowledged.
+  const before = await idbRead<StoredMediaItem[]>(queue)
+  if (!before.ok) return false // or the bytes it names would stay for good
+  const named = new Set(items.map(bytesKey))
+  const gone = (before.value ?? []).map(bytesKey).filter((key) => !named.has(key))
+  if (!items.length) return idbSetTogether(new Map(), [queue, ...gone])
+  const bytes = new Map<string, Blob>()
+  const entries = items.map((item): StoredMediaItem => {
+    if (isReceipt(item)) return item
+    // without `blob` also when its bytes could not be read: the next read asks for them again
+    const { blob, ...entry } = item
+    const key = bytesKey(item)
+    if (blob instanceof Blob && storedAs.get(blob) !== key) bytes.set(key, blob)
+    return entry
+  })
+  const ok = await withTileEviction(() => idbSetTogether(new Map<string, unknown>([[queue, entries], ...bytes]), gone))
+  if (ok) for (const [key, blob] of bytes) storedAs.set(blob, key)
+  // receipts carry no bytes: the JSON fallback holds them whole, so a reload still links the uploads
+  return ok || (items.every(isReceipt) && idbSet(queue, items))
 }
 /** Store the queue, or hold it in memory when that is not possible. Returns durability. */
 async function storeQueue(incidentId: string, items: MediaQueueItem[], known: boolean): Promise<boolean> {
@@ -200,7 +282,7 @@ async function storeQueue(incidentId: string, items: MediaQueueItem[], known: bo
 
 /** Is everything queued for this incident durably stored on the device? False while a capture
  *  lives only in page memory (a refused write, or a queue that could not be read). */
-export const isMediaQueueDurable = (incidentId: string): boolean => !unstored.has(incidentId)
+export const isMediaQueueDurable = (incidentId: string): boolean => !unstored.get(incidentId)?.items.length
 
 /** Persist a captured blob for later upload, replacing any prior entry with the same queue id
  *  (a re-recorded voice memo supersedes the old one; photos key per picture, so they stack).
@@ -249,7 +331,7 @@ export function enqueueJournalFiles(incidentId: string, rowId: string, files: Jo
 }
 
 /** A login can recover a legacy capture. A stamped capture waits for the identity that filed it. */
-function readable(item: MediaQueueItem, owner?: JournalOwner | null) {
+function readable(item: Pick<MediaQueueEntry, 'owner'>, owner?: JournalOwner | null) {
   return owner === undefined || (item.owner ? item.owner === owner?.key : (owner?.adoptsLegacy ?? true))
 }
 
@@ -259,16 +341,19 @@ export async function listMediaQueue(incidentId: string, owner?: JournalOwner | 
 
 /** The Verlauf rows whose photo, recording or document from `owner` (JournalOwner · key) nobody else
  *  sees yet, over every Einsatz: not uploaded, or uploaded with its link still owed (a receipt). Read
- *  off the stored queues; an unreadable one lists nothing. */
-export async function waitingCaptures(owner: string): Promise<{ incidentId: string; rowId: string; at: number }[]> {
+ *  off the stored queues; an unreadable one lists nothing and calls `unreadable`. */
+export async function waitingCaptures(owner: string, unreadable?: () => void): Promise<{ incidentId: string; rowId: string; at: number }[]> {
   const keys = await idbKeys(PREFIX)
-  const lists = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => listMediaQueue(key.slice(PREFIX.length), { key: owner, adoptsLegacy: true })))
-  return lists.flat().map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
+  if (!keys.ok) unreadable?.()
+  // the entries say it all: no bytes are read
+  const queues = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => readStored(key.slice(PREFIX.length), async (stored) => stored)))
+  if (queues.some((q) => !q.known)) unreadable?.()
+  return queues.flatMap((q) => q.items).filter((item) => readable(item, { key: owner, adoptsLegacy: true })).map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
 }
 
 /** Drop the whole queue for an incident (called when an incident is archived/closed). */
 export const clearIncidentMedia = (incidentId: string): Promise<void> =>
-  laneFor(incidentId).edit(() => { unstored.delete(incidentId); return idbDel(keyFor(incidentId)) })
+  laneFor(incidentId).edit(() => { unstored.delete(incidentId); return writeQueue(incidentId, []).then(() => {}) })
 
 /**
  * Drop an archived incident's queue — UNLESS something is still waiting in it.
@@ -290,7 +375,7 @@ export function clearUploadedMedia(incidentId: string): Promise<number> {
     const { items: pending, known } = await readQueue(incidentId)
     if (pending.length) return pending.length
     // a queue that could not be read may still hold captures: leave it for the next open
-    if (known) await idbDel(keyFor(incidentId)).catch(() => {})
+    if (known) await writeQueue(incidentId, [])
     return 0
   })
 }
@@ -388,11 +473,15 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
     // re-sent from a stale stored copy while this page lives.
     const remaining = await lane.edit(async () => {
       const { items: current, known } = await readQueue(incidentId)
-      // nothing was tried and nothing waits in memory for a write that lands: the stored queue,
-      // Blobs and all, is already this one
+      // nothing was tried and nothing waits in memory for a write that lands: the stored queue is
+      // already this one
       if (!settled.length && !unstored.has(incidentId)) return current
       if (stop?.()) return current // another tab holds the queue now: its own pass records these
-      const next = current.map((cur) => settled.find((x) => sameCapture(x.item, cur))?.next ?? cur)
+      const next = current.map((cur) => {
+        const done = settled.find((x) => sameCapture(x.item, cur))?.next
+        // still a capture: its bytes as they are stored now, so they are not written a second time
+        return !done || isReceipt(done) || isReceipt(cur) ? done ?? cur : { ...done, blob: cur.blob } as MediaQueueItem
+      })
       await storeQueue(incidentId, next, known)
       return next
     })
