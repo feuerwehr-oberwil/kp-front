@@ -1142,3 +1142,50 @@ describe('(f) a pull keeps a selected GPS vehicle', () => {
     } finally { gps.vehicles = [] }
   })
 })
+
+/* (n) a half-typed correction of a Verlauf row is saved when something else than the drawer shuts it –
+ * as its own ✕ saves it. */
+describe('(n) an open correction and a drawer shut from outside', () => {
+  const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const correcting = async () => {
+    // two rows an hour apart: the time strip, where «Wiedergabe» stands, needs a span
+    const entries = [65, 5].map((min, i) => ({ seq: i + 1, row: { id: `r${i}`, t: '', at: at(min), icon: 'type', text: `Eintrag ${i}`, kind: 'journal' } }))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input).includes('/journal') && (init?.method ?? 'GET') === 'GET'
+      ? new Response(JSON.stringify({ entries, latest_seq: entries.length }), { status: 200, headers: { 'content-type': 'application/json' } })
+      : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }))))
+    const patch = vi.spyOn(JournalStore.prototype, 'appendPatch')
+    const view = render(workspaceTree(meta(), {}).tree)
+    await settle(60)
+    key('j')
+    fireEvent.click(await screen.findByText('Eintrag 1'))
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.journal.editEntry }))
+    fireEvent.change(document.querySelector('.journal-drawer textarea')!, { target: { value: 'Eintrag 1, korrigiert' } })
+    return { patch, view }
+  }
+  const drawer = () => document.querySelector('.journal-drawer')
+
+  it('J saves it', async () => {
+    const { patch } = await correcting()
+    act(() => document.querySelector<HTMLElement>('.journal-drawer textarea')!.blur()) // in the field J is a letter
+    key('j')
+    expect(drawer()).toBeNull()
+    expect(patch).toHaveBeenCalledExactlyOnceWith('r1', { textEdit: 'Eintrag 1, korrigiert' })
+  })
+
+  it('«Wiedergabe» saves it', async () => {
+    const { patch } = await correcting()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.journal.replay }))
+    expect(drawer()).toBeNull()
+    expect(patch).toHaveBeenCalledExactlyOnceWith('r1', { textEdit: 'Eintrag 1, korrigiert' })
+  })
+
+  it('the drawer’s own ✕ still saves it once, and leaving the Einsatz writes nothing', async () => {
+    const own = await correcting()
+    fireEvent.click(document.querySelector('.journal-x')!)
+    expect(own.patch).toHaveBeenCalledOnce()
+    own.view.unmount(); own.patch.mockRestore()
+    const { patch, view } = await correcting()
+    view.unmount()
+    expect(patch).not.toHaveBeenCalled()
+  })
+})
