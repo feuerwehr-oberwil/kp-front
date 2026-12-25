@@ -276,7 +276,7 @@ export default defineConfig(({ mode }) => {
     // the worker died, pdf.js fell back to the fake worker, whose main-thread import of the
     // same URL died the same way («Setting up fake worker failed», 08.09.). It is one
     // self-contained minified ESM with nothing to pre-bundle, so serving it as source is free.
-    optimizeDeps: { exclude: ['pdfjs-dist/build/pdf.worker.min.mjs'] },
+    optimizeDeps: { exclude: ['pdfjs-dist/legacy/build/pdf.worker.min.mjs'] },
     // jsPDF's three optional peers never run here (src/lib/unbundled.ts has the why): aliased
     // to a stub, so their chunks leave the build and the precache.
     resolve: {

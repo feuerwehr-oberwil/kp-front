@@ -1,59 +1,36 @@
 /**
- * Engine APIs pdf.js v6.2 calls UNGUARDED that are too new for browsers the fleet actually
- * runs. Verified in the shipped bundles (both `pdf.mjs` and `pdf.worker.min.mjs`):
+ * The two functions pdf.js v6.5 needs and does not bring along, not even in its LEGACY build.
  *
- * - `Map.prototype.getOrInsertComputed` / `getOrInsert` (TC39 upsert, ~Chrome 141) — hit on
- *   EVERY document open (MessageHandler's callbacks map), which is the 08.09. field report:
- *   «typeerror · f(...).getOrInsertComputed is not a function» on a current Samsung phone.
- *   Samsung Internet trails Chrome by months, so this broke PDFs for mainstream Android.
- * - `Uint8Array.fromBase64` / `toBase64` (~Chrome 140) — the signature-annotation path.
+ * The app runs `pdfjs-dist/legacy/build/`: the same code with core-js inside, for the browsers the
+ * fleet actually has. It covers everything that broke plans here before (`Map.getOrInsertComputed` on a
+ * Samsung phone 08.09., `Promise.try`, `Iterator`, `Uint8Array.toHex`, `Math.sumPrecise` 25.12.2026) and
+ * stops at Chrome 118 / Safari 17.4. These two carry it to WebKit 16.4 and Chrome 111:
  *
- * Spec-shaped where pdf.js needs them, installed only where missing, and imported by BOTH
- * sides: statically by PdfViewport (before the pdfjs chunk resolves, which also covers the
- * fake-worker fallback) and by lib/pdfWorkerEntry, the shim the real worker boots through.
- * `missingPdfCapability` (lib/pdfDiagnosis) keeps probing only what is NOT polyfilled here.
+ * - `Promise.withResolvers` (Chrome 119, Safari 17.4) – every document open.
+ * - `ArrayBuffer.prototype.transferToFixedLength` (Chrome 114, Safari 17.4) – every page. Silent:
+ *   pdf.js logs a warning and draws what it has, so a sheet comes out with parts missing.
+ *
+ * Installed only where missing, and imported by BOTH sides: by lib/pdfRaster before the pdf.js chunk
+ * resolves, and by lib/pdfWorkerEntry, the module the worker boots through.
  */
 
-interface UpsertProto {
-  has(key: unknown): boolean
-  get(key: unknown): unknown
-  set(key: unknown, value: unknown): unknown
-  getOrInsert?(key: unknown, value: unknown): unknown
-  getOrInsertComputed?(key: unknown, compute: (key: unknown) => unknown): unknown
-}
-
-function installUpsert(proto: UpsertProto): void {
-  if (typeof proto.getOrInsert !== 'function') {
-    proto.getOrInsert = function (this: UpsertProto, key: unknown, value: unknown) {
-      if (!this.has(key)) this.set(key, value)
-      return this.get(key)
-    }
-  }
-  if (typeof proto.getOrInsertComputed !== 'function') {
-    proto.getOrInsertComputed = function (this: UpsertProto, key: unknown, compute: (key: unknown) => unknown) {
-      if (!this.has(key)) this.set(key, compute(key))
-      return this.get(key)
-    }
+const P = Promise as unknown as { withResolvers?<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } }
+if (typeof P.withResolvers !== 'function') {
+  P.withResolvers = <T>() => {
+    let resolve!: (value: T) => void
+    let reject!: (reason: unknown) => void
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+    return { promise, resolve, reject }
   }
 }
 
-installUpsert(Map.prototype as unknown as UpsertProto)
-installUpsert(WeakMap.prototype as unknown as UpsertProto)
-
-interface Base64Ctor {
-  fromBase64?(s: string): Uint8Array
-  prototype: { toBase64?(): string }
-}
-
-const U8 = Uint8Array as unknown as Base64Ctor
-if (typeof U8.fromBase64 !== 'function') {
-  U8.fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
-}
-if (typeof U8.prototype.toBase64 !== 'function') {
-  U8.prototype.toBase64 = function (this: Uint8Array) {
-    let bin = ''
-    for (const b of this) bin += String.fromCharCode(b)
-    return btoa(bin)
+// A copy, where the real one hands the memory over: pdf.js only reads the result.
+const B = ArrayBuffer.prototype as ArrayBuffer & { transferToFixedLength?(length?: number): ArrayBuffer }
+if (typeof B.transferToFixedLength !== 'function') {
+  B.transferToFixedLength = function (this: ArrayBuffer, length = this.byteLength) {
+    const out = new Uint8Array(length)
+    out.set(new Uint8Array(this, 0, Math.min(length, this.byteLength)))
+    return out.buffer
   }
 }
 
