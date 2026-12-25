@@ -5,14 +5,13 @@ import { appConfig } from '../config/appConfig'
 
 /**
  * The points of a symbol point Ebene (Hydranten, and any other point layer the station config
- * draws as a symbol) as line-magnet targets: since the white plate (lib/mapImages · onPlate) a
- * layer hydrant reads like a placed symbol, so a Linie end snaps to it the same way (owner, Üben
- * feedback 27.11.2026). Read by MapView · candidatesAt → components/mapMagnetTargets; the
+ * draws as a symbol) as line-magnet targets: a layer hydrant reads
+ * like a placed symbol, so a Linie end snaps to it the same way. Read by MapView · candidatesAt → components/mapMagnetTargets; the
  * attachment it makes is types · LayerPointTarget. Karte only – the Plan draws no Ebenen.
  */
 export type LayerPoint = Omit<LayerPointTarget, 'kind'>
 
-/** Does a line end hang on this Ebene's points? A point layer drawn as a symbol on its plate
+/** Does a line end hang on this Ebene's points? A point layer drawn as a symbol
  *  (MapLayers) – a plain dot layer marks data, not a place a hose ends. */
 export const isMagnetLayer = (l: Pick<LayerDef, 'base' | 'geojson' | 'vectorKind' | 'symbol'>): boolean =>
   !l.base && !!l.geojson && l.vectorKind === 'point' && !!l.symbol

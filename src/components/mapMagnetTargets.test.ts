@@ -74,11 +74,11 @@ describe('mapMagnetTargets — the points of a symbol Ebene (Hydranten)', () => 
   const near = { layer: 'hydranten', id: '0', label: 'Hydrant 1234', at: [0.03, 0] as LngLat } // 30 px off
   const far = { layer: 'hydranten', id: '1', label: 'Hydrant', at: [5, 5] as LngLat }
 
-  it('offers a hydrant in reach at its white plate\'s edge, as a symbol offers its glyph box', () => {
+  it('offers a hydrant in reach at its ring\'s edge, as a symbol offers its glyph box', () => {
     const [t, ...rest] = mapMagnetTargets(flat, scene({ layerPoints: [[near, far]] }), DRAFT_SOURCE, [0, 0])
     expect(rest).toEqual([])
     expect(t).toMatchObject({ key: 'layer:hydranten:0', target: { kind: 'layer', ...near }, defaultRouting: 'direct' })
-    // z18: the plate is 7 px in radius; the point stands 5 px outside it, toward the finger
+    // z18: the ring is 7 px in radius; the point stands 5 px outside it, toward the finger
     expect(t.point[0]).toBeCloseTo(30 - 7 - 5, 0)
     expect(t.point[1]).toBeCloseTo(0)
   })
