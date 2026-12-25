@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+/**
+ * The base map under the opening cover: its tiles stand at once (MapLibre holds the `idle` the cover
+ * waits for until the last tile has faded in), and the map is born with the raster MapLayers draws –
+ * the same one, or react-map-gl would leave a wrong base standing.
+ */
+import { act, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import type { RasterLayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { LayerDef } from '../types'
+
+const drawn = vi.hoisted(() => ({ sources: new Map<string, Record<string, unknown>>(), layers: new Map<string, Record<string, unknown>>() }))
+/** a map whose style has not loaded yet, unless `styled` */
+const fake = vi.hoisted(() => {
+  const listeners = new Map<string, Set<() => void>>()
+  const at = (type: string) => listeners.get(type) ?? listeners.set(type, new Set()).get(type)!
+  const map = {
+    styled: false,
+    gone: [] as string[],
+    getStyle: () => (map.styled ? {} : undefined),
+    getLayer: () => map.styled || undefined,
+    getSource: () => map.styled || undefined,
+    removeLayer: (id: string) => { map.gone.push(id) },
+    removeSource: (id: string) => { map.gone.push(id) },
+    once: (type: string, fn: () => void) => { at(type).add(fn) },
+    off: (type: string, fn: () => void) => { at(type).delete(fn) },
+    fire: (type: string) => { for (const fn of [...at(type)]) { at(type).delete(fn); fn() } },
+    waiting: (type: string) => at(type).size,
+    reset: () => { listeners.clear(); map.styled = false; map.gone = [] },
+  }
+  return map
+})
+vi.mock('react-map-gl/maplibre', () => ({
+  Source: ({ id, children, ...props }: { id: string; children?: ReactNode }) => { drawn.sources.set(id, props); return <>{children}</> },
+  Layer: ({ id, ...props }: { id: string }) => { drawn.layers.set(id, props); return null },
+  useMap: () => ({ current: { getMap: () => fake } }),
+}))
+
+import { MapLayers } from './MapLayers'
+import { firstMapStyle, TILES_AT_ONCE } from '../lib/baseRasters'
+
+const base = (over: Partial<LayerDef>): LayerDef => ({ id: 'base-x', group: 'Basiskarte', label: 'Karte', icon: 'map', base: true, visible: true, tiles: ['https://tiles.test/{z}/{x}/{y}.png'], ...over })
+const OVERLAY: LayerDef = { id: 'wms', group: 'Leitungen', label: 'Kataster', icon: 'layers', visible: true, tiles: ['https://tiles.test/o/{z}/{x}/{y}.png'] }
+const show = (layers: LayerDef[], props: { underCover?: boolean; bornStyle?: StyleSpecification } = {}) =>
+  render(<MapLayers layers={layers} preparedOverlays={[]} isVisible={() => true} mapReady {...props} />)
+const fade = (id: string) => (drawn.layers.get(id)?.paint as Record<string, unknown> | undefined)?.['raster-fade-duration']
+const goNight = () => { document.documentElement.dataset.theme = 'night' }
+const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+beforeEach(() => { drawn.sources.clear(); drawn.layers.clear(); fake.reset(); delete document.documentElement.dataset.theme })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+describe('the tile fade', () => {
+  it('is off under the cover for base and raster overlays, and back a moment after the first idle', () => {
+    vi.useFakeTimers()
+    show([base({}), OVERLAY], { underCover: true })
+    expect([fade('l-base-x'), fade('l-wms')]).toEqual([0, 0])
+    act(() => { fake.fire('idle'); vi.advanceTimersByTime(1_000) })
+    // ⚠️ the number: `undefined` would switch the fade off for good (lib/baseRasters · TILES_FADE)
+    expect([fade('l-base-x'), fade('l-wms')]).toEqual([300, 300])
+  })
+
+  it('is MapLibre\'s own on a map that mounts in view', () => {
+    show([base({})])
+    expect(drawn.layers.get('l-base-x')?.paint).not.toHaveProperty('raster-fade-duration')
+    expect(fake.waiting('idle')).toBe(0)
+  })
+})
+
+describe('the style a covered map is born with', () => {
+  const look = (over: { night?: boolean; online?: boolean } = {}) => ({ isVisible: () => true, online: true, night: false, tileFade: TILES_AT_ONCE, ...over })
+  it.each<[string, LayerDef, { night?: boolean; online?: boolean }, string]>([
+    ['by day', base({ maxzoom: 19, attribution: '© Test' }), {}, 'base-x'],
+    ['at night, dimmed', base({ opacity: 80 }), { night: true }, 'base-x'],
+    ['at night, the dark variant', base({ nightTiles: ['https://tiles.test/n/{z}/{x}/{y}.png'] }), { night: true }, 'base-x-night'],
+    ['a dark base', base({ dark: true }), {}, 'base-x'],
+    ['offline', base({ id: 'base-carto', tiles: ['https://basemaps.cartocdn.com/{z}/{x}/{y}.png'] }), { online: false }, 'base-carto-offline'],
+  ])('is the raster MapLayers draws – %s', (_, layer, over, id) => {
+    if (over.night) goNight()
+    if (over.online === false) goOffline()
+    const style = firstMapStyle([layer], look(over))
+    show([layer], { underCover: true, bornStyle: style })
+
+    expect(Object.keys(style.sources)).toEqual([`s-${id}`])
+    const { id: layerId, source, ...rest } = style.layers[0] as RasterLayerSpecification
+    expect([layerId, source]).toEqual([`l-${id}`, `s-${id}`])
+    expect(drawn.layers.get(`l-${id}`)).toEqual(rest)
+    // toEqual: an absent key and one that is `undefined` are the same to MapLibre
+    expect(drawn.sources.get(`s-${id}`)).toEqual(style.sources[`s-${id}`])
+    // …and it stays: nothing changed before the style stood
+    fake.styled = true; fake.fire('style.load')
+    expect(fake.gone).toEqual([])
+  })
+
+  it('goes before its first tile when the theme flipped meanwhile, so the right one can come', () => {
+    const layer = base({ nightTiles: ['https://tiles.test/n/{z}/{x}/{y}.png'] })
+    const style = firstMapStyle([layer], look())
+    goNight()
+    show([layer], { underCover: true, bornStyle: style })
+    fake.styled = true; fake.fire('style.load')
+    expect(fake.gone).toEqual(['l-base-x', 's-base-x'])
+  })
+
+  it('is the empty one for a vector base and with no base on screen', () => {
+    expect(firstMapStyle([base({ vector: true })], look()).layers).toEqual([])
+    expect(firstMapStyle([base({})], { ...look(), isVisible: () => false }).layers).toEqual([])
+  })
+})
