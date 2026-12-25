@@ -834,7 +834,7 @@ export function AnwesenheitView({
     const status = attendance[p.id]?.status
     // a locked row jumps to its Trupp instead – that leaves the list, so the search stays as it is
     if (status === 'present' && blockedIds.has(p.id)) { onJumpToTrupp(truppOfPerson.get(p.id)); return }
-    keepFocus(q ? null : p.id)
+    keepFocus(p.id)
     nextSearch()
     if (status === 'present') {
       onMarkLeft(p)

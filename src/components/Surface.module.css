@@ -170,7 +170,8 @@
   flex: 0 1 calc(760px + var(--search-filters, 0px)); min-width: calc(300px + var(--search-filters, 0px));
 }
 /* one block at the right end: only the first of the two takes the free width */
-:where(.headActions) + :where(.headSearch), :where(.headSearch) + :where(.headActions) { margin-left: 0; }
+:where(.head[data-fit-search]) > :where(.headActions) + :where(.headSearch),
+:where(.head[data-fit-search]) > :where(.headSearch) + :where(.headActions) { margin-left: 0; }
 @media (min-width: 1920px) {
   .searchLine > :global(.ui-search) { max-width: 760px; }
 }

@@ -73,6 +73,19 @@ describe('the crew list on a wide screen', () => {
     expect((search as HTMLInputElement).value).toBe('')
   })
 
+  it('a tap that filters its row away takes no focus later, when another device brings the person back', () => {
+    render(<Host />)
+    fireEvent.click(screen.getByRole('button', { name: A.onlyPresent }))
+    row('Amrein Beat').focus()
+    fireEvent.click(row('Amrein Beat'))
+    expect(screen.queryByRole('button', { name: /Amrein Beat$/ })).toBeNull()
+    const search = screen.getByPlaceholderText(A.searchPlaceholder)
+    search.focus()
+    act(() => undo())
+    expect(row('Amrein Beat')).toBeTruthy()
+    expect(document.activeElement).toBe(search)
+  })
+
   it('the search changes between head and row with its text, focus and caret', () => {
     render(<Host />)
     const field = () => screen.getByPlaceholderText<HTMLInputElement>(A.searchPlaceholder)
