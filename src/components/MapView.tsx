@@ -1504,9 +1504,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       onMoveEnd={(e) => {
         // a hand turn resting within NORTH_SNAP_DEG of north settles on it (its own ease carries
         // no originalEvent, so its moveend lands here as an ordinary settle and never re-snaps)
-        if (mapInst.current) northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
+        const turnsOn = mapInst.current && northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
         viewSettled(e.viewState)
-        surfaceSettled()
+        if (!turnsOn) surfaceSettled()
       }}
       // A rotate frame goes to the live store only (lib/liveBearing): the ground-pinned glyphs
       // (EntityMarker), the twist leaves above, the wind arrow and the compass needle turn WITH the

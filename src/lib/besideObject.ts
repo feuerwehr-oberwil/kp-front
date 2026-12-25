@@ -50,16 +50,18 @@ export function spotBeside({ object, size, free, blocked = [], at }: {
   return sides.flatMap((left) => tops.map((top) => ({ left, top }))).find((s) => clear(s, blocked)) ?? null
 }
 
-/** What the selected object covers on screen: its marker with halo, grips and caption. */
+/** What the selected object covers on screen: its marker with halo, grips and caption. A Gebäude
+ *  draws an object that spans storeys once on each: the first copy on screen counts. */
 function selectedRect(panel: HTMLElement): Rect | null {
   const board = panel.closest('.whiteboard')
-  const sel = board ? board.querySelector('.wb-anno.sel') : document.querySelector('.marker.sel')
-  const rects = sel ? [sel, ...sel.querySelectorAll('*')].map((p) => p.getBoundingClientRect()).filter((r) => r.width && r.height) : []
-  const out = {
-    left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)),
-    top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)),
-  }
-  return overlaps(out, { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }) ? out : null
+  const screen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+  return [...(board ?? document).querySelectorAll(board ? '.wb-anno.sel' : '.marker.sel')].map((sel) => {
+    const rects = [sel, ...sel.querySelectorAll('*')].map((p) => p.getBoundingClientRect()).filter((r) => r.width && r.height)
+    return {
+      left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)),
+      top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)),
+    }
+  }).find((r) => overlaps(r, screen)) ?? null
 }
 
 /** Layout boxes, not painted ones: an editor still popping in already counts at full size. */
@@ -98,6 +100,8 @@ export function useBesideObject(ref: RefObject<HTMLElement | null>, on: boolean)
     // the foot stays above the keyboard and the lane's end however tall the editor grows
     const grown = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => el.style.setProperty('--near-h', `${el.offsetHeight}px`))
 
+    // its own listener: one editor can open before the last one has closed
+    const resized = () => surfaceSettled()
     const look = () => {
       if (!wide()) { dock(); return }
       const at = standing.has(look) ? boxOf(el) : undefined
@@ -123,13 +127,13 @@ export function useBesideObject(ref: RefObject<HTMLElement | null>, on: boolean)
       if (standing.has(look)) return
       standing.add(look)
       grown?.observe(el)
-      window.addEventListener('resize', surfaceSettled)
+      window.addEventListener('resize', resized)
     }
     const dock = () => {
       delete el.dataset.near
       standing.delete(look)
       grown?.disconnect()
-      window.removeEventListener('resize', surfaceSettled)
+      window.removeEventListener('resize', resized)
     }
     look()
     // a mark put down just now joins the map after this commit

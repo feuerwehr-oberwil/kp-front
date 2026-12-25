@@ -56,6 +56,25 @@ test('it stands still while the surface moves, and gives way once that rests wit
   expect(x()).toBe('2016px')
 })
 
+test('of an object drawn on two storeys, the copy on screen counts', () => {
+  const above = document.createElement('div')
+  above.className = 'marker sel'
+  above.getBoundingClientRect = () => ({ ...box(1500, -900), width: 100, height: 100 }) as DOMRect
+  document.body.prepend(above)
+  const el = render(<CtxShell beside onClose={() => {}}><p>Lüfter</p></CtxShell>).container.querySelector<HTMLElement>('.ctx')!
+  expect(el.style.getPropertyValue('--near-x')).toBe('1616px')
+})
+
+test('the next editor still hears a narrowed window after the last one closed', () => {
+  const shell = (label: string) => render(<CtxShell beside onClose={() => {}}><p>{label}</p></CtxShell>)
+  const note = shell('Notiz')
+  const el = shell('Lüfter').container.querySelector<HTMLElement>('.ctx')!
+  note.unmount()
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  act(() => { window.dispatchEvent(new Event('resize')); vi.advanceTimersByTime(50) })
+  expect(el.dataset.near).toBeUndefined()
+})
+
 test('the soft keyboard lifts its foot without a window resize, and the field in hand is left alone', () => {
   const keys = Object.assign(new EventTarget(), { overlaysContent: true, boundingRect: { height: 0 } })
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { virtualKeyboard: keys }))
