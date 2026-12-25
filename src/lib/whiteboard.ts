@@ -194,6 +194,11 @@ export function atStoreyChange(pts: BoardPoint[], i: number, floor: number | und
     && [pts[i - 1], pts[i + 1]].some((p) => storey(p) !== storey(pts[i]) && onEdge(p))
 }
 
+/** …and such a vertex moved with its line: along its edge, never off it */
+export function alongEdge([x, y]: BoardPoint, dx: number, dy: number, floor: number): BoardPoint {
+  return Math.min(x, 1 - x) < Math.min(y, 1 - y) ? [x, clamp01(y + dy), floor] : [clamp01(x + dx), y, floor]
+}
+
 /** the storey changes along a Leitung: index i where vertex i and i+1 lie on different storeys */
 export const floorCrossings = (pts: BoardPoint[], floor: number | undefined): number[] =>
   pts.slice(0, -1).flatMap((p, i) => ((p[2] ?? floor ?? 0) !== (pts[i + 1][2] ?? floor ?? 0) ? [i] : []))

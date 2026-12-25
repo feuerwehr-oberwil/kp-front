@@ -4,7 +4,7 @@ import type { BoardAnno, BoardDoc, BoardPoint, Drawing, Entity, GeoTrailPoint, L
 import type { GeorefFit } from './georef'
 import { planGroundWidthM, boardSymbolToEntity, entitySharedProps } from './georefTwins'
 import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet, withStoreys } from './planProjection'
-import { atStoreyChange, clamp01 } from './whiteboard'
+import { alongEdge, atStoreyChange } from './whiteboard'
 import { normalizeStackEdit } from './stackFloors'
 import { drawingAt, JOINED_KINDS, onReference, onSheetOfStorey, type JoinedDrawing } from './floorPackDrawings'
 
@@ -408,6 +408,32 @@ function movedPoint(anno: BoardAnno, c: LngLat, { fit, drawings }: PlanFit): { x
 }
 
 /**
+ * For every vertex a machine wrote, the old one (index into `was`) whose storey it has. A line of as many
+ * vertices moved: each is its own. Else a trace grew or was cut off at an end: the old vertices are
+ * found again in their order (the longest common run, as in a diff), and what is new before the first
+ * or after the last of them belongs to that end of the line.
+ */
+function oldVertices(now: LngLat[], was: LngLat[], count: number): number[] {
+  if (now.length === count || was.length !== count) return now.map((_, i) => Math.min(i, count - 1))
+  const same = (i: number, j: number) => nearCoord(was[i], now[j])
+  // best[i][j]: how many of the first i old and j new vertices can be paired
+  const best = [new Array<number>(now.length + 1).fill(0)]
+  for (let i = 1; i <= count; i++) {
+    best[i] = [0]
+    for (let j = 1; j <= now.length; j++) best[i][j] = same(i - 1, j - 1) ? best[i - 1][j - 1] + 1 : Math.max(best[i - 1][j], best[i][j - 1])
+  }
+  const found = new Map<number, number>()
+  for (let i = count, j = now.length; i > 0 && j > 0;) {
+    if (same(i - 1, j - 1)) found.set(--j, --i)
+    else if (best[i][j - 1] >= best[i - 1][j]) j--
+    else i--
+  }
+  const last = Math.max(0, ...found.keys())
+  let at = 0
+  return now.map((_, j) => (at = found.get(j) ?? (j > last ? count - 1 : at)))
+}
+
+/**
  * A Karte edit of a SHEET-anchored object, written back where its truth lives: onto the anno.
  *
  * ⚠️ It has to land here and not on the map body, because the bake re-derives that body from
@@ -453,23 +479,16 @@ function annoAfterMapEdit(
     // moves a line ON the sheet, never between floors
     const own = anno.pts ?? []
     const onMap = own.flatMap((_, i) => (anno.storeyEdges && wasCoords.length !== own.length && atStoreyChange(own, i, anno.floor) ? [] : [i]))
-    // a trace adds vertices at an end: `added` = how many at the start, where most old ones are found again
-    const found = Array.from({ length: Math.max(0, coords.length - onMap.length) + 1 }, (_, n) => wasCoords.filter((c, i) => coords[i + n] && nearCoord(c, coords[i + n])).length)
-    const added = found.indexOf(Math.max(...found))
-    // …and a vertex the trace added is on the storey of the end it was added to
-    const kin = (i: number) => own[onMap[Math.min(Math.max(i - added, 0), onMap.length - 1)]]
-    const moved = coords.map((c, i): BoardPoint => { const p = at(c); const f = kin(i)?.[2]; return f == null ? [p.x, p.y] : [p.x, p.y, f] })
-    // the points the Karte does not have stay between their neighbours, and go along the edge with them
+    const from = oldVertices(coords, wasCoords, onMap.length)
+    const moved = coords.map((c, i): BoardPoint => { const p = at(c); const f = own[onMap[from[i]]]?.[2]; return f == null ? [p.x, p.y] : [p.x, p.y, f] })
+    // The points the Karte does not have stay between their neighbours: a line that moved takes them
+    // along the edge, one whose trace grew or was cut off leaves them where they are.
+    const step = (i: number) => (coords.length === onMap.length ? [moved[i][0] - own[onMap[i]][0], moved[i][1] - own[onMap[i]][1]] : [0, 0])
     return { pts: moved.flatMap((p, i) => {
-      const next = moved[i + 1], k = i - added, from = own[onMap[k]], to = own[onMap[k + 1]]
-      if (!next || !from || !to) return [p]
-      const dx = (p[0] - from[0] + next[0] - to[0]) / 2, dy = (p[1] - from[1] + next[1] - to[1]) / 2
-      const along = (edge: BoardPoint): BoardPoint => {
-        const [x, y] = edge, floor = edge[2] ?? anno.floor ?? 0
-        const side = Math.min(x, 1 - x) < Math.min(y, 1 - y)
-        return side ? [x, clamp01(y + dy), floor] : [clamp01(x + dx), y, floor]
-      }
-      return [p, ...own.slice(onMap[k] + 1, onMap[k + 1]).map(along)]
+      if (i === moved.length - 1) return [p]
+      const [a, b] = [step(i), step(i + 1)]
+      const between = own.flatMap((e, k) => (k > onMap[from[i]] && k < onMap[from[i + 1]] && !onMap.includes(k) ? [e] : []))
+      return [p, ...between.map((e) => alongEdge(e, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, e[2] ?? anno.floor ?? 0))]
     }) }
   }
   /** a metre length as a fraction of the sheet's ground width — absent without a fit */

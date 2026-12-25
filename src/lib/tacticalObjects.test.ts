@@ -356,6 +356,20 @@ describe('bakeGeoBody — the write-through that makes the record self-contained
       expect(spots(trace([[at.lng, at.lat], ...was]))).toEqual([[0.1, 0.4, 2], ...spots(own)])
       expect(spots(trace([...was, [at.lng, at.lat]]))).toEqual([...spots(own), [0.1, 0.4, 0]])
     })
+
+    it.each([true, false])('keeps each storey and storey edge when the trace is cut off again (freehand: %s)', (storeyEdges) => {
+      const own: BoardPoint[] = storeyEdges ? pts : [[0.3, 0.5, 2], [0.7, 0.5, 0]]
+      const o = lineOf(own)
+      const line = bakeGeoBody({ ...o, sheet: { ...o.sheet!, anno: { ...o.sheet!.anno, storeyEdges: storeyEdges || undefined } } }, STACK, 'taktisch')
+      const write = (on: TacticalObject, coords: Drawing['coords']) => applyDocToObjects([on], { entities: [], drawings: [{ ...on.drawing!, coords }] }, fits, false)[0]
+      const spots = (list: BoardPoint[]) => list.map(([x, y, f]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, f])
+      const ground = (x: number, y: number): [number, number] => { const p = FIT.toMap({ x, y }); return [p.lng, p.lat] }
+      const was = line.drawing!.coords, [start, end] = [was[0], was[was.length - 1]], far = ground(0.1, 0.4), bend = ground(0.2, 0.3)
+      // at the start, at the end, at both; with the old end still in the trace and without it
+      for (const traced of [[far, bend, start, end], [far, bend, end], [start, end, bend, far], [start, bend, far], [far, start, end, bend]]) {
+        expect(spots(write(write(line, traced), was).sheet!.anno.pts!)).toEqual(spots(own))
+      }
+    })
   })
 
   it('a chip that has never moved bakes without a trail', () => {

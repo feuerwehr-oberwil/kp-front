@@ -48,6 +48,12 @@ describe('⌘D copies on the Plan', () => {
     expect(duplicateAnno(line, 'l2', () => []).pts).toEqual([[0.1 + DUP_OFFSET_N, 0.1 + DUP_OFFSET_N, 2], [0.2 + DUP_OFFSET_N, 0.2 + DUP_OFFSET_N, 3]])
   })
 
+  it('keeps the storey edges the app added on their edge, so the copy is as straight on the Karte', () => {
+    const line = { id: 'l1', kind: 'draw', floor: 2, storeyEdges: true, pts: [[0.5, 0.5, 2], [0.5, 1, 2], [0.5, 0, 1], [0.5, 0.5, 1]] } as BoardAnno
+    const n = DUP_OFFSET_N
+    expect(duplicateAnno(line, 'l2', () => []).pts).toEqual([[0.5 + n, 0.5 + n, 2], [0.5 + n, 1, 2], [0.5 + n, 0, 1], [0.5 + n, 0.5 + n, 1]])
+  })
+
   it('drops «erledigt» and the recorded trail, and renumbers a loose chip', () => {
     const chip = { id: 'r1', kind: 'resource', x: 0.5, y: 0.5, text: 'Trupp 1', trail: [{ x: 0.1, y: 0.1, t: '12:00' }], done: { at: '2026-09-23T18:40:00.000Z' } } as BoardAnno
     const copy = duplicateAnno(chip, 'r2', () => ['Trupp 1'])
