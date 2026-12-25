@@ -856,8 +856,12 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   box-shadow: var(--e2); }
 .note-done .i { width: 16px; height: 16px; stroke-width: 2.4; }
 .ph img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-ctl); }
-.ctx-photo { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; width: 100%; cursor: pointer; }
-.ctx-photo img { width: 100%; border-radius: var(--r-ctl); display: block; }
+/* The whole picture, never the whole panel: it gives way until the Notizen below it have room (a phone
+   sheet at half height: both minimums fit there on a 667 px screen, buttons included). A tap opens it large. */
+.ctx-photo { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; width: 100%; cursor: pointer;
+  display: flex; justify-content: center; min-height: 64px; max-height: 40dvh; }
+.ctx-photo img { min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-ctl); display: block; }
+.ctx .ctx-photo ~ .ctx-body { min-height: 88px; }
 
 /* Full-size picture viewer (lib/ui · openPhoto + PhotoZoom). A document photo is worth the whole
    screen, and nothing else on it competes.

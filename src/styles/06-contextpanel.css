@@ -60,7 +60,8 @@
    body. So a long panel (e.g. a Gefahrentafel with the full UN-hazard block) stays a sane height,
    never overflows the viewport, and the ✕ / Löschen buttons are always reachable. The draw editor
    already relied on this; it's now the default for every symbol panel too. */
-.ctx-head, .ctx-photo, .ctx-caprow, .ctx-actions { flex: none; }
+.ctx-head, .ctx-caprow, .ctx-actions { flex: none; }
+.ctx-photo { flex: 0 1 auto; }
 /* ⚠️ overflow-x: hidden is NOT redundant. With `overflow-y: auto` the x-axis computes to `auto`
    too, so any row a shade too wide turns this panel into a sideways scroller — the same trap
    already documented on .history-list. On a phone, where this IS the detail sheet, that means
