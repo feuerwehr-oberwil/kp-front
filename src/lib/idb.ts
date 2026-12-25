@@ -523,6 +523,9 @@ export async function idbSetStrict(key: string, value: unknown): Promise<boolean
  * `idbSetStrict` – for a Blob and the record that names it (mediaQueue). Resolves true once committed.
  */
 export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone: readonly string[] = []): Promise<boolean> {
+  // a JSON fallback would outrank what is committed here, and outlive what is deleted (idbSet, idbDel)
+  const clear = (keys: Iterable<string>) => Array.from(keys, (key) => clearFallback(key) && lsDel(key)).every(Boolean)
+  const dropped = clear(gone)
   if (idbUnavailable) { setDegraded(true); return false }
   try {
     await tx('readwrite', (store) => {
@@ -537,8 +540,7 @@ export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone:
         throw e
       }
     })
-    // an older JSON fallback would outrank what was just committed (idbSet)
-    const cleared = [...values.keys(), ...gone].map((key) => clearFallback(key) && lsDel(key)).every(Boolean)
+    const cleared = clear(values.keys()) && dropped
     setDegraded(!cleared)
     return cleared
   } catch {
