@@ -512,12 +512,15 @@ async function throwApiError(res: Response): Promise<never> {
 export interface GetOpts {
   /** Revalidate a private reference response with its ETag on every read. */
   revalidate?: boolean
+  /** The address names its version (`?v=…`) and the server says the answer never changes: one that
+   *  this device has is read again without a request. */
+  immutable?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
 
 export function apiGet<T>(path: string, opts?: GetOpts): Promise<T> {
-  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.revalidate ? 'no-cache' : 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.immutable ? 'default' : opts?.revalidate ? 'no-cache' : 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 }
 
 // Compress large JSON request bodies (the workspace blob is highly repetitive JSON —

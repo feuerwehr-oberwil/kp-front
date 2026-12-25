@@ -10,7 +10,8 @@ import type { Fits, In, Out } from './wire'
  *  checklists (api/reference · replace_reference) – a plain string, as the server types it. */
 export type ReferenceDataset = Out<'ReferenceDatasetOut'>
 
-export const listReference = () => apiGet<ReferenceDataset[]>('/api/reference')
+/** Asked at every start and changed a few times a month: the unchanged list is a 304. */
+export const listReference = () => apiGet<ReferenceDataset[]>('/api/reference', { revalidate: true })
 
 let shared: { at: number; list: Promise<ReferenceDataset[]> } | null = null
 /** The same list, one answer for everyone who asks within half a minute: the checklists and
@@ -41,6 +42,14 @@ export function resetSharedReferenceList() { shared = null }
  */
 export const referenceUrl = (id: string, version?: number) =>
   `/api/reference/${encodeURIComponent(id)}${version == null ? '' : `?v=${version}`}`
+
+/** One of the registry's JSON documents (a Checkliste, a Tafel page, a vehicle's list), by its row in
+ *  the list. Its version is in the address, so a start after the first one reads the document from
+ *  the device instead of asking for each of them (a station has dozens). The time is there beside
+ *  the version: a document that was deleted and read in anew counts from 1 again, and the browser
+ *  keeps an answer under its address for a year. */
+export const readReferenceDocument = (d: Pick<ReferenceDataset, 'id' | 'current_version' | 'updated_at'>) =>
+  apiGet<unknown>(`${referenceUrl(d.id, d.current_version)}&at=${Date.parse(d.updated_at)}`, { immutable: true })
 
 /** One server-APPROVED alignment of a plan revision (api/reference · dataset_alignments). */
 export interface ApprovedPlanAlignment {

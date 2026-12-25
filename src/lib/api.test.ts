@@ -563,6 +563,15 @@ describe('request — the server clock rides along', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/incidents/i1/workspace', expect.objectContaining({ cache: 'no-store' }))
     expect(serverClockOffsetMs()).not.toBeNull()
   })
+
+  it('lets the HTTP cache answer only for an address that names its version, and learns no clock there', async () => {
+    fetchMock.mockResolvedValueOnce(fresh())
+    await apiGet('/api/reference/checklists%3Afu?v=2', { immutable: true })
+    fetchMock.mockResolvedValueOnce(fresh())
+    await apiGet('/api/reference', { revalidate: true })
+    expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).cache)).toEqual(['default', 'no-cache'])
+    expect(serverClockOffsetMs()).toBeNull()
+  })
 })
 
 // D1

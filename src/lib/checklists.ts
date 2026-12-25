@@ -32,8 +32,7 @@
  */
 
 import { warmImages } from './warmImages'
-import { apiGet } from './api'
-import { resetSharedReferenceList, sharedReferenceList } from './api/reference'
+import { readReferenceDocument, resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
@@ -255,10 +254,9 @@ export async function loadTemplates(): Promise<ChecklistTemplate[]> {
     CACHE_KEY,
     async () => {
       const list = await sharedReferenceList()
-      const ids = (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) => d.id)
       const fetched = await Promise.all(
-        ids.map((id) =>
-          apiGet<unknown>(`/api/reference/${id}`)
+        (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) =>
+          readReferenceDocument(d)
             .then((j) => (isTemplate(j) ? j : null))
             .catch(() => null),
         ),

@@ -1,6 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { apiGet } from './api'
-import { listReference, referenceUrl, resetSharedReferenceList, sharedReferenceList } from './api/reference'
+import { listReference, readReferenceDocument, referenceUrl, resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { idbGet, readThrough } from './idb'
 import { whenIdle } from './idle'
 import { onLinkPage } from './linkMode'
@@ -55,9 +54,7 @@ export const photoUrl = (vehicle: string, photo: string): string => referenceUrl
 export async function fetchInventory(registry = listReference): Promise<VehicleInventory[]> {
   const lists = (await registry()).filter((d) => isInventoryList(d.id))
   return Promise.all(lists.map(async (d) => {
-    // the time beside the version: a vehicle that was deleted and read in anew counts from 1 again,
-    // and the browser keeps an answer under its address for a year
-    const doc = await apiGet<unknown>(`${referenceUrl(d.id, d.current_version)}&at=${Date.parse(d.updated_at)}`)
+    const doc = await readReferenceDocument(d)
     if (!isInventory(doc)) throw new Error(`${d.id} is not readable`)
     return doc
   }))
