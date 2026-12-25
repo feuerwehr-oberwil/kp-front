@@ -163,9 +163,12 @@ export async function renewPushSubscription(): Promise<boolean> {
   if (isNativeApp()) return false // native renewal requires the signed-in POST already attempted by the row
   const sub = await currentSubscription()
   if (!sub) return false
+  const mine = registrationTry
   try {
     const r = await fetch('/api/push/subscriptions/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) })
-    return r.ok && stampRegistered()
+    if (!r.ok) return false
+    if (mine === registrationTry) setRegistration('ok')
+    return stampRegistered()
   } catch { return false }
 }
 

@@ -283,6 +283,11 @@ describe('coverage — the hole at 02:00 a wall of bars hides', () => {
     expect(at(slots, T(14, 30))).toMatchObject({ planned: 1, available: 1 })
   })
 
+  it('does not count somebody whose old entry says «left» without a time', () => {
+    const att: AttendanceState = { p1: { status: 'left', displayNameSnapshot: 'M', checkedInAt: T(12) } }
+    expect(coverageNow([], att, ms(T(14, 5))).actual).toBe(0)
+  })
+
   it('covers the window in half-hour slots', () => {
     expect(coverage([], {}, span, ms(T(16)))).toHaveLength((span.to - span.from) / SLOT_MS)
   })

@@ -11,7 +11,7 @@
  * width, and the JETZT flag reads into the larger side of the axis.
  */
 
-import type { AttendanceState, PresenceInterval, Shift, ShiftBand } from '../types'
+import type { AttendanceEntry, AttendanceState, PresenceInterval, Shift, ShiftBand } from '../types'
 import { intervalsOf } from './attendanceIntervals'
 import { newId } from './ids'
 
@@ -251,11 +251,13 @@ export function coverageNow(shifts: Shift[], attendance: AttendanceState, nowMs:
     const to = ms(iv.to)
     return from != null && from <= nowMs && (to == null || nowMs < to)
   }
+  // an old entry that left without a time projects as an open block (intervalsOf): its status decides
+  const left = (e: AttendanceEntry) => !e.intervals?.length && e.status === 'left' && !e.leftAt
   const people = (confirmed: boolean) => new Set(shifts.filter((x) => !!x.confirmed === confirmed && covers(x)).map((x) => x.personId)).size
   return {
     available: people(false),
     planned: people(true),
-    actual: Object.values(attendance).filter((e) => intervalsOf(e).some(here)).length,
+    actual: Object.values(attendance).filter((e) => !left(e) && intervalsOf(e).some(here)).length,
   }
 }
 

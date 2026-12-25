@@ -68,18 +68,25 @@ export function liveRows(rows: readonly ReadinessRow[], missing: boolean): reado
   return rows.map((r) => (r.key === 'subscription' && r.state === 'ok' ? { ...r, state: 'red', fix: 'renew', sub: 'none', at: null } : r))
 }
 
-/** the last look, so a popover that opens starts from it instead of moving its rows a moment later */
+/** the last look, one for every surface: the sign and its open details never say two things */
 let lastSeen: { registration: Registration | null; held: boolean | null } | null = null
+const seenListeners = new Set<() => void>()
+const onSeen = (fn: () => void) => { seenListeners.add(fn); return () => { seenListeners.delete(fn) } }
+const readSeen = () => lastSeen
 
 /** What `pushMissing` asks of the browser: this page's registration, and whether it holds a
  *  subscription – looked at again whenever `again` moves. `held` is unknown right after a
  *  registration ended, until it was looked at. */
 export function usePushState(again: unknown): { registration: Registration | null; held: boolean | null } {
   const registration = useSyncExternalStore(onPushRegistration, pushRegistration, pushRegistration)
-  const [seen, setSeen] = useState(lastSeen)
+  const seen = useSyncExternalStore(onSeen, readSeen, readSeen)
   useEffect(() => {
     let alive = true
-    void pushSubscribed().then((held) => { if (alive) setSeen(lastSeen = { registration, held }) })
+    void pushSubscribed().then((held) => {
+      if (!alive || (lastSeen?.held === held && lastSeen.registration === registration)) return
+      lastSeen = { registration, held }
+      for (const fn of seenListeners) fn()
+    })
     return () => { alive = false }
   }, [registration, again])
   return { registration, held: seen?.registration === registration ? seen.held : null }

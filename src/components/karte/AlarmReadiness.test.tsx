@@ -165,6 +165,25 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
     expect(document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')).not.toBe('red')
   })
 
+  it('open details turn red with the sign when the subscription goes', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    patchReadinessStore({ subscribedAt: Date.now() })
+    push.held = true
+    const { markAlarmPoll } = await show()
+    await registration('ok')
+    fireEvent.click(screen.getByRole('button', { name: A.pillReady }))
+    await settle()
+    const summary = () => document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')
+    expect(summary()).not.toBe('red')
+    push.held = false
+    const at = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 61_000)
+    act(() => markAlarmPoll(true))
+    await vi.waitFor(() => expect(document.querySelector('[data-alarm-ready]')!.getAttribute('data-alarm-ready')).toBe('warn'))
+    expect(summary()).toBe('red')
+    clock.mockRestore()
+  })
+
   it('waits for a registration under way, however long, and says what came of it', async () => {
     vi.useFakeTimers()
     try {

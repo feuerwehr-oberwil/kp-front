@@ -7,7 +7,7 @@ vi.mock('./api', async () => {
 })
 import { ApiError, apiGet, apiPost } from './api'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
-import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration, onPushRegistration, pushAvailable, pushRegistration, pushSubscribed, sendTestPush } from './push'
+import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration, onPushRegistration, pushAvailable, pushRegistration, pushSubscribed, sendTestPush, renewPushSubscription } from './push'
 
 // A page whose own link session answers is refused the push routes – asking was a 403 on
 // every Trupp-Formular of the Atemschutz-Link (RBAC audit §3, 22.10.2026).
@@ -113,6 +113,18 @@ describe('this browser’s registration', () => {
     await ensurePushSubscription(true)
     expect(pushRegistration()).toBe('failed')
     stop()
+  })
+
+  it('a renewal without a session clears a failed registration', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    await unsubscribe()
+    vi.mocked(apiPost).mockRejectedValue(new Error('answer lost'))
+    await ensurePushSubscription(true)
+    expect(pushRegistration()).toBe('failed')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })))
+    expect(await renewPushSubscription()).toBe(true)
+    expect(pushRegistration()).toBe('ok')
   })
 
   it('registers and cleans up all the same when a listener throws, and the other listeners still hear it', async () => {
