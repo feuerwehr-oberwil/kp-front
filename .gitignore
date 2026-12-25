@@ -2,6 +2,7 @@ node_modules
 dist
 dist-app
 dist-android
+ios/build
 *.local
 .DS_Store
 *.log

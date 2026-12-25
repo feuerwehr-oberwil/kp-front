@@ -10,6 +10,10 @@ async function start() {
   if (url) {
     setAppOrigin(url)
     await import('../main')
+    const [{ getDeploymentConfig, subscribeDeploymentConfig }, { noteOldestApp }] = await Promise.all([import('../lib/deploymentConfig'), import('../lib/swUpdate')])
+    const look = () => noteOldestApp(getDeploymentConfig().appsMin)
+    subscribeDeploymentConfig(look)
+    look()
   } else {
     await dropPageData()
     ;(await import('./showStationDoor')).showStationDoor()

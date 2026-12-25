@@ -1,0 +1,45 @@
+// The session at the station: its cookies and who they belong to. KpProxy keeps it, one per station.
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+struct KpSession: Codable {
+    struct Crumb: Codable { var value: String, path: String, until: Double? }
+    struct User: Codable { var id: String, media: Bool, until: Double? }
+    /// the cookies by name
+    var crumbs: [String: Crumb] = [:]
+    /// as the station last said
+    var user: User?
+
+    init(crumbs: [String: Crumb] = [:]) { self.crumbs = crumbs }
+    init(_ text: String?) {
+        self = text.flatMap { try? JSONDecoder().decode(KpSession.self, from: Data($0.utf8)) } ?? KpSession()
+    }
+    var text: String? { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } }
+
+    /// The `Cookie` line for a path of the station.
+    func header(for path: String) -> String? {
+        let now = Date().timeIntervalSince1970
+        let sent = crumbs.filter { path.hasPrefix($0.value.path) && ($0.value.until ?? .infinity) > now }
+        return sent.isEmpty ? nil : sent.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.value)" }.joined(separator: "; ")
+    }
+
+    /// Takes the cookies of an answer, if it brings any; one that has run out goes. `session: false` leaves
+    /// those of the account out: they only come with the answer that names it (KpProxy · adopt).
+    mutating func take(_ answer: HTTPURLResponse, session: Bool = true) -> Bool {
+        guard let url = answer.url, let line = answer.allHeaderFields.first(where: { String(describing: $0.key).lowercased() == "set-cookie" })?.value as? String else { return false }
+        for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: url) where session || !["access_token", "refresh_token"].contains(cookie.name) {
+            if ["", "\"\""].contains(cookie.value) || cookie.expiresDate.map({ $0 <= Date() }) ?? false { crumbs[cookie.name] = nil }
+            else { crumbs[cookie.name] = Crumb(value: cookie.value, path: cookie.path, until: cookie.expiresDate?.timeIntervalSince1970) }
+        }
+        return true
+    }
+
+    static func date(_ text: String) -> Double? {
+        let read = ISO8601DateFormatter()
+        read.formatOptions = [.withInternetDateTime]
+        // the station writes microseconds, which this reader does not know
+        return read.date(from: text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))?.timeIntervalSince1970
+    }
+}

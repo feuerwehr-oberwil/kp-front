@@ -21,7 +21,7 @@ import { Button } from '../Button'
 import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
-import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { applyUpdateNow, onUpdateAvailable, updateIsInStore } from '../../lib/swUpdate'
 import { hasOfflineScreen } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
@@ -300,9 +300,10 @@ export function AppMenuRows({
             is exactly the state a dismissed banner leaves behind (16.09.2026). */}
         <span className="ip-menu-ver" title={cp.appVersion}>{buildLabel()}</span>
         {PHONE_APP && <a className="ip-menu-ver ip-menu-privacy" href={PRIVACY_URL} target="_blank" rel="noopener">{stationCopy.privacy}</a>}
+        {PHONE_APP && <button type="button" className="ip-menu-ver ip-menu-privacy" onClick={() => void import('../../native/reportMail').then((m) => m.reportContent())}>{stationCopy.report}</button>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
-            onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>
+            onClick={() => { setApplyingUpdate(!updateIsInStore()); void applyUpdateNow() }}>
             {applyingUpdate ? <ShellLoader /> : <Icon id="rotate" />}
             {applyingUpdate ? cu.applying : cu.apply}
           </button>

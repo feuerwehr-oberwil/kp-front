@@ -15,6 +15,8 @@ let announce: ((available: boolean) => void) | null = null
 vi.mock('../lib/swUpdate', () => ({
   applyUpdateNow: () => applyUpdateNow(),
   onUpdateAvailable: (cb: (a: boolean) => void) => { announce = cb; return () => { announce = null } },
+  // The browser's side: a waiting build comes from the server, not from a store.
+  updateIsInStore: () => false,
 }))
 
 const platform = { value: 'android' }

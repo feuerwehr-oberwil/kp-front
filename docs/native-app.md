@@ -6,8 +6,9 @@ inside the app, so the app starts without a server and an app store can review i
 that the app shows the station's own login. The server needs no change for the app.
 
 A web release reaches the browser at once and the app with its next store version. An Einsatz that
-a newer web build saved opens read-only in an older app («Neuere App-Version nötig»,
-`src/lib/swUpdate.ts`). A release that changes the saved format needs an app release first.
+a newer web build saved opens read-only in an older app («Neuere App-Version nötig», with the way to the
+store, `src/lib/swUpdate.ts`). So a new kind of data goes into the apps first
+([`native-release.md`](native-release.md)).
 
 ## How the web code differs in the app
 
@@ -142,32 +143,17 @@ the Android SDK Platform 36 with `ANDROID_HOME` set; iOS needs macOS with Xcode 
 - `just native-sync` builds the web code for both apps and runs Capacitor sync.
 - `just native-open-ios` does the same for iOS and opens the Xcode project. Debug builds are
   «KP Vorschau» (`ch.kpfront.vorschau`) and can stand beside the store app (`ch.kpfront.app`).
-- The **Native tablet builds** workflow builds an unsigned iOS simulator target and uploads the
-  Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
+- The **Native tablet builds** workflow builds the iPhone app as for the App Store but unsigned, checks it, and
+  uploads the Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
   key, so such a build does not install over another one.
 
 The apps use PIN sign-in. Microsoft sign-in needs a hand-over from the system browser and is not
 built.
 
-## Release (Android)
+## Release
 
-`just native-release` runs the unit tests and Android's lint, builds the bundle for Google Play and
-the same build as an APK, and ends with `scripts/check-android-release.py`. That script reads the
-built files: not debuggable, no HTTP, no server address or source maps inside, only the permissions
-above, no native libraries, not signed with the debug key.
-
-- **Version.** Raise `versionCode` in `android/app/build.gradle` for every upload. Google Play
-  accepts each number once.
-- **Upload key.** Gradle reads `~/.config/kp-front-android/keystore.properties` (`storeFile`,
-  `storePassword`, `keyAlias`, `keyPassword`), or the file that `KP_ANDROID_KEYSTORE` names. Without
-  it the release comes out unsigned. The key never belongs in the repository. Google Play holds the
-  app signing key and replaces a lost upload key on request.
-- **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
-  Google Play and a debug build therefore do not install over each other: uninstall first.
-- **R8** is off. A comparison build made the APK 5.7 MB instead of 8.2 MB. It needs one rule for a
-  class that the app leaves out (`-dontwarn com.google.android.gms.cloudmessaging.**`). It also
-  dropped the alarm sound `raw/kp_alarm`, which the app names only as text (add a `tools:keep`). R8
-  renames classes that Capacitor finds by name, so test every phone part on a phone before you turn it on.
+One command per app, the way through the stores, a bad version, an urgent repair:
+[`native-release.md`](native-release.md).
 
 ## Push
 

@@ -1,0 +1,180 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "NSAlarmKitUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das Gerät stumm ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The alarm rings when radio contact with a breathing-apparatus team is overdue – even when the device is on silent."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’alarme sonne quand le contact avec une équipe sous protection respiratoire est en retard – même si l’appareil est en silencieux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’allarme suona quando il contatto con una squadra di protezione respiratoria è in ritardo – anche se il dispositivo è in modalità silenziosa."
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit der Kamera machst du Fotos für den Verlauf, scannst Dokumente und liest QR-Codes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the camera you take photos for the journal, scan documents and read QR codes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec l’appareil photo, tu prends des photos pour le journal, numérises des documents et lis des codes QR."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la fotocamera scatti foto per il giornale, scansioni documenti e leggi codici QR."
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KP Front öffnet sich mit Face ID, wenn du das in den Einstellungen der App einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KP Front opens with Face ID when you turn this on in the app’s settings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KP Front s’ouvre avec Face ID si tu l’actives dans les réglages de l’app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KP Front si apre con Face ID se lo attivi nelle impostazioni dell’app."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist, solange die App offen ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your position appears on the map, and a photo keeps the place and direction it was taken. With “Standort teilen” the incident command sees where you are while the app is open."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta position apparaît sur la carte, et une photo garde le lieu et la direction de la prise de vue. Si tu partages ta position, la direction d’intervention voit où tu es tant que l’app est ouverte."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua posizione appare sulla mappa, e una foto conserva luogo e direzione dello scatto. Se condividi la posizione, la direzione d’intervento vede dove sei finché l’app è aperta."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit dem Mikrofon nimmst du Sprachnotizen auf und diktierst Einträge für den Verlauf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the microphone you record voice notes and dictate entries for the journal."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec le micro, tu enregistres des notes vocales et dictes des entrées pour le journal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con il microfono registri note vocali e detti voci per il giornale."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Diktat wird auf dem Gerät in Text für den Verlauf umgewandelt. Der Ton verlässt das Gerät nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your dictation is turned into text for the journal on this device. The sound does not leave the device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta dictée est transformée en texte pour le journal sur l’appareil. Le son ne quitte pas l’appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua dettatura viene trasformata in testo per il giornale sul dispositivo. L’audio non lascia il dispositivo."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

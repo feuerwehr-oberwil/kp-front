@@ -824,3 +824,60 @@ branding-push slot file *args:
 [group('Tools')]
 tool script *args:
     cd tools && uv run python {{script}} {{args}}
+
+# Copy the web assets and register the pinned plugins on both tablet platforms.
+native-sync:
+    pnpm android:web
+    pnpm exec cap sync android
+    pnpm ios:web
+    pnpm exec cap sync ios
+
+# Open the iPhone and iPad project in Xcode (macOS).
+native-open-ios:
+    pnpm ios:web
+    pnpm exec cap sync ios
+    pnpm exec cap open ios
+
+# Build a locally installable Android debug APK.
+native-apk: (_android "assembleDebug")
+
+# Build the Play Store bundle and the same build as an APK, signed with the upload key.
+native-release: (_android "test" "lintRelease" "bundleRelease" "assembleRelease")
+    python3 scripts/check-android-release.py
+
+# (macOS with Xcode 26, signed in to the team's Apple account; KP_APPLE_TEAM = its ten characters.
+# Nothing is uploaded: docs/native-release.md says how.)
+# Build the App Store version of the iPhone and iPad app, signed: ios/build/release/App.ipa.
+native-release-ios: _ios-release-ready _ios-archive
+    xcodebuild -exportArchive -archivePath ios/build/KPFront.xcarchive -exportPath ios/build/release \
+        -exportOptionsPlist ios/App/ExportOptions.plist -allowProvisioningUpdates
+    python3 scripts/check-ios-release.py ios/build/release/App.ipa
+
+_ios-release-ready:
+    @[ -n "${KP_APPLE_TEAM:-}" ] || { echo 'KP_APPLE_TEAM missing: the ten characters of the Apple team.' >&2; exit 1; }
+    @[ -z "$(git status --porcelain)" ] || { echo 'Commit first: a store version needs its source.' >&2; exit 1; }
+
+# Release build for real devices. Without KP_APPLE_TEAM it is not signed (the CI job does that).
+_ios-archive:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pnpm ios:web
+    pnpm exec cap sync ios
+    signing=(CODE_SIGNING_ALLOWED=NO)
+    if [ -n "${KP_APPLE_TEAM:-}" ]; then signing=(DEVELOPMENT_TEAM="$KP_APPLE_TEAM" -allowProvisioningUpdates); fi
+    rm -rf ios/build/KPFront.xcarchive ios/build/release
+    xcodebuild archive -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' \
+        -archivePath ios/build/KPFront.xcarchive "${signing[@]}"
+    python3 scripts/check-ios-release.py ios/build/KPFront.xcarchive
+
+_android *tasks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" && ! -f android/local.properties ]]; then
+        echo 'Android SDK missing. Set ANDROID_HOME or sdk.dir in android/local.properties.' >&2
+        exit 1
+    fi
+    pnpm android:web
+    pnpm exec cap sync android
+    cd android
+    ./gradlew {{tasks}}
