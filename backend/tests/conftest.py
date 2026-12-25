@@ -60,6 +60,11 @@ os.environ.setdefault("ADMIN_SECRET", TEST_ADMIN_SECRET)
 # _start_process_jobs) would fetch at once whenever a test starts the scheduler. Its own tests
 # switch it on per test and feed the service directly (tests/test_weather_layer.py).
 os.environ.setdefault("WEATHER_LAYER_ENABLED", "false")
+# The product hashes PINs at bcrypt cost 12 (~0.25 s each). Nearly every test makes a user and signs
+# in, and that was 42 % of the suite's CPU time (1294 → 748 s, 25.12.2026). The tests hash at
+# bcrypt's lowest cost; the product's own is held by tests/test_auth_pin.py.
+os.environ["PIN_BCRYPT_ROUNDS"] = "4"
+
 
 TEST_PIN = "135790"[:6]
 
