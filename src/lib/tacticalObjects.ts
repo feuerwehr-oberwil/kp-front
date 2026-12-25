@@ -1,9 +1,10 @@
 // Rules for this area that span modules: docs/tactical-objects.md.
 
-import type { BoardAnno, BoardDoc, BoardPoint, Drawing, Entity, LngLat } from '../types'
+import type { BoardAnno, BoardDoc, BoardPoint, Drawing, Entity, GeoTrailPoint, LngLat } from '../types'
 import type { GeorefFit } from './georef'
 import { planGroundWidthM, boardSymbolToEntity, entitySharedProps } from './georefTwins'
-import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet } from './planProjection'
+import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet, withStoreys } from './planProjection'
+import { atStoreyChange, clamp01 } from './whiteboard'
 import { normalizeStackEdit } from './stackFloors'
 import { drawingAt, JOINED_KINDS, onReference, onSheetOfStorey, type JoinedDrawing } from './floorPackDrawings'
 
@@ -185,6 +186,13 @@ function sameValue(a: unknown, b: unknown): boolean {
     && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
 }
 
+/** The stored trail while only its storeys differ from the derived one. A bake runs on every open, and
+ *  a storey written there would be a write nobody made (see `sameValue`). */
+const keptTrail = (stored: GeoTrailPoint[] | undefined, fresh: GeoTrailPoint[] | undefined) =>
+  stored && fresh && stored.length === fresh.length
+  && stored.every((p, i) => sameValue({ ...p, floor: null }, { ...fresh[i], floor: null }) && (p.floor == null || fresh[i].floor == null || p.floor === fresh[i].floor))
+    ? stored : fresh
+
 /** Copy exactly the listed keys, and only the ones the source actually carries. */
 function pick<T extends object, K extends readonly (keyof T)[]>(o: T, keys: K): Pick<T, K[number]> {
   const out: Partial<T> = {}
@@ -327,7 +335,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
     const entity: Entity = {
       id: o.id, kind: 'team', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
       label: anno.text ?? anno.label, color: anno.color, truppId: anno.truppId, t: anno.t,
-      trail: anno.trail?.map(({ x, y, ...rest }) => ({ ...rest, coord: at(x, y) })),
+      trail: keptTrail(o.entity?.trail, anno.trail?.map(({ x, y, ...rest }) => ({ ...rest, coord: at(x, y) }))),
       // …and the STOREY it is working on (18.09.2026). On a floor stack the tile the chip sits
       // on IS the answer, and it is signed the same way `Entity.floor` is (0 = EG), so it
       // crosses as itself. Off a stack there is no storey to state — and a `0` would assert an
@@ -338,10 +346,14 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
     return settle({ entity })
   }
   if ((anno.kind === 'draw' || anno.kind === 'area') && anno.pts?.length) {
+    const { pts, floor } = anno
+    const all = pts.map((p) => { const { x, y } = ptXY(p); return at(x, y) })
     const drawing: Drawing = {
       ...pick(anno, SHARED_PATH_PROPS),
       id: o.id, kind: anno.kind === 'draw' ? 'line' : 'area',
-      coords: anno.pts.map((p) => { const { x, y } = ptXY(p); return at(x, y) }),
+      // without the points that only mark a change of storey – unless the stored line still has them
+      // and did not move: the bake runs on every open, and that alone writes nothing
+      coords: anno.kind === 'area' || sameCoords(o.drawing?.coords, all) ? all : all.filter((_, i) => !atStoreyChange(pts, i, floor)),
       // a Leitung drawn on the stack: the Karte's FKS end tag says the storey it ENDED on – the
       // last vertex's own storey when the line crossed tiles, else its tile (Bastian, 14.09.2026:
       // «the main thing is the end label – to which floor did it go in the end»)
@@ -418,6 +430,8 @@ function annoAfterMapEdit(
   /** the map body the Karte showed BEFORE this write — what tells an edited bearing from one the
    *  write merely carried along (see `sheetBearings`) */
   was?: Entity,
+  /** …and how many points its line had there: all of the sheet's, or without the storey changes */
+  wasPoints?: number,
 ): BoardAnno {
   const { entity, drawing } = body
   const widthM = plan ? planGroundWidthM(plan.fit, plan.aspect) : undefined
@@ -434,7 +448,21 @@ function annoAfterMapEdit(
     if (!machine || !coords?.length) return null
     // a per-point storey is the paper's own answer and rides along by index; a machine write
     // moves a line ON the sheet, never between floors
-    return { pts: coords.map((c, i): BoardPoint => { const p = at(c); const f = anno.pts?.[i]?.[2]; return f == null ? [p.x, p.y] : [p.x, p.y, f] }) }
+    const own = anno.pts ?? []
+    const onMap = own.flatMap((_, i) => (anno.kind === 'draw' && wasPoints !== own.length && atStoreyChange(own, i, anno.floor) ? [] : [i]))
+    const moved = coords.map((c, i): BoardPoint => { const p = at(c); const f = own[onMap[i]]?.[2]; return f == null ? [p.x, p.y] : [p.x, p.y, f] })
+    // the points the Karte does not have stay between their neighbours, and go along the edge with them
+    return { pts: moved.flatMap((p, i) => {
+      const next = moved[i + 1], from = own[onMap[i]], to = own[onMap[i + 1]]
+      if (!next || !from || !to) return [p]
+      const dx = (p[0] - from[0] + next[0] - to[0]) / 2, dy = (p[1] - from[1] + next[1] - to[1]) / 2
+      const along = (edge: BoardPoint): BoardPoint => {
+        const [x, y] = edge, floor = edge[2] ?? anno.floor ?? 0
+        const side = Math.min(x, 1 - x) < Math.min(y, 1 - y)
+        return side ? [x, clamp01(y + dy), floor] : [clamp01(x + dx), y, floor]
+      }
+      return [p, ...own.slice(onMap[i] + 1, onMap[i + 1]).map(along)]
+    }) }
   }
   /** a metre length as a fraction of the sheet's ground width — absent without a fit */
   const asN = (m: number | undefined) => (m != null && widthM ? m / widthM : undefined)
@@ -447,10 +475,7 @@ function annoAfterMapEdit(
     // its storey, which the sheet's own point still knows when the map body was stored without it.
     if (anno.kind === 'resource') {
       const trail = plan && entity.trail
-        ? entity.trail.map(({ coord, t, floor }, i) => {
-          const p = at(coord), own = anno.trail?.[i], f = floor ?? (own?.t === t ? own.floor : undefined)
-          return { x: p.x, y: p.y, t, ...(f == null ? null : { floor: f }) }
-        })
+        ? withStoreys(entity.trail, anno.trail)?.map(({ coord, ...rest }) => ({ ...rest, ...at(coord) }))
         : anno.trail
       return { ...anno, ...shared, text: entity.label, truppId: entity.truppId, t: entity.t, trail, ...point(entity.coord) }
     }
@@ -589,9 +614,9 @@ export function applyDocToObjects(
     // …and a machine's move its paper cannot say hands the object to the Karte too: kept on the old
     // point, the next bake would carry it back
     const unsayable = moved && !!entity && !!plan && !movedPoint(o.sheet.anno, entity.coord, plan)
-    if (unsayable || (moved && byHand)) next.push({ id: o.id, ...body })
+    if (unsayable || (moved && byHand)) next.push({ id: o.id, ...(entity?.trail ? { entity: { ...entity, trail: withStoreys(entity.trail, o.sheet.anno.trail) } } : body) })
     else {
-      const edited = annoAfterMapEdit(o.sheet.anno, body, plan, moved ? 'machine' : undefined, o.entity)
+      const edited = annoAfterMapEdit(o.sheet.anno, body, plan, moved ? 'machine' : undefined, o.entity, o.drawing?.coords.length)
       const anno = plan?.stack ? normalizeStackEdit(o.sheet.anno, edited) : edited
       next.push({ ...o, entity: undefined, drawing: undefined, ...body, sheet: { ...o.sheet, anno } })
     }
@@ -731,7 +756,7 @@ export function applyBoardToObjects(
       const body = geoAfterSheetEdit(prev, planId, anno, plan, defaultLayer, dragged)
       // the position crosses exactly as a machine write's does — through the fit, each vertex
       // keeping its own storey by index (annoAfterMapEdit · path)
-      let edited = annoAfterMapEdit(prev.sheet.anno, body, owner, dragged ? 'machine' : undefined)
+      let edited = annoAfterMapEdit(prev.sheet.anno, body, owner, dragged ? 'machine' : undefined, undefined, prev.drawing?.coords.length)
       if (dragged && gesture && !onOwnPaper(edited)) return { ...prev, sheet: { planId, anno } }
       // A drag into another storey drawing of a floor-pack sheet hands back ONE storey, Von/Bis
       // cleared, or a span shifted by the drawings' step (floorPackBinding · withDrawingStorey).
