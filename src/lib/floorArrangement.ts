@@ -182,12 +182,22 @@ export function boardGeometry(stack: boolean, floorsTTB: number[], N: number, gr
 
 export type BoardGeometry = ReturnType<typeof boardGeometry>
 
-/** A freehand stroke over storeys that stand apart, thinned: each storey's piece on its own, with the
- *  spot where the stroke leaves the storey and the one where it comes onto the next – so every piece
- *  is a line on its storey, in the grid and in the stack. A piece too short to show goes, unless the end
- *  there is `docked`; empty when none is left. */
+/** A freehand stroke, thinned: each storey's piece on its own, with the spot where the stroke leaves the
+ *  storey and the one where it comes onto the next – so every piece is a line on its storey, in the grid
+ *  and in the stack. In the stack that includes a storey a quick finger jumped between two samples. A
+ *  piece too short to show goes, unless the end there is `docked`; empty when none is left. */
 export function thinAcross(stroke: BoardPoint[], geo: BoardGeometry, toPx: (p: BoardPoint) => [number, number], docked: { start: boolean; end: boolean }): BoardPoint[] {
-  const pieces = floorSections(stroke, undefined).map((piece, i, all) => {
+  const order = (p: BoardPoint) => geo.tiles.findIndex((t) => t.floor === p[2])
+  const jumped = (a: BoardPoint, b: BoardPoint): BoardPoint[] => {
+    const i = order(a), j = order(b), way = Math.sign(j - i)
+    if (geo.apart || i < 0 || j < 0) return []
+    return Array.from({ length: Math.max(0, Math.abs(j - i) - 1) }, (_, k): BoardPoint => {
+      const idx = i + way * (k + 1), t = (idx + 0.5 - i - a[1]) / (j + b[1] - i - a[1])
+      return [a[0] + (b[0] - a[0]) * t, 0.5, geo.tiles[idx].floor]
+    })
+  }
+  const whole = stroke.flatMap((p, i) => (i ? [...jumped(stroke[i - 1], p), p] : [p]))
+  const pieces = floorSections(whole, undefined).map((piece, i, all) => {
     const last = all[i - 1], before = last?.[last.length - 1], after = all[i + 1]?.[0]
     return [...(before ? [geo.edgeTowards(piece[0], before)] : []), ...piece, ...(after ? [geo.edgeTowards(piece[piece.length - 1], after)] : [])]
   }).filter((piece, i, all) => (docked.start && i === 0) || (docked.end && i === all.length - 1) || !isTapStroke(piece.map(toPx), FREEHAND_SIMPLIFY_PX))

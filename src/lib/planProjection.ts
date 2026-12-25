@@ -178,7 +178,7 @@ function projectOntoSheet(o: TacticalObject, plan: PlanFit, margin: number): Boa
       return {
         id: o.id, kind: 'resource', x: p.x, y: p.y, text: e.label, color: e.color,
         truppId: e.truppId, t: e.t,
-        trail: e.trail?.map(({ coord, t }) => { const q = pt(fit, coord); return { x: q.x, y: q.y, t } }),
+        trail: e.trail?.map(({ coord, ...rest }) => { const q = pt(fit, coord); return { ...rest, x: q.x, y: q.y } }),
       }
     }
     return null // photo: media, not a place on the paper

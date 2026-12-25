@@ -96,6 +96,16 @@ describe('the Gebäude side by side', () => {
     expect([a, b].map((run) => run.map(([x, , f]) => [Math.round(x * 100) / 100, f]))).toEqual([[[0.6, 3], [1, 3]], [[0, 2], [0.4, 2]]])
   })
 
+  it('in the plain stack a straight stroke is a line on every storey it crosses, also on one a quick finger jumped', () => {
+    wide.on = false
+    const { container, onChange, tiles: [top, , third] } = mount([])
+    arm(container, 'Linie')
+    drag(ink(container), on(top, 0.5, 0.5), on(third, 0.5, 0.5))
+    const line = onChange.mock.lastCall![0][0]
+    expect(floorSections(line.pts!, line.floor).map((run) => [run[0], run[run.length - 1]].map(([, y, f]) => [f, Math.round(y * 100) / 100])))
+      .toEqual([[[3, 0.5], [3, 1]], [[2, 0], [2, 1]], [[1, 0], [1, 0.5]]])
+  })
+
   it('a stroke that shows on one storey only ends there, and one that shows on none is not saved', () => {
     const { container, onChange, tiles: [top, second] } = mount([])
     const edge = [on(top, 0.998, 0.5), on(second, 0.002, 0.5)]

@@ -327,7 +327,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
     const entity: Entity = {
       id: o.id, kind: 'team', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
       label: anno.text ?? anno.label, color: anno.color, truppId: anno.truppId, t: anno.t,
-      trail: anno.trail?.map((p) => ({ coord: at(p.x, p.y), t: p.t })),
+      trail: anno.trail?.map(({ x, y, ...rest }) => ({ ...rest, coord: at(x, y) })),
       // …and the STOREY it is working on (18.09.2026). On a floor stack the tile the chip sits
       // on IS the answer, and it is signed the same way `Entity.floor` is (0 = EG), so it
       // crosses as itself. Off a stack there is no storey to state — and a `0` would assert an
@@ -443,10 +443,14 @@ function annoAfterMapEdit(
     if (anno.kind === 'text') return { ...anno, ...shared, text: entity.label, storey: entity.floor, ...point(entity.coord) }
     // the chip's name lives in `text`, and truppId/`t` are map-only for a SYMBOL but are the
     // shared identity of a team marker — which is the one kind that carries them. Its recorded
-    // breadcrumbs are part of the incident record, so they come back through the fit too.
+    // breadcrumbs are part of the incident record, so they come back through the fit too – each with
+    // its storey, which the sheet's own point still knows when the map body was stored without it.
     if (anno.kind === 'resource') {
       const trail = plan && entity.trail
-        ? entity.trail.map(({ coord, t }) => { const p = plan.fit.toPlan({ lng: coord[0], lat: coord[1] }); return { x: p.x, y: p.y, t } })
+        ? entity.trail.map(({ coord, t, floor }, i) => {
+          const p = at(coord), own = anno.trail?.[i], f = floor ?? (own?.t === t ? own.floor : undefined)
+          return { x: p.x, y: p.y, t, ...(f == null ? null : { floor: f }) }
+        })
         : anno.trail
       return { ...anno, ...shared, text: entity.label, truppId: entity.truppId, t: entity.t, trail, ...point(entity.coord) }
     }

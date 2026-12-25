@@ -502,8 +502,7 @@ export function usePlanCreate({
       const px = stroke.map(([x, y, floor]): [number, number] => [mapX(floor ?? draftFloorRef.current, x) * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
       const { startAttachment, endAttachment } = draftAttachmentsRef.current
       const line = !released || isTapStroke(px) ? []
-        : geo.apart ? thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
-          : rdpIndices(px, FREEHAND_SIMPLIFY_PX).map((i) => stroke[i])
+        : thinAcross(stroke, geo, ([x, y, floor]) => [mapX(floor, x) * sW, mapY(floor, y) * sH], { start: !!startAttachment, end: !!endAttachment })
       if (line.length) addLine(line)
       else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────

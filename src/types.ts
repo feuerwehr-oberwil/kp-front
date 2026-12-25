@@ -355,8 +355,9 @@ export interface Entity extends SymbolProps {
   t?: string
 }
 
-/** One breadcrumb of a team marker's movement trail on the Lage map (WGS84). */
-export interface GeoTrailPoint { coord: LngLat; t: string }
+/** One breadcrumb of a team marker's movement trail on the Lage map (WGS84). `floor` = the storey the
+ *  team was on, as in TrailPoint; absent = not recorded. */
+export interface GeoTrailPoint { coord: LngLat; t: string; floor?: number }
 
 /** One vehicle position (GET /api/traccar/positions, backend app/traccar · VehiclePosition):
  *  `speed` km/h, `course` heading in degrees, `last_update` ISO. `status` is Traccar's own word

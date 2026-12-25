@@ -266,6 +266,23 @@ describe('bakeGeoBody — the write-through that makes the record self-contained
     expect(baked.sheet).toEqual(o.sheet)
   })
 
+  it("a Trupp's recorded positions keep their storey through the Karte and back, and get none they never had", () => {
+    const STACK = { ...PLAN, stack: { floors: [0, 1] } }
+    const trail = [{ x: 0, y: 0, t: '10:00', floor: 0 }, { x: 1, y: 0, t: '10:15', floor: 1 }, { x: 0.5, y: 0, t: '10:20' }]
+    const chip = anno('r1', { kind: 'resource', x: 0.5, y: 0, floor: 1, text: 'Trupp 1', trail })
+    const baked = bakeGeoBody({ id: 'r1', sheet: { planId: 'gebaeude', anno: chip } }, STACK, 'taktisch')
+    // what a hose docked to the chip does: a Karte write that leaves the Trupp where it is
+    const [back] = applyDocToObjects([baked], { entities: [{ ...baked.entity!, label: 'Trupp 2' }], drawings: [] }, new Map([['gebaeude', STACK]]))
+    const floors = (list: object[] | undefined) => list!.map((p) => ('floor' in p ? p.floor : 'none'))
+    expect(floors(baked.entity!.trail)).toEqual([0, 1, 'none'])
+    expect(back.sheet!.anno.text).toBe('Trupp 2')
+    expect(floors(back.sheet!.anno.trail)).toEqual([0, 1, 'none'])
+    // a map body stored without storeys (an older app) does not take them off the sheet's points
+    const older = { ...baked, entity: { ...baked.entity!, trail: baked.entity!.trail!.map(({ coord, t }) => ({ coord, t })) } }
+    const [kept] = applyDocToObjects([older], { entities: [{ ...older.entity, label: 'Trupp 2' }], drawings: [] }, new Map([['gebaeude', STACK]]))
+    expect(floors(kept.sheet!.anno.trail)).toEqual([0, 1, 'none'])
+  })
+
   it('a chip that has never moved bakes without a trail', () => {
     const o: TacticalObject = { id: 'r2', sheet: { planId: 'modul2', anno: anno('r2', { kind: 'resource', text: 'Trupp 2' }) } }
     expect(bakeGeoBody(o, PLAN, 'taktisch').entity?.trail).toBeUndefined()
