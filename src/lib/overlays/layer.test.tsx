@@ -71,7 +71,7 @@ describe('useLayer', () => {
     window.removeEventListener('keydown', surface)
   })
 
-  it.each(['navrail', 'vrail', 'topbar', 'view-bar'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
+  it.each(['navrail', 'vrail', 'topbar', 'view-bar', 'ml', 'wb-scale-chip'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
     const tile = vi.fn()
     const under = vi.fn()
     const { rerender } = render(<><nav className={bar}><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card name="Gebäude" throughBars /></>)
