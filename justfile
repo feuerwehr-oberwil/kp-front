@@ -246,7 +246,7 @@ ci-static:
     gates=$(node scripts/ci-scope.mjs)
     case "$gates" in ci-all|ci-no-backend) just ci-frontend ;; esac
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
-    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
+    if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; python3 scripts/check_comments.py; fi
 
 # (Once per clone; every worktree of it then runs the .githooks/ of its own branch. `git push
 # --no-verify` skips the push hook. The clone's value wins over a hook folder the user set for all
@@ -402,13 +402,15 @@ _ci-backend-static:
 # (CI's «Static analysis» job. Today's findings are the baseline, so it fails only on new ones:
 # backend/vulture_whitelist.py and [tool.deptry] in backend/pyproject.toml. jscpd fails when the
 # share of duplicated lines goes above `threshold` in .jscpd.json or backend/.jscpd.json. The
-# baseline guard fails a commit that loosens a ratchet or baseline beside other changes. It reads
-# the commits of the branch, so it runs every time. The steps in `_ci-static-analysis` read nothing
+# baseline guard fails a commit that loosens a ratchet or baseline beside other changes, and
+# scripts/check_comments.py refuses new comments that tell history. Both read the commits of the
+# branch, so they run every time. The steps in `_ci-static-analysis` read nothing
 # but the tree: after a pass they are skipped on the same tree – scripts/tree-stamp.sh.)
-# Baselines loosened outside their own commit, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
+# Baselines loosened outside their own commit, history in new comments, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
 [group('Quality')]
 ci-static-analysis:
     node scripts/baseline-guard.mjs
+    python3 scripts/check_comments.py
     scripts/tree-stamp.sh ci-static-analysis just _ci-static-analysis
 
 # The steps of `ci-static-analysis` that read nothing but the tree.

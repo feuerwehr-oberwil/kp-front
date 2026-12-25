@@ -45,8 +45,8 @@ in parallel, and `just ci-no-backend` runs all but the backend:
   are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
   (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
-- `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
-  backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
+- `just ci-static-analysis`: history in new comments (`scripts/check_comments.py`), duplicates (jscpd),
+  dead backend code (vulture), unused and missing backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
 
 `ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`). The
 audit of the whole tree at moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
