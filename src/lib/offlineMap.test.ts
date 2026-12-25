@@ -11,6 +11,7 @@ import { MapLayers } from '../components/MapLayers'
 import { useOfflinePrefetch } from '../workspace/useOfflinePrefetch'
 import type { LayerDef, PlanDocument } from '../types'
 import type { IncidentPlanBinding } from './incidentPlanBindings'
+import { layerFileUrl } from './compactReference'
 import { __resetLayerData } from './layerData'
 import { missingTiles } from './karte/availability'
 import { predownloadArea, tilesForBounds } from './offlineTiles'
@@ -41,8 +42,10 @@ afterEach(() => {
 
 it('the source renderer reads the complete warmed GeoJSON bbox offline', async () => {
   const url = '/api/reference/geo:example?v=1&bbox=7.10000,47.10000,7.20000,47.20000'
+  // what the Offline-Vorbereitung downloads for it (compactReference · layerWarmUrl)
+  const warmed = layerFileUrl(url)
   const fetcher = vi.fn(async (key: string) => new Response(
-    JSON.stringify({ type: 'FeatureCollection', features: [] }), { status: key === url ? 200 : 503 },
+    JSON.stringify({ type: 'FeatureCollection', features: [] }), { status: key === warmed ? 200 : 503 },
   ))
   vi.stubGlobal('fetch', fetcher)
   render(createElement(MapLayers, {
@@ -51,7 +54,7 @@ it('the source renderer reads the complete warmed GeoJSON bbox offline', async (
     preparedOverlays: [], isVisible: () => true, mapReady: true,
   }))
   await act(async () => {})
-  expect(fetcher.mock.calls.map(([key]) => key)).toEqual([url])
+  expect(fetcher.mock.calls.map(([key]) => key)).toEqual([warmed])
 })
 
 // The fetch stub acts as an exact-URL tile store, like the installed service worker.

@@ -514,7 +514,8 @@ export default defineConfig(({ mode }) => {
               // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
               // layers cut to its box: a few Einsätze of those would push the whole ones out of the
               // 50 entries of the rule below, and the Karte loses its layers without a network.
-              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
+              // `form=c1` = the same layer in columns (lib/compactReference)
+              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?(?:v=\d+)?&?(?:form=c1)?)?$/,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'station-geodata',

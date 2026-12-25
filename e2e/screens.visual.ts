@@ -195,7 +195,7 @@ const STATES: State[] = [
   // outside world stays out of the shot, as in openKarte.
   { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
     const context = page.context()
-    await context.route('**/api/reference/objects', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
+    await context.route('**/api/reference/objects*', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
     for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
     await mapDrawn(page)
     await page.locator('.ip-switch-btn').click()

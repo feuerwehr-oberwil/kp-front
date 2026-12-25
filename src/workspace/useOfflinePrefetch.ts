@@ -8,6 +8,7 @@ import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
 import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
+import { layerFileUrl } from '../lib/compactReference'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isNativeApp } from '../lib/nativePlatform'
@@ -132,7 +133,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     const labelUrls = labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
       ...plans,
-      ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
+      ...layers.filter((l) => l.geojson).map((l) => layerFileUrl(withGeoBbox(l.geojson as string))),
       ...labelUrls,
     ]
     // Pre-flight: everything cached for offline shares ONE origin quota, so a download into a
@@ -305,7 +306,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
       // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
       plans: namedPlans.map((p): OfflinePlan => ({ ...p, gone: gonePlans.has(p.url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
-      // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
+      // tile; vector layers use the incident crop, held in either form (compactReference · heldLayerFile).
       references: [
         ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
         ...layers.filter((l) => !isNativeApp() && !l.base && l.tiles?.length).map((l) => {

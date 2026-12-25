@@ -21,7 +21,8 @@ vi.mock('../api', () => ({
 }))
 
 import { __resetIdbForTests, idbRead } from '../idb'
-import { loadHouses, loadUnderground, outlineRings, type UndergroundSet } from './stationReference'
+import fixture from '../../../backend/tests/fixtures/compact_reference.json'
+import { loadHouses, loadStationObjects, loadUnderground, outlineRings, storedStationObjects, type UndergroundSet } from './stationReference'
 
 const sq = (lng: number, lat: number) => [[lng, lat], [lng + 0.001, lat], [lng + 0.001, lat + 0.001], [lng, lat + 0.001], [lng, lat]]
 const SET: UndergroundSet = { fetchedAt: '2026-10-17T03:00:00+00:00', count: 2, geometry: { type: 'MultiPolygon', coordinates: [[sq(7.5, 47.5)], [sq(7.6, 47.6)]] } }
@@ -41,11 +42,11 @@ describe('loadUnderground', () => {
   it('keeps the set on the device and asks with it next time', async () => {
     apiGet.mockResolvedValueOnce(answer())
     expect((await loadUnderground())?.count).toBe(2)
-    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/underground')
+    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/underground?form=c1')
     await held(UG)
     apiGet.mockResolvedValueOnce({ enabled: true, fetchedAt: SET.fetchedAt, count: 2, unchanged: true })
     expect(await loadUnderground()).toEqual(SET)
-    expect(apiGet).toHaveBeenLastCalledWith(`/api/reference/underground?have=${encodeURIComponent(SET.fetchedAt)}`)
+    expect(apiGet).toHaveBeenLastCalledWith(`/api/reference/underground?form=c1&have=${encodeURIComponent(SET.fetchedAt)}`)
   })
 
   it('offline: the device copy; never loaded: nothing', async () => {
@@ -79,12 +80,40 @@ describe('loadHouses', () => {
   it('is the same kind of set, asked at its own route and kept under its own key', async () => {
     apiGet.mockResolvedValueOnce(answer())
     expect((await loadHouses())?.count).toBe(2)
-    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/houses')
+    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/houses?form=c1')
     await held('kp-front-station-houses')
     const kept = await idbRead('kp-front-station-houses')
     expect(kept.ok && kept.value).toEqual(SET)
     const other = await idbRead(UG)
     expect(other.ok && other.value).toBeFalsy()
+  })
+})
+
+describe('the outlines in columns', () => {
+  const { plain, compact } = fixture.geometry
+
+  it('a set is read back to what it is, and kept like that', async () => {
+    apiGet.mockResolvedValueOnce(answer({ geometry: compact }))
+    expect(await loadUnderground()).toEqual({ ...SET, geometry: plain })
+    await held(UG)
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await loadUnderground()).toEqual({ ...SET, geometry: plain })
+  })
+
+  it('the catalogue likewise, and an unchanged one only brings the new time', async () => {
+    const object = { id: 'a', name: 'Schulhaus', kind: 'objekt', plans: [], underground: null }
+    apiGet.mockResolvedValueOnce({ generatedAt: '2026-12-25T01:00:00Z', digest: 'd1', objects: [{ ...object, footprint: compact }] })
+    const first = await loadStationObjects()
+    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/objects?form=c1')
+    expect(first.value.objects).toEqual([{ ...object, footprint: plain }])
+    await held('kp-front-station-objects')
+
+    apiGet.mockResolvedValueOnce({ generatedAt: '2026-12-25T02:00:00Z', digest: 'd1', unchanged: true })
+    const again = await loadStationObjects()
+    expect(apiGet).toHaveBeenLastCalledWith('/api/reference/objects?form=c1&have=d1')
+    expect(again).toEqual({ source: 'network', value: { ...first.value, generatedAt: '2026-12-25T02:00:00Z' } })
+    await vi.waitFor(async () => expect((await storedStationObjects())?.generatedAt).toBe('2026-12-25T02:00:00Z'))
+    expect((await storedStationObjects())?.objects).toEqual(first.value.objects)
   })
 })
 
