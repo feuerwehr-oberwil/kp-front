@@ -1,0 +1,74 @@
+# Temporary branch, never merged: the review notes on simulated devices, against the public demo.
+name: iPad clock
+on:
+  push:
+    branches: [check/ipad-clock]
+permissions:
+  contents: read
+concurrency:
+  group: ipad-clock
+  cancel-in-progress: false
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ipad-clock, model: 'iPad Air 11-inch', language: en, tests: 'testClock' }
+          - { name: iphone-clock, model: 'iPhone 17', language: en, tests: 'testClock' }
+          - { name: ipad-de, model: 'iPad Air 11-inch', language: de, tests: 'testReviewNotes' }
+          - { name: iphone-fr, model: 'iPhone 17', language: fr, tests: 'testReviewNotes' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/node-deps
+      - run: pnpm ios:web && pnpm exec cap sync ios
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Simulator
+        run: |
+          id=$(python3 - '${{ matrix.model }}' <<'P'
+          import json, subprocess, sys
+          out = lambda *a: json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', *a, '-j']))
+          kind = [d for d in out('devicetypes')['devicetypes'] if d['name'].startswith(sys.argv[1])]
+          kind = ([d for d in kind if d['name'] == sys.argv[1]] or kind)[-1]
+          system = [r for r in out('runtimes')['runtimes'] if r['isAvailable'] and 'iOS' in r['identifier']][-1]
+          print(kind['name'], system['name'], file=sys.stderr)
+          print(subprocess.check_output(['xcrun', 'simctl', 'create', 'KP', kind['identifier'], system['identifier']], text=True).strip())
+          P
+          )
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array ${{ matrix.language }}-CH
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string ${{ matrix.language }}_CH
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl status_bar "$id" override --time 09:41 --batteryState charged --batteryLevel 100
+      - name: Build
+        run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme AppUITests -configuration Debug -derivedDataPath build/dd -destination "id=$SIM" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing
+      - name: Walk
+        env:
+          TEST_RUNNER_KP_LANGUAGE: ${{ matrix.language }}
+        run: |
+          mkdir -p build/out; sysctl hw.memsize hw.ncpu > build/out/machine.txt; vm_stat >> build/out/machine.txt
+          xcrun simctl spawn "$SIM" log stream --level info --style compact --predicate 'process == "App" OR process CONTAINS "KP" OR process CONTAINS "com.apple.WebKit" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS "WebContent"' > build/sim.log 2>&1 &
+          (while sleep 5; do date +%T; memory_pressure -Q 2>/dev/null | tail -1; ps -axo rss,pcpu,comm | grep -iE "WebKit|KP Vorschau|App.app" | grep -v grep | sort -rn | head -6; done) > build/out/memory.txt 2>&1 &
+          only=(); for t in ${{ matrix.tests }}; do only+=("-only-testing:AppUITests/AppUITests/$t"); done
+          xcodebuild -project ios/App/App.xcodeproj -scheme AppUITests -configuration Debug -derivedDataPath build/dd -destination "id=$SIM" \
+            -resultBundlePath build/t.xcresult "${only[@]}" test-without-building 2>&1 | tee build/test.log | grep -E 'Test Case|error:|XCTAssert|Executed'
+          exit "${PIPESTATUS[0]}"
+      - name: Pictures
+        if: always()
+        run: |
+          mkdir -p build/out && xcrun xcresulttool export attachments --path build/t.xcresult --output-path build/out || true
+          tail -c 300000 build/test.log > build/out/test.log || true
+          ls -la ~/Library/Logs/DiagnosticReports > build/out/reports.txt 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips build/out/ 2>/dev/null || true
+          grep -iE "terminat|crash|kill|exceed|memory|jetsam|unrespons|assert|fatal" build/sim.log | tail -c 3000000 > build/out/sim-short.log || true
+          tail -c 40000000 build/sim.log | gzip > build/out/sim.log.gz || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: walk-${{ matrix.name }}
+          path: build/out
+          retention-days: 3
