@@ -16,7 +16,6 @@ export type HelpBlock =
   | { kind: 'sub'; text: string; only?: HelpOnly }
   | { kind: 'note'; text: string; only?: HelpOnly }
   | { kind: 'list'; items: string[]; only?: HelpOnly }
-  | { kind: 'blankSheet'; only?: HelpOnly } // the button that makes the empty Erfassungsblatt
 export interface HelpSection { id: string; title: string; icon: string; blocks: HelpBlock[]; only?: HelpOnly }
 
 export const helpCopy = {
@@ -530,9 +529,8 @@ export const helpCopy = {
             'Für einen Ortswechsel oder **Gegangen** den Namen antippen. **Wieder da** beginnt einen weiteren Zeitblock. Der Pfeil neben der Anzahl nimmt die letzte Änderung zurück.',
             'Unter **Rapport** stehen auch der Kurzbericht, Alarmierung und Ausrücken, Partnerorganisationen und Fotos. Unter **Abschluss** führt jede offene Angabe zum Feld. Drucken ist auch mit Lücken möglich.',
             'Die Angaben werden in denselben Einsatz wie auf dem KP-Tablet übernommen und zusammengeführt. Bei Abweichungen erscheint ein Hinweis zur Prüfung.',
-            'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand.',
+            'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand: im **Rapport** im ▾ neben dem PDF.',
           ] },
-          { kind: 'blankSheet' },
         ],
       },
       {

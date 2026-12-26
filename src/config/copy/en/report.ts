@@ -381,6 +381,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     uebergabeAtLabel: 'Time of handover',
     uebergabeZustandLabel: 'Condition and remaining hazards',
     handoverSheetPdf: 'Handover record (PDF)',
+    blankSheet: 'Blank capture sheet (PDF)',
   },
   printRelay: {
     send: 'Print',

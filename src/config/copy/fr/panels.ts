@@ -111,8 +111,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     appLockSub: 'Après une minute en arrière-plan. La connexion avec le NIP reste la même.',
     appLockReason: 'Ouvrir KP Front',
     appLockButton: 'Déverrouiller',
-    blankSheet: 'Feuille de saisie vierge (PDF)',
-    blankSheetFailed: 'PDF non créé – réessayer',
     feedbackRow: 'Donner un retour',
     feedbackRowSub: 'Ce qui était compliqué ou manquait',
     feedbackOpen: 'Écrire',

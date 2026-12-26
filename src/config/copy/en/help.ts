@@ -507,9 +507,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Tap the name to change the location or select **Left**. **Back again** starts another time block. The arrow next to the count undoes the last change.',
             '**Report** includes the summary, alarm and turnout times, partners and photos. Under **Wrap-up**, tap a missing item to open its field. You can print with fields left blank.',
             'The entries flow into the **same incident** as the command-post tablet and are merged (with a note to check where they disagree).',
-            'As a fallback there is the **Blank capture sheet (PDF)** to print and fill in by hand.',
+            'As a fallback there is the **Blank capture sheet (PDF)** to print and fill in by hand: in the **Report**, in the ▾ beside the PDF.',
           ] },
-          { kind: 'blankSheet' },
         ],
       },
       {

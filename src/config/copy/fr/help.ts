@@ -505,9 +505,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Toucher le nom pour changer de lieu ou choisir **Parti**. **De retour** ouvre une nouvelle période. La flèche près du nombre annule la dernière modification.',
             '**Rapport** regroupe aussi le résumé, les heures d’alarme et de départ, les partenaires et les photos. Sous **Clôture**, chaque élément manquant mène au champ à compléter. On peut imprimer avec des champs vides.',
             'Les données rejoignent la **même intervention** que la tablette du poste de commandement et sont fusionnées (avec un avis de contrôle en cas d’écart).',
-            'En repli, il existe la **feuille de saisie vierge (PDF)** à imprimer et à compléter à la main.',
+            'En repli, il existe la **feuille de saisie vierge (PDF)** à imprimer et à compléter à la main : dans le **Rapport**, dans le ▾ à côté du PDF.',
           ] },
-          { kind: 'blankSheet' },
         ],
       },
       {
