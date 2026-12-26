@@ -98,6 +98,7 @@ export interface PlansSurfaceProps {
   /** the Plan's per-document undo stacks and the handles the Whiteboard reports up (workspace/usePlanStacks) */
   planStacks: ReturnType<typeof usePlanStacks>
   planFocus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
+  onPlanUnfolded: () => void
   /** the Präsentationsmodus on the Plan (workspace/usePresentation · board) */
   presentation?: BoardPresentation
   effTrupps: Trupp[]
@@ -128,7 +129,7 @@ export function PlansSurface({
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
-  roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
+  roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
@@ -268,6 +269,7 @@ export function PlansSurface({
           fitRef={planStacks.planFit}
           keysRef={planStacks.planKeys}
           focus={planFocus}
+          onUnfolded={onPlanUnfolded}
           presentation={presentation}
           trupps={effTrupps}
           truppColors={truppActions.truppColors()}
