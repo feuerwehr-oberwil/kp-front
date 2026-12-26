@@ -100,7 +100,8 @@ final class AppUITests: XCTestCase {
         func check(_ name: String, _ ok: Bool) { said.append("\(ok ? "yes" : "NO ")  \(name)"); shot("rn-" + name); XCTAssert(ok, name) }
         let web = app.webViews.firstMatch, board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         sleep(6)
-        check("row-klingelt-nicht", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'klingelt nicht für die Trupps'")).firstMatch.exists)
+        // a Trupp that is due comes first in the row
+        check("row-klingelt-nicht", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'klingelt nicht für die Trupps' OR label CONTAINS 'Atemschutz überfällig'")).firstMatch.exists)
         tree("home")
         tap("Schliessen", 2)
         for (name, way) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
@@ -115,7 +116,7 @@ final class AppUITests: XCTestCase {
         // place would hit «Foto aufnehmen»)
         let language = ProcessInfo.processInfo.environment["KP_LANGUAGE"] ?? "en"
         let words = ["de": "Mit dem Mikrofon", "en": "With the microphone", "fr": "Avec le micro", "it": "Con il microfono"][language] ?? "?"
-        if tap("Eintrag", 10), tapMenu("Anhang", 6), sleep(2) == 0, tapAny("Aufnehmen", 4) {
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
             let asks = board.alerts.firstMatch.waitForExistence(timeout: 8)
             check("microphone-question-" + language, asks && board.alerts.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists)
             tree("question", board)
@@ -323,7 +324,6 @@ final class AppUITests: XCTestCase {
         if tap("Fertig", 10) { tap("Zurück", 4) }   // «Fertig» leads to «Offline & Abgleich»
         sleep(2)
         shot("station"); tree("station")
-        let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         if head.waitForExistence(timeout: 20), !head.label.contains(own) {
             head.tap()
             sleep(1)
@@ -420,7 +420,7 @@ final class AppUITests: XCTestCase {
         }
 
         // a voice note, heard again
-        if tap("Eintrag", 10), tapMenu("Anhang", 6), sleep(2) == 0, tapAny("Aufnehmen", 4) {
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
             sleep(2); allow(); sleep(1); allow()
             let stop = tap("Aufnahme stoppen", 8)
             if !stop { tree("voice") }
@@ -486,10 +486,14 @@ final class AppUITests: XCTestCase {
         add(text)
     }
 
-    /// The Einsatz in the top bar opens the menu. After a sheet from the menu it is open again by itself.
+    /// The Einsatz in the top bar. A phone's button says «…, Einsatzdauer 0:50»; an iPad has «Einsatzdauer: 0:50» as a clock beside it.
+    private var head: XCUIElement {
+        app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Zimmerbrand' OR label CONTAINS 'Einsatzdauer '")).firstMatch
+    }
+
+    /// It opens the menu. After a sheet from the menu it is open again by itself.
     private func tapHead() -> Bool {
         if button("Alle Einsätze").exists { return true }
-        let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         guard head.waitForExistence(timeout: 8) else { return false }
         head.tap()
         sleep(1)
@@ -564,9 +568,8 @@ final class AppUITests: XCTestCase {
         enter()
         sleep(8)
         tap("Schliessen", 2)
-        let menu = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
-        XCTAssert(menu.waitForExistence(timeout: 10))
-        menu.tap()
+        XCTAssert(head.waitForExistence(timeout: 10))
+        head.tap()
         sleep(1)
         shot("menu"); tree("menu")
         app.webViews.firstMatch.swipeUp()
@@ -591,9 +594,12 @@ final class AppUITests: XCTestCase {
     @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
         let found = button(label)
         guard found.waitForExistence(timeout: wait) else { return false }
-        // by its place: on a slow machine the page's tree is gone for a moment between the look and the tap
-        for _ in 0..<4 {
+        // by its place: on a slow machine the page's tree is gone for a moment between the look and the tap,
+        // and a menu still moves when the keyboard goes: the place counts once it stands
+        var last = CGRect.null
+        for _ in 0..<12 {
             if let place = try? found.snapshot().frame, !place.isEmpty {
+                guard place == last else { last = place; usleep(400_000); continue }
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
                 return true
             }
