@@ -7,11 +7,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from PIL import Image
 from sqlalchemy import select
 
 from app import admin_inventory as cli
 from app.models import ReferenceDataset
+from tests.image_fixtures import blank_png
 
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "demo-data" / "vehicles"
 
@@ -20,9 +20,6 @@ def test_the_demo_vehicle_is_valid_and_every_arrow_stays_in_its_compartment() ->
     uploads = cli.read_folder(DEMO)
     assert [u.id for u in uploads] == ["inventory:tlf:links", "inventory:tlf:rechts", "inventory:tlf"]
     doc = json.loads((DEMO / "tlf.json").read_text())
-    for side in doc["sides"]:
-        with Image.open(DEMO / f"tlf-{side['id']}.webp") as picture:
-            assert picture.size == (side["w"], side["h"])
     for place in doc["places"]:
         x, y, w, h = place["frame"]
         for item in place["items"]:
@@ -43,6 +40,15 @@ def test_the_demo_vehicle_carries_what_the_material_catalogue_says_is_on_it() ->
 
 def test_a_list_without_its_photo_is_refused(tmp_path: Path) -> None:
     shutil.copy(DEMO / "tlf.json", tmp_path)
+    with pytest.raises(SystemExit):
+        cli.read_folder(tmp_path)
+
+
+@pytest.mark.parametrize("picture", [b"not a picture", blank_png(10, 10)])
+def test_a_wrong_picture_is_refused_before_anything_is_stored(tmp_path: Path, picture: bytes) -> None:
+    for name in ("tlf.json", "tlf-links.webp"):
+        shutil.copy(DEMO / name, tmp_path)
+    (tmp_path / "tlf-rechts.png").write_bytes(picture)
     with pytest.raises(SystemExit):
         cli.read_folder(tmp_path)
 

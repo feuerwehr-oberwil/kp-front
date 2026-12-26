@@ -28,6 +28,7 @@ from sqlalchemy import select
 from .admin_checklists import _upsert
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .database import async_session_maker
+from .image_safety import header, within_limits
 from .models import ReferenceDataset
 from .services.vehicle_inventory import inventory_problem
 
@@ -65,11 +66,14 @@ def read_folder(folder: Path) -> list[Upload]:
                 fail(
                     f"ERROR: {path}: photo {side['id']!r} needs exactly one file {vehicle}-{side['id']}.<webp|jpg|png>"
                 )
-            ext = files[0].suffix
+            ext, photo = files[0].suffix, files[0].read_bytes()
+            # before anything is stored: a wrong picture could not be replaced under its id
+            if header(photo) != (PHOTO_TYPES[ext].removeprefix("image/").upper(), side["w"], side["h"]):
+                fail(f"ERROR: {files[0]} is not a {ext} picture of {side['w']} × {side['h']} px, as the list says.")
+            if not within_limits(files[0]):
+                fail(f"ERROR: {files[0]} has too many pixels.")
             title = f"{doc['label']} – {side['label']}"
-            out.append(
-                Upload(f"{KIND}:{vehicle}:{side['id']}", title, files[0].read_bytes(), PHOTO_TYPES[ext], ext, True)
-            )
+            out.append(Upload(f"{KIND}:{vehicle}:{side['id']}", title, photo, PHOTO_TYPES[ext], ext, True))
         out.append(Upload(f"{KIND}:{vehicle}", doc["label"], raw, "application/json", ".json", False))
     if not out:
         fail(f"ERROR: {folder} holds no vehicle list (*.json).")
