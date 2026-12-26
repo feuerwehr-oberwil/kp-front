@@ -18,7 +18,7 @@ import { isStandalone } from '../../lib/installPrompt'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { estimateStorage } from '../../lib/storageBudget'
 import { storedBuildingCount, storedStationObjects, type StationObject } from '../../lib/api/stationReference'
-import { cacheProbeable, deviceRows, planKey, planLamp, type DeviceFacts, type Lamp } from '../../lib/karte/availability'
+import { cacheProbeable, deviceRows, planKey, planLamp, type DeviceFacts, type DeviceRow as Row, type Lamp } from '../../lib/karte/availability'
 import { heldPlanPages } from './useKarteOffline'
 import { ListCard, ListRow } from '../ListRow'
 import { DeviceRow } from './DevicePage'
@@ -84,18 +84,19 @@ export function KarteDeviceRows({ offline, objects, map }: {
     return () => { alive = false }
   }, [objects, offline])
   const rows = facts ? deviceRows({ ...facts, offline, map }, C, { day: fmtDay, size: fmtFileSize }) : null
-  // the state of the device (panels/deviceState): no catalogue on the device = nothing to find
-  // offline, the operator is needed; a browser tab or low storage is a hint
-  useReportOfflineState(!rows ? null
+  // without the catalogue nothing is found offline, a full device keeps nothing new, and with no map or
+  // no plan at all the device is not ready. A part of them is normal: a browser holds what was looked at
+  const lacks = (r: Row) => r.lamp !== 'device' && (r.key === 'catalogue' || r.key === 'storage'
+    || (r.lamp === 'online' && (r.key === 'map' || (r.key === 'plans' && facts?.plans?.total !== 0))))
+  // the state of the device (panels/deviceState); the map's own probe answers a moment later
+  useReportOfflineState(!rows || (map === null && cacheProbeable()) ? null
     : rows.some((r) => r.key === 'catalogue' && r.lamp === 'online') ? 'red'
-      : !isStandalone() || rows.some((r) => r.key === 'storage' && r.lamp === 'part') ? 'warn' : 'ok')
+      : !isStandalone() || rows.some(lacks) ? 'warn' : 'ok')
   const { offlineScreen: c, devicePage: d } = appConfig.copy.karte
   return <>
     <ListCard role="list">
       {rows ? rows.filter((r) => r.key !== 'weather').map((r) => {
-        // without the catalogue nothing is found offline, and a full device keeps nothing new; the rest
-        // is what a browser holds: what was looked at
-        const matters = r.key === 'catalogue' || r.key === 'storage'
+        const matters = lacks(r)
         return <DeviceRow key={r.key} role="listitem" data-lamp={r.lamp} icon={ROW_ICON[r.key]} title={r.title} sub={r.sub}
           status={r.lamp === 'device' ? 'ready' : matters ? 'warn' : 'quiet'}
           word={r.lamp === 'device' ? C.lampWord.device : r.lamp === 'part' ? c.partial : matters ? c.unavailable : ''} />

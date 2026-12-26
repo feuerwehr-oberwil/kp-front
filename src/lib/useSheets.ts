@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { hasOfflineScreen, openOfflineScreen } from './openOfflineScreen'
 import type { ShareLinkKind } from './viewLink'
 
 /** Transient open-state for the workspace's overlays, popovers and sheets — none of it
@@ -16,7 +17,9 @@ export function useSheets() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [installGuideOpen, setInstallGuideOpen] = useState(false)
-  const [offlineReadyOpen, setOfflineReadyOpen] = useState(false)
+  const [offlineReadyOpen, setOfflineReady] = useState(false)
+  // the phone apps have a page of their own, which also knows their plan folder and map store
+  const setOfflineReadyOpen = (open: boolean) => { if (open && hasOfflineScreen()) openOfflineScreen(); else setOfflineReady(open) }
   /** «Teilen» — the share sheet + QR. Not a boolean: which of the two links the sheet OPENS on
    *  is part of the door that opened it. «Teilen» in the Einsatzkopf and on the Einsatz-Karte
    *  means «Ganzer Einsatz» ('view'), the QR beside the Atemschutz bell means «Nur Atemschutz»

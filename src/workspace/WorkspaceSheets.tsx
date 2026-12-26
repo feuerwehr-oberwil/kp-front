@@ -32,7 +32,7 @@ export interface WorkspaceSheetsProps {
   setInstallGuideOpen: Dispatch<SetStateAction<boolean>>
   /** the page «Dieses Gerät», opened from an offline door */
   offlineReadyOpen: boolean
-  setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
+  setOfflineReadyOpen: (open: boolean) => void
   offlineProbeUrls: ComponentProps<typeof OfflineReadiness>['probeUrls']
   sym: ReturnType<typeof useSymbols>
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null

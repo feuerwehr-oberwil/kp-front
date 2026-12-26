@@ -14,7 +14,7 @@ vi.mock('../../lib/auth', async (importOriginal) => {
 })
 
 // the Alarm part's facts: green, or (per test) red – the device's real ones are jsdom's
-const alarm = { state: 'ok' as 'ok' | 'red' }
+const alarm = { state: 'ok' as 'ok' | 'red', role: 'editor' }
 vi.mock('../karte/AlarmReadiness', async (importOriginal) => ({
   ...await importOriginal<typeof import('../karte/AlarmReadiness')>(), AlarmReadinessRows: () => null,
 }))
@@ -23,8 +23,9 @@ vi.mock('../karte/useAlarmReadiness', async (importOriginal) => {
   return {
     ...mod,
     useAlarmReadiness: () => ({
-      rows: [{ key: 'installed', state: 'ok' }, { key: 'permission', state: alarm.state, fix: 'allow', sub: 'ask', at: null }],
-      available: true, deviceReady: alarm.state === 'ok', store: { optedOut: false }, linkSession: false, role: 'editor', refresh: () => {},
+      rows: [{ key: 'installed', state: 'ok' }, { key: 'permission', state: alarm.state, fix: 'allow', sub: 'ask', at: null },
+        ...(alarm.role === 'el' ? [{ key: 'role', state: 'warn', fix: null, sub: 'alarmOnly', at: null }] : [])],
+      available: true, deviceReady: alarm.state === 'ok', store: { optedOut: false }, linkSession: false, role: alarm.role, refresh: () => {},
     }),
   }
 })
@@ -79,6 +80,16 @@ describe('Einstellungen', () => {
       fireEvent.click(row())
       expect(within(screen.getByRole('dialog', { name: cp.deviceGroup })).getByRole('button', { name: d.fixAllow })).toBeTruthy()
     } finally { alarm.state = 'ok' }
+  })
+
+  it('does not say «für Alarme» for an account a new Einsatz does not wake', () => {
+    alarm.role = 'el'
+    try {
+      render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
+      expect(row().getAttribute('data-device-row')).toBe('ready')
+      expect(row().textContent).not.toContain(d.readyBoth)
+      expect(row().textContent).toContain('Neuer Einsatz')
+    } finally { alarm.role = 'editor' }
   })
 
   it('never calls a browser tab ready: it can lose what it stored', () => {

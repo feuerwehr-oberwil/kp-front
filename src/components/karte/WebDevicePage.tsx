@@ -12,7 +12,7 @@ import { OfflineStateContext, type OfflineState } from '../panels/deviceState'
 import { DeviceAlarms } from './DeviceAlarms'
 import { DeviceAnswer, DeviceFrame, StateGlyph, type DeviceState } from './DevicePage'
 import { downState } from './deviceVerdict'
-import { alarmTrouble, useAlarmAction, type AlarmTrouble } from './useAlarmFixes'
+import { alarmTrouble, readinessReason, useAlarmAction, type AlarmTrouble } from './useAlarmFixes'
 import { useAlarmReadiness } from './useAlarmReadiness'
 import s from './DevicePage.module.css'
 
@@ -30,8 +30,12 @@ function useWebDevice(offline: OfflineState | null, holds: boolean) {
     if (first) return { kind: 'warn', head: first.head, sub: first.sub, word: d.signAlarm }
     if (offline === 'red' || offline === 'warn') return { kind: 'warn', head: C.alarm.offlineMissing, sub: d.below, word: d.signData }
     if ((holds && !offline) || (alarm.available == null && !alarm.linkSession)) return { kind: 'pending', head: c.pending, word: c.pending }
-    const alarms = alarm.available && !alarm.linkSession
-    return { kind: 'ready', head: d.ready, word: d.ready, sub: !holds ? d.readyAlarm : alarms ? d.readyBoth : d.readyOffline }
+    // an account that «Neuer Einsatz» does not wake is not «für Alarme»: its line says what it gets
+    const role = alarm.rows.find((r) => r.key === 'role')
+    const limited = role && readinessReason(role, alarm.role)
+    const alarms = alarm.available && !alarm.linkSession && !role
+    return { kind: 'ready', head: d.ready, word: d.ready,
+      sub: holds ? alarms ? d.readyBoth : [d.readyOffline, alarm.available && limited].filter(Boolean).join(' · ') : alarms ? d.readyAlarm : alarm.available && limited || undefined }
   })()
   return { state, alarm, poll: { state: connection, okAt }, ...useAlarmAction(connection === 'down' ? null : trouble ?? tab, alarm.refresh) }
 }

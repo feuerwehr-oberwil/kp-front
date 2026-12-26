@@ -19,7 +19,7 @@
 
 .glyph { display: block; flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 .glyph[data-kind="ready"] { color: var(--green-strong); }
-.glyph[data-kind="load"] { color: var(--blue); }
+.glyph[data-kind="load"] { color: var(--blue-strong); }
 .glyph[data-kind="warn"] { color: var(--amber-strong); }
 .glyph[data-kind="down"] { color: var(--red-strong); }
 .glyph[data-kind="pending"] { color: var(--ink-dim); }
@@ -29,7 +29,7 @@
 .answerTop { display: flex; align-items: center; gap: var(--sp-3); }
 .answerTop .glyph { width: 46px; height: 46px; stroke-width: 1.9; }
 .answer h2 { margin: 0; font-size: var(--fs-4); line-height: 1.25; font-weight: var(--fw-heavy); text-wrap: balance; }
-.answer p { margin: 2px 0 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
+.answer p { margin: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
 
 .tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--fill-soft); color: var(--ink-dim); }
 .tile > :global(.i) { width: 20px; height: 20px; }
@@ -48,14 +48,14 @@
 .body [aria-expanded="false"] > :global(.list-row-chev) { transform: rotate(90deg); }
 .body [aria-expanded="true"] > :global(.list-row-chev) { transform: rotate(-90deg); }
 .note { margin: var(--sp-2) var(--sp-2) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
-.explain { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4) calc(var(--sp-4) + 36px + var(--sp-3)); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
+.explain { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4) calc(16 * var(--sp-1)); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
 .explain p { margin: 0; }
 
 .store { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
 .bar { display: flex; gap: 2px; height: 10px; border-radius: var(--r-pill); overflow: hidden; background: var(--ink-12); }
 .bar > i { display: block; min-width: 4px; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-1); color: var(--ink-dim); }
-.legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 3px; }
+.legend i { display: inline-block; width: 8px; height: 8px; margin-right: var(--sp-2); border-radius: 3px; }
 .store small { font-size: var(--fs-1); color: var(--ink-dim); }
 .plans { background: var(--blue); }
 .map { background: color-mix(in srgb, var(--blue) 50%, var(--surface)); }
@@ -68,7 +68,7 @@
 /* ── the sign in the Karte head: nothing while all is ready, else the glyph and one or two words. In a
    full bar the words give way first, the glyph stays. ── */
 .sign { display: inline-flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: var(--tap); min-height: var(--tap);
-  padding: 0 10px; border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden;
+  padding: 0 var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden;
   background: var(--ink-12); color: var(--ink-dim); font: var(--fw-bold) var(--fs-2) var(--body); }
 .sign > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sign[data-device-sign="load"] { background: var(--blue-12); color: var(--blue-strong); }
