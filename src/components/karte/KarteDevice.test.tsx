@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { KarteDeviceRows } from './KarteDevice'
 import { OfflineStateContext } from '../panels/deviceState'
 
@@ -19,6 +19,8 @@ vi.mock('../../lib/api/stationReference', async (original) => ({
 vi.mock('../../lib/karte/availability', async (original) => ({ ...await original<typeof import('../../lib/karte/availability')>(), cacheProbeable: () => true }))
 vi.mock('../../lib/installPrompt', async (original) => ({ ...await original<typeof import('../../lib/installPrompt')>(), isStandalone: () => true }))
 
+afterEach(cleanup)
+
 it('counts a register that arrives while the sheet is open', async () => {
   render(<KarteDeviceRows offline={false} objects={[]} map={null} />)
   await screen.findByText(/Adress/)
@@ -28,8 +30,16 @@ it('counts a register that arrives while the sheet is open', async () => {
   await waitFor(() => expect(screen.getByText(/2 Adressen/)).toBeTruthy())
 })
 
-it.each([[0, 'warn'], [3, 'ok']] as const)('with the catalogue and %i of 9 map tiles the device is «%s»', async (held, state) => {
+it.each([[{ held: 0, total: 9 }, 'warn'], [{ held: 3, total: 9 }, 'ok'], [null, 'warn']] as const)('with the catalogue and the map %o the device is «%s»', async (map, state) => {
   const report = vi.fn()
-  render(<OfflineStateContext.Provider value={report}><KarteDeviceRows offline objects={[]} map={{ held, total: 9 }} /></OfflineStateContext.Provider>)
+  render(<OfflineStateContext.Provider value={report}><KarteDeviceRows offline objects={[]} map={map} /></OfflineStateContext.Provider>)
+  await screen.findAllByText(/Objekt/)
   await waitFor(() => expect(report).toHaveBeenLastCalledWith(state))
+})
+
+it('reports nothing while the map is still being looked at', async () => {
+  const report = vi.fn()
+  render(<OfflineStateContext.Provider value={report}><KarteDeviceRows offline objects={[]} map={undefined} /></OfflineStateContext.Provider>)
+  await screen.findByText('Objektkatalog')
+  expect(report).not.toHaveBeenCalled()
 })

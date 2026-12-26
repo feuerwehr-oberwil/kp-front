@@ -6,6 +6,7 @@ import { appConfig } from '../../config/appConfig'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
 import { installOffered } from '../../lib/installPolicy'
 import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
+import { useNetworkLink } from '../../lib/useOnline'
 import { Overlay } from '../../lib/overlays'
 import { ListCard, ListRow } from '../ListRow'
 import { OfflineStateContext, type OfflineState } from '../panels/deviceState'
@@ -19,7 +20,10 @@ import s from './DevicePage.module.css'
 /** The browser's answer: the connection, the alarm, then what is stored. */
 function useWebDevice(offline: OfflineState | null, holds: boolean) {
   const { devicePage: d, offlineScreen: c, device: C } = appConfig.copy.karte
-  const { state: connection, okAt } = useAlarmPollHealth()
+  const online = useNetworkLink()
+  const { state: polled, okAt } = useAlarmPollHealth()
+  // the network is gone at once, the poll notices a minute later
+  const connection = online ? polled : 'down'
   const alarm = useAlarmReadiness(okAt)
   const trouble = alarmTrouble(alarm, false)
   // a tab can lose what it stored at any time

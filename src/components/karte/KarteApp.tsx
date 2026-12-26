@@ -617,7 +617,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     </button>
   )
 
-  const deviceRows = <KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : null} />
+  const deviceRows = <KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : coverage} />
   return (
     <>
       <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
@@ -738,7 +738,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · the device's sign · the running Einsatz */}
+        {/* the bar: NO title — the menu · search · weather · the device's sign · the running Einsatz */}
         <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot

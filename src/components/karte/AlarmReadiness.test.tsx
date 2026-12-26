@@ -138,9 +138,11 @@ describe('«Alarm fehlt» in the Karte head', () => {
     const { kind } = await show()
     expect(kind()).toBeNull()
     push.held = false
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    await settle()
-    expect(kind()).toBe('warn')
+    // a return within the same millisecond is no new look, so it is repeated until one is
+    await vi.waitFor(() => {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(kind()).toBe('warn')
+    })
   })
 
   it('says the same as the rows of the page: the lost subscription is red with «Erneuern», gone once it is through', async () => {

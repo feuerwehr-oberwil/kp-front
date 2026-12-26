@@ -1,4 +1,4 @@
-// «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): the readiness line on the page
+// «Alarm auf diesem Gerät»: the readiness line on the page
 // «Dieses Gerät» (one line that opens), and the
 // Karte home's nudge card. The rules —
 // which row is red, which fix it offers, when the card may show — are lib/alarmReadiness; this
