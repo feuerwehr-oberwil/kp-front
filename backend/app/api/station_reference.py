@@ -436,11 +436,12 @@ async def reference_hydrant_edge(
     reader: StationReader,
     have: str | None = Query(default=None, max_length=64, description="The `fetchedAt` this device already holds"),
     form: Form = None,
+    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon
     (app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its
-    line is not made yet."""
-    return await _outlines(request, await anyio.to_thread.run_sync(hydrant_edge.payload, have), form)
+    line is not made yet for today's file."""
+    return await _outlines(request, await hydrant_edge.payload(db, have), form)
 
 
 # --- the building at a point --------------------------------------------------------------------

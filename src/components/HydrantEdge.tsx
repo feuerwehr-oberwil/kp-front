@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Source, Layer, useMap } from 'react-map-gl/maplibre'
 import type { LayerDef, LayerId } from '../types'
 import { appConfig } from '../config/appConfig'
-import { loadHydrantEdge, type OutlineSet } from '../lib/api/stationReference'
 import { shownBase } from '../lib/baseRasters'
 import { isHydrantLayer } from '../lib/karte/places'
 import { useLayerData } from '../lib/layerData'
 import { themeToken } from '../lib/themeToken'
+import { useHydrantEdge } from '../lib/useHydrantEdge'
 import { useNightTheme } from '../lib/useNightTheme'
 import { useNetworkLink } from '../lib/useOnline'
 
 /**
  * The thin line where the station's hydrant data ends (backend app/hydrant_edge), with its name along
- * it: beyond it «no hydrant» is «no data». There while a Hydranten Ebene is drawn, under its symbols;
- * asked the first time one is, and drawn from the device's copy offline. MapView mounts it on both
+ * it: beyond it «no hydrant» is «no data». There while every Hydranten Ebene is drawn, under the
+ * symbols, and from the device's copy offline. MapView mounts it on both
  * maps (`hydrantEdge`), never in an incident link's session, which may not read the station.
  */
 export function HydrantEdge({ layers, isVisible }: { layers: readonly LayerDef[]; isVisible: (id: LayerId) => boolean }) {
@@ -21,23 +21,19 @@ export function HydrantEdge({ layers, isVisible }: { layers: readonly LayerDef[]
   const loads = useLayerData()
   const online = useNetworkLink()
   const night = useNightTheme()
-  const drawn = layers.find((l) => isHydrantLayer(l) && isVisible(l.id) && (l.opacity ?? 100) > 0 && loads.get(l.id)?.state === 'ready')
-  const [area, setArea] = useState<OutlineSet | null>(null)
-  const wanted = !!drawn && !area
-  useEffect(() => {
-    if (!wanted) return
-    let alive = true
-    loadHydrantEdge().then((set) => { if (alive) setArea(set) }, () => {}) // refused: no line, as before
-    return () => { alive = false }
-  }, [wanted])
+  const files = layers.filter(isHydrantLayer)
+  // the line is drawn around ALL the hydrants: not with a file missing, nor around an offline Einsatz's crop
+  const whole = files.length > 0 && files.every((l) =>
+    isVisible(l.id) && (l.opacity ?? 100) > 0 && loads.get(l.id)?.state === 'ready' && !l.geojson?.includes('bbox='))
+  const area = useHydrantEdge(whole ? files.map((l) => l.geojson).join(' ') : null)
   const line = useMemo(() => area && {
     type: 'Feature' as const, properties: {}, geometry: { type: 'MultiLineString' as const, coordinates: area.geometry.coordinates.flat() },
   }, [area])
-  if (!drawn || !line) return null
+  if (!line) return null
 
   const photo = shownBase(layers, { isVisible, online })?.icon === 'sat'
   const ink = photo ? '#ffffff' : themeToken('--ink-dim', '#424d5e')
-  const below = map?.getLayer(`l-${drawn.id}`) ? `l-${drawn.id}` : undefined
+  const below = files.map((l) => `l-${l.id}`).find((id) => map?.getLayer(id))
   return (
     <Source id="s-hydrant-edge" type="geojson" data={line}>
       <Layer id="l-hydrant-edge" type="line" beforeId={below} layout={{ 'line-join': 'round' }}

@@ -986,7 +986,7 @@ plans. No rules = that default map.
 
 ## Where the hydrant data ends
 
-While a Hydranten Ebene is on, both maps draw a thin line with «Ende der Hydranten-Daten» around the
+While the Hydranten Ebene is on, both maps draw a thin line with «Ende der Hydranten-Daten» around the
 area the station has data for (`components/HydrantEdge`, `MapView · hydrantEdge`): beyond it «no
 hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki or an incident link.
 
@@ -996,7 +996,8 @@ hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki o
   Gaps up to 1.2 km between villages close; a far or lone group gets a line of its own.
 - `app/hydrant_edge` makes it with the footprint job, again when the hydrant file or the
   Einsatzgebiet changes (`reference/hydrant-edge.json`). `GET /api/reference/hydrant-edge` answers
-  like `/houses`; the device keeps a copy for offline.
+  like `/houses`, and with nothing while the line for today's file is not made; the device keeps a
+  copy. An offline Einsatz in the browser holds only the hydrants around it, so it draws no line.
 
 ## «Unterirdische Bauten» (owner, review round 4)
 

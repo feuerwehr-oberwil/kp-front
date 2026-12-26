@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LayerDef, LayerId } from '../types'
 
@@ -41,15 +41,10 @@ describe('HydrantEdge', () => {
   })
 
   it('draws no line around hydrants that are not on the map', () => {
-    loads.set(HYDRANTS.id, { state: 'failed' })
-    render(draw(true))
+    const second = { ...HYDRANTS, id: 'hydrant-2' as LayerId }
+    const crop = { ...HYDRANTS, geojson: `${HYDRANTS.geojson}&bbox=7.5,47.5,7.6,47.6` }
+    render(<HydrantEdge layers={[HYDRANTS, second]} isVisible={() => true} />) // the second file is not loaded
+    render(<HydrantEdge layers={[crop]} isVisible={() => true} />)
     expect(load).not.toHaveBeenCalled()
-  })
-
-  it('draws nothing when the station has no line or refuses it', async () => {
-    load.mockRejectedValue(new Error('403'))
-    render(draw(true))
-    await waitFor(() => expect(load).toHaveBeenCalled())
-    expect(screen.queryByTestId('edge')).toBeNull()
   })
 })

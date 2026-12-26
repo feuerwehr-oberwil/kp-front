@@ -19,16 +19,19 @@ from tests.test_underground import TOWN, at
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch, tmp_path):
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
-    monkeypatch.setattr(hydrant_edge, "_failed_at", None)
+    monkeypatch.setattr(hydrant_edge, "_failed", None)
 
 
-def inside(rings: list, e: float, n: float) -> bool:
+def inside(areas: list, e: float, n: float) -> bool:
     x0, y0 = at(0, 0)
 
     def px(p) -> tuple[float, float]:
         return ((p[0] - x0) * 1e5, (p[1] - y0) * 1e5)
 
-    return any(cv2.pointPolygonTest(np.array([px(p) for p in r], np.float32), px(at(e, n)), False) >= 0 for r in rings)
+    def holds(ring) -> bool:
+        return cv2.pointPolygonTest(np.array([px(p) for p in ring], np.float32), px(at(e, n)), False) >= 0
+
+    return any(holds(outer) and not any(map(holds, holes)) for outer, *holes in areas)
 
 
 def test_the_line_holds_every_hydrant_and_the_whole_municipality():
@@ -47,6 +50,17 @@ def test_a_lone_hydrant_beside_the_area_is_not_joined_by_a_narrow_neck():
     rings = hydrant_edge.edge([at(1000, 1000), at(3000, 1000)], [[[(p[0], p[1]) for p in TOWN]]])
     assert len(rings) == 2
     assert inside(rings, 3000, 1000) and not inside(rings, 2500, 1000)
+
+
+def test_a_wide_gap_inside_the_area_is_a_hole():
+    around = [
+        at(4000 + 4000 * np.cos(a) + 300 * k, 4000 + 4000 * np.sin(a))
+        for a in np.arange(0, 6.3, 0.05)
+        for k in (0, 1, 2)
+    ]
+    areas = hydrant_edge.edge(around, [])
+    assert len(areas) == 1 and len(areas[0]) == 2
+    assert inside(areas, 8300, 4000) and not inside(areas, 4300, 4000)
 
 
 def test_no_hydrant_no_line_and_a_stray_coordinate_is_refused():
@@ -72,12 +86,11 @@ async def test_made_once_then_again_with_a_new_file_and_served(client, db_sessio
     db_session.add_all([config, row])
     await db_session.commit()
     asked: list[str] = []
-    down = False
 
     def answer(request: httpx.Request) -> httpx.Response:
         asked.append(request.url.path)
-        if down:
-            return httpx.Response(503)
+        if request.url.path.endswith("/404"):
+            return httpx.Response(404)
         return httpx.Response(200, json={"feature": {"geometry": {"type": "Polygon", "coordinates": [TOWN]}}})
 
     await _login(client, editor)
@@ -91,14 +104,23 @@ async def test_made_once_then_again_with_a_new_file_and_served(client, db_sessio
         held = (await client.get("/api/reference/hydrant-edge", params={"have": body["fetchedAt"]})).json()
         assert held["unchanged"] is True and "geometry" not in held
 
-        row.current_version = 2
+        storage.put_bytes("reference/h2.json", b"not json")
+        row.storage_key = "reference/h2.json"
         await db_session.commit()
-        down = True
+        # a new file: the old line is not served for it, and a broken one makes none
+        assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
         assert await hydrant_edge.tick(db_session, client=c) == 0
-        assert (await client.get("/api/reference/hydrant-edge")).json() == body  # the held line stays
-        down = False
-        hydrant_edge._failed_at = None
-        assert await hydrant_edge.tick(db_session, client=c) == 1
+
+        storage.put_bytes("reference/h3.json", storage.get_bytes("reference/h.json"))
+        row.storage_key = "reference/h3.json"
+        await db_session.commit()
+        assert await hydrant_edge.tick(db_session, client=c) == 1  # the corrected file does not wait
+        assert (await client.get("/api/reference/hydrant-edge")).json()["count"] == 1
+
+        config.config_json = {**config.config_json, "map": {"serviceArea": {"municipalities": [9999, 404]}}}
+        await db_session.commit()
+        assert await hydrant_edge.tick(db_session, client=c) == 0  # one border missing: no line around the rest
+        assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
 
         config.config_json = {**config.config_json, "referenceLayers": []}
         await db_session.commit()

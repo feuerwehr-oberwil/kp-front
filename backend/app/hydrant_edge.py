@@ -4,11 +4,12 @@ Past that line «no hydrant drawn» means «we have no data», not «there is no
 (src/components/HydrantEdge draws it while the Hydranten Ebene is on).
 
 * **Inside** counts what lies near a hydrant of the station's own GeoJSON layers, and the whole
-  Einsatzgebiet (``underground.station_area`` / ``resolve``: the configured municipalities, else the
-  one at the map centre): the layer is taken as complete there, so a wood without a hydrant is a
+  Einsatzgebiet (``underground.station_area``: the configured municipalities, else the one at the
+  map centre): the layer is taken as complete there, so a wood without a hydrant is a
   «none». Narrow gaps between villages close.
 * **Made** by the scheduler (the footprint job, ``tick``): once, then when the hydrant file or the
-  Einsatzgebiet changes. A failed ask for the municipality's border keeps the stored line.
+  Einsatzgebiet changes. A line made from other inputs than today's is not served: none is better
+  than one that is wrong.
 * **Stored** as one GeoJSON MultiPolygon in ``reference/hydrant-edge.json``, **served** by
   ``GET /api/reference/hydrant-edge`` (api/station_reference). A station without a hydrant layer has none.
 """
@@ -32,7 +33,16 @@ import numpy as np
 from . import storage
 from .geo_util import M_PER_DEG_EQUATOR, M_PER_DEG_LAT
 from .models import DeploymentConfig, ReferenceDataset
-from .underground import MAX_REGION_M, RETRY_S, TIMEOUT_S, Polygon, Ring, as_geojson, resolve, station_area
+from .underground import (
+    MAX_REGION_M,
+    RETRY_S,
+    TIMEOUT_S,
+    Area,
+    Polygon,
+    municipality_at,
+    municipality_boundary,
+    station_area,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,8 +118,9 @@ def _round_corners(ring: np.ndarray) -> np.ndarray:
     return ring
 
 
-def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[Ring]:
-    """The outer rings around the hydrants and the municipalities; [] without a hydrant."""
+def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list[Point]]]:
+    """The area around the hydrants and the municipalities as closed polygon rings, a gap inside it as
+    a hole; [] without a hydrant."""
     if not hydrants:
         return []
     borders = [np.array(poly[0], float) for poly in municipalities if poly]
@@ -139,18 +150,23 @@ def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[Ring]:
         near |= _grow(home.astype(bool), BORDER_MARGIN_M / cell)
     closed = _shrink(_grow(near, GAP_M / cell), GAP_M / cell)
     near |= _grow(_shrink(closed, NECK_M / cell), NECK_M / cell)
-    contours, _ = cv2.findContours(near.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    rings = []
-    for contour in contours:
-        corners = cv2.approxPolyDP(contour, 1.5, True).reshape(-1, 2).astype(float)
-        if len(corners) >= 3:
-            rings.append([(float(a), float(b)) for a, b in _round_corners(corners) * cell / scale + origin])
-    return rings
+    contours, tree = cv2.findContours(near.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    polygons: dict[int, list[list[Point]]] = {}
+    # outer rings first (parent -1), then each hole to its own
+    for i in sorted(range(len(contours)), key=lambda i: int(tree[0][i][3])):
+        corners = cv2.approxPolyDP(contours[i], 1.5, True).reshape(-1, 2).astype(float)
+        if len(corners) < 3:
+            continue
+        ring = [(round(float(a), 6), round(float(b), 6)) for a, b in _round_corners(corners) * cell / scale + origin]
+        parent = int(tree[0][i][3])
+        polygons.setdefault(i if parent < 0 else parent, []).append([*ring, ring[0]])
+    return list(polygons.values())
 
 
 # --- the store -----------------------------------------------------------------------------------
 
-_failed_at: float | None = None
+#: the inputs that failed last, and when: another file does not wait for them
+_failed: tuple[str, float] | None = None
 
 
 def _load() -> dict | None:
@@ -163,50 +179,74 @@ def _load() -> dict | None:
     return data if isinstance(data, dict) and isinstance(data.get("geometry"), dict) else None
 
 
-def payload(have: str | None) -> bytes:
-    """The answer of ``GET /api/reference/hydrant-edge``, in the shape of ``houses.payload``."""
+async def _inputs(db: AsyncSession) -> tuple[str, list[ReferenceDataset], Area | None]:
+    """What today's line is made from, and its signature. No network."""
+    layers = await _hydrant_datasets(db)
+    area = await station_area(db)
+    # the station's objects have no part in it
+    where = [area.municipalities, None if area.municipalities else area.centre] if area else None
+    return json.dumps([SHAPE, where, [[row.id, row.storage_key] for row in layers]]), layers, area
+
+
+async def _borders(client: httpx.AsyncClient, area: Area) -> list[Polygon]:
+    numbers = area.municipalities
+    if not numbers and area.centre is not None:
+        home = await municipality_at(client, *area.centre)
+        numbers = [home] if home else []
+    out: list[Polygon] = []
+    for number in numbers:
+        border = await municipality_boundary(client, number)
+        if not border:
+            raise ValueError(f"municipality {number} has no border")  # never a part as the whole
+        out += border
+    return out
+
+
+def _payload(have: str | None, key: str) -> bytes:
     data = _load()
-    if data is None or not data.get("count"):
+    if data is None or data.get("key") != key or not data.get("count"):
         return json.dumps({"enabled": False}).encode()
     head = {"enabled": True, "fetchedAt": data["fetchedAt"], "count": data["count"]}
     body = {**head, "unchanged": True} if have == data["fetchedAt"] else {**head, "geometry": data["geometry"]}
     return json.dumps(body, separators=(",", ":")).encode()
 
 
+async def payload(db: AsyncSession, have: str | None) -> bytes:
+    """The answer of ``GET /api/reference/hydrant-edge``, in the shape of ``houses.payload``."""
+    key, _, _ = await _inputs(db)
+    return await asyncio.to_thread(_payload, have, key)
+
+
 async def tick(db: AsyncSession, *, client: httpx.AsyncClient | None = None) -> int:
     """Make the line again when the hydrant data or the Einsatzgebiet changed. Returns the number of
-    rings stored (0 = nothing to do, or failed)."""
-    global _failed_at
-    layers = await _hydrant_datasets(db)
-    area = await station_area(db)
-    # the station's objects have no part in it
-    where = [area.municipalities, None if area.municipalities else area.centre] if area else None
-    key = json.dumps([SHAPE, where, [[row.id, row.current_version] for row in layers]])
+    areas stored (0 = nothing to do, or failed)."""
+    global _failed
+    key, layers, area = await _inputs(db)
     held = await asyncio.to_thread(_load)
     if (held.get("key") if held else None) == key or (held is None and not layers):
         return 0
-    if _failed_at is not None and time.monotonic() - _failed_at < RETRY_S:
+    if _failed is not None and _failed[0] == key and time.monotonic() - _failed[1] < RETRY_S:
         return 0
     own = client is None
     cli = client or httpx.AsyncClient(timeout=TIMEOUT_S, headers={"User-Agent": _USER_AGENT})
     try:
-        polygons = (await resolve(cli, area)).polygons if area and layers else []
+        borders = await _borders(cli, area) if area and layers else []
         hydrants = await asyncio.to_thread(_points, [row.storage_key for row in layers if row.storage_key])
-        rings = await asyncio.to_thread(edge, hydrants, polygons)
+        polygons = await asyncio.to_thread(edge, hydrants, borders)
     except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:
-        _failed_at = time.monotonic()
+        _failed = (key, time.monotonic())
         logger.warning("hydrant edge: not made: %s", e)
         return 0
     finally:
         if own:
             await cli.aclose()
-    _failed_at = None
+    _failed = None
     out: dict[str, Any] = {
         "key": key,
         "fetchedAt": datetime.now(UTC).isoformat(),
-        "count": len(rings),
-        "geometry": as_geojson(rings),
+        "count": len(polygons),
+        "geometry": {"type": "MultiPolygon", "coordinates": polygons},
     }
     await asyncio.to_thread(storage.put_bytes, STORE_KEY, json.dumps(out, separators=(",", ":")).encode())
-    logger.info("hydrant edge: %d ring(s) around %d hydrants", len(rings), len(hydrants))
-    return len(rings)
+    logger.info("hydrant edge: %d area(s) around %d hydrants", len(polygons), len(hydrants))
+    return len(polygons)

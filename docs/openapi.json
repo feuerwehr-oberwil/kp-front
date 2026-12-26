@@ -8777,7 +8777,7 @@
           "reference"
         ],
         "summary": "Reference Hydrant Edge",
-        "description": "Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon\n(app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its\nline is not made yet.",
+        "description": "Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon\n(app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its\nline is not made yet for today's file.",
         "operationId": "reference_hydrant_edge_api_reference_hydrant_edge_get",
         "parameters": [
           {

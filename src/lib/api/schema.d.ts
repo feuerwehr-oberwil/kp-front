@@ -2627,7 +2627,7 @@ export interface paths {
          * Reference Hydrant Edge
          * @description Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon
          *     (app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its
-         *     line is not made yet.
+         *     line is not made yet for today's file.
          */
         get: operations["reference_hydrant_edge_api_reference_hydrant_edge_get"];
         put?: never;
