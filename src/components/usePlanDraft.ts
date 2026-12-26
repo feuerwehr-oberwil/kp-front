@@ -188,13 +188,13 @@ export function usePlanDraft({
   // drawing landed on the sheet switched to (CodeRabbit on #514, 28.10.2026).
   const addRef = useRef(add)
   useEffect(() => { addRef.current = add })
-  const commitLine = (pts: BoardPoint[], role?: GrundrissRole | null, put = addRef.current): BoardAnno => {
+  const commitLine = (pts: BoardPoint[], role?: GrundrissRole | null, put = addRef.current, storeyEdges = false): BoardAnno => {
     const id = newId('l')
     const floor = pts[0]?.[2] ?? draftFloor.current
     const anno: BoardAnno = role
       ? { id, kind: 'draw', pts, floor, role, ...GRUNDRISS_STYLE[role] }
       : { id, kind: 'draw', pts, floor, color, width, ...draftAttachments.current,
-          dashed: dashed || undefined, ...(marker ? { marker } : {}), ...(lineArrow ? { arrow: true } : {}) }
+          dashed: dashed || undefined, ...(marker ? { marker } : {}), ...(lineArrow ? { arrow: true } : {}), ...(storeyEdges ? { storeyEdges } : {}) }
     // ⚠️ the hose and the Trupp link its end makes are ONE ↶ step (hunt 24.11.2026,
     // frontend-state F5): the link's own step joins this group
     const endStep = historyGroup?.() ?? (() => {})
@@ -212,7 +212,8 @@ export function usePlanDraft({
     draftAttachments.current = {}
     return anno
   }
-  const addLine = (pts: BoardPoint[]) => { const { id } = commitLine(pts); setSelId(id); setTool('pan') }
+  /** `storeyEdges`: a freehand stroke with the vertices thinAcross added (types · BoardAnno) */
+  const addLine = (pts: BoardPoint[], storeyEdges = false) => { const { id } = commitLine(pts, undefined, undefined, storeyEdges); setSelId(id); setTool('pan') }
   // create a Fläche from a finished ring — the twin of commitLine/addLine: addArea selects it +
   // drops to pan so its draggable vertex handles are immediately usable (matches the Lage map,
   // where a finished area auto-selects for reshaping).

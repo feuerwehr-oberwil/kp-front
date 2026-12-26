@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { fitSimilarity, type GeorefPair } from './georef'
 import {
   applyBoardToObjects, applyDocToObjects, bakeGeoBody,
-  anchorChanges, bakePlan, objectsFromLegacy, sheetAnchoredIds, sheetAnnos, viewsOf, type TacticalObject,
+  anchorChanges, bakeAll, bakePlan, objectsFromLegacy, sheetAnchoredIds, sheetAnnos, viewsOf, type TacticalObject,
 } from './tacticalObjects'
-import type { BoardAnno, Drawing, Entity } from '../types'
+import { boardGeometry, thinAcross } from './floorArrangement'
+import type { BoardAnno, BoardPoint, Drawing, Entity } from '../types'
 
 /* The unified tactical object (09.09.2026, docs/tactical-objects.md): one record per
  * object; the sheet body's PRESENCE is the anchor. These tests pin the contract — the views
@@ -264,6 +265,111 @@ describe('bakeGeoBody — the write-through that makes the record self-contained
     expect(baked.entity!.trail![0].t).toBe('10:00')
     // …and the sheet stays the anchor, as for every other kind
     expect(baked.sheet).toEqual(o.sheet)
+  })
+
+  it("a Trupp's recorded positions keep their storey through the Karte and back, and get none they never had", () => {
+    const STACK = { ...PLAN, stack: { floors: [0, 1] } }
+    const trail = [{ x: 0, y: 0, t: '10:00', floor: 0 }, { x: 1, y: 0, t: '10:15', floor: 1 }, { x: 0.5, y: 0, t: '10:20' }]
+    const chip = anno('r1', { kind: 'resource', x: 0.5, y: 0, floor: 1, text: 'Trupp 1', trail })
+    const baked = bakeGeoBody({ id: 'r1', sheet: { planId: 'gebaeude', anno: chip } }, STACK, 'taktisch')
+    // what a hose docked to the chip does: a Karte write that leaves the Trupp where it is
+    const [back] = applyDocToObjects([baked], { entities: [{ ...baked.entity!, label: 'Trupp 2' }], drawings: [] }, new Map([['gebaeude', STACK]]))
+    const floors = (list: object[] | undefined) => list!.map((p) => ('floor' in p ? p.floor : 'none'))
+    expect(floors(baked.entity!.trail)).toEqual([0, 1, 'none'])
+    expect(back.sheet!.anno.text).toBe('Trupp 2')
+    expect(floors(back.sheet!.anno.trail)).toEqual([0, 1, 'none'])
+  })
+
+  it('a stored Karte trail without storeys is left as it is until the trail or the anchor changes', () => {
+    const STACK = { ...PLAN, stack: { floors: [0, 1] } }, fits = new Map([['gebaeude', STACK]])
+    const chip = anno('r1', { kind: 'resource', x: 0.5, y: 0, floor: 1, text: 'Trupp 1', trail: [{ x: 0, y: 0, t: '10:00', floor: 0 }, { x: 1, y: 0, t: '10:15', floor: 1 }] })
+    const baked = bakeGeoBody({ id: 'r1', sheet: { planId: 'gebaeude', anno: chip } }, STACK, 'taktisch')
+    const older: TacticalObject = { ...baked, entity: { ...baked.entity!, trail: baked.entity!.trail!.map(({ coord, t }) => ({ coord, t })) } }
+    const floors = (list: { floor?: number }[] | undefined) => list!.map((p) => p.floor)
+    const opened = [older]
+    expect(bakeAll(opened, fits, 'taktisch')).toBe(opened)
+    // a Karte write leaves the plan's own storeys alone
+    const [named] = applyDocToObjects(opened, { entities: [{ ...older.entity!, label: 'Trupp 2' }], drawings: [] }, fits)
+    expect(floors(named.sheet!.anno.trail)).toEqual([0, 1])
+    // a position marked on the plan, and a drag on the Karte
+    const marked = bakeGeoBody({ ...older, sheet: { planId: 'gebaeude', anno: { ...chip, trail: [...chip.trail!, { x: 0.5, y: 0, t: '10:20', floor: 1 }] } } }, STACK, 'taktisch')
+    expect(floors(marked.entity!.trail)).toEqual([0, 1, 1])
+    const [dragged] = applyDocToObjects(opened, { entities: [{ ...older.entity!, coord: mEastCoord(300) }], drawings: [] }, fits)
+    expect(dragged.sheet).toBeUndefined()
+    expect(floors(dragged.entity!.trail)).toEqual([0, 1])
+  })
+
+  it('a Trupp renamed on the Karte writes no storeys into its older trail on the next open', () => {
+    const STACK = { ...PLAN, stack: { floors: [0, 1] } }, fits = new Map([['gebaeude', STACK]])
+    const trail = Array.from({ length: 40 }, (_, i) => ({ x: (i * 0.137) % 1, y: (i * 0.219) % 1, t: '10:00', floor: i % 2 }))
+    const baked = bakeGeoBody({ id: 'r1', sheet: { planId: 'gebaeude', anno: anno('r1', { kind: 'resource', x: 0.5, y: 0.5, floor: 1, text: 'Trupp 1', trail }) } }, STACK, 'taktisch')
+    const older = { ...baked.entity!, trail: baked.entity!.trail!.map(({ coord, t }) => ({ coord, t })) }
+    const renamed = applyDocToObjects([{ ...baked, entity: older }], { entities: [{ ...older, label: 'Trupp 2' }], drawings: [] }, fits)
+    expect(bakeAll(renamed, fits, 'taktisch')).toBe(renamed)
+  })
+
+  describe('a freehand line over several storeys, on the Karte', () => {
+    const FLOORS = [2, 1, 0]
+    const STACK = { ...PLAN, stack: { floors: FLOORS } }, fits = new Map([['gebaeude', STACK]])
+    const board = boardGeometry(true, FLOORS, 3, null)
+    const drawn = (stroke: BoardPoint[]) => thinAcross(stroke, board, ([x, y, f]) => [board.mapX(f, x) * 200, board.mapY(f, y) * 300], { start: false, end: false })
+    const lineOf = (pts: BoardPoint[]): TacticalObject => ({ id: 'l1', sheet: { planId: 'gebaeude', anno: anno('l1', { kind: 'draw', x: undefined, y: undefined, floor: 2, pts, storeyEdges: true }) } })
+    const onGround = (o: TacticalObject) => o.drawing!.coords.map(([lng, lat]) => { const p = FIT.toPlan({ lng, lat }); return [p.x, p.y].map((v) => Math.round(v * 1000) / 1000) })
+    const pts = drawn([[0.3, 0.5, 2], [0.7, 0.5, 0]])
+
+    it('takes the path without the points added where it changes storey', () => {
+      expect(pts).toHaveLength(6)
+      expect(onGround(bakeGeoBody(lineOf(pts), STACK, 'taktisch'))).toEqual([[0.3, 0.5], [0.7, 0.5]])
+    })
+
+    it('takes every bend a hand set at the storey edge: a line without the mark crosses whole', () => {
+      const bends: BoardPoint[] = [[0.2, 0.5, 2], [0.4, 1, 2], [0.8, 0, 1], [0.7, 0.5, 1]]
+      const { storeyEdges: _mark, ...byPoints } = lineOf(bends).sheet!.anno
+      expect(onGround(bakeGeoBody({ id: 'l1', sheet: { planId: 'gebaeude', anno: byPoints } }, STACK, 'taktisch'))).toEqual(bends.map(([x, y]) => [x, y]))
+    })
+
+    it('stays as stored where an older app stored them, until the line moves', () => {
+      const old: TacticalObject = { ...lineOf(pts), drawing: { ...bakeGeoBody(lineOf(pts), STACK, 'taktisch').drawing!, coords: pts.map(([x, y]) => { const p = FIT.toMap({ x, y }); return [p.lng, p.lat] }) } }
+      const opened = [old]
+      expect(bakeAll(opened, fits, 'taktisch')).toBe(opened)
+      const moved = lineOf(pts.map(([x, y, f = 0]) => [x + 0.1, y, f]))
+      expect(onGround(bakeGeoBody({ ...old, ...moved }, STACK, 'taktisch'))).toEqual([[0.4, 0.5], [0.8, 0.5]])
+    })
+
+    it('keeps every storey on the plan when a vehicle pulls its end along', () => {
+      const line = bakeGeoBody(lineOf(pts), STACK, 'taktisch')
+      const end = FIT.toMap({ x: 0.9, y: 0.5 })
+      const [next] = applyDocToObjects([line], { entities: [], drawings: [{ ...line.drawing!, coords: [line.drawing!.coords[0], [end.lng, end.lat]] }] }, fits, false)
+      const after = next.sheet!.anno.pts!
+      expect(after.map((p) => p[2])).toEqual(pts.map((p) => p[2]))
+      expect(after.map((p) => Math.round(p[1] * 1000) / 1000)).toEqual([0.5, 1, 0, 1, 0, 0.5])
+      expect(after[5][0]).toBeCloseTo(0.9, 6)
+    })
+
+    it.each([true, false])('keeps each storey where it was when a vehicle\'s trace adds a point (freehand: %s)', (storeyEdges) => {
+      const own: BoardPoint[] = storeyEdges ? pts : [[0.3, 0.5, 2], [0.4, 0.7, 2], [0.6, 0.6, 0], [0.7, 0.5, 0]]
+      const o = lineOf(own)
+      const line = bakeGeoBody({ ...o, sheet: { ...o.sheet!, anno: { ...o.sheet!.anno, storeyEdges: storeyEdges || undefined } } }, STACK, 'taktisch')
+      const trace = (coords: Drawing['coords']) => applyDocToObjects([line], { entities: [], drawings: [{ ...line.drawing!, coords }] }, fits, false)[0].sheet!.anno.pts!
+      const spots = (list: BoardPoint[]) => list.map(([x, y, f]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, f])
+      const at = FIT.toMap({ x: 0.1, y: 0.4 }), was = line.drawing!.coords
+      expect(spots(trace([[at.lng, at.lat], ...was]))).toEqual([[0.1, 0.4, 2], ...spots(own)])
+      expect(spots(trace([...was, [at.lng, at.lat]]))).toEqual([...spots(own), [0.1, 0.4, 0]])
+    })
+
+    it.each([true, false])('keeps each storey and storey edge when the trace is cut off again (freehand: %s)', (storeyEdges) => {
+      const own: BoardPoint[] = storeyEdges ? pts : [[0.3, 0.5, 2], [0.7, 0.5, 0]]
+      const o = lineOf(own)
+      const line = bakeGeoBody({ ...o, sheet: { ...o.sheet!, anno: { ...o.sheet!.anno, storeyEdges: storeyEdges || undefined } } }, STACK, 'taktisch')
+      const write = (on: TacticalObject, coords: Drawing['coords']) => applyDocToObjects([on], { entities: [], drawings: [{ ...on.drawing!, coords }] }, fits, false)[0]
+      const spots = (list: BoardPoint[]) => list.map(([x, y, f]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, f])
+      const ground = (x: number, y: number): [number, number] => { const p = FIT.toMap({ x, y }); return [p.lng, p.lat] }
+      const was = line.drawing!.coords, [start, end] = [was[0], was[was.length - 1]], far = ground(0.1, 0.4), bend = ground(0.2, 0.3)
+      // at the start, at the end, at both; with the old end still in the trace and without it
+      for (const traced of [[far, bend, start, end], [far, bend, end], [start, end, bend, far], [start, bend, far], [far, start, end, bend]]) {
+        expect(spots(write(write(line, traced), was).sheet!.anno.pts!)).toEqual(spots(own))
+      }
+    })
   })
 
   it('a chip that has never moved bakes without a trail', () => {
