@@ -147,6 +147,22 @@ async def test_m4a_without_isobmff_signature_rejected(client, editor):
     assert not [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file()]
 
 
+async def test_a_recording_with_its_codec_in_the_type_is_stored(client, editor):
+    """Chrome's MediaRecorder says `audio/webm;codecs=opus`: the voice note is a WebM like any other."""
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    data = b"\x1a\x45\xdf\xa3\x9fB\x86\x81\x01"
+    r = await client.post(
+        f"/api/incidents/{inc}/media",
+        files={"file": ("aufnahme.webm", data, "audio/webm;codecs=opus")},
+        data={"kind": "audio"},
+    )
+    assert r.status_code == 201, r.text
+    got = await client.get(r.json()["url"])
+    assert got.content == data
+    assert got.headers["content-type"] == "audio/webm"
+
+
 @pytest.mark.parametrize(
     "name,ctype,real",
     [
