@@ -77,6 +77,17 @@ describe('the board with Trupps that are not under Atemschutz', () => {
     expect(document.querySelector('[data-az-open]')).toBeNull()
   })
 
+  it('opens and closes each row of the phone list on its own', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [aktivTrupp(), plainTrupp()], truppColors: { tr1: '#e8392b', tr9: '#e2920a' } })
+    const open = () => [...document.querySelectorAll('[data-az-open]')].map((c) => c.getAttribute('data-row'))
+    fireEvent.click(document.querySelector('[data-row="tr9"]')!)
+    fireEvent.click(document.querySelector('[data-row="tr1"]')!)
+    expect(open()).toEqual(['tr1', 'tr9'])
+    fireEvent.click(document.querySelector(`[data-row="tr9"] .${s.trowHead}`)!)
+    expect(open()).toEqual(['tr1'])
+  })
+
   /* ⚠️ A work squad's log is real and stays — angemeldet / eingerückt / draussen is its
    * chronology — but every row of it carries a bar of 0: `createTrupp` opens the log with an
    * Eingangsdruck a Trupp without Atemschutz was never asked for. The card printed «Eingerückt

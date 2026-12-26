@@ -55,6 +55,8 @@ import { TruppForm, type FormMode, type TruppSubmitExtra } from './TruppForm'
 import { beginZielPick, endZielPick, parkedAuftragSheet, parkedTruppForm, type AuftragDraft, type TruppFormOpen } from '../lib/zielPick'
 import { refuse } from '../lib/meldungenRefusal'
 import { useLatest } from '../lib/useLatest'
+import { trimRoom } from '../lib/rowGlide'
+import { useOpenRows } from '../lib/useOpenRows'
 import { safetyPickItems, useSafetyPickAnswer, type SafetyPick } from '../lib/safetyPick'
 import { truppInside, truppOut, truppPhase } from '../lib/truppPhase'
 
@@ -1179,7 +1181,6 @@ export function AtemschutzView({
    * where five cards fitted comfortably. The board CAN still under-report on a wide screen (6
    * Trupps, 3 columns, no scroll cue) — that is a real and separate finding, and the fix for it
    * belongs on the card grid (a total in the header, a fade at the edge), not in this switch. */
-  const [openRow, setOpenRow] = useState<string | null>(null)
 
   /* «Ein Trupp, ein Bildschirm» — the handed-over board on a PHONE (decided 02.09.): a strip with
    * one tab per Trupp and its live clock on top, and ONE Trupp filling the rest of the screen —
@@ -1212,16 +1213,6 @@ export function AtemschutzView({
   }, [mostOverdueId])
   useEffect(() => { if (activeFocus?.id) setPicked(activeFocus.id) }, [activeFocus?.id, activeFocus?.nonce])
 
-  /* Park an opened card at the top of the scroll port — and buy exactly enough room to do it.
-   *
-   * ⚠️ The first version padded the list with a flat 62dvh whenever a card was open. That let the
-   * operator scroll clean past the card into an empty screen: the board looked as if every Trupp
-   * had vanished. The room needed is knowable — port height minus card height — so it is measured
-   * instead of guessed, and a card taller than the port gets none at all.
-   *
-   * This lives here rather than in TruppCard because the spacer has to exist BEFORE the scroll:
-   * child effects run before the parent's, so a card parking itself would run out of list to
-   * scroll against. */
   const bodyRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   /* The Notfall banners' sticky stack (AtemschutzNotfall · NotfallBanner) covers the top of the
@@ -1241,46 +1232,42 @@ export function AtemschutzView({
     ro?.observe(el)
     return () => ro?.disconnect()
   }, [hasNotfall])
-  const openRowStatus = trupps.find((t) => t.id === openRow)?.status
-  // pointing at the card that is already open («Zum Trupp» twice, an alarm on it) parks it again
-  const openFocusNonce = activeFocus && activeFocus.id === openRow ? activeFocus.nonce : undefined
+  /* Each row opens and closes on its own; several may stand open, and the one under the finger never
+   * leaves it because of another (lib/useOpenRows). */
+  const { openRows, setRowOpen, touch } = useOpenRows({
+    enabled: compact && !focusMode, port: bodyRef, list: listRef, point: activeFocus,
+    placeOf: (id) => [phoneIn, phoneSafety, phoneReady, phoneOut].findIndex((l) => l.some((t) => t.id === id)),
+    inset: () => nfInset(nfStackRef.current),
+    // the round «+» stands over the port's foot: a card is wholly in view only above it
+    foot: () => {
+      const port = bodyRef.current?.getBoundingClientRect(), fab = document.querySelector('.fab-entry')?.getBoundingClientRect()
+      return port && fab?.height ? Math.max(16, port.bottom - fab.top + 8) : 16
+    },
+  })
+
+  /* An opened card's Verlauf row may come to stand under the round «+» (FAB), whose circle then sat
+   * on its chevron. That ROW – and only it – keeps the FAB's column free (Atemschutz.module.css ·
+   * data-az-fab-foot), for exactly as long as it stands there: measured where it IS, again on every
+   * scroll and every change of size, once per frame. */
+  const anyOpen = compact && !focusMode && openRows.size > 0
   useEffect(() => {
     const list = listRef.current, port = bodyRef.current
-    if (!list || !port) return
-    for (const el of list.querySelectorAll('[data-az-fab-foot]')) el.removeAttribute('data-az-fab-foot')
-    if (!compact || !openRow) { list.style.removeProperty('--az-open-pad'); return }
-    const card = list.querySelector<HTMLElement>('[data-az-open]')
-    if (!card) return
-    // Parked at the top of the port, a card about a port tall ends in the FAB's corner, and the
-    // circle sat on its Verlauf row's chevron (field checks 24.09.2026). That ROW – and only it –
-    // then keeps the FAB's column free (Atemschutz.module.css · data-az-fab-foot), for exactly as
-    // long as it really stands under the circle: measured where it IS, never assumed. So it is
-    // re-measured on everything that moves one against the other – the card changing height (the
-    // Verlauf opening, a crew row, a warning; that also resizes the spacer), the port changing
-    // height or scrolling (the parking scroll itself is smooth, so its end arrives as scroll
-    // events), and the window or visual viewport resizing (the FAB is `position: fixed`). Scroll
-    // and resize are folded into one measurement per frame. (Back since sweep 28.10.2026 #5: the
-    // board's card runs to the phone edge again, so rows pass under the FAB.)
+    if (!list || !port || !compact) return
     const measure = () => {
-      list.style.setProperty('--az-open-pad', `${Math.max(0, port.clientHeight - nfInset(nfStackRef.current) - card.offsetHeight - 16)}px`)
-      const row = card.querySelector<HTMLElement>('[data-az-foot]')
       const fab = document.querySelector('.fab-entry')?.getBoundingClientRect()
-      if (!row) return
-      const r = row.getBoundingClientRect()
-      row.toggleAttribute('data-az-fab-foot', !!fab && r.top < fab.bottom && r.bottom > fab.top)
+      for (const row of list.querySelectorAll<HTMLElement>('[data-az-open] [data-az-foot]')) {
+        const r = row.getBoundingClientRect()
+        row.toggleAttribute('data-az-fab-foot', !!fab && r.top < fab.bottom && r.bottom > fab.top)
+      }
     }
     let frame = 0
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure() }) }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; trimRoom(port, list); measure() }) }
     measure()
-    // …parked under the Notfall banners while one runs, never beneath them (`--nf-h` above)
-    const top = port.scrollTop + card.getBoundingClientRect().top - port.getBoundingClientRect().top - nfInset(nfStackRef.current)
-    if (typeof port.scrollTo === 'function') port.scrollTo({ top, behavior: 'smooth' })
-    else port.scrollTop = top
     port.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     window.visualViewport?.addEventListener('resize', schedule)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
-    ro?.observe(card)
+    ro?.observe(list)
     ro?.observe(port)
     return () => {
       if (frame) cancelAnimationFrame(frame)
@@ -1289,7 +1276,7 @@ export function AtemschutzView({
       window.visualViewport?.removeEventListener('resize', schedule)
       ro?.disconnect()
     }
-  }, [compact, openRow, openRowStatus, openFocusNonce])
+  }, [compact, anyOpen])
 
   /* WHICH cards the current pointer marks — and which one the board scrolls to.
    *
@@ -1322,8 +1309,8 @@ export function AtemschutzView({
     enter: (id: string) => { freezeOrder(); setTruppStatus(id, 'aktiv') },
     status: (id: string, st: Trupp['status']) => { freezeOrder(); setTruppStatus(id, st) },
     standDown: (id: string) => { freezeOrder(); setTruppStatus(id, 'raus') },
-    open: (id: string) => setOpenRow(id),
-    collapse: () => setOpenRow(null),
+    open: (id: string) => setRowOpen(id, true),
+    collapse: (id: string) => setRowOpen(id, false),
     edit: (id: string, focus?: 'auftrag') => {
       const t = trupps.find((x) => x.id === id)
       if (t) openForm('edit', t, focus)
@@ -1375,10 +1362,10 @@ export function AtemschutzView({
     // the link board's page of a Trupp in a running Notfall (NotfallPageHead · NotfallPageSafety)
     const nfPage = focusMode && frozenAt == null && truppInNotfall(t)
     return (
-    compact && !focusMode && openRow !== t.id ? (
+    compact && !focusMode && !openRows.has(t.id) ? (
       <TruppRow
         key={t.id} t={t} live={live.get(t.id)!} alarm={alarms.get(t.id)!} color={truppColors[t.id]} canEdit={canEdit} conflict={conflicted.has(t.id)}
-        focusNonce={nonce} focusScroll={activeFocus?.id === t.id} flashSeen={h.flashSeen} onFlashed={h.flashed}
+        focusNonce={nonce} flashSeen={h.flashSeen} onFlashed={h.flashed}
         onContact={h.contact}
         onPressure={h.pressure}
         // the same ordinary Eintritt the card's «Im Einsatz» tile and the SafetyRow make
@@ -1398,7 +1385,7 @@ export function AtemschutzView({
       key={t.id} t={t} live={live.get(t.id)!} alarm={alarms.get(t.id)!} color={truppColors[t.id]} canEdit={canEdit} conflict={conflicted.has(t.id)}
       intervalMin={intervalMin} frozen={frozenAt != null}
       place={spot(t, i)}
-      // the phone's opened row is PARKED by the board (the effect around `--az-open-pad`), below
+      // the phone's opened row is PARKED by the board (lib/rowGlide), below
       // the Notfall banners — a centring scroll of its own fought that and won (10.10.2026)
       focusNonce={nonce} focusScroll={activeFocus?.id === t.id && !(compact && !focusMode)} flashSeen={h.flashSeen} onFlashed={h.flashed}
       onContact={h.contact}
@@ -2112,7 +2099,7 @@ export function AtemschutzView({
             <NotfallBanner t={t} now={n} place={placeOf?.(t)} dense={notfallTrupps.length > 1} wide={!compact}
               {...safetyFor(t)}
               onGo={(id) => {
-                if (compact && !focusMode) setOpenRow(id)
+                if (compact && !focusMode && !openRows.has(id)) setRowOpen(id, true)
                 setPicked(id)
                 setSelfFocus({ id, nonce: Date.now() })
               }} />
@@ -2153,7 +2140,7 @@ export function AtemschutzView({
           <div className={s.focusCard}>{cards(board.filter((t) => t.id === focusId))}</div>
         ) : phoneMode ? (
           // `.phoneBoard`: the one rule for the air above every section after the first (30.09.2026)
-          <div ref={listRef} className={cx(s.phoneBoard, openRow && s.rowListOpen)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(s.phoneBoard, s.rowListRoom)}>
             {phoneIn.length > 0 && (
               <>
                 <div className={s.sect}><span className={s.sectTitle}>{az.phoneSectionIn}</span><span className={s.sectCount}>{phoneIn.length}</span></div>
@@ -2197,12 +2184,12 @@ export function AtemschutzView({
                     />
                   ))}
                 </div>
-                {phoneSafety.map((t) => (openRow === t.id ? cards([t]) : (
+                {phoneSafety.map((t) => (openRows.has(t.id) ? cards([t]) : (
                   // «Einsetzen» is an ordinary Eintritt; its Verlauf row says «Sicherungstrupp
                   // eingesetzt» because the Trupp is on «Sichern» (useTruppActions · setTruppStatus)
                   <SafetyRow key={t.id} t={t} canEdit={canEdit}
                     onDeploy={(id) => { freezeOrder(); setTruppStatus(id, 'aktiv') }}
-                    onOpen={() => setOpenRow(t.id)} />
+                    onOpen={() => setRowOpen(t.id, true)} />
                 )))}
               </div>
             )}
@@ -2249,15 +2236,15 @@ export function AtemschutzView({
             )}
           </div>
         ) : !sectioned ? (
-          <div ref={listRef} className={cx(compact ? s.rowList : gridClass, compact && openRow && s.rowListOpen)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(compact ? s.rowList : gridClass, compact && s.rowListRoom)}>
             {cards(paBoard)}
           </div>
         ) : (
           /* ⚠️ ONE scroll wrapper around both sections, and it is what carries `listRef`. The
-             open-card spacer measures the card marked `data-az-open` inside this element — with
+             open rows are looked up inside this element (lib/useOpenRows) — with
              the ref on the first section's list, opening a Trupp in the SECOND one found no card
              and bought no room, so the card parked itself against a list that could not scroll. */
-          <div ref={listRef} className={cx(compact && openRow && s.rowListOpen)}>
+          <div ref={listRef} onClickCapture={touch} className={cx(compact && s.rowListRoom)}>
             <div className={s.sect}>
               <span className={s.sectTitle}><Icon id="gauge" />{az.sectionAtemschutz}</span>
               <span className={s.sectCount}>{paBoard.length}</span>
@@ -2511,7 +2498,7 @@ function SafetyRow({ t, canEdit, onDeploy, onOpen }: {
 }) {
   const az = appConfig.copy.atemschutz
   return (
-    <button type="button" className={cx(s.trow, s.trowSafety)} onClick={onOpen} aria-label={`${az.safetyTitle}: ${t.name}`}>
+    <button data-row={t.id} type="button" className={cx(s.trow, s.trowSafety)} onClick={onOpen} aria-label={`${az.safetyTitle}: ${t.name}`}>
       <span className={s.trowId}>
         <span className={s.trowName}><span className={s.trowNameTxt}>{truppHeadName(t)}</span></span>
         {t.entryPressureBar ? <span className={s.trowSafetyWho}>{t.entryPressureBar} bar</span> : null}
