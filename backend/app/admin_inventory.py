@@ -28,12 +28,13 @@ from sqlalchemy import select
 from .admin_checklists import _upsert
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .database import async_session_maker
-from .image_safety import header, within_limits
+from .image_safety import JPEG_FORMATS, header, within_limits
 from .models import ReferenceDataset
 from .services.vehicle_inventory import inventory_problem
 
 KIND = "inventory"
 PHOTO_TYPES = {".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png"}
+PHOTO_FORMATS = {".webp": ("WEBP",), ".jpg": JPEG_FORMATS, ".png": ("PNG",)}
 
 
 class Upload(NamedTuple):
@@ -68,7 +69,7 @@ def read_folder(folder: Path) -> list[Upload]:
                 )
             ext, photo = files[0].suffix, files[0].read_bytes()
             # before anything is stored: a wrong picture could not be replaced under its id
-            if header(photo) != (PHOTO_TYPES[ext].removeprefix("image/").upper(), side["w"], side["h"]):
+            if header(photo) not in [(fmt, side["w"], side["h"]) for fmt in PHOTO_FORMATS[ext]]:
                 fail(f"ERROR: {files[0]} is not a {ext} picture of {side['w']} × {side['h']} px, as the list says.")
             if not within_limits(files[0]):
                 fail(f"ERROR: {files[0]} has too many pixels.")

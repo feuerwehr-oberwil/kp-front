@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from app import admin_inventory as cli
@@ -92,3 +93,13 @@ def test_a_push_sends_the_photos_before_the_list_and_skips_the_stored_ones(monke
     assert sent == []
     assert cli._push(uploads, "http://station.test", "secret", dry_run=False) == 2
     assert sent == ["inventory:tlf:rechts", "inventory:tlf"]
+
+
+def test_a_phone_jpeg_with_an_embedded_preview_is_a_jpeg(tmp_path: Path) -> None:
+    doc = json.loads((DEMO / "tlf.json").read_text())
+    doc["sides"] = [{"id": "links", "label": "Links", "w": 40, "h": 20}]
+    doc["places"] = []
+    (tmp_path / "tlf.json").write_text(json.dumps(doc))
+    picture = Image.new("RGB", (40, 20))
+    picture.save(tmp_path / "tlf-links.jpg", format="MPO", save_all=True, append_images=[picture])
+    assert [u.content_type for u in cli.read_folder(tmp_path)] == ["image/jpeg", "application/json"]
