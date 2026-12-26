@@ -63,7 +63,7 @@
    `data-split-lane`: with `data-split-map`, but not on the way to or from a page or a Karte that stands alone
    (lib/useSplit · move) – a pane that glides shut would squeeze an alarm. */
 [data-split-lane] :is(.ml, .toaster) { --lane-l: calc(var(--split-x) + 16px) !important; }
-[data-split-live][data-split-lane] .ml[data-beside] { --ml-x: calc(var(--split-x) + 16px) !important; }
+[data-split-live][data-split-lane] :is(.ml, .toaster)[data-beside] { --ml-x: calc(var(--split-x) + 16px) !important; }
 [data-split-lane] .page-pane [data-ml-reader] { --ml-h: 0px !important; --ml-push: 0px !important; }
 /* …and never under the panels there: where the Verlauf and an editor leave the lane no room, the strip
    takes the pane's width (lib/stripPlace · `over`), the Verlauf starts under it, and a pill keeps a

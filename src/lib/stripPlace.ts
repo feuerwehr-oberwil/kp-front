@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { getMeldeleisteHost, subscribeMeldeleisteHost } from './meldeleisteHost'
 
 /**
  * WHERE the Meldeleiste stands on a wide screen: beside the top bar when it fits, else under it as on
@@ -46,23 +47,28 @@ const setPlace = (el: HTMLElement, place: StripPlace) => {
 export const splitMapLeft = () => ('splitLane' in document.documentElement.dataset
   ? document.querySelector('.map-pane')?.getBoundingClientRect().left ?? 0 : 0)
 
+/** Where the free part of the top row begins: right of the bar, over the Karte where that stands beside a
+ *  page, and clear of the Karte home's alarm card, which stands at the left under the bar. */
+function rowStart(bar: HTMLElement): number {
+  const pane = splitMapLeft()
+  const card = document.querySelector('[data-alarm-nudge]')?.getBoundingClientRect().right ?? 0
+  return Math.max(Math.ceil(Math.max(bar.getBoundingClientRect().right, card)) + GAP, pane && pane + PANE_INSET)
+}
+
 export function placeStrip(el: HTMLElement, bar: HTMLElement, refused: Refused): { place: StripPlace; refused: Refused } {
   const pane = splitMapLeft()
-  el.style.setProperty('--ml-x', `${Math.max(Math.ceil(bar.getBoundingClientRect().right) + GAP, pane && pane + PANE_INSET)}px`)
+  el.style.setProperty('--ml-x', `${rowStart(bar)}px`)
   setPlace(el, null)
   const cutBelow = cutTexts(el)
   const no: Refused = {}
-  // over the Karte home's alarm card the strip stands under that card (08-toasts · --nudge-reserve)
-  if (!document.querySelector('[data-alarm-nudge]')) {
-    for (const place of ['row', 'hang'] as const) {
-      setPlace(el, place)
-      const width = el.offsetWidth
-      const last = refused[place]
-      if (last !== undefined && width < last + REGAIN) { no[place] = Math.min(last, width); continue }
-      const fits = width >= MIN_WIDTH && (place === 'hang' || el.offsetTop + el.offsetHeight <= ROW_FOOT) && cutTexts(el) <= cutBelow
-      if (fits) return { place, refused: {} }
-      no[place] = width
-    }
+  for (const place of ['row', 'hang'] as const) {
+    setPlace(el, place)
+    const width = el.offsetWidth
+    const last = refused[place]
+    if (last !== undefined && width < last + REGAIN) { no[place] = Math.min(last, width); continue }
+    const fits = width >= MIN_WIDTH && (place === 'hang' || el.offsetTop + el.offsetHeight <= ROW_FOOT) && cutTexts(el) <= cutBelow
+    if (fits) return { place, refused: {} }
+    no[place] = width
   }
   setPlace(el, pane ? 'over' : null)
   return { place: pane ? 'over' : null, refused: no }
@@ -111,4 +117,36 @@ export function useStripPlace(on: boolean, box: RefObject<HTMLElement | null>, h
     for (const part of [bar, el.querySelector('.ml-lane'), el]) if (part) ro.observe(part)
     return () => { turned.disconnect(); ro.disconnect(); setPlace(el, null) }
   }, [on, box, host, words])
+}
+
+/** a toast lane narrower than this wraps its sentence under «Rückgängig» */
+const TOAST_MIN = 480
+
+/** The toasts of a wide screen start where the strip starts: `--ml-x` on the toaster, and `data-beside`
+ *  while the top row has the room. The stylesheet decides the rest (08-toasts): in the top row while no
+ *  strip stands, under the strip while that is beside the bar, else in the lane under the bar. */
+export function useToastPlace(on: boolean, ref: RefObject<HTMLElement | null>): void {
+  const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const bar = host?.querySelector<HTMLElement>('.topbar')
+    if (!on || !el || !bar) return
+    const place = () => {
+      el.style.setProperty('--ml-x', `${rowStart(bar)}px`)
+      el.dataset.beside = ''
+      const { paddingLeft, paddingRight } = getComputedStyle(el)
+      if (!bar.offsetWidth || el.offsetWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) < TOAST_MIN) delete el.dataset.beside
+    }
+    place()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    // its own width too: the lane gets narrower or wider with a panel at its right
+    ro?.observe(bar); ro?.observe(el)
+    const turned = new MutationObserver(place)
+    turned.observe(document.documentElement, { attributeFilter: ['data-split-live', 'data-split-lane'] })
+    window.addEventListener('resize', place)
+    return () => {
+      ro?.disconnect(); turned.disconnect(); window.removeEventListener('resize', place)
+      delete el.dataset.beside; el.style.removeProperty('--ml-x')
+    }
+  }, [on, ref, host])
 }
