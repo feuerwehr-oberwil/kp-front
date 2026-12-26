@@ -499,6 +499,7 @@
    the form's growing Leitungen row; one head for every sheet won). */
 .modalHead { flex: none; display: flex; align-items: center; gap: 12px; padding: var(--sp-4) var(--sp-5) var(--sp-2); }
 .modalHead h3 { margin: 0; flex: 1 1 auto; font: var(--sheet-title); color: var(--ink); }
+.headSub { display: block; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 
 /* two columns (Trupp · Druck + Weitere Angaben) so the create form fits without scrolling on a
    tablet; warnings span the full width. Collapses to one column on a phone, in the order that
@@ -733,12 +734,10 @@
 /* Auftrag picker uses the shared <Segmented>, but with gloved-size tap targets in the wizard
    (the canonical .useg-btn is 34px; here we keep the ≥46px 2-up grid the wizard had). */
 .field :global(.useg) { display: flex; flex-wrap: wrap; width: 100%; }
-/* only the WRAP behaviour is local. ⚠️ 1 0 26%, not 40%: at 40% a six-option Auftrag set wrapped
-   two-up into THREE rows, and the third row is the one the drawn Leitungen below need for their
-   own chips once a few hoses exist. Three-up is two rows, and «Absuchen» — the longest word in
-   the set — still has room at this column width. Height and radius come from the one segmented
-   spec; only how many fit on a row is this form's business. */
-.field :global(.useg-btn) { flex: 1 0 26%; font-weight: var(--fw-bold); }
+/* only the WRAP behaviour is local: two to a row. Three to a row ran «Wasserversorgung» out of its
+   tile on a phone. A longer word of another language breaks inside its tile. Height and radius come
+   from the one segmented spec. */
+.field :global(.useg-btn) { flex: 1 0 40%; font-weight: var(--fw-bold); white-space: normal; overflow-wrap: anywhere; }
 
 /* (`.linkBtn` is gone with the «Name eingeben (Gast / Nachbarwehr)» row it drew, 04.09. — the
    search field IS the guest entry now, and its door is the last row of the list. See TruppTeam.) */
@@ -1141,6 +1140,7 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
      change – each key typed into the Meldung composer cost ~890 elements and ~30 ms at CPU ÷4
      (perf sweep 27.11.2026; styles/selectorCost.test.ts counts the shape). */
   .modalStack:global(.is-kb):has(.teamSearch input:focus) .stack > .searchHides,
+  .modalStack:global(.is-kb):has(.teamSearch input:focus) .answerList > .searchHides,
   .modalStack:global(.is-kb):has(.teamSearch input:focus) .modalFoot,
   .modalStack:global(.is-kb) .formHintWaiting { display: none; }
   /* …and the amber «Auftrag fehlt» line goes with the keys in EVERY field (occlusion sweep O2,
@@ -1714,6 +1714,19 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
    `.stackRest` holds the rows below the Mannschaft as one `.searchHides` block and is the same
    column, so the rows stand exactly where they stood as children of `.stack`. */
 .stack, .stackRest { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* The phone form's answer lines (TruppAnswers): quiet names in one column, the values on one edge. */
+.answerList { border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; }
+.answer + .answer { border-top: 1px solid var(--border-soft); }
+.answerRow { min-height: 48px; border-radius: 0; padding-block: var(--sp-2); }
+.answerName { flex: 0 0 96px; min-width: 0; overflow-wrap: anywhere; font: var(--field-label); color: var(--ink-dim); }
+.answerNum { font: var(--fw-heavy) var(--fs-3) var(--mono); font-variant-numeric: tabular-nums; }
+.answerNote { display: block; color: var(--ink-dim); font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); }
+.answerOpen { color: var(--amber-strong); }
+.answerTurned { transform: rotate(180deg); }
+.answerBody { padding: var(--sp-1) var(--sp-3) var(--sp-3); }
+/* the line above already names the field */
+.answerBody > .field > :global(.field-label) { display: none; }
 
 /* ⚠️ LAST in the file on purpose: the phone/landscape media queries above re-`inset` the
    floating `.surface`, and at equal specificity source order is the whole rule.

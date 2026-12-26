@@ -319,6 +319,14 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   caret in the search, and with the keys up the search is the screen: the Art goes with the rest
   (`TruppTeam`). The tablet keeps it leading the right column, beside the Mannschaft (owner:
   «can stay on the right side, only on mobile»).
+- *On the phone, an answer is a line* (`TruppAnswers`): a re-entry reads the last sortie out («Wie beim
+  letzten Mal»), one line per field, and a tap opens the field in place, one at a time; the title
+  names the Trupp and how long it is out. A new Trupp and an edit keep Mannschaft, Auftrag and Ziel
+  open and list only what has a default (Leitung, Druck, Ausrüstung, Kanal). A blocked save opens the
+  line it points at. On the re-entry the ✕ is «Abbrechen» (it drops the draft), so «Wie beim letzten
+  Mal» is true each time it opens. The tablet keeps the one screen with every field open.
+- *An Auftrag stays with its Art*: a Trupp that goes in under the other Art, or a new one switched to
+  it, does not save an Auftrag that Art does not offer – no tile shows it.
 - *The form asks Druck and Kanal in the sheets that ask them on the card* (30.09.2026, owner):
   one row each in every mode, «Eingangsdruck 300 bar ›» / «Funkkanal 11 ›», opening the Druck
   sheet (20-bar grid, the form's value filled — `PressureSheet · chosen`) or the Kanal sheet
