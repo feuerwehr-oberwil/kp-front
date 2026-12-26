@@ -100,7 +100,7 @@ import { KarteNavRail, KarteSurface, type ReaderHandles } from './KartePlans'
 import { KarteDeviceRows } from './KarteDevice'
 import { HomeDeviceSheet } from '../panels/SettingsSheet'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
-import { AlarmNudgeCard, AlarmReadyPill } from './AlarmReadiness'
+import { AlarmReadyPill, HomeNudgeCard } from './AlarmReadiness'
 import { useBasemapOffline, usePlansHeld } from './useKarteOffline'
 import { karteStart, useKarteCatalogue } from './useKarteCatalogue'
 import { useArrival } from './useKarteArrival'
@@ -829,8 +829,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
         {phone && onLibrary && live && !sheetOpen && <div className={s.runningStrip} data-karte-running="">{runningChip}</div>}
         {/* «Alarm auf diesem Gerät» (3am sweep §1): the nudge under the bar — never while an Einsatz
-            runs on this device, never under the menu or the search, nothing at all when green */}
-        {!live && !sheetOpen && !searchOpen && !onLibrary && <AlarmNudgeCard inIncident={running.length > 0} phone={phone} />}
+            runs on this device, never under the menu or the search, nothing at all when green. On the
+            native app's first start the setup card stands there instead */}
+        {!live && !sheetOpen && !searchOpen && !onLibrary && <HomeNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
           <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}

@@ -1117,7 +1117,7 @@ What the browser and installed PWA show offline:
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
-  never under the menu or the search; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
+  never under the menu or the search, and never before the native app's first-start card is done; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
 - **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
   The lamp stays green for 60 seconds after the incident list or Divera pool answers.
   A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).

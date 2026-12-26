@@ -16,6 +16,7 @@
 
 import { useState, type ComponentType, type ComponentProps } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
+import { useSetupPending } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
@@ -34,7 +35,7 @@ import { BAR_POP_OFFSET, Popover } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
 import s from './Karte.module.css'
-import { publishHeight } from '../../lib/publishHeight'
+import { nudgeHeight } from '../../lib/publishHeight'
 
 const DAY = 24 * 3600 * 1000
 /** One readiness row: dot · name · what is the matter · its fix (where it has a button). `role`
@@ -126,10 +127,6 @@ function summary(rows: readonly ReadinessRow[], lastTest: number | null): { stat
   return { state, sub: d ? fillTemplate(A.testedOn, { d }) : A.testNever }
 }
 
-// the card's height as `--nudge-h`: the toasts stand under it, not on its head (08-toasts / 15-mobile ·
-// `--nudge-reserve`; owner 25.10.2026: «Rapport abgeschlossen» covered «… noch nie getestet»)
-const nudgeHeight = publishHeight('--nudge-h')
-
 /** The Karte home's card (owner's pick, round 1): only in the installed app, only when a row is
  *  red or nothing was checked for 90 days, never inside an Einsatz. The first red row with its fix, or — all green — the
  *  Testalarm; «Später» hides it 30 days, «Mitteilungen ausschalten» for good (push off).
@@ -159,6 +156,18 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
       {guideEl}
     </>
   )
+}
+
+const loadSetupCard = () => import('./DeviceSetupCard')
+const NoCard: ComponentType<{ phone: boolean }> = () => null
+
+/** The one card under the Karte home's bar: on the native app's first start the setup
+ *  (DeviceSetupCard), after it the alarm's nudge. */
+export function HomeNudgeCard({ inIncident, phone }: { inIncident: boolean; phone: boolean }) {
+  const setup = useSetupPending()
+  const [SetupCard, setSetupCard] = useState<ComponentType<{ phone: boolean }>>(() => NoCard)
+  useNativePlanPill(setup, loadSetupCard, setSetupCard)
+  return setup && !inIncident ? <SetupCard phone={phone} /> : <AlarmNudgeCard inIncident={inIncident} phone={phone} />
 }
 
 const loadPlanPill = () => import('./NativePlanPill')

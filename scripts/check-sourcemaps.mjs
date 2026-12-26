@@ -62,7 +62,7 @@ if (!existsSync(swPath)) {
   for (const map of maps.filter(name => name.endsWith('.js.map'))) {
     const chunk = map.slice(0, -4)
     const { sources } = JSON.parse(readFileSync(join(dist, map), 'utf8'))
-    const appsOnly = sources.find(name => /\/(?:NativePlanPill|NativeLoginUpdate|OfflineScreen)\.tsx$|\/lib\/native\/(?:planSync|basemapSync|push|downloads)|\/@capacitor\/(?!core\/)/.test(name))
+    const appsOnly = sources.find(name => /\/(?:NativePlanPill|NativeLoginUpdate|OfflineScreen|DeviceSetupCard)\.tsx$|\/lib\/native\/(?:planSync|basemapSync|push|downloads)|\/@capacitor\/(?!core\/)/.test(name))
     if (appsOnly) fail(`the phone apps' ${appsOnly} is in the browser's build: ${chunk}`)
     if (entries.includes(chunk) && sources.some(name => /\/(?:@capacitor|lib\/native)\//.test(name))) fail(`native code in the browser entry: ${chunk}`)
   }
