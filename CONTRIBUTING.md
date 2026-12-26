@@ -154,6 +154,12 @@ a `v*` tag exists so a self-hoster can pull a known image. Other stations run **
 images**, not `main`, so a tag is a promise. A release is a label on a `main` commit CI already
 proved green – never a rushed cut.
 
+**When: once a month, and at once for a fix that a station must not wait for** (a security fix, a
+lost alarm, a wrong Atemschutz clock, a lost record). The monthly one is cut in the first week, from
+a `main` that has been live here for at least two days without a new fault. No change since the last
+tag means no release. Whoever merges a change that a station notices adds its line to
+`[Unreleased]` in the same PR; then the notes are already there on the day of the cut.
+
 ```bash
 just changelog            # draft notes from the commits since the last tag
 #                           → curate them into CHANGELOG.md's [Unreleased] section
