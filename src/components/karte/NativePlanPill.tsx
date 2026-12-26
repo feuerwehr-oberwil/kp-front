@@ -25,7 +25,7 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   const { state, okAt } = useAlarmPollHealth()
   const alarm = useAlarmReadiness()
   const fixes = useAlarmFixes(alarm.refresh)
-  const facts = useOfflineFacts(false, 0, false)
+  const facts = useOfflineFacts(0, false)
   const data = offlineSummary(plan, area, facts?.rows)
   const { tone, word, count, loading } = deviceVerdict(state, alarm.deviceReady, data, plan)
   useRecordAlarmCheck(open && tone === 'ready', alarm.store.lastCheck)

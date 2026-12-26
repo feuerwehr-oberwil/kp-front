@@ -16,10 +16,3 @@ export function offlineSummary(plan: Plan, area: AreaStatus, sources?: readonly 
   const issue = ready ? 'ready' : failed ? 'failed' : !plansReady ? 'plans' : !mapReady ? 'map' : 'registers'
   return { plansReady, mapReady, registersReady, ready, failed, issue } as const
 }
-
-/** Physical offline verification is manual. It becomes current only after downloads and alarm setup. */
-export function setupStep(folderGranted: boolean, dataReady: boolean, alarmReady: boolean) {
-  if (!folderGranted) return 1
-  if (!dataReady) return 2
-  return alarmReady ? 4 : 3
-}

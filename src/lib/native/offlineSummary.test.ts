@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { offlineSummary, setupStep } from './offlineSummary'
+import { offlineSummary } from './offlineSummary'
 import type { snapshot } from './planSync'
 
 const plan: ReturnType<typeof snapshot> = { phase: 'complete', reason: 'manifest', held: 3, count: 3, total: 3, bytes: 100, last: 1 }
@@ -21,9 +21,4 @@ describe('offline readiness headline', () => {
     expect(offlineSummary(plan, { ...area, count: 1 }, sources).issue).toBe('map')
     expect(offlineSummary(plan, area, [{ key: 'address', required: true, lamp: 'part' }]).issue).toBe('registers')
   })
-})
-it.each([
-  [false, false, false, 1], [true, false, true, 2], [true, true, false, 3], [true, true, true, 4],
-] as const)('selects the first unfinished setup step (%s, %s, %s)', (folder, data, alarm, step) => {
-  expect(setupStep(folder, data, alarm)).toBe(step)
 })

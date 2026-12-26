@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { visibleInterval } from '../visibleInterval'
-import { markSetupShown } from '../openOfflineScreen'
 // Probe local records without starting a network request. The refresh button uses the same
 // read-through loaders and raster scheduler as the signed-in field app.
 import { appConfig } from '../../config/appConfig'
@@ -105,9 +104,8 @@ async function readOfflineFacts(revision: number, measureStorage: boolean) {
 }
 
 /** Re-probe local registers on return and after refresh. The map dot skips storage measurements. */
-export function useOfflineFacts(setup: boolean, revision: number, measureStorage = true) {
+export function useOfflineFacts(revision: number, measureStorage = true) {
   const [facts, setFacts] = useState<Awaited<ReturnType<typeof readOfflineFacts>>>()
-  useEffect(() => { if (setup) markSetupShown() }, [setup])
   useEffect(() => {
     let active = true
     const stop = visibleInterval(() => {

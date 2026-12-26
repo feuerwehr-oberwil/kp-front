@@ -6,10 +6,9 @@ const Screen = lazy(() => import('./OfflineScreen'))
 
 /** Keep the map and its ongoing sync mounted when the device screen opens. */
 export function OfflineHost({ children }: { children?: ReactNode }) {
-  const [page, setPage, takeRetryRequest] = useOfflinePage()
-  useCoveringPage(page !== null)
-  return <><div style={{ display: 'contents' }} inert={page !== null} data-covered={page !== null || undefined}>{children}</div>
-    {page && <Suspense fallback={null}><Screen takeRetryRequest={takeRetryRequest} setup={page === 'setup'} onSetup={() => setPage('setup')}
-    onDetails={() => setPage('details')} onClose={() => setPage(null)} /></Suspense>}
+  const [open, setOpen, takeRetryRequest] = useOfflinePage()
+  useCoveringPage(open)
+  return <><div style={{ display: 'contents' }} inert={open} data-covered={open || undefined}>{children}</div>
+    {open && <Suspense fallback={null}><Screen takeRetryRequest={takeRetryRequest} onClose={() => setOpen(false)} /></Suspense>}
   </>
 }

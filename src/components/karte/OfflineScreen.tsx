@@ -1,19 +1,18 @@
 // Native station downloads. Use verified files and committed tiles to judge offline readiness.
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../../config/appConfig'
-import { alarmReady } from '../../lib/alarmReadiness'
 import { fillTemplate, fmtFileSize } from '../../lib/format'
 import { Icon } from '../../lib/icons'
 import { choosePlanFolder, pausePlans, snapshot, subscribe } from '../../lib/native/planSync'
 import { folder } from '../../lib/native/planSync/files'
 import { useOfflineFacts, refreshDevice } from '../../lib/native/offlineReadiness'
-import { offlineSummary, setupStep } from '../../lib/native/offlineSummary'
+import { offlineSummary } from '../../lib/native/offlineSummary'
 import { areaSnapshot, subscribeArea, type SyncCheck } from '../../lib/stationRasterStatus'
 import { toast } from '../../lib/ui'
 import { useNetworkLink } from '../../lib/useOnline'
 import { useScreenBack } from '../../lib/useScreenBack'
-import { Button, IconButton } from '../Button'
+import { IconButton } from '../Button'
 import { ListCard, ListGroup, ListRow } from '../ListRow'
 import { checkTime, deviceVerdict } from './deviceVerdict'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
@@ -43,49 +42,7 @@ function StatusRow({ title, word, sub, check, checking, ready, offline, history 
   </ListRow>
 }
 
-/** Numbered stages share a rail. Only completed prerequisites earn a check. */
-function Step({ n, current, title, children }: { n: number; current: number; title: string; children: ReactNode }) {
-  return <li className={s.step} data-state={n < current ? 'done' : n === current ? 'current' : 'future'} aria-current={n === current ? 'step' : undefined}>
-    <span className={s.number} aria-hidden={n < current || undefined}>{n < current ? <Icon id="check" /> : n}</span>
-    <div className={s.stepContent}><h2>{title}{n < current && <span className="sr-only"> – {appConfig.copy.karte.offlineScreen.stepDone}</span>}</h2>{children}</div>
-  </li>
-}
-
-function Guide({ folderName, pick, downloads, actions, ready, registers, registerRows, intro }: {
-  folderName?: string; pick: ReactNode; downloads: ReactNode; actions: ReactNode; ready: boolean; registers: string; registerRows: ReactNode; intro: ReactNode
-}) {
-  const c = appConfig.copy.karte.offlineScreen
-  const p = appConfig.copy.karte.planCopy
-  const a = appConfig.copy.karte.device.alarm
-  const { rows, store, available } = useAlarmReadiness()
-  // a build without push has nothing to set up here (its step says so), so the guide goes on
-  const alarmsReady = available === false || (available === true && !store.optedOut && alarmReady(rows))
-  const [expanded, setExpanded] = useState(false)
-  const [registersOpen, setRegistersOpen] = useState(false)
-  const current = setupStep(!!folderName, ready, alarmsReady)
-  return <>
-    <ListCard className={s.summary}><h2>{c.hero}</h2><small>{c.intro}</small>{intro}</ListCard>
-    <ol className={s.steps}>
-      <Step n={1} current={current} title={p.pick}>{folderName && <small className={s.folder}>{folderName}</small>}{pick && <ListCard>{pick}</ListCard>}</Step>
-      <Step n={2} current={current} title={c.load}><ListCard>{downloads}
-        <ListRow title={c.registers} sub={registers} aria-expanded={registersOpen} onClick={() => setRegistersOpen(!registersOpen)} />
-        {registersOpen && registerRows}{actions}</ListCard></Step>
-      <Step n={3} current={current} title={a.title}>
-        {/* a build without push has nothing to set up: its one line says so */}
-        {available === false ? <AlarmReadinessRows nativeSheet /> : <>
-          <ListCard><ListRow title={alarmsReady ? a.ready : available === null ? c.pending : a.notReady} lead={<Icon id="bell" />}
-            aria-expanded={expanded} onClick={() => setExpanded(!expanded)} /></ListCard>
-          {expanded && <AlarmReadinessRows nativeSheet />}
-        </>}
-      </Step>
-      <Step n={4} current={current} title={c.verify}><small>{c.check}</small></Step>
-    </ol>
-  </>
-}
-
-export default function OfflineScreen({ setup, onSetup, onDetails, onClose, takeRetryRequest }: {
-  takeRetryRequest?: () => boolean; setup: boolean; onSetup: () => void; onDetails: () => void; onClose: () => void
-}) {
+export default function OfflineScreen({ onClose, takeRetryRequest }: { takeRetryRequest?: () => boolean; onClose: () => void }) {
   const k = appConfig.copy.karte
   const c = k.offlineScreen
   const p = k.planCopy
@@ -102,8 +59,8 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose, take
   const online = useNetworkLink()
   const [revision, setRevision] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  useScreenBack(setup ? onDetails : onClose, { foreground: true })
-  const facts = useOfflineFacts(setup, revision)
+  useScreenBack(onClose, { foreground: true })
+  const facts = useOfflineFacts(revision)
   const refresh = async () => {
     setRefreshing(true)
     try { await refreshDevice() } finally { setRefreshing(false); setRevision(n => n + 1) }
@@ -169,41 +126,32 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose, take
     return <ListRow endInTitle key={row.key} lead={<i aria-hidden className={s.lamp} data-status={tone} />} title={row.title}
       sub={row.compared && !current ? row.baseSub : row.sub} end={status} />
   }) : <ListRow title={c.pending} />
-  return <main ref={node => { if (node && takeRetryRequest?.()) void refresh() }} className={s.screen} aria-label={setup ? c.setup : c.title}>
-    <header><IconButton label={c.back} onClick={setup ? onDetails : onClose}><Icon id="chevron-left" /></IconButton>
-      <h1>{setup ? c.setup : c.title}</h1>
+  return <main ref={node => { if (node && takeRetryRequest?.()) void refresh() }} className={s.screen} aria-label={c.title}>
+    <header><IconButton label={c.back} onClick={onClose}><Icon id="chevron-left" /></IconButton>
+      <h1>{c.title}</h1>
     </header>
-    <div className={s.body} key={String(setup)}>
-      {setup ? <Guide folderName={missing ? undefined : plan.folderName} pick={pick} actions={actions} ready={summary.ready}
-        registers={registers} registerRows={registerRows} downloads={<>{planRow}{mapRow}</>}
-        intro={<><div className={s.introSizes}>
-          {plan.totalBytes != null && <span>{p.plans} ≈ {fmtFileSize(plan.totalBytes)}</span>}
-          {summary.mapReady && <span>{k.tools.map} ≈ {fmtFileSize(area.bytes)}</span>}
-        </div>{free && <small>{free}</small>}</>} /> : <>
-        <h2 className={s.verdict} data-status={verdict.tone}><i className={s.lamp} />{verdict.word}</h2>
-        <ListGroup label={c.data}>{planRow}{mapRow}
-          <ListRow title={c.registerWord} end={registers} lead={<i className={s.lamp} data-status={summary.registersReady ? 'ready' : 'warn'} />}
-            aria-expanded={registersOpen} chevron={summary.registersReady} onClick={summary.registersReady ? () => setFold(!fold) : undefined} />
-          {registersOpen && registerRows}
-        </ListGroup>
-        <ListGroup label={c.actions} className={s.actions}>{actions}{pick}
-          {!alarm.linkSession && <ListRow title={c.alarmLabel} lead={<Icon id="bell" />} endInTitle
-            aria-label={alarm.deviceReady ? c.alarmLabel : c.alarmLabel + ' ' + alarmAction}
-            end={!alarm.deviceReady && <span data-status="warn">{alarmAction}</span>}
-            aria-expanded={alarmOpen} onClick={() => setAlarmOpen(!alarmOpen)} />}
-        </ListGroup>
-        {alarmOpen && !alarm.linkSession && <AlarmReadinessRows nativeSheet initiallyOpen />}
-        <ListCard><ListRow title={c.storageGroup} lead={<Icon id="info" />} aria-expanded={explanation} onClick={() => setExplanation(!explanation)} />
-          {explanation && <><div className={s.explain}><strong>{stored}</strong>
-            {poll.okAt != null && <small>{fillTemplate(c.lastAnswer, { t: checkTime(poll.okAt) })}</small>}
-            {sizes.map(item => item.bytes != null && <small key={item.label}>{item.label} · {fmtFileSize(item.bytes)}</small>)}
-            {plan.skippedDeletes && <small>{p.short}</small>}
-            {!!area.total && <small>{coverage(c.tiles, area.count, area.total)}</small>}
-            {free && <small>{free}</small>}<strong>{c.how}</strong><small>{c.delta}</small><small>{c.cadence}</small><small>{c.offlineHelp}</small></div>
-            <ListRow title={c.setup} lead={<Icon id="gear" />} onClick={onSetup} /></>}
-        </ListCard>
-      </>}
+    <div className={s.body}>
+      <h2 className={s.verdict} data-status={verdict.tone}><i className={s.lamp} />{verdict.word}</h2>
+      <ListGroup label={c.data}>{planRow}{mapRow}
+        <ListRow title={c.registerWord} end={registers} lead={<i className={s.lamp} data-status={summary.registersReady ? 'ready' : 'warn'} />}
+          aria-expanded={registersOpen} chevron={summary.registersReady} onClick={summary.registersReady ? () => setFold(!fold) : undefined} />
+        {registersOpen && registerRows}
+      </ListGroup>
+      <ListGroup label={c.actions} className={s.actions}>{actions}{pick}
+        {!alarm.linkSession && <ListRow title={c.alarmLabel} lead={<Icon id="bell" />} endInTitle
+          aria-label={alarm.deviceReady ? c.alarmLabel : c.alarmLabel + ' ' + alarmAction}
+          end={!alarm.deviceReady && <span data-status="warn">{alarmAction}</span>}
+          aria-expanded={alarmOpen} onClick={() => setAlarmOpen(!alarmOpen)} />}
+      </ListGroup>
+      {alarmOpen && !alarm.linkSession && <AlarmReadinessRows nativeSheet initiallyOpen />}
+      <ListCard><ListRow title={c.storageGroup} lead={<Icon id="info" />} aria-expanded={explanation} onClick={() => setExplanation(!explanation)} />
+        {explanation && <div className={s.explain}><strong>{stored}</strong>
+          {poll.okAt != null && <small>{fillTemplate(c.lastAnswer, { t: checkTime(poll.okAt) })}</small>}
+          {sizes.map(item => item.bytes != null && <small key={item.label}>{item.label} · {fmtFileSize(item.bytes)}</small>)}
+          {plan.skippedDeletes && <small>{p.short}</small>}
+          {!!area.total && <small>{coverage(c.tiles, area.count, area.total)}</small>}
+          {free && <small>{free}</small>}<strong>{c.how}</strong><small>{c.delta}</small><small>{c.cadence}</small><small>{c.offlineHelp}</small><small>{c.check}</small></div>}
+      </ListCard>
     </div>
-    {setup && <footer><Button variant="primary" block onClick={onDetails}>{c.finish}</Button></footer>}
   </main>
 }
