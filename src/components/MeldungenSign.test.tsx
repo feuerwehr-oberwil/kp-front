@@ -124,12 +124,12 @@ describe('messages put aside', () => {
   })
 })
 
-describe('the swipe up', () => {
+describe('the swipe into the bar', () => {
   let finger = 0 // a phone numbers every touch anew
   /** jsdom has no PointerEvent: built by hand, as in overlays/swipeDismiss.test */
-  const touch = (type: string, clientY: number, on: Element = document.querySelector('.ml .ml-title')!) => {
+  const touch = (type: string, clientY: number, on: Element = document.querySelector('.ml .ml-title')!, clientX = 100) => {
     if (type === 'pointerdown') finger++
-    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY })
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY })
     for (const [k, value] of Object.entries({ timeStamp: Date.now(), pointerType: 'touch', pointerId: finger })) Object.defineProperty(ev, k, { value })
     fireEvent(on, ev)
   }
@@ -150,6 +150,24 @@ describe('the swipe up', () => {
     swipe(140)
     expect(titles()).toEqual([])
     expect(sign()).not.toBeNull()
+  })
+
+  it('beside the bar it goes left, into the bar, and up is not its way', () => {
+    render(<Screen items={[contact('a')]} />)
+    document.querySelector<HTMLElement>('.ml')!.dataset.beside = 'row'
+    swipe(100)
+    expect(titles()).toHaveLength(1)
+    const drag = (to: number) => {
+      touch('pointerdown', 200, undefined, 400)
+      for (const x of [395, 385, to]) { act(() => { vi.advanceTimersByTime(100) }); touch('pointermove', 200, undefined, x) }
+      act(() => { vi.advanceTimersByTime(100) })
+      touch('pointerup', 200, undefined, to)
+      act(() => { vi.advanceTimersByTime(300) })
+    }
+    drag(370)
+    expect(titles()).toHaveLength(1)
+    drag(300)
+    expect(titles()).toEqual([])
   })
 
   it('with reduced motion a message that came during the swipe stands in its place', () => {
