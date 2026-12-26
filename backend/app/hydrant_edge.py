@@ -26,7 +26,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
 
-import cv2
 import httpx
 import numpy as np
 
@@ -104,6 +103,8 @@ def _points(keys: list[str]) -> list[Point]:
 
 
 def _grow(mask: np.ndarray, cells: float) -> np.ndarray:
+    import cv2
+
     return cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) <= cells
 
 
@@ -128,6 +129,8 @@ def _round_corners(ring: np.ndarray, step: float) -> np.ndarray:
 def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list[Point]]]:
     """The area around the hydrants and the municipalities as closed polygon rings, a gap inside it as
     a hole; [] without a hydrant."""
+    import cv2  # an optional extra (pyproject · georef): without it there is no line, and all else runs
+
     if not hydrants:
         return []
     borders = [[np.array(ring, float) for ring in poly] for poly in municipalities]
@@ -250,7 +253,7 @@ async def tick(db: AsyncSession, *, client: httpx.AsyncClient | None = None) -> 
         borders = await _borders(cli, area) if area and layers else []
         hydrants = await asyncio.to_thread(_points, [row.storage_key for row in layers if row.storage_key])
         polygons = await asyncio.to_thread(edge, hydrants, borders)
-    except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:
+    except (ImportError, httpx.HTTPError, OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:
         _failed = (key, time.monotonic())
         logger.warning("hydrant edge: not made: %s", e)
         return 0

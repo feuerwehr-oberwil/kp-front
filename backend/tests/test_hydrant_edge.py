@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 
-import cv2
 import httpx
 import numpy as np
 import pytest
@@ -14,6 +13,8 @@ from app import hydrant_edge, storage
 from app.models import DeploymentConfig, ReferenceDataset
 from tests.test_building_facts import _login
 from tests.test_underground import TOWN, at
+
+cv2 = pytest.importorskip("cv2")
 
 
 @pytest.fixture(autouse=True)
