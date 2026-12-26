@@ -311,6 +311,7 @@ also works inside the running container ([`DEPLOYMENT.md`](DEPLOYMENT.md) §4).
 | `admin_objects` | Einsatzobjekte + their Modul-PDFs | `objects-load` / `-push` |
 | `admin_checklists` | checklist templates + diagram pages | `checklists-load` / `-push` |
 | `admin_board_templates` | the Tafel's page templates | `board-templates-load` / `-push` |
+| `admin_inventory` | «Geräte»: the vehicles' tool lists and photos | – |
 | `admin_branding` | logo, report logo, favicon | – |
 
 Operations tools of the same family: `admin_postcheck` (the read-only post-Einsatz check, `just

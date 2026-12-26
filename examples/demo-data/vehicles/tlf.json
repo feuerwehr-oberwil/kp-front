@@ -1,0 +1,365 @@
+{
+  "schema": "vehicle-inventory/1",
+  "id": "tlf",
+  "label": "TLF",
+  "sides": [
+    {
+      "id": "links",
+      "label": "Links",
+      "w": 1600,
+      "h": 780
+    },
+    {
+      "id": "rechts",
+      "label": "Rechts",
+      "w": 1600,
+      "h": 780
+    }
+  ],
+  "places": [
+    {
+      "label": "Links, Rolladen vorne",
+      "side": "links",
+      "frame": [
+        0.34,
+        0.2821,
+        0.1875,
+        0.4487
+      ],
+      "items": [
+        {
+          "label": "Blitzleuchten",
+          "qty": "3",
+          "at": [
+            0.3925,
+            0.3795
+          ]
+        },
+        {
+          "label": "Faltsignale",
+          "qty": "4",
+          "at": [
+            0.48,
+            0.3526
+          ]
+        },
+        {
+          "label": "Kübelspritze",
+          "qty": "1",
+          "at": [
+            0.3762,
+            0.6026
+          ]
+        },
+        {
+          "label": "Feuerlöscher CO₂",
+          "qty": "1",
+          "at": [
+            0.4313,
+            0.5449
+          ]
+        },
+        {
+          "label": "Feuerlöscher Pulver",
+          "qty": "1",
+          "at": [
+            0.4675,
+            0.5449
+          ]
+        },
+        {
+          "label": "Feuerlöscher Schaum",
+          "qty": "1",
+          "at": [
+            0.5038,
+            0.5449
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Links, Rolladen Mitte",
+      "side": "links",
+      "frame": [
+        0.5437,
+        0.2821,
+        0.1875,
+        0.3333
+      ],
+      "items": [
+        {
+          "label": "Schlauch 40er",
+          "qty": "6",
+          "at": [
+            0.6375,
+            0.3526
+          ]
+        },
+        {
+          "label": "Schlauch 75er",
+          "qty": "4",
+          "at": [
+            0.6375,
+            0.4936
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Links, Rolladen hinten",
+      "side": "links",
+      "frame": [
+        0.7475,
+        0.2821,
+        0.1875,
+        0.4487
+      ],
+      "items": [
+        {
+          "label": "Behälter mit: Rettungstuch / Wolldecken",
+          "qty": "1",
+          "at": [
+            0.7837,
+            0.3436
+          ]
+        },
+        {
+          "label": "Behälter mit: Absperrband / Unterlegkeile / Kreide",
+          "qty": "1",
+          "at": [
+            0.8425,
+            0.3436
+          ]
+        },
+        {
+          "label": "Erste-Hilfe-Koffer",
+          "qty": "1",
+          "at": [
+            0.9012,
+            0.3436
+          ]
+        },
+        {
+          "label": "Hohlstrahlrohr",
+          "qty": "2",
+          "at": [
+            0.7887,
+            0.4923
+          ]
+        },
+        {
+          "label": "Teilstück",
+          "qty": "1",
+          "at": [
+            0.8925,
+            0.4821
+          ]
+        },
+        {
+          "label": "Stromerzeuger",
+          "qty": "1",
+          "at": [
+            0.7994,
+            0.6026
+          ]
+        },
+        {
+          "label": "Kabelrolle 25 m",
+          "qty": "1",
+          "at": [
+            0.89,
+            0.6026
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Rechts, Rolladen vorne",
+      "side": "rechts",
+      "frame": [
+        0.4725,
+        0.2821,
+        0.1875,
+        0.4487
+      ],
+      "items": [
+        {
+          "label": "Atemschutzgerät",
+          "qty": "4",
+          "at": [
+            0.5437,
+            0.3846
+          ]
+        },
+        {
+          "label": "Reserveflasche",
+          "qty": "4",
+          "at": [
+            0.5238,
+            0.6051
+          ]
+        },
+        {
+          "label": "Handlampe",
+          "qty": "2",
+          "at": [
+            0.5931,
+            0.6385
+          ]
+        },
+        {
+          "label": "Wärmebildkamera",
+          "qty": "1",
+          "at": [
+            0.6356,
+            0.641
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Rechts, Rolladen Mitte",
+      "side": "rechts",
+      "frame": [
+        0.2687,
+        0.2821,
+        0.1875,
+        0.3333
+      ],
+      "items": [
+        {
+          "label": "Schlauch 40er",
+          "qty": "6",
+          "at": [
+            0.3625,
+            0.3526
+          ]
+        },
+        {
+          "label": "Schlauch 75er",
+          "qty": "4",
+          "at": [
+            0.3625,
+            0.4936
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Rechts, Rolladen hinten",
+      "side": "rechts",
+      "frame": [
+        0.065,
+        0.2821,
+        0.1875,
+        0.4487
+      ],
+      "items": [
+        {
+          "label": "Behälter mit: Hebekissen / Steuerorgan / Schläuche",
+          "qty": "1",
+          "at": [
+            0.1125,
+            0.3513
+          ]
+        },
+        {
+          "label": "Behälter mit: Schutzbrillen / Handschuhe / Gehörschutz",
+          "qty": "1",
+          "at": [
+            0.2006,
+            0.3513
+          ]
+        },
+        {
+          "label": "Spreizer",
+          "qty": "1",
+          "at": [
+            0.1275,
+            0.4974
+          ]
+        },
+        {
+          "label": "Schere",
+          "qty": "1",
+          "at": [
+            0.2087,
+            0.4974
+          ]
+        },
+        {
+          "label": "Drucklüfter",
+          "qty": "1",
+          "at": [
+            0.1025,
+            0.6103
+          ]
+        },
+        {
+          "label": "Schaummittel, Kanister 20 l",
+          "qty": "6",
+          "at": [
+            0.165,
+            0.6077
+          ]
+        },
+        {
+          "label": "Ölbindemittel, Sack",
+          "qty": "4",
+          "at": [
+            0.22,
+            0.6077
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Dach",
+      "side": "links",
+      "frame": [
+        0.35,
+        0.0846,
+        0.5625,
+        0.0872
+      ],
+      "items": [
+        {
+          "label": "Schiebeleiter",
+          "qty": "1",
+          "at": [
+            0.65,
+            0.0949
+          ]
+        },
+        {
+          "label": "Saugschlauch",
+          "qty": "4"
+        }
+      ]
+    },
+    {
+      "label": "Fahrerkabine",
+      "side": "links",
+      "frame": [
+        0.0563,
+        0.2051,
+        0.1338,
+        0.3077
+      ],
+      "items": [
+        {
+          "label": "Funkgerät",
+          "qty": "2"
+        },
+        {
+          "label": "Einsatzunterlagen",
+          "qty": "1"
+        },
+        {
+          "label": "Warnweste",
+          "qty": "6"
+        }
+      ]
+    }
+  ]
+}

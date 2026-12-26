@@ -2441,6 +2441,11 @@ document, `backend/app/services/vehicle_inventory.py`) and `inventory:<vehicle>:
 Every device with a login keeps lists and photos for offline (`src/lib/inventory.ts`); an
 Einsatz-Link may read neither.
 
+A prepared folder (`<vehicle>.json` plus `<vehicle>-<photo id>.webp|jpg|png`) goes in with
+`uv run python -m app.admin_inventory validate|load|push <folder>`; the demo's
+[`vehicles/`](../examples/demo-data/vehicles/) is one. A stored photo is skipped, so a new picture
+needs a new id. The Excel import on the page still works on the result.
+
 ## 10. Out of scope for this doc
 - **Device preferences** and **per-incident settings** (`IncidentSettings`) – neither is part of
   the deployment config; where each lives, and why the three doctrine values are set only at
