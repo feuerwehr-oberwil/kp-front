@@ -12,7 +12,7 @@ vi.mock('./rowGlide', () => ({ isGliding: () => false, rowInView: () => visible.
 type Props = { sections: Record<string, string>; point?: { id: string; nonce: number } | null }
 function Rows({ sections, point }: Props) {
   const port = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null)
-  const { openRows, setRowOpen, touch } = useOpenRows({ enabled: true, port, list, point, placeOf: (id) => sections[id], inset: () => 0 })
+  const { openRows, setRowOpen, touch } = useOpenRows({ enabled: true, port, list, point, placeOf: (id) => sections[id], inset: () => 0, foot: () => 0 })
   return <div ref={port} data-testid="port"><div ref={list} onClickCapture={touch}>{Object.keys(sections).map((id) => <button key={id} data-row={id}>{id}</button>)}</div>
     {Object.keys(sections).map((id) => <i key={id} onClick={() => setRowOpen(id, !openRows.has(id))}>toggle {id}</i>)}</div>
 }
@@ -68,8 +68,39 @@ describe('useOpenRows', () => {
     expect(moves()).toHaveLength(2)
     visible.now = false; fireEvent.scroll(screen.getByTestId('port')); resized()
     expect(moves()).toHaveLength(2)
-    // a tap in it brings it back
-    fireEvent.click(screen.getByText('a')); resized()
+    // a tap that makes it grow brings it back, a tap that does not leaves the list alone
+    const a = screen.getByText('a')
+    fireEvent.click(a); resized()
+    expect(moves()).toHaveLength(2)
+    Object.defineProperty(a, 'offsetHeight', { value: 400 })
+    fireEvent.click(a); resized()
     expect(moves()).toHaveLength(3)
+  })
+
+  it('never pulls at a list that a finger moves, its momentum included', () => {
+    render(<Rows sections={{ a: 'in' }} />)
+    toggle('a')
+    vi.mocked(glideRow).mockClear()
+    const port = screen.getByTestId('port')
+    fireEvent.touchMove(port); fireEvent.touchEnd(port); fireEvent.scroll(port)
+    visible.now = false; resized()
+    expect(moves()).toEqual([])
+  })
+
+  it('looks again once a glide has ended, for what changed meanwhile', () => {
+    render(<Rows sections={{ a: 'in' }} />)
+    toggle('a')
+    visible.now = false
+    vi.mocked(glideRow).mock.calls[0][0].onEnd?.()
+    expect(moves()).toHaveLength(2)
+  })
+
+  it('tracks the row that is pointed at, also when another one moves in the same commit', () => {
+    const { rerender } = render(<Rows sections={{ a: 'in', b: 'in' }} />)
+    toggle('b'); toggle('a')
+    vi.mocked(glideRow).mockClear()
+    rerender(<Rows sections={{ a: 'out', b: 'in' }} point={{ id: 'b', nonce: 1 }} />)
+    visible.now = false; resized()
+    expect(moves()).toEqual([['b', 'top'], ['b', undefined]])
   })
 })

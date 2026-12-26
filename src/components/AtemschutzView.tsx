@@ -1238,6 +1238,11 @@ export function AtemschutzView({
     enabled: compact && !focusMode, port: bodyRef, list: listRef, point: activeFocus,
     placeOf: (id) => [phoneIn, phoneSafety, phoneReady, phoneOut].findIndex((l) => l.some((t) => t.id === id)),
     inset: () => nfInset(nfStackRef.current),
+    // the round «+» stands over the port's foot: a card is wholly in view only above it
+    foot: () => {
+      const port = bodyRef.current?.getBoundingClientRect(), fab = document.querySelector('.fab-entry')?.getBoundingClientRect()
+      return port && fab?.height ? Math.max(16, port.bottom - fab.top + 8) : 16
+    },
   })
 
   /* An opened card's Verlauf row may come to stand under the round «+» (FAB), whose circle then sat

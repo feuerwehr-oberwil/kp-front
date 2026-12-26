@@ -17,9 +17,9 @@ export function revealShift(top: number, height: number, from: number, to: numbe
 export const isGliding = (port: HTMLElement) => gliding.has(port)
 
 /** Whether a row is in view as far as it can be: all of it, or from its head when it is taller than the port. */
-export function rowInView(port: HTMLElement, row: HTMLElement, inset: number): boolean {
+export function rowInView(port: HTMLElement, row: HTMLElement, inset: number, foot = 0): boolean {
   const box = row.getBoundingClientRect()
-  return Math.abs(revealShift(box.top - port.getBoundingClientRect().top, box.height, inset, port.clientHeight)) < 1
+  return Math.abs(revealShift(box.top - port.getBoundingClientRect().top, box.height, inset, port.clientHeight - foot)) < 1
 }
 
 const padOf = (list: HTMLElement) => parseFloat(list.style.getPropertyValue(PAD)) || 0
@@ -57,11 +57,12 @@ export function holdRow(port: HTMLElement, row: HTMLElement, change: () => void)
  * `inset` / `foot` = px of the port that something covers at its top / bottom.
  *
  * Returns the function that lets go of the list at once, wherever it is: the row takes its final
- * height, the scroll stays. A finger or a wheel that scrolls the list does the same.
+ * height, the scroll stays. A finger or a wheel that scrolls the list does the same. `onEnd` runs
+ * only when the glide came to its end by itself.
  */
-export function glideRow({ port, list, row, before, to, inset = 0, foot = 0 }: {
+export function glideRow({ port, list, row, before, to, inset = 0, foot = 0, onEnd }: {
   port: HTMLElement; list: HTMLElement; row: HTMLElement
-  before: { height?: number; scrollTop: number }; to?: 'top' | 'middle'; inset?: number; foot?: number
+  before: { height?: number; scrollTop: number }; to?: 'top' | 'middle'; inset?: number; foot?: number; onEnd?: () => void
 }): () => void {
   setPad(list, padOf(list) + (before.height ?? 0))
   port.scrollTop = before.scrollTop
@@ -90,7 +91,7 @@ export function glideRow({ port, list, row, before, to, inset = 0, foot = 0 }: {
     if (!row.isConnected) { stop(); return }
     t0 ??= now
     const x = Math.min(1, (now - t0) / GLIDE_MS)
-    if (x >= 1) { stop(); port.scrollTop = end; return }
+    if (x >= 1) { stop(); port.scrollTop = end; onEnd?.(); return }
     draw(1 - (1 - x) ** 3)
     frame = requestAnimationFrame(step)
   }
