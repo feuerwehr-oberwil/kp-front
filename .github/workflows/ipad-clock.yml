@@ -18,8 +18,6 @@ jobs:
         include:
           - { name: ipad-clock, model: 'iPad Air 11-inch', language: en, tests: 'testClock' }
           - { name: iphone-clock, model: 'iPhone 17', language: en, tests: 'testClock' }
-          - { name: ipad-de, model: 'iPad Air 11-inch', language: de, tests: 'testReviewNotes' }
-          - { name: iphone-fr, model: 'iPhone 17', language: fr, tests: 'testReviewNotes' }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps
@@ -51,7 +49,7 @@ jobs:
           TEST_RUNNER_KP_LANGUAGE: ${{ matrix.language }}
         run: |
           mkdir -p build/out; sysctl hw.memsize hw.ncpu > build/out/machine.txt; vm_stat >> build/out/machine.txt
-          xcrun simctl spawn "$SIM" log stream --level info --style compact --predicate 'process == "App" OR process CONTAINS "KP" OR process CONTAINS "com.apple.WebKit" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS "WebContent"' > build/sim.log 2>&1 &
+          xcrun simctl spawn "$SIM" log stream --level info --style compact --predicate 'process == "App" OR process CONTAINS "KP" OR process == "chronod" OR process == "liveactivitiesd" OR process CONTAINS "com.apple.WebKit" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS "WebContent"' > build/sim.log 2>&1 &
           (while sleep 5; do date +%T; memory_pressure -Q 2>/dev/null | tail -1; ps -axo rss,pcpu,comm | grep -iE "WebKit|KP Vorschau|App.app" | grep -v grep | sort -rn | head -6; done) > build/out/memory.txt 2>&1 &
           only=(); for t in ${{ matrix.tests }}; do only+=("-only-testing:AppUITests/AppUITests/$t"); done
           xcodebuild -project ios/App/App.xcodeproj -scheme AppUITests -configuration Debug -derivedDataPath build/dd -destination "id=$SIM" \
