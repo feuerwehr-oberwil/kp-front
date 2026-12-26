@@ -547,7 +547,7 @@ describe('the Trupp form on the main board’s phone layout', () => {
     expect([...stack.children].map((c) => c.classList.contains(s.searchHides))).toEqual([true, false, true])
     // …and everything stands in one column, in reading order
     const txt = stack.textContent ?? ''
-    const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.pressureLabel, az.funkkanalSection].map((t) => txt.indexOf(t))
+    const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.answerPressure, az.funkkanalSection].map((t) => txt.indexOf(t))
     expect(order.every((n) => n >= 0)).toBe(true)
     expect([...order]).toEqual([...order].slice().sort((a, b) => a - b))
     // the Druck row opens the Druck sheet — the grid is never inline
@@ -570,13 +570,74 @@ describe('the Trupp form on the main board’s phone layout', () => {
     // (in the form: the Tafel's «+ Trupp» cell says the same word since 29.09.2026)
     expect(within(screen.getByRole('dialog')).getByText(az.sectionTeam)).toBeTruthy()
     // the folded Standard line is a CREATE affair — a fresh cylinder's reading is a question
-    expect(screen.getByText(az.newPressureLabel)).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`^${az.newPressureLabel} `) })).toBeTruthy()
 
     cleanup()
     mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()] })
     fireEvent.click(screen.getByRole('button', { name: az.cardMenu }))
     fireEvent.click(await screen.findByRole('menuitem', { name: az.edit }))
-    expect(screen.getByText(az.editPressureLabel)).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`^${az.editPressureLabel} `) })).toBeTruthy()
+  })
+
+  /* A re-entry on the phone reads the last sortie out as lines; a line opens its field in place. */
+  describe('a re-entry', () => {
+    const out = (over: Partial<Trupp> = {}): Trupp => ({ ...aktivTrupp(), readings: [],
+      status: 'raus', exitTime: iso(12 * 60_000), auftrag: 'retten', ziel: 'Kreuzung', ...over })
+    const reenter = (trupp = out()) => {
+      vi.mocked(useIsPhone).mockReturnValue(true)
+      const props = mount({ lite: { subtitle: 'Brand' }, trupps: [trupp] })
+      fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+      return { ...props, form: within(screen.getByRole('dialog')) }
+    }
+    const line = (form: ReturnType<typeof within>, name: string) => form.getByRole('button', { name: new RegExp(`^${name} `) })
+
+    it('says which Trupp, how long it is out, and its last answers', () => {
+      const { form } = reenter()
+      expect(screen.getByRole('dialog', { name: fillTemplate(az.formRedeployTitle, { name: aktivTrupp().name }) })).toBeTruthy()
+      expect(form.getByText(`${az.outFor} 12 min`)).toBeTruthy()
+      expect(line(form, az.auftragLabel).textContent).toContain(az.auftragLabels.retten)
+      expect(line(form, az.zielLabel).textContent).toContain('Kreuzung')
+      expect(form.queryByRole('group', { name: az.auftragLabel })).toBeNull()
+    })
+
+    it('changes an answer in place, and «Anderes» opens the Ziel it needs', () => {
+      const { form } = reenter()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.loeschen }))
+      expect(line(form, az.auftragLabel).textContent).toContain(az.auftragLabels.loeschen)
+      expect(form.queryByRole('group', { name: az.auftragLabel })).toBeNull()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.anderes }))
+      expect(form.getByPlaceholderText(az.zielPlaceholder)).toBeTruthy()
+    })
+
+    it('drops a changed answer with the ✕ — the list always opens on the last sortie', () => {
+      const { form } = reenter()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.loeschen }))
+      fireEvent.click(document.querySelector(`.${s.modalHead} .ip-x`)!)
+      fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+      expect(line(within(screen.getByRole('dialog')), az.auftragLabel).textContent).toContain(az.auftragLabels.retten)
+    })
+
+    it('opens the Ziel when «Anderes» without a word blocks the save', () => {
+      const { form } = reenter(out({ auftrag: 'anderes', ziel: undefined }))
+      fireEvent.click(form.getByRole('button', { name: az.reenterSubmit }))
+      expect(form.getByPlaceholderText(az.zielPlaceholder)).toBeTruthy()
+      expect(form.getByRole('alert').textContent).toContain(az.saveBlockedAuftrag)
+    })
+  })
+
+  // no tile of the new Art shows it, so the save must not write it
+  it('leaves an Auftrag behind that the other Art does not have', async () => {
+    const reactivateTrupp = vi.fn()
+    mount({ reactivateTrupp, trupps: [{ ...aktivTrupp(), kind: 'einfach', entryPressureBar: 0, readings: [], status: 'raus',
+      exitTime: iso(12 * 60_000), auftrag: 'verkehr' }] })
+    fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    fireEvent.click(screen.getByRole('radio', { name: az.kindAtemschutz }))
+    fireEvent.click(screen.getByRole('button', { name: az.reenterSubmit }))
+    await vi.waitFor(() => expect(reactivateTrupp).toHaveBeenCalled())
+    expect(reactivateTrupp.mock.calls[0][1].auftrag).toBeUndefined()
   })
 
   it('a tablet keeps the single screen — the stack is for 375px, not for touch', () => {
@@ -829,7 +890,7 @@ describe('the Reihenfolge menu', () => {
     expect(within(screen.getByRole('dialog')).getByText(az.sectionTeam)).toBeTruthy()
     // …and the Kanal row stands, minus the one a Verkehrstrupp has no cylinder for
     expect(kanalRow()).toBeTruthy()
-    expect(screen.queryByText(az.pressureLabel)).toBeNull()
+    expect(screen.queryByText(az.answerPressure)).toBeNull()
   })
 
   /* The «point at what blocks the save» path keys off the stack alone, so a plain Trupp gets the

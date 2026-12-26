@@ -93,7 +93,14 @@ export const atemschutzCopy = {
     formCreateTitle: 'Trupp anmelden',
     formEditTitle: 'Trupp bearbeiten',
     // «in den Einsatz», nie «einrücken» (09.09.) – siehe die Notiz bei entryAskTitle
-    formRedeployTitle: 'Wieder in den Einsatz',
+    formRedeployTitle: '{name}: wieder in den Einsatz',
+    // the phone form's answer lines (components/TruppAnswers): a re-entry reads the last sortie out,
+    // a new Trupp its defaults, an edit what is recorded; `answerPick` = nobody has answered yet
+    answersLast: 'Wie beim letzten Mal – antippen zum Ändern',
+    answersPreset: 'Schon ausgefüllt – antippen zum Ändern',
+    answersEdit: 'Antippen zum Ändern',
+    answerPressure: 'Druck', // short: the lines' name column is narrow, the spoken name says which one
+    answerPick: 'wählen',
     sectionTeam: 'Trupp',
     // «Auftrag» über den sechs Kacheln (27.09.2026, slim sweep 6) – nicht mehr «Art»: das Wort stand
     // direkt unter «Art des Trupps», und die Karte sagt schon «Auftrag» (editFieldLabels)
@@ -327,7 +334,7 @@ export const atemschutzCopy = {
     // der Fuss des Formulars: ein Verb – der Titel «Trupp anmelden» steht darüber (27.09.2026);
     // der Knopf auf der leeren Tafel sagt weiter newTrupp
     start: 'Anmelden',
-    reenterSubmit: 'Im Einsatz',
+    reenterSubmit: 'Jetzt in den Einsatz',
     // Second path when re-entering: new cylinder, new Auftrag, but not under PA yet – the Trupp
     // waits as a Sicherungstrupp and is started later with «Im Einsatz».
     reenterStandby: 'Bereitstellen',
@@ -953,6 +960,7 @@ export const atemschutzCopy = {
     bottleAskNow: 'Gerade raus, zuletzt {bar} bar. Welche Flasche?',
     bottleSame: 'Gleiche Flasche',
     bottleNew: 'Neue Flasche',
+    bottlePick: 'Flasche wählen',
     saveBlockedBottle: 'Gleiche oder neue Flasche wählen',
     logReenter: 'Trupp {name}: erneuter Eintritt – Eingangsdruck {bar} bar',
     /** …ohne Flasche, also ohne die Zahl – siehe die Notiz bei `logRegister`. ⚠️ Das ist NICHT
