@@ -626,7 +626,9 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     first row stands in the top row, right of the bar, and the further rows hang below it; the room
     is MEASURED (`lib/stripPlace`), and a strip that would lose words or meet a panel there goes
     under the bar as everywhere else. The toasts stand in that top row while no strip does, else right
-    under the strip on its left edge (`useToastPlace`). A mode's instruction and a tool's tip keep
+    under the strip on its left edge (`useToastPlace`). Beside the bar both are a piece of the bar's
+    row: its material, its height and its corner `--r-bar`, `--bar-pad` round their buttons; the strip's
+    arrow and its swipe go left, into the bar (under the bar: up). A mode's instruction and a tool's tip keep
     the phone's foot lane (`--msg-lane-bottom`, 15-mobile), one `--float-gap` above THE floating
     row (below) – while a tool is out, above the highest piece of the tool stack, measured
     (lib/floatRow · stackLane, 30.10.2026) – never beside a piece of it. A repeat REPLACES (18.10.2026): a toast that can come again — per tap, per sync
@@ -662,7 +664,7 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
     door. **Every row can be put ASIDE on this device** (owner, 24.12.2026: «no message is
-    persistently there»): the arrow on the first row or a swipe up takes the whole strip into one
+    persistently there»): the arrow on the first row or a swipe towards the bar (up; left beside it) takes the whole strip into one
     sign in the top bar (`MeldungenSign`: the tone, «Meldungen» and the number), a tap brings it back.
     The Atemschutz alarm and the Notfall too; their tone, the OS notification and the other devices
     go on. A row comes back alone when it gets worse – a louder tone, or a new entry in its `facts`

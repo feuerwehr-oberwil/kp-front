@@ -56,7 +56,7 @@ import { foldAway, handFocus, useSwipeFold } from '../lib/useSwipeFold'
 //
 // ⚠️ Every row can be put ASIDE on this device since 24.12.2026 (owner: «no message is persistently
 // there … in the heat of battle you just need a couple of seconds where you have an empty screen»):
-// the arrow on the first row, or a swipe up, and all rows of the moment go into ONE sign in the top
+// the arrow on the first row, or a swipe towards the bar (up, left beside it), and all rows of the moment go into ONE sign in the top
 // bar (MeldungenSign), the Atemschutz alarm and the Notfall with them. That is no disclosure by
 // default: rows arrive open, and one that gets worse comes back alone (lib/meldungenFold). The ✕ is
 // something else, it ends a message.
@@ -166,7 +166,8 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   return <>{spoken}{host ? createPortal(strip, host) : strip}</>
 }
 
-/** Puts every row aside (lib/meldungenFold) – the swipe up for a mouse, a keyboard and a glove. */
+/** Puts every row aside (lib/meldungenFold) – the swipe for a mouse, a keyboard and a glove. It
+ *  points at the bar: up, and left where the strip stands beside it (08-toasts · `.ml-fold`). */
 function FoldArrow({ onFold }: { onFold: (e: MouseEvent) => void }) {
   const label = appConfig.copy.meldeleiste.fold
   return (

@@ -101,7 +101,9 @@
   overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--glass-line); border-radius: var(--r-sm);
   box-shadow: var(--e4); animation: ml-in .16s var(--ease); }
-@keyframes ml-in { from { opacity: 0; transform: translateY(-8px); } }
+/* out of the bar: down from under it, or to the right beside it (a variable, so that a new place does
+   not start the animation again) */
+@keyframes ml-in { from { opacity: 0; transform: var(--ml-from, translateY(-8px)); } }
 /* NO tone edge on any row (29.09.2026, follow-ups; the alarm lost its red bar in sweep 3 T13):
    a row's tone is its leading glyph's colour and nothing else (docs/ui-conventions.md · «Messages – ONE surface» –
    «never an edge»). Every Meldung carries an `icon` (lib/meldungen · required), so no row is left
@@ -463,6 +465,11 @@
   .ml[data-beside] { top: calc(16px + env(safe-area-inset-top)); left: var(--ml-x); margin: 0;
     right: calc(max(16px, env(safe-area-inset-right)) + var(--rail-w) + 24px);
     max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  /* beside the bar a message is a piece of the bar's row: its material, its corner and its --bar-pad
+     round the buttons at the right end, which keep THE corner */
+  .ml[data-beside] { --ml-from: translateX(-8px); background: var(--glass); border-radius: var(--r-bar); }
+  .ml[data-beside] > .ml-row { padding-right: var(--bar-pad); }
+  .ml[data-beside] .ml-fold .i { transform: rotate(-90deg); }
   .ml[data-beside='hang'] { right: max(var(--lane-r), var(--dock-at, 0px)); }
   /* the first row is as high as the bar: their two feet are one line (the strip's border is 1px) */
   .ml[data-beside] > .ml-row:first-child { min-height: calc(var(--rail-top) - env(safe-area-inset-top) - 34px); }
@@ -475,8 +482,17 @@
      under the strip, on its left edge – the Karte home's alarm card stands left of both. Not over the
      full-screen picture (lib/ui · openPhoto), whose ✕ is up there: then under the bar as everywhere */
   :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] { --nudge-reserve: 0px;
-    left: var(--ml-x); right: max(var(--lane-r), var(--dock-at, 0px), calc(100vw - var(--ml-x) - 860px)); }
+    left: var(--ml-x); right: max(var(--lane-r), var(--dock-at, 0px), calc(100vw - var(--ml-x) - 860px));
+    /* room for three pills, wrapped ones too: what does not fit goes up, over the strip */
+    max-height: max(60dvh, 320px); }
   :root:not(:has(.ml, .photo-view)) .toaster[data-beside] { top: calc(16px + env(safe-area-inset-top)); }
+  /* under a strip of one row the same 8px as under one whose rows hang */
+  :root:has(.ml[data-beside='row']):not(:has(.photo-view)) .toaster[data-beside] { top: calc(var(--rail-top) - 8px); }
+  /* …and look like the strip there: the bar's height, corner, edge and shadow */
+  :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] > .toast {
+    min-height: calc(var(--rail-top) - env(safe-area-inset-top) - 32px); border-color: var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4);
+    --r-msg-in: var(--r-ctl); --toast-end: var(--bar-pad); --toast-inset: var(--r-bar); }
+  .toaster[data-beside] > .toast:has(> .toast-x, > .toast-actions) { padding-right: var(--toast-end, var(--sp-2)); }
   /* the Verlauf stands beside the work (10-journal · --jr-lane): the lane ends left of it, too */
   :root:has(.journal-drawer) :is(.ml, .toaster) {
     --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 24px); }
@@ -527,7 +543,7 @@
 /* the running-out line: full at the start, empty when the pill leaves (duration inline, per toast).
    Inset by the corner on both sides, so it stays a straight line and never bends round the corner
    into something that reads as a border. */
-.toast-life { position: absolute; left: var(--r-sm); right: var(--r-sm); bottom: 0; height: 2px; pointer-events: none;
+.toast-life { position: absolute; left: var(--toast-inset, var(--r-sm)); right: var(--toast-inset, var(--r-sm)); bottom: 0; height: 2px; pointer-events: none;
   border-radius: 1px; background: var(--ink-22); transform-origin: left center;
   animation: toastLife linear forwards; }
 @keyframes toastLife { to { transform: scaleX(0); } }
