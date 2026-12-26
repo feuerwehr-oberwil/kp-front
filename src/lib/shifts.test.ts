@@ -4,7 +4,7 @@ import {
   bandCounts, bandSplitPlan, mergePersonShifts, splitShiftAtBand,
   bandCoverFraction, barGeometry,
   ceilSlot, unshownShifts,
-  conflictingShiftIds, coverage, draftBand, draftShift, dragShift, floorSlot,
+  conflictingShiftIds, coverage, coverageNow, draftBand, draftShift, dragShift, floorSlot,
   intervalSpan, overlaps, shiftInBand, shiftSpan, shiftsFor, sortBands,
   timeAtFraction, timelineSpan, fitSpan, fitScrollLeft, nextHorizon,
 } from './shifts'
@@ -252,6 +252,40 @@ describe('coverage — the hole at 02:00 a wall of bars hides', () => {
     const slots = coverage([], att, span, ms(T(14)))
     expect(at(slots, T(13)).actual).toBe(1)
     expect(at(slots, T(15)).actual).toBe(0)
+  })
+
+  it('counts the running slot at now itself, not at its middle', () => {
+    const att: AttendanceState = {
+      p1: { status: 'present', displayNameSnapshot: 'M', intervals: [{ from: T(12) }] },
+      p2: { status: 'present', displayNameSnapshot: 'H', intervals: [{ from: T(12), to: T(13) }, { from: T(14, 4) }] },
+      p3: { status: 'left', displayNameSnapshot: 'K', intervals: [{ from: T(12), to: T(14, 3) }] },
+    }
+    const list = [{ ...shift('a', 'p1', T(12), T(14, 10)), confirmed: true }]
+    for (const now of [T(14, 5), T(14, 9)]) {
+      const slots = coverage(list, att, span, ms(now))
+      expect(at(slots, T(14))).toMatchObject({ planned: 1, available: 0, actual: 2 })
+      expect(at(slots, T(14))).toMatchObject(coverageNow(list, att, ms(now)))
+      expect(at(slots, T(14, 30)).actual).toBe(0)
+    }
+  })
+
+  it('counts a person once per state, however many of their shifts overlap', () => {
+    const list = [
+      { ...shift('a', 'p1', T(12), T(15)), confirmed: true },
+      { ...shift('b', 'p1', T(13), T(16)), confirmed: true },
+      shift('c', 'p2', T(12), T(15)),
+      shift('d', 'p2', T(13), T(16)),
+    ]
+    const now = ms(T(14, 5))
+    expect(coverageNow(list, {}, now)).toEqual({ planned: 1, available: 1, actual: 0 })
+    const slots = coverage(list, {}, span, now)
+    expect(at(slots, T(13, 30))).toMatchObject({ planned: 1, available: 1 })
+    expect(at(slots, T(14, 30))).toMatchObject({ planned: 1, available: 1 })
+  })
+
+  it('does not count somebody whose old entry says «left» without a time', () => {
+    const att: AttendanceState = { p1: { status: 'left', displayNameSnapshot: 'M', checkedInAt: T(12) } }
+    expect(coverageNow([], att, ms(T(14, 5))).actual).toBe(0)
   })
 
   it('covers the window in half-hour slots', () => {

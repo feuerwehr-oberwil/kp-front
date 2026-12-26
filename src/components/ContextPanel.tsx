@@ -20,6 +20,7 @@ import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { useFieldDraft } from '../lib/useFieldDraft'
 import { Combo } from './Combo'
 import { ClearableInput } from './ClearableInput'
+import { WrapField } from './WrapField'
 import { Stepper } from './Stepper'
 import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
@@ -76,16 +77,19 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
         ariaLabel={fieldKey} />
     )
   }
-  // no options → THE one-line field, in the panel's grey: its ✕ empties it, and it commits when
-  // left. A measured gas (the Messpunkt's CO, Ex, O₂, H₂S) never comes here: its row is
+  // no options → the panel's text field: its ✕ empties it, it commits when left, and a long text
+  // wraps (WrapField). A measured gas (the Messpunkt's CO, Ex, O₂, H₂S) never comes here: its row is
   // ReadingParts · MeasuredField.
   if (!options?.length) {
+    const cls = isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'
     return (
-      // an emptied count text commits at once: the stepper takes the row over, and this field
-      // goes without a blur
-      <ClearableInput className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
-        onChange={(v) => (kind === 'count' && !v.trim() ? onCommit('') : onInput(v))}
-        onCommit={(v) => { if (kind !== 'count' || v.trim()) onCommit(v) }} />
+      <WrapField value={value} className={cls}>
+        {/* an emptied count text commits at once: the stepper takes the row over, and this field
+            goes without a blur */}
+        <ClearableInput className={cls} value={value} placeholder={placeholder}
+          onChange={(v) => (kind === 'count' && !v.trim() ? onCommit('') : onInput(v))}
+          onCommit={(v) => { if (kind !== 'count' || v.trim()) onCommit(v) }} />
+      </WrapField>
     )
   }
   // any list, short or long, roster or station list → the dropdown with free typing: the search

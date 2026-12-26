@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { ReadinessKey, ReadinessRow } from './alarmReadiness'
+import { onPushRegistration, pushRegistration, pushSubscribed, type Registration } from './push'
 
 // Did the open app reach the server? The Karte head shows «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 – karte/AlarmReadiness · AlarmReadyPill).
 // The two always-on watches that bring an alarm to the screen report every round here: the
@@ -36,10 +38,58 @@ export function pollReadiness(h: AlarmPollHealth, now: number): 'ready' | 'down'
 
 export interface NativeReadiness { offline: boolean; alarm: boolean }
 
-/** Web follows the connection alone. Native stays amber until its offline copy and alarm are ready. */
-export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null) {
+/** Red without a connection, on every device. Web is amber while push is known to be missing
+ *  (`pushMissing`): the open app hears an alarm, the locked device does not. Native stays amber until
+ *  its offline copy and alarm are ready. */
+export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null, pushMissing = false) {
   if (connection === 'down') return 'down'
+  if (device === undefined && pushMissing) return 'warn'
   return device === undefined || (device?.offline && device.alarm) ? 'ready' : 'warn'
+}
+
+/** Is push KNOWN to be missing on this browser: refused, never allowed, not registered, or its
+ *  subscription gone (`held` false)? A registration under way is unknown until its result is in, however
+ *  long it takes. Never where the station sends no push (nobody can change that on the device), while
+ *  its answer is open (`available` null), after «Mitteilungen ausschalten», or without an account. */
+export function pushMissing(rows: readonly ReadinessRow[], c: {
+  available: boolean | null; optedOut: boolean; account: boolean; registration: Registration | null; held: boolean | null
+}): boolean {
+  if (!c.available || c.optedOut || !c.account) return false
+  const red = (key: ReadinessKey) => rows.some((r) => r.key === key && r.state === 'red')
+  if (red('permission')) return true
+  if (!c.registration || c.registration === 'pending') return false
+  return c.registration === 'failed' || c.held === false || red('subscription')
+}
+
+/** The rows as the sign says it: a registration known to be missing is red with its «Erneuern», whatever
+ *  date the device's record holds. While the permission is what is missing, that row stands for it. */
+export function liveRows(rows: readonly ReadinessRow[], missing: boolean): readonly ReadinessRow[] {
+  if (!missing || rows.some((r) => r.key === 'permission' && r.state === 'red')) return rows
+  return rows.map((r) => (r.key === 'subscription' && r.state === 'ok' ? { ...r, state: 'red', fix: 'renew', sub: 'none', at: null } : r))
+}
+
+/** the last look, one for every surface: the sign and its open details never say two things */
+let lastSeen: { registration: Registration | null; held: boolean | null } | null = null
+const seenListeners = new Set<() => void>()
+const onSeen = (fn: () => void) => { seenListeners.add(fn); return () => { seenListeners.delete(fn) } }
+const readSeen = () => lastSeen
+
+/** What `pushMissing` asks of the browser: this page's registration, and whether it holds a
+ *  subscription – looked at again whenever `again` moves. `held` is unknown right after a
+ *  registration ended, until it was looked at. */
+export function usePushState(again: unknown): { registration: Registration | null; held: boolean | null } {
+  const registration = useSyncExternalStore(onPushRegistration, pushRegistration, pushRegistration)
+  const seen = useSyncExternalStore(onSeen, readSeen, readSeen)
+  useEffect(() => {
+    let alive = true
+    void pushSubscribed().then((held) => {
+      if (!alive || (lastSeen?.held === held && lastSeen.registration === registration)) return
+      lastSeen = { registration, held }
+      for (const fn of seenListeners) fn()
+    })
+    return () => { alive = false }
+  }, [registration, again])
+  return { registration, held: seen?.registration === registration ? seen.held : null }
 }
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }

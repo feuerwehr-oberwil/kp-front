@@ -1121,6 +1121,12 @@ What the browser and installed PWA show offline:
 - **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
   The lamp stays green for 60 seconds after the incident list or Divera pool answers.
   A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
+  In a browser the sign is amber «Mitteilungen fehlen» while the poll works but push is known to be
+  missing (refused, never allowed, not registered, or the browser lost its subscription). It stays
+  green after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
+  unknown – a registration under way counts as unknown (`lib/alarmPollHealth · pushMissing`).
+  The «Alarm-Abo» row behind it (also in the Einstellungen and on the nudge card) says the same and
+  offers «Erneuern» (`liveRows`).
   A phone shows only the lamp. A tap shows connection details and notification setup.
   The lamp stays hidden until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
@@ -1231,8 +1237,9 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
 - **The running chip** (owner's pick 6A, 23.10.2026, sweep F.2) names the first REAL Einsatz —
   an Übung only when nothing but Übungen runs — with its short address, and ONE «+N» for every other
   open one, Einsätze and Übungen together (no separate Übung count). The name opens that Einsatz;
-  «+N» opens the menu, which lists them all. It stands in the bar on both devices — on a phone
-  between the menu button and the search (owner: «there is enough space in the peacetime mode»; it
+  «+N» opens the menu, which lists them all, and is red on white while another REAL Einsatz has an
+  Atemschutz alarm (its spoken name says so). It stands in the bar on both devices — on a phone
+  between the menu button and the search, the name on a line of its own (owner: «there is enough space in the peacetime mode»; it
   was a strip under the bar), where it takes what the two leave: the title and the address end in
   «…», «+N» never gives way. Only the phone's Checkliste, whose bar holds the library's field, keeps
   it as a strip under the bar. The Einsatz's own bar (IncidentSwitcher, the title ▾) is not this button.

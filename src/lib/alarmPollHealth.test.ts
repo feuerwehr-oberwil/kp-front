@@ -41,4 +41,9 @@ describe('readinessTone for the Karte dot', () => {
     expect(readinessTone('ready', device)).toBe(tone)
     expect(readinessTone('down', device)).toBe('down')
   })
+
+  it('web is amber without push, but a lost connection stays red', () => {
+    expect(readinessTone('ready', undefined, true)).toBe('warn')
+    expect(readinessTone('down', undefined, true)).toBe('down')
+  })
 })
