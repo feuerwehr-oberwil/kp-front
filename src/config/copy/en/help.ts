@@ -517,7 +517,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'All devices see the same incident live.' },
           { kind: 'list', items: [
             'Changes are synced automatically; the indicator on top shows the state.',
-            'When two devices change different details of the same object, both stay. When they change the same detail, the one sent later counts, and the log says so.',
+            'When two devices change different details of the same object, for example its name and its position, both stay. When they change the same detail, the one sent later counts, and the log says so. Position, rotation and shape count together as one detail.',
             '**View only**: viewers see the map live, without the tactical tools.',
           ] },
           { kind: 'sub', text: 'Offline' },

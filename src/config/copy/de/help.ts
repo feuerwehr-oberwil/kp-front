@@ -539,7 +539,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Alle Geräte sehen denselben Einsatz live.' },
           { kind: 'list', items: [
             'Änderungen werden automatisch synchronisiert. Die Anzeige oben zeigt den aktuellen Stand.',
-            'Ändern zwei Geräte verschiedene Angaben am selben Objekt, bleiben beide. Ändern sie dieselbe Angabe, gilt die später übermittelte, und der Verlauf nennt es.',
+            'Ändern zwei Geräte verschiedene Angaben am selben Objekt, zum Beispiel Name und Position, bleiben beide. Ändern sie dieselbe Angabe, gilt die später übermittelte, und der Verlauf nennt es. Position, Drehung und Form zählen zusammen als eine Angabe.',
             '**Nur ansehen**: Betrachter sehen die Karte live, ohne die taktischen Werkzeuge.',
           ] },
           { kind: 'sub', text: 'Offline' },

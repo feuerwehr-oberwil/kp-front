@@ -515,7 +515,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tutti i dispositivi vedono lo stesso intervento in tempo reale.' },
           { kind: 'list', items: [
             'Le modifiche vengono sincronizzate automaticamente; l’indicatore in alto mostra lo stato.',
-            'Se due dispositivi cambiano dati diversi dello stesso oggetto, restano entrambi. Se cambiano lo stesso dato, vale quello trasmesso dopo, e il diario lo dice.',
+            'Se due dispositivi cambiano dati diversi dello stesso oggetto, per esempio il nome e la posizione, restano entrambi. Se cambiano lo stesso dato, vale quello trasmesso dopo, e il diario lo dice. Posizione, rotazione e forma contano insieme come un solo dato.',
             '**Solo visualizzazione**: gli osservatori vedono la mappa in tempo reale, senza gli strumenti tattici.',
           ] },
           { kind: 'sub', text: 'Offline' },

@@ -515,7 +515,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tous les appareils voient la même intervention en direct.' },
           { kind: 'list', items: [
             'Les modifications sont synchronisées automatiquement ; l’indicateur en haut montre l’état.',
-            'Si deux appareils changent des données différentes du même objet, les deux restent. S’ils changent la même donnée, celle transmise en dernier est retenue, et le journal le dit.',
+            'Si deux appareils changent des données différentes du même objet, par exemple le nom et la position, les deux restent. S’ils changent la même donnée, celle transmise en dernier est retenue, et le journal le dit. Position, rotation et forme comptent ensemble comme une seule donnée.',
             '**Consultation** : les observateurs voient la carte en direct, sans les outils tactiques.',
           ] },
           { kind: 'sub', text: 'Hors ligne' },
