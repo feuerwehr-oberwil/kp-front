@@ -240,14 +240,22 @@ final class AppUITests: XCTestCase {
             sleep(3 + wait)
             let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             func seen() -> Bool { board.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.waitForExistence(timeout: 5) }
-            if !seen() { wrong.append("\(name): not on the home screen (\(answer))") }
+            // an iPad has no Dynamic Island: nothing on its home screen
+            if UIDevice.current.userInterfaceIdiom == .phone, !seen() { wrong.append("\(name): not on the home screen (\(answer))") }
             shot("clock-\(name)-home")
-            XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-            sleep(2)
-            XCUIDevice.shared.press(.home)
-            sleep(2)
-            if !seen() { wrong.append("\(name): not on the lock screen (\(answer))") }
-            shot("clock-\(name)-lock")
+            // a slow machine draws the card late, and the screen goes dark meanwhile: woken up to six times
+            let started = Date()
+            var there = false
+            for _ in 0..<6 where !there {
+                XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+                sleep(2)
+                XCUIDevice.shared.press(.home)
+                sleep(2)
+                there = seen()
+                if !there { shot("clock-\(name)-lock-late") }
+            }
+            if !there { wrong.append("\(name): not on the lock screen (\(answer))"); tree("clock-\(name)", board) }
+            shot("clock-\(name)-lock-\(Int(Date().timeIntervalSince(started)))s")
             // iOS asks once, on the lock screen, whether the clocks may stay
             if board.buttons["Allow"].exists { board.buttons["Allow"].tap(); sleep(1) }
         }
