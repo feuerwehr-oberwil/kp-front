@@ -48,3 +48,21 @@ describe('the help a phone reads', () => {
     })
   }
 })
+
+// The Rapport's columns and the page beside the Karte exist on some screens only.
+describe('the help about wide screens', () => {
+  const COLUMNS = /Spalten|columns|colonnes|colonne/
+  const PIXELS = '2200'
+  const read = (copy: typeof de, id: string, d: typeof desk) => copy.helpText.sections.filter((s) => s.id === id)
+    .flatMap((s) => s.blocks).filter((b) => b.kind !== 'intro' && helpShows(b.only, d))
+    .map((b) => (b.kind === 'list' ? b.items.join(' ') : 'text' in b ? b.text : '')).join(' ')
+  for (const [name, copy] of [['de', de], ['en', en], ['fr', fr], ['it', itCopy]] as const) {
+    it(`${name}: columns off a phone, the page beside the Karte on a very wide screen`, () => {
+      const c = copy as typeof de
+      expect(read(c, 'rapport', phone)).not.toMatch(COLUMNS)
+      expect(read(c, 'rapport', touchTablet)).toMatch(COLUMNS)
+      expect(read(c, 'navigation', desk)).not.toContain(PIXELS)
+      expect(read(c, 'navigation', { ...desk, large: true })).toContain(PIXELS)
+    })
+  }
+})
