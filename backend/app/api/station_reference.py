@@ -38,7 +38,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, R
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import compact_reference, geocode, houses, object_footprints, plan_tiles, underground
+from .. import compact_reference, geocode, houses, hydrant_edge, object_footprints, plan_tiles, underground
 from ..auth.dependencies import _admin_session_valid, get_current_user
 from ..auth.incident_link import link_page_owns_session, read_link_session
 from ..building_facts import _street_of
@@ -424,6 +424,23 @@ async def reference_houses(
     ``enabled: false`` = off (``HOUSES_WFS=``), ``fetchedAt: null`` = not asked yet,
     ``?have=<fetchedAt>`` → ``unchanged: true`` and no geometry."""
     return await _outlines(request, await anyio.to_thread.run_sync(houses.payload, have), form)
+
+
+@router.get(
+    "/hydrant-edge",
+    response_class=Response,
+    responses={200: {"content": {"application/json": {}}, "description": "The stored line (app/hydrant_edge)"}},
+)
+async def reference_hydrant_edge(
+    request: Request,
+    reader: StationReader,
+    have: str | None = Query(default=None, max_length=64, description="The `fetchedAt` this device already holds"),
+    form: Form = None,
+) -> Response:
+    """Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon
+    (app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its
+    line is not made yet."""
+    return await _outlines(request, await anyio.to_thread.run_sync(hydrant_edge.payload, have), form)
 
 
 # --- the building at a point --------------------------------------------------------------------

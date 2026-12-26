@@ -116,6 +116,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     layerUndergroundCount: '{n} costruzioni · misurazione ufficiale',
     layerUndergroundLoading: 'Caricamento …',
     layerUndergroundNone: 'Non disponibile – non ancora caricato o non configurato',
+    hydrantEdge: 'Fine dei dati degli idranti',
     layerGroupPlans: 'Piani',
     layerPlan: 'Piano ({plan}) · {name}',
     layerPlanSub: 'Rilasciato dal corpo',

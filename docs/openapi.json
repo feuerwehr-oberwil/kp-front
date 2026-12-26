@@ -8771,6 +8771,106 @@
         }
       }
     },
+    "/api/reference/hydrant-edge": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Reference Hydrant Edge",
+        "description": "Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon\n(app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its\nline is not made yet.",
+        "operationId": "reference_hydrant_edge_api_reference_hydrant_edge_get",
+        "parameters": [
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `fetchedAt` this device already holds",
+              "title": "Have"
+            },
+            "description": "The `fetchedAt` this device already holds"
+          },
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored line (app/hydrant_edge)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reference/building": {
       "get": {
         "tags": [

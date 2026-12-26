@@ -2616,6 +2616,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reference/hydrant-edge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reference Hydrant Edge
+         * @description Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon
+         *     (app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its
+         *     line is not made yet.
+         */
+        get: operations["reference_hydrant_edge_api_reference_hydrant_edge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reference/building": {
         parameters: {
             query?: never;
@@ -14158,6 +14180,43 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The stored set (app/houses) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reference_hydrant_edge_api_reference_hydrant_edge_get: {
+        parameters: {
+            query?: {
+                /** @description The `fetchedAt` this device already holds */
+                have?: string | null;
+                /** @description `c1` = outlines in columns (app/compact_reference) */
+                form?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored line (app/hydrant_edge) */
             200: {
                 headers: {
                     [name: string]: unknown;

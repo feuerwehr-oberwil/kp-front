@@ -149,6 +149,8 @@ export const karteCopy = {
     layerUndergroundCount: '{n} Bauten · amtliche Vermessung',
     layerUndergroundLoading: 'Wird geladen …',
     layerUndergroundNone: 'Nicht verfügbar – noch nicht geladen oder nicht eingerichtet',
+    // auf der feinen Linie um die Hydranten-Daten (components/HydrantEdge)
+    hydrantEdge: 'Ende der Hydranten-Daten',
     layerGroupPlans: 'Pläne',
     layerPlan: 'Plan ({plan}) · {name}',
     layerPlanSub: 'Von der Station freigegeben',

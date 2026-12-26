@@ -1,0 +1,106 @@
+"""Where the hydrant data ends (`app/hydrant_edge.py`): what lies inside the line, and when it is
+made again. The municipality 9999 is app/underground's synthetic 2 × 2 km square."""
+
+from __future__ import annotations
+
+import json
+
+import cv2
+import httpx
+import numpy as np
+import pytest
+
+from app import hydrant_edge, storage
+from app.models import DeploymentConfig, ReferenceDataset
+from tests.test_building_facts import _login
+from tests.test_underground import TOWN, at
+
+
+@pytest.fixture(autouse=True)
+def _fresh(monkeypatch, tmp_path):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    monkeypatch.setattr(hydrant_edge, "_failed_at", None)
+
+
+def inside(rings: list, e: float, n: float) -> bool:
+    x0, y0 = at(0, 0)
+
+    def px(p) -> tuple[float, float]:
+        return ((p[0] - x0) * 1e5, (p[1] - y0) * 1e5)
+
+    return any(cv2.pointPolygonTest(np.array([px(p) for p in r], np.float32), px(at(e, n)), False) >= 0 for r in rings)
+
+
+def test_the_line_holds_every_hydrant_and_the_whole_municipality():
+    village = [at(3000 + 100 * i, 700 + 100 * j) for i in range(6) for j in range(7)]
+    alone = at(9000, 9000)
+    rings = hydrant_edge.edge([at(1500, 1000), *village, alone], [[[(p[0], p[1]) for p in TOWN]]])
+    assert len(rings) == 2  # the farm far away has its own
+    assert all(inside(rings, e, 1000) for e in (1500, 2500, 3000, 3500))  # the gap to the village is closed
+    assert inside(rings, 50, 1950)  # a wood of the municipality: no hydrant, but known
+    assert inside(rings, 9000, 9000)
+    assert not inside(rings, 3800, 1000)  # past the village's last hydrant
+    assert not inside(rings, 3000, 1700)
+
+
+def test_a_lone_hydrant_beside_the_area_is_not_joined_by_a_narrow_neck():
+    rings = hydrant_edge.edge([at(1000, 1000), at(3000, 1000)], [[[(p[0], p[1]) for p in TOWN]]])
+    assert len(rings) == 2
+    assert inside(rings, 3000, 1000) and not inside(rings, 2500, 1000)
+
+
+def test_no_hydrant_no_line_and_a_stray_coordinate_is_refused():
+    assert hydrant_edge.edge([], [[[(p[0], p[1]) for p in TOWN]]]) == []
+    with pytest.raises(ValueError, match="span"):
+        hydrant_edge.edge([at(0, 0), (0.0, 0.0)], [])
+
+
+async def test_made_once_then_again_with_a_new_file_and_served(client, db_session, editor):
+    layer = {
+        "id": "lk-hydrant",
+        "label": "Hydranten",
+        "vectorKind": "point",
+        "geojson": "/api/reference/geo%3Ahydrant?v=1",
+    }
+    config = await db_session.get(DeploymentConfig, 1) or DeploymentConfig(id=1)
+    config.config_json = {"map": {"serviceArea": {"municipalities": [9999]}}, "referenceLayers": [layer]}
+    points = [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": at(500, 500)}}]
+    storage.put_bytes("reference/h.json", json.dumps({"type": "FeatureCollection", "features": points}).encode())
+    row = ReferenceDataset(
+        id="geo:hydrant", kind="geo", source_type="upload", current_version=1, storage_key="reference/h.json"
+    )
+    db_session.add_all([config, row])
+    await db_session.commit()
+    asked: list[str] = []
+    down = False
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if down:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"feature": {"geometry": {"type": "Polygon", "coordinates": [TOWN]}}})
+
+    await _login(client, editor)
+    assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+        assert await hydrant_edge.tick(db_session, client=c) == 1
+        assert await hydrant_edge.tick(db_session, client=c) == 0
+        assert len(asked) == 1  # nothing changed: nobody asked
+        body = (await client.get("/api/reference/hydrant-edge")).json()
+        assert body["count"] == 1 and body["geometry"]["type"] == "MultiPolygon"
+        held = (await client.get("/api/reference/hydrant-edge", params={"have": body["fetchedAt"]})).json()
+        assert held["unchanged"] is True and "geometry" not in held
+
+        row.current_version = 2
+        await db_session.commit()
+        down = True
+        assert await hydrant_edge.tick(db_session, client=c) == 0
+        assert (await client.get("/api/reference/hydrant-edge")).json() == body  # the held line stays
+        down = False
+        hydrant_edge._failed_at = None
+        assert await hydrant_edge.tick(db_session, client=c) == 1
+
+        config.config_json = {**config.config_json, "referenceLayers": []}
+        await db_session.commit()
+        await hydrant_edge.tick(db_session, client=c)
+        assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
