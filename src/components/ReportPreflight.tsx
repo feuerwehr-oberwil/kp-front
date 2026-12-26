@@ -1601,7 +1601,7 @@ export function ReportPreflight({
         <div className="ip-body report-preflight-body" data-phone-tab={phoneTab} ref={bodyRef}>
           {headInBody && head}
           {/* TWO columns on a wide screen (one below 1080px; from 2200px the Kroki, the Formulare and
-              «Teilen» stand in a third – 13-incident.css), because the rapport is
+              «Teilen» stand in a third, and from 2800px the form takes two – 13-incident.css), because the rapport is
               worked in two different ways and they interleave: the FORM is typed straight through
               — dispatch readout, Zusammenfassung, the Zeiten, Bemerkungen — while the ROUND-UP
               beside it (wer und was war da: Anwesenheit · Mittel · Partner · Beilagen, then what

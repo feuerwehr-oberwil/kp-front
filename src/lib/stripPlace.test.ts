@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { placeStrip, useStripPlace } from './stripPlace'
+import { registerMeldeleisteHost } from './meldeleisteHost'
+import { placeStrip, useStripPlace, useToastPlace } from './stripPlace'
 
 /** a strip whose layout is a table: its width and height per place, and the width its title needs */
 function strip(o: { row: number; hang: number; below?: number; height: number; needs?: number }) {
@@ -60,6 +61,43 @@ describe('placeStrip', () => {
     expect(el.style.getPropertyValue('--ml-x')).toBe('1736px')
     pane.remove()
     delete document.documentElement.dataset.splitLane
+  })
+})
+
+describe('beside the Karte home’s alarm card', () => {
+  it('stands in the top row, clear of the card', () => {
+    const card = document.body.appendChild(document.createElement('section'))
+    card.dataset.alarmNudge = 'red'
+    card.getBoundingClientRect = () => ({ right: 1100 }) as DOMRect
+    const { el, bar } = strip({ row: 756, hang: 756, height: 110 })
+    expect(placeStrip(el, bar, {}).place).toBe('hang')
+    expect(el.style.getPropertyValue('--ml-x')).toBe('1112px')
+    card.remove()
+  })
+})
+
+describe('useToastPlace', () => {
+  const toaster = (width: number) => {
+    const { el, bar } = strip({ row: 0, hang: 0, below: width, height: 54 })
+    bar.className = 'topbar'
+    Object.defineProperty(bar, 'offsetWidth', { value: 1007 })
+    const app = document.createElement('div')
+    app.append(bar)
+    const free = registerMeldeleisteHost(app)
+    const hook = renderHook(({ on }) => useToastPlace(on, { current: el }), { initialProps: { on: true } })
+    return { el, hook, free }
+  }
+  it('starts the toasts right of the bar, and lets go of them again', () => {
+    const { el, hook, free } = toaster(860)
+    expect([el.dataset.beside, el.style.getPropertyValue('--ml-x')]).toEqual(['', '1035px'])
+    hook.rerender({ on: false })
+    expect([el.dataset.beside, el.style.getPropertyValue('--ml-x')]).toEqual([undefined, ''])
+    free?.()
+  })
+  it('leaves them under the bar where the row has no room', () => {
+    const { el, free } = toaster(400)
+    expect(el.dataset.beside).toBeUndefined()
+    free?.()
   })
 })
 

@@ -10,6 +10,9 @@ import { isDismissPull } from './overlays/swipeDismiss'
 import { ZOOM_FIT, clampZoom, containSize, onPicture, pinchTo, toggleZoomAt, zoomAbout, type Pt, type Size, type Zoom } from './photoZoom'
 import { watchRecords, type RecordKey } from './undoKeys'
 import { useToastLane } from './toastLane'
+import { useToastPlace } from './stripPlace'
+import { useMediaQuery } from './useIsPhone'
+import { WIDE_QUERY } from './breakpoints'
 import { readsStripAndDock, useReaderRef } from './laneVars'
 
 // Lightweight app-wide toast + confirm host. Replaces native alert()/confirm()
@@ -546,6 +549,7 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
   // …and it starts under the Meldeleiste and ends left of an armed tool's column: it reads both
   const [toasterRef, attachToaster] = useReaderRef<HTMLDivElement>(readsStripAndDock)
   useToastLane(toasterRef, toasts.length > 0)
+  useToastPlace(useMediaQuery(WIDE_QUERY) && toasts.length > 0, toasterRef)
   const req = confirmReq
   const photo = photoReq
   const closePhoto = () => { photoReq = null; emit() }
