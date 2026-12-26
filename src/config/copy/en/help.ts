@@ -528,7 +528,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Only the **installed app** is reliably offline. In a browser tab the storage can be cleared at any time, and the tab would have to still be open at the next incident.',
             'Without a network everything on the device keeps working: drawing and placing symbols, SCBA, attendance, material, log and report. Photos, documents and voice memos stay on the device and go out later. The report PDF and **Print** need a network.',
             'An **Editor** can open an incident or an exercise without a network too. The other devices see it only once the network is back. Leave the incident open until then – only the open one sends its entries.',
-            'If the place and time of the new incident match a running incident, the app asks **Is this the same incident?** before sending. **Check the match** opens the other incident, **Sync as a separate incident** keeps both. Until you answer, everything stays on the device.',
+            'If the place and time of the new incident match a running incident, the app asks **Is this the same incident?** before sending. **Check the match** opens the other incident; there **Settle**, then **Save original as attachment** adds your entries to it for reading. **Sync as a separate incident** keeps both. Until you answer, everything stays on the device.',
             'As soon as there is a network again the changes go out by themselves and are merged with the other devices. While anything is pending, the indicator on top says so.',
           ] },
         ],

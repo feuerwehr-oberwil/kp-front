@@ -550,7 +550,7 @@ export const helpCopy = {
             'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
             'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos, Dokumente und Sprachnotizen bleiben auf dem Gerät und werden später synchronisiert. Das Rapport-PDF und **Drucken** brauchen Netz.',
             '**Bearbeiter** können auch ohne Netz einen Einsatz oder eine Übung eröffnen. Die anderen Geräte sehen ihn erst, wenn das Netz zurück ist. Den Einsatz bis dahin offen lassen – nur der offene sendet seine Einträge.',
-            'Passt der neue Einsatz in Ort und Zeit zu einem laufenden Einsatz, fragt die App vor dem Senden **Ist das derselbe Einsatz?** **Zuordnung prüfen** öffnet den anderen Einsatz, **Als eigenen Einsatz synchronisieren** behält beide. Bis zur Antwort bleibt alles auf dem Gerät.',
+            'Passt der neue Einsatz in Ort und Zeit zu einem laufenden Einsatz, fragt die App vor dem Senden **Ist das derselbe Einsatz?** **Zuordnung prüfen** öffnet den anderen Einsatz; dort legt **Klären**, dann **Original als Beilage sichern** deine Einträge zum Nachlesen dazu. **Als eigenen Einsatz synchronisieren** behält beide. Bis zur Antwort bleibt alles auf dem Gerät.',
             'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Die Anzeige oben weist auf noch ausstehende Daten hin.',
           ] },
         ],

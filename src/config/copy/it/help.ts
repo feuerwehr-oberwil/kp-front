@@ -526,7 +526,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Affidabile offline è solo l’**app installata**. In una scheda del browser la memoria può essere svuotata in qualsiasi momento, e la scheda dovrebbe essere ancora aperta al prossimo intervento.',
             'Senza rete continua a funzionare tutto ciò che sta sul dispositivo: disegnare e posare simboli, autoprotezione, presenze, materiale, diario e rapporto. Foto, documenti e note vocali restano sul dispositivo e partono più tardi. Il PDF del rapporto e **Stampa** hanno bisogno della rete.',
             'Un **Editore** può aprire un intervento o un’esercitazione anche senza rete. Gli altri dispositivi lo vedono solo quando la rete torna. Lasciare aperto l’intervento fino ad allora – solo quello aperto invia le sue voci.',
-            'Se luogo e ora del nuovo intervento corrispondono a un intervento in corso, prima dell’invio l’app chiede **È lo stesso intervento?** **Verificare l’attribuzione** apre l’altro intervento, **Sincronizzare come intervento separato** li tiene entrambi. Fino alla risposta tutto resta sul dispositivo.',
+            'Se luogo e ora del nuovo intervento corrispondono a un intervento in corso, prima dell’invio l’app chiede **È lo stesso intervento?** **Verificare l’attribuzione** apre l’altro intervento; lì **Chiarire**, poi **Allega l’originale** vi aggiunge le tue voci da consultare. **Sincronizzare come intervento separato** li tiene entrambi. Fino alla risposta tutto resta sul dispositivo.',
             'Appena la rete torna, le modifiche escono da sé e vengono unite con gli altri dispositivi. Finché qualcosa è in attesa, lo dice l’indicatore in alto.',
           ] },
         ],
