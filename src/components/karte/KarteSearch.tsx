@@ -29,7 +29,7 @@ import s from './Karte.module.css'
 
 export type AddrState = 'device' | 'idle' | 'short' | 'loading' | 'ok' | 'offline' | 'error'
 
-export function KarteSearch({ query, coord, center, hits, nearest, addresses, addrState, objectsNote, fromDevice, onPickObject, onPickAddress, onPickCoord, inSheet = false }: {
+export function KarteSearch({ query, coord, center, hits, nearest, addresses, addrState, objectsNote, objectsLoading = false, fromDevice, onPickObject, onPickAddress, onPickCoord, inSheet = false }: {
   query: string
   /** the point the query names when it is typed coordinates, else null */
   coord: LngLat | null
@@ -42,6 +42,8 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
   addrState: AddrState
   /** why there are no station objects to search at all (catalogue failed / never loaded) */
   objectsNote?: string | null
+  /** the catalogue has not answered yet: nothing found is not known */
+  objectsLoading?: boolean
   fromDevice?: boolean
   onPickObject: (id: string) => void
   onPickAddress: (hit: GeoHit) => void
@@ -80,7 +82,7 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
           {nearest.length > 0 && objectRows(nearest)}
           <div className={s.quiet}>{C.searchHint}</div>
         </>
-      ) : hits.length ? objectRows(hits) : (
+      ) : hits.length ? objectRows(hits) : objectsLoading ? <div className={s.skeleton} /> : (
         <p className="no-hits">{C.searchNoObject}</p>
       )}
       {q && (

@@ -322,9 +322,10 @@ interface Props {
   keysRef?: React.MutableRefObject<{ pickTool: (tool: ToolCmd) => void; zoom: (f: number) => void; duplicate: () => void } | null>
   /** a Verlauf row asked to revisit a plan point — center + select on arrival. */
   /** `flash` shows the anno (a few-second outline) instead of selecting it — see the focus effect */
+  /** `unfold` brings the point's storey back when this device has folded it away */
   /** `scale` (the Präsentationsmodus following a presenter) also sets the zoom, «eingepasst» = 1;
    *  `span` (its visible extent, board units) instead fits that whole extent into this screen */
-  focus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
+  focus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
   /** the Präsentationsmodus on this sheet (workspace/usePresentation · BoardPresentation): the
    *  rings to draw, «Zeigen»'s tap catcher, and the follower's «panned by hand» signal */
   presentation?: BoardPresentation
@@ -2169,6 +2170,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const [flashId, setFlashId] = useState<string | null>(null)
   useEffect(() => {
     if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h || storeysComing) return
+    // its storey is folded away: unfolded first, this runs again on the board as it then stands
+    if (focus.unfold && stack && hiddenFloors.includes(focus.floor)) { revealFloor(focus.floor); return }
     setTool('pan')
     // …and the flash ends an earlier selection, as the Lage's «Leitung zeigen» does
     // (IncidentWorkspace · focusMapDrawing): shown, not opened, and nothing else left open
@@ -2194,7 +2197,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))
     })
     appliedFocus.current = focus.nonce
-  }, [focus, fit.w, fit.h, storeysComing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, fit.w, fit.h, storeysComing, hiddenFloors]) // eslint-disable-line react-hooks/exhaustive-deps
   // the outline fades out on its own — it is a pointing gesture, not a state
   useEffect(() => {
     if (!flashId) return

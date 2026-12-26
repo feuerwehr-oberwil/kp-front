@@ -835,7 +835,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {!live && !sheetOpen && !searchOpen && !onLibrary && <HomeNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
-          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
             onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
         )}
         {searchOpen && phone && !onLibrary && (
@@ -856,7 +856,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               />
             )}
           >
-            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
               onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
           </KarteKeySheet>
         )}

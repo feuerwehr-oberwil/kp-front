@@ -324,6 +324,9 @@
 .ip-menu {
   position: absolute; top: calc(100% + 1px + 8px); left: -1px; min-width: min(300px, 88vw); max-width: min(430px, 92vw);
   z-index: var(--z-drawer-menu); max-height: calc(100dvh - 104px); overflow: auto;
+  /* ⚠️ not quite opaque: under an opaque menu that scrolls, Chromium leaves out the map in a strip
+     ABOVE the menu as well, and the pale app background shows there */
+  background: color-mix(in srgb, var(--surface) 99.6%, transparent);
 }
 .ip-menu-empty { padding: 12px; color: var(--ink-faint); font: var(--fw-medium) var(--fs-2) var(--body); }
 /* an action row is THE menu row (see «THE menu shell and row» below); a native button, so this
