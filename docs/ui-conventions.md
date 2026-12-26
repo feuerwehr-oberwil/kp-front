@@ -664,7 +664,7 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
     door. **Every row can be put ASIDE on this device** (owner, 24.12.2026: «no message is
-    persistently there»): the arrow on the first row or a swipe up takes the whole strip into one
+    persistently there»): the arrow on the first row or a swipe towards the bar (up; left beside it) takes the whole strip into one
     sign in the top bar (`MeldungenSign`: the tone, «Meldungen» and the number), a tap brings it back.
     The Atemschutz alarm and the Notfall too; their tone, the OS notification and the other devices
     go on. A row comes back alone when it gets worse – a louder tone, or a new entry in its `facts`

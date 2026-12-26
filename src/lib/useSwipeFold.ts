@@ -11,7 +11,7 @@ import { releaseVelocity, rubberBand, swallowNextClick, type Sample } from './ov
 
 /** Travel before the strip follows the finger – above the 8px a tap may drift. */
 const ENGAGE_PX = 10
-/** Let go: pushed up by this part of its height, or flicked after a shorter push. */
+/** Let go: pushed by this part of its way out, or flicked after a shorter push. */
 const FOLD_PART = 0.4
 const FLICK_PX = 16
 /** px per ms */
@@ -43,9 +43,9 @@ export function handFocus(e: { detail: number }, to: '.ml-fold' | '.tb-sign') {
 
 const leaving = new WeakSet<HTMLElement>()
 
-/** Take the strip out into the bar from where it stands, then `done`. The next press anywhere ends the
+/** Take the strip out into the bar from where it stands (a swipe keeps its own way), then `done`. The next press anywhere ends the
  *  way out at once: it is meant for the screen without the strip. */
-export function foldAway(el: HTMLElement | null, done: () => void) {
+export function foldAway(el: HTMLElement | null, done: () => void, beside = !!el && isBeside(el)) {
   const ms = motionDuration(FOLD_MS)
   if (!el) { done(); return }
   // a row that came meanwhile keeps the strip: it stands in its place
@@ -53,7 +53,6 @@ export function foldAway(el: HTMLElement | null, done: () => void) {
   if (leaving.has(el)) return
   leaving.add(el)
   el.style.transition = `transform ${ms}ms var(--ease), opacity ${ms}ms var(--ease)`
-  const beside = isBeside(el)
   el.style.transform = shift(beside, -wayOut(el, beside))
   el.style.opacity = '0'
   el.style.pointerEvents = 'none'
@@ -91,7 +90,7 @@ export function useSwipeFold(onFold: (() => void) | null) {
     if (!d?.engaged || !d.el.isConnected) return
     swallowNextClick(d.el)
     const v = -releaseVelocity([...d.samples, { t: e.timeStamp, y: d.beside ? e.clientX : e.clientY }])
-    if (e.type === 'pointerup' && isFoldPush(d.push, v, wayOut(d.el, d.beside))) foldAway(d.el, onFold)
+    if (e.type === 'pointerup' && isFoldPush(d.push, v, wayOut(d.el, d.beside))) foldAway(d.el, onFold, d.beside)
     else back(d.el)
   }
 
