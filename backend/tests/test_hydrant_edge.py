@@ -52,6 +52,16 @@ def test_a_lone_hydrant_beside_the_area_is_not_joined_by_a_narrow_neck():
     assert inside(rings, 3000, 1000) and not inside(rings, 2500, 1000)
 
 
+def test_no_neck_between_two_lone_hydrants_and_an_enclave_stays_out():
+    areas = hydrant_edge.edge([at(0, 0), at(600, 0)], [])
+    assert len(areas) == 2 and not inside(areas, 300, 0)
+    ring = [
+        [at(x * s + o, y * s + o) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))] for s, o in ((8000, 0), (3000, 2500))
+    ]
+    areas = hydrant_edge.edge([at(1000, 1000)], [ring])
+    assert inside(areas, 1500, 4000) and not inside(areas, 4000, 4000)
+
+
 def test_a_wide_gap_inside_the_area_is_a_hole():
     around = [
         at(4000 + 4000 * np.cos(a) + 300 * k, 4000 + 4000 * np.sin(a))

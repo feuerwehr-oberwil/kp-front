@@ -52,10 +52,9 @@ logger = logging.getLogger(__name__)
 STORE_KEY = "reference/hydrant-edge.json"
 #: raise it when the shape below changes: every station's line is then made again
 SHAPE = 1
-#: hydrants up to twice this apart belong to one area …
-REACH_M = 500.0
-#: … whose edge runs this far outside the last hydrant
+#: the edge runs this far outside the last hydrant …
 MARGIN_M = 120.0
+#: … and this far outside the Einsatzgebiet
 BORDER_MARGIN_M = 60.0
 #: a gap or bay narrower than twice this closes
 GAP_M = 600.0
@@ -123,15 +122,15 @@ def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list
     a hole; [] without a hydrant."""
     if not hydrants:
         return []
-    borders = [np.array(poly[0], float) for poly in municipalities if poly]
-    every = np.concatenate([np.array(hydrants, float), *borders])
+    borders = [[np.array(ring, float) for ring in poly] for poly in municipalities]
+    every = np.concatenate([np.array(hydrants, float), *(poly[0] for poly in borders)])
     west, south = every.min(axis=0)
     east, north = every.max(axis=0)
     scale = np.array([M_PER_DEG_EQUATOR * math.cos(math.radians((south + north) / 2)), M_PER_DEG_LAT])
     span = float((np.array([east - west, north - south]) * scale).max())
     if span > MAX_REGION_M:
         raise ValueError(f"the hydrants span {span / 1000:.0f} km")
-    pad = REACH_M + GAP_M + MARGIN_M
+    pad = GAP_M + MARGIN_M
     cell = max(CELL_M, (span + 2 * pad) / MAX_CELLS)
     origin = np.array([west, south]) - pad / scale
 
@@ -142,10 +141,10 @@ def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list
     near = np.zeros((height, width), bool)
     x, y = to_cells(np.array(hydrants, float)).T
     near[y, x] = True
-    near = _shrink(_grow(near, REACH_M / cell), (REACH_M - MARGIN_M) / cell)
+    near = _grow(near, MARGIN_M / cell)
     home = np.zeros((height, width), np.uint8)
-    for border in borders:
-        cv2.fillPoly(home, [to_cells(border)], 1)
+    for poly in borders:
+        cv2.fillPoly(home, [to_cells(ring) for ring in poly], 1)  # an enclave stays out
     if borders:
         near |= _grow(home.astype(bool), BORDER_MARGIN_M / cell)
     closed = _shrink(_grow(near, GAP_M / cell), GAP_M / cell)
@@ -192,11 +191,13 @@ async def _borders(client: httpx.AsyncClient, area: Area) -> list[Polygon]:
     numbers = area.municipalities
     if not numbers and area.centre is not None:
         home = await municipality_at(client, *area.centre)
-        numbers = [home] if home else []
+        if home is None:
+            raise ValueError("no municipality at the map centre")
+        numbers = [home]
     out: list[Polygon] = []
     for number in numbers:
         border = await municipality_boundary(client, number)
-        if not border:
+        if not border or not all(poly and poly[0] for poly in border):
             raise ValueError(f"municipality {number} has no border")  # never a part as the whole
         out += border
     return out
@@ -244,7 +245,8 @@ async def tick(db: AsyncSession, *, client: httpx.AsyncClient | None = None) -> 
     out: dict[str, Any] = {
         "key": key,
         "fetchedAt": datetime.now(UTC).isoformat(),
-        "count": len(polygons),
+        # the hydrants, not the areas: the app draws the line only around the same number of them
+        "count": len(hydrants) if polygons else 0,
         "geometry": {"type": "MultiPolygon", "coordinates": polygons},
     }
     await asyncio.to_thread(storage.put_bytes, STORE_KEY, json.dumps(out, separators=(",", ":")).encode())

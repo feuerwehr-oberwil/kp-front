@@ -993,11 +993,12 @@ hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki o
 - **Inside** are 120 m around the hydrants of the station's GeoJSON layers and the whole
   Einsatzgebiet (`map.serviceArea.municipalities`, else the municipality at the map centre).
   ⚠️ The file is taken as complete for the Einsatzgebiet: a wood there without a hydrant is «none».
-  Gaps up to 1.2 km between villages close; a far or lone group gets a line of its own.
+  Gaps up to 1.2 km between villages close; a far or lone hydrant gets a line of its own.
 - `app/hydrant_edge` makes it with the footprint job, again when the hydrant file or the
   Einsatzgebiet changes (`reference/hydrant-edge.json`). `GET /api/reference/hydrant-edge` answers
   like `/houses`, and with nothing while the line for today's file is not made; the device keeps a
-  copy. An offline Einsatz in the browser holds only the hydrants around it, so it draws no line.
+  copy. `count` is the number of hydrants inside: the app draws the line only around that many. With
+  an older file, one of two Ebenen or an offline Einsatz's crop on the map there is no line.
 
 ## «Unterirdische Bauten» (owner, review round 4)
 

@@ -5,6 +5,7 @@ import { appConfig } from '../config/appConfig'
 import { shownBase } from '../lib/baseRasters'
 import { isHydrantLayer } from '../lib/karte/places'
 import { useLayerData } from '../lib/layerData'
+import { layerPoints } from '../lib/layerPoints'
 import { themeToken } from '../lib/themeToken'
 import { useHydrantEdge } from '../lib/useHydrantEdge'
 import { useNightTheme } from '../lib/useNightTheme'
@@ -12,7 +13,7 @@ import { useNetworkLink } from '../lib/useOnline'
 
 /**
  * The thin line where the station's hydrant data ends (backend app/hydrant_edge), with its name along
- * it: beyond it «no hydrant» is «no data». There while every Hydranten Ebene is drawn, under the
+ * it: beyond it «no hydrant» is «no data». There while the Hydranten Ebene is drawn, under its
  * symbols, and from the device's copy offline. MapView mounts it on both
  * maps (`hydrantEdge`), never in an incident link's session, which may not read the station.
  */
@@ -22,10 +23,11 @@ export function HydrantEdge({ layers, isVisible }: { layers: readonly LayerDef[]
   const online = useNetworkLink()
   const night = useNightTheme()
   const files = layers.filter(isHydrantLayer)
-  // the line is drawn around ALL the hydrants: not with a file missing, nor around an offline Einsatz's crop
-  const whole = files.length > 0 && files.every((l) =>
-    isVisible(l.id) && (l.opacity ?? 100) > 0 && loads.get(l.id)?.state === 'ready' && !l.geojson?.includes('bbox='))
-  const area = useHydrantEdge(whole ? files.map((l) => l.geojson).join(' ') : null)
+  const drawn = files.reduce((n, l) => {
+    const load = isVisible(l.id) && (l.opacity ?? 100) > 0 ? loads.get(l.id) : undefined
+    return n + (load?.state === 'ready' ? layerPoints(l, load.data).length : 0)
+  }, 0)
+  const area = useHydrantEdge(drawn)
   const line = useMemo(() => area && {
     type: 'Feature' as const, properties: {}, geometry: { type: 'MultiLineString' as const, coordinates: area.geometry.coordinates.flat() },
   }, [area])
