@@ -1,25 +1,32 @@
 /* ============================================================
    The split view of a very wide screen (lib/splitView): a page LEFT, the Karte right
    ============================================================ */
-/* lib/useSplit writes `data-split` (narrow · half · full) on <html> while a page has an edge,
-   `data-split-map` while the Karte is seen beside it. Without them the two panes have no box at all
-   and every surface lies in `.app` as on a smaller screen. */
+/* lib/useSplit writes `data-split` and --split-x (where the page ends) on <html> while a page has an
+   edge, and `data-split-map` while the Karte is seen beside it. Without them the two panes have no box
+   at all and every surface lies in `.app` as on a smaller screen. */
 .page-pane, .map-pane { display: contents; }
 
 /* What a page may count on is the width of its `page` container, not the screen's: the app, or its
    pane. The page's own breakpoints ask this (lib/pageWidth is the script's half). */
 .app { container: page / inline-size; }
 
-/* --split-x: where the page ends (lib/splitView · splitPx). --split-r: what the Verlauf takes off the
-   Karte where it is a third column (below). */
-[data-split='narrow'] { --split-x: 1040px; }
-[data-split='half'] { --split-x: 50vw; }
-[data-split='full'] { --split-x: calc(100vw - 28px); }
+/* --split-r: what the Verlauf takes off the Karte where it is a third column (below). */
+/* --split-x changes at every step of a drag. Inherited, it had the whole document's style worked out
+   anew each time; so only the parts that use it take it over. */
+@property --split-x { syntax: '*'; inherits: false; }
+@property --page-w { syntax: '*'; inherits: false; }
+@property --map-from { syntax: '*'; inherits: false; }
+[data-split-live] :is(body, #root, .app, .page-pane, .app > .maplibregl-map) { --page-w: inherit; --map-from: inherit; }
+[data-split] :is(body, #root, .app, .page-pane, .map-pane, .app > .maplibregl-map, .ml, .toaster, .rp-return, [data-split-edge]) { --split-x: inherit; }
 [data-split] .app { background: var(--app-bg); }
 
 /* The pane holds what a page pins with `position: fixed`, too (contain). */
 [data-split] .page-pane { display: block; position: absolute; top: 0; bottom: 0; left: 0; width: var(--split-x);
   z-index: var(--z-surface); contain: layout; container: page / inline-size; background: var(--app-bg); }
+/* its layout may lag behind the edge (lib/useSplit · pageLayout): then the edge cuts it off.
+   A page that closes slides away at its narrowest (lib/splitView · PAGE_MIN), it is not squeezed */
+[data-split-live] .page-pane { left: min(0px, calc(var(--split-x) - 1040px)); width: max(1040px, var(--page-w));
+  clip-path: inset(0 calc(max(1040px, var(--page-w)) - max(1040px, var(--split-x))) 0 0); }
 [data-split-map] .page-pane { box-shadow: var(--e2);
   /* its own tool rail and view bar (ToolRail), not the Karte's */
   --vrail-w: var(--page-vrail-w); --view-bar-w: var(--page-view-bar-w);
@@ -38,38 +45,50 @@
    by the screen's coordinates. */
 [data-split-map] .app > .maplibregl-map { visibility: visible; margin-left: var(--split-x);
   width: calc(100vw - var(--split-x) - var(--split-r, 0px)) !important; }
-[data-split-map] .app > .maplibregl-map .sel-bar { left: calc((100vw + var(--split-x) - var(--split-r, 0px)) / 2); }
+/* While the edge moves the map keeps one size, that of the furthest left the edge goes (--map-from),
+   and slides by half the way: its centre stays the centre of what is seen, as after the one resize
+   at the end. */
+[data-split-live] .app > .maplibregl-map { margin-left: calc((var(--split-x) + var(--map-from)) / 2);
+  width: calc(100vw - var(--map-from) - var(--split-r, 0px)) !important; clip-path: inset(0 calc((var(--split-x) - var(--map-from)) / 2)); }
+[data-split-map] .app > .maplibregl-map { --map-x: var(--split-x); }
+[data-split-map] .app > .maplibregl-map .sel-bar { left: calc((100vw + var(--map-x) - var(--split-r, 0px)) / 2); }
+[data-split-live] .app > .maplibregl-map { --map-x: 0px; }
+[data-split-live] .app > .maplibregl-map .sel-bar { visibility: hidden; }
 /* a plan's editor moves its own Ebenen aside (06-contextpanel), not the Karte's */
 [data-split-map] .app.mode-plans .map-pane .layers-card { right: calc(var(--vrail-w, 60px) + 26px); }
 /* «‹ Rapport» stays with its page */
 [data-split-map] .app > .rp-return { left: calc((var(--split-x) + var(--rail-w)) / 2); }
 
-/* The messages stand over the Karte and cover no page, so none moves down for them. */
-[data-split-map] :is(.ml, .toaster) { --lane-l: calc(var(--split-x) + 16px) !important; }
-[data-split-map] .page-pane [data-ml-reader] { --ml-h: 0px !important; --ml-push: 0px !important; }
+/* The messages stand over the Karte and cover no page, so none moves down for them. That is
+   `data-split-lane`: with `data-split-map`, but not on the way to or from a page or a Karte that stands alone
+   (lib/useSplit · move) – a pane that glides shut would squeeze an alarm. */
+[data-split-lane] :is(.ml, .toaster) { --lane-l: calc(var(--split-x) + 16px) !important; }
+[data-split-live][data-split-lane] .ml[data-beside] { --ml-x: calc(var(--split-x) + 16px) !important; }
+[data-split-lane] .page-pane [data-ml-reader] { --ml-h: 0px !important; --ml-push: 0px !important; }
 /* …and never under the panels there: where the Verlauf and an editor leave the lane no room, the strip
    takes the pane's width (lib/stripPlace · `over`), the Verlauf starts under it, and a pill keeps a
    readable width */
-[data-split-map] .ml[data-beside]:not([data-beside='hang']) { right: calc(var(--split-r, 0px) + 32px + var(--vrail-w, 60px)); }
+[data-split-lane] .ml[data-beside]:not([data-beside='hang']) { right: calc(var(--split-r, 0px) + 32px + var(--vrail-w, 60px)); }
 @media (max-width: 2999px) {
-  [data-split-map]:has(.ml[data-beside='over']) .journal-drawer:not(.is-kb) { top: max(88px, calc(100px + var(--ml-h, 0px))); }
+  [data-split-lane]:has(.ml[data-beside='over']) .journal-drawer:not(.is-kb) { top: max(88px, calc(100px + var(--ml-h, 0px))); }
 }
 /* …and so does the head of an editor, with its ✕ */
-[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx { --under-strip: calc(100px + var(--ml-h, 0px)); }
-[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx:not([data-near]) { top: max(var(--rail-top), var(--under-strip));
+[data-split-lane]:has(.ml[data-beside='over']) .map-pane .ctx { --under-strip: calc(100px + var(--ml-h, 0px)); }
+[data-split-lane]:has(.ml[data-beside='over']) .map-pane .ctx:not([data-near]) { top: max(var(--rail-top), var(--under-strip));
   max-height: calc(100dvh - max(var(--rail-top), var(--under-strip)) - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px))); }
-[data-split-map]:has(.ml[data-beside='over']) .map-pane .ctx[data-near] { --near-top: max(calc(var(--rail-top) + var(--near-lid, 0px)), var(--under-strip)); }
-[data-split-map] .toaster { right: min(max(var(--lane-r), calc(100vw - var(--lane-c) - 430px)), calc(100vw - var(--lane-l) - 480px)); }
+[data-split-lane]:has(.ml[data-beside='over']) .map-pane .ctx[data-near] { --near-top: max(calc(var(--rail-top) + var(--near-lid, 0px)), var(--under-strip)); }
+[data-split-lane] .toaster { right: min(max(var(--lane-r), calc(100vw - var(--lane-c) - 430px)), calc(100vw - var(--lane-l) - 480px)); }
 /* an editor open on the page takes no width from them */
-[data-split-map]:has(.page-pane .ctx):not(:has(.map-pane .ctx, .journal-drawer)) :is(.ml, .toaster) { --lane-r: calc(var(--vrail-w, 60px) + 40px) !important; }
+[data-split-lane]:has(.page-pane .ctx):not(:has(.map-pane .ctx, .journal-drawer)) :is(.ml, .toaster) { --lane-r: calc(var(--vrail-w, 60px) + 40px) !important; }
 /* the Trupps board folds its rows into a count because they covered it (08-toasts) */
-[data-split-map]:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: flex; }
-[data-split-map]:has(.az-tafel) .ml { max-height: calc(100dvh - 32px); }
-[data-split-map]:has(.az-tafel) .ml-more { display: none; }
+[data-split-lane]:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: flex; }
+[data-split-lane]:has(.az-tafel) .ml { max-height: calc(100dvh - 32px); }
+[data-split-lane]:has(.az-tafel) .ml-more { display: none; }
 
-/* A page at full width ends 28px short of the screen (lib/splitView · FULL_GAP), and its tool rail with
-   it: the Verlauf, placed by the screen, keeps that far off too, or it lies on the rail. */
-@media (--not-phone) { [data-split='full'] .journal-drawer { right: calc(var(--vrail-w, -10px) + 54px); } }
+/* A page that covers the Karte leaves a strip at its right for the tab (SplitEdge · .tab, 36px =
+   lib/splitView · FULL_GAP): no map shows in it, and the Verlauf stands left of it. */
+[data-split]:not([data-split-map]) .app > .maplibregl-map { visibility: hidden; }
+[data-split]:not([data-split-map]) .journal-drawer { right: calc(var(--vrail-w, -10px) + 26px + 36px); }
 
 /* The Verlauf: on the Karte (10-journal), or a column of its own where there is room for three. */
 @media (--third-column) {

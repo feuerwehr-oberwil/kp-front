@@ -54,6 +54,9 @@ test('it stands still while the surface moves, and gives way once that rests wit
   expect(x()).toBe('1816px')
   down.clear(); board.rerender({ s: 3 }); act(() => { vi.advanceTimersByTime(400) })
   expect(x()).toBe('2016px')
+  // the pane itself changed (the split view's edge): back to its object
+  at = box(1200, 400); act(() => { surfaceSettled(true); vi.advanceTimersByTime(50) })
+  expect(x()).toBe('1316px')
 })
 
 test('of an object drawn on two storeys, the copy on screen counts', () => {

@@ -52,8 +52,8 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     titleShort: 'Find a team',
   },
   split: {
-    edge: 'Divider between page and map',
-    narrow: 'Page narrow', half: 'Page half', full: 'Page full',
-    narrower: 'Narrower page', wider: 'Wider page', close: 'Map only',
+    edge: 'Divider between page and map', width: 'Page {n}% wide',
+    half: 'Half', close: 'Release: map only', full: 'Release: {page} only',
+    map: 'Map', back: 'Show Map beside the page',
   },
 }

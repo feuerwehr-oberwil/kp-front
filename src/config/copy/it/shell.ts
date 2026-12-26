@@ -51,8 +51,8 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     titleShort: 'Trova',
   },
   split: {
-    edge: 'Divisione tra pagina e carta',
-    narrow: 'Pagina stretta', half: 'Pagina a metà', full: 'Pagina intera',
-    narrower: 'Restringere la pagina', wider: 'Allargare la pagina', close: 'Solo carta',
+    edge: 'Divisione tra pagina e mappa', width: 'Pagina larga {n} %',
+    half: 'Metà', close: 'Rilasciare: solo mappa', full: 'Rilasciare: solo {page}',
+    map: 'Mappa', back: 'Mostrare la Mappa accanto',
   },
 }

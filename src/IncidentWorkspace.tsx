@@ -1433,7 +1433,7 @@ function IncidentWorkspaceView({
   const [onZeitplan, setOnZeitplan] = useState(false)
   const closePage = useCallback(() => setPage('map'), [setPage])
   const split = useSplit(mode, asLink || replayActive || georefActive || onZeitplan || zielPick === 'picking'
-    || presentation.follow.kind === 'presenting' || isFollower(presentation.follow), closePage)
+    || presentation.follow.kind === 'presenting' || isFollower(presentation.follow), journalOpen, closePage)
   /** the Karte is on screen, alone or beside a page – NOT «no page is open», which is `mode` */
   const mapShown = mode === 'map' || split.beside
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
@@ -3762,7 +3762,7 @@ function IncidentWorkspaceView({
       }} />
       </div>
       </BesideMap.Provider></PageWidth.Provider>
-      {split.layout && <SplitEdge at={split.layout} go={split.go} />}
+      {split.layout && <SplitEdge key={mode} split={split} page={appConfig.copy.modes[mode]} />}
       <div className="map-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes.map } : null)}>
       <MapControls {...{
         mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,

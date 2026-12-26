@@ -1,79 +1,141 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { appConfig } from '../config/appConfig'
 import { Icon } from '../lib/icons'
-import { dragSplit, splitPx, stepSplit, type SplitWidth } from '../lib/splitView'
-import { IconButton } from './Button'
+import { glide } from '../lib/reducedMotion'
+import { dragSplit, FULL_GAP, PAGE_MIN, splitPx } from '../lib/splitView'
+import { useDragInterrupt } from '../lib/useDragInterrupt'
+import type { SplitGoal, useSplit } from '../lib/useSplit'
 import s from './SplitEdge.module.css'
 
-/** px a press may wander before it drags */
-const SLOP = 6
+/** px a press may wander before it drags: the two presses of a double click move nothing */
+const SLOP = 4
+const KEY_STEP = 40
+const GLIDE_MS = 220
 
 /**
- * The edge between an open page and the Karte (lib/splitView). An arrow moves it one step; a drag
- * ends at the next step in its direction. While it is dragged only the edge moves: the page and the
- * Karte take their new widths once, at the end – a map that is resized every frame stutters.
- * One tab stop, the separator with the arrow keys; the two buttons are the same steps for a hand.
+ * The edge between an open page and the Karte (lib/splitView). A drag moves it freely and it stays
+ * where it is let go; it holds a little at half, and past either end letting go leaves only the Karte or
+ * only the page – a word at the edge says so before. A double click or Enter goes to half, the arrow
+ * keys move it, Home and End go to its ends. On the way only `split.move` runs, so nothing in the
+ * workspace renders; `split.go` settles it. Mount it with the page as its key: another page ends the way.
  */
-export function SplitEdge({ at, go }: { at: SplitWidth; go: (to: SplitWidth | 'closed') => void }) {
+export function SplitEdge({ split, page }: { split: ReturnType<typeof useSplit>; page: string }) {
+  const { place, screen, max, go, move } = split
   const C = appConfig.copy.split
-  const drag = useRef<{ x: number; id: number; on: boolean } | null>(null)
-  const screen = window.innerWidth
-  const px = splitPx(at, screen)
+  const edge = useRef<HTMLDivElement>(null)
+  /** the way it is on: by a pointer, by a held arrow key, or gliding by itself */
+  const way = useRef<{ by: number | 'key' | 'glide'; start: number; grab: number; from: number; px: number; to: SplitGoal; on: boolean } | null>(null)
+  const stop = useRef(() => {})
+  const [word, setWord] = useState('')
 
-  const reach = (dir: -1 | 1) => {
-    const next = stepSplit(at, dir)
-    return (next === 'closed' ? 0 : splitPx(next, screen)) - px
+  const percent = (px: number) => C.width.replace('{n}', String(Math.round((px / screen) * 100)))
+  /** what a screen reader hears of the edge while nothing renders */
+  const say = (px: number) => {
+    edge.current?.setAttribute('aria-valuenow', String(px))
+    edge.current?.setAttribute('aria-valuetext', percent(px))
   }
+  const show = (px: number) => {
+    const w = way.current
+    if (!w) return
+    w.px = px
+    // left of where it began the map needs its largest size: taken once
+    if (px < w.from) w.from = PAGE_MIN
+    move(px, w.from)
+    say(px)
+    edge.current?.setAttribute('data-moving', '')
+  }
+  /** The way is over: rest at `to`, or null for where it began. */
+  const end = (to: SplitGoal | null) => {
+    way.current = null
+    stop.current()
+    edge.current?.removeAttribute('data-moving')
+    setWord('')
+    if (to === null) { move(null); say(place); return }
+    // a width the screen no longer has room for rests elsewhere than it was left
+    const px = go(to)
+    if (px !== null) say(px)
+  }
+  const send = (from: number, px: number, to: SplitGoal) => {
+    way.current = { by: 'glide', start: from, grab: 0, from: Math.min(from, px), px: from, to, on: true }
+    setWord('')
+    stop.current = glide(GLIDE_MS, (t) => move(Math.round(from + (px - from) * t), Math.min(from, px), to !== 'half'), () => end(to))
+  }
+
+  // whatever takes the pointer or the keys away leaves the edge where it is seen, and never closes a page
+  const lost = () => {
+    const w = way.current
+    if (w && w.by !== 'glide') end(w.on ? (w.to === 'half' ? 'half' : w.px) : null)
+  }
+  useDragInterrupt({
+    cancel: () => {
+      if (!way.current?.on || way.current.by === 'glide') return false
+      end(null)
+      return true
+    },
+    lost,
+    gone: () => { if (way.current) { way.current = null; stop.current(); move(null) } },
+  }, `${screen} ${max}`)
+
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button === 0 && !drag.current) drag.current = { x: e.clientX, id: e.pointerId, on: false }
+    if (e.button !== 0 || way.current) return
+    way.current = { by: e.pointerId, start: place, grab: e.clientX - place, from: place, px: place, to: 'beside', on: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (d?.id !== e.pointerId) return
-    const dx = e.clientX - d.x
-    if (!d.on) {
-      if (Math.abs(dx) < SLOP) return
-      // captured only now: a captured press never clicks the arrow it began on
-      d.on = true
-      e.currentTarget.setPointerCapture(e.pointerId)
-      e.currentTarget.dataset.dragging = ''
-    }
-    e.currentTarget.style.translate = `${Math.max(reach(-1), Math.min(dx, reach(1)))}px 0`
+    const w = way.current
+    if (w?.by !== e.pointerId) return
+    const x = e.clientX - w.grab
+    if (!w.on && Math.abs(x - w.start) < SLOP) return
+    w.on = true
+    const at = dragSplit(x, screen, max)
+    w.to = at.to
+    show(at.px)
+    setWord(at.to === 'closed' ? C.close : at.to === 'full' ? C.full.replace('{page}', page) : at.to === 'half' ? C.half : '')
   }
-  const end = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (d?.id !== e.pointerId) return
-    drag.current = null
-    if (!d.on) return
-    delete e.currentTarget.dataset.dragging
-    e.currentTarget.style.translate = ''
-    const to = dragSplit(at, e.clientX - d.x)
-    if (e.type === 'pointerup' && to !== at) go(to)
+  const onUp = (e: PointerEvent<HTMLDivElement>) => {
+    const w = way.current
+    if (w?.by !== e.pointerId) return
+    if (!w.on) end(null)
+    else if (w.to === 'closed') send(w.px, 0, 'closed')
+    else if (w.to === 'full') send(w.px, screen - FULL_GAP, 'full')
+    else end(w.to)
   }
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-    e.preventDefault()
-    // the arrow keys are the edge's here, not the map's behind it
-    e.stopPropagation()
-    const to = stepSplit(at, e.key === 'ArrowLeft' ? -1 : 1)
-    if (to !== at) go(to)
-  }
-  const back = at === 'narrow' ? C.close : C.narrower
+  /** another finger that comes and goes on the edge ends nothing */
+  const onLost = (e: PointerEvent) => { if (way.current?.by === e.pointerId) lost() }
+  const toHalf = () => { if (!way.current) send(place, splitPx('half', screen, max), 'half') }
 
+  const onKey = (e: KeyboardEvent) => {
+    const step = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP, Home: -screen, End: screen }[e.key]
+    if (step === undefined && e.key !== 'Enter') return
+    // these keys are the edge's here, not the map's behind it
+    e.preventDefault()
+    e.stopPropagation()
+    if (step === undefined) { toHalf(); return }
+    if (way.current && way.current.by !== 'key') return
+    way.current ??= { by: 'key', start: place, grab: 0, from: place, px: place, to: 'beside', on: true }
+    const px = splitPx(way.current.px + step, screen, max)
+    way.current.to = px
+    show(px)
+  }
+  const onKeyUp = () => { if (way.current?.by === 'key') lost() }
+
+  if (split.layout === 'full') return (
+    <button type="button" className={s.tab} aria-label={C.back} onClick={(e) => {
+      go('beside')
+      // reached by the keyboard, it hands the focus to the edge that takes its place
+      if (e.detail === 0) edge.current?.focus({ preventScroll: true })
+      send(screen - FULL_GAP, place, 'beside')
+    }}>
+      <Icon id="chevron-left" />
+      <span>{C.map}</span>
+    </button>
+  )
   return (
-    <div className={s.edge} data-split-edge data-at={at} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={end} onPointerCancel={end}>
-      <div className={s.pill}>
-        <IconButton tabIndex={-1} className={s.step} label={back} onClick={() => go(stepSplit(at, -1))}>
-          <Icon id="chevron-left" />
-        </IconButton>
-        <div className={s.grip} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={C.edge}
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((px / screen) * 100)} aria-valuetext={C[at]} onKeyDown={onKey} />
-        {at !== 'full' && (
-          <IconButton tabIndex={-1} className={s.step} label={C.wider} onClick={() => go(stepSplit(at, 1))}>
-            <Icon id="chevron" />
-          </IconButton>
-        )}
-      </div>
+    <div ref={edge} className={s.edge} data-split-edge role="separator" tabIndex={0} aria-orientation="vertical" aria-label={C.edge}
+      aria-valuemin={PAGE_MIN} aria-valuemax={max} aria-valuenow={place} aria-valuetext={percent(place)}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onLost} onLostPointerCapture={onLost}
+      onDoubleClick={toHalf} onKeyDown={onKey} onKeyUp={onKeyUp} onBlur={onKeyUp}>
+      {word && <span className={s.word} aria-hidden="true">{word}</span>}
     </div>
   )
 }
