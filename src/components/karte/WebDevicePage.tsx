@@ -80,7 +80,7 @@ export function WebDeviceRow({ readiness }: { readiness?: ReactNode }) {
     <OfflineStateContext.Provider value={setOffline}>
       <ListCard className={s.row}>
         <ListRow lead={<StateGlyph kind={kind} />} title={appConfig.copy.settings.deviceGroup} data-device-row={kind}
-          sub={<span data-status={kind}>{kind === 'ready' ? `${head} – ${sub}` : head}</span>} onClick={() => setOpen(true)} />
+          sub={<span data-status={kind}>{kind === 'ready' ? [head, sub].filter(Boolean).join(' – ') : head}</span>} onClick={() => setOpen(true)} />
       </ListCard>
       {open ? <Page onClose={() => setOpen(false)} readiness={readiness} device={device} /> : <div hidden>{readiness}</div>}
     </OfflineStateContext.Provider>

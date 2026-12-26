@@ -30,7 +30,7 @@ it('counts a register that arrives while the sheet is open', async () => {
   await waitFor(() => expect(screen.getByText(/2 Adressen/)).toBeTruthy())
 })
 
-it.each([[{ held: 0, total: 9 }, 'warn'], [{ held: 3, total: 9 }, 'ok'], [null, 'warn']] as const)('with the catalogue and the map %o the device is «%s»', async (map, state) => {
+it.each([[{ held: 0, total: 9 }, 'warn'], [{ held: 3, total: 9 }, 'ok'], ['far', 'warn'], [null, 'warn']] as const)('with the catalogue and the map %o the device is «%s»', async (map, state) => {
   const report = vi.fn()
   render(<OfflineStateContext.Provider value={report}><KarteDeviceRows offline objects={[]} map={map} /></OfflineStateContext.Provider>)
   await screen.findAllByText(/Objekt/)

@@ -86,9 +86,9 @@ export function KarteDeviceRows({ offline, objects, map }: {
   }, [objects, offline])
   const rows = facts ? deviceRows({ ...facts, offline, map: map ?? null }, C, { day: fmtDay, size: fmtFileSize }) : null
   // without the catalogue nothing is found offline, a full device keeps nothing new, and with no map or
-  // no plan at all the device is not ready. A part of them is normal: a browser holds what was looked at
+  // no plan at all the device is not ready – nor with a map nobody can check (zoomed too far out). A part of them is normal: a browser holds what was looked at
   const lacks = (r: Row) => r.lamp !== 'device' && (r.key === 'catalogue' || r.key === 'storage'
-    || (r.lamp === 'online' && (r.key === 'map' || (r.key === 'plans' && facts?.plans?.total !== 0))))
+    || (r.key === 'map' && map === 'far') || (r.lamp === 'online' && (r.key === 'map' || (r.key === 'plans' && facts?.plans?.total !== 0))))
   // the state of the device (panels/deviceState); the map's own probe answers a moment later
   useReportOfflineState(!rows || map === undefined ? null
     : rows.some((r) => r.key === 'catalogue' && r.lamp === 'online') ? 'red'
@@ -100,7 +100,9 @@ export function KarteDeviceRows({ offline, objects, map }: {
         const matters = lacks(r)
         return <DeviceRow key={r.key} role="listitem" data-lamp={r.lamp} icon={ROW_ICON[r.key]} title={r.title} sub={r.sub}
           status={r.lamp === 'device' ? 'ready' : matters ? 'warn' : 'quiet'}
-          word={r.lamp === 'device' ? C.lampWord.device : r.lamp === 'part' ? c.partial : !matters ? '' : (r.key === 'map' && map == null) || (r.key === 'plans' && !facts?.plans) ? c.notChecked : c.unavailable} />
+          word={r.lamp === 'device' ? C.lampWord.device
+            : matters && ((r.key === 'map' && (map == null || map === 'far')) || (r.key === 'plans' && !facts?.plans)) ? c.notChecked
+              : r.lamp === 'part' ? c.partial : matters ? c.unavailable : ''} />
       }) : <ListRow title={<span className={s.skeleton} style={{ display: 'block', width: '60%' }} />} />}
     </ListCard>
     <p className={page.note}>{d.onlineOnly} {isNativeApp() ? C.footNative : C.foot}</p>
