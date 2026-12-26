@@ -100,6 +100,7 @@ export interface MapStageProps {
   mapLayers: LayerDef[]
   isVisible: (id: LayerId) => boolean
   mapOverlays: PreparedMapOverlay[]
+  hydrantEdge: boolean
   georefPlanRasters: { id: string; url: string; opacity: number; coordinates: [[number, number], [number, number], [number, number], [number, number]] }[]
   /** the «Niederschlag (Radar)» layer while it is on (workspace/useKarteWeather · mapRadar) */
   weatherRadar: KarteWeather['mapRadar']
@@ -154,7 +155,7 @@ export interface MapStageProps {
 }
 
 export function MapStage({
-  sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
+  sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge,
   georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
   initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, underCover, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
@@ -277,6 +278,7 @@ export function MapStage({
           // same path as the Trupp panel's «Lösen»: its row and its «Rückgängig» toast
           onTeamUndock={tacticalLocked ? undefined : undockTeam}
           preparedOverlays={mapOverlays}
+          hydrantEdge={hydrantEdge}
           onSelectionDone={finishSelection}
           // the linked sheets themselves, as a raster backdrop under the ink — a picture of the
           // paper, not an object on it, which is why THIS one is not a projection of anything

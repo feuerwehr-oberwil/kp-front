@@ -636,6 +636,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           showOrigin={false}
           // never past the visible base's last sharp level (owner on #383) — the Karte only
           zoomCapAtBase
+          hydrantEdge
           preparedOverlays={mapOverlays}
           isVisible={viewer.isVisible}
           onSelect={onEntity}

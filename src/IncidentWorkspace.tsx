@@ -3588,7 +3588,7 @@ function IncidentWorkspaceView({
       {closedMeldung}
 
       <MapStage {...{
-        sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
+        sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge: !linkScoped,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
         symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
         onBasemapUnavailable, onMapSettled, underCover: openedUnderCover, selection, store, mapDrawing, mapActions, truppActions,

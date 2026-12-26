@@ -482,14 +482,14 @@ export default defineConfig(({ mode }) => {
             },
             {
               // The region's outline sets — its underground buildings («Unterirdische Bauten»,
-              // backend app/underground), houses, address and building registers:
+              // backend app/underground), houses, the hydrant data's edge, address and building registers:
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
               // old set stale-first. The station's address and building registers are the same case
               // (lib/karte/stationAddresses, stationBuildings), and the phone apps' maps (backend
               // app/offline_map), which are unpacked into the tile store. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
+              urlPattern: /\/api\/reference\/(?:underground|houses|hydrant-edge|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
             {

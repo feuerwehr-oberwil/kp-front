@@ -233,6 +233,7 @@ async def _object_footprints_tick() -> None:
     (app/object_footprints). Idle once every object has been asked; off when either source URL
     is empty."""
     from .houses import tick as houses_tick
+    from .hydrant_edge import tick as hydrant_edge_tick
     from .object_footprints import tick
     from .underground import tick as underground_tick
 
@@ -253,6 +254,11 @@ async def _object_footprints_tick() -> None:
             await houses_tick(db)
         except Exception:
             logger.exception("Houses tick failed")
+        # …and the line where the hydrant data ends (app/hydrant_edge): idle until that data changes
+        try:
+            await hydrant_edge_tick(db)
+        except Exception:
+            logger.exception("Hydrant edge tick failed")
 
 
 #: Consecutive runs skipped because another one held the plans (`plans.try_plan_maintenance`),

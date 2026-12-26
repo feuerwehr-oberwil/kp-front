@@ -984,6 +984,22 @@ plans. No rules = that default map.
 - Pick colours that stay apart for the colour-blind (no red against green) and that read on the
   light, dark and aerial base maps.
 
+## Where the hydrant data ends
+
+While the Hydranten Ebene is on, both maps draw a thin line with «Ende der Hydranten-Daten» around the
+area the station has data for (`components/HydrantEdge`, `MapView · hydrantEdge`): beyond it «no
+hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki or an incident link.
+
+- **Inside** are 120 m around the hydrants of the station's GeoJSON layers and the whole
+  Einsatzgebiet (`map.serviceArea.municipalities`, else the municipality at the map centre).
+  ⚠️ The file is taken as complete for the Einsatzgebiet: a wood there without a hydrant is «none».
+  Gaps up to 1.2 km between villages close; a far or lone hydrant gets a line of its own.
+- `app/hydrant_edge` makes it with the footprint job, again when the hydrant file or the
+  Einsatzgebiet changes (`reference/hydrant-edge.json`). `GET /api/reference/hydrant-edge` answers
+  like `/houses`, and with nothing while the line for today's file is not made; the device keeps a
+  copy. `count` is the number of hydrants inside: the app draws the line only around that many. With
+  an older file, one of two Ebenen or an offline Einsatz's crop on the map there is no line.
+
 ## «Unterirdische Bauten» (owner, review round 4)
 
 «can we show all subterraneous objects through our firegis database?» — FireGIS's

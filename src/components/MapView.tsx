@@ -54,6 +54,7 @@ import { MapMarkers } from './MapMarkers'
 import { LinePumpMarkers, RelayPumpMarkers } from './RelayPumpMarkers'
 import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
+import { HydrantEdge } from './HydrantEdge'
 import { firstMapStyle } from '../lib/baseRasters'
 import { WeatherRadarSource } from './weatherLazy'
 // long-press to delete a path vertex (touch — desktop right-click kept); the placed-object
@@ -352,7 +353,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     onView, onBasemapUnavailable, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
-    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, underCover } = props
+    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, hydrantEdge = false, underCover } = props
   // the drawings and entities as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
   // a drag writes the store once, on release, and everything below follows the finger from here
   const storedDrawings = useLiveDrawings(writtenDrawings)
@@ -1603,6 +1604,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <MapOffScreen on={offScreen} />
       <MapOpening onStyled={covered ? mapStands : undefined} loaded={mapLoaded} onWhole={whole} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={covered ? bornStyle : undefined} />
+      {hydrantEdge && mapReady && <HydrantEdge layers={layers} isVisible={isVisible} />}
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen
           owns visibility + transparency; they sit above the basemap and below every tactical

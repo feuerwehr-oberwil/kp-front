@@ -61,7 +61,7 @@ enum KpRules {
         // the maps for the device: the page unpacks them into `tile:station`, a second copy helps nobody
         (#"^/api/reference/map(?:%3[Aa]|:)(?:base|photo)(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/[^/?]+/alignments(?:\?|$)"#, .network(keep: false)),
-        (#"^/api/reference/(?:underground|houses|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
+        (#"^/api/reference/(?:underground|houses|hydrant-edge|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
         (#"^/api/reference/(?:checklists|tafel|inventory)(?:%3[Aa]|:)(?:[^/?:%]|%(?!3[Aa]))+\?v=\d+&at=\d+$"#, .network(keep: true)),
         (#"^/api/reference/plan(?:%3[Aa]|:)[^?]*\?(?:[^#]*&)?v=\d+"#, .copyFirst(KpCache(name: "reference-plans", max: 60))),
         (#"^/api/reference/checklists(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)p\d+(?:\?v=\d+)?$"#, .copyFirst(KpCache(name: "checklist-assets", max: 400, maxAge: 180 * day))),
