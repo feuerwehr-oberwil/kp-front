@@ -139,7 +139,8 @@ export function useToastPlace(on: boolean, ref: RefObject<HTMLElement | null>): 
     }
     place()
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    ro?.observe(bar)
+    // its own width too: the lane gets narrower or wider with a panel at its right
+    ro?.observe(bar); ro?.observe(el)
     const turned = new MutationObserver(place)
     turned.observe(document.documentElement, { attributeFilter: ['data-split-live', 'data-split-lane'] })
     window.addEventListener('resize', place)

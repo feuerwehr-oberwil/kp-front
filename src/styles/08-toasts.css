@@ -472,10 +472,11 @@
   /* nothing hangs (`--ml-h` is then −8px, Meldeleiste): a page starts where it starts without a message */
   :root:has(.ml):has([data-beside='row']) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 8px); }
   /* the toasts (lib/stripPlace · useToastPlace): in the top row while no strip stands there, else right
-     under the strip, on its left edge – the Karte home's alarm card stands left of both */
-  :root:is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] { --nudge-reserve: 0px;
+     under the strip, on its left edge – the Karte home's alarm card stands left of both. Not over the
+     full-screen picture (lib/ui · openPhoto), whose ✕ is up there: then under the bar as everywhere */
+  :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] { --nudge-reserve: 0px;
     left: var(--ml-x); right: max(var(--lane-r), var(--dock-at, 0px), calc(100vw - var(--ml-x) - 860px)); }
-  :root:not(:has(.ml)) .toaster[data-beside] { top: calc(16px + env(safe-area-inset-top)); }
+  :root:not(:has(.ml, .photo-view)) .toaster[data-beside] { top: calc(16px + env(safe-area-inset-top)); }
   /* the Verlauf stands beside the work (10-journal · --jr-lane): the lane ends left of it, too */
   :root:has(.journal-drawer) :is(.ml, .toaster) {
     --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 24px); }
