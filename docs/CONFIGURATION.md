@@ -2445,6 +2445,8 @@ A prepared folder (`<vehicle>.json` plus `<vehicle>-<photo id>.webp|jpg|png`) go
 `uv run python -m app.admin_inventory validate|load|push <folder>`; the demo's
 [`vehicles/`](../examples/demo-data/vehicles/) is one. A stored photo is skipped, so a new picture
 needs a new id. The Excel import on the page still works on the result.
+⚠️ The list itself is replaced as a whole, with the frames and points drawn on the page since then:
+use the folder to set a vehicle up, then keep it on the page.
 
 ## 10. Out of scope for this doc
 - **Device preferences** and **per-incident settings** (`IncidentSettings`) – neither is part of

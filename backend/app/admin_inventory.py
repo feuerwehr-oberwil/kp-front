@@ -14,6 +14,9 @@ Run from ``backend/`` via ``uv run python -m app.admin_inventory <cmd>``:
 
 ⚠️ A stored photo is skipped, never replaced: devices keep it under its id for good. A new picture
 needs a new id in the list. A vehicle that is not in the folder stays as it is.
+
+⚠️ A list is replaced as a whole: frames and points drawn on /admin › Fahrzeugfotos since the folder
+was made are lost. Load a folder to set a vehicle up, then keep it on the page.
 """
 
 import argparse
