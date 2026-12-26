@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReadinessKey, ReadinessRow } from './alarmReadiness'
 import { onPushRegistration, pushRegistration, pushSubscribed, type Registration } from './push'
 
-// Did the open app reach the server? The Karte head shows «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 – karte/AlarmReadiness · AlarmReadyPill).
+// Did the open app reach the server? The Karte head says so when it did not (karte/AlarmReadiness · AlarmReadyPill).
 // The two always-on watches that bring an alarm to the screen report every round here: the
 // incident list (useIncidentWatch – an Einsatz that opened by itself, every account) and the
 // Divera pool (useDiveraWatch – an untaken dispatch, editors). Both ask the same server, so the

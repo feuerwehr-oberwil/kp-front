@@ -173,12 +173,8 @@ export const panelsCopy = {
     contactInterval: 'Atemschutz-Funkkontakt',
     grace: 'Nachfrist',
     funkkanal: 'Funkkanal',
-    // per-device utility: the blank paper Erfassungsblatt (hand-fill fallback), generated
-    // from the current roster + Mittel catalogue — same generator as the admin's
-    utilityGroup: 'Vorlagen',
+    // the blank paper Erfassungsblatt (BlankSheetButton, in the Hilfe)
     blankSheet: 'Leeres Erfassungsblatt (PDF)',
-    blankSheetSub: 'Papierblatt zum Handausfüllen',
-    blankSheetDownload: 'Herunterladen',
     blankSheetFailed: 'PDF nicht erstellt – erneut versuchen',
     feedbackRow: 'Rückmeldung geben',
     feedbackRowSub: 'Was umständlich war oder gefehlt hat',
@@ -187,13 +183,8 @@ export const panelsCopy = {
     // sheet, its menu row and its groups
     sheetTitle: 'Einstellungen',
     handGroup: 'Bedienung',
-    // the folded readiness section (round 2b, owner 13.11.2026: «the settings should be the
-    // settings and not just some info»): its title and the parts of its one summary row
+    // the row that opens the page of the same name
     deviceGroup: 'Dieses Gerät',
-    deviceSumAlarm: 'Mitteilungen',
-    deviceSumOffline: 'Offline',
-    deviceSumApp: 'App installiert',
-    deviceSumNoApp: 'Nicht installiert',
     // «Name dieses Geräts» (owner pick UX journeys B3·47, 25.11.2026, lib/deviceName): every Verlauf row
     // this device writes says it – the row's detail and the printed Einsatzjournal show it. Asked once,
     // at the first login on the device (DeviceNameAsk), and set here.
@@ -278,8 +269,6 @@ export const panelsCopy = {
     // (iOS clears caches after days without use, and the tab then has to still be open at all).
     // Rather than claim a Bereitschaft that won't hold at 3am, the card says what is missing and
     // leads to the install – or says that there is none here.
-    browserTitle: 'Offline zuverlässig als installierte App',
-    browserBody: 'Im Browser ist die Offline-Speicherung nicht dauerhaft gewährleistet. Karten, Pläne und Leitungen können vom Browser entfernt werden. Für einen verlässlichen Offline-Betrieb KP Front als App installieren.',
     // Platforms with no install path (desktop Firefox …) — say honestly that there is nothing to
     // install here, instead of pointing at instructions that don't exist.
     browserNoInstall: 'Dieses Gerät bietet keine Installation an. Für den Einsatz offline KP Front auf dem Tablet oder Handy installieren.',

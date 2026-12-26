@@ -699,9 +699,9 @@ describe('KarteApp', () => {
       fireEvent.click(await screen.findByRole('button', { name: door === 'chip' ? appConfig.copy.karte.offlineChipTitle : appConfig.copy.karte.basemapAction }))
       if (native) {
         expect(open).toHaveBeenCalledOnce()
-        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeNull()
+        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.deviceGroup })).toBeNull()
       } else {
-        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeTruthy()
+        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.deviceGroup })).toBeTruthy()
         expect(open).not.toHaveBeenCalled()
       }
     } finally {
@@ -717,8 +717,10 @@ describe('KarteApp', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Menü' })).getByRole('button', { name: 'Gerät' }))
     expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull()
     const sheet = await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })
-    // the Offline part is the viewer's (KarteDeviceRows), under the sheet's «Bereit?»
-    expect(within(sheet).getByText(appConfig.copy.karte.device.leadOnline)).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${appConfig.copy.settings.deviceGroup}`) }))
+    // the list is the viewer's own (KarteDeviceRows)
+    const page = await screen.findByRole('dialog', { name: appConfig.copy.settings.deviceGroup })
+    expect(await within(page).findByText(appConfig.copy.karte.device.catalogue)).toBeTruthy()
   })
 
   // owner's pick 6A (sweep F.2): the chip names the first REAL Einsatz, not `running[0]`; one «+N»

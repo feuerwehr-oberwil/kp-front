@@ -270,7 +270,7 @@ export function AppMenuRows({
         </button>
       )}
       {onInventory && <InventoryRow onOpen={onInventory} />}
-      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="rotate" /><ActLabel>{appConfig.copy.karte.offlineScreen.title}</ActLabel></button>}
+      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="device" /><ActLabel>{appConfig.copy.settings.deviceGroup}</ActLabel></button>}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
       {clips && (

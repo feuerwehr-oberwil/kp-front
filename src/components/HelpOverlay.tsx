@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
+import { BlankSheetButton } from './BlankSheetButton'
 import { SearchField } from './SearchField'
 import { matchesQuery, searchQuery } from '../lib/search'
 import { Overlay } from '../lib/overlays'
@@ -273,6 +274,8 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
                           {b.items.map((it, j) => <li key={j}>{renderInline(it, q)}</li>)}
                         </ul>
                       )
+                    case 'blankSheet':
+                      return <BlankSheetButton key={i} />
                     default:
                       return null
                   }

@@ -159,9 +159,9 @@ One command per app, the way through the stores, a bad version, an urgent repair
 ## Push
 
 1. In the trial Firebase project, register the Android app `ch.kpfront.app` and enable the Firebase Cloud Messaging API (HTTP v1).
-2. Put the downloaded client configuration in `android/app/google-services.json` and build again. A build without it has no push plugin, and the app says so in «Offline & Abgleich».
+2. Put the downloaded client configuration in `android/app/google-services.json` and build again. A build without it has no push plugin, and the app says so in «Dieses Gerät».
 3. Give the backend service account the Firebase Cloud Messaging API Admin role on this project. Mount its JSON as a read-only secret and set `FCM_SERVICE_ACCOUNT_FILE` to its path. Restart the backend with the database migration applied. An unset path disables native delivery.
-4. Sign in on the device and allow notifications on the first start's card, or under **Offline & Abgleich → Alarm**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
+4. Sign in on the device and allow notifications on the first start's card, or under **Dieses Gerät → Alarme**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
 
 For new dispatches, the Android notification shows only **Neuer Einsatz**.
 The sender omits the incident title and address from the Firebase message.
@@ -203,9 +203,9 @@ A plan whose destination still belongs to another plan waits for a later run. A 
 `_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
 file manager with the app closed and the tablet offline.
 
-Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
-in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
-local register counts and the available WebView storage quota. Its verdict and the Karte sheet
+Open **Dieses Gerät** from the home or Einsatz menu, the device settings, or the sign in the Karte head,
+which stands there only while something is not ready. The page shows verified PDF progress, station tile coverage,
+local register counts and the available WebView storage quota. The page and the sign
 check the alarm connection first, then device alarm readiness, then the offline data. Plan readiness counts the distinct
 dataset IDs from the last valid manifest with a journalled PDF present in the folder, including
 during a routine sync. The progress bar measures bytes of changed PDFs or the number of pending tiles. Each completed
@@ -213,11 +213,11 @@ check records its time, updated items and downloaded payload bytes. Removed plan
 A manual refresh checks plans, map and registers in parallel. Address and building registers compare
 publication dates. The object catalogue compares its object list because every response gets a fresh timestamp.
 The home map can show the last dated weather reading for its current area offline.
-New readings need a connection. **Speicher & Abgleich** lists the space used by plan files,
+New readings need a connection. **Speicher** lists the space used by plan files,
 tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
 The first native launch opens on the Karte with one card: the offline data that loads by itself, the
 folder to choose on Android, and the alarm's one tap. It goes for good once data and alarm are ready, or with
-**Später**. While an Einsatz runs the app opens that Einsatz, and the card waits. An alarm that is still off then comes back as the Karte's alarm card after 30 days. **Bereit – offline und für Alarme** requires
+**Später**. While an Einsatz runs the app opens that Einsatz, and the card waits. An alarm that is still off then comes back as the Karte's alarm card after 30 days. **Bereit** requires
 a healthy alarm, a complete plan copy, full station raster coverage and the configured registers.
 
 ## Release checklist

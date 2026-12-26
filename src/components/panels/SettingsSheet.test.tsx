@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
-import { useReportOfflineState, type DevicePartState } from './deviceState'
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { useReportOfflineState, type OfflineState } from './deviceState'
 import { appConfig } from '../../config/appConfig'
 
-// «Einstellungen» (M9, owner pick A; round 2b): one scroll – «Bedienung» first, the reset after
-// the prefs it resets, «Dieses Gerät» folded to one summary row, the utilities last – and an
-// offline door, or a part that needs the operator, opens the fold.
+// «Einstellungen»: one scroll – «Bedienung» first, the reset after the prefs it resets, then the row that
+// says how this device is and opens the page «Dieses Gerät».
 
 vi.mock('../../lib/auth', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../lib/auth')>()
@@ -24,65 +23,69 @@ vi.mock('../karte/useAlarmReadiness', async (importOriginal) => {
   return {
     ...mod,
     useAlarmReadiness: () => ({
-      rows: [{ key: 'installed', state: 'ok' }, { key: 'permission', state: alarm.state }],
-      available: true, store: { optedOut: false }, linkSession: false,
+      rows: [{ key: 'installed', state: 'ok' }, { key: 'permission', state: alarm.state, fix: 'allow', sub: 'ask', at: null }],
+      available: true, deviceReady: alarm.state === 'ok', store: { optedOut: false }, linkSession: false, role: 'editor', refresh: () => {},
     }),
   }
 })
 
+const install = vi.hoisted(() => ({ standalone: true }))
+vi.mock('../../lib/installPrompt', async (importOriginal) => ({ ...await importOriginal<typeof import('../../lib/installPrompt')>(), isStandalone: () => install.standalone }))
+
 const { HomeDeviceSheet } = await import('./SettingsSheet')
 const cp = appConfig.copy.settings
+const d = appConfig.copy.karte.devicePage
 
 afterEach(() => { cleanup(); document.cookie = 'kp-front-prefs=; max-age=0; path=/'; vi.restoreAllMocks() })
 
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 /** a stand-in for the Offline block: it reports its state as the real ones do */
-function Block({ state }: { state: DevicePartState }) {
+function Block({ state }: { state: OfflineState }) {
   useReportOfflineState(state)
   return <p>OFFLINE-BLOCK</p>
 }
-const section = () => document.querySelector('[data-device-section]')!.getAttribute('data-device-section')
+const row = () => document.querySelector('[data-device-row]')!
+const page = () => screen.queryByRole('dialog', { name: cp.deviceGroup })
 
 describe('Einstellungen', () => {
-  it('reads Bedienung → reset → Dieses Gerät (with the offline block) → Vorlagen', () => {
+  it('reads Bedienung → reset → Dieses Gerät, and offers no download', () => {
     render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
-    expect(screen.getByRole('dialog', { name: cp.sheetTitle })).toBeTruthy()
-    const order = [
-      screen.getByRole('heading', { name: cp.handGroup }),
-      screen.getByText(cp.colorScheme),
-      screen.getByText(cp.resetDevice),
-      screen.getByText(cp.deviceGroup),
-      screen.getByText('OFFLINE-BLOCK'),
-      screen.getByRole('heading', { name: cp.utilityGroup }),
-    ]
+    const order = [screen.getByRole('heading', { name: cp.handGroup }), screen.getByText(cp.colorScheme), screen.getByText(cp.resetDevice), screen.getByText(cp.deviceGroup)]
     order.slice(1).forEach((el, i) => expect(follows(order[i], el)).toBe(true))
+    expect(screen.queryByText(cp.blankSheet)).toBeNull()
   })
 
-  it('folds «Dieses Gerät» to its summary while all is green, and a tap opens it', () => {
+  it('says on the row how the device is while the page is shut, and opens the page over the sheet', () => {
     render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
-    expect(section()).toBe('folded')
+    expect(row().getAttribute('data-device-row')).toBe('ready')
     expect(screen.getByText('OFFLINE-BLOCK').closest('[hidden]')).not.toBeNull()
-    expect([...document.querySelectorAll('.set-sum-ok')].map((e) => e.textContent)).toEqual([cp.deviceSumAlarm, cp.deviceSumOffline, cp.deviceSumApp])
-    fireEvent.click(screen.getByText(cp.deviceGroup))
-    expect(section()).toBe('open')
+    fireEvent.click(row())
+    expect(within(screen.getByRole('dialog', { name: cp.deviceGroup })).getByRole('heading', { name: d.ready })).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: cp.deviceGroup })).getByText('OFFLINE-BLOCK')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog', { name: cp.deviceGroup })).getByRole('button', { name: appConfig.copy.karte.offlineScreen.back }))
+    expect(page()).toBeNull()
+    expect(screen.getByRole('dialog', { name: cp.sheetTitle })).toBeTruthy()
   })
 
-  it('opens by itself when nothing is offline yet or the alarm is not set up, and scrolled to the block from an offline door', () => {
+  it('names what is wrong, the alarm before the stored data', () => {
     render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="red" />} />)
-    expect(section()).toBe('open')
+    expect(row().textContent).toContain(appConfig.copy.karte.device.alarm.offlineMissing)
     cleanup()
     alarm.state = 'red'
-    render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
-    expect(section()).toBe('open')
-    expect(document.querySelector('.set-sum-red')?.textContent).toBe(cp.deviceSumAlarm)
-    alarm.state = 'ok'
-    cleanup()
-    const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} focus="offline" />)
-    expect(section()).toBe('open')
-    expect(scroll).toHaveBeenCalledOnce()
-    expect(scroll.mock.contexts[0]).toBe(screen.getByText('OFFLINE-BLOCK').closest('[data-device-part="offline"]'))
+    try {
+      render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="red" />} />)
+      expect(row().textContent).toContain(appConfig.copy.karte.device.alarm.alarmMissing)
+      fireEvent.click(row())
+      expect(within(screen.getByRole('dialog', { name: cp.deviceGroup })).getByRole('button', { name: d.fixAllow })).toBeTruthy()
+    } finally { alarm.state = 'ok' }
+  })
+
+  it('never calls a browser tab ready: it can lose what it stored', () => {
+    install.standalone = false
+    try {
+      render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
+      expect(row().textContent).toContain(d.browser)
+    } finally { install.standalone = true }
   })
 })

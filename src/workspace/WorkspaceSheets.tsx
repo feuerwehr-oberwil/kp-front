@@ -7,6 +7,7 @@
 import type { ComponentProps, Dispatch, SetStateAction } from 'react'
 import { HelpSheet } from './HelpSheet'
 import { InstallGuide } from '../components/InstallGuide'
+import { WebDevicePage } from '../components/karte/WebDevicePage'
 import { ShareIncidentSheet, OfflineReadiness, SettingsSheet, FeedbackSheet } from '../components/panels'
 import { isDemoMode } from '../lib/deploymentConfig'
 import { currentFix } from '../lib/devicePosition'
@@ -29,8 +30,7 @@ export interface WorkspaceSheetsProps {
   setAtemschutzLinkOn: Dispatch<SetStateAction<boolean>>
   installGuideOpen: boolean
   setInstallGuideOpen: Dispatch<SetStateAction<boolean>>
-  /** «Dieses Gerät» opened from an offline door — the same sheet as `settingsOpen`, scrolled to
-   *  its Offline part (M9, 13.11.2026: «Offline-Bereitschaft» is no sheet of its own any more) */
+  /** the page «Dieses Gerät», opened from an offline door */
   offlineReadyOpen: boolean
   setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
   offlineProbeUrls: ComponentProps<typeof OfflineReadiness>['probeUrls']
@@ -81,6 +81,22 @@ export function WorkspaceSheets({
   setKeepScreenOn, linkScoped, setFeedbackParent, setFeedbackOpen, share, setShareParent, setSharePick,
   feedbackParent, canWriteRecord, photoPosition, setPhotoPosition,
 }: WorkspaceSheetsProps) {
+  const readiness = (
+    <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
+      probeUrls={offlineProbeUrls}
+      symbolsReady={sym.ready}
+      objectLabel={manualObject?.name ?? null}
+      weatherOk={liveWeather.data != null}
+      weatherError={liveWeather.error != null}
+      personnelCount={personnel.length}
+      syncStatus={saved.badge}
+      lastSyncedAt={saved.lastSyncedAt}
+      onLoadAll={() => { void reloadPersonnel(); return downloadOffline() }}
+      onCancel={cancelOffline}
+      loading={offlineProgress != null}
+      progress={offlineProgress}
+    />}</SaveStatusNow>
+  )
   return (
     <>
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
@@ -101,26 +117,11 @@ export function WorkspaceSheets({
         />
       )}
       {installGuideOpen && <InstallGuide onClose={() => setInstallGuideOpen(false)} />}
-      {(settingsOpen || offlineReadyOpen) && !feedbackOpen && !(sharePick && shareParent === 'settings') && (
+      {offlineReadyOpen && <WebDevicePage onClose={() => setOfflineReadyOpen(false)} readiness={readiness} />}
+      {settingsOpen && !feedbackOpen && !(sharePick && shareParent === 'settings') && (
         <SettingsSheet
-          onClose={() => { setSettingsOpen(false); setOfflineReadyOpen(false) }}
-          focus={offlineReadyOpen ? 'offline' : undefined}
-          readiness={
-            <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
-              probeUrls={offlineProbeUrls}
-              symbolsReady={sym.ready}
-              objectLabel={manualObject?.name ?? null}
-              weatherOk={liveWeather.data != null}
-              weatherError={liveWeather.error != null}
-              personnelCount={personnel.length}
-              syncStatus={saved.badge}
-              lastSyncedAt={saved.lastSyncedAt}
-              onLoadAll={() => { void reloadPersonnel(); return downloadOffline() }}
-              onCancel={cancelOffline}
-              loading={offlineProgress != null}
-              progress={offlineProgress}
-            />}</SaveStatusNow>
-          }
+          onClose={() => setSettingsOpen(false)}
+          readiness={readiness}
           symbolScale={symbolScale}
           onSymbolScale={setSymbolScale}
           symbolCaptions={symbolCaptions}
@@ -158,7 +159,7 @@ export function WorkspaceSheets({
           operator mid-incident — the trouble prompt lives on the launcher (see lib/trouble). */}
       {feedbackOpen && <FeedbackSheet onClose={(reason) => {
         setFeedbackOpen(false)
-        if (reason === 'complete' && feedbackParent === 'settings') { setSettingsOpen(false); setOfflineReadyOpen(false) }
+        if (reason === 'complete' && feedbackParent === 'settings') setSettingsOpen(false)
         setFeedbackParent(null)
       }} />}
     </>

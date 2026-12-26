@@ -98,6 +98,7 @@ import { KarteGefahrgut } from './KarteGefahrgut'
 import { KarteKeySheet } from './KarteKeySheet'
 import { KarteNavRail, KarteSurface, type ReaderHandles } from './KartePlans'
 import { KarteDeviceRows } from './KarteDevice'
+import { WebDevicePage } from './WebDevicePage'
 import { HomeDeviceSheet } from '../panels/SettingsSheet'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
 import { AlarmReadyPill, HomeNudgeCard } from './AlarmReadiness'
@@ -222,8 +223,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   useKeepKarteView({ ready: catLoaded, view, selObj, openDoc, onLibrary })
   useReturnToasts(announceReturn, start.view?.label)
   const { sheetOpen, setSheetOpen, closeSheet, barRef, short: menuShort, mark, onMarkError, menuName } = useKarteMenu()
-  // «Dieses Gerät» (M9): from the menu and ⌘ , at the top; from the Offline chip and the «Keine
-  // Basiskarte» Meldung scrolled to what this device holds
+  // Einstellungen from the menu and ⌘ , – the page «Dieses Gerät» from the Offline chip, the «Keine
+  // Basiskarte» Meldung and the sign in the head
   const [deviceFocus, setDeviceFocus] = useState<'offline' | undefined>(undefined)
   const openDevice = (focus?: 'offline') => {
     setSheetOpen(false)
@@ -608,7 +609,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
-  // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
+  // offline: opens «Dieses Gerät». It stands where the weather was, so nothing in
   // the bar moves; the bar itself turns amber (04-topbar · [data-offline])
   const offlineChip = !online && (
     <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
@@ -616,6 +617,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     </button>
   )
 
+  const deviceRows = <KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : null} />
   return (
     <>
       <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
@@ -736,7 +738,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Alarmabruf aktiv» · the running Einsatz */}
+        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · the device's sign · the running Einsatz */}
         <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
@@ -793,7 +795,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             />
           )}
           {/* the weather, its room held empty until it answers and after a read that failed (the next
-              one follows by itself): «Alarmabruf aktiv» and the running Einsatz stand after it.
+              one follows by itself): the device's sign and the running Einsatz stand after it.
               Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
               it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
           {!phone && (
@@ -802,9 +804,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               {offlineChip}
             </span>
           )}
-          {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
-              while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
-          {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
+          {/* the sign for this device after the weather: only there when something is the matter.
+              Offline the chip and the amber bar say it, and the chip opens the same page */}
+          {online && (!phone || !onLibrary) && <AlarmReadyPill onOpen={() => openDevice('offline')} />}
           {(!phone || !onLibrary) && runningChip}
           {phone && !onLibrary && (
             <button type="button" className={cx('ip-switch-btn', s.searchBtn)} onClick={() => (searchOpen ? setSearchOpen(false) : openPhoneSearch())}
@@ -1034,11 +1036,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             is home with no Einsatz open, and a covered Einsatz behind it paints no rows of its own
             but the alarms (review round 7) */}
         <UpdateBanner />
-        {deviceOpen && (
-          <HomeDeviceSheet onClose={() => setDeviceOpen(false)} focus={deviceFocus}
-            onFeedback={onFeedback && (() => { setDeviceOpen(false); onFeedback() })}
-            readiness={<KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : null} />} />
-        )}
+        {deviceOpen && (deviceFocus === 'offline'
+          ? <WebDevicePage onClose={() => setDeviceOpen(false)} readiness={deviceRows} />
+          : <HomeDeviceSheet onClose={() => setDeviceOpen(false)} readiness={deviceRows}
+              onFeedback={onFeedback && (() => { setDeviceOpen(false); onFeedback() })} />)}
       </div>
     </>
   )

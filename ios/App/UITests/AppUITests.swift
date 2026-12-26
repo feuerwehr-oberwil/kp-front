@@ -250,7 +250,7 @@ final class AppUITests: XCTestCase {
         }
         // what a phone is asked at its first start
         for later in ["Später", "Los geht"] { tap(later, 3) }
-        if tap("Fertig", 10) { tap("Zurück", 4) }   // «Fertig» leads to «Offline & Abgleich»
+        if tap("Fertig", 10) { tap("Zurück", 4) }   // «Fertig» leads to «Dieses Gerät»
         sleep(2)
         shot("station"); tree("station")
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
@@ -500,7 +500,7 @@ final class AppUITests: XCTestCase {
             sleep(2)
         }
         let menu = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
-        for page in ["Objektbesuche", "Offline & Abgleich"] {
+        for page in ["Objektbesuche", "Dieses Gerät"] {
             XCTAssert(menu.waitForExistence(timeout: 10))
             menu.tap()
             sleep(1)

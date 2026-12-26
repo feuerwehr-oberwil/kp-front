@@ -1,0 +1,81 @@
+/* «Dieses Gerät» (DevicePage.tsx): the phone apps' page and the browser's. */
+.page {
+  position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column;
+  background: var(--app-bg); color: var(--ink); padding-top: env(safe-area-inset-top); font-variant-numeric: tabular-nums;
+}
+.native { z-index: var(--z-drawer-menu); }
+.web { z-index: var(--z-dialog); outline: none; }
+.head { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3);
+  background: var(--surface); border-bottom: 1px solid var(--border-soft); }
+.head h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-3); line-height: var(--lh-4); }
+.body { box-sizing: border-box; width: min(100%, 42rem); margin-inline: auto; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--sp-4) max(var(--sp-4), env(safe-area-inset-right)) calc(var(--sp-5) + env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left)); }
+.body > :where(:not(:first-child)) { margin-top: var(--sp-5); }
+
+:is(.page, .row) [data-status="ready"] { color: var(--green-strong); }
+:is(.page, .row) [data-status="warn"] { color: var(--amber-strong); }
+:is(.page, .row) [data-status="down"] { color: var(--red-strong); }
+:is(.page, .row) :is([data-status="quiet"], [data-status="pending"]) { color: var(--ink-dim); }
+
+.glyph { display: block; flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.glyph[data-kind="ready"] { color: var(--green-strong); }
+.glyph[data-kind="load"] { color: var(--blue); }
+.glyph[data-kind="warn"] { color: var(--amber-strong); }
+.glyph[data-kind="down"] { color: var(--red-strong); }
+.glyph[data-kind="pending"] { color: var(--ink-dim); }
+.track { stroke: var(--ink-12); }
+
+.answer { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border-radius: var(--r-bar); box-shadow: var(--e1); }
+.answerTop { display: flex; align-items: center; gap: var(--sp-3); }
+.answerTop .glyph { width: 46px; height: 46px; stroke-width: 1.9; }
+.answer h2 { margin: 0; font-size: var(--fs-4); line-height: 1.25; font-weight: var(--fw-heavy); text-wrap: balance; }
+.answer p { margin: 2px 0 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
+
+.tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--fill-soft); color: var(--ink-dim); }
+.tile > :global(.i) { width: 20px; height: 20px; }
+.tick { width: 20px; height: 20px; }
+.body :global(.list-row-lead) { min-width: 36px; }
+.body :global(.list-row-title) { font-size: var(--fs-2); }
+.body :global(.list-row-sub) { display: block; white-space: normal; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
+.body :global(.list-row-heading) { flex-wrap: wrap; row-gap: 0; }
+.body progress { appearance: none; display: block; width: 100%; height: 6px; margin-top: var(--sp-1); border: none; background: var(--ink-12); border-radius: var(--r-pill); overflow: hidden; }
+.body progress::-webkit-progress-bar { background: var(--ink-12); }
+.body progress::-webkit-progress-value { background: var(--blue); border-radius: var(--r-pill); }
+.body progress::-moz-progress-bar { background: var(--blue); }
+/* the parts of an opened row: under its words, one step back */
+.body .part { min-height: 0; padding-block: var(--sp-2); background: var(--fill-soft); }
+.part :global(.list-row-title) { font-weight: var(--fw-medium); }
+.body [aria-expanded="false"] > :global(.list-row-chev) { transform: rotate(90deg); }
+.body [aria-expanded="true"] > :global(.list-row-chev) { transform: rotate(-90deg); }
+.note { margin: var(--sp-2) var(--sp-2) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
+.explain { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4) calc(var(--sp-4) + 36px + var(--sp-3)); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); }
+.explain p { margin: 0; }
+
+.store { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
+.bar { display: flex; gap: 2px; height: 10px; border-radius: var(--r-pill); overflow: hidden; background: var(--ink-12); }
+.bar > i { display: block; min-width: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-1); color: var(--ink-dim); }
+.legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 3px; }
+.store small { font-size: var(--fs-1); color: var(--ink-dim); }
+.plans { background: var(--blue); }
+.map { background: color-mix(in srgb, var(--blue) 50%, var(--surface)); }
+.registers { background: var(--ink-faint); }
+
+/* the row in Einstellungen that opens the page */
+.row :global(.list-row-title) { font-size: var(--fs-2); }
+.row :global(.list-row-lead) > .glyph { width: 28px; height: 28px; }
+
+/* ── the sign in the Karte head: nothing while all is ready, else the glyph and one or two words. In a
+   full bar the words give way first, the glyph stays. ── */
+.sign { display: inline-flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: var(--tap); min-height: var(--tap);
+  padding: 0 10px; border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden;
+  background: var(--ink-12); color: var(--ink-dim); font: var(--fw-bold) var(--fs-2) var(--body); }
+.sign > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sign[data-device-sign="load"] { background: var(--blue-12); color: var(--blue-strong); }
+.sign[data-device-sign="warn"] { background: var(--amber-12); color: var(--amber-strong); }
+.sign[data-device-sign="down"] { background: var(--red-12); color: var(--red-strong); }
+/* every start is unknown for a moment: only a check that takes long is worth a sign */
+.sign[data-device-sign="pending"] { animation: signLate 0s 4s both; }
+@keyframes signLate { from { visibility: hidden; } to { visibility: visible; } }
+.sign:active { background-image: linear-gradient(var(--press), var(--press)); }
+.alarms { display: grid; gap: var(--sp-2); }

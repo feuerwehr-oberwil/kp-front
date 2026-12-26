@@ -1,18 +1,19 @@
-// Actions and explanations shared by device settings and the native readiness sheet.
+// Actions and explanations shared by everything that says whether this device hears an alarm.
 import { roleLabel } from '../../lib/format'
 import { permissionPath } from '../../lib/permissionPath'
 import { toast, undoToast } from '../../lib/ui'
 import { requestNotifyPermission } from '../../lib/alarm'
 import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush, subscribeTestPush, testPushRunning } from '../../lib/push'
 import { InstallGuide } from '../InstallGuide'
-import { useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { getInstallPlatform } from '../../lib/installPrompt'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
 import type { ReadinessFix, ReadinessRow } from '../../lib/alarmReadiness'
-import { permissionNow } from './useAlarmReadiness'
+import type { DeviceAction } from './DevicePage'
+import { permissionNow, type useAlarmReadiness } from './useAlarmReadiness'
 
 /** The fixes. Each ends in a re-read so the row it belongs to answers at once. */
 export function useAlarmFixes(refresh: () => void) {
@@ -72,7 +73,7 @@ export function nativeAlarmIssue(rows: readonly ReadinessRow[]) {
   return { missing, issue, fix } as const
 }
 
-/** Explain the individual check on either device surface. */
+/** Explain the individual check. */
 export function readinessReason(row: ReadinessRow, role: string | null) {
   const A = appConfig.copy.karte.device.alarm
   const d = row.at != null ? fmtDay(new Date(row.at).toISOString()) : ''
@@ -82,4 +83,29 @@ export function readinessReason(row: ReadinessRow, role: string | null) {
       : row.key === 'subscription' ? fillTemplate(A.subscriptionSub[row.sub as keyof typeof A.subscriptionSub], { d })
         : row.key === 'role' ? fillTemplate(A.roleSub, { r: roleLabel(role ?? '') })
           : fillTemplate(A.sessionSub[row.sub as keyof typeof A.sessionSub], { d })
+}
+
+export interface AlarmTrouble { head: string; sub: string; fix: ReadinessFix | 'optIn' }
+
+/** What keeps alarms from this device, with its one fix – null when nothing does, or as long as it is
+ *  unknown. A phone app is ready only with every check green. A browser's hints (a login that ends
+ *  soon) stay in the rows, and a station without push is nothing anyone can change there. */
+export function alarmTrouble({ rows, store, available, deviceReady, linkSession, role }: ReturnType<typeof useAlarmReadiness>, native: boolean): AlarmTrouble | null {
+  const A = appConfig.copy.karte.device.alarm
+  if (linkSession || deviceReady || available == null) return null
+  if (!available) return native ? { head: A.alarmMissing, sub: A.nativeUnavailable, fix: null } : null
+  if (store.optedOut) return { head: A.optedOut, sub: A.optedOutSub, fix: 'optIn' }
+  const { issue, fix } = nativeAlarmIssue(rows)
+  if (!issue || (!native && issue.state !== 'red')) return null
+  return { head: A.alarmMissing, sub: `${A[issue.key]}: ${readinessReason(issue, role)}`, fix: native || issue.fix !== 'system' ? fix : null }
+}
+
+/** The answer card's button for what is wrong with the alarm (`guideEl`: the install steps it may open). */
+export function useAlarmAction(trouble: AlarmTrouble | null, refresh: () => void): { action: DeviceAction | null; guideEl: ReactNode } {
+  const { devicePage: d, device: { alarm: a } } = appConfig.copy.karte
+  const { run, optIn, guideEl } = useAlarmFixes(refresh)
+  const fix = trouble?.fix
+  if (!fix || fix === 'system') return { action: null, guideEl }
+  const label = { optIn: d.fixOptIn, allow: d.fixAllow, install: d.fixInstall, renew: d.fixRenew, notificationSettings: a.openSettings }[fix]
+  return { action: { label, icon: fix === 'install' ? 'download' : 'bell', primary: true, onClick: () => void (fix === 'optIn' ? optIn() : run(fix)) }, guideEl }
 }
