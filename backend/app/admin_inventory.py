@@ -23,12 +23,13 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+from PIL import Image
 from sqlalchemy import select
 
 from .admin_checklists import _upsert
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .database import async_session_maker
-from .image_safety import JPEG_FORMATS, header, within_limits
+from .image_safety import JPEG_FORMATS, within_limits
 from .models import ReferenceDataset
 from .services.vehicle_inventory import inventory_problem
 
@@ -44,6 +45,16 @@ class Upload(NamedTuple):
     content_type: str
     suffix: str
     photo: bool
+
+
+def _is_picture(path: Path, width: int, height: int) -> bool:
+    """The file decodes to its end, is what its name says and has the size the list names."""
+    try:
+        with Image.open(path) as im:
+            im.load()
+            return im.format in PHOTO_FORMATS[path.suffix] and im.size == (width, height)
+    except OSError:
+        return False
 
 
 def read_folder(folder: Path) -> list[Upload]:
@@ -69,10 +80,8 @@ def read_folder(folder: Path) -> list[Upload]:
                 )
             ext, photo = files[0].suffix, files[0].read_bytes()
             # before anything is stored: a wrong picture could not be replaced under its id
-            if header(photo) not in [(fmt, side["w"], side["h"]) for fmt in PHOTO_FORMATS[ext]]:
-                fail(f"ERROR: {files[0]} is not a {ext} picture of {side['w']} × {side['h']} px, as the list says.")
-            if not within_limits(files[0]):
-                fail(f"ERROR: {files[0]} has too many pixels.")
+            if not within_limits(files[0]) or not _is_picture(files[0], side["w"], side["h"]):
+                fail(f"ERROR: {files[0]} is not a readable {ext} of {side['w']} × {side['h']} px, as the list says.")
             title = f"{doc['label']} – {side['label']}"
             out.append(Upload(f"{KIND}:{vehicle}:{side['id']}", title, photo, PHOTO_TYPES[ext], ext, True))
         out.append(Upload(f"{KIND}:{vehicle}", doc["label"], raw, "application/json", ".json", False))

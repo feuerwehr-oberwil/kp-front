@@ -45,7 +45,7 @@ def test_a_list_without_its_photo_is_refused(tmp_path: Path) -> None:
         cli.read_folder(tmp_path)
 
 
-@pytest.mark.parametrize("picture", [b"not a picture", blank_png(10, 10)])
+@pytest.mark.parametrize("picture", [b"not a picture", blank_png(10, 10), blank_png(1600, 780)[:60]])
 def test_a_wrong_picture_is_refused_before_anything_is_stored(tmp_path: Path, picture: bytes) -> None:
     for name in ("tlf.json", "tlf-links.webp"):
         shutil.copy(DEMO / name, tmp_path)
