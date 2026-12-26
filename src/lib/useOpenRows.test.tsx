@@ -6,19 +6,23 @@ import { glideRow } from './rowGlide'
 import { useOpenRows } from './useOpenRows'
 
 const stop = vi.fn()
-vi.mock('./rowGlide', () => ({ glideRow: vi.fn(() => stop), holdRow: (_port: unknown, _row: unknown, change: () => void) => change() }))
+const visible = vi.hoisted(() => ({ now: true }))
+vi.mock('./rowGlide', () => ({ isGliding: () => false, rowInView: () => visible.now, glideRow: vi.fn(() => { visible.now = true; return stop }), holdRow: (_port: unknown, _row: unknown, change: () => void) => change() }))
 
 type Props = { sections: Record<string, string>; point?: { id: string; nonce: number } | null }
 function Rows({ sections, point }: Props) {
   const port = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null)
   const { openRows, setRowOpen, touch } = useOpenRows({ enabled: true, port, list, point, placeOf: (id) => sections[id], inset: () => 0 })
-  return <div ref={port}><div ref={list} onClickCapture={touch}>{Object.keys(sections).map((id) => <button key={id} data-row={id}>{id}</button>)}</div>
+  return <div ref={port} data-testid="port"><div ref={list} onClickCapture={touch}>{Object.keys(sections).map((id) => <button key={id} data-row={id}>{id}</button>)}</div>
     {Object.keys(sections).map((id) => <i key={id} onClick={() => setRowOpen(id, !openRows.has(id))}>toggle {id}</i>)}</div>
 }
 const moves = () => vi.mocked(glideRow).mock.calls.map(([m]) => [m.row.dataset.row, m.to])
 const toggle = (id: string) => fireEvent.click(screen.getByText(`toggle ${id}`))
 
-beforeEach(() => { vi.mocked(glideRow).mockClear(); stop.mockClear() })
+let resized = () => {}
+vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb } observe() {} disconnect() {} })
+
+beforeEach(() => { visible.now = true; vi.mocked(glideRow).mockClear(); stop.mockClear() })
 afterEach(cleanup)
 
 describe('useOpenRows', () => {
@@ -51,5 +55,21 @@ describe('useOpenRows', () => {
     expect(moves()).toEqual([])
     rerender(<Rows sections={{ a: 'out', b: 'out' }} />)
     expect(moves()).toEqual([['a', undefined]])
+  })
+
+  it('keeps the open row in view when it grows, unless the finger scrolled it away before', () => {
+    const { rerender } = render(<Rows sections={{ a: 'in', b: 'in' }} />)
+    toggle('a')
+    vi.mocked(glideRow).mockClear()
+    visible.now = false; resized()
+    expect(moves()).toEqual([['a', undefined]])
+    // something above it pushes it down, with a commit of the board
+    visible.now = false; rerender(<Rows sections={{ a: 'in', b: 'in' }} />)
+    expect(moves()).toHaveLength(2)
+    visible.now = false; fireEvent.scroll(screen.getByTestId('port')); resized()
+    expect(moves()).toHaveLength(2)
+    // a tap in it brings it back
+    fireEvent.click(screen.getByText('a')); resized()
+    expect(moves()).toHaveLength(3)
   })
 })

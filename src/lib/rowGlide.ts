@@ -13,6 +13,15 @@ export function revealShift(top: number, height: number, from: number, to: numbe
   return Math.min(Math.max(0, top + height - to), top - from)
 }
 
+/** Whether a glide moves this port right now: until it ends, no height and no place is final. */
+export const isGliding = (port: HTMLElement) => gliding.has(port)
+
+/** Whether a row is in view as far as it can be: all of it, or from its head when it is taller than the port. */
+export function rowInView(port: HTMLElement, row: HTMLElement, inset: number): boolean {
+  const box = row.getBoundingClientRect()
+  return Math.abs(revealShift(box.top - port.getBoundingClientRect().top, box.height, inset, port.clientHeight)) < 1
+}
+
 const padOf = (list: HTMLElement) => parseFloat(list.style.getPropertyValue(PAD)) || 0
 const setPad = (list: HTMLElement, px: number) => {
   if (px > 0) list.style.setProperty(PAD, `${px}px`)
