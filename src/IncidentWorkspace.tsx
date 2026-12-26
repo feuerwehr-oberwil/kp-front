@@ -1421,7 +1421,8 @@ function IncidentWorkspaceView({
   const composerOpenedAt = useRef<string | null>(null)
   useEffect(() => { if (composerOpen) composerOpenedAt.current = new Date().toISOString() }, [composerOpen])
   // a Verlauf row can ask the plan to revisit a point; nonce makes each request distinct
-  const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
+  const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
+  const onPlanUnfolded = useCallback(() => setPlanFocus((f) => f && { ...f, unfold: false }), [])
   // the Präsentationsmodus (workspace/usePresentation): follow / present / point, never stored
   const presentation = usePresentation({
     incidentId: incidentMeta.id, enabled: running && !replayActive && !asLink, canPresent: canShareLink, isLink: linkScoped,
@@ -2543,12 +2544,17 @@ function IncidentWorkspaceView({
   // which Verlauf rows are still a way somewhere: the same objects focusEntity / focusEvent land on
   const journalLive = useMemo(() => liveTargets([...entities, ...doc.drawings], planDocs, board), [entities, doc.drawings, planDocs, board])
   // a «Messungen» or «Personen» row: to its symbol, on the surface it was placed on (the Verlauf's
-  // focusEvent recipe)
+  // focusEvent recipe). A layer switched off or a storey folded away on this device comes back, or the
+  // tap would show nothing
   const goToReading = (p: Pick<MeasuredPoint, 'id' | 'at'>) => {
-    if (p.at.surface === 'map') { setMode('map'); focusEntity(p.id); return }
+    if (p.at.surface === 'map') {
+      const layer = entities.find((e) => e.id === p.id)?.layer
+      if (layer) revealLayer(layer)
+      setMode('map'); focusEntity(p.id); return
+    }
     leaveMapFor('plans')
     setMode('plans'); setPanel(null); setActivePlanId(p.at.planId)
-    setPlanFocus({ x: p.at.x, y: p.at.y, floor: p.at.floor, annoId: p.id, nonce: Date.now() })
+    setPlanFocus({ x: p.at.x, y: p.at.y, floor: p.at.floor, annoId: p.id, unfold: true, nonce: Date.now() })
   }
   // Durchhören player: replay a long recording and
   // append ordinary journal rows at the paused position — Nachdokumentation. The row's `at`
@@ -3681,7 +3687,7 @@ function IncidentWorkspaceView({
         linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
-        roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
+        roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
         readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,

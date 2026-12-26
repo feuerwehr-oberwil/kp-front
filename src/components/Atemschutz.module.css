@@ -2220,6 +2220,8 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .lineTypedOn :global(.step) { --step-gap: 0px; }
 .lineTypedOn :global(.step-btn) { border-color: transparent; background: transparent; color: inherit; }
 .lineTypedOn :global(.step-val) { min-width: 44px; color: inherit; font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); }
+/* the number being typed is a white field in the filled chip: the field's own ink, not the chip's */
+.lineTypedOn :global(.step-input) { color: var(--ink); }
 .miniChips > .miniChipTaken { color: var(--ink-dim); outline: 1px dashed var(--ink-faint); outline-offset: -1px; }
 @media (--phone) {
   .modal.miniSheet, .modal.miniSheet:global(.is-kb) {

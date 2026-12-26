@@ -38,12 +38,13 @@ const gebaeude: PlanDocument = { id: 'gebaeude', code: 'Gebäude', title: 'Gebä
 const building: BuildingDoc = { ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0, 1, 2, 3] }
 
 /** the board with its document: every write comes back, as in the app */
-function Board({ first, seen }: { first: BoardAnno[]; seen: (list: BoardAnno[]) => void }) {
+type Focus = Parameters<typeof Whiteboard>[0]['focus']
+function Board({ first, seen, focus = null, onUnfolded }: { first: BoardAnno[]; seen: (list: BoardAnno[]) => void; focus?: Focus; onUnfolded?: () => void }) {
   const [annos, setAnnos] = useState(first)
   return <Whiteboard
     plans={[gebaeude]} activeId="gebaeude" annos={annos} onChange={(list) => { setAnnos(list); seen(list) }}
     building={building} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
-    sym={sym} incidentId="e" onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    sym={sym} incidentId="e" onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={focus} onUnfolded={onUnfolded} />
 }
 const mount = (annos: BoardAnno[]) => {
   const onChange = vi.fn<(list: BoardAnno[]) => void>()
@@ -248,6 +249,35 @@ describe('the Gebäude side by side', () => {
     expect(at()).toBe(first)
     wide.on = true
   })
+})
+
+// a row of «Messungen» or «Personen» goes to its point (IncidentWorkspace · goToReading)
+it('a jump that asks for it unfolds the storey of its point, any other jump leaves the fold', () => {
+  const point: BoardAnno = { id: 'm', kind: 'symbol', symbol: 'VKF Rettungen', x: 0.4, y: 0.5, floor: 0 }
+  const storeys = (unfold: boolean) => {
+    saveHiddenFloors('e', [0])
+    const { container } = render(<Board first={[point]} seen={() => {}} focus={{ x: 0.4, y: 0.5, floor: 0, annoId: 'm', unfold, nonce: 1 }} />)
+    const seen = { storeys: container.querySelectorAll('.wb-floor').length, marked: container.querySelectorAll('.wb-anno.wb-symbol.sel').length }
+    cleanup()
+    return seen
+  }
+  expect(storeys(true)).toEqual({ storeys: 4, marked: 1 })
+  expect(storeys(false).storeys).toBe(3)
+})
+
+it('a storey folded after such a jump stays folded when the Plan opens again', () => {
+  const point: BoardAnno = { id: 'm', kind: 'symbol', symbol: 'VKF Rettungen', x: 0.4, y: 0.5, floor: 0 }
+  const Host = ({ open }: { open: boolean }) => {
+    const [focus, setFocus] = useState<Focus>({ x: 0.4, y: 0.5, floor: 0, annoId: 'm', unfold: true, nonce: 1 })
+    return open ? <Board first={[point]} seen={() => {}} focus={focus} onUnfolded={() => setFocus((f) => f && { ...f, unfold: false })} /> : null
+  }
+  saveHiddenFloors('e', [0])
+  const { container, rerender } = render(<Host open />)
+  expect(container.querySelectorAll('.wb-floor')).toHaveLength(4)
+  rerender(<Host open={false} />)
+  saveHiddenFloors('e', [0])
+  rerender(<Host open />)
+  expect(container.querySelectorAll('.wb-floor')).toHaveLength(3)
 })
 
 // What one arrangement writes, the other shows on the same storey at the same spot.
