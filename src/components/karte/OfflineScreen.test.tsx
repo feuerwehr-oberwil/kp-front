@@ -6,6 +6,7 @@ import { openOfflineScreen } from '../../lib/openOfflineScreen'
 import { AppMenuRows } from '../panels/AppMenuRows'
 import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
+import { appHistoryDepth } from '../../objectVisits/route'
 import { refreshDevice } from '../../lib/native/offlineReadiness'
 import { publishArea } from '../../lib/stationRasterStatus'
 
@@ -114,6 +115,19 @@ it('stays closed on the first start, opens from the native menu and consumes And
   act(() => { window.dispatchEvent(back) })
   expect(back.defaultPrevented).toBe(true)
   expect(screen.queryByRole('main')).toBeNull()
+})
+
+it('has a back step of its own: the swipe from the edge closes the page and leaves none behind', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  // the page of the test before takes its step away a moment after it closed
+  await waitFor(() => expect(appHistoryDepth()).toBe(0))
+  render(<OfflineHost />)
+  await act(async () => openOfflineScreen())
+  await screen.findByRole('heading', { name: c.offlineScreen.title })
+  await waitFor(() => expect(appHistoryDepth()).toBe(1))
+  act(() => window.history.back())
+  await waitFor(() => expect(screen.queryByRole('main')).toBeNull())
+  expect(appHistoryDepth()).toBe(0)
 })
 
 it('offers a replacement Android folder when idle', async () => {

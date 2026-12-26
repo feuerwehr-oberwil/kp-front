@@ -11,7 +11,6 @@ import { offlineSummary } from '../../lib/native/offlineSummary'
 import { areaSnapshot, subscribeArea, type SyncCheck } from '../../lib/stationRasterStatus'
 import { toast } from '../../lib/ui'
 import { useNetworkLink } from '../../lib/useOnline'
-import { useScreenBack } from '../../lib/useScreenBack'
 import { IconButton } from '../Button'
 import { ListCard, ListGroup, ListRow } from '../ListRow'
 import { checkTime, deviceVerdict } from './deviceVerdict'
@@ -59,7 +58,6 @@ export default function OfflineScreen({ onClose, takeRetryRequest }: { takeRetry
   const online = useNetworkLink()
   const [revision, setRevision] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  useScreenBack(onClose, { foreground: true })
   const facts = useOfflineFacts(revision)
   const refresh = async () => {
     setRefreshing(true)

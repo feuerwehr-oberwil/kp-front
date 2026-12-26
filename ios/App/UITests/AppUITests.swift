@@ -489,6 +489,40 @@ final class AppUITests: XCTestCase {
         XCTAssertFalse(said.label.contains("READ"), "the page reads a file of the app")
     }
 
+    /// The swipe from the left edge steps back from a page to the one before; from the right edge nothing comes.
+    func testSwipeBack() {
+        enter()
+        sleep(6)
+        tap("Schliessen", 2)
+        let web = app.webViews.firstMatch
+        func swipe(from: CGFloat, to: CGFloat) {
+            web.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
+            sleep(2)
+        }
+        let menu = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
+        for page in ["Objektbesuche", "Offline & Abgleich"] {
+            XCTAssert(menu.waitForExistence(timeout: 10))
+            menu.tap()
+            sleep(1)
+            XCTAssert(tap(page, 5))
+            let title = web.staticTexts.matching(NSPredicate(format: "label == %@", page)).firstMatch
+            XCTAssert(title.waitForExistence(timeout: 15))
+            sleep(2)
+            shot("swipe-\(page)"); tree("swipe-\(page)")
+            swipe(from: 0.002, to: 0.15)   // let go early: the page stays
+            XCTAssert(title.isHittable, "\(page) went away on a short pull")
+            swipe(from: 0.002, to: 0.85)
+            shot("swiped-\(page)")
+            XCTAssertFalse(title.exists && title.isHittable, "\(page) is still there")
+            swipe(from: 0.998, to: 0.15)
+            shot("right-\(page)")
+            XCTAssertFalse(title.exists && title.isHittable, "\(page) came back from the right")
+        }
+        // no step left: the Einsatz stays
+        swipe(from: 0.002, to: 0.85)
+        XCTAssert(menu.isHittable)
+    }
+
     /// The way out of a station and back to the first screen.
     func testStationChange() {
         enter()
