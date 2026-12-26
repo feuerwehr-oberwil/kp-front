@@ -336,5 +336,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     deviceObjects: 'Objects on this device',
     searchCoords: 'Coordinates',
     searchCoordsHint: 'A tap sets the point on the map.',
+    leaveClosed: 'Back to the map',
   },
 }

@@ -140,5 +140,7 @@ export const buildingCopy = {
     personsSymbolsOne: '1 Symbol',
     personsSymbols: '{n} Symbole',
     personsFoot: 'Die beiden Listen nicht zusammenzählen: dieselbe Person kann in beiden stehen.',
+    // the chip's words after the number: «Personen · 1 nicht gerettet»
+    personsChipOpen: 'nicht gerettet',
   },
 } as const

@@ -539,6 +539,7 @@
      pick 24.12.2026): its glyph and figure as the clock's, 8px clear of it. The bar's ladder takes
      it away first (10-journal · fit-1); 18-audio · .tb-rapport holds its passed grey */
   .ip-switch-rapport { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); }
+  .ip-switch-clock > .ip-state-word { margin-left: var(--sp-1); }
   .topbar .ip-switch-two .ip-status { display: inline-flex; }
   /* the Übung marker in this pill is ONE letter («Ü», copy.exerciseInitial) in a hatched square (amber until M2, 13.11.2026)
      (08.10.2026, owner): the word ellipsised to «ÜBU…» and cost the street its last letters. A

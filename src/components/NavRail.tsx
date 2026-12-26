@@ -62,10 +62,10 @@ interface Props {
    *  the group on, else the first-open rule (lib/rapportPages · initialRapportPage). Defaults to
    *  the Rapport itself, which is what the tile is named after. */
   rapportTarget?: RapportPage
-  /** PHONE only: how many of the Rapport's Mindestangaben are still open (lib/abschluss ·
+  /** How many of the Rapport's Mindestangaben are still open (lib/abschluss ·
    *  missingSteps, through useAbschluss — the SAME list the Rapport's «⚠ n noch offen» chip counts)
-   *  — the COUNT badge on the «Einsatz» tile and the read-out on the Rapport's row of the page
-   *  chooser, both in the chip's own words (lib/abschlussOpen · controlChipLabel).
+   *  — the COUNT badge on the «Rapport» tile, on every size, and the read-out on the Rapport's row
+   *  of the phone's page chooser, both in the chip's own words (lib/abschlussOpen · controlChipLabel).
    *  ⚠️ ONE number (owner, staging 26.09.2026: «why is there 3 in the bottom when 6 are open?»).
    *  The badge used to be the HEAD COUNT (18.09.2026, so the number the folded Anwesenheit tile had
    *  stated would not vanish with it) — but the tile leads into the Rapport, whose head says «6
@@ -107,9 +107,9 @@ export function NavRail(p: Props) {
   // its badge counts the Rapport's open points (it read «Einsatz» from 18.09. to 10.11.2026,
   // EL phone sweep B2)
   const rapportWord = appConfig.copy.modes.rapport
-  // what is still open in the Rapport, on the tile that leads there — only on a folded bar (see
-  // `openCount`), and only while something is
-  const rapportCount = p.fold ? (p.openCount ?? 0) : 0
+  // what is still open in the Rapport, on the tile that leads there (see `openCount`), and only
+  // while something is
+  const rapportCount = p.openCount ?? 0
   /** «6 noch offen» — the Rapport chip's words for the same number (see `openCount`) */
   const openWords = (n: number) => controlChipLabel(n, 0)
   /** the «Rapport» tile stands for its whole GROUP on a folded bar, so it is lit on all three of
@@ -335,7 +335,7 @@ export function NavRail(p: Props) {
           <span className="nav-glyph">
             <Icon id="doc" />
             {ringOn('rapport')}
-            {/* PHONE only, and only while something is open — see `openCount`. Same family as
+            {/* only while something is open — see `openCount`. Same family as
                 the Trupps alarm dot (.nav-live), one size up because it carries a figure: same
                 corner, same white ring, so the bar has ONE badge idiom — in the chip's AMBER
                 (`nav-open`): «noch offen» is a warning, not an alarm and not the station's red. */}

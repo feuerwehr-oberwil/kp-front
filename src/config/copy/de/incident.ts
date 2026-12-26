@@ -97,15 +97,17 @@ export const incidentCopy = {
     // «Nur ansehen» in the pill's status slot (M6 A, 13.11.2026), the reason in the opened card
     viewOnly: 'Nur ansehen',
     viewOnlyWhy: { viewer: 'Betrachter', el: 'Einsatzleitung', link: 'Einsatz-Link' },
-    // the closed pill's red dot (M11 B): another Einsatz has a Trupp at the alarm tier
+    // the shut pill's dot, red: another Einsatz has a Trupp at the alarm tier
     foreignAlarmDot: 'Atemschutz-Alarm in einem anderen Einsatz',
     // C8 (17.11.2026): a view-link guest whose browser holds no login – the identity row says
     // «Einsatz-Link · Betrachter» and offers the way to the bare site’s sign-in
     login: 'Anmelden',
-    // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
+    // …or, in grey, simply another REAL Einsatz running – an Übung alone never draws it
     otherEinsatzDot: 'Weiterer Einsatz läuft',
     // the menu card while reads keep failing on a device with a network (lib/staleRead): «01:12», «26.11. 23:50» on another day
     lageStale: 'Lage vom {time} – Server antwortet nicht',
+    // …and its short form in the top bar, under the Einsatz's name
+    lageShort: 'Lage vom {time}',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und
@@ -114,16 +116,14 @@ export const incidentCopy = {
   // was es beschreibt: die Liste.
   archived: {
     title: 'Einsatz abgeschlossen',
-    // 12.11.2026: abgeschlossen ist abgeschlossen, der Rapport inklusive – bearbeiten heisst wieder öffnen
-    hint: 'Zum Bearbeiten wieder öffnen.',
-    // …und wer gar nichts wieder öffnen kann (Link-Sitzungen)
+    // wer nichts wieder öffnen kann (Betrachter, Link-Sitzungen)
     hintViewOnly: 'Nur ansehen.',
     back: 'Zurück',
     reactivate: 'Wieder öffnen',
     // offline (05.10.2026): «Wieder öffnen» is the server's call (it writes the reopen boundary
     // the Atemschutz clocks restart from), so it is said up front, not discovered by a failure
     reactivateOffline: 'Braucht Netz',
-    // the Einsatz card's closed pill (27.10.2026, sweep #5 B): the CURRENT close time, a tap opens the exits
+    // the Einsatz card's closed pill: the CURRENT close time
     closedAt: 'Abgeschlossen {t}',
     // …and «Wieder öffnen» while it runs (#6): the reopen is three server round trips
     reopening: 'Wird geöffnet …',
@@ -151,6 +151,8 @@ export const incidentCopy = {
     // was beim Abschluss zurückgestellt wurde, geht jetzt raus – als Nachtrag
     reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
     reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
+    // the top bar's word beside the lock
+    closedShort: 'Abgeschlossen',
   },
   // «Vor dem Senden prüfen» (21.12.2026). A match can be 150 m away or predate the outage.
   // Keep the whole device phrase in {here} so each locale can choose its article.
