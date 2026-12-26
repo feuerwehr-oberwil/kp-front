@@ -626,7 +626,9 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     first row stands in the top row, right of the bar, and the further rows hang below it; the room
     is MEASURED (`lib/stripPlace`), and a strip that would lose words or meet a panel there goes
     under the bar as everywhere else. The toasts stand in that top row while no strip does, else right
-    under the strip on its left edge (`useToastPlace`). A mode's instruction and a tool's tip keep
+    under the strip on its left edge (`useToastPlace`). Beside the bar both are a piece of the bar's
+    row: its material, its height and its corner `--r-bar`, `--bar-pad` round their buttons; the strip's
+    arrow and its swipe go left, into the bar (under the bar: up). A mode's instruction and a tool's tip keep
     the phone's foot lane (`--msg-lane-bottom`, 15-mobile), one `--float-gap` above THE floating
     row (below) – while a tool is out, above the highest piece of the tool stack, measured
     (lib/floatRow · stackLane, 30.10.2026) – never beside a piece of it. A repeat REPLACES (18.10.2026): a toast that can come again — per tap, per sync

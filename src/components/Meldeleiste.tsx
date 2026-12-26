@@ -166,7 +166,8 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   return <>{spoken}{host ? createPortal(strip, host) : strip}</>
 }
 
-/** Puts every row aside (lib/meldungenFold) – the swipe up for a mouse, a keyboard and a glove. */
+/** Puts every row aside (lib/meldungenFold) – the swipe for a mouse, a keyboard and a glove. It
+ *  points at the bar: up, and left where the strip stands beside it (08-toasts · `.ml-fold`). */
 function FoldArrow({ onFold }: { onFold: (e: MouseEvent) => void }) {
   const label = appConfig.copy.meldeleiste.fold
   return (

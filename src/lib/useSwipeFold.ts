@@ -2,11 +2,12 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react
 import { motionDuration } from './reducedMotion'
 import { releaseVelocity, rubberBand, swallowNextClick, type Sample } from './overlays/swipeDismiss'
 
-// The Meldeleiste goes UP under the top bar, the way it came: by its arrow or by a swipe
-// (lib/meldungenFold, owner picks 24.12.2026). The phone sheets' gesture turned over
-// (overlays/swipeDismiss) and smaller: the strip is 67px high where a sheet is half a screen, so the
-// release is measured against its own height. A press on a button starts it too; the click such a
-// swipe ends in is swallowed.
+// The Meldeleiste goes INTO the top bar, the way it came: by its arrow or by a swipe
+// (lib/meldungenFold). Up where it hangs under the bar, left where it stands beside it on a wide
+// screen (lib/stripPlace). The phone sheets' gesture (overlays/swipeDismiss) and smaller: the strip is
+// 67px high where a sheet is half a screen, so the release is measured against its own height – or,
+// beside the bar, against SIDE_PX. A press on a button starts it too; the click such a swipe ends in
+// is swallowed.
 
 /** Travel before the strip follows the finger – above the 8px a tap may drift. */
 const ENGAGE_PX = 10
@@ -15,15 +16,22 @@ const FOLD_PART = 0.4
 const FLICK_PX = 16
 /** px per ms */
 const FLICK_VPX = 0.4
+/** The way out beside the bar: the strip is far wider than a finger's swipe. */
+const SIDE_PX = 160
 const SNAP_MS = 180
 const FOLD_MS = 160
 
-type Drag = { id: number; el: HTMLElement; x0: number; y0: number; engaged: boolean; up: number; samples: Sample[]; off: () => void }
+/** `push` = px towards the bar. */
+type Drag = { id: number; el: HTMLElement; beside: boolean; x0: number; y0: number; engaged: boolean; push: number; samples: Sample[]; off: () => void }
 
-/** Does a push of `up` px, let go at `v` px/ms (+ up), put a strip of height `h` aside? Never while
- *  the finger is already bringing it back. */
-export const isFoldPush = (up: number, v: number, h: number) =>
-  v > -FLICK_VPX && (up > h * FOLD_PART || (up > FLICK_PX && v > FLICK_VPX))
+/** Does a push of `push` px towards the bar, let go at `v` px/ms, put a strip away whose way out is
+ *  `size` px? Never while the finger is already bringing it back. */
+export const isFoldPush = (push: number, v: number, size: number) =>
+  v > -FLICK_VPX && (push > size * FOLD_PART || (push > FLICK_PX && v > FLICK_VPX))
+
+const isBeside = (el: HTMLElement) => el.dataset.beside !== undefined
+const wayOut = (el: HTMLElement, beside: boolean) => (beside ? SIDE_PX : el.offsetHeight || 1)
+const shift = (beside: boolean, px: number) => `translate${beside ? 'X' : 'Y'}(${px}px)`
 
 const atRest = (el: HTMLElement) => { el.style.transition = el.style.transform = el.style.opacity = el.style.pointerEvents = '' }
 
@@ -35,7 +43,7 @@ export function handFocus(e: { detail: number }, to: '.ml-fold' | '.tb-sign') {
 
 const leaving = new WeakSet<HTMLElement>()
 
-/** Take the strip out upwards from where it stands, then `done`. The next press anywhere ends the
+/** Take the strip out into the bar from where it stands, then `done`. The next press anywhere ends the
  *  way out at once: it is meant for the screen without the strip. */
 export function foldAway(el: HTMLElement | null, done: () => void) {
   const ms = motionDuration(FOLD_MS)
@@ -45,7 +53,8 @@ export function foldAway(el: HTMLElement | null, done: () => void) {
   if (leaving.has(el)) return
   leaving.add(el)
   el.style.transition = `transform ${ms}ms var(--ease), opacity ${ms}ms var(--ease)`
-  el.style.transform = 'translateY(-100%)'
+  const beside = isBeside(el)
+  el.style.transform = shift(beside, -wayOut(el, beside))
   el.style.opacity = '0'
   el.style.pointerEvents = 'none'
   const end = () => {
@@ -81,8 +90,8 @@ export function useSwipeFold(onFold: (() => void) | null) {
     const d = drop()
     if (!d?.engaged || !d.el.isConnected) return
     swallowNextClick(d.el)
-    const v = -releaseVelocity([...d.samples, { t: e.timeStamp, y: e.clientY }])
-    if (e.type === 'pointerup' && isFoldPush(d.up, v, d.el.offsetHeight)) foldAway(d.el, onFold)
+    const v = -releaseVelocity([...d.samples, { t: e.timeStamp, y: d.beside ? e.clientX : e.clientY }])
+    if (e.type === 'pointerup' && isFoldPush(d.push, v, wayOut(d.el, d.beside))) foldAway(d.el, onFold)
     else back(d.el)
   }
 
@@ -92,15 +101,17 @@ export function useSwipeFold(onFold: (() => void) | null) {
       // the mouse has the arrow. A press in the menu of a row's button arrives here through React's
       // tree, but it is not on the strip.
       if (drag.current || e.pointerType === 'mouse' || !(e.target instanceof Node) || !el.contains(e.target)) return
-      // a strip too long for the screen scrolls: the swipe is its own until the last row is in view
-      if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) return
+      const beside = isBeside(el)
+      // a strip too long for the screen scrolls: the swipe up is its own until the last row is in view
+      if (!beside && el.scrollHeight - el.clientHeight - el.scrollTop > 1) return
       const x0 = e.clientX, y0 = e.clientY
-      // iOS decides at the FIRST touchmove whether it pans the page: up is ours (as swipeDismiss)
+      // iOS decides at the FIRST touchmove whether it pans the page: towards the bar is ours (as swipeDismiss)
       const claim = (t: TouchEvent) => {
         const p = t.touches[0]
         if (!drag.current || !t.cancelable || t.touches.length !== 1 || !p) return
-        const up = y0 - p.clientY
-        if (drag.current.engaged || (up > 0 && up >= Math.abs(p.clientX - x0))) t.preventDefault()
+        const up = y0 - p.clientY, left = x0 - p.clientX
+        const [push, across] = beside ? [left, up] : [up, left]
+        if (drag.current.engaged || (push > 0 && push >= Math.abs(across))) t.preventDefault()
       }
       document.addEventListener('touchmove', claim, { passive: false })
       // on the window: the strip, or the pressed row, can go mid-press (its message ended), and the
@@ -112,24 +123,25 @@ export function useSwipeFold(onFold: (() => void) | null) {
         window.removeEventListener('pointerup', end)
         window.removeEventListener('pointercancel', end)
       }
-      drag.current = { id: e.pointerId, el, x0, y0, engaged: false, up: 0, samples: [{ t: e.timeStamp, y: y0 }], off }
+      drag.current = { id: e.pointerId, el, beside, x0, y0, engaged: false, push: 0, samples: [{ t: e.timeStamp, y: beside ? x0 : y0 }], off }
     },
     onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
       const d = drag.current
       if (!d || d.id !== e.pointerId) return
-      const up = d.y0 - e.clientY
-      d.samples.push({ t: e.timeStamp, y: e.clientY })
+      const up = d.y0 - e.clientY, left = d.x0 - e.clientX
+      const [push, across] = d.beside ? [left, up] : [up, left]
+      d.samples.push({ t: e.timeStamp, y: d.beside ? e.clientX : e.clientY })
       if (!d.engaged) {
-        // downwards, or mostly sideways: not this gesture
-        if (up < -2 || Math.abs(e.clientX - d.x0) > Math.abs(up)) { drop(); return }
-        if (up < ENGAGE_PX) return
+        // away from the bar, or mostly across: not this gesture
+        if (push < -2 || Math.abs(across) > Math.abs(push)) { drop(); return }
+        if (push < ENGAGE_PX) return
         d.engaged = true
         d.el.style.transition = 'none'
       }
-      d.up = up - ENGAGE_PX
-      const h = d.el.offsetHeight || 1
-      d.el.style.transform = `translateY(${d.up >= 0 ? -d.up : rubberBand(-d.up, h)}px)`
-      d.el.style.opacity = String(1 - Math.min(1, Math.max(0, d.up) / h))
+      d.push = push - ENGAGE_PX
+      const size = wayOut(d.el, d.beside)
+      d.el.style.transform = shift(d.beside, d.push >= 0 ? -d.push : rubberBand(-d.push, size))
+      d.el.style.opacity = String(1 - Math.min(1, Math.max(0, d.push) / size))
     },
   }
 }
