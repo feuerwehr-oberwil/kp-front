@@ -75,15 +75,17 @@ def _is_hydrant_layer(layer: dict) -> bool:
 
 
 async def _hydrant_datasets(db: AsyncSession) -> list[ReferenceDataset]:
+    """The files of every hydrant layer; none when one of them is not here."""
     config = await db.get(DeploymentConfig, 1)
     raw = config.config_json if config and isinstance(config.config_json, dict) else {}
     rows = []
     for layer in raw.get("referenceLayers") or []:
         path = unquote(urlsplit(str(layer.get("geojson") or "")).path)
-        if _is_hydrant_layer(layer) and path.startswith("/api/reference/"):
+        if _is_hydrant_layer(layer):
             row = await db.get(ReferenceDataset, path.removeprefix("/api/reference/"))
-            if row and row.storage_key:
-                rows.append(row)
+            if row is None or not row.storage_key:
+                return []
+            rows.append(row)
     return rows
 
 
@@ -109,8 +111,14 @@ def _shrink(mask: np.ndarray, cells: float) -> np.ndarray:
     return ~_grow(~mask, cells)
 
 
-def _round_corners(ring: np.ndarray) -> np.ndarray:
-    """Two passes of corner cutting: a line that is no road, border or house reads as drawn by hand."""
+def _round_corners(ring: np.ndarray, step: float) -> np.ndarray:
+    """Two passes of corner cutting: a line that is no road, border or house reads as drawn by hand.
+    The sides are split at `step` first, so a corner moves by a part of that, not of a long side."""
+    sides = []
+    for a, b in zip(ring, np.roll(ring, -1, axis=0), strict=True):
+        parts = math.ceil(float(np.hypot(*(b - a))) / step)
+        sides.append(a + (b - a) * np.arange(parts)[:, None] / parts)
+    ring = np.concatenate(sides)
     for _ in range(2):
         ahead = np.roll(ring, -1, axis=0)
         ring = np.stack([0.75 * ring + 0.25 * ahead, 0.25 * ring + 0.75 * ahead], axis=1).reshape(-1, 2)
@@ -141,14 +149,19 @@ def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list
     near = np.zeros((height, width), bool)
     x, y = to_cells(np.array(hydrants, float)).T
     near[y, x] = True
-    near = _grow(near, MARGIN_M / cell)
+    around = near = _grow(near, MARGIN_M / cell)
     home = np.zeros((height, width), np.uint8)
+    enclaves = np.zeros((height, width), np.uint8)
     for poly in borders:
-        cv2.fillPoly(home, [to_cells(ring) for ring in poly], 1)  # an enclave stays out
+        cv2.fillPoly(home, [to_cells(ring) for ring in poly], 1)
+        for hole in poly[1:]:
+            cv2.fillPoly(enclaves, [to_cells(hole)], 1)
     if borders:
-        near |= _grow(home.astype(bool), BORDER_MARGIN_M / cell)
+        near = near | _grow(home.astype(bool), BORDER_MARGIN_M / cell)
     closed = _shrink(_grow(near, GAP_M / cell), GAP_M / cell)
-    near |= _grow(_shrink(closed, NECK_M / cell), NECK_M / cell)
+    near = near | _grow(_shrink(closed, NECK_M / cell), NECK_M / cell)
+    # another brigade's village inside the municipality is known only where it has hydrants
+    near &= (enclaves == 0) | (home == 1) | around
     contours, tree = cv2.findContours(near.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
     polygons: dict[int, list[list[Point]]] = {}
     # outer rings first (parent -1), then each hole to its own
@@ -156,7 +169,10 @@ def edge(hydrants: list[Point], municipalities: list[Polygon]) -> list[list[list
         corners = cv2.approxPolyDP(contours[i], 1.5, True).reshape(-1, 2).astype(float)
         if len(corners) < 3:
             continue
-        ring = [(round(float(a), 6), round(float(b), 6)) for a, b in _round_corners(corners) * cell / scale + origin]
+        ring = [
+            (round(float(a), 6), round(float(b), 6))
+            for a, b in _round_corners(corners, BORDER_MARGIN_M / cell) * cell / scale + origin
+        ]
         parent = int(tree[0][i][3])
         polygons.setdefault(i if parent < 0 else parent, []).append([*ring, ring[0]])
     return list(polygons.values())

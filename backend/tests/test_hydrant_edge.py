@@ -59,7 +59,8 @@ def test_no_neck_between_two_lone_hydrants_and_an_enclave_stays_out():
         [at(x * s + o, y * s + o) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))] for s, o in ((8000, 0), (3000, 2500))
     ]
     areas = hydrant_edge.edge([at(1000, 1000)], [ring])
-    assert inside(areas, 1500, 4000) and not inside(areas, 4000, 4000)
+    assert inside(areas, 1500, 4000) and not inside(areas, 2900, 2900)
+    assert inside(areas, 30, 30) and inside(areas, 7970, 7970)  # no corner is cut off
 
 
 def test_a_wide_gap_inside_the_area_is_a_hole():
@@ -130,6 +131,14 @@ async def test_made_once_then_again_with_a_new_file_and_served(client, db_sessio
         config.config_json = {**config.config_json, "map": {"serviceArea": {"municipalities": [9999, 404]}}}
         await db_session.commit()
         assert await hydrant_edge.tick(db_session, client=c) == 0  # one border missing: no line around the rest
+        assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
+
+        gone = {**layer, "id": "hydrant-2", "geojson": "/api/reference/geo:gone"}
+        config.config_json = {
+            "map": {"serviceArea": {"municipalities": [9999]}},
+            "referenceLayers": [layer, gone],
+        }
+        await db_session.commit()
         assert (await client.get("/api/reference/hydrant-edge")).json() == {"enabled": False}
 
         config.config_json = {**config.config_json, "referenceLayers": []}
