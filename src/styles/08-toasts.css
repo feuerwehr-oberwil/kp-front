@@ -483,8 +483,8 @@
      full-screen picture (lib/ui · openPhoto), whose ✕ is up there: then under the bar as everywhere */
   :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] { --nudge-reserve: 0px;
     left: var(--ml-x); right: max(var(--lane-r), var(--dock-at, 0px), calc(100vw - var(--ml-x) - 860px));
-    /* three pills of the bar's height with their gaps and the shadow room: the oldest never stands over the strip */
-    max-height: calc(3 * (var(--rail-top) - env(safe-area-inset-top) - 32px) + 112px); }
+    /* room for three pills, wrapped ones too: what does not fit goes up, over the strip */
+    max-height: max(60dvh, 320px); }
   :root:not(:has(.ml, .photo-view)) .toaster[data-beside] { top: calc(16px + env(safe-area-inset-top)); }
   /* under a strip of one row the same 8px as under one whose rows hang */
   :root:has(.ml[data-beside='row']):not(:has(.photo-view)) .toaster[data-beside] { top: calc(var(--rail-top) - 8px); }
