@@ -81,7 +81,7 @@ export function useTeamMarkerActions({ entities, commit, log, emit, setSelectedI
     const e = entities.find((x) => x.id === id)
     if (!e || e.kind !== 'team') return
     const now = formatTime(new Date(serverNow()))
-    commit((d) => ({ ...d, entities: d.entities.map((x) => (x.id === id ? { ...x, t: now, trail: [...(x.trail ?? []), { coord: at ?? x.coord, t: now }] } : x)) }))
+    commit((d) => ({ ...d, entities: d.entities.map((x) => (x.id === id ? { ...x, t: now, trail: [...(x.trail ?? []), { coord: at ?? x.coord, t: now, ...(x.floor == null ? null : { floor: x.floor }) }] } : x)) }))
     log('flag', fillTemplate(appConfig.copy.whiteboard.positionMarked, { name: e.label ?? '' }), 'team', undefined, id)
     // no toast (20.09.2026): the dot lands under the finger and the Verlauf has the row
     emit('entity.edit', { id, patch: { trail: 'mark' } })

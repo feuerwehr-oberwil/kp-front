@@ -3,9 +3,11 @@
 // Trupp that has come out, the Trupp form on the phone and the Reihenfolge menu.
 // Shared setup: AtemschutzView.setup.tsx.
 import { readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useIsPhone } from '../lib/useIsPhone'
+import { AtemschutzView } from './AtemschutzView'
 import s from './Atemschutz.module.css'
 import { Overlays } from '../lib/ui'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
@@ -13,7 +15,7 @@ import { fillTemplate } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { Trupp, TruppFields, TruppReading } from '../types'
 import { requestSafetyPick } from '../lib/safetyPick'
-import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
+import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, noop, propsFor, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 registerAtemschutzViewHooks()
@@ -73,6 +75,17 @@ describe('the board with Trupps that are not under Atemschutz', () => {
     // …and back, through the same control the Atemschutz half uses
     fireEvent.click(screen.getByRole('button', { name: new RegExp(az.collapse) }))
     expect(document.querySelector('[data-az-open]')).toBeNull()
+  })
+
+  it('opens and closes each row of the phone list on its own', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [aktivTrupp(), plainTrupp()], truppColors: { tr1: '#e8392b', tr9: '#e2920a' } })
+    const open = () => [...document.querySelectorAll('[data-az-open]')].map((c) => c.getAttribute('data-row'))
+    fireEvent.click(document.querySelector('[data-row="tr9"]')!)
+    fireEvent.click(document.querySelector('[data-row="tr1"]')!)
+    expect(open()).toEqual(['tr1', 'tr9'])
+    fireEvent.click(document.querySelector(`[data-row="tr9"] .${s.trowHead}`)!)
+    expect(open()).toEqual(['tr1'])
   })
 
   /* ⚠️ A work squad's log is real and stays — angemeldet / eingerückt / draussen is its
@@ -534,7 +547,7 @@ describe('the Trupp form on the main board’s phone layout', () => {
     expect([...stack.children].map((c) => c.classList.contains(s.searchHides))).toEqual([true, false, true])
     // …and everything stands in one column, in reading order
     const txt = stack.textContent ?? ''
-    const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.pressureLabel, az.funkkanalSection].map((t) => txt.indexOf(t))
+    const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.answerPressure, az.funkkanalSection].map((t) => txt.indexOf(t))
     expect(order.every((n) => n >= 0)).toBe(true)
     expect([...order]).toEqual([...order].slice().sort((a, b) => a - b))
     // the Druck row opens the Druck sheet — the grid is never inline
@@ -557,13 +570,74 @@ describe('the Trupp form on the main board’s phone layout', () => {
     // (in the form: the Tafel's «+ Trupp» cell says the same word since 29.09.2026)
     expect(within(screen.getByRole('dialog')).getByText(az.sectionTeam)).toBeTruthy()
     // the folded Standard line is a CREATE affair — a fresh cylinder's reading is a question
-    expect(screen.getByText(az.newPressureLabel)).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`^${az.newPressureLabel} `) })).toBeTruthy()
 
     cleanup()
     mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()] })
     fireEvent.click(screen.getByRole('button', { name: az.cardMenu }))
     fireEvent.click(await screen.findByRole('menuitem', { name: az.edit }))
-    expect(screen.getByText(az.editPressureLabel)).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`^${az.editPressureLabel} `) })).toBeTruthy()
+  })
+
+  /* A re-entry on the phone reads the last sortie out as lines; a line opens its field in place. */
+  describe('a re-entry', () => {
+    const out = (over: Partial<Trupp> = {}): Trupp => ({ ...aktivTrupp(), readings: [],
+      status: 'raus', exitTime: iso(12 * 60_000), auftrag: 'retten', ziel: 'Kreuzung', ...over })
+    const reenter = (trupp = out()) => {
+      vi.mocked(useIsPhone).mockReturnValue(true)
+      const props = mount({ lite: { subtitle: 'Brand' }, trupps: [trupp] })
+      fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+      return { ...props, form: within(screen.getByRole('dialog')) }
+    }
+    const line = (form: ReturnType<typeof within>, name: string) => form.getByRole('button', { name: new RegExp(`^${name} `) })
+
+    it('says which Trupp, how long it is out, and its last answers', () => {
+      const { form } = reenter()
+      expect(screen.getByRole('dialog', { name: fillTemplate(az.formRedeployTitle, { name: aktivTrupp().name }) })).toBeTruthy()
+      expect(form.getByText(`${az.outFor} 12 min`)).toBeTruthy()
+      expect(line(form, az.auftragLabel).textContent).toContain(az.auftragLabels.retten)
+      expect(line(form, az.zielLabel).textContent).toContain('Kreuzung')
+      expect(form.queryByRole('group', { name: az.auftragLabel })).toBeNull()
+    })
+
+    it('changes an answer in place, and «Anderes» opens the Ziel it needs', () => {
+      const { form } = reenter()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.loeschen }))
+      expect(line(form, az.auftragLabel).textContent).toContain(az.auftragLabels.loeschen)
+      expect(form.queryByRole('group', { name: az.auftragLabel })).toBeNull()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.anderes }))
+      expect(form.getByPlaceholderText(az.zielPlaceholder)).toBeTruthy()
+    })
+
+    it('drops a changed answer with the ✕ — the list always opens on the last sortie', () => {
+      const { form } = reenter()
+      fireEvent.click(line(form, az.auftragLabel))
+      fireEvent.click(form.getByRole('button', { name: az.auftragLabels.loeschen }))
+      fireEvent.click(document.querySelector(`.${s.modalHead} .ip-x`)!)
+      fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+      expect(line(within(screen.getByRole('dialog')), az.auftragLabel).textContent).toContain(az.auftragLabels.retten)
+    })
+
+    it('opens the Ziel when «Anderes» without a word blocks the save', () => {
+      const { form } = reenter(out({ auftrag: 'anderes', ziel: undefined }))
+      fireEvent.click(form.getByRole('button', { name: az.reenterSubmit }))
+      expect(form.getByPlaceholderText(az.zielPlaceholder)).toBeTruthy()
+      expect(form.getByRole('alert').textContent).toContain(az.saveBlockedAuftrag)
+    })
+  })
+
+  // no tile of the new Art shows it, so the save must not write it
+  it('leaves an Auftrag behind that the other Art does not have', async () => {
+    const reactivateTrupp = vi.fn()
+    mount({ reactivateTrupp, trupps: [{ ...aktivTrupp(), kind: 'einfach', entryPressureBar: 0, readings: [], status: 'raus',
+      exitTime: iso(12 * 60_000), auftrag: 'verkehr' }] })
+    fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    fireEvent.click(screen.getByRole('radio', { name: az.kindAtemschutz }))
+    fireEvent.click(screen.getByRole('button', { name: az.reenterSubmit }))
+    await vi.waitFor(() => expect(reactivateTrupp).toHaveBeenCalled())
+    expect(reactivateTrupp.mock.calls[0][1].auftrag).toBeUndefined()
   })
 
   it('a tablet keeps the single screen — the stack is for 375px, not for touch', () => {
@@ -647,6 +721,122 @@ describe('the Reihenfolge menu', () => {
     expect(screen.getByText(az.outFor)).toBeTruthy()
   })
 
+  describe('on a wall screen', () => {
+    beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(min-width: 1920px)', addEventListener: noop, removeEventListener: noop })))
+    afterEach(() => vi.unstubAllGlobals())
+    const crew = (id: string, name: string, order: number, out = false): Trupp => ({ ...aktivTrupp(), id, name, order,
+      ...(out ? { status: 'raus' as const, exitTime: iso(60_000) } : {}) })
+    const board = () => [crew('o1', 'Aus1', 0, true), crew('i1', 'Drin1', 1), crew('o2', 'Aus2', 2, true), crew('o3', 'Aus3', 3, true), crew('i2', 'Drin2', 4)]
+    const colors = Object.fromEntries(board().map((t) => [t.id, '#336699']))
+
+    it('stands the crews inside first and large, each zone in the hand-set order', () => {
+      mount({ trupps: board(), truppColors: colors })
+      expect(names()).toEqual(['Drin1', 'Drin2', 'Aus1', 'Aus2', 'Aus3'])
+      expect([...document.querySelectorAll(`.${s.trowLarge} .${s.trowNameTxt}`)].map((e) => e.textContent)).toEqual(['Drin1', 'Drin2'])
+    })
+
+    it('keeps the handed-over Tafel in its slots', () => {
+      mount({ trupps: board(), truppColors: colors, lite: { subtitle: '' } })
+      expect(names()).toEqual(['Aus1', 'Drin1', 'Aus2', 'Aus3', 'Drin2'])
+    })
+
+    it('asks for a step inside the zone', () => {
+      const onMove = vi.fn()
+      mount({ trupps: board(), truppColors: colors, onMove })
+      fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[0])
+      fireEvent.click(screen.getByRole('menuitem', { name: az.moveForward }))
+      expect(onMove.mock.calls).toEqual([['i1', 1, ['i1', 'i2']]])
+    })
+
+    it('holds zones and sizes for 4 s after «Raus», through a second tap, then moves the crew', () => {
+      vi.useFakeTimers()
+      const onMove = vi.fn()
+      try {
+        const Board = () => {
+          const [trupps, setTrupps] = useState([crew('o1', 'Aus1', 0, true), crew('i1', 'Drin1', 1), crew('i2', 'Drin2', 2), crew('i3', 'Drin3', 3)])
+          return <AtemschutzView {...propsFor({ trupps, truppColors: colors, onMove })}
+            setTruppStatus={(id) => setTrupps((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'raus', exitTime: iso(0) } : t)))} />
+        }
+        render(<Board />)
+        const largeNames = () => [...document.querySelectorAll(`.${s.trowLarge} .${s.trowNameTxt}`)].map((e) => e.textContent)
+        const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+        const raus = (name: string) => {
+          fireEvent.click(within(screen.getByText(name).closest<HTMLElement>(`.${s.trowCard}`)!).getByRole('button', { name: az.actExit }))
+          fireEvent.click(screen.getByRole('button', { name: az.exitNoBar }))
+        }
+        const asBefore = () => {
+          expect(names()).toEqual(['Drin1', 'Drin2', 'Drin3', 'Aus1'])
+          expect(largeNames()).toEqual(['Drin1', 'Drin2', 'Drin3'])
+        }
+        raus('Drin1')
+        expect(screen.getByText('Drin1').closest(`.${s.trowCard}`)!.textContent).toContain(az.actReenter)
+        asBefore()
+        // a step during the hold passes the neighbour the operator sees
+        fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[1])
+        fireEvent.click(screen.getByRole('menuitem', { name: az.moveBack }))
+        expect(onMove.mock.calls).toEqual([['i2', -1, ['i1', 'i2', 'i3']]])
+        wait(3000)
+        raus('Drin2')
+        wait(3000)
+        asBefore()
+        wait(1000)
+        expect(names()).toEqual(['Drin3', 'Aus1', 'Drin1', 'Drin2'])
+        expect(largeNames()).toEqual(['Drin3'])
+      } finally { vi.useRealTimers() }
+    })
+
+    it('scrolls to an alarmed crew only as far as it takes to see it', () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      mount({ trupps: board(), truppColors: colors, focus: { id: 'i1', nonce: 1 } })
+      expect(scroll.mock.calls).toEqual([[{ behavior: 'smooth', block: 'nearest' }]])
+      scroll.mockRestore()
+    })
+
+    it('keeps the column count for the 4 s when the seventh crew comes out, under the state heads too', () => {
+      vi.useFakeTimers()
+      try {
+        const Board = () => {
+          const [trupps, setTrupps] = useState(Array.from({ length: 7 }, (_, i) => crew(`i${i}`, `Drin${i}`, i)))
+          return <AtemschutzView {...propsFor({ trupps, order: 'dringlichkeit' })}
+            setTruppStatus={(id) => setTrupps((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'raus', exitTime: iso(0) } : t)))} />
+        }
+        render(<Board />)
+        const six = () => document.querySelectorAll(`.${s.trowMany}`).length
+        fireEvent.click(within(screen.getByText('Drin3').closest<HTMLElement>(`.${s.trowCard}`)!).getByRole('button', { name: az.actExit }))
+        fireEvent.click(screen.getByRole('button', { name: az.exitNoBar }))
+        expect(six()).toBe(6)
+        act(() => { vi.advanceTimersByTime(4000) })
+        expect(six()).toBe(0)
+      } finally { vi.useRealTimers() }
+    })
+
+    it('keeps every card mounted, its Verlauf open and its focus when a crew comes out or the window crosses the width', () => {
+      let wide = true
+      const changed = new Set<() => void>()
+      vi.stubGlobal('matchMedia', (q: string) => ({ get matches() { return wide && q === '(min-width: 1920px)' },
+        addEventListener: (_: string, f: () => void) => changed.add(f), removeEventListener: (_: string, f: () => void) => changed.delete(f) }))
+      const props = propsFor({ trupps: board(), truppColors: colors })
+      const view = render(<AtemschutzView {...props} />)
+      const card = (name: string) => screen.getByText(name).closest<HTMLElement>(`.${s.trowCard}`)!
+      const before = card('Drin1')
+      const verlauf = within(before).getByRole('button', { name: az.verlauf })
+      fireEvent.click(verlauf)
+      verlauf.focus()
+      const kept = () => {
+        expect(card('Drin1')).toBe(before)
+        expect(verlauf.getAttribute('aria-expanded')).toBe('true')
+        expect(document.activeElement).toBe(verlauf)
+      }
+      view.rerender(<AtemschutzView {...props} trupps={board().map((t) => (t.id === 'i1' ? crew('i1', 'Drin1', 1, true) : t))} />)
+      expect(names()).toEqual(['Drin2', 'Aus1', 'Drin1', 'Aus2', 'Aus3'])
+      expect(before.classList.contains(s.trowLarge)).toBe(false)
+      kept()
+      act(() => { wide = false; changed.forEach((f) => f()) })
+      expect(names()).toEqual(['Aus1', 'Drin1', 'Aus2', 'Aus3', 'Drin2'])
+      kept()
+    })
+  })
+
   it('…and within one of those groups the Auftrag still orders the alphabet, with none last', () => {
     mount({ order: 'auftrag', trupps: [
       plain('t1', 'Ohne'),
@@ -700,7 +890,7 @@ describe('the Reihenfolge menu', () => {
     expect(within(screen.getByRole('dialog')).getByText(az.sectionTeam)).toBeTruthy()
     // …and the Kanal row stands, minus the one a Verkehrstrupp has no cylinder for
     expect(kanalRow()).toBeTruthy()
-    expect(screen.queryByText(az.pressureLabel)).toBeNull()
+    expect(screen.queryByText(az.answerPressure)).toBeNull()
   })
 
   /* The «point at what blocks the save» path keys off the stack alone, so a plain Trupp gets the

@@ -183,6 +183,22 @@ export function floorSections(pts: BoardPoint[], floor: number | undefined): Boa
   return out
 }
 
+/** A vertex that only says where a freehand line leaves a storey or comes onto one (floorArrangement ·
+ *  thinAcross): on the tile's edge, next to another storey's vertex on its edge. It serves the storeys
+ *  drawn apart; on the ground all storeys lie on one spot, and it would send the line to the wall and back.
+ *  Ask it only of a line marked `storeyEdges`: on any other a vertex there is a bend a hand set. */
+export function atStoreyChange(pts: BoardPoint[], i: number, floor: number | undefined): boolean {
+  const storey = (p: BoardPoint) => p[2] ?? floor ?? 0
+  const onEdge = ([x, y]: BoardPoint) => Math.min(x, 1 - x, y, 1 - y) < 1e-6
+  return i > 0 && i < pts.length - 1 && onEdge(pts[i])
+    && [pts[i - 1], pts[i + 1]].some((p) => storey(p) !== storey(pts[i]) && onEdge(p))
+}
+
+/** …and such a vertex moved with its line: along its edge, never off it */
+export function alongEdge([x, y]: BoardPoint, dx: number, dy: number, floor: number): BoardPoint {
+  return Math.min(x, 1 - x) < Math.min(y, 1 - y) ? [x, clamp01(y + dy), floor] : [clamp01(x + dx), y, floor]
+}
+
 /** the storey changes along a Leitung: index i where vertex i and i+1 lie on different storeys */
 export const floorCrossings = (pts: BoardPoint[], floor: number | undefined): number[] =>
   pts.slice(0, -1).flatMap((p, i) => ((p[2] ?? floor ?? 0) !== (pts[i + 1][2] ?? floor ?? 0) ? [i] : []))

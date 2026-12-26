@@ -28,7 +28,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
  * the priority, lowest first — the next Rapport's time (below), the weather, the Einsatzdauer, ↷
  * (grey and rarely wanted), the gaps, the actions' words, the word of the messages put aside, the
  * alarm's name, the Einsatz title (the pill
- * stays, as its glyph and marker, a closed Einsatz's lock among them), and last the «1?» count
+ * stays, as its glyph, its marker and its state word), and last the «1?» count
  * (the «?» stays). The pill is never the thing that gives: a pill squeezed below a readable width
  * counts as «does not fit» (`headCrowded`).
  * ⚠️ The actions' words fold TOGETHER and never leave (button sweep audit, owner pick 24a,

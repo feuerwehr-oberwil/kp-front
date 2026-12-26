@@ -75,4 +75,12 @@ export const shellCopy = {
       personen: 'Personen (live)', markup: 'Skizzen & Notizen', satellit: 'Satellit',
     },
   },
+  // The split view of a very wide screen (lib/splitView): the edge between the open page and the Karte.
+  // `half`, `close` and `full` stand at the edge while it is dragged and say what letting go does there;
+  // `map` is the tab of a page that covers the Karte, `back` its spoken name.
+  split: {
+    edge: 'Trennung zwischen Seite und Karte', width: 'Seite {n} % breit',
+    half: 'Hälfte', close: 'Loslassen: nur Karte', full: 'Loslassen: nur {page}',
+    map: 'Karte', back: 'Karte daneben zeigen',
+  },
 } as const

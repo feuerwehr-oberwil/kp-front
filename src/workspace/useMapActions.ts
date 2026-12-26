@@ -18,13 +18,15 @@ import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
 import { bearingDeg, circlePolygon, haversineM, midCoord } from '../lib/geo'
 import { georefDispatch, useGeorefMode } from '../lib/georefMode'
 import { routeEscape, routeHotkey } from '../lib/hotkeyRoute'
+import { keysFor } from '../lib/splitView'
+import { markEscapeUsed } from '../lib/overlays/layer'
 import { resolveHotkey, isTypingTarget, keyOwnedElsewhere, KEY_ZOOM_MS, type ToolCmd } from '../lib/hotkeys'
 import { newId } from '../lib/ids'
 import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, redockOntoVehicle, wireFreed, withDetach } from '../lib/lineAttachments'
 import { moduleNumbers } from '../lib/navRail'
 import { autoNoteWPx } from '../lib/notes'
 import { doneAct, donePlace } from '../lib/objectDone'
-import { nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
+import { lanePanel, nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
 import { placedTrupps, type PlacedTrupp } from '../lib/placedTrupps'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
 import { usePruneSelection } from '../lib/pruneSelection'
@@ -121,8 +123,15 @@ export interface UseMapActionsInputs {
   truppCounterNames: (exceptId?: string) => (string | undefined)[]
   selectedDrawingId: string | null
   planDocs: PlanDocument[]
-  mode: WorkspaceMode
+  /** a jump: a Karte beside the open page keeps that page (IncidentWorkspace · setMode) */
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
+  /** go there as told: K leaves the open page */
+  setPage: Dispatch<SetStateAction<WorkspaceMode>>
+  /** the Karte is on screen, alone or beside a page (lib/splitView) */
+  mapShown: boolean
+  /** the surface the keys act on: beside a page, the side tapped last */
+  keyMode: WorkspaceMode
+  leaveMapFor: (next: WorkspaceMode) => void
   setActivePlanId: Dispatch<SetStateAction<string>>
   hotkeyRef: RefObject<(e: KeyboardEvent) => void>
   settingsOpen: boolean
@@ -142,7 +151,7 @@ export interface UseMapActionsInputs {
   planFit: RefObject<(() => void) | null>
   stepHistory: (dir: 'undo' | 'redo', anchor?: HTMLElement | null) => void
   planKeys: RefObject<{ pickTool: (tool: ToolCmd) => void; zoom: (f: number) => void; duplicate: () => void } | null>
-  setJournalOpen: Dispatch<SetStateAction<boolean>>
+  toggleJournal: () => void
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   togglePanel: (name: 'layers') => void
   setSettingsOpen: Dispatch<SetStateAction<boolean>>
@@ -201,10 +210,10 @@ export function useMapActions({
   incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
   share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
   viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
-  planDocs, mode, setMode, setActivePlanId,
+  planDocs, setMode, setPage, mapShown, keyMode, leaveMapFor, setActivePlanId,
   hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
   shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
-  planFit, stepHistory, planKeys, setJournalOpen, setComposerOpen, togglePanel, setSettingsOpen,
+  planFit, stepHistory, planKeys, toggleJournal, setComposerOpen, togglePanel, setSettingsOpen,
   setHelpOpen, coord, notePanelId, notePlacedId, mapWorkRect, drawings, drawTap, beginDrag, setDocRaw,
   endDrag, flyToMapVisible, setVehicleOverrides, vehicleOverrides, trupps, linkTruppLine, patchEntity, objectsRef, liveObjects,
   objects, setPlanFocus, focusEntity, editNoteId, user, stepLabelRef, historyGroup,
@@ -492,7 +501,7 @@ export function useMapActions({
   const goToModule = (n: number): boolean => {
     const doc = planDocs.find((p) => moduleNumbers(p).includes(n))
     if (!doc) return false
-    if (mode !== 'plans') clearMapUi()
+    leaveMapFor('plans')
     setMode('plans'); setActivePlanId(doc.id)
     return true
   }
@@ -506,13 +515,15 @@ export function useMapActions({
     // the «Welcher Trupp?» picker used to close the picker AND disarm the Team tool, a delete
     // confirm (`alertdialog`) must not peel a map layer behind it either (lib/hotkeys)
     if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
-    switch (routeEscape({
+    const step = routeEscape({
       layerOpen: !!(panel || viewsOpen),
       draft: !!(pending || pendingShape) || coord.mode !== 'off',
       toolArmed: tool !== 'select',
       panelOpen: !!notePanelId,
       selected: !!(selectedId || selectedDrawingId || selectedDrawIds.length || selectedEntityIds.length),
-    })) {
+    })
+    if (step !== 'none') markEscapeUsed(e)
+    switch (step) {
       case 'closeLayer': setPanel(null); setViewsOpen(false); break
       // a symbol or shape being placed goes first, then the Koordinaten crosshair
       case 'dropDraft':
@@ -532,13 +543,13 @@ export function useMapActions({
   // always sees live handlers/state without re-subscribing — the latest-ref pattern.
   useEffect(() => { hotkeyRef.current = (e: KeyboardEvent) => {
     // Escape is no shortcut (resolveHotkey maps nothing to it) and keeps its own guards above
-    if (e.key === 'Escape') { escape(e); return }
+    if (e.key === 'Escape') { if (keysFor('map')) escape(e); return }
     if (isTypingTarget(document.activeElement)) return
     // WHERE the key goes is lib/hotkeyRoute's table (pure, tested there); this only carries it out
     const { action: a, prevent } = routeHotkey(resolveHotkey(e), {
       // a modal sheet owns the screen — its own focus trap / Esc handle keys; stay inert behind it.
       modalOpen: !!(settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen),
-      mode, georefPlanId: georefActive ? georefMode.planId : null,
+      mode: keyMode, georefPlanId: georefActive ? georefMode.planId : null,
       moduleTargetId: (n) => planDocs.find((p) => moduleNumbers(p).includes(n))?.id,
       tacticalLocked, replayActive, readOnly, linkScoped,
     })
@@ -546,7 +557,7 @@ export function useMapActions({
     switch (a.type) {
       case 'georef': georefDispatch({ type: a.go }); break
       case 'module': goToModule(a.n); break
-      case 'surface': if (a.clear) clearMapUi(); setMode(a.surface); break
+      case 'surface': if (a.clear) leaveMapFor(a.surface); (a.surface === 'map' ? setPage : setMode)(a.surface); break
       case 'nav': goToNav(a.dir); break
       case 'fitPlan': planFit.current?.(); break
       case 'centerMap': centerIncident(); break
@@ -557,7 +568,7 @@ export function useMapActions({
       case 'duplicatePlan': planKeys.current?.duplicate(); break
       case 'toolMap': pick(a.tool); break
       case 'toolPlan': planKeys.current?.pickTool(a.tool); break
-      case 'journal': setJournalOpen((v) => !v); break
+      case 'journal': toggleJournal(); break
       case 'composer': setComposerOpen(true); break
       case 'layers': togglePanel('layers'); break
       case 'settings': setSettingsOpen(true); break
@@ -592,10 +603,10 @@ export function useMapActions({
   // frame and forced the whole page's style and layout on the spot, which the frame then did
   // again (KP phone, 29.11.2026: ~65 ms of ending a Linie at CPU ÷4). The pan starts a frame later.
   useEffect(() => {
-    if (!selectedId || mode !== 'map') return
+    if (!selectedId || !mapShown) return
     return afterPaint(() => {
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = lanePanel('map')
       if (!m || !panelEl || !selected) return
       const cont = m.getContainer().getBoundingClientRect()
       const work = mapWorkRect(cont, panelEl)
@@ -605,17 +616,17 @@ export function useMapActions({
       if (nudge) m.panBy(nudge, { duration: motionDuration(350) })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, mode, notePanelId])
+  }, [selectedId, mapShown, notePanelId])
   // same courtesy for a tapped or just-finished drawing: the DrawEditor is the same .ctx
   // overlay, but a line/area/circle occupies an extent — so its whole projected bbox
   // (circle = centre ± radius) is brought clear, capped by panelNudgeBox so an extent
   // wider than the open area never slides fully off-screen. Keyed on the id only, like
   // the symbol nudge: reshaping/moving the selected drawing must not re-trigger a pan.
   useEffect(() => {
-    if (!selectedDrawingId || mode !== 'map') return
+    if (!selectedDrawingId || !mapShown) return
     return afterPaint(() => { // after the frame, like the symbol nudge above
       const m = mapRef.current?.getMap()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = lanePanel('map')
       const d = drawings.find((x) => x.id === selectedDrawingId)
       if (!m || !panelEl || !d?.coords.length) return
       const cont = m.getContainer().getBoundingClientRect()
@@ -635,7 +646,7 @@ export function useMapActions({
       if (nudge) m.panBy(nudge, { duration: motionDuration(350) })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDrawingId, mode])
+  }, [selectedDrawingId, mapShown])
 
   // a marquee selects a SET of drawings: one falls back to the single-edit path, several
   // become a group (move/delete together). Empty box clears any selection. The lasso is a

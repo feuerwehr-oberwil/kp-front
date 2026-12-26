@@ -45,7 +45,14 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     clockSkewChip: 'Horloge de l’appareil décalée ({d} min)',
     formCreateTitle: 'Annoncer l’équipe',
     formEditTitle: 'Modifier l’équipe',
-    formRedeployTitle: 'Réengager',
+    formRedeployTitle: '{name} : réengager',
+    // the phone form's answer lines (components/TruppAnswers): a re-entry reads the last sortie out,
+    // a new Trupp its defaults, an edit what is recorded; `answerPick` = nobody has answered yet
+    answersLast: 'Comme la dernière fois – toucher pour modifier',
+    answersPreset: 'Déjà rempli – toucher pour modifier',
+    answersEdit: 'Toucher pour modifier',
+    answerPressure: 'Pression', // short: the lines' name column is narrow, the spoken name says which one
+    answerPick: 'choisir',
     sectionTeam: 'Équipe',
     auftragLabel: 'Mission',
     // Libellés d'AFFICHAGE des types de mission, indexés par l'id (la valeur stockée reste l'id).
@@ -151,7 +158,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     cancel: 'Annuler',
     save: 'Enregistrer',
     start: 'Annoncer',
-    reenterSubmit: 'Engager',
+    reenterSubmit: 'Engager maintenant',
     reenterStandby: 'Mettre en réserve',
     reenterStandbyHint: 'Annoncer l’équipe comme réserve – le compteur de contact ne démarre qu’à «Engager».',
     sinceContact: 'Depuis contact',
@@ -388,6 +395,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     bottleAskNow: 'Tout juste sortie, dernière {bar} bar. Quelle bouteille ?',
     bottleSame: 'Même bouteille',
     bottleNew: 'Nouvelle bouteille',
+    bottlePick: 'Choisir la bouteille',
     saveBlockedBottle: 'Choisir même ou nouvelle bouteille',
     logReenter: 'Équipe {name} réengagée – pression d’entrée {bar} bar',
     logReenterPlain: 'Équipe {name} réengagée',

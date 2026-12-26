@@ -3,6 +3,7 @@
 // layer, the native back closes the top layer.
 
 import { useRef, useState } from 'react'
+import { setKeySide } from '../splitView'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
@@ -38,7 +39,39 @@ describe('useLayer', () => {
     expect(under).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['navrail', 'vrail', 'topbar', 'view-bar'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
+  it('throughBars beside a page: a tap on the page acts and leaves the Karte’s card open', () => {
+    setKeySide('page')
+    const tap = vi.fn()
+    render(<><div className="page-pane"><button onClick={tap}>Kontakt</button></div><div className="map-pane"><Card name="Gebäude" throughBars /></div></>)
+    const kontakt = screen.getByRole('button', { name: 'Kontakt' })
+    fireEvent.pointerDown(kontakt)
+    fireEvent.pointerUp(kontakt)
+    fireEvent.click(kontakt)
+    setKeySide(null)
+    expect(tap).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+  })
+
+  it('beside a page Escape is the side’s that was tapped last, and a message’s button gets the first tap', () => {
+    setKeySide('page')
+    const surface = vi.fn(), go = vi.fn()
+    window.addEventListener('keydown', surface)
+    render(<><div className="ml"><button onClick={go}>Zum Trupp</button></div><div className="map-pane"><Card name="Gebäude" throughBars /></div></>)
+    const trupp = screen.getByRole('button', { name: 'Zum Trupp' })
+    fireEvent.pointerDown(trupp)
+    fireEvent.pointerUp(trupp)
+    fireEvent.click(trupp)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect([go.mock.calls.length, surface.mock.calls.length]).toEqual([1, 1])
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    setKeySide('map')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    setKeySide(null)
+    window.removeEventListener('keydown', surface)
+  })
+
+  it.each(['navrail', 'vrail', 'topbar', 'view-bar', 'ml', 'wb-scale-chip'])('throughBars: a tile on .%s closes the layer AND gets its tap; the map beside it still only closes it', (bar) => {
     const tile = vi.fn()
     const under = vi.fn()
     const { rerender } = render(<><nav className={bar}><button onClick={tile}>Symbol</button></nav><button onClick={under}>Karte</button><Card name="Gebäude" throughBars /></>)

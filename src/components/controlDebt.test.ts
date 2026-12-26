@@ -89,6 +89,8 @@ export function countControls(src: string): Counts {
 // became the `chevron` icon the ratchet reads; they wait for ListRow with the rest. The foot
 // toggle (Sperren) went onto <Button>; the symbol's «Erledigt» became a Segmented «Zustand» row (M·6, 25.11.2026).
 const BASELINE: Record<string, Counts> = {
+  // the value is what is read, all on one edge – not the ListRow's title-first line (its header says why)
+  'src/components/TruppAnswers.tsx': { row: 1 },
   'src/capture/BeilagenSection.tsx': { field: 1 },
   'src/capture/CaptureApp.tsx': { row: 2 },
   'src/capture/DraftField.tsx': { field: 1 },

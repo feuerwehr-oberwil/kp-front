@@ -6,11 +6,14 @@
  *   the board or a list underneath, so it cannot place, select or deselect anything (CONT.1). The
  *   Base UI `Menu` and `Popover` get the same from their modal backdrop; a hand-rolled container
  *   gets it here (`useLayer`).
- * - **…except on a «Bedienleiste»** (`BARS`: the rails, the tool bar, the head, the view bar) for a layer that
+ * - **…except on a «Bedienleiste»** (`BARS`: the rails, the tool bar, the head, the view bar, the messages, the chips) for a layer that
  *   opts in with `throughBars` – the Gebäude-Karte (owner pick UX journeys M·2, 25.11.2026; it
  *   narrows call 2 of 17.11.2026). A tap there closes the layer AND does what it says: a rail tile
  *   has nothing under it to protect, and a button that does nothing on the first tap reads as a
- *   frozen app at 3am. A tap on the map beside the layer still only closes it.
+ *   frozen app at 3am. A tap on the map beside the layer still only closes it. Beside a page (lib/splitView)
+ *   a tap on the OTHER side acts and leaves the layer open: the card opens by itself on the Karte, and it
+ *   took the first «Kontakt» on the Trupps otherwise. So does a tap on the messages over the Karte, and
+ *   Escape goes to the side tapped last.
  * - **One Esc closes one thing.** The key is taken in the CAPTURE phase on `window` and stopped, so
  *   no surface ladder (Lage, Plan, Karte) peels a second layer with the same press (CONT.2). A
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
@@ -34,6 +37,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
+import { besideKarte, keysFor, sideOf } from '../splitView'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
 
@@ -209,10 +213,12 @@ const ABOVE = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-base-
 const KEY_OWNER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 /** The «Bedienleisten» a `throughBars` layer lets a tap reach (owner pick M·2, 25.11.2026): the
  *  surface rail (`.navrail`), the tool rail and the Plan's tools (`.vrail`), the head (`.topbar`)
- *  and the view bar in the bottom corner (`.view-bar`: Ebenen, Ansichten, zoom). */
-const BARS = '.navrail, .vrail, .topbar, .view-bar'
+ *  and the view bar in the bottom corner (`.view-bar`: Ebenen, Ansichten, zoom) – and the message
+ *  strip and the chips beside the card: the card opens by itself, and it would take the first tap on
+ *  an alarm's «Zum Trupp». */
+const BARS = '.navrail, .vrail, .topbar, .view-bar, .ml, .wb-scale-chip'
 
-type HandLayer = { inside: (t: Node) => boolean }
+type HandLayer = { inside: (t: Node) => boolean; hearsEsc: () => boolean }
 const handStack: HandLayer[] = []
 
 /** inside ANY open hand-rolled layer – that one is not «above», it is the next layer down */
@@ -260,11 +266,17 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
   useBackLayer(open && back, onClose)
   useEffect(() => {
     if (!open || suspended) return
-    const layer: HandLayer = { inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)) }
+    const side = () => sideOf(latest.current.inside.find((r) => r.current)?.current)
+    const layer: HandLayer = {
+      inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)),
+      // beside a page Escape belongs to the side tapped last (lib/splitView)
+      hearsEsc: () => { const at = side(); return !at || keysFor(at) },
+    }
     handStack.push(layer)
     // under a page that covers the app (the phone apps' karte/OfflineHost) the layer waits
     const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[data-covered]'))
     const top = () => handStack[handStack.length - 1] === layer && !covered()
+    const topForEsc = () => { const hears = handStack.filter((l) => l.hearsEsc()); return hears[hears.length - 1] === layer && !covered() }
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
       if (!outside || !t || !top() || layer.inside(t)) return
@@ -272,13 +284,16 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       // ComboMenu's own sheet: a tap on the next field there is «beside» the list)
       const host = t.closest(ABOVE)
       if (host && !inHandLayer(t) && !latest.current.inside.some((r) => !!r.current && host.contains(r.current))) return
+      // the other side of a split view: a hand works there, and this layer covers nothing of it
+      // (…and the messages, which stand over the Karte)
+      if (throughBars && besideKarte() && sideOf(t) !== side() && (sideOf(t) || t.closest('[data-split-edge], .ml'))) return
       // a Bedienleiste's tile: close, and let the press go on to the tile
       if (throughBars && t.closest(BARS)) { latest.current.onClose(); return }
       swallowGesture(e)
       latest.current.onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (!escape || e.key !== 'Escape' || !top() || e.defaultPrevented) return
+      if (!escape || e.key !== 'Escape' || !topForEsc() || e.defaultPrevented) return
       const t = e.target instanceof Element ? e.target : null
       // a field leaves itself first (its own Esc keeps what was typed and blurs)
       if (t && isTextField(t)) return
@@ -339,6 +354,94 @@ export function useEscapeMode(on: boolean, leave: () => void): void {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [on])
+}
+
+// ── the layer that stands BESIDE the work ───────────────────────────────────────────────────────
+
+/** Escapes a surface's own ladder has used (lib/hotkeyRoute · routeEscape). A mark, not
+ *  `preventDefault`: that would also stop the browser from leaving its full screen. */
+const usedEscapes = new WeakSet<Event>()
+/** A surface says that this Escape closed something of its own. */
+export function markEscapeUsed(e: Event): void { usedEscapes.add(e) }
+
+/** Opened over everything, the beside-layer included: a press there is neither beside it nor in it.
+ *  ⚠️ Only a menu's own backdrop: Base UI puts `data-base-ui-inert` on the whole page beside the layer too. */
+const OVER = '[role="alertdialog"], [role="menu"], [role="presentation"][data-base-ui-inert], .ui-backdrop, .ui-dialog, .journal-composer, .confirm-backdrop, .toaster'
+
+/**
+ * A container that stands beside the work instead of over it (`Overlay · beside`: the Verlauf on a
+ * wide screen). No scrim, no focus trap, no entry for the native back; a press outside goes to what
+ * it hits and leaves the container open.
+ *
+ * - `onLeave` runs when the hand goes to the work beside it (a press or the focus outside).
+ * - Such a press takes the focus out of the container, so the next key belongs to the work.
+ * - Escape goes to the side used last. Inside, the container's own ladder (`escape`) answers. Outside,
+ *   the surface peels its own state first; an Escape nobody used closes the container.
+ */
+export function useBesideLayer({ on, popup, onLeave, escape, close }: {
+  on: boolean
+  popup: RefObject<HTMLElement | null>
+  onLeave?: () => void
+  escape: () => void
+  close: () => void
+}): void {
+  const latest = useRef({ onLeave, escape, close })
+  useEffect(() => { latest.current = { onLeave, escape, close } })
+  useEffect(() => {
+    if (!on) return
+    let inside = true
+    let atEnd: ((e: KeyboardEvent) => void) | null = null
+    // a field focused while React commits finds the ref empty for that moment: the last frame stands,
+    // and before the first one nothing is known, so the hand stays where it was
+    let frame: HTMLElement | null = null
+    const within = (t: Element) => { frame = popup.current ?? frame; return frame ? frame.contains(t) : inside }
+    const over = (t: Element) => !!t.closest(OVER)
+    const onDown = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null
+      if (!t || over(t)) return
+      inside = within(t)
+      if (inside) return
+      latest.current.onLeave?.()
+      const a = document.activeElement
+      if (a instanceof HTMLElement && within(a)) a.blur()
+    }
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target instanceof Element ? e.target : null
+      if (!t || over(t) || t.hasAttribute('data-base-ui-focus-guard')) return
+      const was = inside
+      inside = within(t)
+      if (was && !inside) latest.current.onLeave?.()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const t = e.target instanceof Element ? e.target : null
+      // in the container the key goes its usual way; a field, a menu or a dialog keeps its own
+      if (!t || within(t) || isTextField(t) || t.closest(KEY_OWNER) || document.querySelector('.confirm-card')) return
+      // the focus fell to <body> while the hand was in the container (its first Esc left a field)
+      if (inside) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        latest.current.escape()
+        return
+      }
+      // The surface has its turn first: this listener is added while the key is on its way down, so
+      // it is the last one on `window` as the key comes up. A control that stopped the key (a tool's
+      // ⓘ) used it, and it never gets here.
+      forget()
+      atEnd = (up) => { atEnd = null; if (up === e && !e.defaultPrevented && !usedEscapes.has(e)) latest.current.close() }
+      window.addEventListener('keydown', atEnd, { once: true })
+    }
+    const forget = () => { if (atEnd) window.removeEventListener('keydown', atEnd); atEnd = null }
+    window.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('focusin', onFocus)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      forget()
+      window.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('focusin', onFocus)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [on, popup])
 }
 
 /** Test seam – the stacks are module state. */

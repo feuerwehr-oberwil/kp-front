@@ -56,6 +56,18 @@
     max-width: calc(100vw - var(--vrail-w, 60px) - var(--plan-ctx-w) - 52px);
   }
 }
+/* Beside its object on a very wide screen: lib/besideObject sets the place and `--near-h`, the
+   panel's height; its foot stays where the lane's ends, above the view bar and the keyboard,
+   its head under a message strip it would cross (`--near-lid`, below the lane's top).
+   While an object is dragged the editor lets the hand through and shows what is under it. */
+@media (min-width: 2200px) {
+  :root .ctx[data-near] { right: auto; left: var(--near-x);
+    --near-top: calc(var(--rail-top) + var(--near-lid, 0px));
+    --near-foot: calc(100dvh - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px)));
+    top: max(var(--near-top), min(var(--near-y), calc(var(--near-foot) - var(--near-h, 0px))));
+    max-height: calc(var(--near-foot) - var(--near-top)); }
+  body.geom-dragging .ctx[data-near] { opacity: .3; pointer-events: none; }
+}
 /* Pin the header (with its close button) + photo + caption + footer actions; scroll ONLY the
    body. So a long panel (e.g. a Gefahrentafel with the full UN-hazard block) stays a sane height,
    never overflows the viewport, and the ✕ / Löschen buttons are always reachable. The draw editor
@@ -150,6 +162,16 @@
    input's place and size – grown from the field's own width, not from `.ci`'s 100%, which as the
    flex basis pushed the field onto a line of its own in a row that wraps (a hint under it) */
 :is(.field, .kv-row, .draw-editor .de-row) > .ci { flex: 1 1 auto; width: auto; }
+/* …and the one whose long text wraps (components/WrapField): the input and its text at rest share one
+   grid cell, so the text sizes the box and the input fills it. The text may use the ✕'s empty edge */
+:is(.field, .kv-row, .draw-editor .de-row) > .wf { flex: 1 1 auto; min-width: 0; display: grid; }
+.wf > * { grid-area: 1 / 1; }
+:is(.field, .kv-row, .draw-editor .de-row) > .wf .ci-input { height: 100%; }
+.draw-editor .wf .wf-text, .field .wf .wf-text, .kv-row .wf .wf-text { height: auto; min-height: var(--tap); padding-block: var(--sp-2);
+  padding-right: calc(var(--tap) - var(--sp-4)); background: none; border-color: transparent; color: var(--ink); pointer-events: none;
+  display: flex; align-items: center; line-height: normal; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.wf:focus-within .wf-text { visibility: hidden; }
+.wf-filled:not(:focus-within) .ci-input { color: transparent; }
 .field span { color: var(--ink-dim); font-weight: var(--fw-medium); min-width: 0; }
 /* a field's read-out VALUE is free text («Müller Hans», «Keller Nord», «Hydrant»): the body face,
    its digits in tabular nums (T1) – mono only where the value IS a figure (`.kv-figure`, below) */

@@ -254,7 +254,7 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
   closes and reopens like an editor (owner, 10.11.2026: who writes the Rapport ends the Einsatz –
   `PATCH /incidents/{id}` · `EL_LIFECYCLE_FIELDS` = `is_archived`, `report_done_at`; `status`,
   creating and deleting stay the editor's; client `access · canCloseIncident`, App ·
-  `canLifecycle`). The Führungsansicht reopens and closes nothing (no «Wieder öffnen» in the Einsatz card's closed pill or in «Alle
+  `canLifecycle`). The Führungsansicht reopens and closes nothing (no «Wieder öffnen» in the Einsatz card or in «Alle
   Einsätze»).
 - **«Alle Einsätze»** tells a viewer its window in a foot line (read from
   `access.viewerHistoryDays` in `GET /api/config`); the Einsatz card says «Gespeichert» only to a

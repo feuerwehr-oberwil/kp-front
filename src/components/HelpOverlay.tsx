@@ -10,6 +10,7 @@ import { fillTemplate, fmtDuration } from '../lib/format'
 import { atemschutzDoctrine, getDeploymentConfig } from '../lib/deploymentConfig'
 import { DEFAULT_HOURS_ROUNDING } from '../lib/attendanceHours'
 import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { VERY_WIDE_QUERY } from '../lib/breakpoints'
 import { helpShows } from '../lib/helpDevice'
 import { pickActiveSection } from '../lib/scrollSpy'
 import { clipsBase, clipsHref, helpClip } from '../lib/lernen'
@@ -118,12 +119,13 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
   // at all (jsdom) both read false, i.e. a desk — the shortcuts are never silently missing there.
   const coarse = useMediaQuery('(pointer: coarse)')
   const anyFine = useMediaQuery('(any-pointer: fine)')
+  const large = useMediaQuery(VERY_WIDE_QUERY)
   const allSections = useMemo(() => {
-    const d = { phone, finePointer: anyFine || !coarse }
+    const d = { phone, finePointer: anyFine || !coarse, large }
     return C.sections
       .filter((sec) => helpShows(sec.only, d))
       .map((sec) => ({ ...sec, blocks: sec.blocks.filter((b) => b.kind === 'intro' || helpShows(b.only, d)) }))
-  }, [C.sections, phone, coarse, anyFine])
+  }, [C.sections, phone, coarse, anyFine, large])
   const intro = getDeploymentConfig().identity?.helpIntro ?? appConfig.copy.help.introFallback
   const clips = clipsBase()
   const [query, setQuery] = useState('')

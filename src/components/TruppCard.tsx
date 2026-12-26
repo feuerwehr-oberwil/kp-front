@@ -99,7 +99,7 @@ export function UnitVal({ val }: { val: string }) {
 }
 
 export const TruppRow = memo(function TruppRow({
-  t, live, alarm, color, canEdit, onContact, onPressure, onEnter, onOpen, focusNonce, focusScroll = true, flashSeen, onFlashed, lite, conflict = false,
+  t, live, alarm, color, canEdit, onContact, onPressure, onEnter, onOpen, focusNonce, flashSeen, onFlashed, lite, conflict = false,
 }: {
   t: Trupp; live: TruppSteady; color?: string; canEdit: boolean
   /** «Im Einsatz» on a Trupp still at the door — stands where its empty clock would (RowLine) */
@@ -112,10 +112,8 @@ export const TruppRow = memo(function TruppRow({
   /** open the PressureSheet for this Trupp — the row's second action since 24.09.2026 */
   onPressure: (id: string) => void
   onOpen: (id: string) => void
+  /** ring – the board scrolls to it (lib/useOpenRows) */
   focusNonce?: number
-  /** ring, but do NOT scroll — the badge marks every alarmed Trupp and only ONE of them may own
-   *  the scroll port (see `focusNonceOf`); two smooth scrolls at once land nowhere in particular */
-  focusScroll?: boolean
   /** the ring has run its full 1.9s — the board writes the nonce down so a later expand/collapse
    *  REMOUNT of this Trupp does not replay a gesture that already landed (see `focusNonceOf`) */
   onFlashed?: (id: string, nonce: number) => void
@@ -167,7 +165,6 @@ export const TruppRow = memo(function TruppRow({
   useEffect(() => {
     const el = rowRef.current
     if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
-    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
@@ -177,9 +174,9 @@ export const TruppRow = memo(function TruppRow({
     // and leave the class on. Under prefers-reduced-motion `.cardFlash` is a STATIC ring with no
     // animation to end, so that stuck class is a permanent one.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll, t.id])
+  }, [focusNonce, t.id])
   return (
-    <button ref={rowRef} type="button" className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
+    <button ref={rowRef} type="button" data-row={t.id} className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
       aria-label={[t.name, tier, words.status(status === 'raus' ? truppStatusLabel(t) : (az.status[status] ?? status)),
         truppPhase(t) === 'rueckzug' ? az.status.rueckzug : '']
         .filter((w, i, all) => w && all.indexOf(w) === i).join(' — ')}>
@@ -417,7 +414,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, place, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -445,6 +442,8 @@ export const TruppCard = memo(function TruppCard({
   alarm: TruppAlarm
   /** the Funkkontakt-Intervall (min) — the Verlauf's timing head names the next due time */
   intervalMin: number
+  /** the card's place and size on the board's grid, as a class (AtemschutzView · `cards`, the wall) */
+  place?: string
   /** the Einsatz is closed: the clock stands at the close and the band says so (R3) */
   frozen?: boolean
   /** the colour this Trupp wears on the Lage / plan (useTruppActions · truppColors) — set for
@@ -492,7 +491,7 @@ export const TruppCard = memo(function TruppCard({
   drawnLineNo?: number
   /** set only on the phone board, where this card was opened from a row — collapses back to it:
    *  the card's first line is then the toggle, with the chevron in the pixel that opened it */
-  onCollapse?: () => void
+  onCollapse?: (id: string) => void
   /** the handed-over «Tafel pur» (see AtemschutzView · lite): drop every control that points at
    *  a surface this session cannot reach — Platzieren, auf Plan zeigen, Leitung zeigen,
    *  and the board-order rows. Kontakt, Druck, Rückzug, Draussen, Bearbeiten and Entfernen all
@@ -519,6 +518,9 @@ export const TruppCard = memo(function TruppCard({
   // «why can I not tick this person» was still a search. The nonce replays both scroll and ring
   // when the same notification is tapped again while this card remains mounted.
   const cardRef = useRef<HTMLDivElement>(null)
+  // The wall board mostly shows every card: centring one there would push the clocks of the row
+  // above out of view, so it scrolls only as far as it takes to see the card.
+  const onWall = place !== undefined
   // `onFlashed` rides in a ref so its (per-render) identity never restarts the flash effect.
   const onFlashedRef = useRef(onFlashed)
   const flashSeenRef = useRef(flashSeen)
@@ -526,7 +528,7 @@ export const TruppCard = memo(function TruppCard({
   useEffect(() => {
     const el = cardRef.current
     if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
-    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: onWall ? 'nearest' : 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
@@ -536,7 +538,7 @@ export const TruppCard = memo(function TruppCard({
     // the card for good — visibly so under prefers-reduced-motion, where `.cardFlash` is a static
     // ring rather than an animation that ends by itself.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll, t.id])
+  }, [focusNonce, focusScroll, onWall, t.id])
   const inField = truppInside(t)
   const auftrag = truppAuftragLabel(t.auftrag)
   // ⚠️ forced to 0 off the Atemschutz section rather than trusted from `alarm`: every tint, every
@@ -1212,7 +1214,7 @@ export const TruppCard = memo(function TruppCard({
   // a page has room to say the waiting state as a word where the row puts its «Im Einsatz»
   const pageAct = page ? <span className={s.pageReady}>{az.phoneSectionReady}</span> : undefined
   const head = pageHead ? pageHead(crewLine) : (rowMode ? (
-    <button type="button" className={s.trowHead} aria-expanded="true" onClick={onCollapse}
+    <button type="button" className={s.trowHead} aria-expanded="true" onClick={() => onCollapse?.(t.id)}
       aria-label={`${t.name} — ${az.collapse}`}>
       <RowLine t={t} live={live} color={lite ? undefined : color} lite={lite} />
       <span className={s.trowChevron}><Icon id="chevron-down" className="chev" /></span>
@@ -1226,7 +1228,7 @@ export const TruppCard = memo(function TruppCard({
   // the static head and a page head carry the crew line themselves; the phone's collapse button cannot
   const crewBelow = rowMode && !pageHead && crewLine
   return (
-    <div ref={cardRef} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), conflict && s.cardConflict)}>
+    <div ref={cardRef} data-row={t.id} data-az-open={rowMode ? '' : undefined} className={cx(s.trow, s.trowCard, rowTone(t, status, sev), place, conflict && s.cardConflict)}>
       {head}
       {crewBelow}
       {page ? (

@@ -76,4 +76,13 @@ describe('useTeamMarkerActions — marker time is server time', () => {
     expect(marker.t).toBe(formatTime(new Date(S0)))
     expect(marker.trail?.[0]?.t).toBe(formatTime(new Date(S0)))
   })
+
+  it('a marked position keeps the storey the Trupp is on, and states none where the marker has none', () => {
+    const team = { id: 'm1', kind: 'team', layer: 'ops', coord: [8, 46], label: 'Team 1', trail: [] } as Entity
+    const m = mount([{ ...team, floor: 1 }, { ...team, id: 'm2' }])
+    m.actions.markTeamPosition('m1'); m.actions.markTeamPosition('m2')
+    const [inside, outside] = m.doc().entities.map((e) => e.trail![0])
+    expect(inside.floor).toBe(1)
+    expect(outside).not.toHaveProperty('floor')
+  })
 })

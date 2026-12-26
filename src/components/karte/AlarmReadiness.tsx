@@ -10,11 +10,13 @@
 //
 // Beside them, the Karte head's sign «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 –
 // `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red
-// «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth); a phone shows the dot
-// alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
+// «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth), amber «Mitteilungen fehlen» in a
+// browser whose push is known to be missing (`useAlarmReadiness · noPush`); a phone shows the dot alone.
+// A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useState, type ComponentType, type ComponentProps } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
+import { useSetupPending } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
@@ -33,7 +35,7 @@ import { BAR_POP_OFFSET, Popover } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
 import s from './Karte.module.css'
-import { publishHeight } from '../../lib/publishHeight'
+import { nudgeHeight } from '../../lib/publishHeight'
 
 const DAY = 24 * 3600 * 1000
 /** One readiness row: dot · name · what is the matter · its fix (where it has a button). `role`
@@ -125,10 +127,6 @@ function summary(rows: readonly ReadinessRow[], lastTest: number | null): { stat
   return { state, sub: d ? fillTemplate(A.testedOn, { d }) : A.testNever }
 }
 
-// the card's height as `--nudge-h`: the toasts stand under it, not on its head (08-toasts / 15-mobile ·
-// `--nudge-reserve`; owner 25.10.2026: «Rapport abgeschlossen» covered «… noch nie getestet»)
-const nudgeHeight = publishHeight('--nudge-h')
-
 /** The Karte home's card (owner's pick, round 1): only in the installed app, only when a row is
  *  red or nothing was checked for 90 days, never inside an Einsatz. The first red row with its fix, or — all green — the
  *  Testalarm; «Später» hides it 30 days, «Mitteilungen ausschalten» for good (push off).
@@ -160,11 +158,24 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
   )
 }
 
+const loadSetupCard = () => import('./DeviceSetupCard')
+const NoCard: ComponentType<{ phone: boolean }> = () => null
+
+/** The one card under the Karte home's bar: on the native app's first start the setup
+ *  (DeviceSetupCard), after it the alarm's nudge. */
+export function HomeNudgeCard({ inIncident, phone }: { inIncident: boolean; phone: boolean }) {
+  const setup = useSetupPending()
+  const [SetupCard, setSetupCard] = useState<ComponentType<{ phone: boolean }>>(() => NoCard)
+  useNativePlanPill(setup, loadSetupCard, setSetupCard)
+  return setup && !inIncident ? <SetupCard phone={phone} /> : <AlarmNudgeCard inIncident={inIncident} phone={phone} />
+}
+
 const loadPlanPill = () => import('./NativePlanPill')
 
 /** The Karte head's readiness sign (owner pick UX journeys B3·6, 25.11.2026): a quiet pill after
  *  the weather – green «Alarmabruf aktiv» while the last alarm poll is under 60 s old, red
- *  «Alarmabruf unterbrochen» once it fails (lib/alarmPollHealth). `phone`: the dot
+ *  «Alarmabruf unterbrochen» once it fails (lib/alarmPollHealth), amber «Mitteilungen fehlen» while
+ *  the poll works but this browser gets no push. `phone`: the dot
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {
@@ -178,10 +189,12 @@ function ReadinessPill({ phone }: { phone: boolean }) {
   const device = isNativeApp() ? null : undefined
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
+  const { noPush } = useAlarmReadiness(okAt)
   if (state == null) return null
   const ready = state === 'ready'
-  const tone = readinessTone(state, device)
-  const word = ready ? device === null ? appConfig.copy.karte.offlineScreen.pending : A.pillReady : A.pillDown
+  const tone = readinessTone(state, device, noPush)
+  const word = !ready ? A.pillDown : device === null ? appConfig.copy.karte.offlineScreen.pending
+    : tone === 'warn' ? A.notReady : A.pillReady
   const at = (t: number) => formatTime(new Date(t), true)
   // down: no answer since the last good one – or none at all since this page started
   const sub = okAt == null ? A.connectionNever

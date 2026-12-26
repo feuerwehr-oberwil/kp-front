@@ -8,7 +8,7 @@ import type { ReactivateResult } from '../types'
 /** The page of a closed Einsatz (owner, 12.11.2026): read-only until «Wieder öffnen», and it
  *  says so where the hand looks for the fields – with the reopen right beside it for a session
  *  that may. The reopen runs while the strip stays up (the confirm is upstream, as on the Einsatz
- *  card's closed fold); a success flips the workspace live and the strip goes with `closed`.
+ *  card); a success flips the workspace live and the strip goes with `closed`.
  *  The Rapport (ReportPreflight) and the Anwesenheit (owner pick UX journeys B3·24, 25.11.2026)
  *  show the same strip – one state, one sentence, one way out. Styles: 13-incident · `.rp-band`. */
 export function ClosedStrip({ onReopen }: { onReopen?: () => Promise<ReactivateResult> }) {

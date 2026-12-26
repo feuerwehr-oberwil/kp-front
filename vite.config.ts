@@ -16,6 +16,7 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
+import { containerFallback, containerWithoutFallback } from './scripts/container-fallback.mjs'
 import { browserOnly } from './scripts/browser-build.ts'
 import { nativeApp, storeVersion } from './scripts/native-build.ts'
 
@@ -262,8 +263,10 @@ function customMediaResolved(): Plugin {
         if (f.type !== 'asset' || !f.fileName.endsWith('.css')) continue
         const css = typeof f.source === 'string' ? f.source : new TextDecoder().decode(f.source)
         const hit = /@media[^{]*\(--[a-z0-9-]+\)/.exec(css)
-        if (!hit) continue
-        const msg = `${f.fileName}: unresolved custom media «${hit[0]}» — see vite.config · customMedia`
+        const bare = containerWithoutFallback(css)
+        if (!hit && !bare) continue
+        const msg = hit ? `${f.fileName}: unresolved custom media «${hit[0]}» — see vite.config · customMedia`
+          : `${f.fileName}: «${bare}» has no fallback – see scripts/container-fallback.mjs`
         // printed as well as thrown: vite-plugin-pwa's closeBundle then fails on the half-written
         // dist and its error is the one the build reports
         console.error(`✗ ${msg}`)
@@ -303,7 +306,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: Object.fromEntries(['html2canvas', 'canvg', 'dompurify'].map((lib) => [lib, resolve('src/lib/unbundled.ts')])),
     },
-    css: { postcss: { plugins: [customMedia()] } },
+    css: { postcss: { plugins: [customMedia(), containerFallback()] } },
     plugins: [
       inlineSnailLoader(),
       app ? nativeApp('ios') : android ? nativeApp('android') : [iosStartupImages(), browserOnly()],
@@ -479,14 +482,14 @@ export default defineConfig(({ mode }) => {
             },
             {
               // The region's outline sets — its underground buildings («Unterirdische Bauten»,
-              // backend app/underground), houses, address and building registers:
+              // backend app/underground), houses, the hydrant data's edge, address and building registers:
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
               // old set stale-first. The station's address and building registers are the same case
               // (lib/karte/stationAddresses, stationBuildings), and the phone apps' maps (backend
               // app/offline_map), which are unpacked into the tile store. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
+              urlPattern: /\/api\/reference\/(?:underground|houses|hydrant-edge|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
             {

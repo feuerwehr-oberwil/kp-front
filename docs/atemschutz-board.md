@@ -108,6 +108,16 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
     24px air (`.stateBoard`). «Wie gesetzt» stays one slot-keeping grid (a card never jumps when
     its Trupp comes out — 17.08., 23.10.2026) and «Name» an alphabet. No Sicherungstrupp section
     on the grid: a standing «Sichern» crew is a Bereit card with its Auftrag chip.
+  - *The wall board* (from a screen 1920px wide, beside the Karte too: only the columns follow the
+    page's width; `AtemschutzView · cards`): the crews inside stand first as large
+    cards whose contact clock reads across the room, everybody else compact under them – in EVERY
+    order, so on such a screen «Wie gesetzt» and «Name» keep their sequence inside each zone, not
+    one slot over the whole board. The 4 s hold keeps zone and size of every card too, so nothing
+    slides under a second tap; the tiers and the captions are those of the grid;
+    ‹ › steps to the next card of the same zone. Sizes follow the card (`cqi`), no card is under
+    350px, three large columns at most and six from the seventh crew inside. Not on the
+    handed-over Tafel. All cards stay keyed in one grid – large is a class of the card – so a crew
+    that comes out keeps its open Verlauf, its menu and the focus.
   - *Quiet facts, one loud action per card* (04.11.2026): the fact chips are quiet fields (no edge,
     `--ink-5` fill, 500) that still open their sheets; the tiles and the head's tiles are 700, 800 is
     kept for Kontakt and the filled primaries. «Wieder in den Einsatz» stays the out card's one
@@ -309,6 +319,14 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   caret in the search, and with the keys up the search is the screen: the Art goes with the rest
   (`TruppTeam`). The tablet keeps it leading the right column, beside the Mannschaft (owner:
   «can stay on the right side, only on mobile»).
+- *On the phone, an answer is a line* (`TruppAnswers`): a re-entry reads the last sortie out («Wie beim
+  letzten Mal»), one line per field, and a tap opens the field in place, one at a time; the title
+  names the Trupp and how long it is out. A new Trupp and an edit keep Mannschaft, Auftrag and Ziel
+  open and list only what has a default (Leitung, Druck, Ausrüstung, Kanal). A blocked save opens the
+  line it points at. On the re-entry the ✕ is «Abbrechen» (it drops the draft), so «Wie beim letzten
+  Mal» is true each time it opens. The tablet keeps the one screen with every field open.
+- *An Auftrag stays with its Art*: a Trupp that goes in under the other Art, or a new one switched to
+  it, does not save an Auftrag that Art does not offer – no tile shows it.
 - *The form asks Druck and Kanal in the sheets that ask them on the card* (30.09.2026, owner):
   one row each in every mode, «Eingangsdruck 300 bar ›» / «Funkkanal 11 ›», opening the Druck
   sheet (20-bar grid, the form's value filled — `PressureSheet · chosen`) or the Kanal sheet
@@ -655,10 +673,10 @@ cached list offline). The owner's rule (`lib/foreignAlarm`): two real Einsätze 
 run by two teams and must not distract each other. So every other running Einsatz with such a
 Trupp gets a red «Atemschutz-Alarm» / «Atemschutz-Notfall» over its row in the Einsatz list
 (AppMenuRows), and while such a row exists the SHUT Einsatz pill carries a small red dot at its
-chevron – a reason to open the list (owner pick M11 B, 13.11.2026; `IncidentSwitcher`). The same
-dot also lights while another REAL Einsatz runs at all, never for a parallel Übung alone; its name
-says which, the alarm winning (C10, 17.11.2026; `foreignAlarm · pillDot`) – and that is all while
-this device works a live Ernstfall. A device standing in an
+chevron – a reason to open the list (owner pick M11 B, 13.11.2026; `IncidentSwitcher`). The dot
+is red for a new Divera alarm nobody opened, too, and a quiet grey while another REAL Einsatz merely
+runs, never for a parallel Übung alone; its name says which, the alarm winning
+(`foreignAlarm · pillDot`) – and that is all while this device works a live Ernstfall. A device standing in an
 Übung or a closed Einsatz gets the full alarm of a live Ernstfall: the known red row in the
 Meldeleiste with the Einsatz's name in front, and the tone (`ForeignAtemschutzMeldungen`), muted
 per Einsatz; its «Zum Trupp» mutes that Einsatz, switches to it and opens the board on the Trupp

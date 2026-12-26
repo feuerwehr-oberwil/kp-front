@@ -10,7 +10,7 @@ const inc = (id: string, over: Partial<IncidentMeta> = {}): IncidentMeta => ({
 const overdue = [{ id: 't1', name: 'Muster Leo', reason: 'contact' as const }]
 
 // C10 (owner, 17.11.2026): «another real Einsatz, or an alarm there» – a parallel Übung alone never
-describe('the shut pill\'s red dot', () => {
+describe('the shut pill\'s dot', () => {
   it('lights for another real Einsatz, and for an alarm there – which wins', () => {
     expect(pillDot([inc('bma')], false)).toBe('einsatz')
     expect(pillDot([inc('bma'), inc('brand', { atemschutz_due: overdue })], false)).toBe('alarm')

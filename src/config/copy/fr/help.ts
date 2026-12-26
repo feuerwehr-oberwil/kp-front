@@ -96,7 +96,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tout se trouve dans le **Menu** en haut à gauche – en intervention il porte le nom de l’intervention, sur «Carte & objets» l’emblème du corps.' },
           { kind: 'list', items: [
             'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Transmettre**, **Présenter** et **Clore** – son nombre compte les indications obligatoires qui manquent encore au rapport.',
-            'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut de «Carte & objets» affiche un **+N** ; pendant une intervention, le bouton du menu porte un point rouge quand une autre intervention réelle est en cours, qu’une nouvelle alarme attend ou qu’une autre intervention a une alarme PR.',
+            'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut de «Carte & objets» affiche un **+N** ; pendant une intervention, le bouton du menu porte un point rouge quand une nouvelle alarme attend ou qu’une autre intervention a une alarme PR, et un point gris quand une autre intervention réelle est simplement en cours.',
             '**Nouvelle alarme** – une alarme reçue qui n’est pas encore une intervention : **Ouvrir** l’ouvre. Le **✕** masque seulement le message sur cet appareil ; sous **Interventions** elle reste listée avec la cloche jusqu’à ce que quelqu’un l’ouvre. Une **Alarme mise à jour** masquée revient avec **Afficher** dans le menu de l’intervention.',
             '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse, coordonnées ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
             '**Toutes les interventions** – aussi les clôturées : un toucher ouvre en lecture, **Rouvrir** pour compléter.',
@@ -522,6 +522,9 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Souris', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'La molette zoome ; un **clic droit** sur un point de mesure, de ligne ou de surface le supprime.',
+          ] },
+          { kind: 'list', only: 'large', items: [
+            '**Grand écran :** si tout est trop petit sur un écran 4K, le zoom du navigateur agrandit toute l’application – 150 % convient en général ([[Ctrl]] [[+]], sur Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Touches', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [

@@ -56,6 +56,18 @@ describe('Journal · landing on one row («im Verlauf» on the Wiedergabe captio
     expect(cls('r1')).not.toContain('jr-flash')
     expect(cls('r3')).not.toContain('jr-flash')
   })
+
+  it('a landing asked for while the open list is searched shows the whole list and lands', () => {
+    const base = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), beside: true }
+    const view = render(<Journal {...base} landOn={null} />)
+    const search = document.querySelector<HTMLInputElement>('input.journal-search, .journal-search input')!
+    fireEvent.change(search, { target: { value: 'Feuer aus' } })
+    expect(cls('r1')).toBe('')
+    view.rerender(<Journal {...base} landOn={{ id: 'r1', nonce: 1 }} />)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(cls('r1')).toContain('jr-flash')
+    expect(search.value).toBe('')
+  })
 })
 
 describe('Journal · a capture the media queue holds', () => {
@@ -563,7 +575,52 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
   })
 
-  // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
+  // from 1920px the drawer stands beside the work: a tap on the map leaves it, it does not close it
+  it('beside the work: a tap outside saves the typed correction once and the drawer stays', () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText, beside: true })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.pointerDown(document.body)
+    fireEvent.pointerDown(document.body)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('beside the work: Escape leaves the correction’s field, then saves it, and only then closes', async () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText, beside: true })
+    const settle = () => new Promise((r) => setTimeout(r, 30))
+    await settle()
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    await settle()
+    const box = document.querySelector('textarea')!
+    fireEvent.change(box, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    await settle()
+    expect(onEditText).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await settle()
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await settle()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('beside the work: a tap outside leaves a ticked Pendenz in the box, to be taken back', () => {
+    const base = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), onReminderTick: vi.fn(), beside: true }
+    const view = render(<Journal {...base} openReminders={[pendenz('p1', 'Absperrmaterial Kreuzung')]} />)
+    fireEvent.click(document.querySelector('.jr-pinned-row [role="checkbox"]')!)
+    view.rerender(<Journal {...base} openReminders={[]} />)
+    fireEvent.pointerDown(document.body)
+    expect(document.querySelector('.jr-pinned-row [role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  // a teardown – another Einsatz opened, the app left – writes
   // nothing: the correction must never land in the outgoing Einsatz or a replay
   it('writes nothing when the drawer is torn down without its own close', () => {
     const onEditText = vi.fn()

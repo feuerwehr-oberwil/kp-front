@@ -42,7 +42,6 @@ import type { useTruppActions } from '../lib/useTruppActions'
 import type { VehiclePosition } from '../lib/useVehicleLayer'
 import type { Entity, LayerDef, Incident, LngLat, MapCamera, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
 import type { LiveValue } from '../lib/liveValue'
-import type { WorkspaceMode } from './types'
 
 type MapViewProps = ComponentProps<typeof MapView>
 /** MapView's function props that it calls WHILE RENDERING – they keep their identity (lib/steadyProps) */
@@ -101,6 +100,7 @@ export interface MapStageProps {
   mapLayers: LayerDef[]
   isVisible: (id: LayerId) => boolean
   mapOverlays: PreparedMapOverlay[]
+  hydrantEdge: boolean
   georefPlanRasters: { id: string; url: string; opacity: number; coordinates: [[number, number], [number, number], [number, number], [number, number]] }[]
   /** the «Niederschlag (Radar)» layer while it is on (workspace/useKarteWeather · mapRadar) */
   weatherRadar: KarteWeather['mapRadar']
@@ -146,20 +146,21 @@ export interface MapStageProps {
   setDrawTap: Dispatch<SetStateAction<{ id: string; x: number; y: number } | null>>
   /** a hand places a live vehicle (useMapActions · placeVehicle) */
   placeVehicle: (id: string, pos: VehiclePosition) => void
-  /** the surface on screen – off the Karte the map is frozen (FreezableMapView) */
-  mode: WorkspaceMode
+  /** the Karte is on screen, alone or beside a page (lib/splitView) – else the map is frozen
+   *  (FreezableMapView) */
+  mapShown: boolean
   /** the plan on screen shows the Karte's objects as twins, whose captions the map's label pass
    *  decides (lib/mapCaptions) – the map stays live behind it */
   planTwins: boolean
 }
 
 export function MapStage({
-  sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
+  sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge,
   georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
   initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, underCover, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,
-  trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode, planTwins,
+  trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mapShown, planTwins,
 }: MapStageProps) {
   const {
     tool, pendingShape, selectedId, setSelectedId, selectedDrawingId, setSelectedDrawingId,
@@ -185,7 +186,7 @@ export function MapStage({
   // «Deckung prüfen» lays the plan on it (09-whiteboard.css) – both run with a georef plan set;
   // and needed behind a plan whose twins hide the captions the map hides
   const georefPlan = useGeorefMode().planId
-  const live = mode === 'map' || !!georefPlan || planTwins
+  const live = mapShown || !!georefPlan || planTwins
   const {
     draft, setDraft, areaMode, lineNodes, setDraftPointAttachment, draftStartAttachment, freehandKind, onFreehand, createCircle,
     drawColor, drawWidth, drawDashed, selectedDrawing, patchDrawingById, editDrawingCoords,
@@ -206,7 +207,7 @@ export function MapStage({
       {(sym.ready || sym.error) ? guarded('map', (
         <FreezableMapView
           frozen={!live}
-          offScreen={mode !== 'map' && !georefPlan}
+          offScreen={!mapShown && !georefPlan}
           ref={mapRef}
           entities={mapEntities}
           readOnly={tacticalLocked}
@@ -277,6 +278,7 @@ export function MapStage({
           // same path as the Trupp panel's «Lösen»: its row and its «Rückgängig» toast
           onTeamUndock={tacticalLocked ? undefined : undockTeam}
           preparedOverlays={mapOverlays}
+          hydrantEdge={hydrantEdge}
           onSelectionDone={finishSelection}
           // the linked sheets themselves, as a raster backdrop under the ink — a picture of the
           // paper, not an object on it, which is why THIS one is not a projection of anything

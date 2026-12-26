@@ -60,7 +60,7 @@ export interface MapControlsProps {
   georefMode: ReturnType<typeof useGeorefMode>
   buildingInfo: ReturnType<typeof useBuildingInfo>
   /** the Gebäude card's first open on this device (lib/buildingFirstOpen) */
-  buildingFirst: { autoOpen: boolean; markRead: () => void }
+  buildingFirst: { autoOpen: boolean; waits: boolean; markRead: () => void }
   setPanel: Dispatch<SetStateAction<'layers' | null>>
   composerOpen: boolean
   journalOpen: boolean
@@ -155,7 +155,7 @@ export function MapControls({
               Gebäude chip keeps its words, the radar pill gives way (WeatherLayer.module.css). */}
           {(showBuilding || showReadings || showPersons || wxRadarInRow) && (
             <div className="wb-botleft wx-row">
-              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} onRead={buildingFirst.markRead} />}
+              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
               {/* «Messungen» + the worst reading: the list of every Messpunkt (ReadingsChip) */}
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
               {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}

@@ -5,9 +5,9 @@ import { helpCopy as en } from '../config/copy/en/help'
 import { helpCopy as fr } from '../config/copy/fr/help'
 import { helpCopy as itCopy } from '../config/copy/it/help'
 
-const phone = { phone: true, finePointer: false }
-const touchTablet = { phone: false, finePointer: false }
-const desk = { phone: false, finePointer: true }
+const phone = { phone: true, finePointer: false, large: false }
+const touchTablet = { phone: false, finePointer: false, large: false }
+const desk = { phone: false, finePointer: true, large: false }
 
 describe('helpShows', () => {
   it('shows untagged help everywhere', () => {
@@ -21,9 +21,14 @@ describe('helpShows', () => {
   })
   it('shows the keyboard parts only where a fine pointer is — never on a phone', () => {
     expect(helpShows('keyboard', phone)).toBe(false)
-    expect(helpShows('keyboard', { phone: true, finePointer: true })).toBe(false)
+    expect(helpShows('keyboard', { phone: true, finePointer: true, large: false })).toBe(false)
     expect(helpShows('keyboard', touchTablet)).toBe(false)
     expect(helpShows('keyboard', desk)).toBe(true)
+  })
+  it('names the browser zoom only on a very wide screen with a mouse', () => {
+    expect(helpShows('large', desk)).toBe(false)
+    expect(helpShows('large', { ...desk, large: true })).toBe(true)
+    expect(helpShows('large', { ...touchTablet, large: true })).toBe(false)
   })
 })
 

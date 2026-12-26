@@ -984,6 +984,22 @@ plans. No rules = that default map.
 - Pick colours that stay apart for the colour-blind (no red against green) and that read on the
   light, dark and aerial base maps.
 
+## Where the hydrant data ends
+
+While the Hydranten Ebene is on, both maps draw a thin line with «Ende der Hydranten-Daten» around the
+area the station has data for (`components/HydrantEdge`, `MapView · hydrantEdge`): beyond it «no
+hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki or an incident link.
+
+- **Inside** are 120 m around the hydrants of the station's GeoJSON layers and the whole
+  Einsatzgebiet (`map.serviceArea.municipalities`, else the municipality at the map centre).
+  ⚠️ The file is taken as complete for the Einsatzgebiet: a wood there without a hydrant is «none».
+  Gaps up to 1.2 km between villages close; a far or lone hydrant gets a line of its own.
+- `app/hydrant_edge` makes it with the footprint job, again when the hydrant file or the
+  Einsatzgebiet changes (`reference/hydrant-edge.json`). `GET /api/reference/hydrant-edge` answers
+  like `/houses`, and with nothing while the line for today's file is not made; the device keeps a
+  copy. `count` is the number of hydrants inside: the app draws the line only around that many. With
+  an older file, one of two Ebenen or an offline Einsatz's crop on the map there is no line.
+
 ## «Unterirdische Bauten» (owner, review round 4)
 
 «can we show all subterraneous objects through our firegis database?» — FireGIS's
@@ -1117,10 +1133,16 @@ What the browser and installed PWA show offline:
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
-  never under the menu or the search; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
+  never under the menu or the search, and never before the native app's first-start card is done; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
 - **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
   The lamp stays green for 60 seconds after the incident list or Divera pool answers.
   A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
+  In a browser the sign is amber «Mitteilungen fehlen» while the poll works but push is known to be
+  missing (refused, never allowed, not registered, or the browser lost its subscription). It stays
+  green after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
+  unknown – a registration under way counts as unknown (`lib/alarmPollHealth · pushMissing`).
+  The «Alarm-Abo» row behind it (also in the Einstellungen and on the nudge card) says the same and
+  offers «Erneuern» (`liveRows`).
   A phone shows only the lamp. A tap shows connection details and notification setup.
   The lamp stays hidden until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
@@ -1231,8 +1253,9 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
 - **The running chip** (owner's pick 6A, 23.10.2026, sweep F.2) names the first REAL Einsatz —
   an Übung only when nothing but Übungen runs — with its short address, and ONE «+N» for every other
   open one, Einsätze and Übungen together (no separate Übung count). The name opens that Einsatz;
-  «+N» opens the menu, which lists them all. It stands in the bar on both devices — on a phone
-  between the menu button and the search (owner: «there is enough space in the peacetime mode»; it
+  «+N» opens the menu, which lists them all, and is red on white while another REAL Einsatz has an
+  Atemschutz alarm (its spoken name says so). It stands in the bar on both devices — on a phone
+  between the menu button and the search, the name on a line of its own (owner: «there is enough space in the peacetime mode»; it
   was a strip under the bar), where it takes what the two leave: the title and the address end in
   «…», «+N» never gives way. Only the phone's Checkliste, whose bar holds the library's field, keeps
   it as a strip under the bar. The Einsatz's own bar (IncidentSwitcher, the title ▾) is not this button.

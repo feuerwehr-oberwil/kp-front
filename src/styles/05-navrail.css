@@ -104,6 +104,11 @@
 .navrail.labelled:not(.expanded):not(.dragging) { width: var(--rail-w-labelled, 92px); }
 .navrail.labelled:not(.expanded):not(.dragging) .nav-item { flex-direction: column; gap: 0; height: 56px; justify-content: center; }
 .navrail.labelled:not(.expanded):not(.dragging) .nav-glyph { width: auto; min-width: 0; height: 26px; }
+/* …4px lower on a low screen (a tablet held sideways): with four plan tiles «Rapport», the last
+   one, stood below the edge. Still over --tap. (A phone's bar sets its own height, 15-mobile.) */
+@media (max-height: 860px) {
+  .navrail.labelled:not(.expanded):not(.dragging) .nav-item { height: 52px; }
+}
 /* ⚠️ …and the two things that were sized against the 46px glyph column have to come with it: the
    module chip (30px + border) overhung its own box by 2px, and the alarm dot — positioned at the
    column's corner — landed ON the gauge icon once the column shrank to the glyph. The expanded
@@ -152,9 +157,7 @@
 .nav-item.on .nav-live { border-color: var(--here-fill); }
 /* ⚠️ A COUNT, not a dot — same family as .nav-live (same corner, same white ring, so the bar has
    one badge idiom), but it carries a figure and therefore needs a box that grows with it. The
-   phone's «Einsatz» tile wears it with what the Rapport still has OPEN (26.09.2026 — the head
-   count until then, which read as «open» and disagreed with the Rapport's own chip; NavRail ·
-   openCount). */
+   «Rapport» tile wears it with what the Rapport still has OPEN (NavRail · openCount). */
 /* ONE count badge (28.09.2026): 16px tall, min 16 wide, 11/800, --r-xs, 0 4px — and the fill is
    the meaning, never the station --accent (a station may have set it to anything; in Oberwil it
    is alarm red). A plain count is INK; .nav-open amber below. The 2px ring

@@ -36,6 +36,14 @@ const truppAnmelden = async (page: Page) => {
   await page.getByRole('dialog', { name: 'Trupp anmelden' }).waitFor()
 }
 
+/** the same sheet for a Trupp that is out: the last sortie as a list (TruppAnswers) */
+const truppWieder = async (page: Page) => {
+  const reenter = page.getByRole('button', { name: 'Wieder in den Einsatz', exact: true })
+  if (!await reenter.first().isVisible()) await page.getByRole('button', { name: /Draussen/ }).first().click()
+  await reenter.first().click()
+  await page.getByRole('dialog', { name: /: wieder in den Einsatz$/ }).waitFor()
+}
+
 /** Ten minutes past SHOT: the fat incident's Trupps inside are überfällig (5 min + 60 s Nachfrist),
  *  so the Atemschutz alarm row stands. The wall clock only moves forward, as it does in the field. */
 const overdue = async (page: Page) => {
@@ -142,6 +150,7 @@ const STATES: State[] = [
   } },
   { name: 'trupp-anmelden-phone', device: PHONE, surface: 'atemschutz', then: truppAnmelden },
   { name: 'trupp-anmelden-phone-night', device: PHONE, surface: 'atemschutz', theme: 'night', then: truppAnmelden },
+  { name: 'trupp-wieder-phone', device: PHONE, surface: 'atemschutz', then: truppWieder },
   { name: 'symbol-editor-tablet', device: TABLET, surface: 'map', then: async (page) => {
     await mapDrawn(page)
     // the first symbol the fat incident places; a tap on it opens its editor

@@ -9,6 +9,9 @@
 .badge { flex: none; min-width: 12px; padding: 0 var(--sp-1); border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber);
   font: var(--fw-heavy) var(--fs-1)/20px var(--body); font-variant-numeric: tabular-nums; text-align: center; }
 .badge.none { background: var(--hover); color: inherit; }
+/* «· 1 nicht gerettet»: the words around the number, gone where the row has no room (useWordsIfRoom) */
+.more { flex: none; }
+.anchor[data-short] .more { display: none; }
 /* on a phone's tile the number IS the glyph band (09-whiteboard · .wb-tile: 22px over the word) */
 @media (--phone) { .anchor :global(.wb-tile) > .badge { align-self: center; justify-self: center; font-size: var(--fs-1); line-height: 18px; } }
 

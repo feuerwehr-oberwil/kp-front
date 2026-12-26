@@ -78,6 +78,7 @@ export interface PlanAnnoBoard {
   sH: number
   /** the board's layout zoom — a note's text scales with the paper */
   scale: number
+  mapX: (floor: number | undefined, x: number) => number
   mapY: (floor: number | undefined, ly: number) => number
   /** the Gebäude floor stack: the tile is the storey, so no storey badge on a symbol */
   stack: boolean
@@ -146,7 +147,7 @@ interface Props {
  *  board render that touches none of an anno's props renders no anno. */
 export const PlanAnno = memo(function PlanAnno({ a, selected, grouped, networked, editing, trailShown, board, spoke }: Props) {
   const {
-    sW, sH, scale, mapY, stack, symBase, txtBase, tool, readOnly, captionMode, sym, annos, trupps, truppSeverities,
+    sW, sH, scale, mapX, mapY, stack, symBase, txtBase, tool, readOnly, captionMode, sym, annos, trupps, truppSeverities,
     chipRef, chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded,
     teamNameTaken, onTeamTrupp, onTeamNewTrupp, onShowTrupp, markPosition, clearTrail, removeWithConnections, removeWithTrail,
     toggleTrail, rotDown, rotMove, rotUp,
@@ -177,7 +178,7 @@ export const PlanAnno = memo(function PlanAnno({ a, selected, grouped, networked
       // stays centred on its glyph.
       // a LOCKED shape is click-through, like a locked drawn Fläche: no tap, no drag,
       // no double-tap — the LockChip (own layer below) is the only door back in
-      style={{ left: 0, top: 0, transform: `translate(${(a.x ?? 0) * sW + noteShiftPx}px, ${mapY(a.floor, a.y ?? 0) * sH}px) translate(${a.kind === 'resource' ? `${selected ? -TEAM_PILL_CAP_PX : -TEAM_DOT_PX / 2}px` : '-50%'}, -50%)${spoke ? ` translate(${spoke.dx}px, ${spoke.dy}px)` : ''}`, ['--gpx' as string]: `${a.kind === 'shape' ? (a.sizeN ?? 0.1) * sW * Math.max(1, shapeAspect(a.shape ?? 'square', a.aspect)) : symBase}px`, ...(a.kind === 'shape' && a.locked ? { pointerEvents: 'none' as const } : null) }}
+      style={{ left: 0, top: 0, transform: `translate(${mapX(a.floor, a.x ?? 0) * sW + noteShiftPx}px, ${mapY(a.floor, a.y ?? 0) * sH}px) translate(${a.kind === 'resource' ? `${selected ? -TEAM_PILL_CAP_PX : -TEAM_DOT_PX / 2}px` : '-50%'}, -50%)${spoke ? ` translate(${spoke.dx}px, ${spoke.dy}px)` : ''}`, ['--gpx' as string]: `${a.kind === 'shape' ? (a.sizeN ?? 0.1) * sW * Math.max(1, shapeAspect(a.shape ?? 'square', a.aspect)) : symBase}px`, ...(a.kind === 'shape' && a.locked ? { pointerEvents: 'none' as const } : null) }}
       onPointerDown={(e) => chipDown(e, a.id, a.floor)}
       // double-tap still opens the on-surface textarea; the panel steps aside so the
       // two editors for one text never stream keystrokes side by side.

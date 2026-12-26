@@ -363,7 +363,10 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   blur (13-incident · «ONE modal scrim» paints `.modal-backdrop`, `.mp-backdrop` and `.help-scrim`
   too; anchored menus and popovers have none). The one exception is the Verlauf drawer's
   `.journal-scrim`: a plain .48 dim without blur, so the map it is read beside stays sharp (an
-  approved landing state). A **sheet or panel** is the
+  approved landing state). From 1920px (`--wide`) the drawer has no dim at all: it stands BESIDE the
+  work (`Overlay · beside`), the map and the pages end left of it and stay usable, a press outside
+  saves a typed correction and leaves the drawer open. A surface whose ladder used an Escape then
+  says so (`markEscapeUsed`), otherwise the same key closes the drawer too. A **sheet or panel** is the
   sheets' material: `--glass` + blur, no edge, `--e4`, the one corner – or, where a panel is READ
   over a live map or plan (Verlauf, Hilfe, the Gebäude card, the Plan dock), that tone laid opaque
   over `--surface` (`linear-gradient(var(--glass), var(--glass)) var(--surface)`), never
@@ -508,6 +511,39 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
   glyph, the `--blue-8` hover. An ⓘ in a menu – a row's or a locked device's foot – is the
   `InfoToggle`, never a row action.
 
+## Split view: a page beside the Karte
+
+From 2200px (`VERY_WIDE_QUERY`) a page opens LEFT and the Karte stays right of it, with one edge
+between them. Below that nothing of it exists. The rules are `lib/splitView`, the state is
+`lib/useSplit`, the edge is `SplitEdge`, the layout is `styles/21-split.css`.
+
+- **The edge moves freely** between 1040px (the top bar's width) and what leaves the Karte 640px, less
+  while the Verlauf is open. It holds a little at half; a double click or Enter goes there. Far past
+  the narrowest page, letting go leaves only the Karte; near the screen's right, only the page, with a
+  tab «‹ Karte» that brings the Karte back. A word at the edge says so before. Escape takes a drag back.
+  The device keeps its width in px, or «half» (`lib/prefs · splitWidth`, `splitFull`); a plan always
+  opens at half.
+- **While it moves nothing in the workspace renders** (`useSplit · move`): the panes follow by CSS, the
+  map keeps one size and slides, the page's own layout follows as often as a frame can afford it, and
+  the messages are placed anew at the end. ⚠️ `--split-x`, `--page-w` and `--map-from` are not inherited:
+  a new part that reads one joins the list in `21-split.css`, else it reads nothing.
+- **A page takes the whole screen**, without an edge, in a Präsentation, the Wiedergabe, «Karte
+  verknüpfen», while a Ziel is picked, and in the Zeitplan.
+- **A page's breakpoint asks the page, not the screen**: `@container page (min-width: …)` in a
+  stylesheet, `usePageQuery` (`lib/pageWidth`) in a component. `.app` is that container without a split.
+  `@media` stays right for the phone, the pointer, and what stands over both panes. The build writes
+  each such block a second time for a browser without container queries (`scripts/container-fallback.mjs`),
+  which gets no split.
+- **One keyboard**: letters, Escape and Delete act on the side tapped last; the other side's tools
+  show no letters. A surface with its own window listener asks `keysFor(side)` first. The page keys
+  (K, C, A, …) work from both sides, and ↶ is the one timeline of the Einsatz (`docs/undo.md`).
+- **What floats stays in its pane**: the editor beside its symbol (`lib/besideObject`), the messages
+  (`lib/stripPlace`, over the Karte, never over the page – where the Verlauf and an
+  editor leave it no room it takes the Karte's whole width and the Verlauf starts under it). An open chip card (`useLayer ·
+  throughBars`) lets a press on the other side and on the messages through and stays open; Escape
+  reaches it only from its own side.
+- **The Verlauf** is a third column from 3000px (`--third-column`); below it lies on the Karte.
+
 ## Buttons follow one spec
 
 - **Buttons follow one spec – don't invent a per-surface variant.** Decided 2026-07-28 after a
@@ -586,7 +622,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     cleanly below the main navbar»): where the Meldeleiste starts (92px; on a phone `--msg-top`, 4px under the bar), one 8px
     channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`, written on
     each element that reads it, never on `<html>` – `src/lib/laneVars.ts`), at the
-    bars' own width on a phone (8px in from each side). A mode's instruction and a tool's tip keep
+    bars' own width on a phone (8px in from each side). From 1920px the strip's
+    first row stands in the top row, right of the bar, and the further rows hang below it; the room
+    is MEASURED (`lib/stripPlace`), and a strip that would lose words or meet a panel there goes
+    under the bar as everywhere else. The toasts stand in that top row while no strip does, else right
+    under the strip on its left edge (`useToastPlace`). A mode's instruction and a tool's tip keep
     the phone's foot lane (`--msg-lane-bottom`, 15-mobile), one `--float-gap` above THE floating
     row (below) – while a tool is out, above the highest piece of the tool stack, measured
     (lib/floatRow · stackLane, 30.10.2026) – never beside a piece of it. A repeat REPLACES (18.10.2026): a toast that can come again — per tap, per sync
@@ -1108,7 +1148,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     HEADS.2/.8, 17.11.2026): framed, `--ink` (dim is `:disabled` only), a 16px glyph – Anwesenheit,
     Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste» and the Verlauf's «Art». **A list's search
     and filters sit in its LIST ROW under the head, never in the head** (owner pick 25 B,
-    17.11.2026): the field always in view and taking the slack, the filter tiles after it – the
+    17.11.2026) – except from 1920px, where they stand in the head while the field keeps 300px there
+    (`lib/pageHeadFit` · `data-search-slot`; the field is at most 760px, in the head or in its row): the field always in view and taking the slack, the filter tiles after it – the
     Anwesenheit's, the Mittel's and the Verlauf's row (a lens and an ⓘ «Legende» in the Verlauf's
     head cut its title to «V…»). **Acts up** (owner pick 2A, 18.11.2026 evening; it replaces pick
     26): every ACTION of a page stands in its head, at the right – «+ Anderes Material» in the

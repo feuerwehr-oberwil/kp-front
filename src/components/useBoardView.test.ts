@@ -102,6 +102,30 @@ describe('useBoardView · the per-plan memory', () => {
 // A storey tile is 1/N of the board, so the same ceiling puts a five-storey stack at a fifth of
 // the magnification a Modul sheet reaches — «Gebäude könnte eine Zoomstufe mehr vertragen»
 // (Bastian, 16.09.2026). One more press, and only on the stack.
+describe('useBoardView · the wheel over storeys side by side', () => {
+  it('keeps the spot under the cursor where the grid sits off the canvas centre', () => {
+    const el = document.createElement('div')
+    const canvas: MutableRefObject<HTMLDivElement | null> = { current: el }
+    const h = renderHook(() => useBoardView(canvas, el))
+    act(() => h.result.current.takeRest({ scale: 1, x: 0, y: 0, top: 0, cols: 3, shiftX: -300 }, false))
+    // jsdom's canvas is 0 wide: its centre is 0, so the grid's is -300; the cursor 100 right of that
+    act(() => { el.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, clientX: -200, cancelable: true })) })
+    expect(h.result.current.pos.x).toBeCloseTo(100 * (1 - 1.15), 6)
+  })
+
+  it('leaves the wheel to a Messungen list longer than the board', () => {
+    const el = document.createElement('div'), list = document.createElement('div')
+    list.className = 'wb-readings-list'; el.append(list)
+    const canvas: MutableRefObject<HTMLDivElement | null> = { current: el }
+    const h = renderHook(() => useBoardView(canvas, el))
+    const wheel = () => act(() => { list.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true })) })
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 900 }); wheel()
+    expect(h.result.current.scale).toBe(1)
+    Object.defineProperty(list, 'scrollHeight', { value: 0 }); wheel()
+    expect(h.result.current.scale).toBeCloseTo(1.15, 6)
+  })
+})
+
 describe('useBoardView · the zoom ceiling', () => {
   const ref: MutableRefObject<HTMLDivElement | null> = { current: document.createElement('div') }
   const pressPlus = (h: { result: { current: { zoom: (f: number) => void } } }) =>

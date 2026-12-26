@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fitPageHead, foldLevel, foldRanks, partRanks } from './pageHeadFit'
+import { WIDE_QUERY } from './breakpoints'
 import { climbLadder, fitHead, headCrowded, HEAD_FIT_STEPS, STREET_BEFORE_STEP } from './useHeadFit'
-import { addStyles, appStylesheets } from '../test/dom.test-utils'
+import { addStyles, appStylesheets, stubMatchMedia } from '../test/dom.test-utils'
 
 /** A head in the shape the pages draw: titles (h2 + quiet line) and tiles carrying ranks. */
 function head(html: string): HTMLElement {
@@ -112,6 +113,29 @@ describe('the page head ladder (lib/pageHeadFit)', () => {
     expect(h.hasAttribute('data-fit-more')).toBe(false)
     expect(h.hasAttribute('data-fit-tight')).toBe(false)
     expect(h.hasAttribute('data-fit-wrap')).toBe(true)
+  })
+})
+
+describe('the search in the head of a wide screen', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const SEARCH = TRUPPS.replace('</div>\n  <div>', '</div>\n  <div data-search-slot></div>\n  <div>')
+
+  it('stands there while everything fits unfolded, and is the first thing to leave', () => {
+    stubMatchMedia((q) => q === WIDE_QUERY)
+    const h = head(SEARCH)
+    expect(fitPageHead(h, () => false)).toBe(0)
+    expect(h.hasAttribute('data-fit-search')).toBe(true)
+    // too narrow with the search, wide enough without it: no word folds
+    expect(fitPageHead(h, (el) => el.hasAttribute('data-fit-search'))).toBe(0)
+    expect(h.hasAttribute('data-fit-search')).toBe(false)
+    expect(folded(h)).toEqual([])
+  })
+
+  it('never on a smaller screen, however much room the head has', () => {
+    stubMatchMedia(() => false)
+    const h = head(SEARCH)
+    fitPageHead(h, () => false)
+    expect(h.hasAttribute('data-fit-search')).toBe(false)
   })
 })
 

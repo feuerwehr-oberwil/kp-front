@@ -11,7 +11,7 @@ import { useBornStyle } from '../lib/useOpeningTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
-import { POINT_ICON_SIZE_STOPS } from '../lib/mapImages'
+import { POINT_ICON_SIZE_STOPS, pointIconId } from '../lib/mapImages'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { loadLayerData, useLayerData } from '../lib/layerData'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
@@ -203,13 +203,9 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornS
               id={`l-${o.id}`}
               type="symbol"
               layout={{
-                'icon-image': night && o.nightColor ? `icon-${o.id}-night` : `icon-${o.id}`,
+                'icon-image': pointIconId(o, night, base?.icon === 'sat'),
                 'icon-allow-overlap': true,
                 'icon-ignore-placement': true,
-                // the plate (lib/mapImages · onPlate) reads ≈ 14 px from z16 on – the street scale
-                // of an Einsatz – and ≈ 9 px at z15 and below (owner, 30.11.2026: at ≈ 24 px the
-                // hydrants covered the streets; the plate itself is the pick of UX journeys,
-                // 25.11.2026 · B2·52, when the bare symbol at ≈ 10 px did not read as a hydrant)
                 'icon-size': ['interpolate', ['linear'], ['zoom'], ...POINT_ICON_SIZE_STOPS],
               }}
               paint={{ 'icon-opacity': (o.opacity ?? 100) / 100 }}

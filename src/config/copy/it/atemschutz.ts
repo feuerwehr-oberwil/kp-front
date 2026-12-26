@@ -45,7 +45,14 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     clockSkewChip: 'Orologio del dispositivo sfasato ({d} min)',
     formCreateTitle: 'Annuncia squadra',
     formEditTitle: 'Modifica squadra',
-    formRedeployTitle: 'Rientrare',
+    formRedeployTitle: '{name}: rientrare',
+    // the phone form's answer lines (components/TruppAnswers): a re-entry reads the last sortie out,
+    // a new Trupp its defaults, an edit what is recorded; `answerPick` = nobody has answered yet
+    answersLast: 'Come l’ultima volta – toccare per modificare',
+    answersPreset: 'Già compilato – toccare per modificare',
+    answersEdit: 'Toccare per modificare',
+    answerPressure: 'Pressione', // short: the lines' name column is narrow, the spoken name says which one
+    answerPick: 'scegliere',
     sectionTeam: 'Squadra',
     auftragLabel: 'Compito',
     // Etichette di VISUALIZZAZIONE dei tipi di mandato, indicizzate per id (il valore resta l'id).
@@ -151,7 +158,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     cancel: 'Annulla',
     save: 'Salva',
     start: 'Annuncia',
-    reenterSubmit: 'Entrare',
+    reenterSubmit: 'Entrare ora',
     reenterStandby: 'Tenere di riserva',
     reenterStandbyHint: 'Registra la squadra come riserva – il contatore parte solo con «Entrare».',
     sinceContact: 'Dal contatto',
@@ -388,6 +395,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     bottleAskNow: 'Appena uscita, ultima {bar} bar. Quale bombola?',
     bottleSame: 'Stessa bombola',
     bottleNew: 'Nuova bombola',
+    bottlePick: 'Scegliere la bombola',
     saveBlockedBottle: 'Scegliere stessa o nuova bombola',
     logReenter: 'Squadra {name} rientrata – pressione d’ingresso {bar} bar',
     logReenterPlain: 'Squadra {name} rientrata',

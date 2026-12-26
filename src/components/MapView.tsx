@@ -9,6 +9,7 @@ import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import { mapLocale } from '../lib/mapLocale'
+import { surfaceSettled } from '../lib/besideObject'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
@@ -53,6 +54,7 @@ import { MapMarkers } from './MapMarkers'
 import { LinePumpMarkers, RelayPumpMarkers } from './RelayPumpMarkers'
 import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
+import { HydrantEdge } from './HydrantEdge'
 import { firstMapStyle } from '../lib/baseRasters'
 import { WeatherRadarSource } from './weatherLazy'
 // long-press to delete a path vertex (touch — desktop right-click kept); the placed-object
@@ -80,7 +82,7 @@ import { clearLiveGeometry, holdLiveGesture, showLiveGeometry, useLiveDrawing, u
 import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
-import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
+import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointSignRadiusPx } from '../lib/mapImages'
 import { layerDataSnapshot } from '../lib/layerData'
 import { magnetLayerPoints } from '../lib/layerPoints'
 import { attachInsetPx, lineJoints, boundaryPoint, DETACH_SHOW_PROGRESS, dwellFor, forkPortPoint, gpsGuard, moveLineBody, relationshipNetwork, resolveLinePoints, TRUPP_AIM_DWELL_MS, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
@@ -351,7 +353,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     onView, onBasemapUnavailable, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
-    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, underCover } = props
+    onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, hydrantEdge = false, underCover } = props
   // the drawings and entities as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
   // a drag writes the store once, on release, and everything below follows the finger from here
   const storedDrawings = useLiveDrawings(writtenDrawings)
@@ -641,14 +643,14 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     const ll = map.unproject(port)
     return [ll.lng, ll.lat]
   }
-  // an end on an Ebene's point (a Hydrant) stops at its white plate's edge, which lies UNDER the
+  // an end on an Ebene's point (a Hydrant) stops at its ring's edge, which lies UNDER the
   // ink (MapLayers draws the Ebenen first) – so no tuck, unlike a glyph. From the point the
   // attachment carries, Ebene on or off: the line stays where it was drawn (types · LayerPointTarget).
   const layerPoint = (target: LayerPointTarget, toward: LngLat): LngLat => {
     const map = mapReady ? mapInst.current : null
     if (!map) return target.at
     const c = map.project(target.at), t = map.project(toward)
-    const ll = map.unproject(boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: pointPlateRadiusPx(zoom) }, [t.x, t.y], 0))
+    const ll = map.unproject(boundaryPoint({ shape: 'circle', center: [c.x, c.y], radius: pointSignRadiusPx(zoom) }, [t.x, t.y], 0))
     return [ll.lng, ll.lat]
   }
   for (const l of attachmentLines) resolved.set(l.id, resolveLinePoints(l, { lines: attachmentLines, objectPoint, linePoint, layerPoint }))
@@ -1503,8 +1505,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       onMoveEnd={(e) => {
         // a hand turn resting within NORTH_SNAP_DEG of north settles on it (its own ease carries
         // no originalEvent, so its moveend lands here as an ordinary settle and never re-snaps)
-        if (mapInst.current) northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
+        const turnsOn = mapInst.current && northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
         viewSettled(e.viewState)
+        if (!turnsOn) surfaceSettled()
       }}
       // A rotate frame goes to the live store only (lib/liveBearing): the ground-pinned glyphs
       // (EntityMarker), the twist leaves above, the wind arrow and the compass needle turn WITH the
@@ -1601,6 +1604,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <MapOffScreen on={offScreen} />
       <MapOpening onStyled={covered ? mapStands : undefined} loaded={mapLoaded} onWhole={whole} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={covered ? bornStyle : undefined} />
+      {hydrantEdge && mapReady && <HydrantEdge layers={layers} isVisible={isVisible} />}
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen
           owns visibility + transparency; they sit above the basemap and below every tactical

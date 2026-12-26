@@ -5,6 +5,7 @@
 //   GET /api/reference/building?lat&lng   the Gebäude card's facts for any point, no incident
 //   GET /api/reference/underground        the region's underground buildings (Ebenen row
 //                                         «Unterirdische Bauten», backend app/underground)
+//   GET /api/reference/hydrant-edge       where the hydrant data ends (backend app/hydrant_edge)
 //   GET /api/reference/houses             the region's houses, one footprint each (a building
 //                                         tap, backend app/houses)
 //
@@ -214,6 +215,9 @@ export const loadUnderground = () => loadOutlineSet('/api/reference/underground'
 /** The region's houses, one cadastral footprint each — what a building tap in the Karte selects
  *  (lib/karte/outlines · useHouses; `HOUSES_WFS=` = off, the Karte then taps OSM outlines). */
 export const loadHouses = () => loadOutlineSet('/api/reference/houses', 'kp-front-station-houses')
+
+/** The area the station has hydrant data for (components/HydrantEdge · backend app/hydrant_edge). */
+export const loadHydrantEdge = () => loadOutlineSet('/api/reference/hydrant-edge', 'kp-front-station-hydrant-edge')
 
 /** The set's outlines as rings (`[lng, lat]`, open — the map closes them). Pure. */
 export function outlineRings(set: OutlineSet | null): [number, number][][] {

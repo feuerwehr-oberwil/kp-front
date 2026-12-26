@@ -27,6 +27,7 @@ import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
 import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
+import { LANE_PANEL } from '../lib/panelNudge'
 import { useZeigen } from '../lib/useZeigen'
 import { storedPresentName, type BoardPresentation, type Presentation } from '../workspace/usePresentation'
 import { Chip } from './Chip'
@@ -200,14 +201,20 @@ function PillBody({ p }: { p: Presentation }) {
 interface Arrow { key: string; label: string; tone: string; x: number; y: number; angle: number }
 
 /** The part of a mark's surface this screen shows: the surface on screen, less a detail panel
- *  standing over it (beside it, or a bottom sheet). */
-function shownRect(host: Element): Rect {
+ *  standing over it (beside it, or a bottom sheet). An editor beside its object (lib/besideObject)
+ *  only takes the narrower side away, and only from a mark `pt` it hides. */
+function shownRect(host: Element, pt: { x: number; y: number }): Rect {
   const r = host.getBoundingClientRect()
   const out = { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(window.innerWidth, r.right), bottom: Math.min(window.innerHeight, r.bottom) }
-  const ctx = document.querySelector('.ctx')?.getBoundingClientRect()
+  const ctx = document.querySelector(LANE_PANEL)?.getBoundingClientRect()
   if (ctx && ctx.width && ctx.left < out.right && ctx.right > out.left && ctx.top < out.bottom && ctx.bottom > out.top) {
     if (ctx.width >= (out.right - out.left) * 0.9) out.bottom = Math.min(out.bottom, ctx.top)
     else out.right = Math.min(out.right, ctx.left)
+  }
+  const near = document.querySelector('.ctx[data-near]')?.getBoundingClientRect()
+  if (near && pt.x > near.left && pt.x < near.right && pt.y > near.top && pt.y < near.bottom) {
+    if (near.left - out.left > out.right - near.right) out.right = near.left
+    else out.left = near.right
   }
   return out
 }
@@ -225,7 +232,8 @@ function EdgeArrows({ on }: { on: boolean }) {
         const host = el.closest('[data-present-host]')
         if (!host) continue
         const r = el.getBoundingClientRect()
-        const a = edgeArrow({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, shownRect(host))
+        const pt = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        const a = edgeArrow(pt, shownRect(host, pt))
         if (a) out.push({ key: el.dataset.presentMark ?? '', label: el.dataset.label ?? '', tone: el.dataset.tone ?? '1', ...a })
       }
       const sig = out.map((a) => `${a.key}:${Math.round(a.x)}:${Math.round(a.y)}`).join('|')
@@ -351,31 +359,32 @@ export function MapRings({ mapRef, rings, strokes = [], presenter, onUnmark }: {
   )
 }
 
-/** The rings and lines on a plan: children of the board, placed in plan space (`mapY` stacks
- *  storeys). */
-export function BoardRings({ rings, strokes = [], presenter, mapY, size, onUnmark }: {
+/** The rings and lines on a plan: children of the board, placed in plan space (`at`: a stored
+ *  point → 0..1 of the drawn board). */
+export function BoardRings({ rings, strokes = [], presenter, at: spot, size, onUnmark }: {
   rings: Ring[]
   strokes?: Stroke[]
   presenter: string | null
   onUnmark?: Unmark
-  mapY: (floor: number | undefined, y: number) => number
+  at: (floor: number, x: number, y: number) => { x: number; y: number }
   /** the board's drawn size (px), so the tags can be kept apart on screen */
   size: { w: number; h: number }
 }) {
-  const at = (r: Ring) => (r.at.x == null || r.at.y == null ? null : { x: r.at.x * size.w, y: mapY(r.at.floor ?? 0, r.at.y) * size.h })
-  const tags = tagsFor(rings, at)
+  const spotOf = (r: Ring) => (r.at.x == null || r.at.y == null ? null : spot(r.at.floor ?? 0, r.at.x, r.at.y))
+  const tags = tagsFor(rings, (r) => { const q = spotOf(r); return q && { x: q.x * size.w, y: q.y * size.h } })
   if (!rings.length && !strokes.length) return null
   return (
     <div className="present-rings">
       {strokes.map((s) => {
-        const pts = s.line.points.map(([x, y]) => ({ x, y: mapY(s.line.floor ?? 0, y) }))
+        const pts = s.line.points.map(([x, y]) => spot(s.line.floor ?? 0, x, y))
         const last = pts[pts.length - 1]
         return <LineMark key={s.key} s={s} presenter={presenter} d={pathOf(pts)} scaled tip={last ? { x: `${last.x * 100}%`, y: `${last.y * 100}%` } : null} onUnmark={onUnmark} />
       })}
-      {rings.map((r) => r.at.x == null || r.at.y == null ? null : (
-        <RingMark key={r.key} r={r} presenter={presenter} tag={tags[r.key]} onUnmark={onUnmark}
-          style={{ left: `${r.at.x * 100}%`, top: `${mapY(r.at.floor ?? 0, r.at.y) * 100}%` }} />
-      ))}
+      {rings.map((r) => {
+        const q = spotOf(r)
+        return q && <RingMark key={r.key} r={r} presenter={presenter} tag={tags[r.key]} onUnmark={onUnmark}
+          style={{ left: `${q.x * 100}%`, top: `${q.y * 100}%` }} />
+      })}
     </div>
   )
 }

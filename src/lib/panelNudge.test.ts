@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { nudgePointIntoRect, nudgeSelectionIntoRect, rectCenter, visibleWorkRect } from './panelNudge'
+import { lanePanel, nudgePointIntoRect, nudgeSelectionIntoRect, rectCenter, visibleWorkRect } from './panelNudge'
+import { setKeySide } from './splitView'
 
 describe('padded visible workspace', () => {
   const surface = { minX: 0, maxX: 1200, minY: 0, maxY: 800 }
@@ -43,5 +45,16 @@ describe('padded visible workspace', () => {
     expect(nudgeSelectionIntoRect(
       { minX: 900, maxX: 2200, minY: 200, maxY: 230 }, null, visible,
     )).toEqual([136, 0])
+  })
+})
+
+describe('lanePanel', () => {
+  it('beside a page each side keeps clear of its own panel only', () => {
+    document.body.innerHTML = '<div class="page-pane"><i class="ctx" id="plan"></i></div><div class="map-pane"><i class="ctx" data-near></i></div>'
+    expect(lanePanel('map')?.id).toBe('plan') // no split: the one there is
+    setKeySide('page')
+    expect(lanePanel('map')).toBeNull()
+    expect(lanePanel('page')?.id).toBe('plan')
+    setKeySide(null)
   })
 })

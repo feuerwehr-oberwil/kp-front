@@ -49,6 +49,8 @@ export interface WorkspaceMeldungenProps {
   azIntervalMin: number
   azGraceSec: number
   mode: WorkspaceMode
+  /** the open page stands beside the Karte (lib/splitView) */
+  pageBeside: boolean
   setAzRowsShown: Dispatch<SetStateAction<string[]>>
   muteAtemschutz: () => void
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
@@ -96,7 +98,7 @@ const badgeIsStorage = (s: SaveState) => s.badge === 'storage'
 
 export function WorkspaceMeldungen({
   reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
-  setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
+  setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode, pageBeside,
   setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
   releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
   setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, reviewShown,
@@ -114,7 +116,8 @@ export function WorkspaceMeldungen({
   // the rows step aside for the board only where it is the LIVE one: a replayed board names
   // nobody's alarm now
   const isPhone = useIsPhone()
-  const onLiveBoard = mode === 'atemschutz' && !replayActive
+  // …and beside the Karte they stand over the Karte and cover nothing, so they keep their button
+  const onLiveBoard = mode === 'atemschutz' && !replayActive && !pageBeside
   return (
     <>
       {/* local storage is full: nothing typed now survives a close (components/StorageFullMeldung) */}

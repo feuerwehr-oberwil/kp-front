@@ -46,8 +46,9 @@ enum KpRules {
     static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", "/api/auth/refresh", signOut].contains(plain(path)) }
     /// The other answer that says who is signed in.
     static func saysWho(_ method: String, _ path: String) -> Bool { method == "GET" && plain(path) == "/api/auth/me" }
-    /// The names on the login screen: the same for everybody, and asked while a sign-out still runs.
-    static func isForAll(_ path: String) -> Bool { plain(path) == "/api/auth/roster" }
+    /// The names and the station's logo on the login screen: the same for everybody, and asked while a
+    /// sign-out still runs.
+    static func isForAll(_ path: String) -> Bool { plain(path) == "/api/auth/roster" || plain(path).hasPrefix("/api/branding/file/") }
 
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",
@@ -60,7 +61,7 @@ enum KpRules {
         // the maps for the device: the page unpacks them into `tile:station`, a second copy helps nobody
         (#"^/api/reference/map(?:%3[Aa]|:)(?:base|photo)(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/[^/?]+/alignments(?:\?|$)"#, .network(keep: false)),
-        (#"^/api/reference/(?:underground|houses|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
+        (#"^/api/reference/(?:underground|houses|hydrant-edge|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
         (#"^/api/reference/(?:checklists|tafel|inventory)(?:%3[Aa]|:)(?:[^/?:%]|%(?!3[Aa]))+\?v=\d+&at=\d+$"#, .network(keep: true)),
         (#"^/api/reference/plan(?:%3[Aa]|:)[^?]*\?(?:[^#]*&)?v=\d+"#, .copyFirst(KpCache(name: "reference-plans", max: 60))),
         (#"^/api/reference/checklists(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)p\d+(?:\?v=\d+)?$"#, .copyFirst(KpCache(name: "checklist-assets", max: 400, maxAge: 180 * day))),

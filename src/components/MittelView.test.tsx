@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
+import { WIDE_QUERY } from '../lib/breakpoints'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { fillTemplate } from '../lib/format'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
 import type { MittelEntry } from '../types'
@@ -461,5 +463,24 @@ describe('«Auf den Fahrzeugen» — the search also says where a tool lies', ()
     fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.inventory.record }, { timeout: 5_000 }))
     fireEvent.click(await screen.findByRole('button', { name: M.save }))
     expect(onSave.mock.calls[0][0]).toMatchObject({ label: 'Ziehfix', sourceId: 'tlf', sourceLabel: sources[0].label, menge: 1 })
+  })
+})
+
+describe('the groups on a wide screen', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('stand in balanced columns that an opened row does not change', () => {
+    stubMatchMedia((q) => q === WIDE_QUERY)
+    const item = (category: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${category}${i}`, label: `${category} ${i}`, category }))
+    cfg.current = { mittel: { sources, catalogue: [...item('A', 2), ...item('B', 1), { ...oelbinder, category: 'C' }, ...item('C', 4), ...item('D', 5)] } }
+    mount()
+    const columns = () => screen.getAllByRole('heading', { level: 3 }).reduce<string[][]>((out, h, i, all) => {
+      const col = h.parentElement!.parentElement
+      if (i && all[i - 1].parentElement!.parentElement === col) out[out.length - 1].push(h.textContent!)
+      else out.push([h.textContent!])
+      return out
+    }, [])
+    expect(columns()).toEqual([['A', 'B'], ['C'], ['D']])
+    fireEvent.click(screen.getByRole('button', { name: /^Ölbinder/, expanded: false }))
+    expect(columns()).toEqual([['A', 'B'], ['C'], ['D']])
   })
 })

@@ -7,9 +7,9 @@
 // Inline markup in `lead`/`sub`/list items: **bold** for emphasis, [[Key]] for keyboard chips.
 // `only` (29.09.2026) — a block or section that describes ONE kind of device: 'phone' (the two
 // bars at the bottom), 'wide' (the rails left and right), 'keyboard' (shortcuts, mouse: never on
-// a phone, nor on a touch-only tablet). Help that describes the tablet on a phone contradicts the
+// a phone, nor on a touch-only tablet), 'large' (keyboard on a very wide screen). Help that describes the tablet on a phone contradicts the
 // screen it is read on. Absent = every device. See HelpOverlay · helpDevice.
-export type HelpOnly = 'phone' | 'wide' | 'keyboard'
+export type HelpOnly = 'phone' | 'wide' | 'keyboard' | 'large'
 export type HelpBlock =
   | { kind: 'intro' } // the per-station helpIntro (or introFallback)
   | { kind: 'lead'; text: string; only?: HelpOnly }
@@ -117,7 +117,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Alles im **Menü** oben links – im Einsatz trägt es den Einsatznamen, auf «Karte & Objekte» das Zeichen der Wehr.' },
           { kind: 'list', items: [
             'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
-            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn daneben ein weiterer Ernstfall läuft, ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat.',
+            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat, und einen grauen, wenn nur ein weiterer Ernstfall läuft.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
             '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
@@ -551,6 +551,9 @@ export const helpCopy = {
           { kind: 'sub', text: 'Maus', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
             'Scrollen zoomt; **Rechtsklick** auf einen Mess-, Linien- oder Flächenpunkt entfernt ihn.',
+          ] },
+          { kind: 'list', only: 'large', items: [
+            '**Grosser Monitor:** Ist auf einem 4K-Monitor alles zu klein, macht der Browser-Zoom die ganze App grösser – 150 % passt meistens ([[Ctrl]] [[+]], am Mac [[⌘]] [[+]]).',
           ] },
           { kind: 'sub', text: 'Tasten', only: 'keyboard' },
           { kind: 'list', only: 'keyboard', items: [
