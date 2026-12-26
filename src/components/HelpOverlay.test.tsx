@@ -76,6 +76,12 @@ describe('the help search finds what a rare user types', () => {
     ['Messpunkt', 'Zeichnen & Symbole'],
     ['Präsentieren', 'Teilen & Präsentieren'],
     ['Unterschriften', 'Rapport & Abschluss'],
+    ['Übergabe', 'Rapport & Abschluss'],
+    ['GeoJSON', 'Rapport & Abschluss'],
+    ['Personenübersicht', 'Karte – die taktische Karte'],
+    ['Übernimmst du die Tafel', 'Teilen & Präsentieren'],
+    ['derselbe Einsatz', 'Mehrgeräte & Offline'],
+    ['ohne Netz', 'Einsätze verwalten'],
   ])('«%s» → %s', (q, section) => {
     expect(hits(q)).toContain(section)
   })
@@ -170,6 +176,21 @@ describe('the help names the buttons by the app’s own words', () => {
     const railPlans = `**${c.navRail.plansGroup}**`
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'wide'))).not.toContain(railPlans)
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
+  })
+
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s – what 0.14 added', async (locale) => {
+    await applyLocale(locale)
+    await loadHelpCopy()
+    const c = getCopy()
+    const has = (id: string, words: string[]) => { for (const w of words) expect(text(section(id))).toContain(`**${w}**`) }
+    const az = c.atemschutz
+    const P = c.preflight
+    const D = c.duplicateReview
+    has('lage', [c.building.personsChip, c.building.personsTitle])
+    has('atemschutz', [az.scanButton, az.scanTake.split(' · ')[0]])
+    has('links', [az.handoverAsk, az.handoverConfirm, az.shareLink])
+    has('rapport', [P.sectionUebergabe, P.uebergabeZustandLabel, P.handoverSheetPdf, P.geojsonExport, ...Object.values(P.tabs)])
+    has('sync', [D.title, D.review, D.separate])
   })
 
   // A Tafel photo page measures against a known length: the Massstab item names the photo page and

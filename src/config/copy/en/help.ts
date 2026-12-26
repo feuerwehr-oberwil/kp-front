@@ -47,7 +47,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'You sign in once per device: **Who are you?** shows the brigade’s accounts – tap your own, enter the **PIN**, **Sign in**.' },
           { kind: 'list', items: [
             'The sign-in stays on the device; every time the app is opened it is extended. **Log out** (in the menu) asks first.',
-            'Without a network you cannot sign in – but a signed-in device opens saved incidents offline too.',
+            'Without a network you cannot sign in – but a signed-in device opens saved incidents offline too, and an **Editor** can open a new one on it.',
             'Forgot the PIN, need a new account? That is set up by **the administration** – the app itself cannot change a PIN.',
             'Where the brigade has set it up, **Sign in with Microsoft** works too.',
           ] },
@@ -100,7 +100,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'At the very top, the open incident: **Edit** (the incident data), **Share**, **Present** and **Complete** – its number counts the required report fields still missing.',
             'Below it the other running incidents – tap one to switch. When several are running, the incident at the top of «Map & objects» shows a **+N**; during an incident the menu button carries a red dot when a new alarm is waiting or another incident has an SCBA alarm, and a grey one when another real incident is merely running.',
             '**New alarm** – an incoming alarm that is not an incident yet: **Open** opens it. The **✕** only hides the message on this device; under **Incidents** it stays listed with the bell until somebody opens it. A hidden **Alarm updated** comes back with **Show** in the incident menu.',
-            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address, coordinates or on the map) and the keyword. What is half typed stays, even if the app reloads.',
+            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address, coordinates or on the map) and the keyword. What is half typed stays, even if the app reloads. This works without a network too (see «Multi-device & offline»).',
             '**All incidents** – the closed ones too: tap one to read it, **Reopen** to add to it.',
             '**Leave incident** – back to the map; the incident keeps running.',
             '**Complete** closes out the running incident – the same dialog as in the report, with the same list of what is still open. With neither a PDF nor a finished print, **Report not created yet** is on it; with a report made before a late entry, **Report from … – before the late entry**. **Complete anyway** still closes.',
@@ -150,17 +150,25 @@ export const helpCopy: Localizable<HelpCopy> = {
             'On the left, the incident name with the **Menu** (close incident, the other running incidents, settings, this help …); on the right, **Undo** and the **Log**.',
             'The round button at the bottom right is **Entry**.',
           ] },
+          { kind: 'list', items: [
+            'When the Tafel page **Briefing** has a **Time** under «Next briefing», the incident bar shows it beside the incident clock while there is room. The **Menu** always shows it with the open incident.',
+          ] },
           { kind: 'sub', text: 'Message strip' },
           { kind: 'list', items: [
-            'Directly under the incident bar sits **one** strip for everything that is pending and stays until somebody acts: an overdue SCBA team, a new alarm, a due reminder, unchecked alarm data, a waiting update. Every message is one row below the next – no more cards covering each other.',
+            'At the top, by the incident bar, sits **one** strip for everything that is pending and stays until somebody acts: an overdue SCBA team, a new alarm, a due reminder, unchecked alarm data, a waiting update. Every message is one row below the next – no more cards covering each other.',
             'The order is fixed, not by arrival: **SCBA** first, then the **alarm**, then the **reminder**. What waits for somebody always outranks what goes away by itself.',
-            'Only the labelled buttons act, the **✕** and – where the message has a place – its **title**. A tap anywhere else on the row does nothing: reading must not be the same as acting. With nothing pending the strip is not there at all.',
+            'Only the labelled buttons act, the arrow, the **✕** and – where the message has a place – its **title**. A tap anywhere else on the row does nothing: reading must not be the same as acting. With nothing pending the strip is not there at all.',
+            'When the strip covers something, the **arrow** on the first message or a swipe towards the incident bar (up; beside the bar to the left) puts all messages into **one** sign in the incident bar. A tap on it brings them back. The SCBA alarm keeps sounding; whatever is new or gets more urgent appears in full again.',
           ] },
           { kind: 'sub', text: 'Right tool rail', only: 'wide' },
           { kind: 'list', items: [
             'The drawing and placement tools.',
             'Below them, in the bottom-right corner, the **view bar** – always visible, even when the tools scroll: on the map **Layers** and **Views** (the compass), on the plan **Fit** and the north arrow; with a mouse also **−** and **+**.',
           ], only: 'wide' },
+          { kind: 'sub', text: 'A page beside the map', only: 'large' },
+          { kind: 'list', only: 'large', items: [
+            'On very wide monitors (from about 2200 pixels) a page opens on the left and the map stays beside it on the right. Drag the edge between them to make the page wider or narrower; a double click on it splits the room in half.',
+          ] },
         ],
       },
       {
@@ -206,6 +214,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Weather** stands in the incident bar all the time: temperature, an arrow in the direction the wind is blowing, and its strength – the spread direction at a glance. A tap shows gusts and the direction in degrees.',
             '**Vehicles** appear live via GPS (name + heading), your own position as a calm blue dot.',
             '**Building info** at the bottom left names the hazards of the building at the incident location (⚠ gas · PV) – the number beside it counts the immediate measures – and opens its card: hazards, **Immediate measures** and **Remarks** at the top, the register facts below. The first time this device opens the incident, the card opens by itself so it gets read – the map stays usable. ✕ closes it; after that the chip opens it. A different location or object with content shows it once more.',
+            '**People** – the chip appears as soon as a **Rescue** symbol or a collection point is placed, on the map and on every plan. A tap opens the **People overview**: who is missing, trapped or rescued, and how many are at each collection point. A tap on a row shows the symbol.',
           ] },
         ],
       },
@@ -305,6 +314,9 @@ export const helpCopy: Localizable<HelpCopy> = {
             'A sheet **linked** to the map already measures by itself – as does the building’s floor stack, which knows its size from the footprint. There the **Scale** row behind the object chip says where it comes from. Only what is not linked is calibrated by hand.',
             '**Quick hand note?** The plan is the sketch surface: draw freely, strike through, scribble. The map stays structured (symbols, lines, notes) so the report and the log stay clean.',
           ] },
+          { kind: 'list', only: 'large', items: [
+            'On very wide monitors the **storeys** stand side by side instead of in a stack when that makes them larger – the top one first.',
+          ] },
           { kind: 'sub', text: 'Link to map (georeference)' },
           { kind: 'list', items: [
             '**Link to map** (behind the object chip) puts this sheet onto the map: the plan gives up half the surface and the map sits beside it. On a phone there is no room for both – there the bar at the bottom switches between **Map** and the plan, you slide the spot under the crosshair and tap **+**; the magnifier at the bottom left shows what it sits on, and the **0/2** status opens the steps. Set the same spot on both surfaces – a house corner, a hydrant, a junction. **Order does not matter**: a half that has been set finds its counterpart by itself, and you may switch between the surfaces at will. Two points are enough to lay the sheet down.',
@@ -326,7 +338,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Under **Team**, each person is added through **Search person …**. A tap on a name in the team makes that person the team leader (**Leader**), the **✕** beside it takes them out of the team.',
             'The search reaches the whole roster, not only those present; beside each name stands whatever argues against them (not present, at the station, already in a team). For a guest (neighbouring brigade), type the name and choose **Add «…» as a guest** – on saving they are added to the attendance too, and counted there as the same person.',
-            '**Entry pressure** (bar) and **Radio channel** sit to the right of it.',
+            '**Scan** in the search field reads the SCBA tags with the camera: lay the tags side by side, then tap **Take**. The button is missing on devices without a camera.',
+            '**Entry pressure** (bar, only for a team with SCBA; «Pressure» on a phone) and **Radio channel** are already filled in; a tap on the row changes the value.',
             'Below that the **Task**: type (under SCBA Rescue, Extinguish, Search, Secure, Reconnoitre, Other; without SCBA Traffic, Medical, Water supply, Secure, Standby, Other), **Target** in plain text and **Line** (lines already drawn as a quick pick, **No. …** for one not drawn yet). The colour on the map and plan is not chosen: it comes from the task, or is the next free one.',
             'The task holds nobody up: **Register team** works without it. The card then reads **«No task yet»**, and tapping that opens the form.',
             'What is typed survives closing the window with **✕** or a tap outside – only **Cancel** discards it.',
@@ -443,8 +456,13 @@ export const helpCopy: Localizable<HelpCopy> = {
         id: 'rapport', title: 'Report & closing out', icon: 'doc',
         blocks: [
           { kind: 'lead', text: 'The **incident report** is its own area in the area bar, after Material – a pre-filled capture sheet, not a form from scratch. It is filled in across the whole incident, not only at the end.' },
+          { kind: 'list', only: 'wide', items: [
+            'On wide screens the report stands in two columns, on large monitors in three or four: on the left the **form** to type in (alerting, short report, times, remarks, report back to dispatch), beside it the **reconciliation** to tick off (attendance, material, partner organisations, photos).',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            'At the top you switch between **Report**, **Personnel & Material** and **Attachments**.',
+          ] },
           { kind: 'list', items: [
-            'On wide screens, two columns: on the left the **form** to type in (alerting, short report, times, remarks, report back to dispatch), on the right the **reconciliation** to tick off (attendance, material, partner organisations, photos).',
             'Under the title stands what has been captured – and a **Checks** chip that counts what is **still open** («4 open · 1 note»). A tap opens the list of what is still open of: summary, incident commander, contact person, incident end, report back to ELZ, attendance, material, divergences. None of it ever blocks printing.',
             'The **sketch section** sits as a field next to the form: pan, zoom, **Portrait/Landscape** and the **sketch time** – which moment the picture shows, with marks where something happened. What prints is exactly what is on screen; there is no confirmation step.',
             '**Incident report (PDF)** produces the finished report – rendered server-side, one button. The **▾** beside it, **More print options**, chooses the sections – what goes on paper (sketch, plans, building, SCBA, attendance, material, incident log, tasks / open items, photos …) – and downloads the attachments as a ZIP. The menu stays open while you tick.',
@@ -453,6 +471,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'If something about the record is off – a broken audit chain, a voice memo without a transcript, a photo still queued – **Checks** counts it as a **note**; when everything is in order the chip does not appear at all.',
             'Contact person, party responsible and report back to dispatch carry a **Not applicable** at the end of the line – for the false alarm or the oil spill where they do not exist. That is an answer, not a skip: it is recorded and reads that way on the report.',
             '**Close incident** closes the incident and records the time it ended – in the report head once every required field is filled and the report is made as a PDF or printed; otherwise **Complete** in the menu closes it, and the dialog names what is still missing. After that the report can only be read and signed. Photos and voice memos that have not been synced yet are synced first; if that is impossible (offline) they **stay saved on this device** and are synced the next time it is opened – the confirmation says how many.',
+            '**Site handover** (optional): to whom, phone, time, and **Condition and remaining hazards**. Once the receiver is entered, they can sign with a finger. Their copy is the **Handover record (PDF)** in the ▾ beside the PDF.',
+            '**Download map (GeoJSON)** in the same ▾ saves the symbols and drawings of the visible layers as a file for civil protection, police or canton. Names on the map are in the file, photos are not.',
             '**Signatures** (optional): the incident commander and the commander sign with a finger – on a running incident as on a closed one. If the signed part changes afterwards, the signature stands as **invalid**; a tap signs again.',
             '**Share** (in the menu, or at the bottom of the report – on a phone under **Attachments**), then **Create link**: a link to this incident alone, read-only – more under «Share & present».',
           ] },
@@ -466,6 +486,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Incident · read** – map, plans, log, photos, times. No login, nothing can be changed. For dispatch, the IC and a neighbouring brigade during the incident, for the municipality and neighbouring brigades afterwards: it holds beyond the close.',
             '**Teams · operate** – only this incident’s teams, to carry along on a device of their own (in the teams: **Share teams**). What is entered there stands in the report. Holds until the close.',
+            'Whoever opens the QR code from **Share teams** gets the question **Are you taking over the board?** until it is confirmed. After **Confirm handover** the command post sees the time under **Share teams**.',
             'Want to work along instead of only watching? **Sign in** on the other device – a link makes nobody an editor. The menu of a link device carries **Sign in** for that.',
           ] },
           { kind: 'sub', text: 'Present' },
@@ -496,7 +517,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'All devices see the same incident live.' },
           { kind: 'list', items: [
             'Changes are synced automatically; the indicator on top shows the state.',
-            'Concurrent editing is merged per object (latest change wins).',
+            'When two devices change different details of the same object, for example its name and its position, both stay. When they change the same detail, the one sent later counts, and the log says so. Position, rotation and shape count together as one detail.',
             '**View only**: viewers see the map live, without the tactical tools.',
           ] },
           { kind: 'sub', text: 'Offline' },
@@ -505,8 +526,10 @@ export const helpCopy: Localizable<HelpCopy> = {
             'How much is loaded is set by the station’s **Offline radius** (in the administration, the same for every device).',
             'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** needs a connection. Stored addresses and objects are searchable offline.',
             'Only the **installed app** is reliably offline. In a browser tab the storage can be cleared at any time, and the tab would have to still be open at the next incident.',
-            'Without a network everything on the device keeps working: drawing and placing symbols, SCBA, attendance, material, log and report. Photos and voice memos stay stored and go out later.',
-            'As soon as there is a network again the changes go out by themselves and are merged with the other devices – per object, latest change wins. While anything is pending, the indicator on top says so.',
+            'Without a network everything on the device keeps working: drawing and placing symbols, SCBA, attendance, material, log and report. Photos, documents and voice memos stay on the device and go out later. The report PDF and **Print** need a network.',
+            'An **Editor** can open an incident or an exercise without a network too. The other devices see it only once the network is back. Leave the incident open until then – only the open one sends its entries.',
+            'If the place, time and kind (real or exercise) of an incident opened without a network match a running one, the app asks **Is this the same incident?** before sending. **Check the match** opens the other incident (with several: **Open** on the right one); there **Settle**, then **Save original as attachment** adds your entries to it for reading. **Sync as a separate incident** keeps both. Until you answer, everything stays on the device.',
+            'As soon as there is a network again the changes go out by themselves and are merged with the other devices. While anything is pending, the indicator on top says so.',
           ] },
         ],
       },

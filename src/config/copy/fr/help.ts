@@ -45,7 +45,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'On se connecte une fois par appareil : **Qui es-tu ?** montre les comptes du corps – toucher le sien, saisir le **NIP**, **Se connecter**.' },
           { kind: 'list', items: [
             'La connexion reste sur l’appareil ; chaque ouverture de l’app la prolonge. **Déconnexion** (dans le menu) demande d’abord confirmation.',
-            'Sans réseau, pas de connexion possible – mais un appareil connecté ouvre aussi hors ligne les interventions enregistrées.',
+            'Sans réseau, pas de connexion possible – mais un appareil connecté ouvre aussi hors ligne les interventions enregistrées, et un **Éditeur** peut y en ouvrir une nouvelle.',
             'NIP oublié, nouveau compte nécessaire ? C’est **l’administration** qui s’en charge – dans l’app elle-même, on ne peut pas changer de NIP.',
             'Là où le corps l’a mis en place, **Se connecter avec Microsoft** fonctionne aussi.',
           ] },
@@ -98,7 +98,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Transmettre**, **Présenter** et **Clore** – son nombre compte les indications obligatoires qui manquent encore au rapport.',
             'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut de «Carte & objets» affiche un **+N** ; pendant une intervention, le bouton du menu porte un point rouge quand une nouvelle alarme attend ou qu’une autre intervention a une alarme PR, et un point gris quand une autre intervention réelle est simplement en cours.',
             '**Nouvelle alarme** – une alarme reçue qui n’est pas encore une intervention : **Ouvrir** l’ouvre. Le **✕** masque seulement le message sur cet appareil ; sous **Interventions** elle reste listée avec la cloche jusqu’à ce que quelqu’un l’ouvre. Une **Alarme mise à jour** masquée revient avec **Afficher** dans le menu de l’intervention.',
-            '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse, coordonnées ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
+            '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse, coordonnées ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge. Cela marche aussi sans réseau (voir «Multi-appareils et hors ligne»).',
             '**Toutes les interventions** – aussi les clôturées : un toucher ouvre en lecture, **Rouvrir** pour compléter.',
             '**Quitter l’intervention** – retour à la carte ; l’intervention continue.',
             '**Clore** clôt l’intervention en cours – le même dialogue que dans le rapport, avec la même liste de ce qui reste ouvert. Sans PDF ni impression terminée, **Rapport pas encore établi** y figure ; avec un rapport établi avant un ajout, **Rapport de … – avant l’ajout**. **Clore quand même** reste possible.',
@@ -148,17 +148,25 @@ export const helpCopy: Localizable<HelpCopy> = {
             'À gauche, le nom de l’intervention avec le **Menu** (clore l’intervention, les autres interventions en cours, réglages, cette aide …), à droite **Annuler** et le **Journal**.',
             'Le bouton rond en bas à droite est **Entrée**.',
           ] },
+          { kind: 'list', items: [
+            'Quand la page **Rapport** du Tableau porte une **Heure** sous «Rapport suivant», la barre d’intervention l’affiche à côté de l’horloge tant qu’il y a la place. Dans le **Menu**, elle figure toujours avec l’intervention ouverte.',
+          ] },
           { kind: 'sub', text: 'Bandeau de messages' },
           { kind: 'list', items: [
-            'Juste sous la barre d’intervention se trouve **un** bandeau pour tout ce qui est en attente et le reste jusqu’à ce que quelqu’un agisse : une équipe sous PR en retard, une nouvelle alarme, un rappel échu, des données d’alarme non vérifiées, une mise à jour prête. Chaque message est une ligne sous la précédente – plus de cartes qui se recouvrent.',
+            'En haut, près de la barre d’intervention, se trouve **un** bandeau pour tout ce qui est en attente et le reste jusqu’à ce que quelqu’un agisse : une équipe sous PR en retard, une nouvelle alarme, un rappel échu, des données d’alarme non vérifiées, une mise à jour prête. Chaque message est une ligne sous la précédente – plus de cartes qui se recouvrent.',
             'L’ordre est fixe, pas chronologique : d’abord la **PR**, puis l’**Alarme**, puis le **Rappel**. Ce qui attend quelqu’un passe toujours avant ce qui disparaît de soi-même.',
-            'Seuls les boutons libellés agissent, le **✕** et – si le message mène quelque part – son **titre**. Toucher la ligne ailleurs ne fait rien : lire ne doit pas être la même chose qu’agir. Si rien n’est en attente, le bandeau n’existe pas.',
+            'Seuls agissent les boutons libellés, la flèche, le **✕** et – si le message mène quelque part – son **titre**. Toucher la ligne ailleurs ne fait rien : lire ne doit pas être la même chose qu’agir. Si rien n’est en attente, le bandeau n’existe pas.',
+            'Si le bandeau cache quelque chose, la **flèche** du premier message ou un balayage vers la barre d’intervention (vers le haut ; à côté de la barre, vers la gauche) range tous les messages dans **un** signe de la barre d’intervention. Un toucher dessus les ramène. L’alarme PR continue de sonner ; ce qui est nouveau ou devient plus urgent réapparaît en entier.',
           ] },
           { kind: 'sub', text: 'Barre d’outils (droite)', only: 'wide' },
           { kind: 'list', items: [
             'Les outils de dessin et de placement.',
             'En dessous, dans le coin en bas à droite, la **barre d’affichage** – toujours visible, même quand les outils défilent : sur la carte **Couches** et **Vues** (la boussole), sur le plan **Ajuster** et la flèche du nord ; avec une souris aussi **−** et **+**.',
           ], only: 'wide' },
+          { kind: 'sub', text: 'Une page à côté de la carte', only: 'large' },
+          { kind: 'list', only: 'large', items: [
+            'Sur les écrans très larges (dès environ 2200 pixels), une page s’ouvre à gauche et la carte reste à côté, à droite. Tirer le bord entre les deux élargit ou rétrécit la page ; un double-clic dessus partage la place en deux moitiés.',
+          ] },
         ],
       },
       {
@@ -204,6 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Météo** figure en continu dans la barre d’intervention : température, une flèche dans la direction où va le vent, et sa force – la direction de propagation d’un coup d’œil. Un toucher montre les rafales et la direction en degrés.',
             '**Véhicules** apparaissent en direct par GPS (nom + orientation), sa propre position sous forme de point bleu discret.',
             '**Info bâtiment** en bas à gauche indique les dangers du bâtiment sur le lieu d’intervention (⚠ gaz · PV) – le chiffre à côté compte les mesures immédiates – et ouvre sa fiche : dangers, **Mesures immédiates** et remarques en haut, les données des registres en dessous. À la première ouverture de l’intervention sur cet appareil, la fiche s’ouvre d’elle-même pour être lue – la carte reste utilisable. ✕ la ferme ; ensuite, la puce la rouvre. Un autre lieu ou objet avec du contenu l’affiche une nouvelle fois.',
+            '**Personnes** – la puce apparaît dès qu’un symbole **Sauvetage** ou un poste de rassemblement est posé, sur la carte et sur chaque plan. Un toucher ouvre l’**Aperçu des personnes** : qui est disparu, enfermé ou sauvé, et combien se trouvent à chaque poste. Toucher une ligne montre le symbole.',
           ] },
         ],
       },
@@ -303,6 +312,9 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Une feuille **liée** à la carte mesure déjà d’elle-même – de même que la pile d’étages du bâtiment, qui connaît sa taille d’après l’emprise. La ligne **Échelle** derrière la puce de l’objet dit alors d’où elle vient. On ne calibre à la main que ce qui n’est pas lié.',
             '**Une note rapide à la main ?** Le plan est la surface de croquis : dessiner librement, barrer, griffonner. La carte reste structurée (symboles, lignes, notes) pour que le rapport et le journal restent propres.',
           ] },
+          { kind: 'list', only: 'large', items: [
+            'Sur les écrans très larges, les **étages** se trouvent côte à côte au lieu d’être en pile si cela les agrandit – le plus haut d’abord.',
+          ] },
           { kind: 'sub', text: 'Lier à la carte (géoréférence)' },
           { kind: 'list', items: [
             '**Lier à la carte** (derrière la puce de l’objet) pose cette feuille sur la carte : le plan cède la moitié de la surface, la carte se place à côté. Sur un téléphone il n’y a pas de place pour les deux – la barre du bas passe alors entre **Carte** et le plan, on glisse l’endroit sous le réticule et on touche **+** ; la loupe en bas à gauche montre sur quoi il se trouve, et le statut **0/2** ouvre les étapes. Poser le même endroit sur les deux surfaces – un angle de maison, une hydrante, un croisement. **L’ordre n’a pas d’importance** : une moitié posée trouve seule son homologue, et on peut passer d’une surface à l’autre à volonté. Deux points suffisent à poser la feuille.',
@@ -324,7 +336,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Sous **Équipe**, chaque personne s’ajoute par **Rechercher une personne …**. Toucher un nom dans l’équipe désigne cette personne chef de groupe (**CG**), le **✕** à côté le retire de l’équipe.',
             'La recherche atteint tout l’effectif, pas seulement les présents ; à côté de chaque nom figure ce qui s’y oppose (absent, à la caserne, déjà dans une équipe). Pour un invité (corps voisin), taper le nom et choisir **Ajouter «…» comme invité** – à l’enregistrement, il est aussi ajouté à la présence, où il compte comme la même personne.',
-            'La **Pression d’entrée** (bar) et le **Canal radio** sont juste à côté.',
+            '**Scan** dans le champ de recherche lit les badges PR avec la caméra : poser les badges côte à côte, puis toucher **Reprendre**. Le bouton manque sur les appareils sans caméra.',
+            '**Pression d’entrée** (bar, seulement pour une équipe sous PR ; «Pression» sur le téléphone) et **Canal radio** sont déjà remplis ; toucher la ligne change la valeur.',
             'En dessous, la **Mission** : type (sous ARI Sauver, Éteindre, Fouiller, Sécuriser, Reconnaître, Autre ; sans ARI Circulation, Sanitaire, Alimentation en eau, Sécuriser, Mise à disposition, Autre), **Objectif** en clair et **Conduite** (les conduites déjà dessinées en choix rapide, **N° …** pour une conduite pas encore dessinée). La couleur sur la carte et le plan ne se choisit pas : elle vient de la mission, sinon c’est la prochaine libre.',
             'La mission ne retient personne : **Annoncer l’équipe** fonctionne sans elle. La carte affiche alors **«mission ouverte»**, et un toucher dessus ouvre le formulaire.',
             'Ce qui est saisi survit à une fermeture par **✕** ou par un clic à côté – seul **Annuler** l’efface.',
@@ -441,8 +454,13 @@ export const helpCopy: Localizable<HelpCopy> = {
         id: 'rapport', title: 'Rapport et clôture', icon: 'doc',
         blocks: [
           { kind: 'lead', text: 'Le **Rapport d’intervention** est une surface à part dans la barre des espaces, après Matériel – une feuille de saisie préremplie, pas un formulaire à partir de zéro. Il se complète tout au long de l’intervention, pas seulement à la fin.' },
+          { kind: 'list', only: 'wide', items: [
+            'Sur les écrans larges, le rapport est en deux colonnes, sur les grands écrans en trois ou quatre : à gauche le **formulaire** à remplir (alarme, bref rapport, heures, remarques, retour à la centrale d’engagement), à côté la **mise en concordance** à cocher (présences, matériel, organisations partenaires, photos).',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            'En haut, on passe de **Rapport** à **Personnel & Matériel** et à **Annexes**.',
+          ] },
           { kind: 'list', items: [
-            'Sur les écrans larges, deux colonnes : à gauche le **formulaire** à remplir (alarme, bref rapport, heures, remarques, retour à la centrale d’engagement), à droite la **mise en concordance** à cocher (présences, matériel, organisations partenaires, photos).',
             'Sous le titre figure ce qui est saisi – et une puce **Contrôle** qui compte ce qui est **en suspens** («4 en suspens · 1 remarque»). Un toucher ouvre la liste de ce qui reste ouvert parmi : rapport succinct, chef d’intervention, personne de contact, fin d’intervention, retour à la CET, présences, matériel, divergences. Rien de tout cela ne bloque jamais l’impression.',
             'Le **Cadrage du croquis** se trouve à côté du formulaire : déplacer, zoomer, **Portrait/Paysage** et le **Croquis à** – quel moment l’image montre, avec des repères là où quelque chose s’est produit. Ce qui s’imprime est exactement ce qui est à l’écran ; il n’y a pas d’étape de confirmation.',
             '**Rapport d’intervention (PDF)** produit le rapport fini – rendu côté serveur, un seul bouton. Le **▾** à côté, **Autres options d’impression**, choisit les sections – ce qui part sur le papier (croquis, plans, bâtiment, PR, présences, matériel, journal d’intervention, ordres / points en suspens, photos …) – et télécharge les annexes en ZIP. Le menu reste ouvert pendant que l’on coche.',
@@ -451,6 +469,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Si quelque chose cloche dans l’enregistrement – une chaîne de vérification rompue, une note vocale sans transcription, une photo encore en file d’attente –, le **Contrôle** le compte comme **remarque** ; si tout est en ordre, la puce n’apparaît pas.',
             'La personne de contact, le responsable et le retour à la centrale portent un **Sans objet** en fin de ligne – pour la fausse alarme ou la nappe d’huile où ils n’existent pas. C’est une réponse, pas un contournement : elle est consignée et figure ainsi au rapport.',
             '**Clore l’intervention** clôt l’intervention et fixe l’heure de fin – dans l’en-tête du rapport dès que toutes les indications obligatoires sont remplies et que le rapport est établi en PDF ou imprimé ; sinon **Clore** dans le menu, et le dialogue cite ce qui manque encore. Ensuite, le rapport ne peut plus qu’être lu et signé. Les photos et notes vocales non encore synchronisées le sont d’abord ; si c’est impossible (hors ligne), elles **restent enregistrées sur cet appareil** et seront synchronisées à la prochaine ouverture – la confirmation dit combien.',
+            '**Remise du lieu d’intervention** (facultatif) : à qui, téléphone, heure, ainsi que **État et dangers restants**. Une fois le destinataire saisi, il peut signer du doigt. Sa copie est le **Procès-verbal de remise (PDF)** dans le ▾ à côté du PDF.',
+            '**Télécharger la carte (GeoJSON)** dans le même ▾ enregistre les symboles et les dessins des couches visibles en fichier pour la protection civile, la police ou le canton. Les noms sur la carte figurent dans le fichier, les photos non.',
             '**Signatures** (facultatives) : le chef d’intervention et le commandant signent du doigt – en intervention comme après la clôture. Si la partie signée change ensuite, la signature figure comme **non valable** ; un toucher signe à nouveau.',
             '**Transmettre** (dans le menu) ou **Partager** (en bas du rapport – sur un téléphone sous **Annexes**), puis **Créer le lien** : un lien vers cette intervention uniquement, en lecture seule – plus sous «Partager et présenter».',
           ] },
@@ -464,6 +484,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il reste valable au-delà de la clôture.',
             '**Équipes · utiliser** – seulement les équipes de cette intervention, à tenir sur un appareil à part (aux équipes : **Partager les équipes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
+            'Qui ouvre le QR code de **Partager les équipes** reçoit la question **Tu reprends le tableau ?** tant qu’elle n’est pas confirmée. Après **Confirmer la reprise**, le PC voit l’heure sous **Partager les équipes**.',
             'Collaborer plutôt que regarder ? **Se connecter** sur l’autre appareil – un lien ne fait de personne un éditeur. Le menu d’un appareil à lien propose pour cela **Se connecter**.',
           ] },
           { kind: 'sub', text: 'Présenter' },
@@ -494,7 +515,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tous les appareils voient la même intervention en direct.' },
           { kind: 'list', items: [
             'Les modifications sont synchronisées automatiquement ; l’indicateur en haut montre l’état.',
-            'Les éditions simultanées sont fusionnées par objet (la modification la plus récente l’emporte).',
+            'Si deux appareils changent des données différentes du même objet, par exemple le nom et la position, les deux restent. S’ils changent la même donnée, celle transmise en dernier est retenue, et le journal le dit. Position, rotation et forme comptent ensemble comme une seule donnée.',
             '**Consultation** : les observateurs voient la carte en direct, sans les outils tactiques.',
           ] },
           { kind: 'sub', text: 'Hors ligne' },
@@ -503,8 +524,10 @@ export const helpCopy: Localizable<HelpCopy> = {
             'La quantité chargée dépend du **Rayon hors ligne** de la station (dans l’administration, le même pour tous les appareils).',
             'Ce qui est réellement prêt est indiqué par **Réglages › Cet appareil** dans le menu – ligne par ligne : carte, plans, symboles, matières dangereuses, couches de référence, effectif, stockage de l’appareil. La **météo** nécessite le réseau. Les adresses et les objets enregistrés restent consultables hors ligne.',
             'Seule l’**app installée** est fiable hors ligne. Dans un onglet de navigateur, le stockage peut être vidé à tout moment, et l’onglet devrait encore être ouvert à la prochaine intervention.',
-            'Sans réseau, tout ce qui est sur l’appareil continue de fonctionner : dessiner et poser des symboles, équipes, présence, matériel, journal et rapport. Photos et notes vocales restent enregistrées et partent plus tard.',
-            'Dès que le réseau revient, les modifications partent d’elles-mêmes et sont fusionnées avec les autres appareils – par objet, la modification la plus récente l’emporte. Tant que quelque chose est en attente, l’indicateur en haut le dit.',
+            'Sans réseau, tout ce qui est sur l’appareil continue de fonctionner : dessiner et poser des symboles, équipes, présence, matériel, journal et rapport. Photos, documents et notes vocales restent sur l’appareil et partent plus tard. Le PDF du rapport et **Imprimer** nécessitent le réseau.',
+            'Un **Éditeur** peut ouvrir une intervention ou un exercice même sans réseau. Les autres appareils ne la voient qu’au retour du réseau. Laisser l’intervention ouverte jusque-là – seule celle qui est ouverte envoie ses entrées.',
+            'Si le lieu, l’heure et le type (réel ou exercice) d’une intervention ouverte sans réseau correspondent à une intervention en cours, l’app demande avant l’envoi **Est-ce la même intervention ?** **Vérifier l’attribution** ouvre l’autre intervention (s’il y en a plusieurs : **Ouvrir** sur la bonne) ; là, **Clarifier**, puis **Joindre l’original** y ajoute tes entrées pour consultation. **Synchroniser comme intervention distincte** garde les deux. Jusqu’à la réponse, tout reste sur l’appareil.',
+            'Dès que le réseau revient, les modifications partent d’elles-mêmes et sont fusionnées avec les autres appareils. Tant que quelque chose est en attente, l’indicateur en haut le dit.',
           ] },
         ],
       },

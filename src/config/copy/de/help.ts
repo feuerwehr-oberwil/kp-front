@@ -66,7 +66,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Angemeldet wird einmal pro Gerät: **Wer bist du?** zeigt die Konten der Wehr – das eigene antippen, die **PIN** eingeben, **Anmelden**.' },
           { kind: 'list', items: [
             'Die Anmeldung bleibt auf dem Gerät; jedes Öffnen der App verlängert sie. **Abmelden** (im Menü) fragt zuerst nach.',
-            'Ohne Netz ist keine Anmeldung möglich – ein angemeldetes Gerät öffnet gespeicherte Einsätze aber auch offline.',
+            'Ohne Netz ist keine Anmeldung möglich – ein angemeldetes Gerät öffnet gespeicherte Einsätze aber auch offline, und **Bearbeiter** können darauf einen neuen eröffnen.',
             'PIN vergessen, neues Konto nötig? Das richtet **die Verwaltung** ein – in der App selbst lässt sich keine PIN ändern.',
             'Wo die Wehr es eingerichtet hat, geht es auch mit **Mit Microsoft anmelden**.',
           ] },
@@ -119,7 +119,7 @@ export const helpCopy = {
             'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
             'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat, und einen grauen, wenn nur ein weiterer Ernstfall läuft.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
-            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
+            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt. Das geht auch ohne Netz (siehe «Mehrgeräte & Offline»).',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
             '**Einsatz verlassen** – zurück zur Karte; der Einsatz läuft weiter.',
             '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** darin; stammt der Rapport von vor einem Nachtrag, **Rapport von … – vor dem Nachtrag**. **Trotzdem abschliessen** geht.',
@@ -169,17 +169,25 @@ export const helpCopy = {
             'Links der Einsatz-Name mit dem **Menü** (Einsatz abschliessen, die anderen laufenden Einsätze, Einstellungen, diese Hilfe …), rechts **Rückgängig** und der **Verlauf**.',
             'Der runde Knopf unten rechts ist **Eintrag**.',
           ] },
+          { kind: 'list', items: [
+            'Steht auf der Tafel-Seite **Rapport** unter «Nächster Rapport» eine **Zeit**, zeigt die Einsatzleiste sie neben der Einsatzuhr, solange Platz ist. Im **Menü** steht sie immer beim offenen Einsatz.',
+          ] },
           { kind: 'sub', text: 'Meldeleiste' },
           { kind: 'list', items: [
-            'Direkt unter der Einsatzleiste liegt **ein** Streifen für alles, was ansteht und liegen bleibt, bis jemand etwas tut: ein überfälliger Atemschutztrupp, ein neuer Alarm, eine fällige Erinnerung, ungeprüfte Alarmangaben, ein bereitstehendes Update. Jede Meldung ist eine Zeile untereinander – keine Karten mehr, die sich gegenseitig verdecken.',
+            'Oben bei der Einsatzleiste liegt **ein** Streifen für alles, was ansteht und liegen bleibt, bis jemand etwas tut: ein überfälliger Atemschutztrupp, ein neuer Alarm, eine fällige Erinnerung, ungeprüfte Alarmangaben, ein bereitstehendes Update. Jede Meldung ist eine Zeile untereinander – keine Karten mehr, die sich gegenseitig verdecken.',
             'Die Reihenfolge ist fest, nicht nach Eingang: zuerst der **Atemschutz**, dann der **Alarm**, dann die **Erinnerung**. Was auf jemanden wartet, steht immer über dem, was von selbst wieder verschwindet.',
-            'Es wirken nur die beschrifteten Knöpfe, das **✕** und – wo die Meldung einen Ort hat – ihr **Titel**. Ein Tipp irgendwo sonst auf die Zeile tut nichts: Lesen darf nicht dasselbe sein wie Handeln. Steht nichts an, ist der Streifen gar nicht da.',
+            'Es wirken nur die beschrifteten Knöpfe, der Pfeil, das **✕** und – wo die Meldung einen Ort hat – ihr **Titel**. Ein Tipp irgendwo sonst auf die Zeile tut nichts: Lesen darf nicht dasselbe sein wie Handeln. Steht nichts an, ist der Streifen gar nicht da.',
+            'Verdeckt der Streifen etwas, legt der **Pfeil** an der ersten Meldung oder ein Wisch zur Einsatzleiste hin (nach oben, neben der Leiste nach links) alle Meldungen in **ein** Zeichen in der Einsatzleiste. Ein Tipp darauf holt sie zurück. Der Atemschutz-Alarm klingt weiter; was neu kommt oder dringender wird, erscheint wieder ganz.',
           ] },
           { kind: 'sub', text: 'Rechte Werkzeugleiste', only: 'wide' },
           { kind: 'list', items: [
             'Die Zeichen- und Platzierwerkzeuge.',
             'Darunter, in der Ecke unten rechts, die **Ansichtsleiste** – immer sichtbar, auch wenn die Werkzeuge scrollen: auf der Karte **Ebenen** und **Ansichten** (der Kompass), im Plan **Einpassen** und der Nordpfeil; mit der Maus dazu **−** und **+**.',
           ], only: 'wide' },
+          { kind: 'sub', text: 'Seite neben der Karte', only: 'large' },
+          { kind: 'list', only: 'large', items: [
+            'Auf sehr breiten Monitoren (ab etwa 2200 Pixel) öffnet eine Seite links, und die Karte bleibt rechts daneben stehen. Den Rand dazwischen ziehen macht die Seite breiter oder schmaler, ein Doppelklick darauf teilt den Platz in zwei Hälften.',
+          ] },
         ],
       },
       {
@@ -225,6 +233,7 @@ export const helpCopy = {
             '**Wetter** steht laufend in der Einsatzleiste: Temperatur, ein Pfeil in die Richtung, in die der Wind zieht, und seine Stärke – die Ausbreitungsrichtung auf einen Blick. Ein Tipp zeigt Böen und Richtung in Grad.',
             '**Fahrzeuge** erscheinen live per GPS (Name + Ausrichtung), die eigene Position als ruhiger blauer Punkt.',
             '**Gebäude-Info** unten links nennt, was das Gebäude am Einsatzort an Gefahren hat (⚠ Gas · PV) – die Zahl daneben zählt die Sofortmassnahmen – und öffnet den Steckbrief: Gefahren, **Sofortmassnahmen** und Bemerkungen zuoberst, darunter die Register-Angaben. Beim ersten Öffnen des Einsatzes auf diesem Gerät geht er von selbst auf, damit er gelesen wird – die Karte bleibt bedienbar. ✕ schliesst ihn; danach öffnet ihn der Chip. Bei einem anderen Einsatzort oder Objekt mit Inhalt erscheint er nochmals.',
+            '**Personen** – der Chip erscheint, sobald ein Zeichen **Rettung** oder eine Sammelstelle gesetzt ist, auf der Karte und auf jedem Plan. Ein Tipp öffnet die **Personenübersicht**: wer vermisst, eingesperrt oder gerettet ist und wie viele an jeder Sammelstelle sind. Ein Tipp auf eine Zeile zeigt das Zeichen.',
           ] },
         ],
       },
@@ -324,6 +333,9 @@ export const helpCopy = {
             'Ein Blatt, das mit der Karte **verknüpft** ist, misst schon von selbst – ebenso der Geschoss-Stapel des Gebäudes, der seine Grösse aus dem Grundriss kennt. Dort sagt die Zeile **Massstab** hinter dem Objekt-Chip, woher er kommt. Von Hand kalibriert wird nur, was nicht verknüpft ist.',
             '**Schnelle Handnotiz?** Der Plan ist die Skizzenfläche: frei zeichnen, durchstreichen, kritzeln. Die Karte bleibt strukturiert (Symbole, Linien, Notizen), damit Rapport und Verlauf sauber bleiben.',
           ] },
+          { kind: 'list', only: 'large', items: [
+            'Auf sehr breiten Monitoren stehen die **Geschosse** nebeneinander statt im Stapel, wenn sie so grösser werden – das oberste zuerst.',
+          ] },
           { kind: 'sub', text: 'Karte verknüpfen (Georeferenz)' },
           { kind: 'list', items: [
             '**Karte verknüpfen** (hinter dem Objekt-Chip) legt dieses Blatt auf die Karte: der Plan gibt die halbe Fläche frei, daneben liegt die Karte. Am Telefon reicht der Platz für beides nicht – dort schaltet die Leiste unten zwischen **Karte** und dem Plan, man schiebt die Stelle unter das Fadenkreuz und tippt **+**; die Lupe unten links zeigt, worauf es steht, und der Status **0/2** öffnet die Schritte. Dieselbe Stelle auf beiden Flächen setzen – Hausecke, Hydrant, Wegkreuzung. **Die Reihenfolge ist egal**: gesetzte Hälften suchen sich ihr Gegenstück selber, und man darf beliebig zwischen den Flächen wechseln. Zwei Punkte genügen fürs Auflegen.',
@@ -345,7 +357,8 @@ export const helpCopy = {
           { kind: 'list', items: [
             'Unter **Trupp** kommt jede Person über **Person suchen …** dazu. Ein Tipp auf einen Namen im Trupp macht ihn zum Gruppenführer (**GF**), das **✕** daneben nimmt ihn aus dem Trupp.',
             'Die Suche findet das ganze Personal, nicht nur die Anwesenden; neben jedem Namen steht, was dagegen spricht (nicht anwesend, Magazin, schon in einem Trupp). Für einen Gast (Nachbarwehr) den Namen eintippen und **«…» als Gast hinzufügen** wählen – beim Speichern kommt er auch in die Anwesenheit und gilt dort als derselbe Mensch.',
-            '**Eingangsdruck** (bar) und **Funkkanal** stehen rechts daneben.',
+            '**Scan** im Suchfeld liest die Atemschutz-Tags mit der Kamera: die Tags nebeneinander legen, dann **Übernehmen** tippen. Der Knopf fehlt auf Geräten ohne Kamera.',
+            '**Eingangsdruck** (bar, nur beim Trupp mit Atemschutz; auf dem Handy «Druck») und **Funkkanal** sind schon ausgefüllt; ein Tipp auf die Zeile ändert den Wert.',
             'Darunter der **Auftrag**: Art (unter Atemschutz Retten, Löschen, Absuchen, Sichern, Erkunden, Anderes; ohne Atemschutz Verkehr, Sanität, Wasserversorgung, Sichern, Bereitstellung, Anderes), **Ziel** in Klartext und **Leitung** (die bereits gezeichneten Leitungen als Schnellwahl, **Nr. …** für eine noch nicht gezeichnete). Die Farbe auf Karte und Plan wird nicht gewählt: sie kommt vom Auftrag oder ist die nächste freie.',
             'Der Auftrag hält niemanden auf: **Trupp anmelden** geht auch ohne ihn. Die Karte trägt dann **«Auftrag offen»**, und ein Tipp darauf öffnet das Formular.',
             'Getippte Angaben bleiben erhalten, wenn das Fenster mit **✕** oder per Klick daneben geschlossen wird – nur **Abbrechen** verwirft sie.',
@@ -465,8 +478,13 @@ export const helpCopy = {
         id: 'rapport', title: 'Rapport & Abschluss', icon: 'doc',
         blocks: [
           { kind: 'lead', text: 'Der **Einsatzrapport** ist eine eigene Fläche in der Bereichsleiste, nach Material – ein vorausgefülltes Erfassungsblatt, kein Formular von null. Er wird über den ganzen Einsatz hinweg ergänzt, nicht erst am Schluss.' },
+          { kind: 'list', only: 'wide', items: [
+            'Auf breiten Schirmen steht der Rapport in zwei Spalten, auf grossen Monitoren in drei oder vier: links das **Formular** zum Tippen (Alarmierung, Kurzbericht, Zeiten, Bemerkungen, Rückmeldung ELZ), daneben der **Abgleich** zum Abhaken (Anwesenheit, Material, Partnerorganisationen, Fotos).',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            'Oben wechselst du zwischen **Bericht**, **Personal & Material** und **Beilagen**.',
+          ] },
           { kind: 'list', items: [
-            'Auf breiten Schirmen zwei Spalten: links das **Formular** zum Tippen (Alarmierung, Kurzbericht, Zeiten, Bemerkungen, Rückmeldung ELZ), rechts der **Abgleich** zum Abhaken (Anwesenheit, Material, Partnerorganisationen, Fotos).',
             'Unter dem Titel zeigt ein Chip **Kontrolle**, was noch offen ist, beispielsweise «4 offen · 1 Hinweis». Ein Tipp öffnet die Liste dessen, was davon noch offen ist: Kurzbericht, Einsatzleiter, Kontaktperson, Einsatzende, Rückmeldung ELZ, Anwesenheit, Material, Abweichungen. Offene Punkte verhindern den Druck nicht.',
             'Der **Kroki-Ausschnitt** liegt als Feld neben dem Formular: verschieben, zoomen, **Hoch/Quer** und der **Kroki-Stand** – welchen Zeitpunkt das Bild zeigt, mit Strichen dort, wo etwas passiert ist. Gedruckt wird genau das, was auf dem Schirm steht; es gibt keinen Bestätigungsschritt.',
             '**Einsatzrapport (PDF)** erstellt den fertigen Rapport serverseitig. Über das ▾ daneben, **Weitere Druckoptionen**, werden die gewünschten Abschnitte ausgewählt, darunter Kroki, Pläne, Gebäude, Atemschutz, Anwesenheit, Material, Einsatzjournal, Aufträge/Pendenzen und Fotos. Dort lassen sich die Beilagen auch als ZIP herunterladen. Das Menü bleibt beim Auswählen geöffnet.',
@@ -475,6 +493,8 @@ export const helpCopy = {
             'Weist der Datensatz Probleme auf, beispielsweise eine unterbrochene Prüfkette, eine Sprachnotiz ohne Transkript oder ein noch nicht synchronisiertes Foto, zählt der Chip **Kontrolle** diese als Hinweise. Sind keine offenen Punkte oder Hinweise vorhanden, wird der Chip nicht angezeigt.',
             'Kontaktperson, Verursacher und Rückmeldung ELZ haben am Ende der Zeile ein **Entfällt** – für den Fehlalarm oder die Ölspur, wo es sie nicht gibt. Das ist eine Antwort, keine Übergehung: sie wird festgehalten und steht so im Rapport.',
             '**Einsatz abschliessen** beendet den Einsatz und hält die Endzeit fest. Im Rapportkopf steht es, sobald alle Pflichtangaben ausgefüllt sind und der Rapport als PDF oder gedruckt vorliegt; sonst schliesst **Abschliessen** im Menü ab, und der Dialog nennt, was noch fehlt. Danach kann der Rapport nur noch gelesen und unterschrieben werden. Noch nicht synchronisierte Fotos und Sprachnotizen werden vorher übertragen. Ist dies offline nicht möglich, bleiben sie auf dem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert; die Bestätigung nennt die Anzahl.',
+            '**Übergabe Einsatzort** (freiwillig): an wen, Telefon, Zeit sowie **Zustand und offene Gefahren**. Ist der Empfänger eingetragen, kann er mit dem Finger unterschreiben. Seine Kopie ist das **Übergabeprotokoll (PDF)** im ▾ neben dem PDF.',
+            '**Karte herunterladen (GeoJSON)** im selben ▾ speichert die Zeichen und Zeichnungen der sichtbaren Ebenen als Datei für Zivilschutz, Polizei oder Kanton. Namen auf der Karte stehen in der Datei, Fotos nicht.',
             '**Unterschriften** (freiwillig): Einsatzleiter und Kommandant unterschreiben mit dem Finger – im laufenden wie im abgeschlossenen Einsatz. Ändert sich danach etwas am unterschriebenen Teil, steht die Unterschrift als **ungültig** da; ein Tipp unterschreibt neu.',
             'Über **Teilen** im Menü oder unten im Rapport (am Telefon unter **Beilagen**) entsteht mit **Link erstellen** ein Link auf genau diesen Einsatz. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
           ] },
@@ -488,6 +508,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und bleibt auch nach dem Abschluss gültig.',
             '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',
+            'Wer den QR-Code von **Trupps teilen** öffnet, bekommt die Frage **Übernimmst du die Tafel?**, bis er sie bestätigt hat. Nach **Übernahme bestätigen** steht die Uhrzeit beim KP unter **Trupps teilen**.',
             'Mitarbeiten statt nur ansehen? Auf dem anderen Gerät **anmelden** – ein Link macht niemanden zum Bearbeiter. Im Menü eines Link-Geräts steht dafür **Anmelden**.',
           ] },
           { kind: 'sub', text: 'Präsentieren' },
@@ -518,7 +539,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Alle Geräte sehen denselben Einsatz live.' },
           { kind: 'list', items: [
             'Änderungen werden automatisch synchronisiert. Die Anzeige oben zeigt den aktuellen Stand.',
-            'Gleichzeitige Bearbeitung wird pro Objekt zusammengeführt (jüngste Änderung gewinnt).',
+            'Ändern zwei Geräte verschiedene Angaben am selben Objekt, zum Beispiel Name und Position, bleiben beide. Ändern sie dieselbe Angabe, gilt die später übermittelte, und der Verlauf nennt es. Position, Drehung und Form zählen zusammen als eine Angabe.',
             '**Nur ansehen**: Betrachter sehen die Karte live, ohne die taktischen Werkzeuge.',
           ] },
           { kind: 'sub', text: 'Offline' },
@@ -527,8 +548,10 @@ export const helpCopy = {
             'Der in der Verwaltung festgelegte **Offline-Umkreis** bestimmt, wie viel geladen wird, und gilt für alle Geräte.',
             'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** braucht Netz. Gespeicherte Adressen und Objekte lassen sich offline suchen.',
             'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
-            'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos und Sprachnotizen bleiben lokal gespeichert und werden später synchronisiert.',
-            'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Bei gleichzeitigen Änderungen am selben Objekt gilt die jüngste Änderung. Die Anzeige oben weist auf noch ausstehende Daten hin.',
+            'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos, Dokumente und Sprachnotizen bleiben auf dem Gerät und werden später synchronisiert. Das Rapport-PDF und **Drucken** brauchen Netz.',
+            '**Bearbeiter** können auch ohne Netz einen Einsatz oder eine Übung eröffnen. Die anderen Geräte sehen ihn erst, wenn das Netz zurück ist. Den Einsatz bis dahin offen lassen – nur der offene sendet seine Einträge.',
+            'Passt ein ohne Netz eröffneter Einsatz in Ort, Zeit und Art (Ernstfall oder Übung) zu einem laufenden, fragt die App vor dem Senden **Ist das derselbe Einsatz?** **Zuordnung prüfen** öffnet den anderen Einsatz (bei mehreren: **Öffnen** beim passenden); dort legt **Klären**, dann **Original als Beilage sichern** deine Einträge zum Nachlesen dazu. **Als eigenen Einsatz synchronisieren** behält beide. Bis zur Antwort bleibt alles auf dem Gerät.',
+            'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Die Anzeige oben weist auf noch ausstehende Daten hin.',
           ] },
         ],
       },

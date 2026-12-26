@@ -45,7 +45,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Si accede una volta per dispositivo: **Chi sei?** mostra gli account del corpo – toccare il proprio, inserire il **PIN**, **Accedi**.' },
           { kind: 'list', items: [
             'L’accesso resta sul dispositivo; ogni apertura dell’app lo prolunga. **Disconnetti** (nel menu) chiede prima conferma.',
-            'Senza rete non si può accedere – un dispositivo già connesso apre però gli interventi salvati anche offline.',
+            'Senza rete non si può accedere – un dispositivo già connesso apre però gli interventi salvati anche offline, e un **Editore** può aprirne uno nuovo.',
             'PIN dimenticato, serve un nuovo account? Lo configura **l’amministrazione** – nell’app stessa il PIN non si può cambiare.',
             'Dove il corpo l’ha predisposto, funziona anche **Accedi con Microsoft**.',
           ] },
@@ -98,7 +98,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Condividi**, **Presentare** e **Chiudi** – il suo numero conta i dati obbligatori che mancano ancora nel rapporto.',
             'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto su «Mappa & oggetti» mostra un **+N**; durante un intervento il pulsante del menu porta un punto rosso quando attende un nuovo allarme o un altro intervento ha un allarme di autoprotezione, e un punto grigio quando è solo in corso un altro intervento reale.',
             '**Nuovo allarme** – un allarme arrivato che non è ancora un intervento: **Apri** lo apre. La **✕** nasconde solo il messaggio su questo dispositivo; sotto **Interventi** resta elencato con la campana finché qualcuno non lo apre. Un **Allarme aggiornato** nascosto torna con **Mostra** nel menu dell’intervento.',
-            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo, coordinate o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
+            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo, coordinate o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica. Funziona anche senza rete (vedi «Multi-dispositivo e offline»).',
             '**Tutti gli interventi** – anche quelli chiusi: toccarne uno lo apre in lettura, **Riapri** per completarlo.',
             '**Lascia l’intervento** – torna alla mappa; l’intervento continua.',
             '**Chiudi** chiude l’intervento in corso – lo stesso dialogo del rapporto, con lo stesso elenco di ciò che resta aperto. Senza PDF né stampa conclusa, vi sta **Rapporto non ancora creato**; con un rapporto creato prima di un’aggiunta, **Rapporto delle … – prima dell’aggiunta**. **Chiudere comunque** resta possibile.',
@@ -148,17 +148,25 @@ export const helpCopy: Localizable<HelpCopy> = {
             'A sinistra il nome dell’intervento con il **Menu** (chiudi intervento, gli altri interventi in corso, impostazioni, questo aiuto …), a destra **Annulla** e il **Diario**.',
             'Il pulsante rotondo in basso a destra è **Voce**.',
           ] },
+          { kind: 'list', items: [
+            'Se la pagina **Rapporto** della Tafel ha un’**Ora** sotto «Prossimo rapporto», la barra dell’intervento la mostra accanto all’orologio finché c’è posto. Nel **Menu** sta sempre presso l’intervento aperto.',
+          ] },
           { kind: 'sub', text: 'Barra dei messaggi' },
           { kind: 'list', items: [
-            'Subito sotto la barra dell’intervento c’è **una** striscia per tutto ciò che è in sospeso e resta finché qualcuno non agisce: una squadra di autoprotezione in ritardo, un nuovo allarme, un promemoria scaduto, dati d’allarme non verificati, un aggiornamento pronto. Ogni messaggio è una riga sotto l’altra – niente più schede che si coprono a vicenda.',
+            'In alto, presso la barra dell’intervento, c’è **una** striscia per tutto ciò che è in sospeso e resta finché qualcuno non agisce: una squadra di autoprotezione in ritardo, un nuovo allarme, un promemoria scaduto, dati d’allarme non verificati, un aggiornamento pronto. Ogni messaggio è una riga sotto l’altra – niente più schede che si coprono a vicenda.',
             'L’ordine è fisso, non cronologico: prima l’**autoprotezione**, poi l’**allarme**, poi il **promemoria**. Ciò che aspetta qualcuno sta sempre sopra ciò che sparisce da sé.',
-            'Agiscono solo i pulsanti con etichetta, la **✕** e – se il messaggio porta a un luogo – il suo **titolo**. Toccare la riga altrove non fa nulla: leggere non deve essere la stessa cosa che agire. Se non c’è nulla in sospeso, la striscia non esiste.',
+            'Agiscono solo i pulsanti con etichetta, la freccia, la **✕** e – se il messaggio porta a un luogo – il suo **titolo**. Toccare la riga altrove non fa nulla: leggere non deve essere la stessa cosa che agire. Se non c’è nulla in sospeso, la striscia non esiste.',
+            'Se la striscia copre qualcosa, la **freccia** sul primo messaggio o uno scorrimento verso la barra dell’intervento (verso l’alto; accanto alla barra, verso sinistra) mette tutti i messaggi in **un** segno nella barra dell’intervento. Un tocco li riporta. L’allarme dell’autoprotezione continua a suonare; ciò che è nuovo o diventa più urgente riappare per intero.',
           ] },
           { kind: 'sub', text: 'Barra degli strumenti a destra', only: 'wide' },
           { kind: 'list', items: [
             'Gli strumenti di disegno e posizionamento.',
             'Sotto, nell’angolo in basso a destra, la **barra di visualizzazione** – sempre visibile, anche quando gli strumenti scorrono: sulla carta **Livelli** e **Viste** (la bussola), sul piano **Adatta** e la freccia del nord; con il mouse anche **−** e **+**.',
           ], only: 'wide' },
+          { kind: 'sub', text: 'Una pagina accanto alla mappa', only: 'large' },
+          { kind: 'list', only: 'large', items: [
+            'Su monitor molto larghi (da circa 2200 pixel) una pagina si apre a sinistra e la mappa resta accanto, a destra. Trascinare il bordo tra le due allarga o restringe la pagina; un doppio clic divide lo spazio a metà.',
+          ] },
         ],
       },
       {
@@ -204,6 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Meteo** sta in continuo nella barra dell’intervento: temperatura, una freccia nella direzione verso cui tira il vento, e la sua forza – la direzione di propagazione a colpo d’occhio. Un tocco mostra raffiche e direzione in gradi.',
             '**Veicoli** appaiono in tempo reale via GPS (nome + orientamento), la propria posizione come punto blu fisso.',
             '**Info edificio** in basso a sinistra indica i pericoli dell’edificio sul luogo d’intervento (⚠ gas · PV) – il numero accanto conta le misure immediate – e apre la sua scheda: pericoli, **Misure immediate** e osservazioni in alto, sotto i dati del registro. La prima volta che questo dispositivo apre l’intervento, la scheda si apre da sola perché venga letta – la carta resta utilizzabile. ✕ la chiude; poi la riapre il chip. Un altro luogo d’intervento o oggetto con contenuto la mostra di nuovo.',
+            '**Persone** – il chip appare appena è posato un simbolo **Salvataggio** o un punto di raccolta, sulla mappa e su ogni piano. Un tocco apre il **Riepilogo delle persone**: chi è disperso, intrappolato o salvato, e quanti sono a ogni punto di raccolta. Un tocco su una riga mostra il simbolo.',
           ] },
         ],
       },
@@ -303,6 +312,9 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Un foglio **collegato** alla mappa misura già da sé – così come la pila dei piani dell’edificio, che conosce la propria dimensione dalla pianta. Lì la riga **Scala** dietro il chip dell’oggetto dice da dove viene. A mano si calibra solo ciò che non è collegato.',
             '**Una nota veloce a mano?** Il piano è la superficie da schizzo: disegna liberamente, barra, scarabocchia. La mappa resta strutturata (simboli, linee, note), così rapporto e diario restano puliti.',
           ] },
+          { kind: 'list', only: 'large', items: [
+            'Su monitor molto larghi i **piani** dell’edificio stanno affiancati invece che in pila, se così diventano più grandi – il più alto per primo.',
+          ] },
           { kind: 'sub', text: 'Collega alla mappa (georeferenza)' },
           { kind: 'list', items: [
             '**Collega alla mappa** (dietro il chip dell’oggetto) posa questo foglio sulla mappa: il piano cede metà della superficie, accanto sta la mappa. Sul telefono non c’è spazio per entrambe – lì la barra in basso passa tra **Mappa** e il piano, si porta il punto sotto il mirino e si tocca **+**; la lente in basso a sinistra mostra su cosa sta, e lo stato **0/2** apre i passi. Posare lo stesso punto su entrambe le superfici – uno spigolo di casa, un idrante, un incrocio. **L’ordine non conta**: le metà posate trovano da sé la loro controparte, e si può passare da una superficie all’altra a piacere. Due punti bastano per posare il foglio.',
@@ -324,7 +336,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Sotto **Squadra**, ogni persona si aggiunge con **Cerca persona …**. Un tocco su un nome nella squadra lo designa capogruppo (**CS**), la **✕** accanto lo toglie dalla squadra.',
             'La ricerca trova tutto il personale, non solo i presenti; accanto a ogni nome sta ciò che lo sconsiglia (non presente, rimessa, già in una squadra). Per un ospite (pompieri vicini), digitare il nome e scegliere **Aggiungi «…» come ospite** – al salvataggio finisce anche nella presenza e lì vale come la stessa persona.',
-            'La **Pressione d’ingresso** (bar) e il **Canale radio** stanno di fianco.',
+            '**Scan** nel campo di ricerca legge i badge dell’autoprotezione con la fotocamera: mettere i badge uno accanto all’altro, poi toccare **Riprendi**. Il pulsante manca sui dispositivi senza fotocamera.',
+            '**Pressione d’ingresso** (bar, solo per una squadra con autoprotezione; «Pressione» sul telefono) e **Canale radio** sono già compilati; un tocco sulla riga cambia il valore.',
             'Sotto il **Compito**: tipo (con autoprotettore Salvare, Spegnere, Perlustrare, Mettere in sicurezza, Ricognizione, Altro; senza autoprotettore Traffico, Sanitario, Approvvigionamento idrico, Mettere in sicurezza, Messa a disposizione, Altro), **Obiettivo** in chiaro e **Condotta** (le condotte già disegnate come scelta rapida, **N. …** per una non ancora disegnata). Il colore su mappa e piano non si sceglie: viene dal compito, altrimenti è il prossimo libero.',
             'Il compito non trattiene nessuno: **Annuncia squadra** funziona anche senza. La scheda riporta allora **«Incarico aperto»**, e toccandolo si apre il modulo.',
             'Quanto digitato resta se la finestra si chiude con **✕** o con un clic di fianco – solo **Annulla** lo scarta.',
@@ -441,8 +454,13 @@ export const helpCopy: Localizable<HelpCopy> = {
         id: 'rapport', title: 'Rapporto e chiusura', icon: 'doc',
         blocks: [
           { kind: 'lead', text: 'Il **Rapporto d’intervento** è un’area propria nella barra delle aree, dopo Materiale – un foglio di rilevamento precompilato, non un modulo da zero. Si completa lungo tutto l’intervento, non solo alla fine.' },
+          { kind: 'list', only: 'wide', items: [
+            'Su schermi larghi il rapporto sta in due colonne, su monitor grandi in tre o quattro: a sinistra il **modulo** da compilare (allarme, rapporto breve, orari, osservazioni, rapporto alla centrale), accanto il **confronto** da spuntare (presenze, materiale, organizzazioni partner, foto).',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            'In alto si passa tra **Rapporto**, **Personale & Materiale** e **Allegati**.',
+          ] },
           { kind: 'list', items: [
-            'Su schermi larghi due colonne: a sinistra il **modulo** da compilare (allarme, rapporto breve, orari, osservazioni, rapporto alla centrale), a destra il **confronto** da spuntare (presenze, materiale, organizzazioni partner, foto).',
             'Sotto il titolo sta ciò che è stato rilevato – e un chip **Controlli** che conta ciò che è **ancora aperto** («4 aperti · 1 avviso»). Un tocco apre l’elenco di ciò che resta aperto tra: rapporto breve, capo intervento, persona di contatto, fine intervento, riscontro alla CO, presenze, materiale, divergenze. Nulla di tutto ciò blocca mai la stampa.',
             'Il **Ritaglio dello schizzo** sta come campo accanto al modulo: spostare, ingrandire, **Verticale/Orizzontale** e lo stato del kroki (**Kroki al**) – quale momento mostra l’immagine, con tacche dove è successo qualcosa. Si stampa esattamente ciò che è a schermo; non c’è un passaggio di conferma.',
             '**Rapporto d’intervento (PDF)** genera il rapporto finito – reso lato server, un solo pulsante. Il **▾** accanto, **Altre opzioni di stampa**, sceglie le sezioni – cosa finisce sulla carta (schizzo, piani, edificio, autoprotezione, presenze, materiale, diario d’intervento, ordini / pendenze, foto …) – e scarica gli allegati come ZIP. Il menu resta aperto mentre si spunta.',
@@ -451,6 +469,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Se qualcosa non torna nel record – una catena di verifica interrotta, una nota vocale senza trascrizione, una foto ancora in coda – i **Controlli** lo contano come **avviso**; se tutto è in ordine, il chip non compare affatto.',
             'Persona di contatto, responsabile e rapporto alla centrale hanno a fine riga un **Non applicabile** – per il falso allarme o la perdita d’olio dove non esistono. È una risposta, non un salto: viene registrata e appare così nel rapporto.',
             '**Chiudere l’intervento** chiude l’intervento e fissa la fine dell’intervento – nella testata del rapporto quando tutti i dati obbligatori sono compilati e il rapporto è creato in PDF o stampato; altrimenti **Chiudi** nel menu, e il dialogo nomina ciò che manca ancora. Dopo, il rapporto si può solo leggere e firmare. Le foto e le note vocali non ancora sincronizzate vengono sincronizzate prima; se non è possibile (offline) **restano salvate su questo dispositivo** e vengono sincronizzate alla prossima apertura – la conferma dice quante.',
+            '**Consegna del luogo d’intervento** (facoltativa): a chi, telefono, ora e **Stato e pericoli residui**. Una volta inserito il destinatario, può firmare con il dito. La sua copia è il **Verbale di consegna (PDF)** nel ▾ accanto al PDF.',
+            '**Scaricare la mappa (GeoJSON)** nello stesso ▾ salva i simboli e i disegni dei livelli visibili in un file per la protezione civile, la polizia o il Cantone. I nomi sulla mappa sono nel file, le foto no.',
             '**Firme** (facoltative): capo intervento e comandante firmano con il dito – nell’intervento in corso come in quello chiuso. Se dopo cambia qualcosa nella parte firmata, la firma compare come **non valida**; un tocco firma di nuovo.',
             '**Condividi** (nel menu, o in fondo al rapporto – sul telefono sotto **Allegati**), poi **Crea link**: un link a questo solo intervento, in sola lettura – di più in «Condividere e presentare».',
           ] },
@@ -464,6 +484,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: resta valido oltre la chiusura.',
             '**Squadre · operare** – solo le squadre di questo intervento, da portare su un proprio dispositivo (nelle squadre: **Condividi squadre**). Ciò che vi si registra finisce nel rapporto. Vale fino alla chiusura.',
+            'Chi apre il codice QR di **Condividi squadre** riceve la domanda **Prendi in consegna il tabellone?** finché non la conferma. Dopo **Conferma la presa in consegna** il posto di comando vede l’ora sotto **Condividi squadre**.',
             'Collaborare invece di guardare soltanto? **Accedere** sull’altro dispositivo – un link non rende nessuno editore. Nel menu di un dispositivo con link c’è per questo **Accedi**.',
           ] },
           { kind: 'sub', text: 'Presentare' },
@@ -494,7 +515,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tutti i dispositivi vedono lo stesso intervento in tempo reale.' },
           { kind: 'list', items: [
             'Le modifiche vengono sincronizzate automaticamente; l’indicatore in alto mostra lo stato.',
-            'La modifica simultanea viene unita per oggetto (vince la modifica più recente).',
+            'Se due dispositivi cambiano dati diversi dello stesso oggetto, per esempio il nome e la posizione, restano entrambi. Se cambiano lo stesso dato, vale quello trasmesso dopo, e il diario lo dice. Posizione, rotazione e forma contano insieme come un solo dato.',
             '**Solo visualizzazione**: gli osservatori vedono la mappa in tempo reale, senza gli strumenti tattici.',
           ] },
           { kind: 'sub', text: 'Offline' },
@@ -503,8 +524,10 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Quanto viene caricato dipende dal **Raggio offline** della stazione (nell’amministrazione, uguale per tutti i dispositivi).',
             'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. Per il **meteo** serve la rete. Gli indirizzi e gli oggetti salvati si possono cercare offline.',
             'Affidabile offline è solo l’**app installata**. In una scheda del browser la memoria può essere svuotata in qualsiasi momento, e la scheda dovrebbe essere ancora aperta al prossimo intervento.',
-            'Senza rete continua a funzionare tutto ciò che sta sul dispositivo: disegnare e posare simboli, autoprotezione, presenze, materiale, diario e rapporto. Foto e note vocali restano salvate e partono più tardi.',
-            'Appena la rete torna, le modifiche escono da sé e vengono unite con gli altri dispositivi – per oggetto, vince la modifica più recente. Finché qualcosa è in attesa, lo dice l’indicatore in alto.',
+            'Senza rete continua a funzionare tutto ciò che sta sul dispositivo: disegnare e posare simboli, autoprotezione, presenze, materiale, diario e rapporto. Foto, documenti e note vocali restano sul dispositivo e partono più tardi. Il PDF del rapporto e **Stampa** hanno bisogno della rete.',
+            'Un **Editore** può aprire un intervento o un’esercitazione anche senza rete. Gli altri dispositivi lo vedono solo quando la rete torna. Lasciare aperto l’intervento fino ad allora – solo quello aperto invia le sue voci.',
+            'Se luogo, ora e tipo (reale o esercitazione) di un intervento aperto senza rete corrispondono a un intervento in corso, prima dell’invio l’app chiede **È lo stesso intervento?** **Verificare l’attribuzione** apre l’altro intervento (se sono più d’uno: **Apri** su quello giusto); lì **Chiarire**, poi **Allega l’originale** vi aggiunge le tue voci da consultare. **Sincronizzare come intervento separato** li tiene entrambi. Fino alla risposta tutto resta sul dispositivo.',
+            'Appena la rete torna, le modifiche escono da sé e vengono unite con gli altri dispositivi. Finché qualcosa è in attesa, lo dice l’indicatore in alto.',
           ] },
         ],
       },
