@@ -856,6 +856,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       fieldAlarmKeywords: 'Alarm keywords',
       fieldSetup: 'Setup',
       fieldAccess: 'View accounts – look-back',
+      fieldMonitor: 'Wall monitor',
       importFailed: 'Import failed',
       histTitle: 'Recent changes',
       histCaption: 'Every change to the configuration is kept. «Restore» writes that state back – and that is undoable too.',

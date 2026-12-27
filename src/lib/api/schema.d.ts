@@ -5097,7 +5097,7 @@ export interface components {
             /** Edit Version */
             edit_version: number;
             /** Pairs */
-            pairs?: components["schemas"]["GeorefPair"][] | null;
+            pairs?: components["schemas"]["GeorefPair-Input"][] | null;
         };
         /** AlignmentMutation */
         AlignmentMutation: {
@@ -5721,6 +5721,7 @@ export interface components {
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
             access?: components["schemas"]["AccessConfig"];
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            monitor?: components["schemas"]["MonitorConfig"];
         };
         /**
          * DeploymentConfigOut
@@ -5748,6 +5749,7 @@ export interface components {
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
             access?: components["schemas"]["AccessConfig"];
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            monitor?: components["schemas"]["MonitorConfig"];
             integrations?: components["schemas"]["ConfigIntegrations"];
             alarmVocabulary?: components["schemas"]["AlarmVocabularyStatus"];
             /** Categorylabels */
@@ -6145,9 +6147,19 @@ export interface components {
          *     (client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator
          *     placed and can correct, and a stored matrix could only ever disagree with them.
          */
-        Georef: {
+        "Georef-Input": {
             /** Pairs */
-            pairs?: components["schemas"]["GeorefPair"][];
+            pairs?: components["schemas"]["GeorefPair-Input"][];
+        };
+        /**
+         * Georef
+         * @description A plan's georeference: the landmark pairs, nothing else. The transform itself is DERIVED
+         *     (client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator
+         *     placed and can correct, and a stored matrix could only ever disagree with them.
+         */
+        "Georef-Output": {
+            /** Pairs */
+            pairs?: components["schemas"]["GeorefPair-Output"][];
         };
         /**
          * GeorefPair
@@ -6155,9 +6167,21 @@ export interface components {
          *     placed, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted
          *     automatic alignment suggestion); it carries no weight in the fit.
          */
-        GeorefPair: {
+        "GeorefPair-Input": {
             plan: components["schemas"]["PlanPoint"];
-            lngLat: components["schemas"]["LngLat"];
+            lngLat: components["schemas"]["LngLat-Input"];
+            /** Kind */
+            kind?: ("gesetzt" | "korrigiert" | "auto") | null;
+        };
+        /**
+         * GeorefPair
+         * @description One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly
+         *     placed, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted
+         *     automatic alignment suggestion); it carries no weight in the fit.
+         */
+        "GeorefPair-Output": {
+            plan: components["schemas"]["PlanPoint"];
+            lngLat: components["schemas"]["app__api__plan_scales__LngLat"];
             /** Kind */
             kind?: ("gesetzt" | "korrigiert" | "auto") | null;
         };
@@ -6641,7 +6665,7 @@ export interface components {
          * @description WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would
          *     make a swapped lng/lat indistinguishable from a valid one.
          */
-        LngLat: {
+        "LngLat-Input": {
             /** Lng */
             lng: number;
             /** Lat */
@@ -6951,6 +6975,29 @@ export interface components {
             coming: number | null;
             /** Not Coming */
             not_coming: number | null;
+            /** Categories */
+            categories: components["schemas"]["MonitorCategory"][];
+            route: components["schemas"]["MonitorRoute"] | null;
+        };
+        /** MonitorCategory */
+        MonitorCategory: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * MonitorConfig
+         * @description The wall monitor in the Magazin (api/monitor).
+         */
+        MonitorConfig: {
+            /** Station */
+            station?: [
+                number,
+                number
+            ] | null;
+            /** Categories */
+            categories?: string[];
         };
         /** MonitorEvent */
         MonitorEvent: {
@@ -6982,6 +7029,13 @@ export interface components {
             /** Events */
             events: components["schemas"]["MonitorEvent"][] | null;
             feed: components["schemas"]["MonitorFeed"] | null;
+        };
+        /** MonitorRoute */
+        MonitorRoute: {
+            /** Metres */
+            metres: number;
+            /** Line */
+            line: components["schemas"]["app__routing__LngLat"][];
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -8152,7 +8206,7 @@ export interface components {
             };
             /** Georefbyplan */
             georefByPlan?: {
-                [key: string]: components["schemas"]["Georef"];
+                [key: string]: components["schemas"]["Georef-Input"];
             };
             /** Measuredarbyplan */
             measuredArByPlan?: {
@@ -8173,7 +8227,7 @@ export interface components {
             };
             /** Georefbyplan */
             georefByPlan?: {
-                [key: string]: components["schemas"]["Georef"];
+                [key: string]: components["schemas"]["Georef-Output"];
             };
             /** Measuredarbyplan */
             measuredArByPlan?: {
@@ -9654,6 +9708,21 @@ export interface components {
             /** Check */
             check?: string | null;
         };
+        /**
+         * LngLat
+         * @description WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would
+         *     make a swapped lng/lat indistinguishable from a valid one.
+         */
+        app__api__plan_scales__LngLat: {
+            /** Lng */
+            lng: number;
+            /** Lat */
+            lat: number;
+        };
+        app__routing__LngLat: [
+            number,
+            number
+        ];
     };
     responses: never;
     parameters: never;

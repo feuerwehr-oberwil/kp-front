@@ -7,10 +7,18 @@ import type { Out } from './api/wire'
 export type MonitorData = Out<'MonitorOut'>
 export type MonitorAlarm = Out<'MonitorAlarm'>
 export type MonitorEvent = Out<'MonitorEvent'>
+export type MonitorRoute = Out<'MonitorRoute'>
 
 export const MONITOR_PATH = '/monitor'
 
 export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor')
+
+/** The frame that holds the whole way and the place it leads to. */
+export function routeBounds(line: MonitorRoute['line'], place: [number, number]): [number, number, number, number] {
+  const lngs = [...line.map((p) => p[0]), place[0]]
+  const lats = [...line.map((p) => p[1]), place[1]]
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]
+}
 
 /** One step of a marching order: «1. TLF». */
 const STEP = /(\d+)\.\s*(.+)/

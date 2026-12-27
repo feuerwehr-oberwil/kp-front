@@ -86,6 +86,7 @@ noted.
 | SharePoint pull | only the requests for the configured folders – read-only, nothing is written | the station's own Microsoft 365 tenant via Graph | empty `sharepoint.sources`, or clear the `SHAREPOINT_*` credentials |
 | «Mit Microsoft anmelden» | the person signing in is sent to Microsoft by their browser; the server redeems the one-time code with the app's client credentials and fetches Microsoft's signing keys | the station's Entra ID tenant | leave the `ENTRA_LOGIN_*` credentials unset |
 | Divera 24/7 | the station's access key with each read of alarms, answers, Termine and roster; nothing is written back | Divera | leave `DIVERA_ACCESS_KEY` empty |
+| Route on the wall monitor | the coordinates of the Magazin and of each alarm, without address or alarm text; only while a monitor runs | the OSRM server in `ROUTING_URL`, **from the server** | leave it empty (the default) |
 | Traccar | the station's Traccar login; vehicle positions are only read | the station's Traccar server | leave `TRACCAR_URL` empty |
 | Station-data sources | the station's own read credential, if any; nothing is written | the configured S3 plan bucket, station index or roster snapshot | leave the `PLANS_S3_*`, `STATION_INDEX_SOURCE` and `ROSTER_SNAPSHOT_SOURCE` settings empty |
 | Heartbeat | a bare GET every 60 s, with no content | the monitor at `HEALTHCHECK_PING_URL` | leave it empty |

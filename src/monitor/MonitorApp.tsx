@@ -12,7 +12,7 @@ import { Icon, IconSprite } from '../lib/icons'
 import { Splash } from '../components/Splash'
 import { cx } from '../lib/cx'
 import { deploymentName } from '../lib/deploymentConfig'
-import { fillTemplate, fmtWhen, formatDate, formatTime, streetPart } from '../lib/format'
+import { fillTemplate, fmtWhen, formatDate, formatLocale, formatTime, streetPart } from '../lib/format'
 import { readAlarmText, type MonitorAlarm, type MonitorData, type MonitorEvent } from '../lib/monitor'
 import { useMonitor } from '../lib/useMonitor'
 import { useWakeLock } from '../lib/useWakeLock'
@@ -27,16 +27,24 @@ mapChunk.catch(() => { /* MonitorBoundary shows it at the alarm */ })
 const MonitorMap = lazy(() => mapChunk)
 
 const DAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }
+const KM: Intl.NumberFormatOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1 }
 const EVENT_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'long' }
 
 function Answers({ alarm }: { alarm: MonitorAlarm }) {
   const C = appConfig.copy.monitor
   if (alarm.coming === null) return <p className={s.quiet}>{C.noAnswers}</p>
   return (
-    <div className={s.answers}>
-      <div className={s.coming}><b>{alarm.coming}</b><span>{C.coming}</span></div>
-      <div className={s.notComing}><b>{alarm.not_coming ?? 0}</b><span>{C.notComing}</span></div>
-    </div>
+    <>
+      <div className={s.answers}>
+        <div className={s.coming}><b>{alarm.coming}</b><span>{C.coming}</span></div>
+        <div className={s.notComing}><b>{alarm.not_coming ?? 0}</b><span>{C.notComing}</span></div>
+      </div>
+      {alarm.categories.length > 0 && (
+        <ul className={s.categories}>
+          {alarm.categories.map((c) => <li key={c.name} className={cx(c.count === 0 && s.none)}><span>{c.name}</span><b>{c.count}</b></li>)}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -63,24 +71,32 @@ function AlarmScreen({ alarm, others, now, answers }: {
           <span>{since}</span>
         </div>
       </header>
-      <section className={s.map}>
-        {alarm.lat !== null && alarm.lng !== null
-          ? (
-            <MonitorBoundary key={alarm.id} fallback={<p className={s.quiet}>{C.noMap}</p>}>
-              <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} /></Suspense>
-            </MonitorBoundary>
-          )
-          : <p className={s.quiet}>{C.noPlace}</p>}
-      </section>
+      <div className={s.place}>
+        {lines.length > 0 && <div className={cx(s.card, s.text)}>{lines.map((line, i) => <p key={i}>{line}</p>)}</div>}
+        <section className={s.map}>
+          {alarm.lat !== null && alarm.lng !== null
+            ? (
+              <MonitorBoundary key={alarm.id} fallback={<p className={s.quiet}>{C.noMap}</p>}>
+                <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} route={alarm.route} /></Suspense>
+              </MonitorBoundary>
+            )
+            : <p className={s.quiet}>{C.noPlace}</p>}
+          {alarm.route && (
+            <p className={s.way}>
+              <b>{fillTemplate(C.distance, { km: (alarm.route.metres / 1000).toLocaleString(formatLocale(), KM) })}</b>
+              <span>{C.routeSource}</span>
+            </p>
+          )}
+        </section>
+      </div>
       <aside className={s.side}>
         {order.length > 0 && (
           <section className={s.card}>
             <h2>{C.order}</h2>
-            <ol className={s.order}>{order.map((step, i) => <li key={i}><b>{i + 1}</b>{step}</li>)}</ol>
+            <ol className={cx(s.order, order.length > 4 && s.dense)}>{order.map((step, i) => <li key={i}><b>{i + 1}</b>{step}</li>)}</ol>
           </section>
         )}
         {answers && <section className={s.card}><Answers alarm={alarm} /></section>}
-        {lines.length > 0 && <section className={cx(s.card, s.text)}>{lines.map((line, i) => <p key={i}>{line}</p>)}</section>}
         {others.length > 0 && (
           <section className={cx(s.card, s.others)}>
             <h2>{C.others}</h2>
@@ -111,7 +127,7 @@ function WaitingScreen({ data, now }: { data: MonitorData; now: number }) {
   return (
     <main className={cx(s.waiting, events.length === 0 && s.alone)}>
       <div>
-        <p className={s.station}>{deploymentName()}</p>
+        <p className={s.brigade}>{deploymentName()}</p>
         <p className={s.clock}>{formatTime(clock)}</p>
         <p className={s.date}>{formatDate(clock, DAY)}</p>
         <p className={cx(s.state, data.feed && !data.feed.ok && s.bad)} role="status">

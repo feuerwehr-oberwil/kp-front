@@ -1091,6 +1091,7 @@ export const adminCopy = {
       fieldAlarmKeywords: 'Alarm-Stichwörter',
       fieldSetup: 'Einrichtung',
       fieldAccess: 'Ansicht-Konten – Rückblick',
+      fieldMonitor: 'Monitor im Magazin',
       importFailed: 'Import fehlgeschlagen',
       histTitle: 'Letzte Änderungen',
       histCaption: 'Jede Änderung an der Konfiguration wird aufbewahrt. «Wiederherstellen» schreibt den Stand von damals zurück – auch das ist wieder rückgängig zu machen.',

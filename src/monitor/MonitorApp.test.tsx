@@ -14,7 +14,8 @@ const C = appConfig.copy.monitor
 const NOW = new Date('2026-12-28T03:14:00')
 const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   id: 'a', title: 'Brand mittel', address: 'Lindenweg 14, Musterdorf', text: 'Meldung: Rauch\nAusrückeordnung: 1. TLF → 2. Hubretter',
-  lat: 47.5, lng: 7.5, alarmed_at: new Date(NOW.getTime() - 120_000).toISOString(), is_exercise: false, coming: 9, not_coming: 2, ...over,
+  lat: 47.5, lng: 7.5, alarmed_at: new Date(NOW.getTime() - 120_000).toISOString(), is_exercise: false, coming: 9, not_coming: 2,
+  categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
   alarms: [], events: null, feed: { ok: true, last_success: NOW.toISOString() }, ...over,
@@ -35,6 +36,15 @@ describe('the wall monitor', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLF', '2Hubretter'])
     expect(screen.getByText(C.coming).parentElement?.textContent).toBe(`9${C.coming}`)
     expect(screen.getByText('Ölspur')).toBeTruthy()
+  })
+
+  it('counts the categories, a missing one too, and names the way', async () => {
+    await show(answer({ alarms: [alarm({
+      categories: [{ name: 'Atemschutz', count: 4 }, { name: 'Maschinist', count: 0 }],
+      route: { metres: 1689, line: [[7.5, 47.5], [7.51, 47.51]] },
+    })] }))
+    expect(screen.getByText('Maschinist').parentElement?.textContent).toBe('Maschinist0')
+    expect(screen.getByText('1.7 km ab Magazin')).toBeTruthy()
   })
 
   it('says «no answers yet» instead of a zero', async () => {

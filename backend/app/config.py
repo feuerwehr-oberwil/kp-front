@@ -434,6 +434,10 @@ class Settings(BaseSettings):
     # Comma-separated, https only, raced fastest-first. These are PUBLIC mirrors: the query
     # is a bounding box around the incident, so it leaves the station. Point this at your own
     # Overpass instance to keep it in-house, or set it empty to switch the surface off.
+    # An OSRM server for the way from the Magazin to the Einsatzort on the wall monitor
+    # (app/routing.py). Empty = no route. It receives the two coordinates of each alarm.
+    routing_url: str = ""
+
     # Called by the backend, never by the browser — see app/overpass.py for why that matters.
     # The default list is the one the browser used to race, unchanged — moving it behind the
     # proxy is one change, trimming the mirror set is another. The third mirror is hosted in

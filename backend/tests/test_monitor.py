@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from app import connector_state, divera_events
+from app import connector_state, divera_events, divera_responses, routing
 from app.auth.cookies import TERMINAL_COOKIE
-from app.models import DeploymentConfig, DiveraEmergency, Incident
+from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
 
 KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
 NOW = datetime.now(UTC)
@@ -22,9 +22,13 @@ def _event(**kw) -> dict:
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    divera_events.reset()
+    for module in (divera_events, routing):
+        module.reset()
+    divera_responses.reset_catalogue_cache()
     yield
-    divera_events.reset()
+    for module in (divera_events, routing):
+        module.reset()
+    divera_responses.reset_catalogue_cache()
 
 
 @pytest.fixture
@@ -152,3 +156,128 @@ async def test_termine_are_read_in_the_background_and_a_failure_keeps_the_last_l
     assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]
     await divera_events.refresh()
     assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]
+
+
+# --- the categories ------------------------------------------------------------------------
+
+PULL_ALL = {
+    "data": {
+        "cluster": {
+            "status": {"1": {"name": "Komme"}},
+            "qualification": {"5": {"name": "Atemschutz"}, "6": {"name": "Maschinist"}, "7": {"name": "Offizier"}},
+            "qualificationsorting": [7, 5, 6],
+            "consumer": {
+                "101": {"qualifications": [5, 7]},
+                "102": {"qualifications": [{"id": 5}]},
+                "103": {"qualifications": [6]},
+            },
+        }
+    }
+}
+
+
+@pytest.mark.parametrize(
+    ("chosen", "shown"),
+    [
+        ([], [("Offizier", 1), ("Atemschutz", 2)]),
+        # the station's own list, in its order; 0 stands, and an unknown name is no 0
+        (["maschinist", "Atemschutz", "Taucher"], [("Maschinist", 0), ("Atemschutz", 2)]),
+    ],
+)
+async def test_the_categories_count_those_who_are_coming(terminal, db_session, chosen, shown):
+    divera_responses.remember_catalogue(PULL_ALL)
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"categories": chosen}}
+    people = [Personnel(display_name=f"P{i}") for i in range(3)]
+    inc = Incident(title="Brand", source="divera", status="offen")
+    db_session.add_all([inc, *people])
+    await db_session.flush()
+    ids = [str(p.id) for p in people]
+    for i, person in enumerate(people):
+        db_session.add(PersonnelExternalIdentity(personnel_id=person.id, provider="divera", external_id=str(101 + i)))
+    db_session.add(
+        DiveraEmergency(
+            divera_id=1,
+            title="B",
+            ts_create=int(NOW.timestamp()),
+            is_taken=True,
+            taken_incident_id=inc.id,
+            responses_json=_answers(ids[:2], ids[2:]),  # the Maschinist is not coming
+        )
+    )
+    await db_session.commit()
+    r = await terminal.get("/api/monitor")
+    (alarm,) = r.json()["alarms"]
+    assert [(c["name"], c["count"]) for c in alarm["categories"]] == shown
+    assert not any(i in r.text for i in ids)
+
+
+def test_a_key_that_may_not_see_the_qualifications_says_nothing():
+    blind = {"data": {"cluster": {"qualification": {}, "consumer": {"101": {"qualifications": []}}}}}
+    assert divera_responses.parse_qualifications(blind) is None
+
+
+# --- the route -----------------------------------------------------------------------------
+
+
+async def test_the_route_is_asked_once_and_never_waited_for(monkeypatch):
+    monkeypatch.setattr(routing.settings, "routing_url", "https://osrm.example")
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        line = [[7.55, 47.51], [7.56, 47.52]]
+        return httpx.Response(200, json={"routes": [{"distance": 1688.7, "geometry": {"coordinates": line}}]})
+
+    init = httpx.AsyncClient.__init__
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "__init__",
+        lambda self, **kw: init(self, **(kw | {"transport": httpx.MockTransport(answer)})),
+    )
+    here, there = (7.55, 47.51), (7.56, 47.52)
+    assert routing.route(here, there) is None
+    assert routing.route(here, there) is None
+    await next(iter(routing._running.values()))
+    way = routing.route(here, there)
+    assert way is not None and way.metres == 1689 and len(way.line) == 2
+    assert asked == ["/route/v1/driving/7.55,47.51;7.56,47.52"]
+    assert routing.route(None, there) is None
+
+
+async def test_the_route_ends_on_the_street_of_the_address(monkeypatch):
+    """A house beside the Magazin: the lane behind it is closer to the pin than its own street."""
+    monkeypatch.setattr(routing.settings, "routing_url", "https://osrm.example")
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if "/nearest/" in request.url.path:
+            near = [("Langegasse", 11, [7.1, 47.1]), ("Bottmingerstrasse", 12, [7.2, 47.2])]
+            return httpx.Response(
+                200, json={"waypoints": [{"name": n, "distance": d, "location": p} for n, d, p in near]}
+            )
+        return httpx.Response(
+            200, json={"routes": [{"distance": 60, "geometry": {"coordinates": [[7, 47], [7.2, 47.2]]}}]}
+        )
+
+    init = httpx.AsyncClient.__init__
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "__init__",
+        lambda self, **kw: init(self, **(kw | {"transport": httpx.MockTransport(answer)})),
+    )
+    routing.route((7.0, 47.0), (7.15, 47.15), "Bottmingerstr. 51, 4104 Oberwil")
+    await next(iter(routing._running.values()))
+    assert asked[-1] == "/route/v1/driving/7.0,47.0;7.2,47.2"
+
+
+async def test_a_failed_route_rests_before_it_is_asked_again(monkeypatch):
+    monkeypatch.setattr(routing.settings, "routing_url", "https://osrm.example")
+    init = httpx.AsyncClient.__init__
+    down = httpx.MockTransport(lambda _request: httpx.Response(503))
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", lambda self, **kw: init(self, **(kw | {"transport": down})))
+    assert routing.route((7.55, 47.51), (7.56, 47.52)) is None
+    await next(iter(routing._running.values()))
+    assert routing.route((7.55, 47.51), (7.56, 47.52)) is None
+    assert not routing._running

@@ -221,6 +221,7 @@ services:
       # Multipart upload cap in MB — keep above the media endpoint's 100 MB per-file cap.
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-110}
       # swisstopo SearchServer for address autocomplete; override only with a compatible endpoint.
+      ROUTING_URL: ${ROUTING_URL:-}
       GEOCODER_URL: ${GEOCODER_URL:-https://api3.geo.admin.ch/rest/services/api/SearchServer}
       # Locality appended to a bare street address typed without a postal code, so it resolves
       # in this brigade's own village. The FALLBACK only: a station normally sets

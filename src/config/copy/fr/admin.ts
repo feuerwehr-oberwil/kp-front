@@ -856,6 +856,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       fieldAlarmKeywords: 'Mots-clés d’alarme',
       fieldSetup: 'Mise en service',
       fieldAccess: 'Comptes en lecture – historique',
+      fieldMonitor: 'Écran de la caserne',
       importFailed: 'Échec de l’import',
       histTitle: 'Dernières modifications',
       histCaption: 'Chaque modification de la configuration est conservée. « Restaurer » réécrit cet état – ce qui est également réversible.',

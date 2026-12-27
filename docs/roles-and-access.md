@@ -269,6 +269,12 @@ and renewing the terminal key ends both.
 - **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
   are not. No name and no personnel id leaves the server for this page
   (`backend/tests/test_monitor.py`).
+- **The people categories are Divera's Qualifikationen**, counted on the server among those who are
+  coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
+- **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
+  the street of the address. It knows no closed road and no fire engine, so the monitor shows its
+  length and its source, and no driving time.
+- **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
 - **It writes nothing and opens no link session.**
 - **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.

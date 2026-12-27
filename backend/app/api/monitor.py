@@ -5,7 +5,7 @@ are coming, and the next Termine while nothing runs. The credential is the Stati
 device cookie (api/incident_link · enrolled_terminal), so a PC that is set up as a terminal shows
 the monitor too, and renewing the terminal key ends both.
 
-⚠️ Numbers only, never a name or a personnel id (owner, 27.12.2026): the screen hangs where
+⚠️ Numbers only, never a name or a personnel id: the screen hangs where
 everybody can read it. ⚠️ It opens no link session and writes nothing.
 
 An alarm that waits in the Divera pool is shown like a running Einsatz. A second alarm during an
@@ -14,28 +14,38 @@ Einsatz is not opened by itself, and the wall must not keep quiet about it.
 
 import datetime
 import uuid
+from collections import Counter
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import connector_state, divera_events
+from .. import connector_state, divera_events, routing
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
-from ..divera import alarm_time, incident_answers
-from ..divera_responses import summarise
+from ..divera import alarm_time, incident_answers, person_by_ucr
+from ..divera_responses import cached_qualifications, summarise
 from ..models import ConnectorState, DiveraEmergency, Incident
+from ..schemas import MonitorConfig
+from .config import stored_document
 from .incident_link import enrolled_terminal, open_incident_rows
 
 router = APIRouter(prefix="/monitor", tags=["monitor"])
 
 #: A waiting alarm leaves the wall after this long: it is over, or somebody forgot to discard it.
 WAITING_MAX_AGE = datetime.timedelta(hours=6)
+#: Without a list of its own a station sees at most this many Qualifikationen.
+CATEGORIES_SHOWN = 8
 #: Without a good answer from Divera for this long, the monitor says so. The poll runs every
 #: 30 s, during an Einsatz every 120 s.
 FEED_STALE_AFTER = datetime.timedelta(minutes=5)
+
+
+class MonitorCategory(BaseModel):
+    name: str
+    count: int
 
 
 class MonitorAlarm(BaseModel):
@@ -50,6 +60,10 @@ class MonitorAlarm(BaseModel):
     #: None = no answers known, which is not the same as «nobody is coming»
     coming: int | None
     not_coming: int | None
+
+    #: how many of those coming hold each Qualifikation; one person counts in each of theirs
+    categories: list[MonitorCategory]
+    route: routing.MonitorRoute | None
 
 
 class MonitorFeed(BaseModel):
@@ -68,26 +82,52 @@ def _aware(at: datetime.datetime) -> datetime.datetime:
     return at if at.tzinfo else at.replace(tzinfo=datetime.UTC)
 
 
-def _alarm(row: Incident | DiveraEmergency, at: datetime.datetime, answers: dict, exercise: bool) -> MonitorAlarm:
+def count_categories(coming: list[str], ucr_of: dict[str, str], chosen: list[str]) -> list[MonitorCategory]:
+    """How many of `coming` (our personnel ids) hold each Qualifikation. `chosen` names the station's
+    own list, shown at 0 too; a name Divera does not know is left out, because its 0 would be a lie."""
+    known = cached_qualifications()
+    if known is None or not coming:
+        return []
+    count = Counter(name for person in coming for name in known.of.get(ucr_of.get(person, ""), ()))
+    if not chosen:
+        return [MonitorCategory(name=n, count=count[n]) for n in known.names if count[n]][:CATEGORIES_SHOWN]
+    by_fold = {n.casefold(): n for n in known.names}
+    names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
+    return [MonitorCategory(name=n, count=count[n]) for n in names]
+
+
+def _alarm(
+    row: Incident | DiveraEmergency,
+    at: datetime.datetime,
+    answers: dict,
+    exercise: bool,
+    ucr_of: dict[str, str],
+    config: MonitorConfig,
+) -> MonitorAlarm:
     counts = answers.get("counts") or {}
+    lat, lng = (float(row.lat), float(row.lng)) if row.lat is not None and row.lng is not None else (None, None)
     return MonitorAlarm(
         id=row.id,
         title=row.title,
         address=row.address,
         text=row.text,
-        lat=float(row.lat) if row.lat is not None else None,
-        lng=float(row.lng) if row.lng is not None else None,
+        lat=lat,
+        lng=lng,
         alarmed_at=_aware(at),
         is_exercise=exercise,
         coming=counts.get("coming"),
         not_coming=counts.get("not_coming"),
+        categories=count_categories(answers.get("coming") or [], ucr_of, config.categories),
+        route=routing.route(config.station, (lng, lat) if lng is not None and lat is not None else None, row.address),
     )
 
 
 async def _alarms(db: AsyncSession, now: datetime.datetime) -> list[MonitorAlarm]:
     """Everything that runs or waits: a real alarm before an Übung, then the newest first."""
+    config = (await stored_document(db))[0].monitor
+    ucr_of = {person: ucr for ucr, person in (await person_by_ucr(db)).items()}
     out = [
-        _alarm(inc, inc.started_at, await incident_answers(db, inc.id, now), inc.is_exercise)
+        _alarm(inc, inc.started_at, await incident_answers(db, inc.id, now), inc.is_exercise, ucr_of, config)
         for inc in await open_incident_rows(db)
     ]
     waiting = (
@@ -100,7 +140,9 @@ async def _alarms(db: AsyncSession, now: datetime.datetime) -> list[MonitorAlarm
         )
     ).scalars()
     out += [
-        _alarm(em, alarm_time(em.ts_create) or em.received_at, summarise([em.responses_json or {}]), False)
+        _alarm(
+            em, alarm_time(em.ts_create) or em.received_at, summarise([em.responses_json or {}]), False, ucr_of, config
+        )
         for em in waiting.all()
     ]
     return sorted(out, key=lambda a: (a.is_exercise, -a.alarmed_at.timestamp()))

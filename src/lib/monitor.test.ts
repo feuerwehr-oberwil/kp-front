@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { readAlarmText } from './monitor'
+import { readAlarmText, routeBounds } from './monitor'
+
+it('frames the way together with the place', () => {
+  expect(routeBounds([[7.5, 47.5], [7.6, 47.4]], [7.7, 47.6])).toEqual([7.5, 47.4, 7.7, 47.6])
+})
 
 describe('readAlarmText', () => {
   it('takes the marching order apart from the message', () => {
