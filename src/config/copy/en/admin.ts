@@ -258,7 +258,6 @@ export const adminCopy: Localizable<AdminCopy> = {
         none: 'Plans, layers and checklists are uploaded one by one.',
         hint: 'What comes from SharePoint is changed there: a plan uploaded by hand is for when it is urgent, and stays until the next sync.',
         expired: 'Secret expired',
-        failing: 'failed',
         folders: 'Folders in SharePoint',
         foldersHint: 'Leave empty what does not come from SharePoint.',
         site: 'Site address',

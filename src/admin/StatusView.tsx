@@ -13,7 +13,8 @@ import { appConfig } from './adminAppConfig'
 import { attentionTarget, attentionText } from './attention'
 import { ChangeList } from './ChangeList'
 import { useConfig } from './ConfigContext'
-import { connectorHealth } from './connectorHealth'
+import { areaTone, connectorHealth, pollsFor } from './connectorHealth'
+import { connectorLabel } from './connectorLabel'
 import { openSetupSteps } from './setupSteps'
 import type { SharePointStatus } from './SharePointCard'
 import type { SystemResponse } from './systemTypes'
@@ -76,8 +77,9 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
     }
     for (const area of sharePoint.areas) {
       const name = S.spAreas[area.area] ?? area.area
-      if (!['ok', 'unchanged', 'pending'].includes(area.status) && !(days !== null && days < 0)) {
-        todos.push({ id: area.area, tone: 'err', go: 'verbindungen#plaene', title: `${name}: ${S.spStates[area.status] ?? area.status}`, detail: area.detail ?? undefined })
+      const tone = areaTone(area.status)
+      if ((tone === 'err' || tone === 'warn') && !(days !== null && days < 0)) {
+        todos.push({ id: area.area, tone, go: 'verbindungen#plaene', title: `${name}: ${S.spStates[area.status] ?? area.status}`, detail: area.detail ?? undefined })
       }
       if (area.objectsWithoutCoordinates > 0) {
         todos.push({ id: 'coords', tone: 'warn', go: 'objektplaene', title: fillTemplate(C.noPosition, { n: area.objectsWithoutCoordinates }), detail: C.noPositionDetail })
@@ -89,6 +91,17 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
   }
   const leavers = system.connectors?.find((c) => c.id === 'divera_personnel')?.counts?.staleOutstanding ?? 0
   if (leavers > 0) todos.push({ id: 'leavers', tone: 'warn', go: 'mannschaft', title: fillTemplate(S.connLeavers, { n: leavers }) })
+
+  // a failing connection is on the attention list; one that only fell silent is on none
+  const now = at.getTime()
+  const silent = (system.connectors ?? []).filter((c) => pollsFor(c.id) && connectorHealth(c, now).tone === 'warn')
+  for (const c of silent) {
+    todos.push({
+      id: c.id, tone: 'warn', title: `${connectorLabel(c.id)}: ${S.connStale}`,
+      detail: fillTemplate(appConfig.copy.admin.jobs.lastWorked, { when: fmtRelTime(c.lastSuccess) }),
+      go: attentionTarget({ area: 'connector', count: 1, since: null, error: null, connector: c.id, detail: null }),
+    })
+  }
 
   const steps = openSetupSteps(system.setup, draft)
   const first = steps.filter((s) => s.first)
@@ -102,7 +115,6 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
       : first.length ? fillTemplate(first.length === 1 ? C.oneStep : C.manySteps, { n: first.length })
         : C.allFine
 
-  const now = at.getTime()
   const running = (['divera_alarms', 'divera_personnel', 'roster_snapshot', 'traccar'] as const).flatMap((id) => {
     const conn = system.connectors?.find((c) => c.id === id && c.configured)
     return conn && conn.lastSuccess && connectorHealth(conn, now).tone === 'on' ? [{ id, when: conn.lastSuccess }] : []

@@ -311,7 +311,6 @@ export const adminCopy = {
         none: 'Pläne, Ebenen und Checklisten werden einzeln hochgeladen.',
         hint: 'Was aus SharePoint kommt, wird dort geändert: Ein von Hand hochgeladener Plan geht nur, wenn es eilt, und bleibt bis zum nächsten Abgleich.',
         expired: 'Secret abgelaufen',
-        failing: 'fehlgeschlagen',
         folders: 'Ordner in SharePoint',
         foldersHint: 'Leer lassen, was nicht aus SharePoint kommt.',
         site: 'Adresse der Site',

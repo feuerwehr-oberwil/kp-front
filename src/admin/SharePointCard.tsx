@@ -9,6 +9,7 @@ import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
+import { areaTone } from './connectorHealth'
 import { Card, EmptyState, ProgressBar, ResultChip, StatusBadge, fmtDateTime } from './ui'
 import { useCellLabels } from './useCellLabels'
 
@@ -69,15 +70,6 @@ function progressLabel(C: typeof appConfig.copy.admin.system, p: SharePointProgr
  *  find an afternoon and somebody with tenant access — the renewal is a portal visit, not a
  *  five-minute job, and the failure it prevents is total. */
 const SECRET_WARN_DAYS = 60
-
-/** An area's state as a badge tone. `unchanged` is a success — the folder simply had nothing
- *  new in it, which is what almost every poll finds. */
-function areaTone(status: string): 'on' | 'off' | 'warn' | 'err' {
-  if (status === 'ok' || status === 'unchanged') return 'on'
-  if (status === 'auth_failed' || status === 'error') return 'err'
-  if (status === 'pending') return 'off'
-  return 'warn'
-}
 
 /**
  * SharePoint-Anbindung — the card that exists because this connector's likeliest end is silence.

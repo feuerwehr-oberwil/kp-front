@@ -345,9 +345,11 @@ def _short(value: Any) -> str:
 def _entry(item: Any) -> str:
     if isinstance(item, dict):
         name = item.get("label") or item.get("title") or item.get("id") or item.get("key") or item.get("symbol")
+        if isinstance(name, dict):  # one name per language
+            name = name.get("de") or next(iter(name.values()), None)
         if name:
             return f"«{name}»"
-    return _short(item)
+    return f"«{item}»" if isinstance(item, str) else _short(item)
 
 
 def _list_change(old: list[Any], new: list[Any]) -> dict[str, list[str]]:

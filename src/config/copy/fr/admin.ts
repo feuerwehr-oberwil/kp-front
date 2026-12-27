@@ -258,7 +258,6 @@ export const adminCopy: Localizable<AdminCopy> = {
         none: 'Plans, couches et check-lists sont téléversés un par un.',
         hint: 'Ce qui vient de SharePoint se modifie là-bas : un plan téléversé à la main est réservé à l’urgence et reste jusqu’à la prochaine synchronisation.',
         expired: 'Secret expiré',
-        failing: 'échoué',
         folders: 'Dossiers dans SharePoint',
         foldersHint: 'Laisser vide ce qui ne vient pas de SharePoint.',
         site: 'Adresse du site',
