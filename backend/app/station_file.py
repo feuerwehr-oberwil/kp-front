@@ -10,11 +10,13 @@ The setting names are the schema's own (app/schemas · DeploymentConfigIn). Used
 nothing here touches the network or the database.
 """
 
+import hashlib
 import json
 import re
 import textwrap
 from types import UnionType
 from typing import Any, Union, get_args, get_origin
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -123,6 +125,41 @@ def comparable(document: dict[str, Any]) -> dict[str, Any]:
     if isinstance(out.get("identity"), dict):
         out["identity"] = {k: v for k, v in out["identity"].items() if k != "assets"}
     return out
+
+
+_MASKED = re.compile(r"^https?://[^/]+/…#[0-9a-f]{8}$")
+
+
+def mask_webhook(address: str) -> str:
+    """``https://host/…#<fingerprint>``: which webhook it is, without the secret most of them carry."""
+    if _MASKED.match(address):
+        return address
+    try:
+        parts = urlsplit(address)
+        place = f"{parts.scheme or 'https'}://{parts.hostname or 'unreadable'}"
+    except ValueError:
+        place = "https://unreadable"
+    return f"{place}/…#{hashlib.sha256(address.encode()).hexdigest()[:8]}"
+
+
+def masked(document: dict[str, Any]) -> dict[str, Any]:
+    """The document as a file may hold it. ⚠️ ``station.yaml`` and ``.station/`` are committed."""
+    hooks = (document.get("alarms") or {}).get("webhooks")
+    if not hooks:
+        return document
+    return {**document, "alarms": {**document["alarms"], "webhooks": [mask_webhook(h) for h in hooks]}}
+
+
+def unmasked(document: dict[str, Any], known: list[str]) -> dict[str, Any]:
+    """``document`` with the real webhook addresses back, out of ``known``; one written in full stays.
+    Raises when a fingerprint belongs to none of them – a folder pushed to another station."""
+    hooks = (document.get("alarms") or {}).get("webhooks")
+    if not hooks:
+        return document
+    real = {mask_webhook(address): address for address in known}
+    if lost := [h for h in hooks if _MASKED.match(h) and h not in real]:
+        raise StationFileError(f"alarms.webhooks: write the whole address of {', '.join(lost)}, this station lacks it")
+    return {**document, "alarms": {**document["alarms"], "webhooks": [real.get(h, h) for h in hooks]}}
 
 
 def _without_nulls(value: Any) -> Any:
@@ -244,7 +281,7 @@ def render(document: dict[str, Any], *, notes: dict[str, list[str]] | None = Non
     """The ``station.yaml`` of a config document. ``notes`` adds comment lines under a chapter's
     heading (app/station puts the state of the connections there)."""
     stated = DeploymentConfigIn.model_validate(document, context={"stored": True})
-    values = comparable(stated.model_dump(mode="json", exclude_defaults=True))
+    values = masked(comparable(stated.model_dump(mode="json", exclude_defaults=True)))
     for layer in values.get("referenceLayers") or []:
         if layer.get("geojson"):
             layer["geojson"] = _LAYER_URL.sub(r"layers/\1.geojson", layer["geojson"])

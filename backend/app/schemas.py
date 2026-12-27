@@ -2253,7 +2253,7 @@ class AlarmsConfig(BaseModel):
     # logged, and NEVER blocks intake. Example receiver: a kp-rueck QR-slip adapter.
     webhooks: list[str] = Field(
         default_factory=list,
-        description="Addresses that get a message for every new Einsatz. An address often is a secret.",
+        description="Addresses that get a message for every new Einsatz. A stored one shows as host and fingerprint; write a new one in full.",
     )
     # Station alarm groups for the Alarmierungs-/Ausrückzeiten grid (rapport form, paper
     # Erfassungsblatt, milestone webhook, stats export). Empty (default) hides the grid

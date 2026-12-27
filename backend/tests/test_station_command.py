@@ -256,3 +256,45 @@ async def test_a_key_is_set_from_stdin_and_never_comes_back(client, admin_login,
     listed = await _key_command(client, argparse.Namespace(action="list", name=None))
     assert listed["stt_api_key"] == "stored"
     assert "geheim" not in json.dumps(listed)
+
+
+HOOK = "https://status.example.ch/api/hook?secret=sehr-geheim-123"
+
+
+async def test_a_webhook_secret_never_reaches_the_folder_and_survives_a_push(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    for file in folder.rglob("*"):
+        assert not file.is_file() or b"sehr-geheim" not in file.read_bytes(), file
+    assert "https://status.example.ch/…#" in (folder / "station.yaml").read_text(encoding="utf-8")
+    assert (await diff(client, folder))[0].empty
+
+    _edit(folder, "contactIntervalMin: 5", "contactIntervalMin: 4")
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+    assert "sehr-geheim" not in (await client.get("/api/admin/changes")).text
+
+
+async def test_a_new_webhook_is_written_in_full_and_an_undo_brings_a_removed_one_back(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    text = (folder / "station.yaml").read_text(encoding="utf-8")
+    line = next(x for x in text.split("\n") if "status.example.ch/…#" in x)
+    _edit(
+        folder,
+        line,
+        line.split("webhooks:")[0] + "webhooks: ['https://neu.example.ch/h?token=x']"
+        if "webhooks:" in line
+        else "    - https://neu.example.ch/h?token=x",
+    )
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == ["https://neu.example.ch/h?token=x"]
+    assert "token=x" not in (folder / "station.yaml").read_text(encoding="utf-8")
+    await undo(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+
+
+async def test_a_masked_webhook_of_another_station_stops_the_push(client, folder):
+    _edit(folder, "  # webhooks: []", "  webhooks: ['https://fremd.example.ch/…#0a1b2c3d']\n  # webhooks: []")
+    with pytest.raises(StationError, match="whole address"):
+        await push(client, folder, BASE)

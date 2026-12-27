@@ -18,7 +18,7 @@ A station folder holds everything a station sets up, and a push sends only what 
 
 The live station wins: a setting or file that changed on BOTH sides since the last pull stops the
 push and is named. What SharePoint, a snapshot store or the app itself delivers is not in the
-folder. Logins, PINs and `.env` never are. Every command takes ``--json``.
+folder. Logins, PINs, `.env` and the secret in a webhook address never are. Every command takes ``--json``.
 
 Sign-in: ``KP_BASE_URL`` (remembered after the first pull) and ``KP_ADMIN_SECRET`` – the
 deployment's Adminschlüssel, or better the agent's own key (Verwaltung › Verbindungen › Agenten).
@@ -47,7 +47,18 @@ from .checklist_templates import template_problem
 from .config_guard import emptied_declared_sections
 from .schemas import DeploymentConfigIn
 from .services.vehicle_inventory import inventory_problem
-from .station_file import HIDDEN, StationFileError, changes, comparable, layer_files, merge, parse, render
+from .station_file import (
+    HIDDEN,
+    StationFileError,
+    changes,
+    comparable,
+    layer_files,
+    masked,
+    merge,
+    parse,
+    render,
+    unmasked,
+)
 
 STATE = ".station/state.json"
 UNDO = ".station/undo"
@@ -95,6 +106,8 @@ class Live:
     #: how many datasets come from somewhere else, per source («sharepoint»: 336)
     delivered: dict[str, int]
     credentials: list[dict[str, Any]]
+    #: the real addresses behind the masked ones in ``document`` (station_file · masked)
+    webhooks: list[str] = field(default_factory=list)
     #: sections the app keeps itself; a write replaces the whole document, so they go back as read
     kept: dict[str, Any] = field(default_factory=dict)
 
@@ -190,7 +203,7 @@ def read_state(folder: Path) -> dict[str, Any]:
     except ValueError as e:
         raise StationError(f"{STATE} is damaged ({e}). Restore it from git, or run `station pull --theirs`.") from e
     # a build with new settings must not read them as «removed in the folder»
-    return {**state, "document": comparable(_normal(state["document"]))}
+    return {**state, "document": masked(comparable(_normal(state["document"])))}
 
 
 def _normal(document: dict[str, Any]) -> dict[str, Any]:
@@ -294,13 +307,14 @@ async def read_live(client: httpx.AsyncClient) -> Live:
             suffix = Path(url).suffix or ".png"
             files[f"branding:{slot}"] = {"path": f"branding/{slot}{suffix}", "version": url, "url": url}
     return Live(
-        comparable(_normal(config)),
+        masked(comparable(_normal(config))),
         config["version"],
         files,
         objects,
         placed,
         delivered,
         credentials,
+        (config.get("alarms") or {}).get("webhooks") or [],
         {k: config[k] for k in HIDDEN if k in config},
     )
 
@@ -378,6 +392,10 @@ async def compare(client: httpx.AsyncClient, folder: Path, state: dict[str, Any]
 def check_files(folder: Path, plan: Plan, live: Live) -> list[str]:
     """Everything the server would refuse, before the first byte is sent."""
     problems: list[str] = []
+    try:
+        unmasked(plan.document, live.webhooks)
+    except StationFileError as e:
+        problems.append(f"station.yaml: {e}")
     for found, path in plan.upload.items():
         data = (folder / path).read_bytes()
         if path.endswith((".json", ".geojson")):
@@ -578,7 +596,7 @@ async def _keep(client: httpx.AsyncClient, folder: Path, live: Live, plan: Plan)
         else:
             kept[found] = {"path": path, "data": None}
     objects = {oid: live.objects.get(oid) for oid in plan.objects}
-    return {"document": live.document, "files": kept, "objects": objects}
+    return {"document": live.document, "webhooks": live.webhooks, "files": kept, "objects": objects}
 
 
 async def _send(client: httpx.AsyncClient, folder: Path, live: Live, plan: Plan) -> None:
@@ -594,7 +612,7 @@ async def _send(client: httpx.AsyncClient, folder: Path, live: Live, plan: Plan)
         _answer(
             await client.put(
                 "/api/config",
-                json={**plan.document, **live.kept},
+                json={**unmasked(plan.document, live.webhooks), **live.kept},
                 headers={"If-Match": live.version},
                 params={"force": "true"} if plan.emptied else {},
             ),
@@ -652,6 +670,7 @@ async def undo(client: httpx.AsyncClient, folder: Path, base: str) -> list[str]:
     except FileNotFoundError as e:
         raise StationError("There is no push to take back from this folder.") from e
     live = await read_live(client)
+    live.webhooks += kept.get("webhooks") or []  # one the push removed comes back whole
     after = kept["after"]
     document, clashes = merge(after["document"], kept["document"], live.document)
     left = [f"station.yaml: {c}" for c in clashes]

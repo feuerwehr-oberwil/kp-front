@@ -44,6 +44,8 @@ The chapters of `station.yaml` have the names of the pages in the Verwaltung.
 - Keys and passwords. `station.yaml` says which are set. `station secret set <name>` asks for one.
 - Logins, PINs and people. They live in the Verwaltung, or come from Divera.
 - Files a connection delivers, such as plans from SharePoint. Change them at their source.
+- The secret in a webhook address. `alarms.webhooks` shows `https://host/…#fingerprint`. A push keeps the
+  real address. Write a new address in full; the next pull masks it.
 - `.env`. It belongs to the server.
 
 `station pull` writes `station.yaml` again. Keep your own notes in a README.
@@ -90,7 +92,8 @@ access at once.
 | with «Lesen und ändern»: change those, set a password | reach logins, PINs, people, Einsätze |
 | undo a change | see the links the station hands out, or create keys |
 
-⚠️ `alarms.webhooks` is a setting, so a key reads it. A webhook address often is a secret.
+⚠️ The API answers a key with the full webhook addresses, because a write replaces the whole document.
+Only the folder masks them.
 
 The list of allowed routes is `backend/app/auth/agent_keys.py`. A route that is not on it is closed.
 

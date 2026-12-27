@@ -5319,7 +5319,7 @@ export interface components {
             captureWindowHours?: number;
             /**
              * Webhooks
-             * @description Addresses that get a message for every new Einsatz. An address often is a secret.
+             * @description Addresses that get a message for every new Einsatz. A stored one shows as host and fingerprint; write a new one in full.
              */
             webhooks?: string[];
             /**
