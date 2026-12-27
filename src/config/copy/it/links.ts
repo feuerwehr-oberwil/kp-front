@@ -48,6 +48,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     noMap: 'Carta non disponibile',
     restarting: 'Lo schermo si riavvia …',
     idle: 'Nessun intervento in corso',
+    stillOpen: 'Ancora aperto in KP Front: {names}',
     feedLost: 'Nessuna connessione a Divera dalle {time}',
     feedNever: 'Nessuna connessione a Divera',
     news: 'Messaggi',

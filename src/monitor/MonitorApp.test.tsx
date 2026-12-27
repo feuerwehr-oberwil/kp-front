@@ -70,6 +70,16 @@ describe('the wall monitor', () => {
     expect(screen.queryByText('Übung 3')).toBeNull()
   })
 
+  it('gives the wall back 12 hours after an alarm nobody closed, and names it', async () => {
+    const old = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString()
+    await show(answer({ alarms: [alarm({ title: 'Vergessen', alarmed_at: old(13) })] }))
+    expect(screen.getByRole('status').textContent).toBe('Noch offen in KP Front: Vergessen')
+    cleanup()
+    await show(answer({ alarms: [alarm({ title: 'Läuft', alarmed_at: old(11) }), alarm({ id: 'b', title: 'Vergessen', alarmed_at: old(300) })] }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Läuft')
+    expect(screen.queryByText('Vergessen')).toBeNull()
+  })
+
   it('keeps the alarm up when the server is gone, and says the screen is not current', async () => {
     await show(answer({ alarms: [alarm()] }))
     vi.mocked(fetchMonitor).mockRejectedValue(new ApiError(0, 'offline'))

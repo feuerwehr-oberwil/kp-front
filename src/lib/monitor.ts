@@ -13,6 +13,16 @@ export const MONITOR_PATH = '/monitor'
 
 export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor')
 
+/** An Einsatz that nobody closed must not hold the wall for weeks: this long after its alarm the wall
+ *  goes back to waiting and only names it. */
+const ON_THE_WALL_MS = 12 * 3_600_000
+
+/** The alarms the wall shows, and the older ones that are still open in KP Front. */
+export function splitAlarms(alarms: MonitorAlarm[], now: number): { shown: MonitorAlarm[]; open: MonitorAlarm[] } {
+  const fresh = (a: MonitorAlarm) => now - Date.parse(a.alarmed_at) < ON_THE_WALL_MS
+  return { shown: alarms.filter(fresh), open: alarms.filter((a) => !fresh(a)) }
+}
+
 /** The frame that holds the whole way and the place it leads to. */
 export function routeBounds(line: MonitorRoute['line'], place: [number, number]): [number, number, number, number] {
   const lngs = [...line.map((p) => p[0]), place[0]]

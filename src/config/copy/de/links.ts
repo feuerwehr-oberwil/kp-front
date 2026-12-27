@@ -58,6 +58,7 @@ export const linksCopy = {
     noMap: 'Karte nicht verfügbar',
     restarting: 'Anzeige startet neu …',
     idle: 'Kein laufender Einsatz',
+    stillOpen: 'Noch offen in KP Front: {names}',
     feedLost: 'Keine Verbindung zu Divera seit {time}',
     feedNever: 'Keine Verbindung zu Divera',
     news: 'Mitteilungen',
