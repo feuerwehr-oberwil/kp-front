@@ -334,6 +334,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Changes */
+        get: operations["list_changes_api_admin_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/changes/{change_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Change
+         * @description Take one change back. 409 when something newer changed the same setting or file.
+         */
+        post: operations["undo_change_api_admin_changes__change_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config": {
         parameters: {
             query?: never;
@@ -3987,6 +4024,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Backup
+         * @description A backup that ``scripts/backup.sh`` did not make reports itself here once it is verified.
+         */
+        post: operations["report_backup_api_system_backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/integrations/credentials": {
         parameters: {
             query?: never;
@@ -5683,6 +5740,43 @@ export interface components {
             workspace_rev: number;
             /** Receipt */
             receipt?: ("current" | "superseded" | "missing") | null;
+        };
+        /** Change */
+        Change: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "settings" | "file" | "key";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by?: string | null;
+            /**
+             * Agent
+             * @default false
+             */
+            agent?: boolean;
+            /** Source */
+            source?: string | null;
+            /** Settings */
+            settings?: components["schemas"]["SettingChange"][];
+            /** Title */
+            title?: string | null;
+            /** Dataset */
+            dataset?: string | null;
+            /** Action */
+            action?: string | null;
+            /**
+             * Undoable
+             * @default false
+             */
+            undoable?: boolean;
         };
         /**
          * ClientError
@@ -9836,6 +9930,24 @@ export interface components {
             text?: string | null;
         };
         /**
+         * SettingChange
+         * @description One setting: ``was``/``now``, or for a list what came, went and was edited.
+         */
+        SettingChange: {
+            /** Path */
+            path: string;
+            /** Was */
+            was?: unknown;
+            /** Now */
+            now?: unknown;
+            /** Added */
+            added?: string[] | null;
+            /** Removed */
+            removed?: string[] | null;
+            /** Edited */
+            edited?: string[] | null;
+        };
+        /**
          * SetupConfig
          * @description Which rows of the «Einrichtung» card this station ticked off by hand.
          *
@@ -11058,6 +11170,71 @@ export interface operations {
             };
             cookie?: {
                 admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_changes_api_admin_changes_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_change_api_admin_changes__change_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+                access_token?: string | null;
             };
         };
         requestBody?: never;
@@ -17644,6 +17821,35 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_backup_api_system_backup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -303,20 +303,35 @@ def merge(
     return out, conflicts
 
 
-def changes(old: dict[str, Any], new: dict[str, Any], path: str = "") -> list[str]:
-    """What turns ``old`` into ``new``, one readable line per setting; list entries by their id."""
-    out: list[str] = []
+def change_list(old: dict[str, Any], new: dict[str, Any], path: str = "") -> list[dict[str, Any]]:
+    """What turns ``old`` into ``new``, one entry per setting: ``path`` with ``was``/``now``, or for a
+    list the names of what was ``added``, ``removed`` and ``edited`` (all empty = a new order)."""
+    out: list[dict[str, Any]] = []
     for key in {**old, **new}:
         a, b = old.get(key), new.get(key)
         here = f"{path}.{key}" if path else key
         if a == b:
             continue
         if isinstance(a, dict) and isinstance(b, dict):
-            out += changes(a, b, here)
+            out += change_list(a, b, here)
         elif isinstance(a, list) and isinstance(b, list):
-            out += _list_changes(a, b, here)
+            out.append({"path": here, **_list_change(a, b)})
         else:
-            out.append(f"{here}: {_short(a)} → {_short(b)}")
+            out.append({"path": here, "was": a, "now": b})
+    return out
+
+
+def changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """``change_list`` as one readable line per change."""
+    out: list[str] = []
+    for c in change_list(old, new):
+        if "added" not in c:
+            out.append(f"{c['path']}: {_short(c['was'])} → {_short(c['now'])}")
+            continue
+        lines = (
+            [f"+ {n}" for n in c["added"]] + [f"− {n}" for n in c["removed"]] + [f"{n} changed" for n in c["edited"]]
+        )
+        out += [f"{c['path']}: {line}" for line in lines or ["new order"]]
     return out
 
 
@@ -335,13 +350,14 @@ def _entry(item: Any) -> str:
     return _short(item)
 
 
-def _list_changes(old: list[Any], new: list[Any], path: str) -> list[str]:
+def _list_change(old: list[Any], new: list[Any]) -> dict[str, list[str]]:
     def key(item: Any) -> str:
         own = (item.get("id") or item.get("key")) if isinstance(item, dict) else None
         return str(own) if own else json.dumps(item, sort_keys=True, ensure_ascii=False)
 
     a, b = {key(i): i for i in old}, {key(i): i for i in new}
-    out = [f"{path}: + {_entry(b[k])}" for k in b if k not in a]
-    out += [f"{path}: − {_entry(a[k])}" for k in a if k not in b]
-    out += [f"{path}: {_entry(b[k])} changed" for k in b if k in a and a[k] != b[k]]
-    return out or [f"{path}: new order"]
+    return {
+        "added": [_entry(b[k]) for k in b if k not in a],
+        "removed": [_entry(a[k]) for k in a if k not in b],
+        "edited": [_entry(b[k]) for k in b if k in a and a[k] != b[k]],
+    }

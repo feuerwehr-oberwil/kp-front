@@ -459,6 +459,14 @@ async def get_system(
 
     attention = await _guarded(db, "attention section", read_attention)
 
+    async def read_backup() -> str | None:
+        from .. import connector_state
+
+        states = await connector_state.states(db, (connector_state.BACKUP,))
+        return states[connector_state.BACKUP]["lastSuccess"]
+
+    backup = await _guarded(db, "backup section", read_backup)
+
     return {
         "version": version,
         "database": database,
@@ -484,4 +492,15 @@ async def get_system(
         # the heartbeat fails the monitor with. Empty on a good day; null when the read failed, so
         # a failure never reads as «Alles in Ordnung».
         "attention": attention,
+        # When the last backup was reported; null = never. A station whose host backs it up on its
+        # own is null too, so the page says «nicht gemeldet» and never «no backup».
+        "lastBackup": backup,
     }
+
+
+@router.post("/backup", status_code=204)
+async def report_backup(_admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> None:
+    """A backup that ``scripts/backup.sh`` did not make reports itself here once it is verified."""
+    from .. import connector_state
+
+    await connector_state.record(db, connector_state.BACKUP, ok=True)

@@ -1094,6 +1094,30 @@ class DeploymentConfigHistory(Base):
     agent: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
+class ReferenceHistory(Base):
+    """What an upload or a deletion replaced: a map layer, a checklist, a board template
+    (app/reference_history) – the way back for the files, as ``DeploymentConfigHistory`` is for the
+    settings. ``storage_key`` NULL = there was nothing before."""
+
+    __tablename__ = "reference_history"
+    __table_args__ = (Index("ix_reference_history_dataset", "dataset_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dataset_id: Mapped[str] = mapped_column(Text, nullable=False)
+    #: 'created' | 'replaced' | 'deleted'
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: the file as it was, kept until the entry is pruned
+    storage_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: the dataset's version after the change (the last one it had, for a deletion)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    agent: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
 class AgentKey(Base):
     """One tool's own key to the Verwaltung (auth/agent_keys). Only its hash is stored; a revoked
     key keeps its row, because the change history names it."""

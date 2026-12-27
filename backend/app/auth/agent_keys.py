@@ -46,6 +46,7 @@ _READ = {
     ("GET", "/api/objects/position-search"),
     ("GET", "/api/objects/{object_id}/position/history"),
     ("GET", "/api/system"),
+    ("GET", "/api/admin/changes"),
     ("GET", "/api/integrations/credentials"),
     ("GET", "/api/integrations/credentials-audit"),
     ("GET", "/api/sharepoint/status"),
@@ -56,6 +57,8 @@ _READ = {
     ("GET", "/ready"),
 }
 _CHANGE = {
+    ("POST", "/api/admin/changes/{change_id}/undo"),
+    ("POST", "/api/system/backup"),
     ("PUT", "/api/config"),
     ("POST", "/api/config/history/{entry_id}/restore"),
     ("POST", "/api/branding/{slot}"),
