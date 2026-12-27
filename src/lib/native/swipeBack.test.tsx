@@ -3,7 +3,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-type Sent = { key: string; area: number[]; from?: string }
+type Sent = { key: string; area: number[]; from?: string; none?: true }
 let sent: Sent[]
 let app: Awaited<ReturnType<typeof load>>
 
@@ -15,7 +15,7 @@ async function load() {
   return { ...swipe, ...layer, ...route }
 }
 
-const keys = () => sent.map((m) => (m.from ? `${m.key}<${m.from}` : m.key))
+const keys = () => sent.map((m) => (m.none ? `${m.key}-` : m.from ? `${m.key}<${m.from}` : m.key))
 /** A menu whose choice is over: long enough ago to be no hand-over any more. */
 const later = () => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000)
 
@@ -48,11 +48,27 @@ it('a page opened from a menu goes back to the page without the menu, and leaves
   await waitFor(() => expect(app.appHistoryDepth()).toBe(1))
   menu.rerender({ open: false })
   app.pushAppEntry('/besuche')
-  expect(keys()).toEqual(['clean', 'd1<clean'])
+  // the menu's picture is of the page before it: a visit opened at once has its own
+  app.pushAppEntry('/besuche/1')
+  expect(keys()).toEqual(['clean', 'd1<clean', 'd2'])
   await new Promise((r) => setTimeout(r, 5))
+  await act(app.stepBack)
   await act(app.stepBack)
   await waitFor(() => expect(app.appHistoryDepth()).toBe(0))
   expect(app.askSwipe()).toBeNull()
+})
+
+it('a level that was stepped over has no picture, one that was walked back to keeps its own', async () => {
+  const { useHistoryTrail } = await import('../historyTrail')
+  const trail = renderHook(() => useHistoryTrail('list', (a, b) => a === b))
+  act(() => trail.result.current.go(['list', 'device', 'chapter']))
+  await waitFor(() => expect(keys()).toEqual(['d0', 'd1-']))
+  act(() => trail.result.current.go(['list', 'device']))
+  await waitFor(() => expect(app.appHistoryDepth()).toBe(1))
+  act(() => trail.result.current.go(['list', 'other', 'chapter']))
+  await waitFor(() => expect(app.appHistoryDepth()).toBe(2))
+  expect(keys()).toEqual(['d0', 'd1-', 'd1-'])
+  trail.unmount()
 })
 
 it('a page over the app slides off the screen it covered', async () => {

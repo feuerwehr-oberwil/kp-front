@@ -12,7 +12,7 @@ export type Area = [number, number, number, number]
  *  it · `cover`: the screen with the layers that stay open under a covering page */
 export type PictureKey = `d${number}` | 'clean' | 'cover'
 
-type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey }): void } } } }
+type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey; none?: true }): void } } } }
 const bridge = () => (globalThis as Bridge).webkit?.messageHandlers?.kpSwipe
 
 /** the bars of the app, and any page's own head or foot (`data-bar`) */
@@ -43,24 +43,37 @@ export function contentArea(): Area {
  *  already hold the next page. */
 let area: Area | null = null
 let layers = false
+/** the picture under the layers went to the step their choice made: the next step has its own */
+let handedOver = false
 let layersGone = -Infinity
 /** a menu closes and its choice opens a page: the picture is the page without the menu */
 const HANDOVER_MS = 600
-const underLayer = () => layers || performance.now() - layersGone < HANDOVER_MS
+const underLayer = () => !handedOver && (layers || performance.now() - layersGone < HANDOVER_MS)
 
 if (bridge()) window.addEventListener('pointerdown', () => { if (!underLayer()) area = contentArea() }, { capture: true, passive: true })
 
 const send = (key: PictureKey, from?: PictureKey) => bridge()?.postMessage({ key, area: area ?? contentArea(), from })
 
+/** What the screen shows of the page a step leaves: that page (`shown`), another one while the page
+ *  has a picture from before (`kept`), or nothing, for a page stepped over (`never`). */
+export type LeftPage = 'shown' | 'kept' | 'never'
+
 /** The page on `depth` is about to be left for a deeper one. */
-export function pictureOfStep(depth: number): void {
-  if (bridge()) send(`d${depth}`, underLayer() ? 'clean' : undefined)
+export function pictureOfStep(depth: number, left: LeftPage): void {
+  if (!bridge() || left === 'kept') return
+  if (left === 'never') { bridge()?.postMessage({ key: `d${depth}`, area: area ?? contentArea(), none: true }); return }
+  const menu = underLayer()
+  send(`d${depth}`, menu ? 'clean' : undefined)
+  handedOver ||= menu
 }
 
 /** The first layer opens, or the last one is gone. */
 export function pictureUnderLayers(open: boolean): void {
   if (!bridge()) return
-  if (open && !underLayer()) send('clean')
+  if (open) {
+    if (!underLayer()) send('clean')
+    handedOver = false
+  }
   layers = open
   if (!open) layersGone = performance.now()
 }

@@ -25,7 +25,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import { pictureOfStep } from '../lib/swipePicture'
+import { pictureOfStep, type LeftPage } from '../lib/swipePicture'
 import { parsePlace, type PlaceQuery } from './place'
 
 /** Where a launch came from — only the viewer says so today */
@@ -136,9 +136,10 @@ export const flatStep = { [FLAT]: true }
 /** Does one step back from here only close a sheet, with the same page around it? */
 export const isFlatStep = () => !!(window.history.state as Record<string, unknown> | null)?.[FLAT]
 
-/** Push a same-document entry, counted (see above). `extra` rides along in the state. */
-export function pushAppEntry(href: string, extra?: Record<string, unknown>): void {
-  if (!extra?.[FLAT]) pictureOfStep(appHistoryDepth())
+/** Push a same-document entry, counted (see above). `extra` rides along in the state ·
+ *  `left`: what the screen still shows of the page under it (lib/swipePicture). */
+export function pushAppEntry(href: string, extra?: Record<string, unknown>, left: LeftPage = 'shown'): void {
+  if (!extra?.[FLAT]) pictureOfStep(appHistoryDepth(), left)
   window.history.pushState({ ...extra, [DOC]: docId, [DEPTH]: appHistoryDepth() + 1 }, '', href)
   standing = appHistoryDepth()
 }

@@ -22,7 +22,8 @@ const PAINT_MS = 700
 
 export function stepBack(): Promise<void> {
   return new Promise((done) => {
-    window.addEventListener('popstate', () => requestAnimationFrame(() => requestAnimationFrame(() => done())), { once: true })
+    // a menu's entry under the page is walked over first: paint only counts where the walk ends
+    window.addEventListener('popstate', () => whenSettled(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))), { once: true })
     setTimeout(done, PAINT_MS)
     window.history.back()
   })

@@ -49,7 +49,7 @@ function createTrail<T>(initial: T, show: (v: T) => void, popped: (gone: readonl
     same: (a: T, b: T) => a === b,
   }
   /** settled: bring the history to `wanted` */
-  function apply(): void {
+  function apply(walked = false): void {
     const target = t.wanted
     if (!t.mounted || !target) return
     // the history moved under us (StrictMode's clean-up walked back): re-read where we stand
@@ -57,12 +57,16 @@ function createTrail<T>(initial: T, show: (v: T) => void, popped: (gone: readonl
     const { back, push } = trailStep(t.levels, t.at, target, t.same)
     if (back > 0) {
       // the rest after landing – from the newest path asked for by then
-      walkBack(back, () => { t.at -= back; whenSettled(apply) })
+      walkBack(back, () => { t.at -= back; whenSettled(() => apply(true)) })
       return
     }
     t.wanted = null
     if (push > 0 && t.base === null) t.base = appHistoryDepth() - t.at
-    for (let i = push; i > 0; i--) pushAppEntry(window.location.href, flat(target[target.length - i]) ? flatStep : undefined)
+    for (let i = 0; i < push; i++) {
+      // the first step leaves the page on the screen, or one walked back to; one that changes its
+      // content on the way, and those above it, were never shown
+      pushAppEntry(window.location.href, flat(target[target.length - push + i]) ? flatStep : undefined, i > 0 || !t.same(t.levels[t.at], target[target.length - push - 1]) ? 'never' : walked ? 'kept' : 'shown')
+    }
     t.levels = [...target]
     t.at = target.length - 1
     show(target[t.at])
@@ -72,7 +76,7 @@ function createTrail<T>(initial: T, show: (v: T) => void, popped: (gone: readonl
     show(target[target.length - 1])
     const queued = t.wanted !== null
     t.wanted = target
-    if (!queued) queueMicrotask(() => whenSettled(apply))
+    if (!queued) queueMicrotask(() => whenSettled(() => apply()))
   }
   function onPop(e: Event): void {
     // a walk is someone leaving (or our own go()); only the user's back moves a level here
@@ -91,7 +95,7 @@ function createTrail<T>(initial: T, show: (v: T) => void, popped: (gone: readonl
     // mounted again on the same state (StrictMode's dev remount): its clean-up walked our entries
     // back, so stand on the path again once that has landed
     if (!t.wanted && t.base !== null && t.at > 0) t.wanted = t.levels.slice(0, t.at + 1)
-    if (t.wanted) whenSettled(apply)
+    if (t.wanted) whenSettled(() => apply())
     window.addEventListener('popstate', onPop)
     return () => {
       window.removeEventListener('popstate', onPop)
