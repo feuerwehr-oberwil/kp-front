@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, embed: null, map_key: null, ...over,
+  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, embed: null, weather: null, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -114,6 +114,17 @@ describe('the wall monitor', () => {
     cleanup()
     await show(answer({ embed, alarms: [alarm()] }))
     expect(frame()).toBeUndefined()
+  })
+
+  it('shows the weather, marks strong gusts, and leaves out a rain of nothing', async () => {
+    const hour = { at: new Date('2026-12-28T06:00:00').toISOString(), temp: -0.3, rain: 0, gust: 48.6, wind_dir: 250, code: 3, is_day: false }
+    await show(answer({ weather: {
+      now: { temp: 6.2, wind: 2.7, gust: 7.2, wind_dir: 203, code: 3, is_day: false }, hours: [hour],
+      days: [{ day: '2026-12-29', high: 9.3, low: 1.9, rain: 10.8, gust: 32.4, code: 61 }],
+    } }))
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mo 060°–49', 'Di9°2°11 mmBöen 32'])
+    expect(screen.getByText('49').className).toContain('strong')
+    expect(screen.getByText('11 mm').className).toContain('wet')
   })
 
   it('gives the wall back 12 hours after an alarm nobody closed, and names it', async () => {

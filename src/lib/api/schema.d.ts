@@ -7012,6 +7012,11 @@ export interface components {
             categories?: string[];
             /** Embed */
             embed?: string | null;
+            /**
+             * Weather
+             * @default false
+             */
+            weather?: boolean;
         };
         /** MonitorEvent */
         MonitorEvent: {
@@ -7064,6 +7069,7 @@ export interface components {
             feed: components["schemas"]["MonitorFeed"] | null;
             /** Embed */
             embed: string | null;
+            weather: components["schemas"]["MonitorWeather"] | null;
             alarm_path: components["schemas"]["MonitorAlarmPath"] | null;
             /** Map Key */
             map_key: string | null;
@@ -7072,6 +7078,14 @@ export interface components {
         MonitorRoute: {
             /** Line */
             line: components["schemas"]["app__routing__LngLat"][];
+        };
+        /** MonitorWeather */
+        MonitorWeather: {
+            now: components["schemas"]["WeatherNow"];
+            /** Hours */
+            hours: components["schemas"]["WeatherHour"][];
+            /** Days */
+            days: components["schemas"]["WeatherDay"][];
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -9614,6 +9628,44 @@ export interface components {
             /** Station */
             station?: string | null;
         };
+        /** WeatherDay */
+        WeatherDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Rain */
+            rain: number;
+            /** Gust */
+            gust: number;
+            /** Code */
+            code: number;
+        };
+        /** WeatherHour */
+        WeatherHour: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Temp */
+            temp: number;
+            /** Rain */
+            rain: number;
+            /** Gust */
+            gust: number;
+            /** Wind Dir */
+            wind_dir: number;
+            /** Code */
+            code: number;
+            /** Is Day */
+            is_day: boolean;
+        };
         /** WeatherLayerOut */
         WeatherLayerOut: {
             /** Enabled */
@@ -9621,6 +9673,21 @@ export interface components {
             /** Generated At */
             generated_at?: string | null;
             radar?: components["schemas"]["RadarOut"] | null;
+        };
+        /** WeatherNow */
+        WeatherNow: {
+            /** Temp */
+            temp: number;
+            /** Wind */
+            wind: number;
+            /** Gust */
+            gust: number;
+            /** Wind Dir */
+            wind_dir: number;
+            /** Code */
+            code: number;
+            /** Is Day */
+            is_day: boolean;
         };
         /** WeatherSourceStatus */
         WeatherSourceStatus: {

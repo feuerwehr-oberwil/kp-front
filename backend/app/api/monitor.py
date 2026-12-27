@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_path, routing
+from .. import alarm_path, forecast, routing
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
@@ -70,6 +70,8 @@ class MonitorOut(BaseModel):
     feed: MonitorFeed | None
     #: the station's own page for the waiting screen (monitor.embed)
     embed: str | None
+    #: None = switched off, or not known now
+    weather: forecast.MonitorWeather | None
     #: whether alarms still get through as far as KP Front; None = the station does not watch it
     alarm_path: alarm_path.MonitorAlarmPath | None
     #: the station's CARTO browser key. `/api/config` gives it to a session only, and this page has
@@ -145,6 +147,7 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
         news=news,
         feed=await wall.feed(db, now) if wall else None,
         embed=config.embed,
+        weather=forecast.forecast(config.station) if config.weather and not config.embed else None,
         alarm_path=alarm_path.state(),
         map_key=credential("carto_api_key") or None,
     )

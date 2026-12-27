@@ -1498,6 +1498,11 @@
           ],
           "default": null,
           "title": "Embed"
+        },
+        "weather": {
+          "default": false,
+          "title": "Weather",
+          "type": "boolean"
         }
       },
       "title": "MonitorConfig",

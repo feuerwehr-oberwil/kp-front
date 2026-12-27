@@ -23110,6 +23110,11 @@
               }
             ],
             "title": "Embed"
+          },
+          "weather": {
+            "type": "boolean",
+            "title": "Weather",
+            "default": false
           }
         },
         "type": "object",
@@ -23272,6 +23277,16 @@
             ],
             "title": "Embed"
           },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorWeather"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "alarm_path": {
             "anyOf": [
               {
@@ -23301,6 +23316,7 @@
           "news",
           "feed",
           "embed",
+          "weather",
           "alarm_path",
           "map_key"
         ],
@@ -23321,6 +23337,34 @@
           "line"
         ],
         "title": "MonitorRoute"
+      },
+      "MonitorWeather": {
+        "properties": {
+          "now": {
+            "$ref": "#/components/schemas/WeatherNow"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherHour"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "now",
+          "hours",
+          "days"
+        ],
+        "title": "MonitorWeather"
       },
       "NativeTokenIn": {
         "properties": {
@@ -30189,6 +30233,89 @@
         "type": "object",
         "title": "WeatherData"
       },
+      "WeatherDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "rain": {
+            "type": "number",
+            "title": "Rain"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "high",
+          "low",
+          "rain",
+          "gust",
+          "code"
+        ],
+        "title": "WeatherDay"
+      },
+      "WeatherHour": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "temp": {
+            "type": "number",
+            "title": "Temp"
+          },
+          "rain": {
+            "type": "number",
+            "title": "Rain"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "wind_dir": {
+            "type": "number",
+            "title": "Wind Dir"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "is_day": {
+            "type": "boolean",
+            "title": "Is Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "temp",
+          "rain",
+          "gust",
+          "wind_dir",
+          "code",
+          "is_day"
+        ],
+        "title": "WeatherHour"
+      },
       "WeatherLayerOut": {
         "properties": {
           "enabled": {
@@ -30222,6 +30349,44 @@
           "enabled"
         ],
         "title": "WeatherLayerOut"
+      },
+      "WeatherNow": {
+        "properties": {
+          "temp": {
+            "type": "number",
+            "title": "Temp"
+          },
+          "wind": {
+            "type": "number",
+            "title": "Wind"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "wind_dir": {
+            "type": "number",
+            "title": "Wind Dir"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "is_day": {
+            "type": "boolean",
+            "title": "Is Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temp",
+          "wind",
+          "gust",
+          "wind_dir",
+          "code",
+          "is_day"
+        ],
+        "title": "WeatherNow"
       },
       "WeatherSourceStatus": {
         "properties": {
