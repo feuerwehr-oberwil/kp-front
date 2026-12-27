@@ -765,7 +765,7 @@ describe('(n) ↶ takes back a Notiz while it is being typed', () => {
 
 /* A Notiz TYPED on the Lage – in the editor on the map or in its panel – wrote only its audit row,
    never the Verlauf (sweep 25.11.2026, Notiz Verlauf round): one row per typing session, the bare
-   «Notiz «…»» the Plan writes, at the moment the session ends (IncidentWorkspace · noteTextEnd). */
+   «Notiz «…»» the Plan writes, at the moment the session ends (useEntityTyping · noteTextEnd). */
 describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
   const N = appConfig.copy
   const written = (value: string) => fillTemplate(N.log.noteWritten, { value })

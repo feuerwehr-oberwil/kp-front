@@ -175,10 +175,9 @@ import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normali
 import { useAbschluss } from './lib/useAbschluss'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
-import { createEditSettle, entityEditChanges, entityLogName, noteTextRow, type EditSettle } from './lib/entityEdit'
+import { useEntityTyping } from './lib/useEntityTyping'
 import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
-import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
@@ -863,42 +862,12 @@ function IncidentWorkspaceView({
   // always-fresh keydown dispatcher — assigned every render (below, once all handlers exist) so
   // the single window listener never re-subscribes yet never closes over stale state.
   const hotkeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  /**
-   * The Verlauf row for EDITING a symbol on the Kroki, written once the editing stops.
-   *
-   * Same shape and the same reason as the Rapportangaben logger further down: the inspector
-   * writes on every keystroke, so a row per `patchEntity` would be a row per character typed
-   * into a name field. The base is the entity as it stood when the editing STARTED, and the
-   * line names what actually moved between those two points — per entity, so editing two
-   * symbols in the same four seconds stays two rows about two symbols.
-   *
-   * ⚠️ …and the window RE-ARMS while the sentence is still being written (04.09.) — see
-   * `createEditSettle` and `isTypingSymbolField`. A plain settle read every pause as «done» and
-   * put a half-typed Notiz on the Rapport three times.
-   */
-  // ⚠️ Built ONCE per mount, so the open windows survive a re-render. Its callbacks close over
-  // `log` from the render that first opened one — which is safe, and only because `log` writes
-  // through the ref-held journal store (useJournal · append is stable per mount).
-  const entityLogSettle = useRef<EditSettle<Entity> | null>(null)
-  /** Streamed keystrokes, per entity — the on-canvas note editor has no panel to read focus off
-   *  (`noteTextLive` is its only signal), so it says so here instead. */
-  const entityTypedAt = useRef(new Map<string, number>())
-  const noteEntityEdit = (before: Entity, after: Entity) => {
-    entityLogSettle.current ??= createEditSettle<Entity>({
-      ms: META_LOG_SETTLE_MS,
-      stillEditing: (id) => isTypingSymbolField()
-        || Date.now() - (entityTypedAt.current.get(id) ?? 0) < META_LOG_SETTLE_MS,
-      onSettled: (id, base, latest) => {
-        entityTypedAt.current.delete(id)
-        const changes = entityEditChanges(base, latest)
-        if (!changes.length) return
-        log('pen', fillTemplate(appConfig.copy.log.entityEdited, {
-          name: entityLogName(latest), changes: changes.join(', '),
-        }), 'symbol', undefined, id)
-      },
-    })
-    entityLogSettle.current.push(before.id, before, after)
-  }
+  // text typed into an object of the Karte, and the Verlauf row of every edit of one (lib/useEntityTyping)
+  const { entityEdited, nameTextLive, nameTextEnd, noteTextLive, noteTextEnd } = useEntityTyping({
+    current: () => liveViews().doc, setDocRaw, beginDrag, endDrag, dropDrag, steppedOver, locked: tacticalLocked, inEditorField: isTypingSymbolField,
+    emit: (op, payload) => emit(op, payload),
+    log: (text, id) => log('pen', text, 'symbol', undefined, id),
+  })
 
   // one place that edits a single map entity: a discrete undo step + the audit
   // emit, so every field edit (label/fields/notes/floor/count/rotation) is recorded
@@ -911,7 +880,7 @@ function IncidentWorkspaceView({
     const patched = (e: Entity): Entity => ({ ...(patch.label === undefined ? e : relabel(e, patch.label)), ...patch })
     commit((d) => {
       const before = d.entities.find((e) => e.id === id)
-      if (before) noteEntityEdit(before, patched(before))
+      if (before) entityEdited(before, patched(before))
       return { ...d, entities: d.entities.map((e) => (e.id === id ? patched(e) : e)) }
     })
     emit('entity.edit', { id, patch })
@@ -1406,65 +1375,6 @@ function IncidentWorkspaceView({
   // the note being edited inline with raw text directly on the map — exactly like the Plan
   // whiteboard's text notes (placement auto-edits; double-click re-enters; single tap just selects)
   const [editNoteId, setEditNoteId] = useState<string | null>(null)
-  // true once a live title edit has snapshotted for undo, so we beginDrag once per edit
-  // session and fold the whole keystroke stream into a single undo step on blur
-  const titleLiveRef = useRef(false)
-  // …and the Karte gesture a Notiz's typing opened (useUndoableDoc · beginDrag), so its end folds
-  // THAT gesture and never one begun after it (a vehicle dragged while the Notiz has the caret) –
-  // with the Notiz it is typed into and its text when it began, for its Verlauf row (noteTextEnd)
-  const noteTyping = useRef<{ token: number; id: string; from: string } | null>(null)
-  /** The end of a Notiz's typing (noteTextLive below), from the editor on the map and from the
-   *  Notiz panel alike: ONE ↶ step, one audit row and – for a text that changed from the one the
-   *  typing began with – one Verlauf row (lib/entityEdit · noteTextRow), all at this moment; a ↶
-   *  after it is after the session. None at all when the history moved under it – a ↶ / ↷ while it
-   *  was open (endDrag with the typing's token), or the Notiz gone (a ↶ took back placing it,
-   *  another device removed it, the Delete key): a step from the old snapshot would bring back what
-   *  the ↶ took and clear ↷, which already holds the typed text. A gesture begun while it was typed
-   *  (a vehicle drag) took the one slot and keeps its own step: the typing then lays none, but
-   *  still writes its rows while the Notiz holds its text – a ↶ that took the text back leaves an
-   *  older one there, and no row. `row: false` is the end a removal gives it (the panel's
-   *  «Entfernen», MapDetailPanels): step and audit row as ever, no Verlauf row – the removal's own
-   *  row says the text. Nothing typed: nothing changed here, so nothing is written – a field that
-   *  only held the focus must not write its text back over another device's, and a ✓ on an
-   *  unchanged Notiz leaves ↷ standing. */
-  const noteTextEnd = (id: string, v: string, { row = true }: { row?: boolean } = {}) => {
-    const live = titleLiveRef.current
-    const typing = noteTyping.current
-    // …only this Notiz's own: removing Notiz B (its panel) while A's editor still has the typing
-    // leaves A's session to A's field
-    if (!live || typing?.id !== id) return
-    titleLiveRef.current = false
-    noteTyping.current = null
-    const note = liveViews().doc.entities.find((e) => e.id === id)
-    if (!note) { dropDrag(typing.token); return }
-    const laid = endDrag(typing.token)
-    const kept = !laid && (note.label ?? '') === v && v !== typing.from
-    if (!laid && !kept) return
-    emit('entity.edit', { id, patch: { label: v } })
-    const line = row ? noteTextRow(typing.from, v) : null
-    if (line) log('pen', line, 'symbol', undefined, id)
-  }
-  // stream a note's raw text live (silent — snapshot once for undo), then fold the whole
-  // edit into one undo step + a single audit event on blur. Mirrors the title editor.
-  const noteTextLive = (id: string, v: string) => {
-    if (tacticalLocked) return // setDocRaw bypasses commit's readOnly gate — a viewer must not type here
-    // …and the Verlauf's settle window learns that this note is still being written: the canvas
-    // editor is not inside a panel, so focus alone cannot tell (see noteEntityEdit)
-    entityTypedAt.current.set(id, Date.now())
-    // …and once a ↶ / ↷ stepped over the open typing, what is typed next is an edit of its own:
-    // a fresh gesture from the state the ↶ left (its end would lay nothing for the stale one)
-    const stale = noteTyping.current !== null && steppedOver(noteTyping.current.token)
-    if (!titleLiveRef.current || stale) {
-      titleLiveRef.current = true
-      const from = liveViews().doc.entities.find((e) => e.id === id)?.label ?? ''
-      noteTyping.current = { token: beginDrag(), id, from }
-    }
-    // a note that has never been resized by hand follows what is typed (lib/notes) — it grows
-    // out of the minimum and stops at the maximum, where it wraps as it always did
-    setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id
-      ? { ...e, label: v, ...(e.noteAutoW ? { noteW: autoNoteWPx(v, e.noteSize) } : null) }
-      : e)) }))
-  }
   /** The map editor's commit. It also runs when the editor goes because ANOTHER Notiz opened
    *  (EntityMarker · NoteField), so it closes the editor only while it is still this one's – and
    *  when the tactical lock took the editor away: a typing begun before the lock ends as any other
@@ -3724,8 +3634,7 @@ function IncidentWorkspaceView({
 
       <MapDetailPanels {...{
         detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
-        timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
-        setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
+        timeline, sym, nameTextLive, nameTextEnd, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
         symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
         vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, log,
         fahrzeuge: reportMeta.fahrzeuge,

@@ -5,6 +5,7 @@ import { createRef, useImperativeHandle, useRef, useState, type ComponentProps, 
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { createUndoTimeline, type UndoTimeline } from '../lib/undoTimeline'
+import { useEntityTyping } from '../lib/useEntityTyping'
 import { useUndoableDoc, type UndoableDoc } from '../lib/useUndoableDoc'
 import type { Doc } from '../lib/workspace'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -66,8 +67,7 @@ const vehicle = { id: 'v1', kind: 'symbol', symbol: appConfig.symbols.vehicleNam
 
 type Open = 'note' | 'symbol' | null
 /** The Lage's two panels over the Karte's own history; every step it lays is a timeline entry, as
- *  IncidentWorkspace records them. `show` picks the panel; `noteTextLive` / `noteTextEnd` are
- *  IncidentWorkspace's, minus the auto-width (the workspace itself: harness.writes › (n)). */
+ *  IncidentWorkspace records them. `show` picks the panel (the workspace itself: harness.writes › (n)). */
 function LageRig({ entities, timeline, karte, show }: { entities: Entity[]; timeline: UndoTimeline; karte: RefObject<UndoableDoc<Doc> | null>; show: RefObject<((open: Open) => void) | null> }) {
   const kd = useUndoableDoc<Doc>({ entities, drawings: [] }, false, (step) => {
     timeline.push({ domain: 'karte', label: 'Karte', undo: () => karte.current?.undo(step), redo: () => karte.current?.redo(step) })
@@ -75,31 +75,20 @@ function LageRig({ entities, timeline, karte, show }: { entities: Entity[]; time
   useImperativeHandle(karte, () => kd)
   const [open, setOpen] = useState<Open>(null)
   useImperativeHandle(show, () => setOpen)
-  const titleLiveRef = useRef(false)
+  const { nameTextLive, nameTextEnd, noteTextLive, noteTextEnd } = useEntityTyping({ ...kd, locked: false, inEditorField: () => false, emit: () => {}, log: () => {} })
   const patchEntity = (id: string, p: Partial<Entity>) => kd.commit((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, ...p } : e)) }))
   const byId = (id: string) => kd.doc.entities.find((e) => e.id === id) ?? null
   const given: Partial<MapDetailPanelsProps> = {
     detailSlotFree: true, tacticalLocked: false, readOnly: false, tool: 'select',
     selected: open === 'symbol' ? byId('v1') : null, noteEntity: open === 'note' ? byId('n1') : null,
     selectedDrawing: null, selectedDrawingId: null, drawings: [], entities: kd.doc.entities, effTrupps: [], rosterNames: [],
-    pickablePersonnel: [], objects: [], timeline: [], titleLiveRef, entityTypedAt: { current: new Map() },
+    pickablePersonnel: [], objects: [], timeline: [], nameTextLive, nameTextEnd, noteTextLive, noteTextEnd,
     sym: { byName: {}, symbols: [] } as unknown as MapDetailPanelsProps['sym'], doc: kd.doc,
     rosterFieldHints: () => undefined, personStatus: () => undefined, rosterRank: {}, isVisible: () => true,
-    vehicleOverrides: {}, layers: [], emit: () => {}, commitEntityFields: vi.fn(), linkRosterFields: () => {},
-    beginDrag: kd.beginDrag, endDrag: kd.endDrag, setDocRaw: kd.setDocRaw, patchEntity,
+    vehicleOverrides: {}, layers: [], commitEntityFields: vi.fn(), linkRosterFields: () => {},
+    patchEntity,
     undoGroup: () => timeline.group(), notePlacedId: null, setNoteDefaults: () => {},
     setNotePanelId: () => setOpen(null),
-    noteTextLive: (id, v) => {
-      if (!titleLiveRef.current) { titleLiveRef.current = true; kd.beginDrag() }
-      kd.setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, label: v } : e)) }))
-    },
-    noteTextEnd: (id, v) => {
-      const live = titleLiveRef.current
-      titleLiveRef.current = false
-      const note = kd.current().entities.find((e) => e.id === id)
-      if (live) { if (note) kd.endDrag(); return }
-      if (note && (note.label ?? '') !== v) patchEntity(id, { label: v })
-    },
     deleteEntity: async (id) => { kd.commit((d) => ({ ...d, entities: d.entities.filter((e) => e.id !== id) })); return true },
   }
   return <MapDetailPanels {...given as MapDetailPanelsProps} />
