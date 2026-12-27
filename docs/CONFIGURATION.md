@@ -2424,7 +2424,9 @@ happen.
 
 The search on **Material**, and «Geräte» in the menu, say where a tool lies: the vehicle, the
 compartment, and a photo of the whole vehicle side with the compartment framed and an arrow at the
-tool. A station that has loaded nothing sees neither. It is set up on `/admin` › **Fahrzeugfotos**:
+tool. On **Material** the photo unfolds under the hit. In «Geräte» the photo stands still and only
+the list beside it changes: a tap on a compartment, on the photo or in the list, opens its tools. A
+station that has loaded nothing sees neither. It is set up on `/admin` › **Fahrzeugfotos**:
 
 1. **«Inventarliste einlesen»** – the station's own Excel, not the workbook of §9h. One sheet per
    vehicle, with a header row that names the compartment (`Standort / Fach`, `Fach`, `Standort` …),

@@ -15,6 +15,8 @@ export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'chec
     moreHits: 'altri {n} risultati – cercare in modo più preciso',
     record: 'Registra come materiale',
     noPhoto: 'Manca ancora una foto di questo vano',
+    noVehiclePhoto: 'Manca ancora una foto di questo veicolo',
+    withoutPhoto: 'Senza foto',
     noPlace: 'Senza vano',
     photoAlt: '{vehicle}, {side}',
   },
