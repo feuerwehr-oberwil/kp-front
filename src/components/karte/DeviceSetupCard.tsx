@@ -19,7 +19,7 @@ import { ListCard, ListRow } from '../ListRow'
 import { fixLabel, nativeAlarmIssue, readinessReason, useAlarmFixes } from './useAlarmFixes'
 import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
 import k from './Karte.module.css'
-import s from './OfflineScreen.module.css'
+import s from './DeviceSetupCard.module.css'
 
 export default function DeviceSetupCard({ phone }: { phone: boolean }) {
   const { device: { alarm: a }, offlineScreen: c, planCopy: p } = appConfig.copy.karte

@@ -114,7 +114,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Allarmi su questo dispositivo', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: '**Ricezione allarmi attiva** indica che l’app aperta ha raggiunto il server di recente.' },
+          { kind: 'lead', text: 'Se manca qualcosa per l’allarme, è indicato in alto sulla carta, per esempio **Nessuna connessione** o **Allarme mancante**. Se non c’è nulla, è tutto in ordine.' },
           { kind: 'list', items: [
             'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Toccare **Allarme di prova** e bloccare il dispositivo: la notifica arriva dopo 10 secondi. In modalità silenziosa arriva senza suono.',
             'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
@@ -507,6 +507,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'I dati confluiscono nello **stesso intervento** del tablet del posto comando e vengono uniti (con un avviso da controllare in caso di scostamento).',
             'Come ripiego c’è il **foglio di registrazione vuoto (PDF)** da stampare e completare a mano.',
           ] },
+          { kind: 'blankSheet' },
         ],
       },
       {

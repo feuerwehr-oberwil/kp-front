@@ -214,8 +214,7 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   Older payloads identify the intake by tag. Divera, FireHub and generic handovers use the same options.
   The worker requests a badge while the field app is out of view (`public/sw-notify.js`).
   A dispatch tap focuses the field app or opens it if only a QR board, terminal, capture poster or admin page is open.
-- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
-  diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
+- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarme», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
   per minute) and the opt-out «Mitteilungen ausschalten». The server sends the test 10 seconds after

@@ -541,8 +541,6 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .offDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 /* the bar chip's glyph: the struck-through cloud of every «Offline» (lib/icons · #cloud-off, round 2b) */
 .offCloud { width: 18px; height: 18px; flex: none; }
-.deviceLead { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.4 var(--body); color: var(--ink-dim); }
-.deviceRows :global(.list-card) + .note, .deviceRows :global(.list-card) + .src, .deviceRows .note + .src { margin-top: var(--sp-3); }
 /* offline, the open document not on this device: the sentence instead of the reader */
 .surfaceNote { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--sp-4); }
 .surfaceNote .note { max-width: 360px; }
@@ -584,22 +582,22 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 
 
 /* ── «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026 · AlarmReadiness) ─────────────────── */
-/* the line and its rows: at the top of «Auf diesem Gerät» and under Einstellungen › Gerät */
+/* the line and its rows on the page «Dieses Gerät» */
 .alarmRows { display: grid; gap: var(--sp-3); }
 .alarmRows :global(.list-row-end) :global(.ip-btn), .alarmCard :global(.list-row-end) :global(.ip-btn) { white-space: nowrap; }
 /* the sub-line IS the finding («im Browser geöffnet – Alarme nur in der installierten App»): it
    wraps instead of ellipsizing, like a Meldung's `wrap` */
 .alarmRows :global(.list-row-sub), .alarmCard :global(.list-row-sub) { white-space: normal; display: block; -webkit-line-clamp: unset; }
-/* Keep the finding above its action when the native sheet has little horizontal room. */
-.sheetAlarmRows { container-type: inline-size; }
+/* A finding is a sentence: it stands above its action when the page has little horizontal room. */
+.alarmRows { container-type: inline-size; }
 @container (max-width: 30rem) {
-  .sheetAlarmRows :global(.list-row):has(> :global(.list-row-end)) {
+  .alarmRows :global(.list-row):not(.alarmSum):has(> :global(.list-row-end)) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: var(--sp-2);
   }
-  .sheetAlarmRows :global(.list-row-end) { grid-column: 2; justify-self: start; }
-  .sheetAlarmRows :is(:global(.list-row-title), :global(.list-row-sub)) {
+  .alarmRows :global(.list-row):not(.alarmSum) > :global(.list-row-end) { grid-column: 2; justify-self: start; }
+  .alarmRows :is(:global(.list-row-title), :global(.list-row-sub)) {
     display: block;
     overflow: visible;
     overflow-wrap: normal;
@@ -609,7 +607,9 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .alarmDot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); }
 .alarmDot.alarmWarn { background: var(--amber); }
 .alarmDot.alarmRed { background: var(--red); }
-.alarmOk { width: 16px; height: 16px; color: var(--green-strong); }
+/* on the page red is kept for «Keine Verbindung», as on its answer card */
+.alarmRows .alarmDot.alarmRed { background: var(--amber); }
+.alarmRows .alarmHeadRed { color: var(--amber-strong); }
 /* the closed line's end: the Testalarm, then the ⌄ that opens the rows (sweep 28.10.2026, 17A) */
 .alarmSumEnd { display: flex; align-items: center; gap: var(--sp-1); }
 /* Keep room for the notification status beside the Testalarm. Longer titles wrap by word. */
@@ -630,27 +630,3 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
 
-/* ── «Alarmabruf aktiv» in the bar (owner pick UX journeys B3·6, 25.11.2026 · AlarmReadyPill) ──
-   A quiet pill after the weather, the bar's corner and tap height: the green tint while the alarm
-   polls answer, the red one when they do not. A phone has room for the lamp alone. */
-.readyPill { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; min-height: var(--tap);
-  padding: 0 var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
-  background: var(--green-12); color: var(--green-strong); font: var(--fw-bold) var(--fs-2) var(--body); }
-.readyPill.readyWarn { background: var(--amber-12); color: var(--amber-strong); }
-.readyPill.readyDown { background: var(--red-12); color: var(--red-strong); }
-.readyPill:active { background-image: linear-gradient(var(--press), var(--press)); }
-.readyLamp { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 0 4px var(--green-16); }
-.readyWarn .readyLamp { background: var(--amber); box-shadow: none; }
-.readyDown .readyLamp { background: var(--red); box-shadow: none; }
-.readyPill[data-native-device] .readyLamp { width: var(--sp-2); height: var(--sp-2); background: currentColor; box-shadow: none; }
-.readyPill.readyDot { min-width: var(--tap); padding: 0; justify-content: center; }
-/* the details: the top bar's glass, as every popup out of the bar (10-journal · .tb-weather-pop) */
-.readyPop { width: 380px; max-width: calc(100vw - 16px); display: grid; gap: var(--sp-3);
-  max-height: calc(100dvh - 90px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain;
-  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
-  border-radius: var(--r-bar); box-shadow: var(--e4); padding: var(--bar-pad); }
-.readyPop :global(.list-row-sub) { white-space: normal; display: block; -webkit-line-clamp: unset; }
-/* …and no lines inside it (owner, sign-off 25.11.2026: «drop the border inside the cards»): the
-   cards lose their ring and the hairlines between their rows – the glass is the one frame, the
-   gap between the cards keeps the connection apart from the device's rows */
-.readyPop :global(.list-card), .readyPop :global(.list-card > .list-row + .list-row) { box-shadow: none; }

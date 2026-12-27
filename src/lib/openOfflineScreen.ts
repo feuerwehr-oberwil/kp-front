@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { isDemoMode } from './deploymentConfig'
 import { onLinkPage } from './linkMode'
 import { isNativeApp } from './nativePlatform'
@@ -9,9 +9,9 @@ export function hasOfflineScreen() {
   return isNativeApp() && !onLinkPage()
 }
 
-// Menus and readiness sheets hand navigation to the native field-app host.
-export function openOfflineScreen(action?: 'retry') {
-  window.dispatchEvent(new CustomEvent('kp-open-offline', { detail: action }))
+// Menus and the Karte's sign hand navigation to the native field-app host.
+export function openOfflineScreen() {
+  window.dispatchEvent(new Event('kp-open-offline'))
 }
 
 const setupListeners = new Set<() => void>()
@@ -42,12 +42,8 @@ export function useFinishSetup(ready: boolean) {
 /** The native field app keeps one device screen across home and incident menus. */
 export function useOfflinePage() {
   const [open, setOpen] = useState(false)
-  const retryRequested = useRef(false)
   useEffect(() => {
-    const show = (event: Event) => {
-      retryRequested.current = event instanceof CustomEvent && event.detail === 'retry'
-      setOpen(true)
-    }
+    const show = () => setOpen(true)
     window.addEventListener('kp-open-offline', show)
     const close = () => setOpen(false)
     window.addEventListener('kp-close-offline', close)
@@ -56,11 +52,5 @@ export function useOfflinePage() {
       window.removeEventListener('kp-close-offline', close)
     }
   }, [])
-  // The lazy screen consumes the request once, even if React attaches its ref twice.
-  const takeRetryRequest = () => {
-    const requested = retryRequested.current
-    retryRequested.current = false
-    return requested
-  }
-  return [open, setOpen, takeRetryRequest] as const
+  return [open, setOpen] as const
 }

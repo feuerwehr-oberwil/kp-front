@@ -92,7 +92,7 @@ unchanged):
   screen wake, the Trupps order: cookie via `src/lib/prefs.ts`, not synced, surfaced in the
   **«Einstellungen» sheet** (`src/components/panels/SettingsSheet.tsx`; it took in
   «Offline-Bereitschaft» and home's «Auf diesem Gerät» on 13.11.2026 – named «Dieses Gerät» for a
-  day – and since round 2b folds them into ONE section «Dieses Gerät» after the prefs), which since 28.08. carries device prefs plus per-device utilities and **nothing else**
+  day – and holds one row «Dieses Gerät» that opens the page of that name), which carries device prefs and **nothing else**
   (station or Einsatz values) – and since 13.11.2026 the row
   «Gerät auf Standard zurücksetzen» (`lib/prefs · DEVICE_PREF_KEYS`, undo by toast; the two
   standing permissions, the alarm opt-in, the login and offline data stay). What a device looks at

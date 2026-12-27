@@ -42,7 +42,7 @@ export interface WorkspaceMeldungenProps {
   setSymbolsRowHidden: Dispatch<SetStateAction<boolean>>
   noBasemap: boolean
   setNoBasemap: Dispatch<SetStateAction<boolean>>
-  setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
+  setOfflineReadyOpen: (open: boolean) => void
   trupps: Trupp[]
   azAlarm: AtemschutzAlarmState
   canEditTrupps: boolean

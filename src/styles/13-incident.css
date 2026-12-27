@@ -403,25 +403,7 @@
 .set-group-t { margin: 0 0 0 4px; }
 .set-sheet .list-card { background: none; border: 0; border-radius: 0; box-shadow: none; }
 .set-sheet .list-row { padding-inline: var(--sp-1); }
-.set-alarm { margin-bottom: 12px; }
-.set-alarm .list-card > .list-row + .list-row, .set-ready .list-card > .list-row + .list-row { box-shadow: none; border-top: 1px solid var(--glass-edge); }
-.set-alarm .list-row-title, .set-ready .list-row-title { font-size: var(--fs-2); }
-/* «Dieses Gerät»: the Offline part under the Alarm line (home's
-   KarteDeviceRows) – an offline door scrolls to it (SettingsSheet · focus) */
-.set-ready { scroll-margin-top: var(--sp-3); }
-/* «Dieses Gerät» folded (SettingsSheet · DeviceSection, round 2b): one summary row, «✓ Alarm · ✓ Offline · ✓ App installiert» – each part a green ✓, or a dot in its
-   state's colour with the word in that colour too, so a problem reads from the folded row. The
-   full rows hang under it, 8px down, while open. */
 .set-group > .list-card .list-row-title { font-size: var(--fs-2); }
-.set-group > .list-card .list-row .chev { width: 20px; height: 20px; color: var(--ink-dim); }
-.set-sum { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }
-.set-sum-part { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.set-sum-part .i { width: 14px; height: 14px; color: var(--green-strong); }
-.set-sum-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: none; }
-.set-sum-warn { color: var(--amber-strong); } .set-sum-warn .set-sum-dot { background: var(--amber); }
-.set-sum-red { color: var(--red-strong); font-weight: var(--fw-bold); } .set-sum-red .set-sum-dot { background: var(--red); }
-.set-device-body { display: flex; flex-direction: column; }
-.set-device-body[hidden] { display: none; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; min-height: 56px; }
 .set-row + .set-row { border-top: 1px solid var(--glass-edge); }
 /* Three steppers stacked in one card, each formatting its value differently — «5 min», «60 s»,
@@ -471,47 +453,24 @@
 /* not amber with the retryable states: nothing here will be retried */
 .or-stand.or-sync-storage { color: var(--red-strong); background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
 .or-stand .ip-status-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.or-list { display: flex; flex-direction: column; }
-.or-row { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 8px 4px;
+.or-list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--border-soft); overflow: hidden; }
+.or-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border-soft); }
 .or-row:last-child { border-bottom: none; }
-/* The dot EASES between its states instead of flipping: the character itself has to swap
-   (○/◐/●), but the colour and a slight grow from the probing «·» carry the change so a row
-   resolving to «bereit» reads as settling, not as blinking. Deliberately a transition and not a
-   pop keyframe — the sheet opens with nine rows at once, and nine simultaneous pops on a sheet
-   used under stress is noise (transitions don't fire on mount, so opening stays still). */
-.or-dot { flex: none; width: 18px; text-align: center; font-size: var(--fs-3); line-height: 1;
-  transform: scale(1); transition: color .3s var(--ease), opacity .3s var(--ease), transform .3s var(--ease); }
-.or-dot.or-ready { color: var(--green); }
-.or-dot.or-online { color: var(--amber-strong); }
-.or-dot.or-missing { color: var(--ink-faint); }
-.or-dot.or-unknown { color: var(--ink-faint); opacity: .6; transform: scale(.8); }
-/* reduced motion: the states (colour, size) stay, the easing between them goes */
-@media (prefers-reduced-motion: reduce) {
-  .or-dot { transition: none; }
-}
 .or-label { flex: 1 1 auto; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .or-note { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint); }
-.or-note.or-ready { color: var(--green-strong); }
+.or-note.or-ready { color: var(--ink-dim); }
+.or-tick { flex: none; width: 20px; height: 20px; color: var(--green-strong); }
 .or-note.or-online { color: var(--amber-strong); }
 .or-note.or-missing { color: var(--ink-dim); }
 /* one plan PDF under «Pläne»: indented under the row's label, quieter, and its long reason
    («nicht auf dem Server – Verwaltung melden») wraps instead of squeezing the name away */
-.or-row.or-sub { min-height: 0; padding-left: var(--sp-6); }
+.or-row.or-sub { min-height: 40px; padding-left: calc(16 * var(--sp-1)); }
+.or-sub .or-tick { width: 16px; height: 16px; }
 .or-sub .or-label { font-weight: var(--fw-regular); color: var(--ink-dim); }
 .or-sub .or-note { flex: 0 1 auto; text-align: right; }
-/* browser-tab state: the readiness list is replaced by why it isn't one (see the component) */
-/* 12 round and an 8 gap: the 14px title «Offline zuverlässig als installierte App» stays one line at 375 */
-.or-browser { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
-  background: var(--fill-soft); border: 1px solid var(--border); }
-.or-browser > .i { width: 17px; height: 17px; flex: none; color: var(--ink-dim); margin-top: 2px; } /* decoration: never blue (T2) */
-.or-browser-t { margin: 0 0 4px; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
 .or-browser-b { margin: 0; font: var(--fw-medium) var(--fs-1) var(--body); line-height: 1.5; color: var(--ink-dim); }
-.or-browser-b + .or-browser-b { margin-top: 8px; }
-/* the download sits UNDER the install button in a browser tab — still offered, not the headline.
-   Doubled selector: .or-load is declared further down, so equal specificity would let it win. */
-
 /* ⚠️ THE primary (28.09.2026): it wore --ink-fill directly, which at night is a #2b3545 patch on a
    #232c3a sheet (1.14:1) — the one action of the sheet had no edge. 800: it is the single action. */
 .or-load { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap);

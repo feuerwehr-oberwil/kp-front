@@ -88,29 +88,33 @@ describe('«Mitteilungen ausschalten» on the readiness card', () => {
   })
 })
 
-// owner pick UX journeys B3·6 (25.11.2026): the Karte head reports the open app's last poll
-describe('«Alarmabruf aktiv» in the Karte head', () => {
-  it('shows nothing before a poll answered, green after a good one, red after a failed one', async () => {
+const page = appConfig.copy.karte.devicePage
+const sign = () => document.querySelector('[data-device-sign]')
+
+describe('the sign in the Karte head', () => {
+  it('shows nothing before a poll answered and after a good one, red after a failed one, and a tap opens the page', async () => {
     const { AlarmReadyPill } = await import('./AlarmReadiness')
     const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
-    const { container } = render(<AlarmReadyPill phone={false} />)
-    expect(container.textContent).toBe('')
+    const onOpen = vi.fn()
+    render(<AlarmReadyPill onOpen={onOpen} />)
+    expect(sign()).toBeNull()
     act(() => markAlarmPoll(true))
-    expect(screen.getByRole('button', { name: A.pillReady })).toBeTruthy()
+    expect(sign()).toBeNull()
     act(() => markAlarmPoll(false))
-    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${page.down}`) }))
+    expect(onOpen).toHaveBeenCalledOnce()
   })
 })
 
-// the sign of a browser that hears an alarm only while the app is open
-describe('«Mitteilungen fehlen» in the Karte head', () => {
-  const show = async (phone = false) => {
+// a browser that hears an alarm only while the app is open
+describe('«Alarm fehlt» in the Karte head', () => {
+  const show = async (more?: React.ReactNode) => {
     const { AlarmReadyPill } = await import('./AlarmReadiness')
     const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
     act(() => markAlarmPoll(true))
-    render(<AlarmReadyPill phone={phone} />)
+    render(<><AlarmReadyPill onOpen={() => {}} />{more}</>)
     await settle()
-    return { markAlarmPoll, sign: () => screen.getByRole('button').getAttribute('data-alarm-ready') }
+    return { markAlarmPoll, kind: () => sign()?.getAttribute('data-device-sign') ?? null }
   }
   const settle = () => act(async () => { await Promise.resolve() })
   const registration = async (how: typeof push.registration) => { push.registration = how; push.changed.forEach((l) => l()); await settle() }
@@ -120,40 +124,36 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
 
   it.each(['denied', 'default'])('is amber at once while the permission is «%s», and red without a connection', async (permission) => {
     vi.stubGlobal('Notification', { permission })
-    const { markAlarmPoll, sign } = await show()
-    expect(sign()).toBe('warn')
-    expect(screen.getByRole('button', { name: A.notReady }).textContent).toBe(A.notReady)
+    const { markAlarmPoll, kind } = await show()
+    expect(kind()).toBe('warn')
+    expect(sign()?.textContent).toBe(page.signAlarm)
     act(() => markAlarmPoll(false))
-    expect(sign()).toBe('down')
-    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
-  })
-
-  it('is an amber dot on a phone', async () => {
-    vi.stubGlobal('Notification', { permission: 'denied' })
-    const { sign } = await show(true)
-    expect(sign()).toBe('warn')
-    expect(screen.getByRole('button', { name: A.notReady }).textContent).toBe('')
+    expect(kind()).toBe('down')
+    expect(sign()?.textContent).toBe(page.down)
   })
 
   it('is amber when the browser lost its subscription, however recent the registration', async () => {
     vi.stubGlobal('Notification', { permission: 'granted' })
     patchReadinessStore({ subscribedAt: Date.now() })
-    const { sign } = await show()
-    expect(sign()).toBe('ready')
+    const { kind } = await show()
+    expect(kind()).toBeNull()
     push.held = false
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    await settle()
-    expect(sign()).toBe('warn')
+    // a return within the same millisecond is no new look, so it is repeated until one is
+    await vi.waitFor(() => {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(kind()).toBe('warn')
+    })
   })
 
-  it('opens on the same answer: the lost subscription is a red row with «Erneuern», green again once it is through', async () => {
+  it('says the same as the rows of the page: the lost subscription is red with «Erneuern», gone once it is through', async () => {
+    const { AlarmReadinessRows } = await import('./AlarmReadiness')
     vi.stubGlobal('Notification', { permission: 'granted' })
     patchReadinessStore({ subscribedAt: Date.now() })
     push.held = false
-    await show()
-    fireEvent.click(screen.getByRole('button', { name: A.notReady }))
+    const { kind } = await show(<AlarmReadinessRows />)
     const row = () => document.querySelector('[data-alarm-row="subscription"]')
     await vi.waitFor(() => expect(row()?.getAttribute('data-state')).toBe('red'))
+    expect(kind()).toBe('warn')
     expect(document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')).toBe('red')
     expect(row()!.textContent).toContain(A.subscriptionSub.none)
     fireEvent.click(screen.getByRole('button', { name: A.renew }))
@@ -162,26 +162,7 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
     await registration('pending')
     await registration('ok')
     expect(row()).toBeNull()
-    expect(document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')).not.toBe('red')
-  })
-
-  it('open details turn red with the sign when the subscription goes', async () => {
-    vi.stubGlobal('Notification', { permission: 'granted' })
-    patchReadinessStore({ subscribedAt: Date.now() })
-    push.held = true
-    const { markAlarmPoll } = await show()
-    await registration('ok')
-    fireEvent.click(screen.getByRole('button', { name: A.pillReady }))
-    await settle()
-    const summary = () => document.querySelector('[data-alarm-summary]')!.getAttribute('data-alarm-summary')
-    expect(summary()).not.toBe('red')
-    push.held = false
-    const at = Date.now()
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 61_000)
-    act(() => markAlarmPoll(true))
-    await vi.waitFor(() => expect(document.querySelector('[data-alarm-ready]')!.getAttribute('data-alarm-ready')).toBe('warn'))
-    expect(summary()).toBe('red')
-    clock.mockRestore()
+    expect(kind()).toBeNull()
   })
 
   it('waits for a registration under way, however long, and says what came of it', async () => {
@@ -189,16 +170,16 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
     try {
       vi.stubGlobal('Notification', { permission: 'granted' })
       Object.assign(push, { held: false, registration: 'pending' })
-      const { markAlarmPoll, sign } = await show()
+      const { markAlarmPoll, kind } = await show()
       await act(async () => { await vi.advanceTimersByTimeAsync(50_000) })
       act(() => markAlarmPoll(true))
-      expect(sign()).toBe('ready')
+      expect(kind()).toBeNull()
       await registration('failed')
-      expect(sign()).toBe('warn')
+      expect(kind()).toBe('warn')
       push.held = true
       patchReadinessStore({ subscribedAt: Date.now() })
       await registration('ok')
-      expect(sign()).toBe('ready')
+      expect(kind()).toBeNull()
     } finally { vi.useRealTimers() }
   })
 
@@ -208,10 +189,10 @@ describe('«Mitteilungen fehlen» in the Karte head', () => {
     ['the station sends no push, which nobody can change here', () => { push.available = false }],
     ['a link session has no push', () => { push.user = { id: 'u1', link_scoped: true } }],
     ['nobody is signed in', () => { push.user = null }],
-  ])('stays green when %s', async (_, given) => {
+  ])('stays away when %s', async (_, given) => {
     vi.stubGlobal('Notification', { permission: 'denied' })
     given()
-    expect((await show()).sign()).toBe('ready')
+    expect((await show()).kind()).toBeNull()
   })
 })
 
@@ -239,9 +220,9 @@ it('keeps the alarm indicator usable when the first native plan chunk is unavail
     const { AlarmReadyPill } = await import('./AlarmReadiness')
     const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
     act(() => markAlarmPoll(false))
-    render(<AlarmReadyPill phone />)
+    render(<AlarmReadyPill onOpen={() => {}} />)
     await vi.waitFor(() => expect(attempted).toHaveBeenCalled())
-    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+    expect(sign()?.getAttribute('data-device-sign')).toBe('down')
   } finally {
     vi.doUnmock('./NativePlanPill')
     vi.unstubAllGlobals()

@@ -1113,45 +1113,42 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
-link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+In the native field app, the sign in the Karte head, both app menus and the device settings open the page
+**Dieses Gerät**: the state with one button, then offline data, alarms and storage.
 See [the native device guide](native-app.md) for storage measurements and first-start setup.
 
 What the browser and installed PWA show offline:
 
-- **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
-  one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since
-  round 2b a FOLDED section after the prefs: one summary row «Alarm ✓ · Offline ✓ · App
-  installiert», opening by itself for an offline door or a part that needs the operator): the
+- **«Einstellungen» › «Dieses Gerät»** (`karte/WebDevicePage`), on home and inside an Einsatz: one row with the
+  state of this device; a tap opens the page of the same name. The answer card comes first – connection, alarm,
+  browser tab, then offline data – with the one fix. Under «Alarme» stand the
   four readiness rows (installed · Benachrichtigung · Alarm-Abo · Anmeldung) with their one-tap
   fixes – plus an amber fifth, «Konto · Einsatzleiter · nur Atemschutz-Alarme, kein «Neuer
   Einsatz»», for an account «Neuer Einsatz» does not wake (`NEW_ALARM_ROLES`, editor only; M2,
   17.11.2026), and a denied «Benachrichtigung» names where its switch is on this device
-  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. The summary shows «Mitteilungen eingerichtet» or «Mitteilungen fehlen».
+  (`lib/permissionPath`) – the Testalarm and the opt-out. The summary shows «Mitteilungen» or «Mitteilungen fehlen».
   Its date says when the provider accepted a test. The operator checks receipt on the device.
   The arrow reveals the green rows and «Mitteilungen ausschalten». Amber and red rows stay visible
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
   never under the menu or the search, and never before the native app's first-start card is done; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
-- **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
-  The lamp stays green for 60 seconds after the incident list or Divera pool answers.
-  A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
-  In a browser the sign is amber «Mitteilungen fehlen» while the poll works but push is known to be
-  missing (refused, never allowed, not registered, or the browser lost its subscription). It stays
-  green after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
+- **The bar's sign for this device** (`AlarmReadyPill`) stands there only while something is the matter; a tap
+  opens «Dieses Gerät». «Keine Verbindung»: the network is there, but the incident list and the Divera pool gave no answer for
+  60 seconds (`lib/alarmPollHealth`); without a network the «Offline» chip stands there instead. In a browser «Alarm fehlt» appears while the poll works but push is known to be
+  missing (refused, never allowed, not registered, or the browser lost its subscription). It stays away
+  after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
   unknown – a registration under way counts as unknown (`lib/alarmPollHealth · pushMissing`).
-  The «Alarm-Abo» row behind it (also in the Einstellungen and on the nudge card) says the same and
-  offers «Erneuern» (`liveRows`).
-  A phone shows only the lamp. A tap shows connection details and notification setup.
-  The lamp stays hidden until the first poll finishes.
+  The «Alarm-Abo» row on the page (also on the nudge card) says the same and offers «Erneuern» (`liveRows`).
+  In the phone apps it also says how far the download is, and what is missing offline (`deviceVerdict`).
+  Nothing shows until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
-  **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
+  **«Dieses Gerät»** (`KarteDeviceRows`;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
-  plans that open here, by the rule above), each with ● on
-  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister shows ● with the count and source date of the area register.
-  Without it, ◐ counts previously viewed buildings.
+  plans that open here, by the rule above), each with a tick
+  when it is on this device, else in words. The Gebäuderegister shows the tick with the count and source date of the area register.
+  Without it, the row counts previously viewed buildings.
 - **A plan is held when the reader that will open it has what it needs** (`availability ·
   planLamp`): ● its PDF, or every tile of its pyramid; ◐ no PDF but the underlay tiles of every
   page — the whole sheet opens, a deeper zoom says «Schärfere Ansicht nur mit Netz»; ○ neither.

@@ -16,6 +16,7 @@ export type HelpBlock =
   | { kind: 'sub'; text: string; only?: HelpOnly }
   | { kind: 'note'; text: string; only?: HelpOnly }
   | { kind: 'list'; items: string[]; only?: HelpOnly }
+  | { kind: 'blankSheet'; only?: HelpOnly } // the button that makes the empty Erfassungsblatt
 export interface HelpSection { id: string; title: string; icon: string; blocks: HelpBlock[]; only?: HelpOnly }
 
 export const helpCopy = {
@@ -135,9 +136,9 @@ export const helpCopy = {
       {
         id: 'alarme', title: 'Alarme auf diesem Gerät', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
+          { kind: 'lead', text: 'Fehlt für den Alarm etwas, steht es oben auf der Karte, zum Beispiel **Keine Verbindung** oder **Alarm fehlt**. Steht dort nichts, ist alles in Ordnung.' },
           { kind: 'list', items: [
-            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Tippe auf **Testalarm** und sperre das Gerät: Die Mitteilung kommt nach 10 Sekunden. Auf «Lautlos» kommt sie ohne Ton.',
+            'Unter **Einstellungen › Dieses Gerät** steht, ob die Mitteilungen eingerichtet sind. Tippe auf **Testalarm** und sperre das Gerät: Die Mitteilung kommt nach 10 Sekunden. Auf «Lautlos» kommt sie ohne Ton.',
             '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
             '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
@@ -531,6 +532,7 @@ export const helpCopy = {
             'Die Angaben werden in denselben Einsatz wie auf dem KP-Tablet übernommen und zusammengeführt. Bei Abweichungen erscheint ein Hinweis zur Prüfung.',
             'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand.',
           ] },
+          { kind: 'blankSheet' },
         ],
       },
       {

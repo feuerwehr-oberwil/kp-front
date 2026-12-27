@@ -60,7 +60,7 @@ it('under a page that covers the app an open sheet keeps still: Back is the page
   const [, back] = app.addListener.mock.calls[0]
   const hidden = vi.fn(), page = vi.fn(), menu = vi.fn()
   const sheet = renderHook(() => useBackLayer(true, hidden))
-  const cover = renderHook(({ open }) => { useCoveringPage(open); useScreenBack(open ? page : undefined, { foreground: true }) }, { initialProps: { open: true } })
+  const cover = renderHook(({ open }) => { useCoveringPage(open); useBackLayer(open, page) }, { initialProps: { open: true } })
   act(() => back({ canGoBack: true }))
   expect(page).toHaveBeenCalledOnce()
   const over = renderHook(() => useBackLayer(true, menu))

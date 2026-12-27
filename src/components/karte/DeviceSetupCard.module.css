@@ -1,0 +1,8 @@
+/* The first start's card on the Karte (DeviceSetupCard) is the alarm card with its rows edge to edge. */
+.setupCard { padding: 0 0 var(--sp-1); gap: 0; }
+.setupCard > :global(.list-card) { background: none; box-shadow: none; }
+.setupCard progress { appearance: none; width: 100%; height: var(--sp-1); margin-top: var(--sp-1); border: none; background: var(--fill-soft); border-radius: var(--r-pill); overflow: hidden; }
+.setupCard progress::-webkit-progress-bar { background: var(--fill-soft); }
+.setupCard progress::-webkit-progress-value { background: var(--blue); }
+.setupCard progress::-moz-progress-bar { background: var(--blue); }
+.setupCard [data-status="ready"] { color: var(--green-strong); }

@@ -116,7 +116,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Alarms on this device', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: '**Alarm feed active** means the open app recently reached the server.' },
+          { kind: 'lead', text: 'If something for the alarm is missing, the top of the map says so, for example **No connection** or **Alarm missing**. If nothing is there, all is well.' },
           { kind: 'list', items: [
             'Check **Settings › This device** for notification setup. Tap **Test alarm** and lock the device: the notification comes after 10 seconds. On silent it comes without a sound.',
             '**Editors** receive «Neuer Einsatz». The **Account** row shows restrictions for **Incident commanders** and **Viewers**.',
@@ -509,6 +509,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'The entries flow into the **same incident** as the command-post tablet and are merged (with a note to check where they disagree).',
             'As a fallback there is the **Blank capture sheet (PDF)** to print and fill in by hand.',
           ] },
+          { kind: 'blankSheet' },
         ],
       },
       {

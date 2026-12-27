@@ -114,7 +114,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Alarmes sur cet appareil', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
+          { kind: 'lead', text: 'S’il manque quelque chose pour l’alarme, c’est indiqué en haut de la carte, par exemple **Pas de connexion** ou **Alarme manquante**. Si rien n’y figure, tout est en ordre.' },
           { kind: 'list', items: [
             'Vérifiez les notifications dans **Réglages › Cet appareil**. Touchez **Alarme test** et verrouillez l’appareil : la notification arrive après 10 secondes. En mode silencieux, elle arrive sans son.',
             'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
@@ -507,6 +507,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Les données rejoignent la **même intervention** que la tablette du poste de commandement et sont fusionnées (avec un avis de contrôle en cas d’écart).',
             'En repli, il existe la **feuille de saisie vierge (PDF)** à imprimer et à compléter à la main.',
           ] },
+          { kind: 'blankSheet' },
         ],
       },
       {

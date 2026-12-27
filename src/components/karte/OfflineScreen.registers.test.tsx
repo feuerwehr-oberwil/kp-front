@@ -27,12 +27,12 @@ vi.mock('../../lib/native/offlineReadiness', () => ({
     budget: { free: device.free }, registerBytes: 1024, layersMeasured: true,
   }),
 }))
-vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], deviceReady: true, available: false, store: {} }) }))
+vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], deviceReady: true, available: true, store: {} }) }))
 vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
 
 afterEach(() => { cleanup(); device.failed = false; device.revision = 0 })
 
-it('counts Wetter (online-only by design) out of «Register … bereit»', () => {
+it('counts Wetter (online-only by design) out of «n von m bereit»', () => {
   render(<OfflineScreen onClose={vi.fn()} />)
   expect(screen.getByText(fillTemplate(appConfig.copy.karte.offlineScreen.readyCount, { n: 1, m: 2 }))).toBeTruthy()
 })
@@ -41,7 +41,6 @@ it.each([NaN, -1])('omits an invalid free-space reading (%s)', free => {
   device.free = free
   try {
     render(<OfflineScreen onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.offlineScreen.storageGroup }))
     expect(screen.queryByText(/frei für Karte und Register/)).toBeNull()
   } finally { device.free = 10e9 }
 })
