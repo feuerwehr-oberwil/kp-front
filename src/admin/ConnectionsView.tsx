@@ -14,7 +14,7 @@ import { fillTemplate } from '../lib/format'
 import { appConfig } from './adminAppConfig'
 import { AgentKeys } from './AgentKeys'
 import { useConfig } from './ConfigContext'
-import { connectorHealth } from './connectorHealth'
+import { areaTone, connectorHealth } from './connectorHealth'
 import { CredentialRows, IncidentLinkKey, StaysInEnv, type CredentialState } from './Credentials'
 import { AlarmProviderView, VehicleProviderView } from './DataView'
 import { AlarmAddresses, LinksView } from './LinksView'
@@ -120,14 +120,16 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
 
   const areas = new Map((sharePoint?.areas ?? []).map((a) => [a.area, a]))
   const pulled = draft?.sharepoint?.sources ?? []
-  const failing = [...areas.values()].find((a) => !['ok', 'unchanged', 'pending'].includes(a.status))
+  // the worst first: a broken pull says more than one that waits for a person
+  const states = [...areas.values()]
+  const failing = states.find((a) => areaTone(a.status) === 'err') ?? states.find((a) => areaTone(a.status) === 'warn')
   const expired = (sharePoint?.secretExpiresInDays ?? 0) < 0
   const plans = pulled.length === 0 || !sharePoint?.credentials
     ? { ...off, detail: C.plans.none, source: C.plans.byHand }
     : {
       source: 'SharePoint',
-      tone: expired || failing ? 'err' as const : 'ok' as const,
-      state: expired ? C.plans.expired : failing ? C.plans.failing : C.fine,
+      tone: expired || (failing && areaTone(failing.status) === 'err') ? 'err' as const : failing ? 'warn' as const : 'ok' as const,
+      state: expired ? C.plans.expired : failing ? appConfig.copy.admin.system.spStates[failing.status] ?? failing.status : C.fine,
       detail: failing?.detail ?? fillTemplate(C.lastWorked, { when: fmtRelTime(areas.get('plans')?.lastSuccessAt ?? null) }),
     }
 

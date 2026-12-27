@@ -40,3 +40,12 @@ export function connectorHealth(conn: SystemConnector, now: number): {
   if (Number.isFinite(age) && window != null && age > window) return { tone: 'warn', state: C.connStale }
   return { tone: 'on', state: C.connOnline }
 }
+
+/** An area's state as a badge tone. `unchanged` is a success — the folder simply had nothing
+ *  new in it, which is what almost every poll finds. */
+export function areaTone(status: string): 'on' | 'off' | 'warn' | 'err' {
+  if (status === 'ok' || status === 'unchanged') return 'on'
+  if (status === 'auth_failed' || status === 'error') return 'err'
+  if (status === 'pending') return 'off'
+  return 'warn'
+}

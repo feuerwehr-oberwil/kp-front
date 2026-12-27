@@ -86,6 +86,12 @@ def test_the_merge_names_a_setting_both_sides_changed():
     assert merge({"d": {"a": 1}}, {"d": {"a": 2}}, {"d": {"a": 2}}) == ({"d": {"a": 2}}, [])
 
 
+def test_a_list_entry_reads_as_its_german_name_or_as_the_word():
+    category = {"id": "pv", "label": {"en": "Photovoltaics", "de": "Photovoltaik"}}
+    assert changes({"c": []}, {"c": [category]}) == ["c: + «Photovoltaik»"]
+    assert changes({"o": ["Rega"]}, {"o": ["Polizei"]}) == ["o: + «Polizei»", "o: − «Rega»"]
+
+
 def test_a_change_in_a_list_names_the_entry():
     old = {"fleet": {"vehicles": [{"id": "tlf", "label": "TLF"}, {"id": "mtf", "label": "MTF"}]}}
     new = {"fleet": {"vehicles": [{"id": "tlf", "label": "TLF 1"}, {"id": "adl", "label": "ADL"}]}}

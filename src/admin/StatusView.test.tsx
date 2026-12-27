@@ -87,15 +87,27 @@ describe('to do', () => {
   })
 })
 
+it('a pull that waits for a person is a warning, not a failure', async () => {
+  const S = appConfig.copy.admin.system
+  await open({}, { sharepoint: { configured: true, credentials: true, secretExpiresInDays: 400, areas: [
+    { area: 'plans', status: 'needs_review', detail: 'Datei zu gross', objectsWithoutCoordinates: 0 },
+  ] } })
+  const row = screen.getByText(`${S.spAreas.plans}: ${S.spStates.needs_review}`).closest('.job-row')!
+  expect(row.querySelector('.st-dot.warn')).toBeTruthy()
+})
+
 describe('running', () => {
   it('never claims a backup nobody reported', async () => {
     await open({ lastBackup: null })
     expect(screen.getByText(C.backupUnknown)).toBeTruthy()
   })
 
-  it('leaves out a connection that has been silent too long', async () => {
-    await open({ connectors: [{ ...SYSTEM.connectors[0], lastSuccess: ago(600) }] })
+  it('moves a connection that fell silent from «running» to «to do»', async () => {
+    const go = await open({ connectors: [{ ...SYSTEM.connectors[0], lastSuccess: ago(600) }] })
     expect(screen.queryByText(C.runningNames.divera_alarms)).toBeNull()
+    expect(heading()).toBe(C.oneOpen)
+    fireEvent.click(screen.getByRole('button', { name: C.open }))
+    expect(go).toHaveBeenCalledWith('verbindungen#alarme')
   })
 })
 

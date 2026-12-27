@@ -3,11 +3,13 @@
 The promise under test: a push sends only what the folder changed, never overwrites what somebody
 changed on the station meanwhile, and can be taken back."""
 
+import argparse
+import io
 import json
 
 import pytest
 
-from app.station import StationError, diff, local_files, pull, push, status, undo
+from app.station import StationError, _key_command, diff, local_files, pull, push, status, undo
 
 pytestmark = pytest.mark.asyncio
 
@@ -244,3 +246,13 @@ async def test_status_names_the_open_steps(client, folder):
     found = await status(client)
     assert "fleet" not in found["open"]
     assert "users" in found["open"]
+
+
+async def test_a_key_is_set_from_stdin_and_never_comes_back(client, admin_login, monkeypatch):
+    await admin_login(client)
+    monkeypatch.setattr("sys.stdin", io.StringIO("geheim-123\n"))
+    args = argparse.Namespace(action="set", name="stt_api_key")
+    assert await _key_command(client, args) == {"stt_api_key": "stored"}
+    listed = await _key_command(client, argparse.Namespace(action="list", name=None))
+    assert listed["stt_api_key"] == "stored"
+    assert "geheim" not in json.dumps(listed)

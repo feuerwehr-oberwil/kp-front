@@ -258,7 +258,6 @@ export const adminCopy: Localizable<AdminCopy> = {
         none: 'Piani, livelli e checklist si caricano uno per uno.',
         hint: 'Ciò che viene da SharePoint si modifica là: un piano caricato a mano è per i casi urgenti e resta fino alla prossima sincronizzazione.',
         expired: 'Secret scaduto',
-        failing: 'fallito',
         folders: 'Cartelle in SharePoint',
         foldersHint: 'Lasciare vuoto ciò che non viene da SharePoint.',
         site: 'Indirizzo del sito',
