@@ -482,7 +482,8 @@ export function useAtemschutzAlarm({
         // the OS's own sound and vibration included. A control that silences half of what it
         // claims to silence is worse than none: it is trusted, and it is wrong.
         const lastN = lastNotify.current.get(t.id) ?? 0
-        if (!demo && !muted && (justCrossed || reasonChangedAtAlarm || pressureReadingChanged || now - lastN >= ALARM_RENOTIFY_MS)) {
+        // …counted both ways: the server's time can set a clock that ran ahead back by hours
+        if (!demo && !muted && (justCrossed || reasonChangedAtAlarm || pressureReadingChanged || Math.abs(now - lastN) >= ALARM_RENOTIFY_MS)) {
           lastNotify.current.set(t.id, now)
           // ⚠️ TWO reasons reach tier 2, and until 23.08. the tray was told only one of them:
           // a Trupp at its Alarmdruck was announced as «überfällig – Kontakt herstellen», which
