@@ -87,6 +87,8 @@ noted.
 | «Mit Microsoft anmelden» | the person signing in is sent to Microsoft by their browser; the server redeems the one-time code with the app's client credentials and fetches Microsoft's signing keys | the station's Entra ID tenant | leave the `ENTRA_LOGIN_*` credentials unset |
 | Divera 24/7 | the station's access key with each read of alarms, answers, Termine, Mitteilungen and roster; nothing is written back | Divera | leave `DIVERA_ACCESS_KEY` empty |
 | Route on the wall monitor | the coordinates of the Magazin and of each alarm, without address or alarm text; only while a monitor runs | the OSRM server in `ROUTING_URL`, **from the server** | leave it empty (the default) |
+| Alarm path on the wall monitor | a bare GET every 30 s with no content; only while a monitor runs | the station's own monitoring in `ALARM_STATUS_URL`, **from the server** | leave it empty (the default) |
+| Page on the wall monitor | the monitor's browser opens it, with no data about the station or an Einsatz and without a referrer; only while no alarm runs | the page in `monitor.embed`, **from the monitor's browser** | leave it empty (the default) |
 | Traccar | the station's Traccar login; vehicle positions are only read | the station's Traccar server | leave `TRACCAR_URL` empty |
 | Station-data sources | the station's own read credential, if any; nothing is written | the configured S3 plan bucket, station index or roster snapshot | leave the `PLANS_S3_*`, `STATION_INDEX_SOURCE` and `ROSTER_SNAPSHOT_SOURCE` settings empty |
 | Heartbeat | a bare GET every 60 s, with no content | the monitor at `HEALTHCHECK_PING_URL` | leave it empty |

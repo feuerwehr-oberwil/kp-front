@@ -6979,10 +6979,22 @@ export interface components {
             categories: components["schemas"]["MonitorCategory"][];
             route: components["schemas"]["MonitorRoute"] | null;
         };
+        /** MonitorAlarmPath */
+        MonitorAlarmPath: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down" | "unknown";
+            /** Reason */
+            reason: string | null;
+        };
         /** MonitorCategory */
         MonitorCategory: {
             /** Name */
             name: string;
+            /** Short */
+            short: string | null;
             /** Count */
             count: number;
         };
@@ -6998,6 +7010,8 @@ export interface components {
             ] | null;
             /** Categories */
             categories?: string[];
+            /** Embed */
+            embed?: string | null;
         };
         /** MonitorEvent */
         MonitorEvent: {
@@ -7048,6 +7062,9 @@ export interface components {
             /** News */
             news: components["schemas"]["MonitorNews"][];
             feed: components["schemas"]["MonitorFeed"] | null;
+            /** Embed */
+            embed: string | null;
+            alarm_path: components["schemas"]["MonitorAlarmPath"] | null;
             /** Map Key */
             map_key: string | null;
         };

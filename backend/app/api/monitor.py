@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import routing
+from .. import alarm_path, routing
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
@@ -40,6 +40,8 @@ CATEGORIES_SHOWN = 8
 
 class MonitorCategory(BaseModel):
     name: str
+    #: for a narrow place on the screen
+    short: str | None
     count: int
 
 
@@ -66,6 +68,10 @@ class MonitorOut(BaseModel):
     news: list[MonitorNews]
     #: None = no alerting system that answers, so there is no connection and nobody to count
     feed: MonitorFeed | None
+    #: the station's own page for the waiting screen (monitor.embed)
+    embed: str | None
+    #: whether alarms still get through as far as KP Front; None = the station does not watch it
+    alarm_path: alarm_path.MonitorAlarmPath | None
     #: the station's CARTO browser key. `/api/config` gives it to a session only, and this page has
     #: none; a set-up terminal may have it (api/config · get_config).
     map_key: str | None
@@ -79,10 +85,11 @@ def count_categories(answers: Answers | None, known: Categories | None, chosen: 
         return []
     count = answers.by_category
     if not chosen:
-        return [MonitorCategory(name=n, count=count[n]) for n in known.names if count[n]][:CATEGORIES_SHOWN]
-    by_fold = known.short | {n.casefold(): n for n in known.names}
-    names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
-    return [MonitorCategory(name=n, count=count[n]) for n in names]
+        names = [n for n in known.names if count[n]][:CATEGORIES_SHOWN]
+    else:
+        by_fold = {s.casefold(): n for n, s in known.short.items()} | {n.casefold(): n for n in known.names}
+        names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
+    return [MonitorCategory(name=n, short=known.short.get(n), count=count[n]) for n in names]
 
 
 def _alarm(
@@ -109,9 +116,10 @@ def _alarm(
     )
 
 
-async def _alarms(db: AsyncSession, wall: WallSource | None, now: datetime.datetime) -> list[MonitorAlarm]:
+async def _alarms(
+    db: AsyncSession, wall: WallSource | None, config: MonitorConfig, now: datetime.datetime
+) -> list[MonitorAlarm]:
     """Everything that runs or waits: a real alarm before an Übung, then the newest first."""
-    config = (await stored_document(db))[0].monitor
     known = wall.categories() if wall else None
     out = [
         _alarm(inc, inc.started_at, await wall.answers(db, inc.id, now) if wall else None, known, config)
@@ -129,11 +137,14 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     await load_credentials(db)
     now = datetime.datetime.now(datetime.UTC)
     wall = source()
+    config = (await stored_document(db))[0].monitor
     events, news = wall.board(now) if wall else ([], [])
     return MonitorOut(
-        alarms=await _alarms(db, wall, now),
+        alarms=await _alarms(db, wall, config, now),
         events=events,
         news=news,
         feed=await wall.feed(db, now) if wall else None,
+        embed=config.embed,
+        alarm_path=alarm_path.state(),
         map_key=credential("carto_api_key") or None,
     )

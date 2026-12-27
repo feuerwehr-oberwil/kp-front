@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
+  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, embed: null, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -31,16 +31,25 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.mocked(fetchMonitor).mockRes
 
 describe('the wall monitor', () => {
   it('shows the alarm, the marching order and how many are coming', async () => {
-    await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Ölspur', address: null })] }))
+    await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Übung', is_exercise: true })] }))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Brand mittel')
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLF', '2Hubretter'])
     expect(screen.getByText(C.coming).parentElement?.textContent).toBe(`9${C.coming}`)
-    expect(screen.getByText('Ölspur')).toBeTruthy()
+    expect(screen.getByText(C.others)).toBeTruthy()
+  })
+
+  it('gives two alarms half of the screen each, and names the third', async () => {
+    await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Ölspur', text: 'Fahrbahn rutschig', coming: 4, categories: [{ name: 'Führungsunterstützung', short: 'FU', count: 1 }] }), alarm({ id: 'c', title: 'Wasser' })] }))
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Brand mittel', 'Ölspur'])
+    expect(screen.getAllByText(C.coming).map((e) => e.parentElement?.textContent)).toEqual([`9${C.coming}`, `4${C.coming}`])
+    expect(screen.getByText('Fahrbahn rutschig')).toBeTruthy()
+    expect(screen.getByText('FU')).toBeTruthy()
+    expect(screen.getByText('Wasser')).toBeTruthy()
   })
 
   it('counts the categories, a missing one too, and names the way', async () => {
     await show(answer({ alarms: [alarm({
-      categories: [{ name: 'Atemschutz', count: 4 }, { name: 'Maschinist', count: 0 }],
+      categories: [{ name: 'Atemschutz', short: 'AS', count: 4 }, { name: 'Maschinist', short: null, count: 0 }],
       route: { line: [[7.5, 47.5], [7.51, 47.51]] },
     })] }))
     expect(screen.getByText('Maschinist').parentElement?.textContent).toBe('Maschinist0')
@@ -70,6 +79,43 @@ describe('the wall monitor', () => {
     expect(screen.queryByText('Übung 3')).toBeNull()
   })
 
+  it('shows one Mitteilung at a time and goes on by itself', async () => {
+    const news = ['Strassensperrung', 'Hubretter in Reparatur'].map((title) => ({ title, text: null, at: NOW.toISOString() }))
+    await show(answer({ news }))
+    const first = news.find((n) => screen.queryByText(n.title))
+    expect(news.filter((n) => screen.queryByText(n.title))).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(news.find((n) => screen.queryByText(n.title))).not.toBe(first)
+    expect(news.filter((n) => screen.queryByText(n.title))).toHaveLength(1)
+  })
+
+  it('warns when alarms may not get through, and then never says that all is quiet', async () => {
+    await show(answer({ alarm_path: { state: 'down', reason: 'Kein Modem empfängt.' } }))
+    expect(screen.getByRole('alert').textContent).toBe(`${C.pathDown}Kein Modem empfängt. · ${C.pathDownHint}`)
+    expect(screen.queryByText(C.idle)).toBeNull()
+    cleanup()
+    await show(answer({ alarm_path: { state: 'unknown', reason: null } }))
+    expect(screen.getByRole('alert').textContent).toBe(C.pathUnknown)
+    expect(screen.queryByText(C.idle)).toBeNull()
+    cleanup()
+    await show(answer({ alarm_path: { state: 'ok', reason: null } }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(C.idle)).toBeTruthy()
+  })
+
+  it('shows the page of the station while nothing runs, and gives its place to a warning', async () => {
+    const frame = () => document.querySelector('iframe')?.getAttribute('src')
+    const embed = 'https://weather.example/'
+    await show(answer({ embed }))
+    expect(frame()).toBe(embed)
+    cleanup()
+    await show(answer({ embed, alarm_path: { state: 'degraded', reason: null } }))
+    expect(frame()).toBeUndefined()
+    cleanup()
+    await show(answer({ embed, alarms: [alarm()] }))
+    expect(frame()).toBeUndefined()
+  })
+
   it('gives the wall back 12 hours after an alarm nobody closed, and names it', async () => {
     const old = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString()
     await show(answer({ alarms: [alarm({ title: 'Vergessen', alarmed_at: old(13) })] }))
@@ -86,6 +132,14 @@ describe('the wall monitor', () => {
     await act(() => vi.advanceTimersByTimeAsync(MONITOR_STALE_MS + 2_000))
     expect(screen.getByRole('alert').textContent).toContain('03:14')
     expect(screen.getByText('Brand mittel')).toBeTruthy()
+  })
+
+  it('does not say that all is quiet once it is not current', async () => {
+    await show(answer())
+    expect(screen.getByText(C.idle)).toBeTruthy()
+    vi.mocked(fetchMonitor).mockRejectedValue(new ApiError(0, 'offline'))
+    await act(() => vi.advanceTimersByTimeAsync(MONITOR_STALE_MS + 2_000))
+    expect(screen.queryByText(C.idle)).toBeNull()
   })
 
   it('tells a device that is not set up what to do, and recovers by itself', async () => {

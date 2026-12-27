@@ -53,7 +53,7 @@ class Categories:
 
     #: in the system's own order
     names: Sequence[str]
-    #: the short form, folded, → the name
+    #: the name → its short form
     short: dict[str, str] = field(default_factory=dict)
 
 

@@ -23009,11 +23009,53 @@
         ],
         "title": "MonitorAlarm"
       },
+      "MonitorAlarmPath": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "reason"
+        ],
+        "title": "MonitorAlarmPath"
+      },
       "MonitorCategory": {
         "properties": {
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
           },
           "count": {
             "type": "integer",
@@ -23023,6 +23065,7 @@
         "type": "object",
         "required": [
           "name",
+          "short",
           "count"
         ],
         "title": "MonitorCategory"
@@ -23056,6 +23099,17 @@
             },
             "type": "array",
             "title": "Categories"
+          },
+          "embed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed"
           }
         },
         "type": "object",
@@ -23207,6 +23261,27 @@
               }
             ]
           },
+          "embed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed"
+          },
+          "alarm_path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorAlarmPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "map_key": {
             "anyOf": [
               {
@@ -23225,6 +23300,8 @@
           "events",
           "news",
           "feed",
+          "embed",
+          "alarm_path",
           "map_key"
         ],
         "title": "MonitorOut"

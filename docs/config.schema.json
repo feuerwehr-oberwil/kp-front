@@ -1486,6 +1486,18 @@
           },
           "title": "Categories",
           "type": "array"
+        },
+        "embed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embed"
         }
       },
       "title": "MonitorConfig",

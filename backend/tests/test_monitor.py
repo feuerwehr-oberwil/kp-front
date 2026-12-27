@@ -10,9 +10,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import connector_state, divera_responses, divera_wall, routing, wall
+from app import alarm_path, connector_state, divera_responses, divera_wall, routing, wall
 from app.auth.cookies import TERMINAL_COOKIE
 from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
+from app.schemas import MonitorConfig
 
 KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
 NOW = datetime.now(UTC)
@@ -31,11 +32,11 @@ def _divera_by_webhook(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_wall, routing):
+    for module in (divera_wall, routing, alarm_path):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_wall, routing):
+    for module in (divera_wall, routing, alarm_path):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -229,7 +230,7 @@ async def test_another_alerting_system_needs_no_change_in_the_monitor(terminal, 
     await db_session.commit()
     body = (await terminal.get("/api/monitor")).json()
     assert [(a["title"], a["coming"]) for a in body["alarms"]] == [("Wartet", None), ("Läuft", 5)]
-    assert body["alarms"][1]["categories"] == [{"name": "Truppmann", "count": 4}]
+    assert body["alarms"][1]["categories"] == [{"name": "Truppmann", "short": None, "count": 4}]
     assert (body["feed"]["source"], body["news"][0]["title"]) == ("Anderes System", "Hallo")
 
 
@@ -265,9 +266,9 @@ PULL_ALL = {
 @pytest.mark.parametrize(
     ("chosen", "shown"),
     [
-        ([], [("Offizier", 1), ("Atemschutz", 2)]),
+        ([], [("Offizier", None, 1), ("Atemschutz", None, 2)]),
         # the station's own list, in its order, by short form too; 0 stands, and an unknown name is no 0
-        (["MA", "Atemschutz", "Taucher"], [("Maschinist", 0), ("Atemschutz", 2)]),
+        (["MA", "Atemschutz", "Taucher"], [("Maschinist", "Ma", 0), ("Atemschutz", None, 2)]),
     ],
 )
 async def test_the_categories_count_those_who_are_coming(terminal, db_session, chosen, shown):
@@ -294,7 +295,7 @@ async def test_the_categories_count_those_who_are_coming(terminal, db_session, c
     await db_session.commit()
     r = await terminal.get("/api/monitor")
     (alarm,) = r.json()["alarms"]
-    assert [(c["name"], c["count"]) for c in alarm["categories"]] == shown
+    assert [(c["name"], c["short"], c["count"]) for c in alarm["categories"]] == shown
     assert not any(i in r.text for i in ids)
 
 
@@ -367,3 +368,45 @@ async def test_a_failed_route_rests_before_it_is_asked_again(monkeypatch):
     await next(iter(routing._running.values()))
     assert routing.route((7.55, 47.51), (7.56, 47.52)) is None
     assert not routing._running
+
+
+async def test_a_page_of_the_station_is_handed_to_the_screen_and_only_over_https(terminal, db_session):
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"embed": "https://weather.example/"}}
+    await db_session.commit()
+    assert (await terminal.get("/api/monitor")).json()["embed"] == "https://weather.example/"
+    with pytest.raises(ValueError, match="https"):
+        MonitorConfig(embed="javascript:alert(1)")
+
+
+# --- the way in ----------------------------------------------------------------------------
+
+
+async def test_a_broken_way_in_is_on_the_wall_and_a_silent_status_page_is_not_fine(terminal, monkeypatch):
+    async def shown() -> dict | None:
+        body = (await terminal.get("/api/monitor")).json()["alarm_path"]
+        if alarm_path._running:
+            await alarm_path._running
+        return body
+
+    assert await shown() is None  # no status page, no word about it
+
+    monkeypatch.setattr(alarm_path.settings, "alarm_status_url", "https://status.example")
+    answers = [
+        httpx.Response(200, json={"overall": "down", "reason": "Kein Modem empfängt.", "path": []}),
+        httpx.Response(200, json={"overall": "great"}),
+        httpx.Response(503),
+    ]
+    transport = httpx.MockTransport(lambda _request: answers.pop(0))
+    ask = httpx.AsyncClient
+    monkeypatch.setattr(alarm_path.httpx, "AsyncClient", lambda **kw: ask(**kw, transport=transport))
+    clock = [1000.0]
+    monkeypatch.setattr(alarm_path.time, "monotonic", lambda: clock[0])
+    broken = {"state": "down", "reason": "Kein Modem empfängt."}
+    assert await shown() is None  # asked in the background
+    assert await shown() == broken
+    clock[0] += alarm_path.REFRESH_SECONDS  # an answer nobody understands keeps the last one
+    await shown()
+    assert await shown() == broken
+    clock[0] += alarm_path.UNKNOWN_AFTER_SECONDS
+    assert (await shown())["state"] == "unknown"

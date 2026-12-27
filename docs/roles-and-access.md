@@ -281,6 +281,15 @@ and renewing the terminal key ends both.
 - **It writes nothing and opens no link session.**
 - **An alarm that waits to be opened is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
+- **Two alarms share the screen**, each with its map and its answers. An Übung does not take half of it
+  from a real alarm. More than two are named below.
+- **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
+  bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes
+  counts as unknown, not as fine. The bar stands on the waiting screen only.
+- **A station can add a page of its own.** `monitor.embed` names any https page, a weather forecast for
+  example. It stands as a strip below the waiting screen and is loaded again every hour. It cannot open
+  windows or leave its strip. An alarm or a warning takes its place.
+- **A long Mitteilung is shown in full**, page by page, 20 seconds each.
 - **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
   waiting screen.
 - **A Termin or a Mitteilung for a few people is left out**: a private one, and one for fewer than 8

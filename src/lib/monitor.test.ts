@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { readAlarmText, routeBounds } from './monitor'
+import { newsPages, readAlarmText, routeBounds } from './monitor'
 
 it('frames the way together with the place', () => {
   expect(routeBounds([[7.5, 47.5], [7.6, 47.4]], [7.7, 47.6])).toEqual([7.5, 47.4, 7.7, 47.6])
+})
+
+it('puts a long Mitteilung on several pages and loses no word', () => {
+  const long = Array.from({ length: 200 }, (_, i) => `Wort${i}`).join(' ')
+  const pages = newsPages([{ title: 'A', text: 'Kurz', at: '' }, { title: 'B', text: long, at: '' }, { title: 'C', text: null, at: '' }])
+  expect(pages.map((p) => p.item)).toEqual([0, 1, 1, 1, 1, 2])
+  expect(pages.filter((p) => p.item === 1).map((p) => p.text).join(' ')).toBe(long)
+  expect(newsPages([{ title: 'A', text: Array(30).fill('Zeile').join('\n'), at: '' }]).length).toBeGreaterThan(1)
 })
 
 describe('readAlarmText', () => {

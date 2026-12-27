@@ -2830,6 +2830,15 @@ class MonitorConfig(BaseModel):
     #: too: «0 Maschinisten» is what an Einsatzleiter has to see. Empty = every one that somebody
     #: who is coming has.
     categories: list[str] = Field(default_factory=list)
+    #: a web page the monitor shows as a strip while no alarm runs, e.g. a weather forecast
+    embed: str | None = None
+
+    @field_validator("embed")
+    @classmethod
+    def _https_page(cls, v: str | None) -> str | None:
+        if v and not v.startswith("https://"):
+            raise ValueError("monitor.embed must be an https address")
+        return v or None
 
     @field_validator("station")
     @classmethod

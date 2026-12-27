@@ -23,6 +23,30 @@ export function splitAlarms(alarms: MonitorAlarm[], now: number): { shown: Monit
   return { shown: alarms.filter(fresh), open: alarms.filter((a) => !fresh(a)) }
 }
 
+/** Two alarms get half of the screen each. An Übung leaves the whole one to a real alarm. */
+export const sharesTheWall = ([first, second]: MonitorAlarm[]): boolean => second !== undefined && first.is_exercise === second.is_exercise
+
+/** What fits on the wall at once, in characters. A line break costs as much as a full line. */
+const PAGE_CHARS = 420
+export const SHORT_PAGE_CHARS = 200
+const LINE_CHARS = 42
+
+/** The Mitteilungen as pages for a screen nobody can scroll: a long text goes on on the next page.
+ *  `item` is the Mitteilung a page belongs to. */
+export function newsPages(news: MonitorData['news'], chars = PAGE_CHARS): { item: number; text: string }[] {
+  return news.flatMap(({ text }, item) => {
+    const pages = ['']
+    let room = chars
+    for (const word of (text ?? '').trim().match(/\S+\s*/g) ?? []) {
+      const cost = word.includes('\n') ? word.length + LINE_CHARS / 2 : word.length
+      if (cost > room && pages[pages.length - 1]) { pages.push(''); room = chars }
+      pages[pages.length - 1] += word
+      room -= cost
+    }
+    return pages.map((page) => ({ item, text: page.trim() }))
+  })
+}
+
 /** The frame that holds the whole way and the place it leads to. */
 export function routeBounds(line: MonitorRoute['line'], place: [number, number]): [number, number, number, number] {
   const lngs = [...line.map((p) => p[0]), place[0]]
