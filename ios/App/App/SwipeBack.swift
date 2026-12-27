@@ -166,6 +166,8 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
             under.addSubview(picture.still)
             let hole = UIView(frame: picture.area.offsetBy(dx: -area.minX, dy: -area.minY))
             hole.clipsToBounds = true
+            // a pull let go early left it aside
+            picture.content.transform = .identity
             picture.content.frame = hole.bounds
             hole.addSubview(picture.content)
             under.addSubview(hole)
@@ -186,11 +188,11 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
         cut.addSubview(moving)
         all.addSubview(cut)
 
-        // the bars of the page before come in place over the bars of this one
+        // the bars of the page before come in place over the bars of this one; where this one has
+        // none, they stand under its content and come out as it slides away
         if let picture {
-            let both = area.intersection(picture.area)
             let bars = UIBezierPath(rect: web.bounds)
-            if !both.isNull { bars.append(UIBezierPath(rect: both)) }
+            bars.append(UIBezierPath(rect: area))
             let mask = CAShapeLayer()
             mask.path = bars.cgPath
             mask.fillRule = .evenOdd
