@@ -64,6 +64,20 @@ describe('the mute reaches the OS notification, not only the tone', () => {
   })
 })
 
+// A device whose clock runs ahead starts offline; the server's time then sets it back by the hour
+it('the 30 s cadence goes on after the clock was set back', () => {
+  const overdue = trupp({ lastContactTime: new Date(T0 - 10 * 60_000).toISOString() })
+  vi.setSystemTime(T0 + 60 * 60_000)
+  render(
+    <AtemschutzAlarmHost trupps={[overdue]} muted={false} active logAlarm={() => {}} logAlarmCleared={() => {}}
+      intervalMin={5} graceSec={60} onState={() => {}} />,
+  )
+  expect(notify).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(T0)
+  act(() => { vi.advanceTimersByTime(35_000) })
+  expect(vi.mocked(notify).mock.calls.length).toBeGreaterThan(1)
+})
+
 // ⚠️ TWO emergencies reach tier 2, and until 23.08. the tray was told only one of them: a Trupp
 // at its Alarmdruck was announced as «überfällig – Kontakt herstellen». That is the one
 // instruction that does not help, because air does not come back on the radio.
