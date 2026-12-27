@@ -580,7 +580,8 @@ same allowlist, same double scope check, same per-request liveness.
   device cookie carrying a key *fingerprint* – the secret itself never persists on the device,
   not even in a bookmark (the page rewrites itself to `/terminal`). From then on the screen is
   simply right when an alarm comes in. Read-only, the alarm link's exact surface. While no Einsatz
-  runs, the page keeps the screen lit and installs a new version by itself. After a crash it starts again.
+  runs, it shows the wall monitor's screen ([`roles-and-access.md`](roles-and-access.md) › The wall monitor),
+  keeps the PC's screen lit and installs a new version by itself. After a crash it starts again.
 - **Fixe Atemschutz-URL** (`/l/s<secret>`): a laminated QR on the Überwachungstafel. Opens the
   Atemschutzüberwachung of the running Einsatz with the Atemschutz link's exact write slice
   (trupps, `team` journal rows, `atemschutz.*` events), stamped `atemschutz-fix` so the

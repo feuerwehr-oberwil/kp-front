@@ -31,3 +31,8 @@ export function useAutoTheme(coord: Coord | null): void {
     return () => { clearInterval(id); media?.removeEventListener('change', apply); offReset() }
   }, [lng, lat])
 }
+
+/** Always dark, whatever the device prefers: the wall monitor shines into the Magazin all night. */
+export function useAlwaysNight(): void {
+  useEffect(() => { applyTheme('night') }, [])
+}

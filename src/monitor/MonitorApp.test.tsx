@@ -56,6 +56,12 @@ describe('the wall monitor', () => {
     expect(screen.getByText(C.routeSource)).toBeTruthy()
   })
 
+  it('is dark whatever the device prefers', async () => {
+    document.documentElement.dataset.theme = 'day'
+    await show(answer())
+    expect(document.documentElement.dataset.theme).toBe('night')
+  })
+
   it('says «no answers yet» instead of a zero', async () => {
     await show(answer({ alarms: [alarm({ coming: null, not_coming: null })] }))
     expect(screen.getByText(C.noAnswers)).toBeTruthy()

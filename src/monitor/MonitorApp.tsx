@@ -7,45 +7,22 @@
 // ⚠️ It runs for months: updates, crashes and the sign of life are in lib/unattended.
 
 import { appConfig } from '../config/appConfig'
-import { Icon, IconSprite } from '../lib/icons'
 import { NoticePage } from '../components/NoticePage'
-import { Splash } from '../components/Splash'
-import { fillTemplate, formatTime } from '../lib/format'
-import { splitAlarms } from '../lib/monitor'
-import { useMonitor } from '../lib/useMonitor'
+import { formatTime } from '../lib/format'
+import { reloadAfterCrash, useLifeSign } from '../lib/unattended'
+import { useAlwaysNight } from '../lib/useAutoTheme'
 import { useWakeLock } from '../lib/useWakeLock'
-import { reloadAfterCrash, useLifeSign, useUnattendedUpdates } from '../lib/unattended'
-import { AlarmScreen } from './AlarmScreen'
 import { MonitorBoundary } from './MonitorBoundary'
-import { WaitingScreen } from './WaitingScreen'
+import { Wall } from './Wall'
+import { useWall } from './useWall'
 import s from './Monitor.module.css'
 
-function Refused({ disabled }: { disabled: boolean }) {
-  const C = appConfig.copy.standingLink
-  return <NoticePage wall title={disabled ? C.disabledTitle : C.notEnrolledTitle} hint={disabled ? C.disabledHint : appConfig.copy.monitor.notEnrolledHint} />
-}
-
 function Monitor() {
-  const { data, refused, now, staleSince } = useMonitor()
+  const wall = useWall()
+  useAlwaysNight()
   useWakeLock(true)
-  const { shown, open } = splitAlarms(data?.alarms ?? [], now)
-  const quiet = shown.length === 0
-  useUnattendedUpdates(quiet)
-  useLifeSign(quiet, formatTime(new Date(now)))
-  return (
-    <div className={s.wall}>
-      <IconSprite />
-      {refused ? <Refused disabled={refused === 403} />
-        : !quiet ? <AlarmScreen alarms={shown} now={now} answers={data?.feed != null} mapKey={data?.map_key ?? null} />
-          : data ? <WaitingScreen data={data} open={open} now={now} stale={staleSince !== null} />
-            : staleSince === null ? <Splash /> : null}
-      {staleSince !== null && !refused && (
-        <p className={s.stale} role="alert">
-          <Icon id="warn" />{fillTemplate(appConfig.copy.monitor.stale, { time: formatTime(new Date(staleSince)) })}
-        </p>
-      )}
-    </div>
-  )
+  useLifeSign(wall.quiet, formatTime(new Date(wall.now)))
+  return <Wall {...wall} />
 }
 
 export default function MonitorApp() {

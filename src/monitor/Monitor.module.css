@@ -3,6 +3,7 @@
 /* A bar or the station's page takes its room at the bottom, and the screen above gets smaller: nothing lies
    on top of text. */
 .wall { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--app-bg); color: var(--ink); font-family: var(--body); cursor: none; }
+.wall.pointer { cursor: auto; }
 .wall h1, .wall h2, .wall p { margin: 0; }
 .wall h2 { font-size: max(var(--fs-2), min(1.35vw, 2.4vh)); font-weight: var(--fw-medium); color: var(--ink-dim); }
 
@@ -86,6 +87,7 @@
 .state { max-width: 100%; display: inline-flex; align-items: center; gap: var(--sp-3); font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
 .wall .state { margin-top: 5vh; }
 .state svg { flex: none; width: 1.3em; height: 1.3em; color: var(--green-strong); }
+.wall .hint { max-width: 40ch; margin-top: 2vh; font-size: max(var(--fs-2), min(1.2vw, 2.1vh)); line-height: 1.5; color: var(--ink-dim); }
 .bad { color: var(--amber-strong); }
 .bad svg { color: inherit; }
 .lists { display: grid; gap: max(var(--sp-5), 4vh); }
