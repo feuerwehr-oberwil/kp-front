@@ -440,8 +440,9 @@ export function useAtemschutzAlarm({
       // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
       // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
       const owes = (held: Map<string, string>) => held.has(t.id) && (held.get(t.id) === turnus || t.contactRestartedAt === turnus)
-      const owed = sev >= 2 && owes(owedFor.current)
-      if (!demo && (justCrossed || crossedAgain || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
+      const owed = overdue && owes(owedFor.current)
+      // …an owed one also under a Notfall raised since: its deadline passed before it
+      if (!demo && (((justCrossed || crossedAgain) && !lowPressure && !notfall) || owed) && !openedHere(t.id, turnus, false)) {
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
           const before = alarmedFor.current.get(t.id)
