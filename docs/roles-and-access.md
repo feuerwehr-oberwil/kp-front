@@ -278,6 +278,8 @@ and renewing the terminal key ends both.
 - **It writes nothing and opens no link session.**
 - **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
+- **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
+  waiting screen.
 - **A Termin or a Mitteilung for a few people is left out**: a private one, and one for fewer than 8
   selected people
   (`backend/app/divera_wall.py`).

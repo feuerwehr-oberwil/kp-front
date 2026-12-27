@@ -53,7 +53,7 @@
 .brigade { font-size: max(var(--fs-4), min(1.7vw, 3vh)); color: var(--ink-dim); }
 .clock { font: var(--fw-medium) max(var(--fs-7), min(13vw, 26vh))/1.1 var(--mono); letter-spacing: -.04em; }
 .date { font-size: max(var(--fs-5), min(2.2vw, 4vh)); }
-.state { display: inline-flex; align-items: center; gap: var(--sp-3); font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
+.state { max-width: 100%; display: inline-flex; align-items: center; gap: var(--sp-3); font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
 .wall .state { margin-top: 5vh; }
 .state svg { flex: none; width: 1.3em; height: 1.3em; color: var(--green-strong); }
 .bad { color: var(--amber-strong); }

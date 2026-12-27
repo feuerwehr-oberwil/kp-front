@@ -13,7 +13,7 @@ import { Splash } from '../components/Splash'
 import { cx } from '../lib/cx'
 import { deploymentName } from '../lib/deploymentConfig'
 import { fillTemplate, fmtWhen, formatDate, formatTime, streetPart } from '../lib/format'
-import { readAlarmText, type MonitorAlarm, type MonitorData, type MonitorEvent } from '../lib/monitor'
+import { readAlarmText, splitAlarms, type MonitorAlarm, type MonitorData, type MonitorEvent } from '../lib/monitor'
 import { useMonitor } from '../lib/useMonitor'
 import { useWakeLock } from '../lib/useWakeLock'
 import { reloadAfterCrash, useLifeSign, useUnattendedUpdates } from '../lib/unattended'
@@ -116,7 +116,7 @@ function eventWhen(e: MonitorEvent, now: number): string {
   return [e.all_day ? day : `${day}, ${formatTime(start)}`, e.place].filter(Boolean).join(' · ')
 }
 
-function WaitingScreen({ data, now }: { data: MonitorData; now: number }) {
+function WaitingScreen({ data, open, now }: { data: MonitorData; open: MonitorAlarm[]; now: number }) {
   const C = appConfig.copy.monitor
   const clock = new Date(now)
   const { events, news } = data
@@ -128,7 +128,7 @@ function WaitingScreen({ data, now }: { data: MonitorData; now: number }) {
         <p className={s.date}>{formatDate(clock, DAY)}</p>
         <p className={cx(s.state, data.feed && !data.feed.ok && s.bad)} role="status">
           <Icon id={data.feed && !data.feed.ok ? 'warn' : 'check'} />
-          {!data.feed || data.feed.ok ? C.idle
+          {!data.feed || data.feed.ok ? (open.length > 0 ? fillTemplate(C.stillOpen, { names: open.map((a) => a.title).join(', ') }) : C.idle)
             : data.feed.last_success ? fillTemplate(C.feedLost, { time: fmtWhen(data.feed.last_success, { todayShort: true, now: clock }) }) : C.feedNever}
         </p>
       </div>
@@ -174,7 +174,7 @@ function Refused({ disabled }: { disabled: boolean }) {
 function Monitor() {
   const { data, refused, now, staleSince } = useMonitor()
   useWakeLock(true)
-  const [alarm, ...others] = data?.alarms ?? []
+  const { shown: [alarm, ...others], open } = splitAlarms(data?.alarms ?? [], now)
   useUnattendedUpdates(!alarm)
   useLifeSign(!alarm, formatTime(new Date(now)))
   return (
@@ -182,7 +182,7 @@ function Monitor() {
       <IconSprite />
       {refused ? <Refused disabled={refused === 403} />
         : alarm ? <AlarmScreen alarm={alarm} others={others} now={now} answers={data?.feed != null} mapKey={data?.map_key ?? null} />
-          : data ? <WaitingScreen data={data} now={now} />
+          : data ? <WaitingScreen data={data} open={open} now={now} />
             : staleSince === null ? <Splash /> : null}
       {staleSince !== null && !refused && (
         <p className={s.stale} role="alert">
