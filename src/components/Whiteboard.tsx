@@ -8,8 +8,9 @@
 // This file wires the board; its parts live beside it: the document and view (useBoardDoc,
 // useBoardView, useBoardGestures), drawing (usePlanDraft, usePlanCreate, usePlanMeasure), select
 // and drag (useWbChipDrag, useWbBodyDrag, useWbVertexEdit, useWbRotor, useWbSelectionBar),
-// removal (usePlanRemoval), «Karte verknüpfen» (usePlanGeoref), the Tafel's pages
-// (usePlanTafelPages), and the render pieces PlanAnno / PlanLineDecor / WbControls.
+// removal (usePlanRemoval), the storeys drawn and folded (lib/useFoldedStoreys), «Karte verknüpfen»
+// (usePlanGeoref), the Tafel's pages (usePlanTafelPages), and the render pieces PlanAnno /
+// PlanLineDecor / WbControls.
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
@@ -55,7 +56,7 @@ import { planEndTagSpots } from '../lib/endTagSpots'
 import { SelectionTurn } from './SelectionTurn'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { hasLineDecor, lineLabel } from '../lib/lineDecor'
-import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, truppLineTone, truppMarkerTone, type LinkableLine } from '../lib/truppLines'
+import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, truppLineTone, type LinkableLine } from '../lib/truppLines'
 import { DUP_PREFIX, duplicateAnno } from '../lib/duplicate'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
@@ -94,7 +95,6 @@ import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wa
 import { StoreyCopySheet } from './StoreyCopySheet'
 import { planUrl, tileAspectOf, restView, STRIP_GAP, TOP_INSET, TOP_INSET_SIDEWAYS, besideInsets, chipsBeside, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
-import { foldedStoreyTeams, loadHiddenFloors, saveHiddenFloors, shownFloors, storeysToReveal, type StoreyTeam } from '../lib/floorPrefs'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { packFrameRing, packPagePlacement, pagePlacement, regionCorners, stackGroundFit } from '../lib/stackFit'
 import { circleRing, enclosesSection, inSection, rectPoly, storeySections, visibleCentre } from '../lib/storeyClip'
@@ -110,6 +110,7 @@ import { boardGeometry, floorGrid, GRID_SIDE, VERLAUF_LANE } from '../lib/floorA
 import { useArrangedView } from '../lib/useArrangedView'
 import { useLatest } from '../lib/useLatest'
 import { useHeldWhilePressed } from '../lib/useHeldWhilePressed'
+import { useFoldedStoreys } from '../lib/useFoldedStoreys'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
@@ -800,17 +801,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (bottomInset, sweep B8 + staging review 06.11.2026);
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
-  /** every storey the building HAS, top-to-bottom – what the eye toggles list, what the document
-   *  keeps ink for, and what the Rapport prints, whatever this device has folded away */
-  const allFloorsTTB = useMemo(() => (stack ? [...building!.floors].sort((a, b) => b - a) : []), [stack, building])
-  // …and which of them THIS DEVICE is looking at (lib/floorPrefs, 16.09.2026). Device-local on
-  // purpose: folding a Geschoss away is a way of reading the stack, so it never reaches the synced
-  // workspace – the Karte, the other tablets and the Rapport keep the whole building.
-  const [hiddenFloors, setHiddenFloors] = useState<number[]>(() => (incidentId ? loadHiddenFloors(incidentId) : []))
-  useEffect(() => { setHiddenFloors(incidentId ? loadHiddenFloors(incidentId) : []) }, [incidentId])
+  // which storeys are drawn and which this device has folded away (lib/useFoldedStoreys)
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
-  // where the storeys may stand side by side, a gesture keeps the ones it started among
-  const floorsTTB = useHeldWhilePressed(useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors]), () => stack && veryWide && !isPhone)
+  const { all: allFloorsTTB, shown: floorsTTB, hidden: hiddenFloors, folded, foldedTeams, toggle: toggleFloor, reveal: revealFloor } = useFoldedStoreys({
+    building: stack ? building : null, incidentId, annos, trupps, severities: truppSeverities, sheet: activeId, replay, hold: stack && veryWide && !isPhone,
+  })
   const N = floorsTTB.length || 1
   /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
    *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe… */
@@ -852,55 +847,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     () => (stack && !isPhone ? annos.filter((a) => a.kind === 'symbol' && isMeasuredSymbol(a)).flatMap((a) => stackInstances(a, floorsTTB)) : []),
     [stack, isPhone, annos, floorsTTB],
   )
-  const putHidden = useCallback((next: number[]) => {
-    setHiddenFloors(next)
-    if (incidentId) saveHiddenFloors(incidentId, next)
-  }, [incidentId])
-  /** Fold a storey away, or bring it back. ⚠️ The LAST visible one cannot be folded: a stack with
-   *  no tile has nothing left to tap, and the way back would be gone with it. */
-  const toggleFloor = (f: number) => {
-    if (hiddenFloors.includes(f)) { putHidden(hiddenFloors.filter((x) => x !== f)); return }
-    if (floorsTTB.length <= 1) return
-    putHidden([...hiddenFloors, f])
-  }
-  /** Bring a storey back because something is SENDING us there – a stair mark tapped on the tile
-   *  below, a Leitung climbing into it. Being sent to a storey that is not on the board would
-   *  otherwise pan the view into empty space (or, for the climb, do nothing at all). */
-  const revealFloor = (f: number) => { if (hiddenFloors.includes(f)) putHidden(hiddenFloors.filter((x) => x !== f)) }
-  /** Every Trupp chip on the stack that is still IN (an out one no longer stands anywhere), with
-   *  its alarm tier – what the folded strip names (M7) and what unfolds a storey (F4). */
-  const storeyTeams = useMemo<StoreyTeam[]>(() => (stack ? annos.flatMap((a) => {
-    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))) return []
-    const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
-    return [{ id: a.id, floor: a.floor ?? 0, name: a.text ?? '', color: a.color, tone: tone === 'warn' || tone === 'crit' ? tone : null }]
-  }) : []), [stack, annos, trupps, truppSeverities])
-  const teamsOnFolded = useMemo(() => foldedStoreyTeams(storeyTeams, hiddenFloors), [storeyTeams, hiddenFloors])
-  // F4 (rare-user round 17.11.2026): a Trupp SET onto a folded storey – here or on another device –
-  // or one there whose alarm goes critical brings the storey back; a fold over a Trupp that was
-  // already standing there stays. The last look is per incident and sheet, and the first look
-  // after a mount, a sheet switch or the Wiedergabe only seeds.
-  const lastTeams = useRef<{ key: string; teams: Map<string, Pick<StoreyTeam, 'floor' | 'tone'>> } | null>(null)
-  useEffect(() => {
-    const key = `${incidentId ?? ''}|${activeId}|${replay}`
-    const before = lastTeams.current?.key === key && !replay ? lastTeams.current.teams : null
-    const reveal = storeysToReveal(before, storeyTeams, hiddenFloors)
-    if (reveal.length) putHidden(hiddenFloors.filter((f) => !reveal.includes(f)))
-    lastTeams.current = { key, teams: new Map(storeyTeams.map((t) => [t.id, { floor: t.floor, tone: t.tone }])) }
-  }, [storeyTeams, hiddenFloors, incidentId, activeId, replay, putHidden])
-  /** The folded-away storeys as strips: where each one belongs between the drawn tiles (`seam` =
-   *  how many drawn tiles are above it) and how many folded storeys share that seam. */
-  const folded = useMemo(() => {
-    let seam = 0, order = 0
-    const rows = allFloorsTTB.flatMap((f) => {
-      if (floorsTTB.includes(f)) { seam += 1; order = 0; return [] }
-      return [{ floor: f, seam, order: order++ }]
-    })
-    // how many share each seam – the group ABOVE the top tile grows upwards, so it needs to know
-    // its own size to keep the storeys in order (the highest one furthest from the board)
-    const sizes = new Map<number, number>()
-    for (const r of rows) sizes.set(r.seam, (sizes.get(r.seam) ?? 0) + 1)
-    return rows.map((r) => ({ ...r, count: sizes.get(r.seam)! }))
-  }, [allFloorsTTB, floorsTTB])
   /** how many PDF regions the stack bakes, which is what shares the device's pixel budget – a
    *  storey drawn as two wings is two rasters, not one (lib/pdfRenderBudget · pageCanvasBudget) */
   const drawings = Math.max(N, floorPack ? floorsTTB.reduce((n, f) => n + (floorPack.tiles[f]?.length ?? 0), 0) : 0)
@@ -3015,7 +2961,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                   : seam >= N ? sH + order * FOLDED_H                      // below it
                   : (seam / N) * sH - FOLDED_H / 2 + order * FOLDED_H      // straddling the seam
                 const name = storeyName(f)
-                const teams = teamsOnFolded.get(f) ?? []
+                const teams = foldedTeams.get(f) ?? []
                 const lead = teams[0]
                 const label = `${name}${teams.length ? ` · ${teams.map((t) => t.name).join(', ')}` : ''} ${appConfig.copy.whiteboard.floorShow}`
                 // ⚠️ the WHOLE strip is the button, and it says so by name: on a narrow tile the
