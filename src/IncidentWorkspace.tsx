@@ -31,7 +31,7 @@ import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
-import { namedSurface, navStops } from './lib/navRail'
+import { navStops } from './lib/navRail'
 import { incident as demoIncident, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
@@ -134,7 +134,8 @@ import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib
 import { leitungOptions } from './lib/truppLines'
 import { useIncidentSync } from './lib/useIncidentSync'
 import { useTruppActions, LAGE_TARGET } from './lib/useTruppActions'
-import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { useObjectPlans, isSelectOnlySurface } from './lib/useObjectPlans'
+import { useOpenPlan } from './workspace/useOpenPlan'
 import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
@@ -157,7 +158,7 @@ import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
 import { useNextRapport } from './lib/nextRapport'
-import { isPhotoSheet, photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
+import { photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
 import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
 import { primeKeyboard } from './lib/keyboardPrime'
@@ -1204,9 +1205,6 @@ function IncidentWorkspaceView({
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
     incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, planDocs: resolvedPlanDocs, packBinding: offlinePack,
   })
-  // the Gebäude (floor-stack) document only exists once a building is picked; it sits
-  // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —
-  // the rail shows the two as one morphing tile (railPlanDocs below).
   // during replay the floor-stack tab follows the RECONSTRUCTED building, so the past
   // plan list matches the past state (Gebäude appears iff a building existed back then)
   const effBuilding = replayActive ? replayBuilding : building
@@ -1221,25 +1219,19 @@ function IncidentWorkspaceView({
   const effBands = replayActive ? (replayWs?.bands ?? []) : bands
   // during replay the Mittel log is reconstructed from the scrubbed-instant workspace blob
   const effMittel = replayActive ? ((replayWs?.mittel as MittelEntry[] | undefined) ?? []) : mittel
-  // The plan CATALOG — every document this incident can address by id. Everything that looks a
-  // plan up (the board, the Verlauf's row labels, the Rapport's page list, placedTrupps, the
-  // Whiteboard itself) reads this one, so `osm` keeps resolving even once a Gebäude exists.
-  // …and the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
+  // the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
-  // …and another building's sheets that carry marks (lib/sheetHome), a Wiedergabe's too: by id, so
-  // an edit is no new list
-  const markedSheets = [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})]
-  const otherSheets = [...new Set(markedSheets.filter(isOtherBuildingSheet))].sort().join('|')
-  const planDocs = useMemo(() => {
-    const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
-    if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
-    const out = [...resolvedPlanDocs]
-    const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
-    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
-    return [...out, ...photoDocs, ...others]
-  }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
+  // every plan by id, and the one on screen: shown, lit in the rail, saved (workspace/useOpenPlan)
+  const { planDocs, sheetOf, openPlanId, keptPlanId, railPlanDocs, railPlanId, openRailPlan } = useOpenPlan({
+    activePlanId, setActivePlanId, onPlans: mode === 'plans', objectDocs: resolvedPlanDocs, photoDocs,
+    // a Wiedergabe's marks too
+    marked: [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})],
+    bindings: planBindings, incidentId: incidentMeta.id, storeys: !!effBuilding, storedStoreys: !!storedBuilding,
+    buildingKnown: plansSettled && !!activeObjectId,
+  })
+  activePlanIdRef.current = openPlanId
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const placeNames = useMemo(() => ({
@@ -1251,27 +1243,6 @@ function IncidentWorkspaceView({
   // …and the «Personen» chip (components/PersonsChip): the «Rettung» symbols by Status and the
   // counted collection points, read off the same store with the same place names
   const persons = useMemo(() => personsOverview(objects, placeNames), [objects, placeNames])
-  // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
-  // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
-  // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
-  const sheetOf = (id: string) => (id === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : id)
-  const openPlanId = sheetOf(activePlanId)
-  activePlanIdRef.current = openPlanId
-  /** …as it is saved, on this device and with the Einsatz: a build from before 24.12.2026 shows the
-   *  first module under «Gebäude» without storeys and files what is drawn on it there. Read back as
-   *  the Gebäude (useWorkspaceDoc). */
-  const keptPlanId = activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId
-  /** A tile of the rail opens its plan. Without storeys «Gebäude» wears the Umrisse's id, but it is
-   *  opened as the Gebäude: its storeys then show the moment they are there. The Umrisse themselves
-   *  are the step back from storeys (PlansSurface · onBuildingFace). */
-  const openRailPlan = (id: string) => setActivePlanId(id === BUILDING_PICK_ID && !effBuilding ? gebaeudeDoc.id : id)
-  // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
-  // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
-  // first and worked on the second, and the first stayed in the rail forever afterwards doing
-  // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
-  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, openPlanId), [planDocs, openPlanId])
-  // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
-  const railPlanId = isPhotoSheet(openPlanId) ? TAFEL_ID : openPlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1332,17 +1303,6 @@ function IncidentWorkspaceView({
     leaveMapFor(next.mode)
     if (next.mode === 'plans') { setPage('plans'); openRailPlan(next.planId) }
     else setPage(next.mode)
-  }
-  // if the open plan vanished, fall back to the first available plan: the Plan surface shows
-  // that one, and what is drawn on it must be filed under it. BUT a module only goes once its
-  // building is known: until then (still loading, or the server not reached) a restored 'modul6'
-  // may still come, and the Umrisse shown meanwhile take no ink. A building without that module
-  // = the Einsatzort was corrected, or another device picked another object.
-  // Set while rendering, not in an effect: no commit ever shows a sheet under another one's id.
-  if (mode === 'plans' && planDocs.length && activePlanId !== gebaeudeDoc.id && !planDocs.some((p) => p.id === activePlanId)
-    && (isPhotoSheet(activePlanId) || (plansSettled && activeObjectId))) {
-    // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
-    setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
   }
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
