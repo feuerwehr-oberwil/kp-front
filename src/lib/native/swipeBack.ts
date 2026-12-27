@@ -2,7 +2,7 @@
 // and to make that step. The finger moves the page's content only; the bars stay where they are.
 import { appHistoryDepth, isFlatStep, whenSettled } from '../../objectVisits/route'
 import { topLayer } from '../overlays/layer'
-import { contentArea, type Area, type PictureKey } from '../swipePicture'
+import { contentArea, sayStepBack, type Area, type PictureKey } from '../swipePicture'
 
 /** `flat`: a sheet or a menu closes, nothing slides. null: no step back from here. */
 type Step = { flat: true } | { flat: false; key: PictureKey; area: Area } | null
@@ -33,3 +33,7 @@ declare global {
   interface Window { kpSwipe?: { ask: typeof askSwipe; back: typeof stepBack } }
 }
 window.kpSwipe = { ask: askSwipe, back: stepBack }
+// a reload starts at the app's floor; a push says so itself (objectVisits/route)
+const say = () => sayStepBack(appHistoryDepth() > 0)
+say()
+window.addEventListener('popstate', say)

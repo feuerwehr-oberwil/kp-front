@@ -25,7 +25,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import { pictureOfStep, type LeftPage } from '../lib/swipePicture'
+import { pictureOfStep, sayStepBack, type LeftPage } from '../lib/swipePicture'
 import { parsePlace, type PlaceQuery } from './place'
 
 /** Where a launch came from — only the viewer says so today */
@@ -142,6 +142,7 @@ export function pushAppEntry(href: string, extra?: Record<string, unknown>, left
   if (!extra?.[FLAT]) pictureOfStep(appHistoryDepth(), left)
   window.history.pushState({ ...extra, [DOC]: docId, [DEPTH]: appHistoryDepth() + 1 }, '', href)
   standing = appHistoryDepth()
+  sayStepBack(true)
 }
 
 /** Go to an address inside the app (or `/` to leave the surface). `sameEntry`: a replace that only

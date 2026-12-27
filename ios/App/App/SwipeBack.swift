@@ -31,12 +31,16 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
     private var touch = 0
     /// the answer is on its way; a quick finger moves before it comes
     private var asking = false
-    /// that finger has already let go, far enough for a step back
-    private var late = false
+    /// that finger has already let go: how far it was, and whether that is enough for a page
+    private var late: (x: CGFloat, back: Bool)?
+    /// the page has a step back (it says so ahead)
+    private var hasStep = false
     private var stage: Stage?
     private var busy = false
     /// how far the page before stands to the left at the start, as in Apple's own apps
     private let lag: CGFloat = 0.3
+    /// a pull this long closes a sheet or a menu
+    private let near: CGFloat = 80
 
     private init(_ web: WKWebView) {
         self.web = web
@@ -50,7 +54,9 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
 
     /// The message comes before the next page's first frame, so the screen still shows the page that is left.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let web, let said = message.body as? [String: Any], let key = said["key"] as? String, let area = Self.rect(said["area"]) else { return }
+        guard message.frameInfo.isMainFrame, let web, let said = message.body as? [String: Any] else { return }
+        if let back = said["back"] as? Bool { hasStep = back; return }
+        guard let key = said["key"] as? String, let area = Self.rect(said["area"]) else { return }
         if let from = said["from"] as? String, let same = pictures[from], same.screen == web.bounds.size {
             pictures[key] = same
         } else {
@@ -77,7 +83,7 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive finger: UITouch) -> Bool {
         guard let web, stage == nil, !busy else { return false }
         step = nil
-        late = false
+        late = nil
         asking = false
         touch += 1
         guard finger.location(in: web).x < 40 else { return true }
@@ -89,17 +95,18 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
             guard let said = answer as? [String: Any] else { return }
             if said["flat"] as? Bool == true {
                 self.step = .close
+                if let late = self.late, late.back || late.x > self.near { self.leave {} }
             } else if let area = Self.rect(said["area"]), let key = said["key"] as? String {
                 self.step = .page(self.pictures[key], area)
+                if self.late?.back == true { self.leave {} }
             }
-            if self.late, self.step != nil { self.leave {} }
         }
         return true
     }
 
     /// Without a step back the touch stays the page's: a line drawn from the edge, a map that is moved.
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        stage == nil && !busy && (step != nil || asking && web?.canGoBack == true)
+        stage == nil && !busy && (step != nil || asking && hasStep)
     }
 
     @objc private func move(_ finger: UIScreenEdgePanGestureRecognizer) {
@@ -108,9 +115,10 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
         // where the finger would come to rest, as a scroll view reckons it
         let back = finger.state == .ended && x + speed * 0.2 > width / 2
         switch step {
-        case nil: late = back && asking
+        case nil:
+            if finger.state == .ended, asking { late = (x, back) }
         case .close:
-            if finger.state == .ended, back || x > 80 { leave {} }
+            if finger.state == .ended, back || x > near { leave {} }
         case .page(let picture, let area):
             switch finger.state {
             case .began, .changed:

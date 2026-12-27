@@ -5,12 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 type Sent = { key: string; area: number[]; from?: string; none?: true }
 let sent: Sent[]
+let hasStep: boolean | undefined
 let app: Awaited<ReturnType<typeof load>>
 
 // the bridge must be there when the modules load, as in the app
 async function load() {
   vi.resetModules()
-  vi.stubGlobal('webkit', { messageHandlers: { kpSwipe: { postMessage: (m: Sent) => sent.push(m) } } })
+  vi.stubGlobal('webkit', { messageHandlers: { kpSwipe: { postMessage: (m: Sent | { back: boolean }) => { if ('back' in m) hasStep = m.back; else sent.push(m) } } } })
   const [swipe, layer, route] = [await import('./swipeBack'), await import('../overlays/layer'), await import('../../objectVisits/route')]
   return { ...swipe, ...layer, ...route }
 }
@@ -29,7 +30,9 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.rep
 
 it('the operational screen has no step; a page has one, back to the picture taken when it was left', () => {
   expect(app.askSwipe()).toBeNull()
+  expect(hasStep).toBe(false)
   app.pushAppEntry('/besuche')
+  expect(hasStep).toBe(true)
   app.pushAppEntry('/besuche/1')
   expect(keys()).toEqual(['d0', 'd1'])
   expect(app.askSwipe()).toMatchObject({ flat: false, key: 'd1' })
@@ -56,6 +59,19 @@ it('a page opened from a menu goes back to the page without the menu, and leaves
   await act(app.stepBack)
   await waitFor(() => expect(app.appHistoryDepth()).toBe(0))
   expect(app.askSwipe()).toBeNull()
+  expect(hasStep).toBe(false)
+})
+
+it('a sheet opened by a new tap right after another one closed has its own picture', async () => {
+  const layer = () => app.useBackLayer(true, () => {})
+  const first = renderHook(layer)
+  first.unmount()
+  const handOver = renderHook(layer) // closes and opens in one go: still the page under the first
+  handOver.unmount()
+  expect(keys()).toEqual(['clean'])
+  window.dispatchEvent(new Event('pointerdown'))
+  renderHook(layer).unmount()
+  expect(keys()).toEqual(['clean', 'clean'])
 })
 
 it('a level that was stepped over has no picture, one that was walked back to keeps its own', async () => {

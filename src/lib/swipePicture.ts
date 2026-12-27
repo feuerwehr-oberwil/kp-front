@@ -12,7 +12,7 @@ export type Area = [number, number, number, number]
  *  it · `cover`: the screen with the layers that stay open under a covering page */
 export type PictureKey = `d${number}` | 'clean' | 'cover'
 
-type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey; none?: true }): void } } } }
+type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey; none?: true } | { back: boolean }): void } } } }
 const bridge = () => (globalThis as Bridge).webkit?.messageHandlers?.kpSwipe
 
 /** the bars of the app, and any page's own head or foot (`data-bar`) */
@@ -50,13 +50,23 @@ let layersGone = -Infinity
 const HANDOVER_MS = 600
 const underLayer = () => !handedOver && (layers || performance.now() - layersGone < HANDOVER_MS)
 
-if (bridge()) window.addEventListener('pointerdown', () => { if (!underLayer()) area = contentArea() }, { capture: true, passive: true })
+if (bridge()) window.addEventListener('pointerdown', () => {
+  if (layers) return
+  // a new tap is no choice in the menu that closed before it
+  layersGone = -Infinity
+  area = contentArea()
+}, { capture: true, passive: true })
 
 const send = (key: PictureKey, from?: PictureKey) => bridge()?.postMessage({ key, area: area ?? contentArea(), from })
 
 /** What the screen shows of the page a step leaves: that page (`shown`), another one while the page
  *  has a picture from before (`kept`), or nothing, for a page stepped over (`never`). */
 export type LeftPage = 'shown' | 'kept' | 'never'
+
+/** Is there a step back at all? Told ahead: a quick finger moves before the page can be asked. */
+export function sayStepBack(back: boolean): void {
+  bridge()?.postMessage({ back })
+}
 
 /** The page on `depth` is about to be left for a deeper one. */
 export function pictureOfStep(depth: number, left: LeftPage): void {
