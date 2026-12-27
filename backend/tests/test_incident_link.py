@@ -486,6 +486,7 @@ async def test_allowlist_entries_all_name_a_real_route():
 #: Values for every path param in the mounted routes. `incident_id` is deliberately the link's
 #: OWN incident, so a refusal can only come from the allowlist — never from the scope check.
 _PARAM_VALUES = {
+    "key_id": "00000000-0000-4000-8000-0000000000aa",
     "dataset_id": "hydranten",
     "entry_id": "1",
     "divera_id": "12345",

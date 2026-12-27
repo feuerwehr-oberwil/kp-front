@@ -100,6 +100,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import visits
 from .app_patches import keep_running_build
+from .auth.agent_keys import enforce_agent_scope
 from .auth.cookies import ACCESS_COOKIE, ADMIN_COOKIE, REFRESH_COOKIE
 from .auth.incident_link import LINK_COOKIE, enforce_link_scope
 from .auth.microsoft import router as microsoft_login_router
@@ -230,7 +231,7 @@ app = FastAPI(
     # including ones added long after auth/incident_link.py was written. A per-router
     # opt-in would make the safe case the one someone has to remember. No-ops unless the
     # caller holds a link session. See auth/incident_link.py for why it is default-deny.
-    dependencies=[Depends(enforce_link_scope)],
+    dependencies=[Depends(enforce_link_scope), Depends(enforce_agent_scope)],
     docs_url="/docs" if settings.api_docs_enabled else None,
     redoc_url="/redoc" if settings.api_docs_enabled else None,
     openapi_url="/openapi.json" if settings.api_docs_enabled else None,
@@ -717,6 +718,7 @@ def _register_optional_routers() -> None:
     """Routers added by later phases; imported defensively so Phase 1 runs alone."""
     for module_name, attr in [
         ("app.api.admin", "router"),
+        ("app.api.agent_keys", "router"),
         ("app.api.config", "router"),
         ("app.api.plan_scales", "router"),
         ("app.api.branding", "router"),

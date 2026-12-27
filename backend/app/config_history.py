@@ -27,6 +27,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .agent_context import current_agent
 from .models import DeploymentConfig, DeploymentConfigHistory
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ async def keep_previous(db: AsyncSession, source: Source, actor_id: uuid.UUID | 
                 config_json=row.config_json,
                 source=source,
                 replaced_by=actor_id,
+                agent=current_agent.get(),
             )
         )
     except Exception:  # the net must never be the thing that drops the write

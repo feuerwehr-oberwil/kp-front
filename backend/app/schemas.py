@@ -3231,6 +3231,8 @@ class ConfigHistoryEntry(BaseModel):
     #: the admin behind it, resolved to a display name. NULL for a CLI push — and «api, nobody»
     #: is itself the signature of an unattended writer, which is worth being able to see.
     replacedBy: str | None = None
+    #: the agent key that made the write, by name (auth/agent_keys); NULL for a person
+    agent: str | None = None
     #: what the write that replaced this document actually CHANGED, diffed against its successor
     #: one level deep (config_history · changed_sections) — the same depth rule as `emptied`.
     #: ⚠️ NOT «sections present in the kept document», which is what it used to carry: every

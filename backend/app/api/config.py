@@ -646,6 +646,7 @@ async def list_config_history(
                 replacedAt=r.replaced_at,
                 source=r.source,
                 replacedBy=names.get(r.replaced_by) if r.replaced_by else None,
+                agent=r.agent,
                 sections=changed_sections(r.config_json, successor),
                 emptied=emptied_sections(r.config_json, successor),
             )

@@ -1090,6 +1090,24 @@ class DeploymentConfigHistory(Base):
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: the admin driving the UI; NULL for a CLI push, which has no user behind it
     replaced_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    #: the agent key that made the write (auth/agent_keys), by name; NULL for a person
+    agent: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class AgentKey(Base):
+    """One tool's own key to the Verwaltung (auth/agent_keys). Only its hash is stored; a revoked
+    key keeps its row, because the change history names it."""
+
+    __tablename__ = "agent_keys"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: 'read' | 'change'
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # --- Audit-trail capture substrate (sub-phase A) ------------------------------------
@@ -1322,6 +1340,8 @@ class IntegrationCredentialAudit(Base):
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    #: the agent key that did it, by name; NULL for a person
+    agent: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
 # --- SharePoint pull connector (one row per area) ---------------------------------------
