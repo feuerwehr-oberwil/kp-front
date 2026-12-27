@@ -386,7 +386,7 @@ the refresh above and overwrites whatever was tested there.
   green. `SEED_PIN` only lets the empty first boot come up; after the copy the accounts exist.
 - **What the refresh cuts**, in the same transaction as the restore: prod's push subscriptions
   (every Divera alarm staging polls would otherwise reach the crew's phones a second time),
-  `alarms.webhooks`, and the stored copies of the credentials listed above. It also renames the
+  `alarms.webhooks`, the agent keys, and the stored copies of the credentials listed above. It also renames the
   app to «KP Staging». And it empties the Einsatz-Ablage and Objektbesuche destinations and
   deletes the `sharepoint_export_*` write registration: staging's own scheduler would otherwise
   file into prod's SharePoint and could replace a Rapport version there. The cuts live in
