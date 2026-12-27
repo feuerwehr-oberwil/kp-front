@@ -480,10 +480,15 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
   Milestones are numbered diamonds with the words in a list underneath – the Kroki's rule, numbers
   on the picture and words in the legend.
 
+## The empty Erfassungsblatt
+
+The PDF ▾ menu's last row, «Leeres Erfassungsblatt (PDF)», makes the paper form for a hand-filled Einsatz
+(`lib/blankSheet`). The device makes it from the roster it last held, so it works offline.
+
 ## The Karte as GeoJSON (04.12.2026)
 
-Owner pick, full sweep 03.12.2026 block 31: the PDF ▾ menu's last row, «Karte herunterladen
-(GeoJSON)», saves the Karte as an RFC 7946 FeatureCollection for Zivilschutz, Polizei or Kanton
+Owner pick, full sweep 03.12.2026 block 31: the PDF ▾ menu's row «Karte herunterladen
+(GeoJSON)» saves the Karte as an RFC 7946 FeatureCollection for Zivilschutz, Polizei or Kanton
 (`lib/lageGeojson`). It is built on the device from what the Karte shows now (visible Ebenen, the
 live Lage – not the Kroki's Stand), so it works offline and holds edits not yet sent; the top-level
 `metadata` says so («Stand dieses Geräts …») with the Einsatz, its id and `exportedAt`, and `name`
