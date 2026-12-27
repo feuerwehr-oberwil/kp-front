@@ -55,6 +55,7 @@ The chapters of `station.yaml` have the names of the pages in the Verwaltung.
 | Command | Does |
 |---|---|
 | `station pull` | fetches the station. Changes you did not push yet stay |
+| `station check` | checks the folder itself, offline and without a key, for a CI. Exit code 1 = something is wrong |
 | `station status` | names what is broken and which setup steps are open |
 | `station diff` | shows what a push would change. Exit code 1 = it could not run |
 | `station push` | checks everything, then sends only the changes |
@@ -67,6 +68,7 @@ A push stops, and sends nothing, when:
 
 - a setting or file changed on both sides since the last pull,
 - a file or a setting is not valid,
+- a connection delivers the file, such as a plan from SharePoint,
 - files are gone from the folder. `--remove` deletes them on the station too,
 - it would empty a setting in use. `--allow-empty` allows it.
 

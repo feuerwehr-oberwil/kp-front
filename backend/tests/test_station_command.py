@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from app.station import StationError, _key_command, diff, local_files, pull, push, status, undo
+from app.station import StationError, _key_command, check_folder, diff, local_files, pull, push, status, undo
 
 pytestmark = pytest.mark.asyncio
 
@@ -298,3 +298,38 @@ async def test_a_masked_webhook_of_another_station_stops_the_push(client, folder
     _edit(folder, "  # webhooks: []", "  webhooks: ['https://fremd.example.ch/…#0a1b2c3d']\n  # webhooks: []")
     with pytest.raises(StationError, match="whole address"):
         await push(client, folder, BASE)
+
+
+async def test_an_old_plan_in_the_folder_never_replaces_what_sharepoint_delivers(client, folder, db_session):
+    from app.models import ReferenceDataset
+
+    [stored] = (await client.get("/api/objects")).json()
+    pdf = {"file": ("m.pdf", b"%PDF-1.4 neu", "application/pdf")}
+    r = await client.put(f"/api/objects/{stored['id']}/plans/modul1", files=pdf)
+    assert r.status_code == 200, r.text
+    row = await db_session.get(ReferenceDataset, r.json()["id"])
+    row.source_type = "sharepoint"
+    await db_session.commit()
+    await pull(client, folder, BASE)
+
+    for module in ("modul1", "modul9"):  # the delivered one, and one SharePoint does not have
+        old = folder / f"plans/{stored['id']}/{module}.pdf"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_bytes(b"%PDF-1.4 alt")
+    with pytest.raises(StationError) as stopped:
+        await push(client, folder, BASE)
+    assert "modul1.pdf: sharepoint delivers this file" in str(stopped.value)
+    assert "modul9.pdf: its object is not in objects.yaml" in str(stopped.value)
+    assert (await client.get(f"/api/reference/{row.id}")).content == b"%PDF-1.4 neu"
+
+
+async def test_the_folder_can_be_checked_without_a_station(folder):
+    assert check_folder(folder) == []
+    (folder / "layers/hydrant.geojson").unlink()
+    (folder / "checklists/fu.json").write_bytes(_checklist("FU", name="el"))
+    assert check_folder(folder) == [
+        "checklists/fu.json: its id is «el», the file name says «fu»",
+        "station.yaml: a layer needs layers/hydrant.geojson, which is not there",
+    ]
+    _edit(folder, "contactIntervalMin: 5", "contactInterval: 5")
+    assert check_folder(folder) == ["station.yaml:", "  doctrine.contactInterval: unknown setting"]

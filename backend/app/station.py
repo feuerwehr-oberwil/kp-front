@@ -10,6 +10,7 @@ A station folder holds everything a station sets up, and a push sends only what 
     .station/             what the last pull fetched – commit it with the folder
 
     station pull          fetch the live station into the folder
+    station check         is the folder itself valid – offline, for a CI
     station status        what is broken and what is open
     station diff          what a push would change
     station push          check, then send only the changes, in the right order
@@ -108,6 +109,8 @@ class Live:
     credentials: list[dict[str, Any]]
     #: the real addresses behind the masked ones in ``document`` (station_file · masked)
     webhooks: list[str] = field(default_factory=list)
+    #: dataset id → the connection that delivers it: a push never replaces such a file
+    owned: dict[str, str] = field(default_factory=dict)
     #: sections the app keeps itself; a write replaces the whole document, so they go back as read
     kept: dict[str, Any] = field(default_factory=dict)
 
@@ -286,6 +289,7 @@ async def read_live(client: httpx.AsyncClient) -> Live:
 
     files: dict[str, dict[str, Any]] = {}
     delivered: dict[str, int] = {}
+    owned: dict[str, str] = {}
     objects: dict[str, dict[str, Any]] = {}
     placed: set[str] = set()
     for o in listed:
@@ -299,6 +303,7 @@ async def read_live(client: httpx.AsyncClient) -> Live:
         path = dataset_path(d)
         if d["source_type"] != "uploaded":
             delivered[d["source_type"]] = delivered.get(d["source_type"], 0) + 1
+            owned[d["id"]] = d["source_type"]
         elif path:
             files[d["id"]] = {"path": path, "version": d["current_version"], "url": f"/api/reference/{quote(d['id'])}"}
     for slot, url in ((config.get("identity") or {}).get("assets") or {}).items():
@@ -315,6 +320,7 @@ async def read_live(client: httpx.AsyncClient) -> Live:
         delivered,
         credentials,
         (config.get("alarms") or {}).get("webhooks") or [],
+        owned,
         {k: config[k] for k in HIDDEN if k in config},
     )
 
@@ -396,29 +402,16 @@ def check_files(folder: Path, plan: Plan, live: Live) -> list[str]:
         unmasked(plan.document, live.webhooks)
     except StationFileError as e:
         problems.append(f"station.yaml: {e}")
+    objects = {**live.objects, **plan.objects}
     for found, path in plan.upload.items():
-        data = (folder / path).read_bytes()
-        if path.endswith((".json", ".geojson")):
-            try:
-                content = json.loads(data)
-            except ValueError as e:
-                problems.append(f"{path}: not valid JSON ({e})")
-                continue
-            if found.startswith("geo:"):
-                problem = _geojson_problem(content)
-            else:
-                check = {"checklists": template_problem, "tafel": board_template_problem}.get(
-                    found.split(":")[0], inventory_problem
-                )
-                problem = check(content)
-                if not problem and content.get("id") != found.split(":")[1]:
-                    problem = f"its id is «{content.get('id')}», the file name says «{found.split(':')[1]}»"
-            if problem:
-                problems.append(f"{path}: {problem}")
-        elif found.startswith("inventory:") and found in live.files:
+        if source := live.owned.get(found):
+            problems.append(f"{path}: {source} delivers this file. Change it there.")
+        elif found.startswith("plan:") and found.split(":")[1] not in objects:
+            problems.append(f"{path}: its object is not in objects.yaml")
+        elif found.startswith("inventory:") and found.count(":") == 2 and found in live.files:
             problems.append(f"{path}: devices keep a photo for good – save the new one under a new name")
-        elif found.startswith("plan:") and not data.startswith(b"%PDF"):
-            problems.append(f"{path}: not a PDF")
+        elif problem := _content_problem(found, path, (folder / path).read_bytes()):
+            problems.append(f"{path}: {problem}")
     have = set(live.files) - set(plan.remove) | set(plan.upload)
     live_layers = layer_files(live.document)
     for path in sorted(layer_files(plan.document)):
@@ -436,6 +429,39 @@ def check_files(folder: Path, plan: Plan, live: Live) -> list[str]:
         if path in layer_files(plan.document):
             problems.append(f"{path}: a layer in station.yaml still needs it")
     return problems
+
+
+def _content_problem(found: str, path: str, data: bytes) -> str | None:
+    """What is wrong with one file on its own – the rules the upload API has."""
+    if not path.endswith((".json", ".geojson")):
+        return "not a PDF" if found.startswith("plan:") and not data.startswith(b"%PDF") else None
+    try:
+        content = json.loads(data)
+    except ValueError as e:
+        return f"not valid JSON ({e})"
+    kind, _, name = found.partition(":")
+    if kind == "geo":
+        return _geojson_problem(content)
+    check = {"checklists": template_problem, "tafel": board_template_problem}.get(kind, inventory_problem)
+    if problem := check(content):
+        return problem
+    return None if content.get("id") == name else f"its id is «{content.get('id')}», the file name says «{name}»"
+
+
+def check_folder(folder: Path) -> list[str]:
+    """Everything that can be wrong with the folder itself – no station and no key needed, for a CI."""
+    try:
+        document, files = read_settings(folder), local_files(folder)
+        read_objects(folder)
+    except StationError as e:
+        return str(e).split("\n")
+    problems = [
+        f"{path}: {problem}"
+        for found, path in files.items()
+        if (problem := _content_problem(found, path, (folder / path).read_bytes()))
+    ]
+    have = set(files.values())
+    return problems + [f"station.yaml: a layer needs {p}, which is not there" for p in layer_files(document) - have]
 
 
 def _geojson_problem(content: Any) -> str | None:
@@ -757,6 +783,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pull", parents=[common], help="fetch the live station into the folder")
     p.add_argument("--theirs", action="store_true", help="drop the folder's own changes")
+    sub.add_parser("check", parents=[common], help="is the folder itself valid (offline)")
     sub.add_parser("status", parents=[common], help="what is broken and what is open")
     sub.add_parser("diff", parents=[common], help="what a push would change")
     p = sub.add_parser("push", parents=[common], help="send only what changed")
@@ -791,6 +818,13 @@ async def _key_command(client: httpx.AsyncClient, args: argparse.Namespace) -> d
 
 async def _run(args: argparse.Namespace) -> int:
     folder: Path = args.folder.resolve()
+    if args.cmd == "check":
+        problems = check_folder(folder)
+        if args.json:
+            print(json.dumps({"problems": problems}, ensure_ascii=False, indent=2))
+        else:
+            print("\n".join(problems) or "The folder is valid.")
+        return 1 if problems else 0
     remembered = read_state(folder)["base"] if args.cmd != "pull" or (folder / STATE).exists() else None
     base = (args.base or remembered or "").rstrip("/")
     secret = os.environ.get("KP_ADMIN_SECRET")
