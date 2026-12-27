@@ -2820,6 +2820,34 @@ class SetupConfig(BaseModel):
     acknowledged: list[str] = Field(default_factory=list)
 
 
+class MonitorConfig(BaseModel):
+    """The wall monitor in the Magazin (api/monitor)."""
+
+    model_config = ConfigDict(extra="ignore")
+    #: where the Magazin stands, WGS84 ``[lng, lat]`` – the start of the route (app/routing.py)
+    station: tuple[float, float] | None = None
+    #: the people categories the monitor counts (in Divera the Qualifikationen), by name or short form («C1»), in this order. These are shown at 0
+    #: too: «0 Maschinisten» is what an Einsatzleiter has to see. Empty = every one that somebody
+    #: who is coming has.
+    categories: list[str] = Field(default_factory=list)
+    #: a web page the monitor shows as a strip while no alarm runs, e.g. a weather forecast
+    embed: str | None = None
+
+    @field_validator("embed")
+    @classmethod
+    def _https_page(cls, v: str | None) -> str | None:
+        if v and not v.startswith("https://"):
+            raise ValueError("monitor.embed must be an https address")
+        return v or None
+
+    @field_validator("station")
+    @classmethod
+    def _on_the_globe(cls, v: tuple[float, float] | None) -> tuple[float, float] | None:
+        if v is not None and not (-180 <= v[0] <= 180 and -90 <= v[1] <= 90):
+            raise ValueError("monitor.station must be [lng, lat] in WGS84")
+        return v
+
+
 class DeploymentConfigIn(BaseModel):
     """The full config document an admin PUTs. All sections optional → `{}` is valid.
 
@@ -2857,6 +2885,8 @@ class DeploymentConfigIn(BaseModel):
     access: AccessConfig = Field(default_factory=AccessConfig)
     # The optional Einsatz-Ablage – declared here for the same reason as the above.
     incidentArchive: IncidentArchiveConfig = Field(default_factory=IncidentArchiveConfig)
+    # The wall monitor – declared here for the same reason as the above.
+    monitor: MonitorConfig = Field(default_factory=MonitorConfig)
     # Accepted on input but not authoritative (kept loose; not echoed from the document).
     # Future asset-upload slice: validate that identity.assets.* reference existing entries in
     # asset storage. Skipped while assets are still provisioned outside this document.

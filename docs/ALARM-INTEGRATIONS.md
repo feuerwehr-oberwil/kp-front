@@ -14,6 +14,10 @@ alerting system ──POST /api/alarms──► KP Front ──alarms.webhooks�
       └── puts /l/<token> in the alert ──► responder's phone: that one incident, read-only
 ```
 
+An alerting system that can also tell who is coming, or that holds Termine and Mitteilungen, shows them on
+the wall monitor through `backend/app/wall.py` · `WallSource`
+([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)).
+
 ## 1. Inbound: generic alarm intake – `POST /api/alarms`
 
 For stations **not** on Divera (which has its own integration), or for scripts/dispatch

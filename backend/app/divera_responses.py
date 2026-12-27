@@ -41,7 +41,7 @@ import logging
 import re
 import time
 import unicodedata
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +230,46 @@ def parse_status_catalogue(pull_all: dict) -> dict | None:
     return {"status": status, "order": order} if status else None
 
 
+class Qualifications(NamedTuple):
+    #: every Qualifikation of the Einheit, in Divera's own order
+    names: list[str]
+    #: the name → its short form («C1»)
+    short: dict[str, str]
+    #: Divera user id → the names that person holds
+    of: dict[str, frozenset[str]]
+
+
+def parse_qualifications(pull_all: dict) -> Qualifications | None:
+    """``/pull/all`` → who holds which Qualifikation, or None when this key may not see them (an
+    alarm key gets an empty list for everybody)."""
+    if not isinstance(pull_all, dict):
+        return None
+    cluster = (pull_all.get("data") or {}).get("cluster") or {}
+    raw, consumer = cluster.get("qualification"), cluster.get("consumer")
+    if not isinstance(raw, dict) or not isinstance(consumer, dict):
+        return None
+    name_of = {str(i): str(q.get("name") or "").strip() for i, q in raw.items() if isinstance(q, dict)}
+    of: dict[str, frozenset[str]] = {}
+    for ucr, info in consumer.items():
+        held = info.get("qualifications") if isinstance(info, dict) else None
+        ids = [q.get("id") if isinstance(q, dict) else q for q in held] if isinstance(held, list) else []
+        if names := frozenset(filter(None, (name_of.get(str(i)) for i in ids))):
+            of[str(ucr)] = names
+    if not of:
+        return None
+    order = [str(i) for i in _int_list(cluster.get("qualificationsorting"))]
+    ordered = [name_of[i] for i in order if name_of.get(i)]
+    short = {name_of[str(i)]: str(q.get("shortname") or "").strip() for i, q in raw.items() if isinstance(q, dict)}
+    return Qualifications(
+        names=list(dict.fromkeys([*ordered, *filter(None, name_of.values())])),
+        short={n: k for n, k in short.items() if k and n},
+        of=of,
+    )
+
+
 _catalogue: tuple[float, dict] | None = None
+#: Kept in memory only: what somebody is qualified for is personal data, and the monitor needs a count.
+_qualifications: Qualifications | None = None
 _catalogue_failed_at: float | None = None
 
 
@@ -240,11 +279,16 @@ def _now() -> float:
 
 def remember_catalogue(pull_all: dict) -> None:
     """Keep the status catalogue out of a /pull/all somebody fetched anyway (the Mannschaft sync)."""
-    global _catalogue, _catalogue_failed_at
+    global _catalogue, _catalogue_failed_at, _qualifications
+    _qualifications = parse_qualifications(pull_all) or _qualifications
     parsed = parse_status_catalogue(pull_all)
     if parsed is not None:
         _catalogue = (_now(), parsed)
         _catalogue_failed_at = None
+
+
+def cached_qualifications() -> Qualifications | None:
+    return _qualifications
 
 
 def cached_catalogue() -> dict | None:
@@ -252,9 +296,10 @@ def cached_catalogue() -> dict | None:
 
 
 def reset_catalogue_cache() -> None:
-    global _catalogue, _catalogue_failed_at
+    global _catalogue, _catalogue_failed_at, _qualifications
     _catalogue = None
     _catalogue_failed_at = None
+    _qualifications = None
 
 
 async def ensure_catalogue(needed: set[str] | frozenset[str] = frozenset()) -> dict | None:

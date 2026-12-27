@@ -32,6 +32,8 @@ import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA, LOGGED_BUILD, STORE_VERSION } from './lib/buildInfo'
 import { bootNativeApp } from './lib/nativePlatform'
+import { MONITOR_PATH } from './lib/monitor'
+import { MonitorApp } from './monitor/lazy'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()
@@ -71,7 +73,7 @@ initInstallPrompt()
 
 const bootPath = window.location.pathname
 /** the main route: everything but the capture poster, /admin and the link door */
-const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
+const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal' && bootPath !== MONITOR_PATH
 
 // The home-screen badge a «Neuer Einsatz» push sets (public/sw-notify.js) goes whenever the app
 // is in front – opened from its icon, switched back to, on the login screen too – not only on a
@@ -243,6 +245,8 @@ void (async () => {
       <ErrorBoundary>
         {isCapture ? (
           <Suspense fallback={<Splash />}><CaptureApp /></Suspense>
+        ) : bootPath === MONITOR_PATH ? (
+          <Suspense fallback={<Splash />}><MonitorApp /></Suspense>
         ) : isLink ? (
           <Suspense fallback={<Splash />}><LinkApp /></Suspense>
         ) : (

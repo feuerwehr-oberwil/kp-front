@@ -2021,11 +2021,8 @@ export interface paths {
          * Open Terminal Session
          * @description The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC
          *     every few seconds, so its answers are the terminal's whole world — «ok» (mount the
-         *     Einsatz), «idle» (kein Einsatz), «choose» (more than one running).
-         *
-         *     One 401 for a missing, expired, mistyped or ROTATED-AWAY cookie: they all mean the same
-         *     thing to the person at the PC («Terminal neu einrichten»), and telling them apart helps
-         *     only a probe. Fail-closed on a deleted key like every other link door: 403, feature off.
+         *     Einsatz), «idle» (kein Einsatz), «choose» (more than one running). Its refusals are
+         *     `enrolled_terminal`'s.
          */
         post: operations["open_terminal_session_api_incident_link_terminal_session_post"];
         delete?: never;
@@ -4207,6 +4204,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitor
+         * @description What the wall shows now. 401 = this device is not set up as a terminal, 403 = the station
+         *     has switched the terminal off.
+         */
+        get: operations["monitor_api_monitor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/object-visits/catalogue": {
         parameters: {
             query?: never;
@@ -5079,7 +5097,7 @@ export interface components {
             /** Edit Version */
             edit_version: number;
             /** Pairs */
-            pairs?: components["schemas"]["GeorefPair"][] | null;
+            pairs?: components["schemas"]["GeorefPair-Input"][] | null;
         };
         /** AlignmentMutation */
         AlignmentMutation: {
@@ -5703,6 +5721,7 @@ export interface components {
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
             access?: components["schemas"]["AccessConfig"];
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            monitor?: components["schemas"]["MonitorConfig"];
         };
         /**
          * DeploymentConfigOut
@@ -5730,6 +5749,7 @@ export interface components {
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
             access?: components["schemas"]["AccessConfig"];
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            monitor?: components["schemas"]["MonitorConfig"];
             integrations?: components["schemas"]["ConfigIntegrations"];
             alarmVocabulary?: components["schemas"]["AlarmVocabularyStatus"];
             /** Categorylabels */
@@ -6127,9 +6147,19 @@ export interface components {
          *     (client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator
          *     placed and can correct, and a stored matrix could only ever disagree with them.
          */
-        Georef: {
+        "Georef-Input": {
             /** Pairs */
-            pairs?: components["schemas"]["GeorefPair"][];
+            pairs?: components["schemas"]["GeorefPair-Input"][];
+        };
+        /**
+         * Georef
+         * @description A plan's georeference: the landmark pairs, nothing else. The transform itself is DERIVED
+         *     (client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator
+         *     placed and can correct, and a stored matrix could only ever disagree with them.
+         */
+        "Georef-Output": {
+            /** Pairs */
+            pairs?: components["schemas"]["GeorefPair-Output"][];
         };
         /**
          * GeorefPair
@@ -6137,9 +6167,21 @@ export interface components {
          *     placed, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted
          *     automatic alignment suggestion); it carries no weight in the fit.
          */
-        GeorefPair: {
+        "GeorefPair-Input": {
             plan: components["schemas"]["PlanPoint"];
-            lngLat: components["schemas"]["LngLat"];
+            lngLat: components["schemas"]["LngLat-Input"];
+            /** Kind */
+            kind?: ("gesetzt" | "korrigiert" | "auto") | null;
+        };
+        /**
+         * GeorefPair
+         * @description One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly
+         *     placed, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted
+         *     automatic alignment suggestion); it carries no weight in the fit.
+         */
+        "GeorefPair-Output": {
+            plan: components["schemas"]["PlanPoint"];
+            lngLat: components["schemas"]["app__api__plan_scales__LngLat"];
             /** Kind */
             kind?: ("gesetzt" | "korrigiert" | "auto") | null;
         };
@@ -6623,7 +6665,7 @@ export interface components {
          * @description WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would
          *     make a swapped lng/lat indistinguishable from a valid one.
          */
-        LngLat: {
+        "LngLat-Input": {
             /** Lng */
             lng: number;
             /** Lat */
@@ -6904,6 +6946,132 @@ export interface components {
              * @default false
              */
             hideWhenGebaeude?: boolean;
+        };
+        /** MonitorAlarm */
+        MonitorAlarm: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Address */
+            address: string | null;
+            /** Text */
+            text: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /**
+             * Alarmed At
+             * Format: date-time
+             */
+            alarmed_at: string;
+            /** Is Exercise */
+            is_exercise: boolean;
+            /** Coming */
+            coming: number | null;
+            /** Not Coming */
+            not_coming: number | null;
+            /** Categories */
+            categories: components["schemas"]["MonitorCategory"][];
+            route: components["schemas"]["MonitorRoute"] | null;
+        };
+        /** MonitorAlarmPath */
+        MonitorAlarmPath: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down" | "unknown";
+            /** Reason */
+            reason: string | null;
+        };
+        /** MonitorCategory */
+        MonitorCategory: {
+            /** Name */
+            name: string;
+            /** Short */
+            short: string | null;
+            /** Count */
+            count: number;
+        };
+        /**
+         * MonitorConfig
+         * @description The wall monitor in the Magazin (api/monitor).
+         */
+        MonitorConfig: {
+            /** Station */
+            station?: [
+                number,
+                number
+            ] | null;
+            /** Categories */
+            categories?: string[];
+            /** Embed */
+            embed?: string | null;
+        };
+        /** MonitorEvent */
+        MonitorEvent: {
+            /** Title */
+            title: string;
+            /** Place */
+            place: string | null;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** End */
+            end: string | null;
+            /** All Day */
+            all_day: boolean;
+        };
+        /**
+         * MonitorFeed
+         * @description The connection to the alerting system.
+         */
+        MonitorFeed: {
+            /** Source */
+            source: string;
+            /** Ok */
+            ok: boolean;
+            /** Last Success */
+            last_success: string | null;
+        };
+        /** MonitorNews */
+        MonitorNews: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** MonitorOut */
+        MonitorOut: {
+            /** Alarms */
+            alarms: components["schemas"]["MonitorAlarm"][];
+            /** Events */
+            events: components["schemas"]["MonitorEvent"][];
+            /** News */
+            news: components["schemas"]["MonitorNews"][];
+            feed: components["schemas"]["MonitorFeed"] | null;
+            /** Embed */
+            embed: string | null;
+            alarm_path: components["schemas"]["MonitorAlarmPath"] | null;
+            /** Map Key */
+            map_key: string | null;
+        };
+        /** MonitorRoute */
+        MonitorRoute: {
+            /** Line */
+            line: components["schemas"]["app__routing__LngLat"][];
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -8074,7 +8242,7 @@ export interface components {
             };
             /** Georefbyplan */
             georefByPlan?: {
-                [key: string]: components["schemas"]["Georef"];
+                [key: string]: components["schemas"]["Georef-Input"];
             };
             /** Measuredarbyplan */
             measuredArByPlan?: {
@@ -8095,7 +8263,7 @@ export interface components {
             };
             /** Georefbyplan */
             georefByPlan?: {
-                [key: string]: components["schemas"]["Georef"];
+                [key: string]: components["schemas"]["Georef-Output"];
             };
             /** Measuredarbyplan */
             measuredArByPlan?: {
@@ -9576,6 +9744,21 @@ export interface components {
             /** Check */
             check?: string | null;
         };
+        /**
+         * LngLat
+         * @description WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would
+         *     make a swapped lng/lat indistinguishable from a valid one.
+         */
+        app__api__plan_scales__LngLat: {
+            /** Lng */
+            lng: number;
+            /** Lat */
+            lat: number;
+        };
+        app__routing__LngLat: [
+            number,
+            number
+        ];
     };
     responses: never;
     parameters: never;
@@ -17014,6 +17197,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monitor_api_monitor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorOut"];
                 };
             };
         };

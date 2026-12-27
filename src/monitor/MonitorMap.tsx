@@ -1,0 +1,83 @@
+// The Einsatzort on the wall monitor and the way there from the Magazin, no input. A chunk of its own: the
+// screen itself stands without waiting for MapLibre.
+import { useMemo } from 'react'
+import type { StyleSpecification } from 'maplibre-gl'
+import Map, { Layer, Marker, Source } from 'react-map-gl/maplibre'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import '../lib/maplibreWorker'
+import { QuietAttributionControl } from '../components/MapAttribution'
+import { appConfig } from '../config/appConfig'
+import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
+import { cartoRasterTiles } from '../lib/carto'
+import { mapLocale } from '../lib/mapLocale'
+import { routeBounds, type MonitorRoute } from '../lib/monitor'
+import s from './Monitor.module.css'
+
+// ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
+// level and drew the other, which left a blank strip.
+const ZOOM = 16.7
+
+/** Street names for somebody who stands across the room. */
+const NAMES = labelLayers('names', 'names', true, 2.4)
+
+/** The Karte's own dark base: CARTO's unlabelled raster with the names as vector text on top. */
+const kpStyle = (key: string): StyleSpecification => ({
+  version: 8,
+  glyphs: MAP_GLYPHS,
+  sources: {
+    base: { type: 'raster', tileSize: 256, maxzoom: 20, tiles: cartoRasterTiles('dark_nolabels', undefined, key), attribution: '© CARTO, © OpenStreetMap-Mitwirkende' },
+    names: { type: 'vector', tiles: LABEL_TILES, maxzoom: LABEL_MAXZOOM, attribution: LABEL_ATTRIBUTION },
+  },
+  layers: [{ id: 'base', type: 'raster', source: 'base' }, ...NAMES],
+})
+
+// For a station without a CARTO key: swisstopo's grey map needs none. The swapped brightness turns
+// the light map dark.
+const FREE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    base: {
+      type: 'raster', tileSize: 256, maxzoom: 19, attribution: '© swisstopo',
+      tiles: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg'],
+    },
+  },
+  layers: [{ id: 'base', type: 'raster', source: 'base', paint: { 'raster-brightness-min': 0.52, 'raster-brightness-max': 0.07 } }],
+}
+
+const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
+
+export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
+  lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null
+  /** two alarms share the screen: less room around the way */
+  half?: boolean
+}) {
+  const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
+  // the names stay readable on top of the route
+  const under = mapKey ? NAMES[0].id : undefined
+  // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way.
+  const view = route
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? 60 : 90, maxZoom: ZOOM } }
+    : { longitude: lng, latitude: lat, zoom: ZOOM }
+  return (
+    <Map key={route ? 'route' : 'place'} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
+      mapStyle={style} initialViewState={view} style={{ position: 'absolute', inset: 0 }}>
+      <QuietAttributionControl />
+      {route && (
+        <>
+          <Source id="route" type="geojson" data={{ type: 'LineString', coordinates: route.line }}>
+            <Layer id="route-edge" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#0b1220', 'line-width': 15 }} />
+            <Layer id="route" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#4d9dff', 'line-width': 9 }} />
+          </Source>
+          <Marker longitude={route.line[0][0]} latitude={route.line[0][1]} anchor="center">
+            <span className={s.station}>{appConfig.copy.monitor.station}</span>
+          </Marker>
+        </>
+      )}
+      <Marker longitude={lng} latitude={lat} anchor="bottom">
+        <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
+          <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" /><circle cx="24" cy="23.5" r="8" />
+        </svg>
+      </Marker>
+    </Map>
+  )
+}

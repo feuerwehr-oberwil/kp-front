@@ -137,6 +137,7 @@ import contextlib
 import hashlib
 import logging
 import secrets
+import time
 import uuid
 
 from fastapi import Depends, HTTPException, Request, status
@@ -1061,6 +1062,10 @@ def create_standing_atemschutz_session_token(incident_id: str, key: str) -> str:
 TERMINAL_DEVICE_TOKEN_TYPE = "terminal-device"  # noqa: S105 — a claim discriminator, not a credential
 
 
+#: How old a device's enrollment may get before a request of that device renews it.
+TERMINAL_RENEW_AFTER_SECONDS = 7 * 24 * 3600
+
+
 def create_terminal_device_token(key: str) -> str:
     """The enrollment cookie's value: signed by this app, carrying only the terminal key's
     FINGERPRINT — the PC must not hold the station's standing secret, even httpOnly. The
@@ -1073,6 +1078,18 @@ def create_terminal_device_token(key: str) -> str:
         token_type=TERMINAL_DEVICE_TOKEN_TYPE,
         expires=settings.terminal_device_ttl,
     )
+
+
+def terminal_device_due(raw: str | None) -> bool:
+    """Whether a live enrollment is old enough to be written again. A screen that runs for years
+    must not lose its set-up on the day the cookie ends."""
+    if not raw:
+        return False
+    try:
+        left = float(decode_token(raw)["exp"]) - time.time()
+    except (JWTError, KeyError, TypeError, ValueError):
+        return False
+    return left < settings.terminal_device_ttl.total_seconds() - TERMINAL_RENEW_AFTER_SECONDS
 
 
 def read_terminal_device_fingerprint(raw: str | None) -> str | None:

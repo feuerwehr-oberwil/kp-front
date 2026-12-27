@@ -20,7 +20,10 @@ export const LABEL_MAXZOOM = 14
 /** The vector tiles follow the OpenMapTiles schema, whose terms want it credited on the map
  *  (CARTO's style licence, NOTICE); CARTO and OSM are credited by the base already. */
 export const LABEL_ATTRIBUTION = '© OpenMapTiles'
-/** Every glyph range we ship (public/fonts, served at lib/mapView · MAP_GLYPHS). */
+/** Our own glyph ranges (public/fonts, scripts/vendor-map-labels.mjs) – these names are the one text
+ *  the map draws itself; everything else is DOM markers. */
+export const MAP_GLYPHS = '/fonts/{fontstack}/{range}.pbf'
+/** Every glyph range we ship, served at MAP_GLYPHS. */
 const GLYPH_FILES = ['NotoSans-Regular', 'NotoSans-Bold'].flatMap((font) =>
   ['0-255', '256-511', '512-767', '768-1023', '7680-7935', '8192-8447'].map((range) => `/fonts/${font}/${range}.pbf`))
 
@@ -42,13 +45,14 @@ export function scaleTextSize(size: TextSize, f: number): TextSize {
   return size
 }
 
-/** The label layers for one source, ids `<prefix>-<CARTO id>`, painted for the theme. */
-export function labelLayers(source: string, idPrefix: string, night: boolean): SymbolLayerSpecification[] {
+/** The label layers for one source, ids `<prefix>-<CARTO id>`, painted for the theme. `scale` is for a
+ *  screen that is read from across a room (monitor/MonitorMap). */
+export function labelLayers(source: string, idPrefix: string, night: boolean, scale = LABEL_SCALE): SymbolLayerSpecification[] {
   return LAYERS.map((l) => ({
     ...l,
     id: `${idPrefix}-${l.id}`,
     source,
-    layout: { ...l.layout, ...(l.layout?.['text-size'] != null && { 'text-size': scaleTextSize(l.layout['text-size'], LABEL_SCALE) }) },
+    layout: { ...l.layout, ...(l.layout?.['text-size'] != null && { 'text-size': scaleTextSize(l.layout['text-size'], scale) }) },
     paint: night ? { ...l.paint, ...NIGHT_PAINT } : l.paint,
   }))
 }

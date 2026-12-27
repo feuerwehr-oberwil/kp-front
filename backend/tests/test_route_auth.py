@@ -79,6 +79,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     # --- a link is exchanged for its session here
     ("POST", "/api/incident-link/session"): "checks a signed link token or a link secret before it opens a session",
     ("POST", "/api/incident-link/terminal-session"): "authenticates on the terminal device cookie",
+    ("GET", "/api/monitor"): "authenticates on the terminal device cookie; numbers, never names",
     # --- machines with their own secret
     ("POST", "/api/divera/webhook"): _OWN_SECRET,
     ("POST", "/api/alarms"): _OWN_SECRET,

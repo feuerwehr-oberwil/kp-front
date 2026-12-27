@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -31,6 +31,37 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedHint: 'Si l’intervention est rouverte, elle réapparaît ici toute seule.',
     unavailable: 'Cette intervention n’est pas accessible pour le moment. Recharge la page dès que tu as de nouveau du réseau.',
     invalidHintShared: 'Demander un nouveau lien au PC.',
+  },
+  monitor: {
+    coming: 'viennent',
+    notComing: 'ne viennent pas',
+    noAnswers: 'Pas encore de réponses',
+    justNow: 'Alarme reçue à l’instant',
+    minutesAgo: 'Alarme il y a {n} min',
+    since: 'Alarme à {time}',
+    exercise: 'Exercice',
+    order: 'Ordre de départ',
+    others: 'Autres alarmes',
+    noPlace: 'Pas de lieu sur la carte',
+    station: 'Caserne',
+    routeSource: 'Itinéraire : OpenStreetMap, sans les fermetures',
+    noMap: 'Carte non disponible',
+    restarting: 'L’affichage redémarre …',
+    idle: 'Aucune intervention en cours',
+    stillOpen: 'Encore ouvert dans KP Front : {names}',
+    feedLost: 'Pas de connexion à {source} depuis {time}',
+    feedNever: 'Pas de connexion à {source}',
+    news: 'Messages',
+    newsOf: 'Message {n} sur {total}',
+    pathDown: 'Alarme perturbée : les alarmes n’arrivent peut-être pas ici',
+    pathDownHint: 'Surveiller le pager',
+    pathDegraded: 'Alarme limitée',
+    pathUnknown: 'État de l’alarme inconnu',
+    events: 'Prochains rendez-vous',
+    today: 'Aujourd’hui',
+    tomorrow: 'Demain',
+    stale: 'Pas de connexion depuis {time} – cet affichage n’est pas à jour',
+    notEnrolledHint: 'Dans l’administration, sous «Liens et accès», ouvrir le lien d’installation du terminal de caserne sur cet appareil. Ouvrir ensuite l’adresse /monitor.',
   },
   standingLink: {
     idleTitle: 'Aucune intervention en cours',

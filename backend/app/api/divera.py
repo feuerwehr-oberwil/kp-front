@@ -1,7 +1,7 @@
 """Divera endpoints: webhook intake, pool list/refresh, open-or-correct, attach, archive."""
 
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -86,36 +86,10 @@ async def responses(incident_id: uuid.UUID, _user: CurrentRecordWriter, db: Asyn
     The answers never enter the workspace, an export or a Rapport, and are cleared after the
     Einsatz (divera · prune_responses). A Divera answer is not presence.
     """
-    from datetime import datetime, timedelta
-
-    from sqlalchemy import func as sa_func
-
-    from ..divera_responses import RESPONSES_MAX_AGE_SECONDS, summarise
-
     inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         return {"available": False, "reason": "closed"}
-    now = datetime.now(UTC)
-    cutoff_ts = int(now.timestamp()) - RESPONSES_MAX_AGE_SECONDS
-    cutoff_dt = now - timedelta(seconds=RESPONSES_MAX_AGE_SECONDS)
-    blobs = (
-        (
-            await db.execute(
-                select(DiveraEmergency.responses_json)
-                .where(
-                    DiveraEmergency.taken_incident_id == incident_id,
-                    DiveraEmergency.responses_json.is_not(None),
-                    (DiveraEmergency.ts_create >= cutoff_ts)
-                    | (DiveraEmergency.ts_create.is_(None) & (DiveraEmergency.received_at >= cutoff_dt)),
-                )
-                # oldest alarm first: summarise lets the newer one's answer win
-                .order_by(sa_func.coalesce(DiveraEmergency.ts_create, 0), DiveraEmergency.received_at)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return summarise(list(blobs))
+    return await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))
 
 
 @router.get("/pool", response_model=list[DiveraEmergencyOut])

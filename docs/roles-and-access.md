@@ -260,6 +260,59 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
   `access.viewerHistoryDays` in `GET /api/config`); the Einsatz card says «Gespeichert» only to a
   session that saves.
 
+## The wall monitor (`/monitor`)
+
+A large screen in the Magazin shows the running alarm, or a clock, the Mitteilungen and the next Termine. It has no
+login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
+and renewing the terminal key ends both.
+
+- **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
+  are not. No name and no personnel id leaves the server for this page
+  (`backend/tests/test_monitor.py`).
+- **It is not tied to a vendor.** The Einsätze come from any intake. Who is coming, waiting alarms, Termine
+  and Mitteilungen come from the alerting system through one interface (`backend/app/wall.py`). Divera is
+  the one that exists. A station without it sees the Einsätze, the map and the route.
+- **The people categories** (in Divera the Qualifikationen) are counted on the server among those who are
+  coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
+- **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
+  the street of the address. It knows no closed road and no fire engine, so the monitor names its
+  source and shows no driving time.
+- **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
+- **It writes nothing and opens no link session.**
+- **An alarm that waits to be opened is on the wall too.** During an Einsatz a second alarm is not
+  opened by itself.
+- **Two alarms share the screen**, each with its map and its answers. An Übung does not take half of it
+  from a real alarm. More than two are named below.
+- **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
+  bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes
+  counts as unknown, not as fine. The bar stands on the waiting screen only.
+- **A station can add a page of its own.** `monitor.embed` names any https page, a weather forecast for
+  example. It stands as a strip below the waiting screen and is loaded again every hour. It cannot open
+  windows or leave its strip. An alarm or a warning takes its place.
+- **A long Mitteilung is shown in full**, page by page, 20 seconds each.
+- **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
+  waiting screen.
+- **A Termin or a Mitteilung for a few people is left out**: a private one, and one for fewer than 8
+  selected people
+  (`backend/app/divera_wall.py`).
+- **It says when it is not current.** Without an answer for 30 s a red bar shows since when. The last
+  alarm stays up.
+
+### Run it day and night
+
+The page runs without anybody at it (`src/lib/unattended.ts`). It installs a new version only while no
+alarm runs. It starts again after a crash. The device cookie is written again every week, so a screen
+that keeps asking is never signed out. It ends when the terminal key or `SECRET_KEY` is renewed, or
+after a year switched off.
+
+On a Windows PC [`scripts/monitor-kiosk.ps1`](../scripts/monitor-kiosk.ps1) keeps the browser alive:
+
+1. In «Links & Zugänge», copy the set-up link of the Stations-Terminal.
+2. On the PC, sign in as the user the screen runs under. That user must be an administrator.
+3. Run `powershell -ExecutionPolicy Bypass -File monitor-kiosk.ps1 -Install -Station https://<station>`
+   as administrator. Paste the set-up link when the script asks for it.
+4. Restart the PC. The monitor must come up by itself. For that, Windows must sign in by itself.
+
 ## Signing in with Microsoft (optional)
 
 Since 09.10.2026 a station can add «Mit Microsoft anmelden» beside the PIN tiles

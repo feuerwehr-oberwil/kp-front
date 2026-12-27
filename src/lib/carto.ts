@@ -8,18 +8,19 @@ const CARTO_RASTER_HOST = /^https:\/\/(?:[a-d]\.)?basemaps\.cartocdn\.com\//i
  * CARTO's basemap key is a browser credential by design: it is sent as `?key=` on every
  * tile request and should be restricted to this deployment's domains in CARTO. Keeping it
  * in the runtime deployment response means it is never committed or baked into the image.
+ * `own` is for a page whose config carries no key (the wall monitor gets it with its data).
  */
-export function withCartoBasemapKey(url: string): string {
-  const key = getDeploymentConfig().integrations?.cartoBasemapKey?.trim()
+export function withCartoBasemapKey(url: string, own?: string): string {
+  const key = own ?? getDeploymentConfig().integrations?.cartoBasemapKey?.trim()
   if (!key || !CARTO_RASTER_HOST.test(url) || /(?:[?&])key=/.test(url)) return url
   return `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
 }
 
 /** Built-in CARTO raster templates, keyed and sized for this screen at the point a map is rendered. */
-export function cartoRasterTiles(style: string, subdomains: readonly string[] = ['a', 'b', 'c', 'd']): string[] {
+export function cartoRasterTiles(style: string, subdomains: readonly string[] = ['a', 'b', 'c', 'd'], key?: string): string[] {
   return subdomains.map((s) => withCartoBasemapKey(withCartoRetina(
     `https://${s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}.png`,
-  )))
+  ), key))
 }
 
 /**
@@ -79,8 +80,8 @@ export function retinaCartoTileTemplates<T extends { tiles?: string[]; nightTile
 
 /** Apply the runtime key to a possibly persisted/custom layer without touching other hosts. */
 export function keyCartoTileTemplates<T extends { tiles?: string[]; nightTiles?: string[] }>(layer: T): T {
-  const tiles = layer.tiles?.map(withCartoBasemapKey)
-  const nightTiles = layer.nightTiles?.map(withCartoBasemapKey)
+  const tiles = layer.tiles?.map((u) => withCartoBasemapKey(u))
+  const nightTiles = layer.nightTiles?.map((u) => withCartoBasemapKey(u))
   return tiles === layer.tiles && nightTiles === layer.nightTiles ? layer : { ...layer, tiles, nightTiles }
 }
 

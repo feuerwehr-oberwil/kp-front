@@ -77,6 +77,7 @@ export function rejectedFieldLabel(path: string): string {
     'alarmKeywords': { field: A.backup.fieldAlarmKeywords, page: A.backup.fieldAlarmKeywords },
     'sharepoint': { field: A.system.sharepoint, page: A.system.sharepoint },
     'access': { field: A.backup.fieldAccess, page: A.backup.fieldAccess },
+    'monitor': { field: A.backup.fieldMonitor, page: A.backup.fieldMonitor },
     // the «Einrichtung» card's hand ticks («Abhaken», SetupChecklist) – the one of the four a page writes
     'setup': { field: A.backup.fieldSetup, page: P.system.title },
   }
