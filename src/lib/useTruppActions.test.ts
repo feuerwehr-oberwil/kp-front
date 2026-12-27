@@ -1103,7 +1103,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     }
   })
 
-  // a longer Funkkontakt-Intervall ended it (useAtemschutzAlarm · endedBySetting): nobody reached
+  // a longer Funkkontakt-Intervall ended it (atemschutzAlarmLedger · endedBySetting): nobody reached
   // the crew, so the row names the setting — for the plain alarm and for the Notfall line alike
   it('names the SETTING when a setting ended the alarm, not a report that never came', () => {
     const rows: { text: string; id?: string }[] = []
@@ -1117,7 +1117,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
   })
 
   // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
-  // alarm (useAtemschutzAlarm · lateReport) — the row names THAT report at its own time
+  // alarm (atemschutzAlarmLedger · lateReport) — the row names THAT report at its own time
   it('names the report on time and its time when it reached the device late', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
@@ -1170,7 +1170,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     expect(ended).toEqual([])
   })
 
-  // the deadline that passed UNDER a Notfall is an alarm of its own (useAtemschutzAlarm · prevClock):
+  // the deadline that passed UNDER a Notfall is an alarm of its own (atemschutzAlarmLedger):
   // its own ids, so it never dedupes against the rows above — and its end reads past the Notfall's
   // own readings, since «Raus» under a Notfall writes `exit` and then `notfallEnde` (Sol, 05.12.2026)
   it('the Notfall line: own row and event ids, own words, its end named by what ended it', () => {

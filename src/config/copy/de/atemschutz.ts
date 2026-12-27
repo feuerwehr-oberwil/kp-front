@@ -933,7 +933,7 @@ export const atemschutzCopy = {
       // …and the count as the end of a single line, under «Übernimmst du die Tafel?» (Meldeleiste · asLine)
       noSafetyShort: '{n} drin',
       // the contact deadline passed DURING the Notfall – an alarm line of its own
-      // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
+      // (atemschutzAlarmLedger), worded apart so the Verlauf never folds it into the
       // plain alarm's line beside it (verlauf · repeatRuns)
       logAlarm: 'Atemschutz-Alarm (Notfall): Trupp {name} – {status}',
       logAlarmCleared: 'Atemschutz-Alarm (Notfall) beendet: Trupp {name} – {reason}',
@@ -1070,11 +1070,11 @@ export const atemschutzCopy = {
     alarmRowNow: 'Jetzt',
     // …und wenn eine Einstellung den Alarm beendet hat, nicht der Trupp: das Funkkontakt-Intervall
     // wurde verlängert, die Kontaktuhr lief weiter, niemand hat den Trupp erreicht
-    // (useAtemschutzAlarm · endedBySetting)
+    // (atemschutzAlarmLedger · endedBySetting)
     alarmClearedBySetting: 'Einstellung geändert',
     // …und wenn der Bericht, der den Alarm beendet hat, schon VOR dem Alarm gemacht wurde und nur zu
     // spät ankam (ein Gerät ohne Verbindung, eine veraltete Kopie): die Zeile sagt, wann der Trupp
-    // wirklich erreicht wurde (useAtemschutzAlarm · lateReport)
+    // wirklich erreicht wurde (atemschutzAlarmLedger · lateReport)
     alarmClearedLate: '{reason} um {time} Uhr, verspätet übermittelt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)

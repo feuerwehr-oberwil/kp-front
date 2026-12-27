@@ -2682,9 +2682,9 @@ function IncidentWorkspaceView({
   // session that writes the Trupps records the crossing in the Verlauf (RBAC audit V1, 22.10.2026).
   // The FU or the Atemschutz-Link writes that row, once per turnus, for everybody.
   // …and a replay holds this device's writers back only for now: what the alarm would write is
-  // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway.
+  // owed until it ends (atemschutzAlarmLedger · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
-  // (useAtemschutzAlarm · recoverLines)
+  // (atemschutzAlarmLedger · recover)
   // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
   // a row's id names its clock, and every device must write the one of the server's reopen row
   const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
