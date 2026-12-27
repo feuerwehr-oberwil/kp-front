@@ -351,10 +351,7 @@ function LinkCards() {
           tipTone="warn"
           print={{ label: E.printBtn, run: printPoster }}
         />
-        {/* ⚠️ NO Einsatz-Link card. The minting key has no address and never will have one — it
-            lives on «Verbindungen» since 2026-09-11 (see the header note). Do not reinstate it
-            here to «complete» the list of links: the completion this page needs is that every
-            chip on it opens something. */}
+        {/* No Einsatz-Link card: that key has no address (see the header). Every chip here opens something. */}
         <SecretCard
           copy={{ ...T, name: T.stateLabel, purpose: L.purposeTerminal }}
           secret={terminal}

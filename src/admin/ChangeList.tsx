@@ -14,8 +14,9 @@ import { ConfirmButton, EmptyState, NotLoaded, fmtDateTime } from './ui'
 type Change = components['schemas']['Change']
 type Setting = components['schemas']['SettingChange']
 
-/** How many changes the page shows, and how many settings one of them names. */
+/** How many changes the page shows, then on request, and how many settings one of them names. */
 const SHOWN = 8
+const ALL = 100
 const NAMED = 3
 
 function value(v: unknown): string {
@@ -68,7 +69,9 @@ function title(change: Change): string {
     return [...texts, ...(rest > 0 ? [fillTemplate(C.more, { n: rest })] : [])].join(' · ')
   }
   const said: Record<string, string> = change.kind === 'file' ? C.fileActions : appConfig.copy.admin.zugaenge.audit.actions
-  return `${change.title ?? change.dataset}: ${said[change.action ?? ''] ?? change.action}`
+  const picture = /^checklists:([^:]+):p(\d+)$/.exec(change.dataset ?? '')
+  const name = picture ? fillTemplate(C.picture, { n: picture[2], name: picture[1] }) : change.title ?? change.dataset
+  return `${name}: ${said[change.action ?? ''] ?? change.action}`
 }
 
 export function ChangeList({ onUndone }: { onUndone: () => Promise<void> }) {
@@ -77,7 +80,8 @@ export function ChangeList({ onUndone }: { onUndone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(() => apiGet<Change[]>(`/api/admin/changes?limit=${SHOWN}`).then(setChanges, () => setChanges('failed')), [])
+  const [limit, setLimit] = useState(SHOWN)
+  const load = useCallback(() => apiGet<Change[]>(`/api/admin/changes?limit=${limit}`).then(setChanges, () => setChanges('failed')), [limit])
   useReadOnMount(load)
 
   const undo = async (change: Change) => {
@@ -111,6 +115,9 @@ export function ChangeList({ onUndone }: { onUndone: () => Promise<void> }) {
           )}
         </div>
       ))}
+      {limit === SHOWN && changes.length === SHOWN && (
+        <button type="button" className="btn adm-int-btn" onClick={() => setLimit(ALL)}>{C.showMore}</button>
+      )}
     </div>
   )
 }

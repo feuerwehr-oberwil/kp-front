@@ -25,9 +25,9 @@ test.describe('admin row action menu', () => {
     await page.locator('form.adm-denied-card button[type=submit]').click()
     await expect(page.locator('.adm')).toBeVisible()
 
-    await page.locator('summary').filter({ hasText: 'Personal & Zugriff' }).click()
+    await page.getByRole('link', { name: 'Leute' }).click()
     await page.getByRole('link', { name: 'Logins' }).click()
-    await expect(page).toHaveURL(/\/admin\/personal\/mitglieder$/)
+    await expect(page).toHaveURL(/\/admin\/leute\/mitglieder$/)
     // Deep links must boot the admin gate and page after a real network reload too.
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Logins' })).toBeVisible()

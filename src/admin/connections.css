@@ -18,7 +18,7 @@
 }
 .job-panel > .btn { align-self: flex-start; }
 .job-live:empty { display: none; }
-.adm-card-body > .btn { align-self: flex-start; }
+.adm-card-body > .btn, .job-list > .btn { align-self: flex-start; }
 
 .job-created { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-sm); background: var(--green-12); }
 .job-created .adm-card-cap { margin: 0; }

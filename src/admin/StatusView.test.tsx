@@ -124,6 +124,13 @@ describe('recent changes', () => {
     expect(screen.getByRole('alert').textContent).toContain('Seither nochmals geändert')
   })
 
+  it('shows the first few, names a picture by its checklist, and more on request', async () => {
+    await open({}, { changes: Array.from({ length: 8 }, (_, i) => ({ ...CHANGE, id: `file-${i}`, kind: 'file', settings: [], title: null, dataset: `checklists:notstrom:p${i + 1}`, action: 'replaced' })) })
+    expect(screen.getByText(`${fillTemplate(C.picture, { n: 2, name: 'notstrom' })}: ${C.fileActions.replaced}`)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.showMore })) })
+    expect(apiGet).toHaveBeenCalledWith('/api/admin/changes?limit=100')
+  })
+
   it('offers no undo where there is none', async () => {
     await open({}, { changes: [{ ...CHANGE, id: 'key-1', kind: 'key', settings: [], title: 'STT-API-Key', action: 'set', undoable: false }] })
     expect(screen.queryByRole('button', { name: C.undo })).toBeNull()

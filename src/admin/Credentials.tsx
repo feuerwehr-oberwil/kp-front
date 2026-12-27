@@ -183,11 +183,9 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
  * on the shared secret trio instead (ui · useSecret — GET `/api/incident-link/secret`, POST
  * `…/rotate`, DELETE), which is why it is a component of its own rather than a row in the loop.
  *
- * ⚠️ And it does not belong on «Verbindungen», where it stood until 2026-09-11: that page is
- * addresses, and this key has none. The alerting system SIGNS a per-incident token with it and
- * puts the result in the alarm (`/l/<token>`) — one token per Einsatz, minted by whoever has the
- * key, exactly as the app itself does from a running Einsatz. So there is no station-level URL
- * to show, only the key, and the key is what gets copied out of here.
+ * ⚠️ It has no address, so it is no card among the links (LinksView). The alerting system SIGNS a
+ * token per Einsatz with it and puts the result in the alarm (`/l/<token>`), as the app does from a
+ * running Einsatz: only the key is copied out of here.
  *
  * The actions are the page's own two-step `ConfirmButton`s rather than the ⋯ menu the links
  * table uses: a settings row puts its buttons out in the open (Speichern · Löschen), and there

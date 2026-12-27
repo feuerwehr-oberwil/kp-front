@@ -328,6 +328,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       reordered: 'nuovo ordine',
       more: 'e altri {n}',
       byAgent: 'Agente «{name}»',
+      picture: 'Immagine {n} di «{name}»',
+      showMore: 'Mostra altro',
       byAdmin: 'Amministrazione',
       undo: 'Annullare',
       undoAsk: 'Annullare solo questa modifica?',

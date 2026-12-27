@@ -381,6 +381,8 @@ export const adminCopy = {
       reordered: 'neue Reihenfolge',
       more: 'und {n} weitere',
       byAgent: 'Agent «{name}»',
+      picture: 'Bild {n} von «{name}»',
+      showMore: 'Mehr anzeigen',
       byAdmin: 'Verwaltung',
       undo: 'Rückgängig',
       undoAsk: 'Nur diese Änderung zurücknehmen?',
