@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: null, feed: { ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
+  alarms: [], events: [], news: [], feed: { ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -41,10 +41,10 @@ describe('the wall monitor', () => {
   it('counts the categories, a missing one too, and names the way', async () => {
     await show(answer({ alarms: [alarm({
       categories: [{ name: 'Atemschutz', count: 4 }, { name: 'Maschinist', count: 0 }],
-      route: { metres: 1689, line: [[7.5, 47.5], [7.51, 47.51]] },
+      route: { line: [[7.5, 47.5], [7.51, 47.51]] },
     })] }))
     expect(screen.getByText('Maschinist').parentElement?.textContent).toBe('Maschinist0')
-    expect(screen.getByText('1.7 km ab Magazin')).toBeTruthy()
+    expect(screen.getByText(C.routeSource)).toBeTruthy()
   })
 
   it('says «no answers yet» instead of a zero', async () => {
@@ -58,6 +58,16 @@ describe('the wall monitor', () => {
     await show(answer({ events: [{ title: 'Übung Atemschutz', place: 'Magazin', start, end: null, all_day: false }], feed: { ok: false, last_success: null } }))
     expect(screen.getByText('Übung Atemschutz').parentElement?.textContent).toContain(`${C.tomorrow}, 19:30 · Magazin`)
     expect(screen.getByRole('status').textContent).toBe(C.feedNever)
+  })
+
+  it('shows the Mitteilungen above two Termine', async () => {
+    const event = (title: string) => ({ title, place: null, start: new Date('2026-12-30T19:30:00').toISOString(), end: null, all_day: false })
+    await show(answer({
+      news: [{ title: 'Strassensperrung', text: 'Hohlegasse zu', at: NOW.toISOString() }], events: [event('Übung 1'), event('Übung 2'), event('Übung 3')],
+    }))
+    expect(screen.getByText('Hohlegasse zu')).toBeTruthy()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([C.news, C.events])
+    expect(screen.queryByText('Übung 3')).toBeNull()
   })
 
   it('keeps the alarm up when the server is gone, and says the screen is not current', async () => {

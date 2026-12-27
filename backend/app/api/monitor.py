@@ -1,7 +1,7 @@
 """The wall monitor in the Magazin (`GET /api/monitor`, page `/monitor`).
 
 One read for a screen nobody operates: the running alarms with the NUMBER of people who said they
-are coming, and the next Termine while nothing runs. The credential is the Stations-Terminal's
+are coming, and the Mitteilungen and next Termine while nothing runs. The credential is the Stations-Terminal's
 device cookie (api/incident_link · enrolled_terminal), so a PC that is set up as a terminal shows
 the monitor too, and renewing the terminal key ends both.
 
@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import connector_state, divera_events, routing
+from .. import connector_state, divera_wall, routing
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
@@ -73,7 +73,8 @@ class MonitorFeed(BaseModel):
 
 class MonitorOut(BaseModel):
     alarms: list[MonitorAlarm]
-    events: list[divera_events.MonitorEvent] | None
+    events: list[divera_wall.MonitorEvent]
+    news: list[divera_wall.MonitorNews]
     #: None = this station has no Divera key, so there is no connection to report
     feed: MonitorFeed | None
     #: the station's CARTO browser key. `/api/config` gives it to a session only, and this page has
@@ -94,7 +95,7 @@ def count_categories(coming: list[str], ucr_of: dict[str, str], chosen: list[str
     count = Counter(name for person in coming for name in known.of.get(ucr_of.get(person, ""), ()))
     if not chosen:
         return [MonitorCategory(name=n, count=count[n]) for n in known.names if count[n]][:CATEGORIES_SHOWN]
-    by_fold = {n.casefold(): n for n in known.names}
+    by_fold = known.short | {n.casefold(): n for n in known.names}
     names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
     return [MonitorCategory(name=n, count=count[n]) for n in names]
 
@@ -166,9 +167,11 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     await enrolled_terminal(request, response, db)
     await load_credentials(db)
     now = datetime.datetime.now(datetime.UTC)
+    events, news = divera_wall.for_the_wall(now)
     return MonitorOut(
         alarms=await _alarms(db, now),
-        events=divera_events.upcoming(now),
+        events=events,
+        news=news,
         feed=await _feed(db, now),
         map_key=credential("carto_api_key") or None,
     )

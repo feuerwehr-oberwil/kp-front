@@ -71,7 +71,11 @@ export default function MonitorMap({ lng, lat, route, mapKey }: { lng: number; l
           </Marker>
         </>
       )}
-      <Marker longitude={lng} latitude={lat} anchor="center"><span className={s.pin} /></Marker>
+      <Marker longitude={lng} latitude={lat} anchor="bottom">
+        <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
+          <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" /><circle cx="24" cy="23.5" r="8" />
+        </svg>
+      </Marker>
     </Map>
   )
 }

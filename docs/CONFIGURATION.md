@@ -201,7 +201,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 | `mittel.units` | ❌ | **file only** – the Arbeitsmappe does not carry it |
 | `alarmKeywords` | ❌ | **file only** – it is a paste-a-document, not a fill-a-form (§1a) |
 | `incidentArchive` | ❌ | **file only** – where closed Einsätze are filed ([`incident-archive.md`](incident-archive.md)); the status is the «Ablage» column of Einsätze |
-| `monitor.station`, `.categories` | ❌ | **file only** – where the Magazin stands as `[lng, lat]`, and the Divera Qualifikationen the wall monitor counts, by name. A named one shows at 0 too; without a list it shows those that somebody who is coming has ([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)) |
+| `monitor.station`, `.categories` | ❌ | **file only** – where the Magazin stands as `[lng, lat]`, and the Divera Qualifikationen the wall monitor counts, by name or short form (`"C1"`). A named one shows at 0 too; without a list it shows those that somebody who is coming has ([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)) |
 | `sharepoint.intervalMinutes`, `.sources` | ❌ | **file only** – which folders the station pulls from is set up once and then wants to be reviewable and reproducible (§6c). The four Azure **credentials** are in the browser, at `/admin` → Anbindungen › SharePoint; System › SharePoint-Anbindung is the read-out |
 
 Two things that are **not** part of this document and are managed on their own pages: the

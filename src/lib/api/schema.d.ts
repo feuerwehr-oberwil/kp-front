@@ -7022,20 +7022,32 @@ export interface components {
             /** Last Success */
             last_success: string | null;
         };
+        /** MonitorNews */
+        MonitorNews: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** MonitorOut */
         MonitorOut: {
             /** Alarms */
             alarms: components["schemas"]["MonitorAlarm"][];
             /** Events */
-            events: components["schemas"]["MonitorEvent"][] | null;
+            events: components["schemas"]["MonitorEvent"][];
+            /** News */
+            news: components["schemas"]["MonitorNews"][];
             feed: components["schemas"]["MonitorFeed"] | null;
             /** Map Key */
             map_key: string | null;
         };
         /** MonitorRoute */
         MonitorRoute: {
-            /** Metres */
-            metres: number;
             /** Line */
             line: components["schemas"]["app__routing__LngLat"][];
         };

@@ -233,6 +233,8 @@ def parse_status_catalogue(pull_all: dict) -> dict | None:
 class Qualifications(NamedTuple):
     #: every Qualifikation of the Einheit, in Divera's own order
     names: list[str]
+    #: the short form («C1») → the name, folded
+    short: dict[str, str]
     #: Divera user id → the names that person holds
     of: dict[str, frozenset[str]]
 
@@ -257,7 +259,14 @@ def parse_qualifications(pull_all: dict) -> Qualifications | None:
         return None
     order = [str(i) for i in _int_list(cluster.get("qualificationsorting"))]
     ordered = [name_of[i] for i in order if name_of.get(i)]
-    return Qualifications(names=list(dict.fromkeys([*ordered, *filter(None, name_of.values())])), of=of)
+    short = {
+        str(q.get("shortname") or "").strip().casefold(): name_of[str(i)] for i, q in raw.items() if isinstance(q, dict)
+    }
+    return Qualifications(
+        names=list(dict.fromkeys([*ordered, *filter(None, name_of.values())])),
+        short={k: n for k, n in short.items() if k and n},
+        of=of,
+    )
 
 
 _catalogue: tuple[float, dict] | None = None

@@ -1,4 +1,4 @@
-"""The wall monitor (api/monitor) and the Termine it shows (app/divera_events)."""
+"""The wall monitor (api/monitor) and the Termine it shows (app/divera_wall)."""
 
 import json
 import time
@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from app import connector_state, divera_events, divera_responses, routing
+from app import connector_state, divera_responses, divera_wall, routing
 from app.auth.cookies import TERMINAL_COOKIE
 from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
 
@@ -22,11 +22,11 @@ def _event(**kw) -> dict:
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_events, routing):
+    for module in (divera_wall, routing):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_events, routing):
+    for module in (divera_wall, routing):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -118,7 +118,7 @@ async def test_the_feed_says_when_divera_stopped_answering(terminal, db_session,
     assert (await terminal.get("/api/monitor")).json()["feed"] is None  # no Divera key: nothing to report
 
     monkeypatch.setattr("app.api.monitor.credential", lambda _name: "key")
-    monkeypatch.setattr(divera_events, "upcoming", lambda _now: None)
+    monkeypatch.setattr(divera_wall, "for_the_wall", lambda _now: ([], []))
     assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is False
     await connector_state.record(db_session, connector_state.DIVERA_ALARMS, ok=True)
     await db_session.commit()
@@ -138,24 +138,51 @@ def test_a_termin_for_a_few_people_never_reaches_the_wall():
             }
         }
     }
-    assert [e.title for e in divera_events.parse_events(data)] == ["Übung Atemschutz", "Zug 1"]
-    assert divera_events.parse_events({"data": []}) == []
+    assert [e.title for e in divera_wall.parse_events(data)] == ["Übung Atemschutz", "Zug 1"]
+    assert divera_wall.parse_events({"data": []}) == []
 
 
-async def test_termine_are_read_in_the_background_and_a_failure_keeps_the_last_list(monkeypatch):
-    monkeypatch.setattr(divera_events, "credential", lambda _name: "geheim")
-    past = int((NOW - timedelta(days=1)).timestamp())
-    items = {"1": _event(), "2": _event(title="Vorbei", start=past, end=past)}
-    answers = [httpx.Response(200, json={"success": True, "data": {"items": items}}), httpx.Response(500)]
+def test_a_mitteilung_for_a_few_people_never_reaches_the_wall():
+    at = int(NOW.timestamp())
+    items = {
+        "1": {"title": "Alt", "date": at - 60, "notification_type": 3},
+        "2": {"title": "Strassensperrung", "text": "Hohlegasse zu", "date": at, "notification_type": 2},
+        "3": {"title": "FWO IT: Störung", "date": at, "notification_type": 3, "private_mode": True},
+        "4": {"title": "Nur du", "date": at, "notification_type": 4, "user_cluster_relation": [7]},
+    }
+    assert [n.title for n in divera_wall.parse_news({"data": {"items": items}})] == ["Strassensperrung", "Alt"]
+
+
+async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last_ones(monkeypatch):
+    monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
+    past, now = int((NOW - timedelta(days=20)).timestamp()), int(NOW.timestamp())
+    lists = {
+        "/events": {"1": _event(), "2": _event(title="Vorbei", start=past, end=past)},
+        "/news": {"1": {"title": "Neu", "date": now - 60}, "2": {"title": "Vergessen", "date": past}},
+    }
+    down = False
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        items = next(v for k, v in lists.items() if request.url.path.endswith(k))
+        return httpx.Response(500) if down else httpx.Response(200, json={"success": True, "data": {"items": items}})
+
     init = httpx.AsyncClient.__init__
-    transport = httpx.MockTransport(lambda _request: answers.pop(0))
-    monkeypatch.setattr(httpx.AsyncClient, "__init__", lambda self, **kw: init(self, **(kw | {"transport": transport})))
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "__init__",
+        lambda self, **kw: init(self, **(kw | {"transport": httpx.MockTransport(answer)})),
+    )
 
-    assert divera_events.upcoming(NOW) is None  # the wall never waits for Divera
-    await divera_events._running
-    assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]
-    await divera_events.refresh()
-    assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]
+    def shown() -> tuple[list[str], list[str]]:
+        events, news = divera_wall.for_the_wall(NOW)
+        return [e.title for e in events], [n.title for n in news]
+
+    assert shown() == ([], [])  # the wall never waits for Divera
+    await divera_wall._running
+    assert shown() == (["Übung"], ["Neu"])
+    down = True
+    await divera_wall.refresh()
+    assert shown() == (["Übung"], ["Neu"])
 
 
 # --- the categories ------------------------------------------------------------------------
@@ -164,7 +191,11 @@ PULL_ALL = {
     "data": {
         "cluster": {
             "status": {"1": {"name": "Komme"}},
-            "qualification": {"5": {"name": "Atemschutz"}, "6": {"name": "Maschinist"}, "7": {"name": "Offizier"}},
+            "qualification": {
+                "5": {"name": "Atemschutz"},
+                "6": {"name": "Maschinist", "shortname": "Ma"},
+                "7": {"name": "Offizier"},
+            },
             "qualificationsorting": [7, 5, 6],
             "consumer": {
                 "101": {"qualifications": [5, 7]},
@@ -180,8 +211,8 @@ PULL_ALL = {
     ("chosen", "shown"),
     [
         ([], [("Offizier", 1), ("Atemschutz", 2)]),
-        # the station's own list, in its order; 0 stands, and an unknown name is no 0
-        (["maschinist", "Atemschutz", "Taucher"], [("Maschinist", 0), ("Atemschutz", 2)]),
+        # the station's own list, in its order, by short form too; 0 stands, and an unknown name is no 0
+        (["MA", "Atemschutz", "Taucher"], [("Maschinist", 0), ("Atemschutz", 2)]),
     ],
 )
 async def test_the_categories_count_those_who_are_coming(terminal, db_session, chosen, shown):
@@ -240,7 +271,7 @@ async def test_the_route_is_asked_once_and_never_waited_for(monkeypatch):
     assert routing.route(here, there) is None
     await next(iter(routing._running.values()))
     way = routing.route(here, there)
-    assert way is not None and way.metres == 1689 and len(way.line) == 2
+    assert way is not None and len(way.line) == 2
     assert asked == ["/route/v1/driving/7.55,47.51;7.56,47.52"]
     assert routing.route(None, there) is None
 

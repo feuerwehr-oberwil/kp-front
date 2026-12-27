@@ -12,7 +12,7 @@ import { Icon, IconSprite } from '../lib/icons'
 import { Splash } from '../components/Splash'
 import { cx } from '../lib/cx'
 import { deploymentName } from '../lib/deploymentConfig'
-import { fillTemplate, fmtWhen, formatDate, formatLocale, formatTime, streetPart } from '../lib/format'
+import { fillTemplate, fmtWhen, formatDate, formatTime, streetPart } from '../lib/format'
 import { readAlarmText, type MonitorAlarm, type MonitorData, type MonitorEvent } from '../lib/monitor'
 import { useMonitor } from '../lib/useMonitor'
 import { useWakeLock } from '../lib/useWakeLock'
@@ -27,7 +27,6 @@ mapChunk.catch(() => { /* MonitorBoundary shows it at the alarm */ })
 const MonitorMap = lazy(() => mapChunk)
 
 const DAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }
-const KM: Intl.NumberFormatOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1 }
 const EVENT_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'long' }
 
 function Answers({ alarm }: { alarm: MonitorAlarm }) {
@@ -82,10 +81,7 @@ function AlarmScreen({ alarm, others, now, answers, mapKey }: {
             )
             : <p className={s.quiet}>{C.noPlace}</p>}
           {alarm.route && (
-            <p className={s.way}>
-              <b>{fillTemplate(C.distance, { km: (alarm.route.metres / 1000).toLocaleString(formatLocale(), KM) })}</b>
-              <span>{C.routeSource}</span>
-            </p>
+            <p className={s.way}>{C.routeSource}</p>
           )}
         </section>
       </div>
@@ -123,9 +119,9 @@ function eventWhen(e: MonitorEvent, now: number): string {
 function WaitingScreen({ data, now }: { data: MonitorData; now: number }) {
   const C = appConfig.copy.monitor
   const clock = new Date(now)
-  const events = data.events ?? []
+  const { events, news } = data
   return (
-    <main className={cx(s.waiting, events.length === 0 && s.alone)}>
+    <main className={cx(s.waiting, events.length + news.length === 0 && s.alone)}>
       <div>
         <p className={s.brigade}>{deploymentName()}</p>
         <p className={s.clock}>{formatTime(clock)}</p>
@@ -136,13 +132,29 @@ function WaitingScreen({ data, now }: { data: MonitorData; now: number }) {
             : data.feed.last_success ? fillTemplate(C.feedLost, { time: fmtWhen(data.feed.last_success, { todayShort: true, now: clock }) }) : C.feedNever}
         </p>
       </div>
-      {events.length > 0 && (
-        <section className={s.events}>
-          <h2>{C.events}</h2>
-          {events.map((e) => (
-            <div key={`${e.start} ${e.title}`} className={s.event}><b>{e.title}</b><span>{eventWhen(e, now)}</span></div>
-          ))}
-        </section>
+      {events.length + news.length > 0 && (
+        <div className={s.lists}>
+          {news.length > 0 && (
+            <section>
+              <h2>{C.news}</h2>
+              {news.map((n) => (
+                <div key={`${n.at} ${n.title}`} className={s.item}>
+                  <b>{n.title}</b>
+                  {n.text && <p className={s.newsText}>{n.text}</p>}
+                  <span>{fmtWhen(n.at, { todayShort: true, now: clock })}</span>
+                </div>
+              ))}
+            </section>
+          )}
+          {events.length > 0 && (
+            <section>
+              <h2>{C.events}</h2>
+              {events.slice(0, news.length > 0 ? 2 : undefined).map((e) => (
+                <div key={`${e.start} ${e.title}`} className={s.item}><b>{e.title}</b><span>{eventWhen(e, now)}</span></div>
+              ))}
+            </section>
+          )}
+        </div>
       )}
     </main>
   )

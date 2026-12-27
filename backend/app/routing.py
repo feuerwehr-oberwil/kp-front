@@ -4,7 +4,7 @@ Any OSRM server answers it (``ROUTING_URL``; empty = no route). Only the two coo
 server, never the address or the alarm: the street is compared here.
 
 ⚠️ A car's way on OpenStreetMap: it knows no closed road, no bridge limit and no fire engine. The
-monitor draws the line and its length and says where it comes from. It shows no driving time.
+monitor draws the line and says where it comes from. It shows no driving time.
 
 The monitor never waits for it: :func:`route` answers from memory and asks in the background, and
 the next poll has the line. Without an answer the map shows the place alone.
@@ -36,7 +36,6 @@ type LngLat = tuple[float, float]
 
 
 class MonitorRoute(BaseModel):
-    metres: int
     line: list[LngLat]
 
 
@@ -87,7 +86,7 @@ async def _ask(key: Key) -> None:
             )
             r.raise_for_status()
             best = r.json()["routes"][0]
-        _routes[key] = MonitorRoute(metres=round(best["distance"]), line=best["geometry"]["coordinates"])
+        _routes[key] = MonitorRoute(line=best["geometry"]["coordinates"])
         while len(_routes) > KEPT:
             _routes.popitem(last=False)
         _failed.pop(key, None)

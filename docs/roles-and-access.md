@@ -262,7 +262,7 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
 
 ## The wall monitor (`/monitor`)
 
-A large screen in the Magazin shows the running alarm, or a clock and the next Termine. It has no
+A large screen in the Magazin shows the running alarm, or a clock, Divera's Mitteilungen and the next Termine. It has no
 login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
 and renewing the terminal key ends both.
 
@@ -272,14 +272,15 @@ and renewing the terminal key ends both.
 - **The people categories are Divera's Qualifikationen**, counted on the server among those who are
   coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
 - **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
-  the street of the address. It knows no closed road and no fire engine, so the monitor shows its
-  length and its source, and no driving time.
+  the street of the address. It knows no closed road and no fire engine, so the monitor names its
+  source and shows no driving time.
 - **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
 - **It writes nothing and opens no link session.**
 - **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
-- **A Termin for a few people is left out**: a private one, and one for fewer than 8 selected people
-  (`backend/app/divera_events.py`).
+- **A Termin or a Mitteilung for a few people is left out**: a private one, and one for fewer than 8
+  selected people
+  (`backend/app/divera_wall.py`).
 - **It says when it is not current.** Without an answer for 30 s a red bar shows since when. The last
   alarm stays up.
 

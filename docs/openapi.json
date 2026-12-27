@@ -23137,6 +23137,37 @@
         ],
         "title": "MonitorFeed"
       },
+      "MonitorNews": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "at"
+        ],
+        "title": "MonitorNews"
+      },
       "MonitorOut": {
         "properties": {
           "alarms": {
@@ -23147,18 +23178,18 @@
             "title": "Alarms"
           },
           "events": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MonitorEvent"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "items": {
+              "$ref": "#/components/schemas/MonitorEvent"
+            },
+            "type": "array",
             "title": "Events"
+          },
+          "news": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorNews"
+            },
+            "type": "array",
+            "title": "News"
           },
           "feed": {
             "anyOf": [
@@ -23186,6 +23217,7 @@
         "required": [
           "alarms",
           "events",
+          "news",
           "feed",
           "map_key"
         ],
@@ -23193,10 +23225,6 @@
       },
       "MonitorRoute": {
         "properties": {
-          "metres": {
-            "type": "integer",
-            "title": "Metres"
-          },
           "line": {
             "items": {
               "$ref": "#/components/schemas/app__routing__LngLat"
@@ -23207,7 +23235,6 @@
         },
         "type": "object",
         "required": [
-          "metres",
           "line"
         ],
         "title": "MonitorRoute"
