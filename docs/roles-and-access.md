@@ -266,6 +266,10 @@ A large screen in the Magazin shows the running alarm, or a clock, the Mitteilun
 login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
 and renewing the terminal key ends both.
 
+The Stations-Terminal (`/terminal`) shows this same screen while no Einsatz is open, with its name and in
+the device's own theme (`src/monitor/Wall.tsx`). When an Einsatz opens, the terminal opens the app and the
+monitor shows the alarm. An alarm that waits to be opened stands on both.
+
 - **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
   are not. No name and no personnel id leaves the server for this page
   (`backend/tests/test_monitor.py`).

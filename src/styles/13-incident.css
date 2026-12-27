@@ -1378,14 +1378,9 @@ button.rp-sign-row:disabled { cursor: default; }
 .rp-return:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .rp-return svg { width: 18px; height: 18px; color: currentColor; flex: none; }
 
-/* --- Standing links: the WAITING screen (/terminal · /l/s…) ---------------------------- */
-/* «Bereitschaft» (Entwurf B, maintainer pick 09.09.) — see src/link/StandingApp · IdleScreen
-   for what the two surfaces show and why they show different things. This is the state both
-   spend most of their life in: a depot screen that is on all night, a laminated card between
-   two Einsätze. So it is designed, not left as the gap between the interesting states.
-   ⚠️ Tokens only, both themes for free: the night palette redefines `--ink`, `--surface-veil`
-   and `--green` (01-tokens.css), so the big clock lands as light ink on the dark ground and the
-   hairline glyph stays a hairline instead of a frozen rgba() that only works by day. */
+/* --- The fixed Atemschutz code (/l/s…) while nothing runs (link/StandingApp · IdleScreen). The waiting
+   Stations-Terminal has the wall monitor's screen (monitor/Monitor.module.css). Tokens only: both
+   themes come from 01-tokens.css. */
 .sl-idle { position: relative; min-height: 100dvh; display: flex; flex-direction: column;
   align-items: center; text-align: center; font-family: var(--body); color: var(--ink);
   padding: max(24px, env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); }
@@ -1399,12 +1394,6 @@ button.rp-sign-row:disabled { cursor: default; }
 .sl-kicker { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .sl-kicker svg { width: 14px; height: 14px; flex: none; }
 .sl-middle { position: relative; margin: auto 0; display: flex; flex-direction: column; align-items: center; }
-
-/* TERMINAL: the Stationsuhr is the resting state. Mono + tabular figures so the minute change
-   never shifts the line, and `--mono` rather than a size of its own — this is a readout. */
-.sl-clock { font: var(--fw-medium) 84px/1 var(--mono); font-variant-numeric: tabular-nums;
-  letter-spacing: -.03em; color: var(--ink); }
-.sl-date { margin-top: 8px; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-faint); letter-spacing: .02em; }
 
 /* ATEMSCHUTZ: a breath, not a blink. Three rings on one 6s cycle, 2s apart, each fading out as
    it grows — the reading is «this is alive», which is the only question somebody who has just
@@ -1488,11 +1477,20 @@ button.rp-sign-row:disabled { cursor: default; }
 /* the notice's own line is its TITLE: the darkest ink on the card, the hint under it grey. It was
    a bare <p> in the card's --ink-faint, so the title read lighter than its own explanation
    (UI sweep 07.10.2026, the Stations-Terminal's «nicht eingerichtet»). The glyph keeps the faint. */
-.cv-center > p:not(.cv-hint) { margin: 0; font: var(--fw-bold) var(--fs-3)/1.35 var(--body); color: var(--ink); }
+:is(.cv-center, .cv-notice) > p:not(.cv-hint) { margin: 0; font: var(--fw-bold) var(--fs-3)/1.35 var(--body); color: var(--ink); }
 /* A page that is ONLY a notice (no .cv-head: a link/terminal failure, «geschlossen», the capture
    app's load error) stands the card in the middle of the screen. It sat flush against the top
    edge, its upper corners cut by the screen's own. */
 .cv-shell:not(:has(.cv-head)) { justify-content: center; padding-top: calc(24px + env(safe-area-inset-top)); }
+.cv-notice { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* the same notice on the wall monitor: read from across the room, so no card and type that grows with the
+   screen (monitor/Monitor.module.css) */
+.cv-wall { max-width: none; min-height: 0; }
+.cv-wall .cv-card { background: none; color: var(--ink); }
+.cv-wall .cv-notice { gap: var(--sp-4); }
+.cv-wall .cv-notice svg { width: 64px; height: 64px; }
+.cv-wall .cv-notice > p:not(.cv-hint) { font-size: max(var(--fs-5), min(2.4vw, 4.4vh)); }
+.cv-wall .cv-hint { max-width: 40ch; font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); }
 /* One set of named destinations. The phone dock stays in reach even on the last
    roster row. The tablet rail keeps the same order and adds the checklist and outputs. */
 .cv-form { --cv-gutter: var(--sp-4);
@@ -1570,16 +1568,6 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-skew { display: flex; align-items: center; gap: 8px; margin: 0;
   font: var(--fw-bold) var(--fs-2) var(--body); color: var(--amber-strong); }
 .cv-skew svg { width: 15px; height: 15px; flex: none; }
-.cv-list { display: flex; flex-direction: column; gap: 8px; }
-.cv-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 16px; border: none; text-align: left;
-  background: var(--surface-veil); border-radius: var(--r-ctl); color: var(--ink); cursor: pointer; box-shadow: var(--e3); }
-.cv-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.cv-item-title { font: var(--fw-bold) var(--fs-3) var(--body); }
-.cv-item-sub { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
-/* group divider — only rendered when the list actually mixes tonight's Einsatz with the
-   unreported backlog, so the common single-row list stays header-free */
-.cv-list-head { margin: 8px 2px 0; }
-.cv-list + .cv-list { margin-top: 4px; }
 /* Übung — the tablet's .ip-badge-exercise itself (shape, type and the hatching are shared above): a
    drill or a test run must never be mistaken for the real Einsatz, on the surface where
    untrained people tick names off. Only its place in the title line is its own; nowrap (above)

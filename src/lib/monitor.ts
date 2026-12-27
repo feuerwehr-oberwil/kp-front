@@ -2,6 +2,7 @@
 // people who are coming, and the next Termine. Numbers only – no name ever reaches this page
 // (backend/app/api/monitor.py). The credential is the Stations-Terminal's device cookie.
 import { apiGet } from './api'
+import { linkSessionHeaders } from './linkMode'
 import type { Out } from './api/wire'
 
 export type MonitorData = Out<'MonitorOut'>
@@ -12,7 +13,9 @@ export type MonitorRoute = Out<'MonitorRoute'>
 
 export const MONITOR_PATH = '/monitor'
 
-export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor')
+/** Always asked the way /monitor asks, also from /terminal: the credential is the device cookie. The
+ *  terminal's own link session would be refused here, and it outlives the Einsatz it was made for. */
+export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor', { headers: linkSessionHeaders(MONITOR_PATH) })
 
 /** An Einsatz that nobody closed must not hold the wall for weeks: this long after its alarm the wall
  *  goes back to waiting and only names it. */

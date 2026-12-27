@@ -1,4 +1,4 @@
-// What a page needs that runs for months with nobody in front of it (the wall monitor): it takes
+// What a page needs that runs for months with nobody in front of it (the wall monitor, the waiting Stations-Terminal): it takes
 // updates by itself, starts again after a crash, and shows the PC's watchdog that it is alive.
 import { useEffect } from 'react'
 import { applyUpdateNow, onUpdateAvailable } from './swUpdate'
