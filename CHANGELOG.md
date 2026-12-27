@@ -129,8 +129,11 @@ code. A browser shows none of it, and you have nothing to set up.
   `map.geocoder.defaultLocality`).
 - **The Karte as GeoJSON** for Zivilschutz, Polizei or Kanton: «PDF ▾ › Karte herunterladen (GeoJSON)» in the
   Rapport. Names on the Karte are in the file.
-- **«Alarmabruf aktiv»** in the head of the Karte: the open app's last check for new alarms worked; it turns
-  red when it did not. A tap shows whether this device is set up for notifications.
+- **«Dieses Gerät» is one page.** It opens with one answer – ready, or what is missing – and the button that
+  fixes it, then lists what works without a network and whether alarms reach this device. The browser opens it
+  from «Einstellungen». The head of the Karte shows a sign only while something is wrong, for example «Keine
+  Verbindung» or «Alarm fehlt»; no sign means that the alarms are fine.
+- **The empty Erfassungsblatt** is now in the Rapport, in the ▾ beside the PDF. It was in «Einstellungen».
 - **«Braucht Aufmerksamkeit»** is the first card of the admin's System tab: what was not filed, not printed or
   not delivered, and which connector is silent.
 - **Smaller things.** A line end snaps to a hydrant of the Hydranten Ebene. The symbol search knows your
