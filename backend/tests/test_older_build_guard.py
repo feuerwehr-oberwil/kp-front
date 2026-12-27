@@ -209,7 +209,7 @@ async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_sig
     assert [s["id"] for s in (await _stored(client, inc))["workspace"]["handoverSignatures"]] == ["h1", "h2"]
 
 
-# ── the stamp says what the data needs, not who saved it (workspace_kinds · settle_stamp, 24.12.2026) ──
+# ── the stamp says what the data needs, not who saved it (workspace_kinds · settle_stamp) ──
 # The web is newer than the phone apps for days or weeks after every release.
 
 WEB = DATA_VERSION_ON + 1

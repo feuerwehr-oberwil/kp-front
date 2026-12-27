@@ -63,7 +63,7 @@ describe('workspace manifest (backend/app/data/workspace_manifest.json)', () => 
   })
 
   // The phone apps bring their own build: on an Einsatz with data they do not know they are
-  // read-only until the person updates. So its function waits behind the switch (owner, 24.12.2026).
+  // read-only until the person updates. So its function waits behind the switch.
   it('hides what writes data that the apps in the stores do not know', () => {
     expect(on).toBeLessThanOrEqual(WORKSPACE_SCHEMA_VERSION)
     const versions = [keys, kinds, drawKinds, boardKinds].flatMap(Object.values<number>)
