@@ -123,7 +123,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
 | Entries that are not sent, as a silent notification a minute after the app is left | the page says the number while it still runs (`lib/native/useUnsentNotice`); a tap opens the Einsatz | the sync sign in the open app |
 | The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
-| Swipe from the left edge: one step back | iOS's own gesture over the page's back steps (`AppFeel.swift` · `swipeBack`); it closes a page or a sheet, and does nothing on a surface with nothing open | the installed web app has it too |
+| Swipe from the left edge: one step back | The app's own gesture over the page's back steps (`SwipeBack.swift`, `lib/native/swipeBack`): only the content follows the finger, over a picture of the page before (`lib/swipePicture`). The bars stand still and fade into the bars of the page before. A sheet or a menu closes without a slide; with nothing open it does nothing. A new page with a head or a foot of its own marks it with `data-bar` | the installed web app has iOS's own swipe, which moves the whole screen |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
 | Paper as PDF | «Anhang» → «Dokument scannen» | photo |
 | Dictation on the device | microphone in the text field | the keyboard's own |

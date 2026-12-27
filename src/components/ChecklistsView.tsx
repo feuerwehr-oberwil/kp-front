@@ -198,7 +198,7 @@ export function ChecklistsView({
   return (
     <div className={s['cl-surface']} ref={readsStrip}>
       {railNarrow && !railOpen ? (
-        <button className={s['cl-rail-toggle']} onClick={() => setRailOpen(true)} aria-expanded={false} aria-label={CL.showList}>
+        <button className={s['cl-rail-toggle']} data-bar="" onClick={() => setRailOpen(true)} aria-expanded={false} aria-label={CL.showList}>
           {/* what is open, in the rail's own glyph — not a 🔍 (05.10.2026, owner: «remove the search
               icon … when having a checklist opened»): the row is the list's name and the way back
               to the chooser, and the magnifier promised a search it only reached one tap later.

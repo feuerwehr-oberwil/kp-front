@@ -20,7 +20,7 @@ export function Head({ title, sub, subNode, onBack, actions, dialog = false }: {
 }) {
   const C = appConfig.copy.objectVisits
   return (
-    <div className={s.headBar}>
+    <div className={s.headBar} data-bar="">
       <header className={s.head}>
         {onBack && (
           <IconButton label={C.back} onClick={onBack}>

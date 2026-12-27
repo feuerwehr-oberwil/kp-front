@@ -37,23 +37,12 @@ class AppController: CAPBridgeViewController {
             ShareBox.account = KpProxy.shared.account
         }
         #endif
-        swipeBack()
+        if let webView { SwipeBack.start(on: webView) }
         // the start screen's ground, until the page paints its own
         let ground = UIColor(named: "Boot")
         view.backgroundColor = ground
         webView?.backgroundColor = ground
         webView?.scrollView.backgroundColor = ground
-    }
-
-    /// iOS's own swipe from the left edge walks the page's back steps (web: lib/overlays/layer, lib/historyTrail).
-    /// A surface without one, such as the open Karte, has nothing to go back to and keeps still. The same
-    /// switch brings the forward swipe from the right edge, which the app never wants.
-    private func swipeBack() {
-        guard let webView else { return }
-        webView.allowsBackForwardNavigationGestures = true
-        for case let edge as UIScreenEdgePanGestureRecognizer in webView.gestureRecognizers ?? [] where edge.edges == .right {
-            edge.isEnabled = false
-        }
     }
 
     #if DEBUG

@@ -47,7 +47,7 @@ export function PlanReader({ rows, index, objectName, onShow, onClose }: {
   return (
     // the shared dialog behaviour (focus in, trapped and restored, Escape) — and no swipe-to-close:
     // a vertical drag here scrolls the plan
-    <Overlay open onClose={onClose} className={`${s.page} ${s.reader}`} ariaLabel={r.title} swipeToClose={false}>
+    <Overlay open onClose={onClose} className={`${s.page} ${s.reader}`} ariaLabel={r.title} swipeToClose={false} page>
       <Head title={r.title} sub={objectName} onBack={onClose} dialog />
       {rows.length > 1 && (
         <div className={s.planTabs}>

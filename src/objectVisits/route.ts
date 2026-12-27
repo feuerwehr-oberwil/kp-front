@@ -25,6 +25,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { pictureOfStep, sayStepBack, type LeftPage } from '../lib/swipePicture'
 import { parsePlace, type PlaceQuery } from './place'
 
 /** Where a launch came from — only the viewer says so today */
@@ -129,10 +130,19 @@ export function appHistoryDepth(): number {
   return st?.[DOC] === docId && typeof d === 'number' && d > 0 ? d : 0
 }
 
-/** Push a same-document entry, counted (see above). `extra` rides along in the state. */
-export function pushAppEntry(href: string, extra?: Record<string, unknown>): void {
+/** the mark of an entry that is no page of its own: a layer's, a sheet's */
+const FLAT = 'kpFlat'
+export const flatStep = { [FLAT]: true }
+/** Does one step back from here only close a sheet, with the same page around it? */
+export const isFlatStep = () => !!(window.history.state as Record<string, unknown> | null)?.[FLAT]
+
+/** Push a same-document entry, counted (see above). `extra` rides along in the state ·
+ *  `left`: what the screen still shows of the page under it (lib/swipePicture). */
+export function pushAppEntry(href: string, extra?: Record<string, unknown>, left: LeftPage = 'shown'): void {
+  if (!extra?.[FLAT]) pictureOfStep(appHistoryDepth(), left)
   window.history.pushState({ ...extra, [DOC]: docId, [DEPTH]: appHistoryDepth() + 1 }, '', href)
   standing = appHistoryDepth()
+  sayStepBack(true)
 }
 
 /** Go to an address inside the app (or `/` to leave the surface). `sameEntry`: a replace that only

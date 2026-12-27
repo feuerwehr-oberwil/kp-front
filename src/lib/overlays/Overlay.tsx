@@ -71,6 +71,8 @@ export interface OverlayProps {
    * default for the same reason (see swipeDismiss).
    */
   swipeToClose?: boolean
+  /** The frame covers the screen as a page: the iPhone app's swipe back moves it (overlays/layer). */
+  page?: boolean
   /**
    * Draw the grab bar as the frame's first child — the SAME element <Sheet> draws
    * (`SheetGrab`), phone-only in CSS. Opt-in, because a bespoke frame owns its own layout and a
@@ -100,7 +102,7 @@ function setRef<T>(ref: Ref<T> | undefined, node: T | null) {
   else if (ref) ref.current = node
 }
 
-export function Overlay({ open, onClose, className, backdropClassName = 'ui-backdrop', ariaLabel, initialFocus, modal = 'trap-focus', dismissEscape = true, onEscape, style, popupRef, swipeToClose = true, grab = false, finalFocus, beside = false, onLeave, children }: OverlayProps) {
+export function Overlay({ open, onClose, className, backdropClassName = 'ui-backdrop', ariaLabel, initialFocus, modal = 'trap-focus', dismissEscape = true, onEscape, style, popupRef, swipeToClose = true, page = false, grab = false, finalFocus, beside = false, onLeave, children }: OverlayProps) {
   useMobileScrollLock(open)
   const isOpeningEcho = useDismissGrace(open)
   const ownPopup = useRef<HTMLDivElement | null>(null)
@@ -118,7 +120,7 @@ export function Overlay({ open, onClose, className, backdropClassName = 'ui-back
   // that calls onClose itself — the Trupp form's) or outside tap only blurs it (fieldFirst)
   const { keyboardFirst, ...kbFirst } = useFieldFirst(open)
   // the native back (Android's back, the iOS edge swipe) closes it – one layer per press (overlays/layer)
-  useBackLayer(open && !beside, close)
+  useBackLayer(open && !beside, close, { page })
   useBesideLayer({ on: open && beside, popup: ownPopup, onLeave, escape: () => { if (!onEscape?.()) close() }, close })
   return (
     <Dialog.Root
