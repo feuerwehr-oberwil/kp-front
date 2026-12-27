@@ -13,6 +13,9 @@ import { Icon, IconSprite } from '../lib/icons'
 import { Button } from '../components/Button'
 import { cx } from '../lib/cx'
 import { matchesQuery, searchQuery } from '../lib/search'
+import { EinsatzRow } from '../components/EinsatzRow'
+import { ListCard, ListGroup } from '../components/ListRow'
+import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { ShellLoader } from '../components/ShellLoader'
 import { currentLineFor, mittelLineCount, visibleMittel } from '../lib/mittel'
@@ -96,9 +99,13 @@ const ExerciseBadge = () => <span className="cv-badge-exercise">{appConfig.copy.
 
 /** Why the page did not load. Only a refusal is about the link – in the server's own sentence, or
  *  «Link ungültig». Any other failure passes, and «Erneut versuchen» under it helps. */
-const loadErrorMsg = (e: unknown): string => {
+/** `refused`: the server said no, so asking again by itself brings nothing. */
+interface LoadError { message: string; refused: boolean }
+const loadError = (e: unknown): LoadError => {
   const c = appConfig.copy.capture
-  return e instanceof CaptureError && isRefusedStatus(e.status) ? e.message || c.invalid : c.loadFailedOffline
+  return e instanceof CaptureError && isRefusedStatus(e.status)
+    ? { message: e.message || c.invalid, refused: true }
+    : { message: c.loadFailedOffline, refused: false }
 }
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
@@ -942,7 +949,7 @@ export default function CaptureApp() {
   }, [])
   const token = tokenFromPath()
   const [incidents, setIncidents] = useState<IncidentMeta[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<LoadError | null>(null)
   const [opened, setOpened] = useState<{ incident: IncidentMeta; workspace: Workspace | null } | null>(null)
   const [roster, setRoster] = useState<CapturePerson[]>([])
   // workspace fetch after picking an Einsatz — splash instead of a frozen picker
@@ -955,7 +962,7 @@ export default function CaptureApp() {
   /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const load = useCallback(async () => {
-    if (!token) { setError(appConfig.copy.capture.invalid); return }
+    if (!token) { setError({ message: appConfig.copy.capture.invalid, refused: true }); return }
     try {
       const visible = !document.hidden
       let listAt = new Date()
@@ -973,7 +980,7 @@ export default function CaptureApp() {
       setRoster(people)
       setError(null)
     } catch (e) {
-      setError(loadErrorMsg(e))
+      setError(loadError(e))
     }
   }, [token])
   useEffect(() => { void load() }, [load])
@@ -1038,7 +1045,7 @@ export default function CaptureApp() {
       const { workspace } = await captureApi.workspace(token, i.id)
       setOpened({ incident: i, workspace })
       window.scrollTo(0, 0)
-    } catch (e) { setError(loadErrorMsg(e)) }
+    } catch (e) { setError(loadError(e)) }
     finally { setOpening(false) }
   }, [token])
 
@@ -1067,10 +1074,10 @@ export default function CaptureApp() {
   // unmounts takes the live «wird gedruckt → gedruckt» status with it while the job prints on.
   if (error) {
     return (
-      <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
-        <Icon id="warn" /><p>{error}</p>
-        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
-      </div></div>
+      <>
+        <NoticePage title={error.message} onRetry={() => { setError(null); void load() }} recovers={!error.refused} />
+        <Overlays />
+      </>
     )
   }
   // data still loading (incidents + roster): keep the SAME branded splash the chunk load
@@ -1104,20 +1111,13 @@ export default function CaptureApp() {
         {([
           [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
           [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
-        ] as const).map(([label, rows]) => rows.length === 0 ? null : (
-          <div key={label} className="cv-list">
-            {incidents.length > 1 && <div className="cv-list-head">{label}</div>}
-            {rows.map((i) => (
-              <button key={i.id} className="cv-item" onClick={() => void openIncident(i)}>
-                <span className="cv-item-main">
-                  <span className="cv-item-title">{i.title}{i.is_exercise && <ExerciseBadge />}</span>
-                  <span className="cv-item-sub">{i.address ?? ''} · {fmtWhen(i.started_at, { todayShort: true })}</span>
-                </span>
-                <Icon id="chevron" />
-              </button>
-            ))}
-          </div>
-        ))}
+        ] as const).map(([label, group]) => {
+          if (group.length === 0) return null
+          const rows = group.map((i) => (
+            <EinsatzRow key={i.id} incident={i} when={fmtWhen(i.started_at, { todayShort: true })} onClick={() => void openIncident(i)} />
+          ))
+          return incidents.length > 1 ? <ListGroup key={label} label={label}>{rows}</ListGroup> : <ListCard key={label}>{rows}</ListCard>
+        })}
       </div>
     )
   }

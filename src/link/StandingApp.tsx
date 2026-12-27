@@ -21,7 +21,7 @@ import { fmtWhen, formatTime, formatLocale } from '../lib/format'
 import { EinsatzRow } from '../components/EinsatzRow'
 import { ListCard } from '../components/ListRow'
 import { Icon, IconSprite } from '../lib/icons'
-import { Button } from '../components/Button'
+import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { TERMINAL_PATH } from '../lib/linkMode'
@@ -61,15 +61,6 @@ function StandingSession({ terminal, onRetry }: { terminal: boolean; onRetry: ()
   if (stuck) return <FailedCard reason="offline" terminal={terminal} onRetry={onRetry} />
   if (loading || !user) return <Splash />
   return <FieldApp />
-}
-
-function Shell({ children, role = 'status' }: { children: React.ReactNode; role?: 'status' | 'alert' }) {
-  return (
-    <div className="cv-shell">
-      <IconSprite />
-      <div className="cv-card cv-center" role={role}>{children}</div>
-    </div>
-  )
 }
 
 /* ══ THE WAITING SCREEN ═══════════════════════════════════════════════════════════════════════
@@ -153,15 +144,13 @@ function IdleScreen({ terminal, checkedAt }: { terminal: boolean; checkedAt: num
 function Chooser({ candidates, onPick }: { candidates: StandingCandidate[]; onPick: (id: string) => void }) {
   const C = appConfig.copy.standingLink
   return (
-    <Shell>
-      <p>{C.chooseTitle}</p>
-      <p className="cv-hint">{C.chooseHint}</p>
+    <NoticePage role="status" lead={null} title={C.chooseTitle} hint={C.chooseHint}>
       <ListCard className="sl-choose">
         {candidates.map((c) => (
           <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })} onClick={() => onPick(c.id)} />
         ))}
       </ListCard>
-    </Shell>
+    </NoticePage>
   )
 }
 
@@ -181,14 +170,7 @@ function FailedCard({ reason, terminal, onRetry }: { reason: StandingFailure; te
     error: { title: CL.errorTitle, hint: CL.errorHint, canRetry: true },
   }
   const { title, hint, canRetry } = said[reason]
-  return (
-    <Shell role="alert">
-      <Icon id="warn" />
-      <p>{title}</p>
-      <p className="cv-hint">{hint}</p>
-      {canRetry && <Button onClick={onRetry}>{CL.retry}</Button>}
-    </Shell>
-  )
+  return <NoticePage title={title} hint={hint} onRetry={canRetry ? onRetry : undefined} />
 }
 
 export default function StandingApp({ token }: { token: string | null }) {

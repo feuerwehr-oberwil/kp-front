@@ -8,6 +8,7 @@
 
 import { appConfig } from '../config/appConfig'
 import { Icon, IconSprite } from '../lib/icons'
+import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { fillTemplate, formatTime } from '../lib/format'
 import { splitAlarms } from '../lib/monitor'
@@ -21,13 +22,7 @@ import s from './Monitor.module.css'
 
 function Refused({ disabled }: { disabled: boolean }) {
   const C = appConfig.copy.standingLink
-  return (
-    <main className={s.refused} role="alert">
-      <Icon id="warn" />
-      <h1>{disabled ? C.disabledTitle : C.notEnrolledTitle}</h1>
-      <p>{disabled ? C.disabledHint : appConfig.copy.monitor.notEnrolledHint}</p>
-    </main>
-  )
+  return <NoticePage wall title={disabled ? C.disabledTitle : C.notEnrolledTitle} hint={disabled ? C.disabledHint : appConfig.copy.monitor.notEnrolledHint} />
 }
 
 function Monitor() {
@@ -55,7 +50,7 @@ function Monitor() {
 
 export default function MonitorApp() {
   return (
-    <MonitorBoundary onCrash={reloadAfterCrash} fallback={<div className={s.wall}><main className={s.refused} role="alert"><h1>{appConfig.copy.monitor.restarting}</h1></main></div>}>
+    <MonitorBoundary onCrash={reloadAfterCrash} fallback={<div className={s.wall}><NoticePage wall lead={null} title={appConfig.copy.monitor.restarting} /></div>}>
       <Monitor />
     </MonitorBoundary>
   )

@@ -115,10 +115,6 @@
 .low .lists { gap: 2.5vh; }
 .low .dots { margin-top: var(--sp-3); }
 
-.refused { display: grid; place-content: center; justify-items: center; gap: var(--sp-4); padding: var(--sp-6); text-align: center; }
-.refused svg { width: 64px; height: 64px; }
-.refused h1 { font-size: max(var(--fs-5), min(2.4vw, 4.4vh)); }
-.refused p { max-width: 40ch; font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
 .wall .stale { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--sp-3);
   padding: var(--sp-4); background: var(--red-fill); color: var(--on-fill); font-size: max(var(--fs-4), min(1.8vw, 3.2vh)); font-weight: var(--fw-bold); }
 .stale svg { flex: none; width: 1.3em; height: 1.3em; }
