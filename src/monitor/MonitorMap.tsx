@@ -7,12 +7,10 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { appConfig } from '../config/appConfig'
-import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
+import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
 import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { MAP_GLYPHS, fc, lineFeat } from '../lib/mapView'
 import { routeBounds, type MonitorRoute } from '../lib/monitor'
-import type { LngLat } from '../types'
 import s from './Monitor.module.css'
 
 // ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
@@ -62,7 +60,7 @@ export default function MonitorMap({ lng, lat, route, mapKey }: { lng: number; l
       <QuietAttributionControl />
       {route && (
         <>
-          <Source id="route" type="geojson" data={fc([lineFeat(route.line.map((p): LngLat => [p[0], p[1]]))])}>
+          <Source id="route" type="geojson" data={{ type: 'LineString', coordinates: route.line }}>
             <Layer id="route-edge" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#0b1220', 'line-width': 15 }} />
             <Layer id="route" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#4d9dff', 'line-width': 9 }} />
           </Source>

@@ -11,10 +11,7 @@ import { dockSlotOffset, teamDockHost } from './docking'
 import { cachedLabelSize } from './labelPass'
 import { NOTE_BORDER_PX, NOTE_PAD_EM, noteScale, noteWPx } from './notes'
 import type { LineTone } from './truppLines'
-
-/** Our own glyph ranges (public/fonts, scripts/vendor-map-labels.mjs) – the one text the map
- *  draws itself is the basemap's names (lib/basemapLabels); everything else is DOM markers. */
-export const MAP_GLYPHS = '/fonts/{fontstack}/{range}.pbf'
+import { MAP_GLYPHS } from './basemapLabels'
 
 export const EMPTY_STYLE = { version: 8 as const, glyphs: MAP_GLYPHS, sources: {}, layers: [] }
 
