@@ -7015,8 +7015,13 @@ export interface components {
             /** All Day */
             all_day: boolean;
         };
-        /** MonitorFeed */
+        /**
+         * MonitorFeed
+         * @description The connection to the alerting system.
+         */
         MonitorFeed: {
+            /** Source */
+            source: string;
             /** Ok */
             ok: boolean;
             /** Last Success */

@@ -262,21 +262,24 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
 
 ## The wall monitor (`/monitor`)
 
-A large screen in the Magazin shows the running alarm, or a clock, Divera's Mitteilungen and the next Termine. It has no
+A large screen in the Magazin shows the running alarm, or a clock, the Mitteilungen and the next Termine. It has no
 login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
 and renewing the terminal key ends both.
 
 - **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
   are not. No name and no personnel id leaves the server for this page
   (`backend/tests/test_monitor.py`).
-- **The people categories are Divera's Qualifikationen**, counted on the server among those who are
+- **It is not tied to a vendor.** The Einsätze come from any intake. Who is coming, waiting alarms, Termine
+  and Mitteilungen come from the alerting system through one interface (`backend/app/wall.py`). Divera is
+  the one that exists. A station without it sees the Einsätze, the map and the route.
+- **The people categories** (in Divera the Qualifikationen) are counted on the server among those who are
   coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
 - **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
   the street of the address. It knows no closed road and no fire engine, so the monitor names its
   source and shows no driving time.
 - **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
 - **It writes nothing and opens no link session.**
-- **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
+- **An alarm that waits to be opened is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
 - **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
   waiting screen.

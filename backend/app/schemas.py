@@ -2826,7 +2826,7 @@ class MonitorConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
     #: where the Magazin stands, WGS84 ``[lng, lat]`` – the start of the route (app/routing.py)
     station: tuple[float, float] | None = None
-    #: the Divera Qualifikationen the monitor counts, by name or short form («C1»), in this order. These are shown at 0
+    #: the people categories the monitor counts (in Divera the Qualifikationen), by name or short form («C1»), in this order. These are shown at 0
     #: too: «0 Maschinisten» is what an Einsatzleiter has to see. Empty = every one that somebody
     #: who is coming has.
     categories: list[str] = Field(default_factory=list)

@@ -129,7 +129,8 @@ function WaitingScreen({ data, open, now }: { data: MonitorData; open: MonitorAl
         <p className={cx(s.state, data.feed && !data.feed.ok && s.bad)} role="status">
           <Icon id={data.feed && !data.feed.ok ? 'warn' : 'check'} />
           {!data.feed || data.feed.ok ? (open.length > 0 ? fillTemplate(C.stillOpen, { names: open.map((a) => a.title).join(', ') }) : C.idle)
-            : data.feed.last_success ? fillTemplate(C.feedLost, { time: fmtWhen(data.feed.last_success, { todayShort: true, now: clock }) }) : C.feedNever}
+            : data.feed.last_success ? fillTemplate(C.feedLost, { source: data.feed.source, time: fmtWhen(data.feed.last_success, { todayShort: true, now: clock }) })
+              : fillTemplate(C.feedNever, { source: data.feed.source })}
         </p>
       </div>
       {events.length + news.length > 0 && (

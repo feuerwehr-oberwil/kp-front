@@ -2,12 +2,15 @@
 
 import json
 import time
+import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 
-from app import connector_state, divera_responses, divera_wall, routing
+from app import connector_state, divera_responses, divera_wall, routing, wall
 from app.auth.cookies import TERMINAL_COOKIE
 from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
 
@@ -18,6 +21,12 @@ NOW = datetime.now(UTC)
 def _event(**kw) -> dict:
     start = int((NOW + timedelta(days=1)).timestamp())
     return {"title": "Übung", "address": "Magazin", "start": start, "end": start + 7200, "notification_type": 2} | kw
+
+
+@pytest.fixture(autouse=True)
+def _divera_by_webhook(monkeypatch):
+    """The alerting system of these tests, unless one says otherwise."""
+    monkeypatch.setattr(wall, "credential", lambda name: "x" if name == "divera_webhook_secret" else "")
 
 
 @pytest.fixture(autouse=True)
@@ -115,14 +124,15 @@ async def test_a_waiting_second_alarm_stands_on_the_wall_and_the_newest_real_one
 
 
 async def test_the_feed_says_when_divera_stopped_answering(terminal, db_session, monkeypatch):
-    assert (await terminal.get("/api/monitor")).json()["feed"] is None  # no Divera key: nothing to report
+    assert (await terminal.get("/api/monitor")).json()["feed"] is None  # it only sends: nothing to watch
 
-    monkeypatch.setattr("app.api.monitor.credential", lambda _name: "key")
+    monkeypatch.setattr(divera_wall, "credential", lambda _name: "key")
     monkeypatch.setattr(divera_wall, "for_the_wall", lambda _now: ([], []))
     assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is False
     await connector_state.record(db_session, connector_state.DIVERA_ALARMS, ok=True)
     await db_session.commit()
     assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is True
+    assert (await terminal.get("/api/monitor")).json()["feed"]["source"] == "Divera"
 
 
 def test_a_termin_for_a_few_people_never_reaches_the_wall():
@@ -183,6 +193,51 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
     down = True
     await divera_wall.refresh()
     assert shown() == (["Übung"], ["Neu"])
+
+
+# --- any vendor, or none ------------------------------------------------------------------
+
+
+async def test_without_an_alerting_system_the_monitor_shows_the_einsaetze(terminal, db_session, monkeypatch):
+    monkeypatch.setattr(wall, "credential", lambda _name: "")
+    db_session.add(Incident(title="Aus der Leitstelle", source="fe2", source_ref="7", status="offen"))
+    await db_session.commit()
+    body = (await terminal.get("/api/monitor")).json()
+    assert [a["title"] for a in body["alarms"]] == ["Aus der Leitstelle"]
+    assert (body["feed"], body["events"], body["news"]) == (None, [], [])
+
+
+async def test_another_alerting_system_needs_no_change_in_the_monitor(terminal, db_session, monkeypatch):
+    class Other:
+        async def answers(self, _db, _incident_id, _now):
+            return wall.Answers(coming=5, not_coming=1, by_category=Counter({"Truppmann": 4}))
+
+        async def waiting(self, _db, now):
+            return [wall.WaitingAlarm(uuid.uuid4(), "Wartet", None, None, None, None, now, None)]
+
+        def categories(self):
+            return wall.Categories(names=["Truppmann"])
+
+        def board(self, now):
+            return [], [wall.MonitorNews(title="Hallo", text=None, at=now)]
+
+        async def feed(self, _db, now):
+            return wall.MonitorFeed(source="Anderes System", ok=True, last_success=now)
+
+    monkeypatch.setattr("app.api.monitor.source", Other)
+    db_session.add(Incident(title="Läuft", source="fe2", status="offen", started_at=NOW - timedelta(hours=1)))
+    await db_session.commit()
+    body = (await terminal.get("/api/monitor")).json()
+    assert [(a["title"], a["coming"]) for a in body["alarms"]] == [("Wartet", None), ("Läuft", 5)]
+    assert body["alarms"][1]["categories"] == [{"name": "Truppmann", "count": 4}]
+    assert (body["feed"]["source"], body["news"][0]["title"]) == ("Anderes System", "Hallo")
+
+
+def test_no_vendor_is_named_in_the_monitor():
+    root = Path(__file__).resolve().parents[2]
+    files = [root / "backend/app/api/monitor.py", *(root / "src/monitor").glob("*"), root / "src/lib/monitor.ts"]
+    named = [f.name for f in files if ".test." not in f.name and "divera" in f.read_text().lower()]
+    assert named == []
 
 
 # --- the categories ------------------------------------------------------------------------

@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: [], news: [], feed: { ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
+  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -53,11 +53,11 @@ describe('the wall monitor', () => {
     expect(screen.queryByText(C.coming)).toBeNull()
   })
 
-  it('waits with the clock and the Termine, and says when Divera is gone', async () => {
+  it('waits with the clock and the Termine, and says when the alerting system is gone', async () => {
     const start = new Date('2026-12-29T19:30:00').toISOString()
-    await show(answer({ events: [{ title: 'Übung Atemschutz', place: 'Magazin', start, end: null, all_day: false }], feed: { ok: false, last_success: null } }))
+    await show(answer({ events: [{ title: 'Übung Atemschutz', place: 'Magazin', start, end: null, all_day: false }], feed: { source: 'System X', ok: false, last_success: null } }))
     expect(screen.getByText('Übung Atemschutz').parentElement?.textContent).toContain(`${C.tomorrow}, 19:30 · Magazin`)
-    expect(screen.getByRole('status').textContent).toBe(C.feedNever)
+    expect(screen.getByRole('status').textContent).toBe('Keine Verbindung zu System X')
   })
 
   it('shows the Mitteilungen above two Termine', async () => {

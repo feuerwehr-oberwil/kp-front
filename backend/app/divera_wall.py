@@ -1,5 +1,7 @@
-"""The next Termine and the current Mitteilungen from Divera, for the wall monitor (api/monitor).
-Read-only.
+"""Divera as a source of the wall monitor (app/wall · WallSource). Read-only.
+
+Answers and waiting alarms are what the alarm poll already stored. Termine and Mitteilungen are read
+here.
 
 ``GET /api/v2/events`` and ``/api/v2/news`` answer with ``{"data": {"items": {"<id>": {…}}}}`` and hold
 only what is not archived. A Termin carries ``title``, ``address``, ``start``, ``end`` and ``fullday``; a
@@ -17,16 +19,23 @@ background when the copy is old.
 import asyncio
 import logging
 import time
+import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
+from .connector_state import DIVERA_ALARMS
 from .credentials import get as credential
-from .divera import DiveraApiError, check_response
+from .divera import DiveraApiError, alarm_time, check_response, incident_answers, person_by_ucr
+from .divera_responses import cached_qualifications, summarise
+from .models import ConnectorState, DiveraEmergency
+from .wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, WaitingAlarm
 
 logger = logging.getLogger(__name__)
 
@@ -43,20 +52,11 @@ NEWS_SHOWN = 3
 #: Divera keeps a Mitteilung until somebody archives it; the wall lets go of it after this long.
 NEWS_MAX_AGE = timedelta(days=14)
 _SELECTED_PEOPLE = 4
-
-
-class MonitorEvent(BaseModel):
-    title: str
-    place: str | None
-    start: datetime
-    end: datetime | None
-    all_day: bool
-
-
-class MonitorNews(BaseModel):
-    title: str
-    text: str | None
-    at: datetime
+#: A waiting alarm leaves the wall after this long: it is over, or somebody forgot to discard it.
+WAITING_MAX_AGE = timedelta(hours=6)
+#: Without a good answer for this long the connection counts as lost. The poll runs every 30 s, during
+#: an Einsatz every 120 s.
+FEED_STALE_AFTER = timedelta(minutes=5)
 
 
 _events: tuple[float, list[MonitorEvent]] | None = None
@@ -178,3 +178,72 @@ def for_the_wall(now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
         [e for e in events if (e.end or e.start) >= now][:EVENTS_SHOWN],
         [n for n in news if now - NEWS_MAX_AGE <= n.at <= now][:NEWS_SHOWN],
     )
+
+
+def _aware(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def _answers(summary: dict, ucr_of: dict[str, str]) -> Answers | None:
+    counts = summary.get("counts")
+    if not counts:
+        return None
+    known = cached_qualifications()
+    return Answers(
+        coming=counts["coming"],
+        not_coming=counts["not_coming"],
+        by_category=None
+        if known is None
+        else Counter(name for person in summary["coming"] for name in known.of.get(ucr_of.get(person, ""), ())),
+    )
+
+
+async def _ucr_of(db: AsyncSession) -> dict[str, str]:
+    return {person: ucr for ucr, person in (await person_by_ucr(db)).items()}
+
+
+class _Divera:
+    async def answers(self, db: AsyncSession, incident_id: uuid.UUID, now: datetime) -> Answers | None:
+        return _answers(await incident_answers(db, incident_id, now), await _ucr_of(db))
+
+    async def waiting(self, db: AsyncSession, now: datetime) -> list[WaitingAlarm]:
+        rows = (
+            await db.execute(
+                select(DiveraEmergency).where(
+                    DiveraEmergency.is_taken.is_(False),
+                    DiveraEmergency.is_archived.is_(False),
+                    DiveraEmergency.received_at >= now - WAITING_MAX_AGE,
+                )
+            )
+        ).scalars()
+        ucr_of = await _ucr_of(db)
+        return [
+            WaitingAlarm(
+                id=em.id,
+                title=em.title,
+                address=em.address,
+                text=em.text,
+                lat=float(em.lat) if em.lat is not None else None,
+                lng=float(em.lng) if em.lng is not None else None,
+                alarmed_at=_aware(alarm_time(em.ts_create) or em.received_at),
+                answers=_answers(summarise([em.responses_json or {}]), ucr_of),
+            )
+            for em in rows.all()
+        ]
+
+    def categories(self) -> Categories | None:
+        known = cached_qualifications()
+        return Categories(names=known.names, short=known.short) if known else None
+
+    def board(self, now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
+        return for_the_wall(now)
+
+    async def feed(self, db: AsyncSession, now: datetime) -> MonitorFeed | None:
+        if not credential("divera_access_key"):
+            return None
+        row = await db.get(ConnectorState, DIVERA_ALARMS)
+        last = _aware(row.last_success_at) if row and row.last_success_at else None
+        return MonitorFeed(source="Divera", ok=last is not None and now - last < FEED_STALE_AFTER, last_success=last)
+
+
+DIVERA = _Divera()

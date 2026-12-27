@@ -23113,6 +23113,10 @@
       },
       "MonitorFeed": {
         "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
           "ok": {
             "type": "boolean",
             "title": "Ok"
@@ -23132,10 +23136,12 @@
         },
         "type": "object",
         "required": [
+          "source",
           "ok",
           "last_success"
         ],
-        "title": "MonitorFeed"
+        "title": "MonitorFeed",
+        "description": "The connection to the alerting system."
       },
       "MonitorNews": {
         "properties": {
