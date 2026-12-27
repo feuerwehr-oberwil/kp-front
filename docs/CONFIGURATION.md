@@ -75,7 +75,7 @@ config JSON: [§1](#1-deployment-config-the-json-the-deployment-owner-edits).
 |-------|------|-------|-------------|
 | **Defaults** | National/safe fallbacks (FKS doctrine, symbol presets) | `src/config/appConfig.ts` | developers |
 | **Deployment config** ← *this doc* | Per-station settings + uploaded assets | DB `deployment_config` row + asset storage | technical deployment owner – forms at `/admin`, or the same rows as a config file via CLI |
-| **Secrets / infra** | DB URL, API keys, session secret | environment variables, **or** – for the integration credentials (🔐 in §6) – the encrypted `integration_credentials` table | operator (deploy time) · an **admin** at `/admin` → Anbindungen for those. **Env wins and locks the field** (§6) |
+| **Secrets / infra** | DB URL, API keys, session secret | environment variables, **or** – for the integration credentials (🔐 in §6) – the encrypted `integration_credentials` table | operator (deploy time) · an **admin** at `/admin` → Verbindungen for those. **Env wins and locks the field** (§6) |
 | **Per-incident settings** | Live operational knobs (synced) | workspace blob (`IncidentSettings`) | any **user**, in-incident |
 
 **Resolution:** per-incident overrides deployment config overrides defaults. **An empty
@@ -145,26 +145,25 @@ One JSON document, stored as the single `deployment_config` row, returned by `GE
 
 ### Browser navigation
 
-The admin panel groups its 21 pages into seven areas: Übersicht, Personal & Zugriff,
-Fahrzeuge & Material, Karte & Vorlagen, Station & Einsatz, Anbindungen, and System & Sicherung.
-Each page has a stable `/admin/<area>/<page>` URL (e.g. `/admin/personal/mannschaft`), so
-Back, Forward, refresh and new tabs keep the page. `/admin/<area>` opens the area's first page,
-`/admin/<page>` that page. Bare `/admin` resumes the device's last page (old page ids
-included), falling back to System & Wartung; an unknown path opens System & Wartung.
+The Verwaltung has five areas – Status, Leute, Verbindungen, Objekte & Vorlagen, Station – and
+«Alle Einstellungen», the whole configuration to read. An area with several pages shows them as tabs.
+Each page has a stable `/admin/<area>/<page>` URL (e.g. `/admin/leute/mannschaft`), so Back,
+Forward, refresh and new tabs keep the page. `/admin/<area>` opens the area's first page. An address
+from before a page moved still opens that page. Bare `/admin` resumes the device's last page; an
+unknown path opens Status.
 
 One config provider stays mounted across page changes, so a draft survives navigation.
 Pending and successful autosaves show beside an editable page; failed saves, version
 conflicts and refused empty sections stay above every page until resolved. Personal and
-Mitglieder & Zugriff are searchable by name (accounts also by username); a search never hides
+Logins are searchable by name (accounts also by username); a search never hides
 a row with an open edit, a pending confirmation or a failed write. Personal opens with its
 list; name order, nightly sync and CSV import sit under «Einstellungen & Import».
 
 ### Where each section is edited
 
-**The browser is the primary path for nearly all of it.** The `admin_*` CLIs (§9) write the same
-rows and are not deprecated – they are the config-as-code route, for a setup you want reviewed,
-versioned and reproducible on a second deployment. This table is the answer to "do I need a file
-for this?"; the German names are the pages in the left-hand `/admin` nav.
+A setting has a form only if a volunteer changes it without help. Every setting is in `station.yaml`
+([`station-folder.md`](station-folder.md)), and readable under **Alle Einstellungen**. «❌» below
+means: change it in the file.
 
 | Section | Browser | Where |
 |---------|---------|-------|
@@ -177,35 +176,38 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 | `map.serviceArea.municipalities` | ❌ | config-as-code only (`admin_config`); the Einsatzgebiet's BFS numbers for «Unterirdische Bauten» and the houses a building tap selects – unset = the municipality at `map.defaultView`. Offline addresses also use these BFS numbers; when unset, the register covers the object and reference-layer bounds plus 350 m ([`karte-objekte.md`](karte-objekte.md)). |
 | `map.objectCategories` | ✅ | Station › **Station & Karte** › «Objektfarben» ([`karte-objekte.md`](karte-objekte.md) · Object colours) |
 | ~~`map.externalLinks`~~ | – | retired 14.11.2026 (owner: the Geoportal / GeoView buttons «bloat up the information without providing value»). A stored config that still carries it loads and saves: the schema ignores the key on read, and the next save drops it from the row |
-| `referenceLayers` – raster (WMS/WMTS) and GeoJSON, incl. the file upload | ✅ | Station › **Kartenebenen** (§2) |
+| `referenceLayers` – raster (WMS/WMTS) and GeoJSON, incl. the file upload | ✅ | Objekte & Vorlagen › **Kartenebenen** (§2) |
 | `referenceLayers[].nightColor` · `.opacity` · `.maxzoom` · `.symbol` · `.autoActivate` | ❌ | file only – the forms **merge** over the stored row, so a CLI-set value survives an edit |
 | `modules` (the Objektplan-Modul catalogue) | ❌ | **file only** – the Objektpläne page lists the catalogue read-only; the objects and their PDFs are what you edit there ([`objektplaene-architecture.md`](objektplaene-architecture.md)) |
-| `doctrine.*` | ✅ | Station › **Doktrin** |
-| `journal.*` | ✅ | Station › **Journal** |
-| `report.hoursRounding`, `.attendanceMergeGapMin`, `.reversePrintOrder`, `.links` | ✅ | Station › **Rapport** (§1b–§1d) |
-| `report.partnerOrgs` | ✅ | Station › **Rapport** – **and** the Arbeitsmappe (§9h) |
-| `alarms.autoArchiveDays`, `.staleIncidentDays`, `.captureWindowHours`, `.webhooks`, `.groups` | ✅ | Station › **Alarme & Einsätze** |
+| `doctrine.defaultFunkkanal`, `.defaultPressureBar`, `.alarmBar`, `.alarmBarRueckzug`, `.contactIntervalMin`, `.contactGraceSec`, `.cylinderLiters` | ✅ | Station › **Funk & Atemschutz** |
+| every other `doctrine.*` | ❌ | the file |
+| `journal.*` | ❌ | the file |
+| `report.hoursRounding`, `.attendanceMergeGapMin`, `.reversePrintOrder`, `.links` | ❌ | the file (§1b–§1d) |
+| `report.partnerOrgs` | ✅ | the Arbeitsmappe (§9h) |
+| `alarms.groups` | ✅ | Station › **Alarmgruppen** |
+| `alarms.autoArchiveDays`, `.staleIncidentDays`, `.captureWindowHours`, `.webhooks` | ❌ | the file |
 | `alarms.exerciseAutoCloseHours` | ❌ | config-as-code only (`admin_config`); default 12 – an Übung closes itself that many hours after its last human change |
 | `alarms.groups[].winfapAlias` · `.tagespikett` | ❌ | dead fields – see the note under `alarms` below |
-| `fleet.vehicles` | ✅ | Station › **Fahrzeuge & Symbole** – **and** the Arbeitsmappe (§9h) |
-| `fleet.attributeLists` | ✅ | the Arbeitsmappe's «Symbolfelder» sheet (§9h) – ⚠️ **not** the «Fahrzeuge & Symbole» page: the table there is a viewer with no editor |
-| `fleet.origins` | ✅ | Station › **Fahrzeuge & Symbole** › «Herkunft der Fahrzeuge» – **and** the Arbeitsmappe (§9h, Kategorie `Herkunft`) |
+| `fleet.vehicles` | ✅ | Station › **Fahrzeuge** – **and** the Arbeitsmappe (§9h) |
+| `fleet.attributeLists` | ✅ | the Arbeitsmappe's «Symbolfelder» sheet (§9h) – no form |
+| `fleet.origins` | ✅ | Station › **Fahrzeuge** › «Herkunft der Fahrzeuge» – **and** the Arbeitsmappe (§9h, Kategorie `Herkunft`) |
 | `fleet.partner.*` | ✅ | the Arbeitsmappe only (§9h) – ⚠️ it is the **legacy** shape, see the caveat in §9h |
 | `mittel.catalogue`, `mittel.sources` (incl. `catalogue[].stock`) | ✅ | the Arbeitsmappe only (§9h) |
 | `mittel.catalogue[].when`, `.perAtemschutz`, `.equipment`, `fleet.vehicles[].winfapAlias` | ❌ | **preserved but not editable** through the Arbeitsmappe (§9h); a file is the only way to set them |
 | `roster.nameOrder` | ✅ | Personen › **Personal** (§4) |
-| `roster.source` | ❌ | **file only** – «Personal» edits the crew and the name order, never where the crew comes from ([`SETUP.md` §4](SETUP.md)) |
-| `roster.autoSync` | ❌ | **file only** – how much the nightly Divera sync may do on its own (§4a) |
+| `roster.source` | ✅ | **Verbindungen** › Personal |
+| `roster.autoSync` | ✅ | Leute › **Personal** (§4a) |
 | `roster.diveraResponses` | ❌ | **file only** – what each Divera Rückmelde-Status means for «Anrückend» (§4a) |
 | `roster.ranks` | ✅ | the CSV import's «Grade zuordnen» → `adopt` (§4b) – **and** the Arbeitsmappe (§9h). There is no rank *form* |
 | `mittel.units` | ❌ | **file only** – the Arbeitsmappe does not carry it |
 | `alarmKeywords` | ❌ | **file only** – it is a paste-a-document, not a fill-a-form (§1a) |
 | `incidentArchive` | ❌ | **file only** – where closed Einsätze are filed ([`incident-archive.md`](incident-archive.md)); the status is the «Ablage» column of Einsätze |
-| `monitor.station`, `.categories` | ❌ | **file only** – where the Magazin stands as `[lng, lat]`, and the Divera Qualifikationen the wall monitor counts, by name or short form (`"C1"`). A named one shows at 0 too; without a list it shows those that somebody who is coming has ([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)) |
-| `sharepoint.intervalMinutes`, `.sources` | ❌ | **file only** – which folders the station pulls from is set up once and then wants to be reviewable and reproducible (§6c). The four Azure **credentials** are in the browser, at `/admin` → Anbindungen › SharePoint; System › SharePoint-Anbindung is the read-out |
+| `monitor.station`, `.categories` | ❌ | **file only** – where the Magazin stands as `[lng, lat]`, and the people categories (in Divera the Qualifikationen) the wall monitor counts, by name or short form (`"C1"`). A named one shows at 0 too; without a list it shows those that somebody who is coming has ([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)) |
+| `sharepoint.sources` (site and folder per kind) | ✅ | **Verbindungen** › Pläne & Vorlagen, beside the keys (§6c) |
+| `sharepoint.intervalMinutes`, `.sources[].driveId`, `.library`, `.ignore` | ❌ | the file; the form keeps them |
 
 Two things that are **not** part of this document and are managed on their own pages: the
-integration credentials (`/admin` → **Anbindungen**, §6) and the three database-stored tokens
+integration credentials (`/admin` → **Verbindungen**, §6) and the three database-stored tokens
 in §6b. Einsatzobjekte + Modul-PDFs and checklist templates are not config paths either, and
 both now have browser pages – §9e and §9f.
 
@@ -386,7 +388,7 @@ both now have browser pages – §9e and §9f.
     "defaultFunkkanalEinfach": null,              // default channel for Trupps OHNE Atemschutz;
                                                   // null = same as defaultFunkkanal
     "funkkanalMin": 1, "funkkanalMax": 9999,     // the two defaults above stay inside this
-                                                  // range (/admin › Doktrin holds others back)
+                                                  // range (/admin › Funk & Atemschutz holds others back)
     "alarmBar": 100,                              // Alarmdruck (bar) for a Trupp AT WORK. One line
                                                   // on the way in – the older 60-bar
                                                   // «Mindestdruck» tier was dropped 2026-07-27.
@@ -1275,7 +1277,7 @@ way.
 
 | what | where | default |
 |------|-------|---------|
-| the source – an `https://` address, plain `http://` only inside the station's own network, or an absolute path on the server (`/data/roster.json`, `file:///…`) | **/admin › Anbindungen › Personenstamm (Snapshot)**, or `ROSTER_SNAPSHOT_SOURCE` in `.env` | empty = **off**, nothing fetched |
+| the source – an `https://` address, plain `http://` only inside the station's own network, or an absolute path on the server (`/data/roster.json`, `file:///…`) | **/admin › Verbindungen › Personenstamm (Snapshot)**, or `ROSTER_SNAPSHOT_SOURCE` in `.env` | empty = **off**, nothing fetched |
 | a bearer token, sent as `Authorization: Bearer …` and **only over https** | same card, or `ROSTER_SNAPSHOT_TOKEN` | none |
 | how often to poll (minutes, 5–1440) | `roster.snapshotIntervalMin` (config document, §1) | `60` |
 | the deactivation cap (% of the active people one run may deactivate) | `roster.snapshotMaxDeactivatePct` | `20` |
@@ -1447,7 +1449,7 @@ the builder script are byte-identical in both repositories.
 - **Contract:** [`station-index.schema.json`](station-index.schema.json), example
   [`station-index.example.json`](station-index.example.json); `cd backend && uv run python -m
   app.station_index validate index.json` checks one without a network.
-- **Turning it on:** /admin › Anbindungen › **Stationsdaten (Index)** – `STATION_INDEX_SOURCE`
+- **Turning it on:** /admin › Verbindungen › **Stationsdaten (Index)** – `STATION_INDEX_SOURCE`
   (an `https://` address of the `index.json`, or its absolute path on the server) and optional
   `STATION_INDEX_TOKEN` (bearer, https only, sent to the index and to its siblings, which always
   live on the same host). Empty = off.
@@ -1524,7 +1526,7 @@ The product role model is deliberately small:
 Set at deploy time, never in the repo. **The 🔐 ones are also settable from the browser** –
 see the rule immediately below; everything else in the table really is deploy-time only.
 
-### The integration credentials – env **or** `/admin` → Anbindungen
+### The integration credentials – env **or** `/admin` → Verbindungen
 
 The station's integration settings – the three Divera keys, the Traccar trio, the VAPID trio, the
 four STT settings, the CARTO browser key, `ALARM_WEBHOOK_SECRET`, `PRINT_AGENT_SECRET`,
@@ -1533,7 +1535,7 @@ four SharePoint-pull fields (§6c), the three SharePoint-export fields, the four
 anmelden» fields, the Objektbesuche organizer key, and the source and token of the station index
 (§4d) and of the roster snapshot (§4c) – no longer have to come from `.env`. The authoritative
 list is `FIELDS` in `backend/app/credentials.py`. An admin can set and rotate them at `/admin` →
-**Anbindungen**, where they are stored **encrypted** in the `integration_credentials` table (AES-256-GCM, key
+**Verbindungen**, where they are stored **encrypted** in the `integration_credentials` table (AES-256-GCM, key
 derived from `SECRET_KEY` via HKDF-SHA256, the credential's own name as AAD) and take effect
 **without a restart** – the resolver re-reads the stored half every 30 s and immediately on a
 write. They are marked 🔐 in the table below.
@@ -1587,7 +1589,7 @@ Four rules, and none of them is optional reading:
 The `PLANS_S3_*` pair is the one genuinely secret-shaped thing that is **not** in the store: the
 plan pull is scheduled at boot from the environment (§6a), not per tick.
 
-🔐 = also settable at `/admin` → **Anbindungen** (encrypted in the database; a value here wins
+🔐 = also settable at `/admin` → **Verbindungen** (encrypted in the database; a value here wins
 and locks the field – see the rule above).
 
 | Env var | Purpose |
@@ -1603,16 +1605,16 @@ and locks the field – see the rule above).
 | `APP_BIND` | *(read by `docker-compose.yml`, not by the app)* which host address the app's port is published on: `0.0.0.0` (default) for a trusted LAN, `127.0.0.1` as soon as anything terminates TLS in front. ⚠️ A published port is open whatever `ufw` says. The four shapes and why: [`DEPLOYMENT.md` §3](DEPLOYMENT.md#app_port-and-app_bind) |
 | 🔐 `DIVERA_ACCESS_KEY`, `DIVERA_WEBHOOK_SECRET` | if `diveraEnabled` |
 | 🔐 `DIVERA_PERSONNEL_ACCESS_KEY` | optional second Divera key used **only** for the «Personal» pull. It must belong to a user whose read scope includes members' Qualifikationen – the alarm key above usually does not – and it is what makes the roster sync derive a Dienstgrad. Empty = falls back to `DIVERA_ACCESS_KEY` (names only, no rank) |
-| 🔐 `ALARM_WEBHOOK_SECRET` | generic alarm intake `POST /api/alarms` for non-Divera alerting systems – auto-opens an incident per alarm, idempotent on `source`+`source_id` (nothing set anywhere = endpoint disabled, fail-closed). Create it during the integration handoff and paste the same value into `/admin` → Anbindungen and the sender; it is write-only and deliberately not pre-generated at install – [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §1 |
-| 🔐 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push for killed-app alarms + new-alarm push. Generate the pair once – on a Docker-only host `docker compose exec app uv run python -m app.gen_vapid`, or `cd backend && uv run python -m app.gen_vapid` where the toolchain is installed – then paste both halves into `/admin` → Anbindungen, which takes effect without a restart. `./scripts/setup.sh` does exactly that on a fresh install, into the credential store rather than into `.env`. Nothing set anywhere = push disabled, fail-closed. ⚠️ Generate **once** and keep the pair stable: rotating it invalidates every stored subscription |
-| 🔐 `PRINT_AGENT_SECRET` | station print relay: «Ausdrucken» queues the Einsatzrapport-PDF for an on-site agent (any always-on box with a CUPS queue). The agent serves KP Front *and* KP Rück from one install – see [`tools/PRINT-AGENT.md`](../tools/PRINT-AGENT.md). Nothing set anywhere = agent endpoints 403 and the button never renders, fail-closed. It is deliberately not minted by the installer: this secret *is* the switch, so setting it renders «An Stationsdrucker» on the Rapport and on the capture poster for a station that owns no printer, and turns the System card's print-relay row from «nicht konfiguriert» into a permanently offline connector. Generate it on the agent's own machine with `openssl rand -hex 32` and paste the same value into `/admin` → Anbindungen |
+| 🔐 `ALARM_WEBHOOK_SECRET` | generic alarm intake `POST /api/alarms` for non-Divera alerting systems – auto-opens an incident per alarm, idempotent on `source`+`source_id` (nothing set anywhere = endpoint disabled, fail-closed). Create it during the integration handoff and paste the same value into `/admin` → Verbindungen and the sender; it is write-only and deliberately not pre-generated at install – [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §1 |
+| 🔐 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push for killed-app alarms + new-alarm push. Generate the pair once – on a Docker-only host `docker compose exec app uv run python -m app.gen_vapid`, or `cd backend && uv run python -m app.gen_vapid` where the toolchain is installed – then paste both halves into `/admin` → Verbindungen, which takes effect without a restart. `./scripts/setup.sh` does exactly that on a fresh install, into the credential store rather than into `.env`. Nothing set anywhere = push disabled, fail-closed. ⚠️ Generate **once** and keep the pair stable: rotating it invalidates every stored subscription |
+| 🔐 `PRINT_AGENT_SECRET` | station print relay: «Ausdrucken» queues the Einsatzrapport-PDF for an on-site agent (any always-on box with a CUPS queue). The agent serves KP Front *and* KP Rück from one install – see [`tools/PRINT-AGENT.md`](../tools/PRINT-AGENT.md). Nothing set anywhere = agent endpoints 403 and the button never renders, fail-closed. It is deliberately not minted by the installer: this secret *is* the switch, so setting it renders «An Stationsdrucker» on the Rapport and on the capture poster for a station that owns no printer, and turns the System card's print-relay row from «nicht konfiguriert» into a permanently offline connector. Generate it on the agent's own machine with `openssl rand -hex 32` and paste the same value into `/admin` → Verbindungen |
 | 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*; while the «Braucht Aufmerksamkeit» list has an item it POSTs to `<URL>/fail` with the list instead ([DEPLOYMENT.md §5.5](DEPLOYMENT.md)). Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
 | 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*`, sixteen in all – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
 | 🔐 `STATION_INDEX_SOURCE`, `STATION_INDEX_TOKEN` | the station index ([§4d](#4d-the-station-index--one-address-for-all-station-data)): the address or absolute path of the station's `index.json`, plus an optional bearer token sent only over https (to the index and its same-host siblings). When the index lists a roster it replaces the direct roster source below. No `Settings` fields; the source is readable, the token write-only. Unset = nothing fetched |
 | 🔐 `ROSTER_SNAPSHOT_SOURCE`, `ROSTER_SNAPSHOT_TOKEN` | the station's published roster file ([§4c](#4c-snapshot--a-roster-file-somebody-else-publishes)): an `https://` address (plain `http://` only on the station's own network) or an absolute path on the server, plus an optional bearer token sent only over https. No `Settings` fields (read off the environment, normally set in the browser); the source is readable, the token write-only. Unset = nothing fetched |
-| 🔐 `ENTRA_LOGIN_TENANT_ID`, `ENTRA_LOGIN_CLIENT_ID`, `ENTRA_LOGIN_CLIENT_SECRET`, `ENTRA_LOGIN_ACCOUNTS` | optional «Mit Microsoft anmelden» ([`microsoft-login.md`](microsoft-login.md)): a THIRD Azure app registration, sign-in only (delegated `openid profile`), redirect URI `<PUBLIC_URL>/api/auth/microsoft/callback`. `ENTRA_LOGIN_ACCOUNTS` is the allow-list, `objectid=username, …` (Entra object id → existing KP Front username; a sign-in name is refused since 22.10.2026). No `Settings` field, settable from `/admin › Anbindungen`; the secret is write-only, the rest readable. Any one unset = no button, routes 404 |
+| 🔐 `ENTRA_LOGIN_TENANT_ID`, `ENTRA_LOGIN_CLIENT_ID`, `ENTRA_LOGIN_CLIENT_SECRET`, `ENTRA_LOGIN_ACCOUNTS` | optional «Mit Microsoft anmelden» ([`microsoft-login.md`](microsoft-login.md)): a THIRD Azure app registration, sign-in only (delegated `openid profile`), redirect URI `<PUBLIC_URL>/api/auth/microsoft/callback`. `ENTRA_LOGIN_ACCOUNTS` is the allow-list, `objectid=username, …` (Entra object id → existing KP Front username; a sign-in name is refused since 22.10.2026). No `Settings` field, settable from `/admin › Verbindungen`; the secret is write-only, the rest readable. Any one unset = no button, routes 404 |
 | 🔐 `TRACCAR_URL`, `TRACCAR_EMAIL`, `TRACCAR_PASSWORD` | if `traccarEnabled` |
 | 🔐 `STT_BASE_URL`, `STT_API_KEY`, `STT_MODEL`, `STT_LANGUAGE` | speech-to-text for the audio player's Transkribieren (OpenAI-compatible `/v1/audio/transcriptions`; base URL without `/v1` – Groq: `https://api.groq.com/openai`, OpenAI: `https://api.openai.com`, or a self-hosted faster-whisper server). Empty base URL = off, fail-closed. **Audio is sent to that server** – prefer self-hosted for sensitive deployments |
 | 🔐 `CARTO_API_KEY` | browser key for the built-in CARTO Voyager and Dark Matter raster basemaps. Request it for the deployment domains at [CARTO Basemaps](https://carto.com/basemaps/apikey/). The runtime config appends it as `?key=` to every CARTO tile template the BROWSER fetches – map pickers, the admin object map, offline downloads. **⚠️ Restrict it to the deployment domains in CARTO**: it is necessarily visible in browser requests, and that restriction rather than secrecy is what stops it being spent elsewhere. Never commit a real value. Two things narrow it further: `/api/config` hands it only to callers that already hold a session (PIN user, admin, or an incident link – the login screen draws no map and does not get it), and **Rapport/Kroki tiles are fetched server-side with this same credential**, so the browser's copy never travels in a request body, a log line or a tile-cache filename. Empty = the provider's unkeyed/watermarked response is shown. |
@@ -1624,6 +1626,7 @@ and locks the field – see the rule above).
 | `REPORT_TILE_HOSTS` | extra tile hosts the **server** may fetch a basemap from while it renders the Kroki into the Einsatzrapport, comma-separated. The three providers the app itself offers are built in (`app/kroki.py` · `_TILE_PROVIDER_HOSTS`); this is the escape hatch for a station running its own tile server, and a Kroki naming any other host renders without a basemap instead. ⚠️ Env only on purpose: the tile template arrives in a caller's request body, so who may add a destination has to be whoever runs the deployment, not whoever is logged in |
 | `PUSH_EXTRA_HOSTS` | extra Web-Push service hosts the alarm sender may deliver to, comma-separated, matched as host suffixes. The four major browser push services are built in (`app/push.py` · `_PUSH_SERVICE_HOSTS`); a subscription naming anything else is refused. ⚠️ Env only for the same reason as `REPORT_TILE_HOSTS` – the endpoint arrives in a caller's request body (security audit SEC-09) |
 | `ROUTING_URL` | an OSRM server for the route from the Magazin to the Einsatzort on the wall monitor, e.g. `https://routing.openstreetmap.de/routed-car`. **Privacy-relevant:** it receives the coordinates of every alarm. Empty (the default) = no route ([`PRIVACY.md`](../PRIVACY.md)) |
+| `ALARM_STATUS_URL` | an https address of the station's own monitoring that says whether alarms still get through, for the wall monitor: `{"overall": "ok" \| "degraded" \| "down", "reason": "one sentence"}`; other fields are ignored. Empty (the default) = the monitor says nothing about it ([`roles-and-access.md`](roles-and-access.md#the-wall-monitor-monitor)) |
 | `OVERPASS_MIRRORS` | comma-separated https Overpass endpoints behind the «Umrisse» building-outline surface, raced fastest-first. **Privacy-relevant:** the query is a bounding box around the incident, so it leaves the station – and the shipped third mirror is hosted in Russia. Called by the backend, never the browser (`app/overpass.py`), so this one variable is the whole control. Override with your own Overpass to keep it in-house, or set it **empty to switch the surface off**. ⚠️ Empty means off, not "use the default" – so `.env.example` ships the line commented out rather than blank ([`PRIVACY.md`](../PRIVACY.md)) |
 | `FOOTPRINT_AREA_TILES`, `FOOTPRINT_BUILDINGS_WFS` | where «Karte & Objekte» learns every building a station object stands for (`app/object_footprints`, [`karte-objekte.md`](karte-objekte.md)): swisstopo's base vector tiles for the use area (default `https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0`, the tileset root: `/{z}/{x}/{y}.pbf` is appended) and the open cadastral survey's WFS for the building footprints (default `https://geodienste.ch/db/av_0/deu`); the parcel comes from the `GEOCODER_URL` host. Asked by the scheduler once per object coordinate, never by the browser — what leaves the station is a station object's coordinate. **Either one empty = off**: the map then outlines the OSM building an object's point lies in |
 | `UNDERGROUND_WFS` | «Unterirdische Bauten» in the Karte's Ebenen (`app/underground`, [`karte-objekte.md`](karte-objekte.md)): the open cadastral survey's WFS (default `https://geodienste.ch/db/av_0/deu`) asked by the scheduler for every underground building and tunnel (`ms:SOSF`, `Art = unterirdisches_Gebaeude` / `Tunnel_Unterfuehrung_Galerie`) in the Einsatzgebiet — `map.serviceArea.municipalities`, else the municipality at `map.defaultView` (boundaries from the `GEOCODER_URL` host), plus 500 m around every station object. Once, then weekly. **Empty = off**: the row then says «nicht verfügbar» |
@@ -1698,9 +1701,9 @@ nothing to put in `.env` and nothing that could outrank the stored value.)
 
 | Feature | Where it is managed | What it does |
 |---------|---------------------|--------------|
-| **Erfassungs-Poster** (station capture) | `/admin` → Anbindungen › Links & Zugänge: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes for incidents of the last `alarms.captureWindowHours` are recorded **without a login**. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
-| **Statistik-Export** | `/admin` → Anbindungen › Links & Zugänge | `GET /api/stats/incidents?year=` returns one flat read-only JSON record per incident (metadata, Zeiten, Anwesenheit von–bis, Mittel totals, Rapport status) for external analytics – auth via the `X-Stats-Token` header or `?t=`. Fail-closed: no token → 403. Full field reference: [`STATS-EXPORT.md`](STATS-EXPORT.md). |
-| **Einsatz-Link** (read-only link into one incident) | `/admin` → System › Anbindungen: show, rotate or delete the station's `incident_link_key` | Copy the key into the alerting system, which signs a token with it and puts `/l/<token>` into the alert it sends out. A responder taps that on a personal phone and sees **one** incident the way a `viewer` does – no login, nothing that writes, prints or costs money – for as long as the Einsatz runs: closing or archiving it revokes every open link at once (12 h is the backstop for the one nobody closes). Fail-closed: no key → the link surface answers 403 and nothing exists, which is also what an existing deployment gets from the migration. Rotation or deletion invalidates every link already sent out and requires reconfiguring the alerting system. Trust model and reachable surface: [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §4. |
+| **Erfassungs-Poster** (station capture) | `/admin` → Verbindungen: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes for incidents of the last `alarms.captureWindowHours` are recorded **without a login**. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
+| **Statistik-Export** | `/admin` → Verbindungen | `GET /api/stats/incidents?year=` returns one flat read-only JSON record per incident (metadata, Zeiten, Anwesenheit von–bis, Mittel totals, Rapport status) for external analytics – auth via the `X-Stats-Token` header or `?t=`. Fail-closed: no token → 403. Full field reference: [`STATS-EXPORT.md`](STATS-EXPORT.md). |
+| **Einsatz-Link** (read-only link into one incident) | `/admin` → Verbindungen: show, rotate or delete the station's `incident_link_key` | Copy the key into the alerting system, which signs a token with it and puts `/l/<token>` into the alert it sends out. A responder taps that on a personal phone and sees **one** incident the way a `viewer` does – no login, nothing that writes, prints or costs money – for as long as the Einsatz runs: closing or archiving it revokes every open link at once (12 h is the backstop for the one nobody closes). Fail-closed: no key → the link surface answers 403 and nothing exists, which is also what an existing deployment gets from the migration. Rotation or deletion invalidates every link already sent out and requires reconfiguring the alerting system. Trust model and reachable surface: [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §4. |
 
 ### 6c. SharePoint-Pull (the station's own folders, imported on a schedule)
 
@@ -1711,7 +1714,7 @@ pull-only** – nothing is ever written back to SharePoint.
 
 It is split the way everything else in this doc is. The **credentials** (Azure tenant id, client
 id, client secret, plus the date the secret expires) are four of the 🔐 integration credentials
-above, set at `/admin` → Anbindungen › SharePoint. The **folders** are config-as-code, in the
+above, set at `/admin` → Verbindungen › SharePoint. The **folders** are config-as-code, in the
 document's `sharepoint` section:
 
 ```jsonc
@@ -1858,6 +1861,9 @@ A deployment with an empty config must be fully operable:
 ---
 
 ## 9. Loading station data with the admin CLIs
+
+> **`station` replaces these commands for new work:** one folder and one command for everything below
+> ([`station-folder.md`](station-folder.md)). The commands of this chapter still work.
 
 Everything a station provides – the config document, its brandmark, reference layers, object
 plans, checklists, the Tafel's board templates – is loaded by one of six sibling CLIs in

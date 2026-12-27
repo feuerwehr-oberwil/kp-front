@@ -107,6 +107,18 @@ describe('CaptureApp · the first read fails', () => {
     expect(await screen.findByText(C.listLive)).toBeTruthy()
   })
 
+  it('loads the list by itself when the network is back, and never asks again after a refusal', async () => {
+    const list = vi.spyOn(captureApi, 'incidents').mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<CaptureApp />)
+    await screen.findByText(C.loadFailedOffline)
+    list.mockRejectedValue(new CaptureError(404, ''))
+    window.dispatchEvent(new Event('online'))
+    expect(await screen.findByText(C.invalid)).toBeTruthy()
+    const asked = list.mock.calls.length
+    window.dispatchEvent(new Event('online'))
+    expect(list.mock.calls.length).toBe(asked)
+  })
+
   it('a refusal without words of its own says the link is not valid', async () => {
     vi.spyOn(captureApi, 'incidents').mockRejectedValue(new CaptureError(404, ''))
     render(<CaptureApp />)
@@ -122,7 +134,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   let workspace: Workspace
   beforeEach(() => {
     window.history.pushState({}, '', '/e/posterTesttoken01')
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     vi.spyOn(printRelay, 'fetchPrintStatus').mockResolvedValue(null)

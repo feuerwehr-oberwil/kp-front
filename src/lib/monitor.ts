@@ -2,16 +2,20 @@
 // people who are coming, and the next Termine. Numbers only – no name ever reaches this page
 // (backend/app/api/monitor.py). The credential is the Stations-Terminal's device cookie.
 import { apiGet } from './api'
+import { linkSessionHeaders } from './linkMode'
 import type { Out } from './api/wire'
 
 export type MonitorData = Out<'MonitorOut'>
 export type MonitorAlarm = Out<'MonitorAlarm'>
 export type MonitorEvent = Out<'MonitorEvent'>
+export type MonitorWeather = Out<'MonitorWeather'>
 export type MonitorRoute = Out<'MonitorRoute'>
 
 export const MONITOR_PATH = '/monitor'
 
-export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor')
+/** Always asked the way /monitor asks, also from /terminal: the credential is the device cookie. The
+ *  terminal's own link session would be refused here, and it outlives the Einsatz it was made for. */
+export const fetchMonitor = () => apiGet<MonitorData>('/api/monitor', { headers: linkSessionHeaders(MONITOR_PATH) })
 
 /** An Einsatz that nobody closed must not hold the wall for weeks: this long after its alarm the wall
  *  goes back to waiting and only names it. */
@@ -21,6 +25,30 @@ const ON_THE_WALL_MS = 12 * 3_600_000
 export function splitAlarms(alarms: MonitorAlarm[], now: number): { shown: MonitorAlarm[]; open: MonitorAlarm[] } {
   const fresh = (a: MonitorAlarm) => now - Date.parse(a.alarmed_at) < ON_THE_WALL_MS
   return { shown: alarms.filter(fresh), open: alarms.filter((a) => !fresh(a)) }
+}
+
+/** Two alarms get half of the screen each. An Übung leaves the whole one to a real alarm. */
+export const sharesTheWall = ([first, second]: MonitorAlarm[]): boolean => second !== undefined && first.is_exercise === second.is_exercise
+
+/** What fits on the wall at once, in characters. A line break costs as much as a full line. */
+const PAGE_CHARS = 420
+export const SHORT_PAGE_CHARS = 200
+const LINE_CHARS = 42
+
+/** The Mitteilungen as pages for a screen nobody can scroll: a long text goes on on the next page.
+ *  `item` is the Mitteilung a page belongs to. */
+export function newsPages(news: MonitorData['news'], chars = PAGE_CHARS): { item: number; text: string }[] {
+  return news.flatMap(({ text }, item) => {
+    const pages = ['']
+    let room = chars
+    for (const word of (text ?? '').trim().match(/\S+\s*/g) ?? []) {
+      const cost = word.includes('\n') ? word.length + LINE_CHARS / 2 : word.length
+      if (cost > room && pages[pages.length - 1]) { pages.push(''); room = chars }
+      pages[pages.length - 1] += word
+      room -= cost
+    }
+    return pages.map((page) => ({ item, text: page.trim() }))
+  })
 }
 
 /** The frame that holds the whole way and the place it leads to. */

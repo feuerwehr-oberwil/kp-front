@@ -12,7 +12,8 @@ import pytest
 from sqlalchemy import select, text
 
 from app import credentials as creds
-from app.models import DeploymentConfig, IntegrationCredential
+from app.auth import agent_keys
+from app.models import AgentKey, DeploymentConfig, IntegrationCredential
 from tests.sharepoint_write_fake import CLIENT_ID, CLIENT_SECRET, TENANT_ID
 
 CUTS = Path(__file__).resolve().parents[2] / "scripts" / "railway-staging-cuts.sql"
@@ -43,6 +44,7 @@ async def test_the_cuts_take_the_archive_writer_and_its_destinations(db_session,
         ("sharepoint_export_client_secret", CLIENT_SECRET),
     ):
         await creds.set_value(db_session, name, value, actor_id=None)
+    await agent_keys.create(db_session, "Station", "change")
     await db_session.commit()
 
     sql = CUTS.read_text().replace("__STAGING_APP_NAME__", json.dumps("KP Staging"))
@@ -59,3 +61,4 @@ async def test_the_cuts_take_the_archive_writer_and_its_destinations(db_session,
     assert cfg["identity"]["appName"] == "KP Staging"
     names = (await db_session.execute(select(IntegrationCredential.name))).scalars().all()
     assert not [n for n in names if n.startswith("sharepoint_export")]
+    assert (await db_session.execute(select(AgentKey))).scalars().all() == []

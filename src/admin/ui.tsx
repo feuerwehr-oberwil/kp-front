@@ -43,7 +43,7 @@ export function fmtDateTime(iso: string | null | undefined): string {
  *
  * ⚠️ Relative is the right unit for a HEALTH fact and the wrong one for a record: «vor 3 min»
  * answers «läuft das noch» without any arithmetic at 3am, which is what «Daten» reports for a
- * dataset's Stand and «System & Wartung» for a connector's last successful run. A timestamp that
+ * dataset's Stand and «Technik» for a connector's last successful run. A timestamp that
  * has to be diffed against the wall clock is the reason a dead poll goes unnoticed.
  */
 export function fmtRelTime(iso: string | null | undefined): string {

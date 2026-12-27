@@ -5,6 +5,7 @@
       "properties": {
         "viewerHistoryDays": {
           "default": 7,
+          "description": "Days a read-only login still sees a closed Einsatz. 0 = running ones only.",
           "maximum": 3650,
           "minimum": 0,
           "title": "Viewerhistorydays",
@@ -18,11 +19,13 @@
       "description": "One station alarm group for the Alarmierungs-/Ausrückzeiten grid. `id` must match\nwhat the milestone sender uses; `tagespikett` marks the day-duty group.",
       "properties": {
         "id": {
+          "description": "Stable key of the group. Recorded Einsätze refer to it: do not change it.",
           "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Name of the group.",
           "minLength": 1,
           "title": "Label",
           "type": "string"
@@ -37,6 +40,7 @@
             }
           ],
           "default": null,
+          "description": "Addition in brackets on the Rapport (Rot). It is a word, not a colour.",
           "title": "Color"
         },
         "winfapAlias": {
@@ -49,10 +53,12 @@
             }
           ],
           "default": null,
+          "description": "Name of the group in WinFAP, when it differs.",
           "title": "Winfapalias"
         },
         "tagespikett": {
           "default": false,
+          "description": "Marks the day-duty group.",
           "title": "Tagespikett",
           "type": "boolean"
         }
@@ -67,6 +73,7 @@
     "AlarmHighPriorityKeywords": {
       "properties": {
         "groups": {
+          "description": "Urgent words, in groups.",
           "items": {
             "$ref": "#/$defs/AlarmKeywordGroup"
           },
@@ -81,6 +88,7 @@
       "description": "`pairs` is ordered: the first keyword found in an uppercased title wins.",
       "properties": {
         "pairs": {
+          "description": "Pairs of [word, category]. The first match wins.",
           "items": {
             "maxItems": 2,
             "minItems": 2,
@@ -114,6 +122,7 @@
             }
           ],
           "default": null,
+          "description": "Name of the group, for people.",
           "title": "Group"
         },
         "note": {
@@ -126,9 +135,11 @@
             }
           ],
           "default": null,
+          "description": "Remark, for people.",
           "title": "Note"
         },
         "keywords": {
+          "description": "Words that make an alarm urgent.",
           "items": {
             "type": "string"
           },
@@ -143,21 +154,26 @@
       "description": "A station's own alarm vocabulary — it REPLACES the shipped one wholesale.\n\nThe shape is `backend/app/data/alarm_keywords.json` verbatim, so a station starts by\ncopying that file (the documented way to add a single keyword) and pastes it under\n`alarmKeywords`. Hence the snake_case field names in here, unlike the rest of this\ndocument: they are the file's key names, not new ones. `_readme` and `schema` are accepted\nand dropped — they document the shipped file, not this deployment's row.\n\nValidity is decided ONCE, by `alarm_keywords.parse()`, the same rule the shipped file\npasses at import. There is no second schema to keep in step. On top of it, one kp-front\nrule the shared file cannot state: every category must be one this app has a German label\nfor, because a vocabulary routing to an unknown category would file those alarms under\n«Diverse Einsätze» and never say why.",
       "properties": {
         "schema_version": {
+          "description": "Version of this block's format.",
           "title": "Schema Version",
           "type": "integer"
         },
         "keyword_to_category": {
-          "$ref": "#/$defs/AlarmKeywordCategories"
+          "$ref": "#/$defs/AlarmKeywordCategories",
+          "description": "Which word means which category."
         },
         "fallback_category": {
+          "description": "Category when no word matches.",
           "title": "Fallback Category",
           "type": "string"
         },
         "high_priority_keywords": {
-          "$ref": "#/$defs/AlarmHighPriorityKeywords"
+          "$ref": "#/$defs/AlarmHighPriorityKeywords",
+          "description": "Words that make an alarm urgent."
         },
         "known_matcher_divergence": {
-          "$ref": "#/$defs/AlarmMatcherDivergence"
+          "$ref": "#/$defs/AlarmMatcherDivergence",
+          "description": "Known differences to KP Rück."
         }
       },
       "required": [
@@ -172,6 +188,7 @@
       "description": "Documentation of the kp-front/kp-rueck matcher difference; carried so a station can copy\nthe shipped file verbatim. kp-front's matcher does not read it.",
       "properties": {
         "kp_rueck_word_bounded": {
+          "description": "Words KP Rück matches as whole words only.",
           "items": {
             "type": "string"
           },
@@ -187,6 +204,7 @@
       "properties": {
         "autoOpen": {
           "default": false,
+          "description": "Retired and ignored: every alarm opens an Einsatz.",
           "title": "Autoopen",
           "type": "boolean"
         },
@@ -207,6 +225,7 @@
             }
           ],
           "default": null,
+          "description": "Retired and ignored.",
           "title": "Autoopenpriorities"
         },
         "autoOpenKeywords": {
@@ -222,34 +241,40 @@
             }
           ],
           "default": null,
+          "description": "Retired and ignored.",
           "title": "Autoopenkeywords"
         },
         "autoArchiveDays": {
           "default": 7,
+          "description": "Days until an Einsatz nobody touched goes to the archive. 0 = never.",
           "minimum": 0,
           "title": "Autoarchivedays",
           "type": "integer"
         },
         "staleIncidentDays": {
           "default": 30,
+          "description": "Days until an Einsatz nobody closed goes to the archive. 0 = never.",
           "minimum": 0,
           "title": "Staleincidentdays",
           "type": "integer"
         },
         "exerciseAutoCloseHours": {
           "default": 12,
+          "description": "Hours without a change until an Übung closes. 0 = never.",
           "minimum": 0,
           "title": "Exerciseautoclosehours",
           "type": "integer"
         },
         "captureWindowHours": {
           "default": 12,
+          "description": "Hours the capture poster still reaches an Einsatz whose Rapport is done.",
           "maximum": 168,
           "minimum": 1,
           "title": "Capturewindowhours",
           "type": "integer"
         },
         "webhooks": {
+          "description": "Addresses that get a message for every new Einsatz. An address often is a secret.",
           "items": {
             "type": "string"
           },
@@ -257,6 +282,7 @@
           "type": "array"
         },
         "groups": {
+          "description": "Alarm groups on the Rapport and the paper form. Empty = hidden.",
           "items": {
             "$ref": "#/$defs/AlarmGroup"
           },
@@ -279,7 +305,9 @@
             }
           ],
           "default": null,
-          "title": "Defaultfunkkanal"
+          "description": "Radio channel a new Atemschutz Trupp starts on.",
+          "title": "Defaultfunkkanal",
+          "x-shipped": 11
         },
         "defaultFunkkanalEinfach": {
           "anyOf": [
@@ -291,6 +319,7 @@
             }
           ],
           "default": null,
+          "description": "Radio channel of a Trupp without Atemschutz. Unset = same as defaultFunkkanal.",
           "title": "Defaultfunkkanaleinfach"
         },
         "funkkanalMin": {
@@ -303,7 +332,9 @@
             }
           ],
           "default": null,
-          "title": "Funkkanalmin"
+          "description": "Lowest channel that can be picked.",
+          "title": "Funkkanalmin",
+          "x-shipped": 1
         },
         "funkkanalMax": {
           "anyOf": [
@@ -315,7 +346,9 @@
             }
           ],
           "default": null,
-          "title": "Funkkanalmax"
+          "description": "Highest channel that can be picked.",
+          "title": "Funkkanalmax",
+          "x-shipped": 9999
         },
         "alarmBar": {
           "anyOf": [
@@ -327,7 +360,9 @@
             }
           ],
           "default": null,
-          "title": "Alarmbar"
+          "description": "Alarmdruck in bar: at or below it the Trupp turns back.",
+          "title": "Alarmbar",
+          "x-shipped": 100
         },
         "alarmBarRueckzug": {
           "anyOf": [
@@ -339,7 +374,9 @@
             }
           ],
           "default": null,
-          "title": "Alarmbarrueckzug"
+          "description": "Lower Alarmdruck in bar for a Trupp already on its way out.",
+          "title": "Alarmbarrueckzug",
+          "x-shipped": 50
         },
         "contactIntervalMin": {
           "anyOf": [
@@ -351,7 +388,9 @@
             }
           ],
           "default": null,
-          "title": "Contactintervalmin"
+          "description": "Minutes between two radio contacts with an Atemschutz Trupp.",
+          "title": "Contactintervalmin",
+          "x-shipped": 5
         },
         "contactGraceSec": {
           "anyOf": [
@@ -363,7 +402,9 @@
             }
           ],
           "default": null,
-          "title": "Contactgracesec"
+          "description": "Seconds after a missed contact until the alarm sounds.",
+          "title": "Contactgracesec",
+          "x-shipped": 60
         },
         "defaultPressureBar": {
           "anyOf": [
@@ -375,7 +416,9 @@
             }
           ],
           "default": null,
-          "title": "Defaultpressurebar"
+          "description": "Eingangsdruck in bar the form starts on.",
+          "title": "Defaultpressurebar",
+          "x-shipped": 300
         },
         "entryPressureMin": {
           "anyOf": [
@@ -387,7 +430,9 @@
             }
           ],
           "default": null,
-          "title": "Entrypressuremin"
+          "description": "Below this Eingangsdruck (bar) the form asks once. 0 = never.",
+          "title": "Entrypressuremin",
+          "x-shipped": 270
         },
         "pressureStep": {
           "anyOf": [
@@ -399,7 +444,9 @@
             }
           ],
           "default": null,
-          "title": "Pressurestep"
+          "description": "Step of the pressure buttons in bar.",
+          "title": "Pressurestep",
+          "x-shipped": 10
         },
         "pressureMax": {
           "anyOf": [
@@ -411,7 +458,9 @@
             }
           ],
           "default": null,
-          "title": "Pressuremax"
+          "description": "Highest pressure in bar that can be entered.",
+          "title": "Pressuremax",
+          "x-shipped": 320
         },
         "cylinderLiters": {
           "anyOf": [
@@ -425,7 +474,9 @@
             }
           ],
           "default": null,
-          "title": "Cylinderliters"
+          "description": "Cylinder volume in litres, for the estimate of the air left.",
+          "title": "Cylinderliters",
+          "x-shipped": 7
         },
         "estConsumptionLPerMin": {
           "anyOf": [
@@ -439,7 +490,9 @@
             }
           ],
           "default": null,
-          "title": "Estconsumptionlpermin"
+          "description": "Assumed air consumption in litres per minute, for the same estimate.",
+          "title": "Estconsumptionlpermin",
+          "x-shipped": 50
         },
         "auftragColors": {
           "anyOf": [
@@ -454,6 +507,7 @@
             }
           ],
           "default": null,
+          "description": "Colour a Trupp starts in, per Auftrag: {loeschen: \"#1f6feb\"}.",
           "title": "Auftragcolors"
         },
         "equipment": {
@@ -469,10 +523,12 @@
             }
           ],
           "default": null,
+          "description": "Equipment a Trupp can take along. Unset = Retthaube, WBK, Multiwarn.",
           "title": "Equipment"
         },
         "nearbyObjectWarnM": {
           "default": 25,
+          "description": "The plans warn \"nicht die Einsatzadresse\" when the object is farther than this, in metres.",
           "maximum": 500,
           "minimum": 0,
           "title": "Nearbyobjectwarnm",
@@ -495,6 +551,7 @@
             }
           ],
           "default": null,
+          "description": "Hose diameter a plain Leitung starts with. Unset = none.",
           "title": "Defaultlinehose"
         },
         "defaultRelayHose": {
@@ -513,7 +570,9 @@
             }
           ],
           "default": null,
-          "title": "Defaultrelayhose"
+          "description": "Hose diameter a Wassertransport starts with.",
+          "title": "Defaultrelayhose",
+          "x-shipped": "75"
         }
       },
       "title": "DoctrineConfig",
@@ -523,12 +582,14 @@
       "description": "One entry of ``doctrine.equipment`` — the id a Trupp stores, the label people read.",
       "properties": {
         "id": {
+          "description": "Stable key of the item.",
           "maxLength": 40,
           "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Short label on the Trupp card and the Rapport.",
           "maxLength": 40,
           "minLength": 1,
           "title": "Label",
@@ -546,14 +607,17 @@
       "description": "A data-driven suggestion list for one symbol field (``field == 'title'`` targets the\ntitle input; any other key targets that detail row). Replaces the fixed vehicle/Lüfter/…\nlists below so a deployment can attach a list to any symbol field.",
       "properties": {
         "symbol": {
+          "description": "Name of the tactical symbol.",
           "title": "Symbol",
           "type": "string"
         },
         "field": {
+          "description": "Field of the symbol: title, or a detail such as Typ or Einheit.",
           "title": "Field",
           "type": "string"
         },
         "options": {
+          "description": "Suggestions for that field. Free typing always stays possible.",
           "items": {
             "type": "string"
           },
@@ -571,6 +635,7 @@
     "FleetConfig": {
       "properties": {
         "vehicles": {
+          "description": "Own vehicles: the rows of the Ausrückzeiten on the Rapport.",
           "items": {
             "$ref": "#/$defs/FleetVehicle"
           },
@@ -578,6 +643,7 @@
           "type": "array"
         },
         "attributeLists": {
+          "description": "Suggestions behind the fields of the symbols.",
           "items": {
             "$ref": "#/$defs/FleetAttributeList"
           },
@@ -585,6 +651,7 @@
           "type": "array"
         },
         "origins": {
+          "description": "Suggestions for where a vehicle of another organisation comes from.",
           "items": {
             "type": "string"
           },
@@ -592,6 +659,7 @@
           "type": "array"
         },
         "vehicleTypes": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -599,6 +667,7 @@
           "type": "array"
         },
         "luefterTypes": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -606,6 +675,7 @@
           "type": "array"
         },
         "kleinloeschTypes": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -613,7 +683,8 @@
           "type": "array"
         },
         "partner": {
-          "$ref": "#/$defs/FleetPartner"
+          "$ref": "#/$defs/FleetPartner",
+          "description": "Retired: use attributeLists."
         }
       },
       "title": "FleetConfig",
@@ -622,6 +693,7 @@
     "FleetPartner": {
       "properties": {
         "feuerwehr": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -629,6 +701,7 @@
           "type": "array"
         },
         "sanitaet": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -636,6 +709,7 @@
           "type": "array"
         },
         "polizei": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -643,6 +717,7 @@
           "type": "array"
         },
         "chemiewehr": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -650,6 +725,7 @@
           "type": "array"
         },
         "zivilschutz": {
+          "description": "Retired: use attributeLists.",
           "items": {
             "type": "string"
           },
@@ -664,11 +740,13 @@
       "description": "One station vehicle for the Alarmierungs-/Ausrückzeiten grid (rapport form, paper\nErfassungsblatt, milestone webhook matching, stats export). `id` should equal the\nsender's device name (Traccar convention, e.g. 'tlf') — matching is a plain string\ncompare. Empty `fleet.vehicles` (default) hides every vehicle-times surface.",
       "properties": {
         "id": {
+          "description": "Stable key, e.g. tlf. Recorded Einsätze refer to it: do not change it.",
           "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Name the crew uses.",
           "minLength": 1,
           "title": "Label",
           "type": "string"
@@ -683,6 +761,7 @@
             }
           ],
           "default": null,
+          "description": "Name of the vehicle in WinFAP, when it differs.",
           "title": "Winfapalias"
         }
       },
@@ -698,6 +777,7 @@
       "properties": {
         "stepMin": {
           "default": 30,
+          "description": "Block size in minutes (30 = half hours).",
           "maximum": 480,
           "minimum": 1,
           "title": "Stepmin",
@@ -705,6 +785,7 @@
         },
         "graceMin": {
           "default": 5,
+          "description": "Minutes past a block that still count as that block.",
           "maximum": 479,
           "minimum": 0,
           "title": "Gracemin",
@@ -726,6 +807,7 @@
             }
           ],
           "default": null,
+          "description": "Logo on the login screen and in the app.",
           "title": "Logo"
         },
         "reportLogo": {
@@ -738,6 +820,7 @@
             }
           ],
           "default": null,
+          "description": "Letterhead logo of the printed Rapport.",
           "title": "Reportlogo"
         },
         "iconPng192": {
@@ -750,6 +833,7 @@
             }
           ],
           "default": null,
+          "description": "Install icon, 192 x 192 px PNG.",
           "title": "Iconpng192"
         },
         "iconPng512": {
@@ -762,6 +846,7 @@
             }
           ],
           "default": null,
+          "description": "Install icon, 512 x 512 px PNG.",
           "title": "Iconpng512"
         },
         "favicon": {
@@ -774,6 +859,7 @@
             }
           ],
           "default": null,
+          "description": "Browser-tab icon.",
           "title": "Favicon"
         }
       },
@@ -792,6 +878,7 @@
             }
           ],
           "default": null,
+          "description": "Name of the brigade, shown on the login screen and the Rapport.",
           "title": "Appname"
         },
         "shortName": {
@@ -805,6 +892,7 @@
             }
           ],
           "default": null,
+          "description": "Short label on the menu button, at most 8 characters (FWO).",
           "title": "Shortname"
         },
         "locale": {
@@ -817,6 +905,7 @@
             }
           ],
           "default": null,
+          "description": "Language and region: de-CH, fr-CH, it-CH or en.",
           "title": "Locale"
         },
         "accentColor": {
@@ -829,10 +918,12 @@
             }
           ],
           "default": null,
+          "description": "Brand colour as hex. State colours (alarm, danger) do not follow it.",
           "title": "Accentcolor"
         },
         "assets": {
-          "$ref": "#/$defs/IdentityAssets"
+          "$ref": "#/$defs/IdentityAssets",
+          "description": "Logos and icons. They are files in branding/, not settings."
         },
         "helpIntro": {
           "anyOf": [
@@ -844,6 +935,7 @@
             }
           ],
           "default": null,
+          "description": "First sentence of the in-app help.",
           "title": "Helpintro"
         },
         "kommandant": {
@@ -856,6 +948,7 @@
             }
           ],
           "default": null,
+          "description": "Name printed on the Kommandant's signature line. Grants no rights.",
           "title": "Kommandant"
         },
         "demoMode": {
@@ -868,6 +961,7 @@
             }
           ],
           "default": null,
+          "description": "Public demo only: shows the DEMO ribbon and blocks new Einsätze.",
           "title": "Demomode"
         },
         "demoNote": {
@@ -880,6 +974,7 @@
             }
           ],
           "default": null,
+          "description": "Public demo only: note on the login screen.",
           "title": "Demonote"
         },
         "clipsUrl": {
@@ -892,6 +987,7 @@
             }
           ],
           "default": null,
+          "description": "Address of the video clips linked in the help. \"off\" hides the links.",
           "title": "Clipsurl"
         }
       },
@@ -903,10 +999,12 @@
       "properties": {
         "enabled": {
           "default": false,
+          "description": "Files closed Einsätze in SharePoint.",
           "title": "Enabled",
           "type": "boolean"
         },
         "destinations": {
+          "description": "Where they are filed.",
           "items": {
             "$ref": "#/$defs/IncidentArchiveDestination"
           },
@@ -922,6 +1020,7 @@
       "description": "Where the server files a closed Einsatz (docs/incident-archive.md): the photos into one\nfolder pattern, the Rapport-PDF, the Sprachnotizen and the Beilagen into another.\n\n⚠️ NO CREDENTIAL HERE: the writer is the ``sharepoint_export`` registration the Objektbesuche\nuse. The section reaches an admin session only (api/config · ``_projection``).",
       "properties": {
         "id": {
+          "description": "Stable key of the destination.",
           "maxLength": 64,
           "minLength": 1,
           "title": "Id",
@@ -930,15 +1029,18 @@
         "kind": {
           "const": "sharepoint",
           "default": "sharepoint",
+          "description": "Always sharepoint.",
           "title": "Kind",
           "type": "string"
         },
         "enabled": {
           "default": true,
+          "description": "Whether Einsätze are filed here.",
           "title": "Enabled",
           "type": "boolean"
         },
         "siteUrl": {
+          "description": "Address of the SharePoint site.",
           "maxLength": 400,
           "minLength": 1,
           "title": "Siteurl",
@@ -955,10 +1057,12 @@
             }
           ],
           "default": null,
+          "description": "Name of the library, when it is not the default one.",
           "title": "Library"
         },
         "photoFolder": {
           "default": "Fotoarchiv/{year}/{date} {stichwort}",
+          "description": "Folder for the photos. {year}, {date} and {stichwort} are filled in.",
           "maxLength": 300,
           "minLength": 1,
           "title": "Photofolder",
@@ -966,6 +1070,7 @@
         },
         "reportFolder": {
           "default": "Einsätze/{year}/{date} {stichwort}",
+          "description": "Folder for the Rapport, with the same placeholders.",
           "maxLength": 300,
           "minLength": 1,
           "title": "Reportfolder",
@@ -983,6 +1088,7 @@
       "description": "Journal composer configuration: the station's Textbausteine (quick phrases) —\ntappable chips that pre-fill the entry text. Empty = the app's national defaults.",
       "properties": {
         "quickPhrases": {
+          "description": "Phrases the Verlauf offers while typing. Empty = the shipped list.",
           "items": {
             "type": "string"
           },
@@ -996,12 +1102,15 @@
     "MapConfig": {
       "properties": {
         "defaultView": {
-          "$ref": "#/$defs/MapDefaultView"
+          "$ref": "#/$defs/MapDefaultView",
+          "description": "Start view of the map."
         },
         "geocoder": {
-          "$ref": "#/$defs/MapGeocoder"
+          "$ref": "#/$defs/MapGeocoder",
+          "description": "What the address search prefers."
         },
         "objectCategories": {
+          "description": "Own colours for groups of objects. Empty = all objects look the same.",
           "items": {
             "$ref": "#/$defs/ObjectCategoryConfig"
           },
@@ -1019,10 +1128,12 @@
             }
           ],
           "default": null,
+          "description": "Building facts from the federal registers. Unset = on in Switzerland.",
           "title": "Buildingregister"
         },
         "serviceArea": {
-          "$ref": "#/$defs/MapServiceArea"
+          "$ref": "#/$defs/MapServiceArea",
+          "description": "Area the station is responsible for."
         },
         "offlineRadiusM": {
           "anyOf": [
@@ -1034,6 +1145,7 @@
             }
           ],
           "default": null,
+          "description": "Half-width in metres of the map stored for offline use around an Einsatz.",
           "maximum": 3000,
           "minimum": 500,
           "title": "Offlineradiusm"
@@ -1057,6 +1169,7 @@
             }
           ],
           "default": null,
+          "description": "Map centre before an Einsatz is open, [lng, lat] in WGS84.",
           "title": "Center"
         },
         "centerLv95": {
@@ -1072,6 +1185,7 @@
             }
           ],
           "default": null,
+          "description": "The same centre in Swiss coordinates, [E, N]. Set one of the two.",
           "title": "Centerlv95"
         },
         "zoom": {
@@ -1084,6 +1198,7 @@
             }
           ],
           "default": null,
+          "description": "Zoom of the start view, about 13 (town) to 18 (house).",
           "title": "Zoom"
         }
       },
@@ -1102,6 +1217,7 @@
             }
           ],
           "default": null,
+          "description": "Town the address search prefers, with postcode (4104 Oberwil BL).",
           "title": "Defaultlocality"
         },
         "bboxLv95": {
@@ -1114,6 +1230,7 @@
             }
           ],
           "default": null,
+          "description": "Box the address search prefers, LV95: \"west,south,east,north\".",
           "title": "Bboxlv95"
         }
       },
@@ -1124,6 +1241,7 @@
       "description": "The brigade's Einsatzgebiet as its municipalities (BFS numbers), for what the backend reads\nover the station's area (app/underground). Empty = the municipality at ``defaultView``.",
       "properties": {
         "municipalities": {
+          "description": "BFS numbers of the municipalities whose underground buildings the map draws.",
           "items": {
             "type": "integer"
           },
@@ -1139,6 +1257,7 @@
       "description": "Station-wide material-use config: the Mittel catalogue, the optional source list, and\ncommon unit suggestions for custom («Anderes Mittel») entries. All optional → the app falls\nback to its national defaults (empty catalogue, free-typed materials).",
       "properties": {
         "catalogue": {
+          "description": "Material and devices that can be logged.",
           "items": {
             "$ref": "#/$defs/MittelItem"
           },
@@ -1146,6 +1265,7 @@
           "type": "array"
         },
         "sources": {
+          "description": "Vehicles and depots material comes from.",
           "items": {
             "$ref": "#/$defs/MittelSource"
           },
@@ -1153,6 +1273,7 @@
           "type": "array"
         },
         "units": {
+          "description": "Units offered for free entries. Empty = the shipped list.",
           "items": {
             "type": "string"
           },
@@ -1167,10 +1288,12 @@
       "description": "One station-catalogue material: id + label + default unit (Stk/l/Sack/m/Flasche …),\nan optional grouping `category`, and an optional per-source `stock` (nominal load-out +\nwhere it lives → drives the used/available readout and the Bestand overview).",
       "properties": {
         "id": {
+          "description": "Stable key. Recorded Einsätze refer to it: do not change it.",
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Name of the material.",
           "title": "Label",
           "type": "string"
         },
@@ -1184,6 +1307,7 @@
             }
           ],
           "default": null,
+          "description": "Unit it is counted in.",
           "title": "Unit"
         },
         "category": {
@@ -1196,9 +1320,11 @@
             }
           ],
           "default": null,
+          "description": "Heading in the picker.",
           "title": "Category"
         },
         "stock": {
+          "description": "Nominal amount per vehicle or depot.",
           "items": {
             "$ref": "#/$defs/MittelStockEntry"
           },
@@ -1215,6 +1341,7 @@
             }
           ],
           "default": null,
+          "description": "Placing this symbol offers to log the material.",
           "title": "Symbol"
         },
         "when": {
@@ -1239,6 +1366,7 @@
             }
           ],
           "default": null,
+          "description": "Only for this variant of the symbol, e.g. {Typ: Exhauster}.",
           "title": "When"
         },
         "perAtemschutz": {
@@ -1255,6 +1383,7 @@
             }
           ],
           "default": null,
+          "description": "Counted by itself: one per person or per trupp under Atemschutz.",
           "title": "Peratemschutz"
         },
         "equipment": {
@@ -1267,10 +1396,12 @@
             }
           ],
           "default": null,
+          "description": "Counted by itself: one per Trupp that carries this equipment.",
           "title": "Equipment"
         },
         "verbrauchbar": {
           "default": false,
+          "description": "true = used up, false = comes back.",
           "title": "Verbrauchbar",
           "type": "boolean"
         }
@@ -1286,10 +1417,12 @@
       "description": "One source a material can be drawn from (vehicle / depot / …).",
       "properties": {
         "id": {
+          "description": "Stable key of the vehicle or depot.",
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Its name.",
           "title": "Label",
           "type": "string"
         }
@@ -1305,10 +1438,12 @@
       "description": "How many of a material are normally carried at one source (the standard load-out).",
       "properties": {
         "source": {
+          "description": "Key of the vehicle or depot.",
           "title": "Source",
           "type": "string"
         },
         "qty": {
+          "description": "Nominal amount there.",
           "title": "Qty",
           "type": "integer"
         }
@@ -1324,6 +1459,7 @@
       "description": "One Objektplan module — drives BOTH the app's plan tile and the import parsing, so a\nstation configures its module set / labels / parsing in one place.\n\nDisplay: ``code`` is the short tile label ('M1', '2/3', 'Wasser'), plus title/subtitle/\norientation/order/icon. Parsing: ``match`` is a regex tested (case-insensitive) against a\nsource PDF's filename stem — the first module whose ``match`` hits claims the file.\n``combinedWith`` marks a combined sheet that also fills other slots (modul2-3 → modul2 +\nmodul3). ``family`` marks a generative module whose ``match`` has a capture group for a\nsub-slot — \"Modul 5 - Wasser\" → ``modul5-wasser`` labelled \"Wasser\".\n\n``alignment`` says how this module's sheets get onto the Karte: ``auto`` — the server\nproposes a fit for the admin to approve on Objektpläne (the field sets points by hand until\nthen); ``manual`` — reference points by hand only (admin wall or field); ``none`` — the sheet is\nnever laid on the map. Unset = ``auto`` for modul1/modul2/modul2-3, ``none`` otherwise\n(``module_alignment`` in plan_alignment_compute is the one resolver).",
       "properties": {
         "id": {
+          "description": "Stable key (modul1). Stored plans refer to it: do not change it.",
           "title": "Id",
           "type": "string"
         },
@@ -1337,6 +1473,7 @@
             }
           ],
           "default": null,
+          "description": "Short label on the tile (M1).",
           "title": "Code"
         },
         "title": {
@@ -1349,6 +1486,7 @@
             }
           ],
           "default": null,
+          "description": "Name of the plan.",
           "title": "Title"
         },
         "subtitle": {
@@ -1361,10 +1499,12 @@
             }
           ],
           "default": null,
+          "description": "Second line on the tile.",
           "title": "Subtitle"
         },
         "orientation": {
           "default": "landscape",
+          "description": "portrait or landscape.",
           "enum": [
             "portrait",
             "landscape"
@@ -1374,6 +1514,7 @@
         },
         "order": {
           "default": 0,
+          "description": "Position among the tiles.",
           "title": "Order",
           "type": "integer"
         },
@@ -1387,6 +1528,7 @@
             }
           ],
           "default": null,
+          "description": "Icon on the tile.",
           "title": "Icon"
         },
         "match": {
@@ -1399,6 +1541,7 @@
             }
           ],
           "default": null,
+          "description": "Pattern that recognises the module in a file name.",
           "title": "Match"
         },
         "combinedWith": {
@@ -1414,15 +1557,18 @@
             }
           ],
           "default": null,
+          "description": "Modules this one sheet also fills.",
           "title": "Combinedwith"
         },
         "family": {
           "default": false,
+          "description": "One module per file name part (Modul 5 - Wasser).",
           "title": "Family",
           "type": "boolean"
         },
         "viewer": {
           "default": false,
+          "description": "Only read and scroll, no drawing.",
           "title": "Viewer",
           "type": "boolean"
         },
@@ -1441,10 +1587,12 @@
             }
           ],
           "default": null,
+          "description": "How the plan gets onto the map: auto, manual or none.",
           "title": "Alignment"
         },
         "hideWhenGebaeude": {
           "default": false,
+          "description": "Hide the tile when the object has floor plans.",
           "title": "Hidewhengebaeude",
           "type": "boolean"
         }
@@ -1478,14 +1626,35 @@
             }
           ],
           "default": null,
+          "description": "Where the fire station stands, [lng, lat]: the start of the route.",
           "title": "Station"
         },
         "categories": {
+          "description": "Qualifications the wall monitor counts, in this order.",
           "items": {
             "type": "string"
           },
           "title": "Categories",
           "type": "array"
+        },
+        "embed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "https page shown while no alarm runs.",
+          "title": "Embed"
+        },
+        "weather": {
+          "default": false,
+          "description": "Show the weather while no alarm runs.",
+          "title": "Weather",
+          "type": "boolean"
         }
       },
       "title": "MonitorConfig",
@@ -1495,6 +1664,7 @@
       "description": "One colour rule for «Karte & Objekte» (src/lib/karte/categories.ts). Ordered, first match\nwins; an object no rule matches keeps the default look (ink, grey without plans).",
       "properties": {
         "id": {
+          "description": "Stable key of the category, a-z 0-9 - _.",
           "maxLength": 40,
           "minLength": 1,
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
@@ -1521,15 +1691,18 @@
               "type": "object"
             }
           ],
+          "description": "Name of the category, one text or one per language.",
           "title": "Label"
         },
         "color": {
+          "description": "Colour as #rrggbb, or ink for the default look.",
           "pattern": "^(#[0-9a-fA-F]{6}|ink)$",
           "title": "Color",
           "type": "string"
         },
         "match": {
-          "$ref": "#/$defs/ObjectCategoryMatch"
+          "$ref": "#/$defs/ObjectCategoryMatch",
+          "description": "Which objects belong to the category."
         }
       },
       "required": [
@@ -1561,6 +1734,7 @@
             }
           ],
           "default": null,
+          "description": "Matches objects of this kind.",
           "title": "Kinds"
         },
         "modules": {
@@ -1579,6 +1753,7 @@
             }
           ],
           "default": null,
+          "description": "Matches objects with one of these plan modules. * is a wildcard (modul5-pv*).",
           "title": "Modules"
         }
       },
@@ -1589,6 +1764,7 @@
       "description": "Where the server files a copy of every visit (docs/object-visits.md «Delivery»).\n\n⚠️ NO CREDENTIAL HERE — this document is served by the public ``GET /api/config``. The\nwriter's app registration lives in the encrypted credential group ``sharepoint_export``.",
       "properties": {
         "id": {
+          "description": "Stable key of the destination.",
           "maxLength": 64,
           "minLength": 1,
           "title": "Id",
@@ -1597,16 +1773,19 @@
         "kind": {
           "const": "sharepoint",
           "default": "sharepoint",
+          "description": "Always sharepoint.",
           "title": "Kind",
           "type": "string"
         },
         "enabled": {
           "default": true,
+          "description": "Whether visits are filed here.",
           "title": "Enabled",
           "type": "boolean"
         },
         "timing": {
           "default": "every-sync",
+          "description": "every-sync, or completed for finished visits only.",
           "enum": [
             "every-sync",
             "completed"
@@ -1615,6 +1794,7 @@
           "type": "string"
         },
         "siteUrl": {
+          "description": "Address of the SharePoint site.",
           "maxLength": 400,
           "minLength": 1,
           "title": "Siteurl",
@@ -1631,16 +1811,19 @@
             }
           ],
           "default": null,
+          "description": "Name of the library, when it is not the default one.",
           "title": "Library"
         },
         "root": {
           "default": "",
+          "description": "Folder that holds the object folders.",
           "maxLength": 400,
           "title": "Root",
           "type": "string"
         },
         "objectFolder": {
           "default": "{object.folder}",
+          "description": "Folder name per object.",
           "maxLength": 200,
           "minLength": 1,
           "title": "Objectfolder",
@@ -1648,6 +1831,7 @@
         },
         "visitFolder": {
           "default": "Objektbesuche/{date} {checklist} ({short})",
+          "description": "Folder name per visit.",
           "maxLength": 200,
           "minLength": 1,
           "title": "Visitfolder",
@@ -1655,6 +1839,7 @@
         },
         "locationFolder": {
           "default": "Allgemeine Meldungen/{date} {checklist} ({short})",
+          "description": "Folder name for a visit without an object.",
           "maxLength": 200,
           "minLength": 1,
           "title": "Locationfolder",
@@ -1672,12 +1857,14 @@
       "description": "One entry of the Korrekturvorschlag field list. The id is opaque to KP Front — the\norganizer maps it to its own master data (docs/object-visits.md).",
       "properties": {
         "id": {
+          "description": "Stable key of the field.",
           "maxLength": 64,
           "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "label": {
+          "description": "Name of the field.",
           "maxLength": 120,
           "minLength": 1,
           "title": "Label",
@@ -1696,10 +1883,12 @@
       "properties": {
         "enabled": {
           "default": false,
+          "description": "Switches the Objektbesuche on.",
           "title": "Enabled",
           "type": "boolean"
         },
         "captureRoles": {
+          "description": "Who may record a visit: editor, el, viewer.",
           "items": {
             "enum": [
               "editor",
@@ -1723,9 +1912,11 @@
             }
           ],
           "default": 24,
+          "description": "Hours a finished visit can still be corrected.",
           "title": "Lockafterhours"
         },
         "proposalFields": {
+          "description": "Facts of an object a visitor can propose to change.",
           "items": {
             "$ref": "#/$defs/ObjectVisitProposalField"
           },
@@ -1734,6 +1925,7 @@
           "type": "array"
         },
         "destinations": {
+          "description": "Where visits are filed.",
           "items": {
             "$ref": "#/$defs/ObjectVisitDestination"
           },
@@ -1749,10 +1941,12 @@
       "description": "One Dienstgrad in the station's ordered rank list. Position in ``roster.ranks`` is\nthe seniority order (most senior first). ``tier`` drives the \"nur Offiziere\" picker\nfilter and the Anwesenheit grouping; ``abbr`` is the short badge shown in lists.",
       "properties": {
         "key": {
+          "description": "Stable key of the rank.",
           "title": "Key",
           "type": "string"
         },
         "label": {
+          "description": "Full name of the rank.",
           "title": "Label",
           "type": "string"
         },
@@ -1766,10 +1960,12 @@
             }
           ],
           "default": null,
+          "description": "Short form.",
           "title": "Abbr"
         },
         "tier": {
           "default": "crew",
+          "description": "officer, nco or crew.",
           "enum": [
             "officer",
             "nco",
@@ -1799,6 +1995,7 @@
             }
           ],
           "default": null,
+          "description": "Stable key of the layer.",
           "title": "Id"
         },
         "group": {
@@ -1811,6 +2008,7 @@
             }
           ],
           "default": null,
+          "description": "Heading the layer stands under in the layer menu.",
           "title": "Group"
         },
         "label": {
@@ -1823,6 +2021,7 @@
             }
           ],
           "default": null,
+          "description": "Name of the layer.",
           "title": "Label"
         },
         "icon": {
@@ -1835,6 +2034,7 @@
             }
           ],
           "default": null,
+          "description": "Icon in the layer menu.",
           "title": "Icon"
         },
         "kind": {
@@ -1852,6 +2052,7 @@
             }
           ],
           "default": null,
+          "description": "geojson for own points and lines, wms or wmts for map services.",
           "title": "Kind"
         },
         "tiles": {
@@ -1867,6 +2068,7 @@
             }
           ],
           "default": null,
+          "description": "Address templates of a wms or wmts service.",
           "title": "Tiles"
         },
         "geojson": {
@@ -1879,6 +2081,7 @@
             }
           ],
           "default": null,
+          "description": "File in layers/, or an address, with the points and lines.",
           "title": "Geojson"
         },
         "vectorKind": {
@@ -1891,6 +2094,7 @@
             }
           ],
           "default": null,
+          "description": "point, line or fill.",
           "title": "Vectorkind"
         },
         "symbol": {
@@ -1903,6 +2107,7 @@
             }
           ],
           "default": null,
+          "description": "Tactical symbol drawn at each point.",
           "title": "Symbol"
         },
         "color": {
@@ -1915,6 +2120,7 @@
             }
           ],
           "default": null,
+          "description": "Colour by day.",
           "title": "Color"
         },
         "nightColor": {
@@ -1927,6 +2133,7 @@
             }
           ],
           "default": null,
+          "description": "Colour by night.",
           "title": "Nightcolor"
         },
         "opacity": {
@@ -1939,6 +2146,7 @@
             }
           ],
           "default": null,
+          "description": "Opacity in percent, 0 to 100.",
           "title": "Opacity"
         },
         "maxzoom": {
@@ -1951,6 +2159,7 @@
             }
           ],
           "default": null,
+          "description": "Highest zoom the map service delivers.",
           "title": "Maxzoom"
         },
         "attribution": {
@@ -1963,6 +2172,7 @@
             }
           ],
           "default": null,
+          "description": "Source line on the map. Often required by the licence.",
           "title": "Attribution"
         },
         "autoActivate": {
@@ -1978,6 +2188,7 @@
             }
           ],
           "default": null,
+          "description": "Einsatz categories that switch this layer on by themselves.",
           "title": "Autoactivate"
         }
       },
@@ -1988,6 +2199,7 @@
       "description": "Einsatzrapport form presets. `partnerOrgs` feeds the Partnerorganisationen\ncheckbox row (paper Erfassungsblatt + rapport form quick-pick); free-text entries\nremain possible everywhere. Empty = no preset row.",
       "properties": {
         "partnerOrgs": {
+          "description": "Partner organisations offered on the Rapport.",
           "items": {
             "type": "string"
           },
@@ -1996,20 +2208,24 @@
         },
         "reversePrintOrder": {
           "default": true,
+          "description": "Send the pages to the station printer in reverse order.",
           "title": "Reverseprintorder",
           "type": "boolean"
         },
         "hoursRounding": {
-          "$ref": "#/$defs/HoursRoundingConfig"
+          "$ref": "#/$defs/HoursRoundingConfig",
+          "description": "Rounding of the Einsatzstunden in brackets."
         },
         "attendanceMergeGapMin": {
           "default": 15,
+          "description": "Breaks up to this many minutes count as one stretch of attendance.",
           "maximum": 240,
           "minimum": 0,
           "title": "Attendancemergegapmin",
           "type": "integer"
         },
         "links": {
+          "description": "Own forms and links shown at the end of the Rapport.",
           "items": {
             "$ref": "#/$defs/ReportLinkConfig"
           },
@@ -2025,18 +2241,21 @@
       "description": "One row of ``ReportConfig.links``.\n\n``url`` may carry ``{platzhalter}`` tokens (``{stichwort}``, ``{ort}``, ``{datum}``,\n``{alarmzeit}``, ``{einsatzende}``, ``{einsatzleiter}``, ``{kontaktperson}``,\n``{kurzbericht}``, ``{wehr}``), which the app substitutes URL-encoded when the link is\nopened. That is how a Google Form arrives with Anlass and Datum already in it — see\n\"Link zum Vorausfüllen abrufen\" in Google Forms, which yields ``?usp=pp_url&entry.<id>=…``.\n\nThe backend does not resolve or fetch these; it stores them.\n\n⚠️ ``url`` is constrained to http(s) HERE as well, not only in the app. The frontend gate\n(``deploymentConfig · reportLinks``) protects the one consumer that exists today; a\n``javascript:`` URL accepted into the stored document would be waiting for the next one.",
       "properties": {
         "id": {
+          "description": "Stable key of the link.",
           "maxLength": 64,
           "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "title": {
+          "description": "Text of the link.",
           "maxLength": 120,
           "minLength": 1,
           "title": "Title",
           "type": "string"
         },
         "url": {
+          "description": "Address. Placeholders such as {ort} and {datum} send Einsatz data to that host.",
           "maxLength": 2048,
           "minLength": 1,
           "title": "Url",
@@ -2053,6 +2272,7 @@
             }
           ],
           "default": null,
+          "description": "When the form is needed (nur bei Gebäudeschaden).",
           "title": "Note"
         }
       },
@@ -2081,9 +2301,11 @@
             }
           ],
           "default": null,
+          "description": "Where the people come from: manual, divera or snapshot.",
           "title": "Source"
         },
         "ranks": {
+          "description": "Ranks, most senior first. Empty = the Swiss ranks.",
           "items": {
             "$ref": "#/$defs/RankConfig"
           },
@@ -2092,6 +2314,7 @@
         },
         "nameOrder": {
           "default": "last-first",
+          "description": "last-first (Müller Hans) or first-last.",
           "enum": [
             "last-first",
             "first-last"
@@ -2101,6 +2324,7 @@
         },
         "autoSync": {
           "default": "safe",
+          "description": "Nightly Divera sync: off, safe (never deactivates anybody) or full.",
           "enum": [
             "off",
             "safe",
@@ -2118,11 +2342,13 @@
             ],
             "type": "string"
           },
+          "description": "What a Divera answer means: coming, not_coming or other, by status id.",
           "title": "Diveraresponses",
           "type": "object"
         },
         "snapshotIntervalMin": {
           "default": 60,
+          "description": "Minutes between two reads of the roster file.",
           "maximum": 1440,
           "minimum": 5,
           "title": "Snapshotintervalmin",
@@ -2130,6 +2356,7 @@
         },
         "snapshotMaxDeactivatePct": {
           "default": 20,
+          "description": "A roster file that would deactivate more than this percentage waits for a person.",
           "maximum": 100,
           "minimum": 0,
           "title": "Snapshotmaxdeactivatepct",
@@ -2143,6 +2370,7 @@
       "description": "Which rows of the «Einrichtung» card this station ticked off by hand.\n\nThe card derives every row from the document itself, but some rows can never become true\nthat way — a station happy with the built-in vehicles never writes ``fleet.vehicles``, so\nthat row would nag forever. A hand tick is the escape hatch, and it belongs in the document\nrather than on the device: «erledigt» is a statement about the Wehr, and the next admin on\nthe next tablet has to see it.",
       "properties": {
         "acknowledged": {
+          "description": "Setup steps somebody ticked by hand.",
           "items": {
             "type": "string"
           },
@@ -2158,12 +2386,14 @@
       "properties": {
         "intervalMinutes": {
           "default": 60,
+          "description": "Minutes between two pulls.",
           "maximum": 10080,
           "minimum": 1,
           "title": "Intervalminutes",
           "type": "integer"
         },
         "sources": {
+          "description": "Folders KP Front reads from. Empty = no pull.",
           "items": {
             "$ref": "#/$defs/SharePointSource"
           },
@@ -2178,6 +2408,7 @@
       "description": "One area's folder in SharePoint — where to look, for what kind of data.\n\nEvery field but ``area`` is about ADDRESSING, and the addressing is per source on purpose:\na station that keeps its Objektpläne on the Kommando site and its Geodaten in a different\nlibrary configures two entries with two ``siteUrl``s. Nothing here requires a common root,\nand an area a station does not have is simply not listed.\n\nPoint at the site with ``siteUrl`` (the address out of a browser's URL bar,\n``https://contoso.sharepoint.com/sites/feuerwehr``) and this deployment resolves it to the\ndocument library itself; give ``driveId`` instead when a tenant admin has handed over the\nlibrary id directly. ``library`` picks a non-default document library by its display name.\n``path`` is the folder INSIDE that library — the per-area naming convention from\ndocs/sharepoint-connector.md applies below it, never above it.\n\n``ignore`` names the sub-folders the pull walks past — the category folders every grown\ndocument library has («Grosspläne», «Archiv»), which are not Einsatzobjekte and must never\nbecome one.",
       "properties": {
         "area": {
+          "description": "What the folder holds: plans, geodata, checklists or workbook.",
           "enum": [
             "plans",
             "geodata",
@@ -2197,6 +2428,7 @@
             }
           ],
           "default": null,
+          "description": "Address of the SharePoint site.",
           "title": "Siteurl"
         },
         "driveId": {
@@ -2209,6 +2441,7 @@
             }
           ],
           "default": null,
+          "description": "Id of the library, instead of site and name.",
           "title": "Driveid"
         },
         "library": {
@@ -2221,14 +2454,17 @@
             }
           ],
           "default": null,
+          "description": "Name of the library, when it is not the default one.",
           "title": "Library"
         },
         "path": {
           "default": "",
+          "description": "Folder in the library. Empty = its root.",
           "title": "Path",
           "type": "string"
         },
         "ignore": {
+          "description": "Names of subfolders to skip.",
           "items": {
             "type": "string"
           },
@@ -2246,12 +2482,15 @@
   "description": "The full config document an admin PUTs. All sections optional → `{}` is valid.\n\nThe input `integrations` block (ON/OFF intent) is accepted but IGNORED for the GET\nprojection: integration availability is derived from env-configured secrets, not the\ndocument (see ConfigIntegrations / config_projection in the router).",
   "properties": {
     "identity": {
-      "$ref": "#/$defs/IdentityConfig"
+      "$ref": "#/$defs/IdentityConfig",
+      "description": "Name, language and look of the station."
     },
     "map": {
-      "$ref": "#/$defs/MapConfig"
+      "$ref": "#/$defs/MapConfig",
+      "description": "Start view and search area of the map."
     },
     "referenceLayers": {
+      "description": "Own map layers: hydrants, pipes, cantonal services.",
       "items": {
         "$ref": "#/$defs/ReferenceLayerConfig"
       },
@@ -2259,6 +2498,7 @@
       "type": "array"
     },
     "modules": {
+      "description": "Kinds of object plans. Empty = the usual Module 1 to 6.",
       "items": {
         "$ref": "#/$defs/ModuleConfig"
       },
@@ -2266,22 +2506,28 @@
       "type": "array"
     },
     "fleet": {
-      "$ref": "#/$defs/FleetConfig"
+      "$ref": "#/$defs/FleetConfig",
+      "description": "Vehicles and the suggestions behind symbol fields."
     },
     "doctrine": {
-      "$ref": "#/$defs/DoctrineConfig"
+      "$ref": "#/$defs/DoctrineConfig",
+      "description": "Radio channels, Atemschutz limits and other rules of the brigade."
     },
     "roster": {
-      "$ref": "#/$defs/RosterConfig"
+      "$ref": "#/$defs/RosterConfig",
+      "description": "Where the people come from, and their ranks."
     },
     "mittel": {
-      "$ref": "#/$defs/MittelConfig"
+      "$ref": "#/$defs/MittelConfig",
+      "description": "Material and devices. The Excel workbook edits the same lists."
     },
     "journal": {
-      "$ref": "#/$defs/JournalConfig"
+      "$ref": "#/$defs/JournalConfig",
+      "description": "Phrases for the Verlauf."
     },
     "alarms": {
-      "$ref": "#/$defs/AlarmsConfig"
+      "$ref": "#/$defs/AlarmsConfig",
+      "description": "Alarm groups, archiving and outgoing messages."
     },
     "alarmKeywords": {
       "anyOf": [
@@ -2292,28 +2538,36 @@
           "type": "null"
         }
       ],
-      "default": null
+      "default": null,
+      "description": "Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it."
     },
     "report": {
-      "$ref": "#/$defs/ReportConfig"
+      "$ref": "#/$defs/ReportConfig",
+      "description": "Rapport: rounding, partners and own forms."
     },
     "sharepoint": {
-      "$ref": "#/$defs/SharePointConfig"
+      "$ref": "#/$defs/SharePointConfig",
+      "description": "Folders the station data is pulled from."
     },
     "setup": {
-      "$ref": "#/$defs/SetupConfig"
+      "$ref": "#/$defs/SetupConfig",
+      "description": "State of the setup list. Not a setting."
     },
     "objectVisits": {
-      "$ref": "#/$defs/ObjectVisitsConfig"
+      "$ref": "#/$defs/ObjectVisitsConfig",
+      "description": "Optional module: visits at objects."
     },
     "access": {
-      "$ref": "#/$defs/AccessConfig"
+      "$ref": "#/$defs/AccessConfig",
+      "description": "How far back read-only logins see."
     },
     "incidentArchive": {
-      "$ref": "#/$defs/IncidentArchiveConfig"
+      "$ref": "#/$defs/IncidentArchiveConfig",
+      "description": "Optional: file closed Einsätze in SharePoint."
     },
     "monitor": {
-      "$ref": "#/$defs/MonitorConfig"
+      "$ref": "#/$defs/MonitorConfig",
+      "description": "Wall monitor in the fire station."
     }
   },
   "title": "DeploymentConfigIn",

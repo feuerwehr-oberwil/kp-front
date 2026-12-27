@@ -1,14 +1,14 @@
 import { ShellLoader } from '../components/ShellLoader'
 // The Einsatz-Link (/l/<token>) opens the field app for one Einsatz on a personal phone.
 // The server limits access to that link's routes (backend/app/auth/incident_link.py).
-// LinkBoot follows pending alarms and closed Einsätze. After a network failure, LinkMessage
+// LinkBoot follows pending alarms and closed Einsätze. After a network failure, NoticePage
 // retries the exchange on reconnect. Every attempt needs a fresh answer from the server.
 
 import { useEffect, useRef, useState } from 'react'
 import { FieldApp } from './FieldApp'
 import { appConfig } from '../config/appConfig'
-import { Icon, IconSprite } from '../lib/icons'
-import { Button } from '../components/Button'
+import { Icon } from '../lib/icons'
+import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { LINK_AWAITING_POLL_MS, LINK_CLOSED_FOLLOW_MS, exchangeLinkToken, openIncidentLink, type LinkCandidate, type LinkExchange, type LinkFailure } from '../lib/incidentLink'
@@ -17,7 +17,6 @@ import { ListCard } from '../components/ListRow'
 import { fillTemplate, fmtWhen, hhmm } from '../lib/format'
 import { TERMINAL_PATH, linkKindFromToken, linkTokenFromPath } from '../lib/linkMode'
 import StandingApp from './StandingApp'
-import { useLinkRecovery } from '../lib/useLinkRecovery'
 
 type State =
   | { phase: 'opening' }
@@ -33,7 +32,6 @@ type State =
  *  themselves, and a button that keeps failing is worse than no button. */
 function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => void }) {
   const C = appConfig.copy.incidentLink // read here, not at module level (locale is set at boot)
-  useLinkRecovery(reason === 'offline', onRetry)
   // a dead link names where the next one comes from: «Teilen» at the KP, or the alarm message
   const token = linkTokenFromPath(window.location.pathname)
   const kind = token && linkKindFromToken(token)
@@ -47,17 +45,7 @@ function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => 
     closed: { title: C.closedTitle, hint: C.closedHint, canRetry: false }, // rendered by ClosedCard
   }
   const { title, hint, canRetry } = said[reason]
-  return (
-    <div className="cv-shell">
-      <IconSprite />
-      <div className="cv-card cv-center" role="alert">
-        <Icon id="warn" />
-        <p>{title}</p>
-        <p className="cv-hint">{hint}</p>
-        {canRetry && <Button onClick={onRetry}>{C.retry}</Button>}
-      </div>
-    </div>
-  )
+  return <NoticePage title={title} hint={hint} onRetry={canRetry ? onRetry : undefined} recovers={reason === 'offline'} />
 }
 
 /** The Einsatz this link belongs to is CLOSED (staging r6, F2). Not a failure to act on — a state
@@ -68,15 +56,8 @@ function ClosedCard({ closedAt }: { closedAt?: string | null }) {
   const C = appConfig.copy.incidentLink
   const at = closedAt ? new Date(closedAt) : null
   return (
-    <div className="cv-shell">
-      <IconSprite />
-      <div className="cv-card cv-center" role="status" data-link-closed>
-        <Icon id="lock" />
-        <p>{C.closedTitle}</p>
-        {at && Number.isFinite(at.getTime()) && <p className="cv-hint">{fillTemplate(C.closedAt, { time: hhmm(at) })}</p>}
-        <p className="cv-hint">{C.closedHint}</p>
-      </div>
-    </div>
+    <NoticePage role="status" data-link-closed lead={<Icon id="lock" />} title={C.closedTitle}
+      hint={[at && Number.isFinite(at.getTime()) && fillTemplate(C.closedAt, { time: hhmm(at) }), C.closedHint]} />
   )
 }
 
@@ -111,24 +92,16 @@ function AwaitingCard({ candidates, original, onPick }: { candidates: LinkCandid
   const C = appConfig.copy.incidentLink
   const ordered = [...candidates.filter((c) => c.id === original), ...candidates.filter((c) => c.id !== original)]
   return (
-    <div className="cv-shell">
-      <IconSprite />
-      <div className="cv-card cv-center">
-        <div role="status">
-          <ShellLoader size="surface" />
-          <p>{C.awaitingTitle}</p>
-          <p className="cv-hint">{C.awaitingHint}</p>
-        </div>
-        <p className="cv-hint" id="link-awaiting-choose">{C.awaitingChoose}</p>
-        <ListCard className="sl-choose" aria-labelledby="link-awaiting-choose">
-          {ordered.map((c) => (
-            <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })}
-              tag={c.id === original ? C.awaitingOriginal : undefined}
-              className={c.id === original ? 'link-original' : undefined} onClick={() => onPick(c.id)} />
-          ))}
-        </ListCard>
-      </div>
-    </div>
+    <NoticePage role="status" lead={<ShellLoader size="surface" />} title={C.awaitingTitle} hint={C.awaitingHint}>
+      <p className="cv-hint" id="link-awaiting-choose">{C.awaitingChoose}</p>
+      <ListCard className="sl-choose" aria-labelledby="link-awaiting-choose">
+        {ordered.map((c) => (
+          <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })}
+            tag={c.id === original ? C.awaitingOriginal : undefined}
+            className={c.id === original ? 'link-original' : undefined} onClick={() => onPick(c.id)} />
+        ))}
+      </ListCard>
+    </NoticePage>
   )
 }
 
@@ -196,16 +169,7 @@ function LinkBoot({ token }: { token: string }) {
 
   if (state.phase === 'pending') {
     const C = appConfig.copy.incidentLink
-    return (
-      <div className="cv-shell">
-        <IconSprite />
-        <div className="cv-card cv-center" role="status">
-          <ShellLoader size="surface" />
-          <p>{C.pendingTitle}</p>
-          <p className="cv-hint">{C.pendingHint}</p>
-        </div>
-      </div>
-    )
+    return <NoticePage role="status" lead={<ShellLoader size="surface" />} title={C.pendingTitle} hint={C.pendingHint} />
   }
 
   if (state.phase === 'awaiting') {

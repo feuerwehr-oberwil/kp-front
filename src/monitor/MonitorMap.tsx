@@ -7,12 +7,10 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { appConfig } from '../config/appConfig'
-import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
+import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
 import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { MAP_GLYPHS, fc, lineFeat } from '../lib/mapView'
 import { routeBounds, type MonitorRoute } from '../lib/monitor'
-import type { LngLat } from '../types'
 import s from './Monitor.module.css'
 
 // ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
@@ -48,13 +46,17 @@ const FREE_STYLE: StyleSpecification = {
 
 const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
 
-export default function MonitorMap({ lng, lat, route, mapKey }: { lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null }) {
+export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
+  lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null
+  /** two alarms share the screen: less room around the way */
+  half?: boolean
+}) {
   const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
   // the names stay readable on top of the route
   const under = mapKey ? NAMES[0].id : undefined
   // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way.
   const view = route
-    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: 90, maxZoom: ZOOM } }
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? 60 : 90, maxZoom: ZOOM } }
     : { longitude: lng, latitude: lat, zoom: ZOOM }
   return (
     <Map key={route ? 'route' : 'place'} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
@@ -62,7 +64,7 @@ export default function MonitorMap({ lng, lat, route, mapKey }: { lng: number; l
       <QuietAttributionControl />
       {route && (
         <>
-          <Source id="route" type="geojson" data={fc([lineFeat(route.line.map((p): LngLat => [p[0], p[1]]))])}>
+          <Source id="route" type="geojson" data={{ type: 'LineString', coordinates: route.line }}>
             <Layer id="route-edge" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#0b1220', 'line-width': 15 }} />
             <Layer id="route" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#4d9dff', 'line-width': 9 }} />
           </Source>

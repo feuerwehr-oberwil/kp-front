@@ -90,12 +90,12 @@ Webhook secrets are deliberately **not** generated at install. They are write-on
 the app can verify them but never reveal them. Pre-generating an unseen value would make an intake
 look configured while no external alarm system could call it. When you connect Divera, FireHub or
 another alarm system, generate one long random value, paste it into both
-`/admin` → **Anbindungen** and the external system, and keep the handoff in that setup session.
+`/admin` → **Verbindungen** and the external system, and keep the handoff in that setup session.
 
 They go into the store rather than into `.env` for one reason: **a value in `.env` wins and locks
 its field in the browser** (§5). Minting into `.env` would hand every fresh station a page of dead
 boxes on the one screen built to keep this off SSH – keys it could never rotate at 03:00. In the
-store, the pair is rotatable at `/admin` → **Anbindungen**.
+store, the pair is rotatable at `/admin` → **Verbindungen**.
 
 This step never fails the install. If it cannot run – no `curl` on the host, an empty
 `ADMIN_SECRET`, an app that did not answer – it says exactly what is now missing and how to finish
@@ -239,7 +239,7 @@ session.
 > `ADMIN_SECRET`.
 
 1. Log in with it, so you know it works.
-2. **Change the PIN**, and do it at `/admin` → **«Mitglieder & Zugriff»** – there is no
+2. **Change the PIN**, and do it at `/admin` → **Leute › Logins** – there is no
    self-service PIN change anywhere in the field app. Setting a PIN is an admin-session
    operation ([`auth/router.py`](../backend/app/auth/router.py) · `reset_pin`), by design: PIN reset is
    out-of-band, so a stolen tablet cannot lock the crew out of its own account. The six
@@ -280,7 +280,7 @@ yours to do. Both halves have a one-command version that works against an existi
 without touching anything else: `./scripts/setup.sh --credentials` mints the **VAPID pair** into
 the credential store (§5), and
 `./scripts/setup.sh --backup-cron` installs the **backup schedule** (§6). Or set the credentials
-by hand at `/admin` → **Anbindungen** – that page is the point of them.
+by hand at `/admin` → **Verbindungen** – that page is the point of them.
 
 **From source.** A station running a published release never needs this. Anyone who has been
 told "that is already fixed on main" does:
@@ -321,46 +321,34 @@ running app. It is fail-closed: with no `ADMIN_SECRET` configured the whole surf
 and tells you why, rather than presenting a login you could fail your way past
 ([`auth/dependencies.py`](../backend/app/auth/dependencies.py) · `get_current_admin`).
 
-### Work down «Einrichtung»
+### Work down «Zu tun»
 
-The admin lands on **System & Wartung**, and on a fresh deployment the first card there is
-**«Einrichtung»** – nine rows, each naming *what stays broken while it is undone* rather than
-demanding you finish, and each a link straight to the page that fixes it.
+The admin lands on **Status**. A fresh deployment shows its open steps there: «Zu tun» holds what the
+first Einsatz needs, «Später sinnvoll» the rest. Each step names *what stays broken while it is
+undone* and opens the page that fixes it.
 
 | Row | Takes you to | Undone, that means |
 | --- | --- | --- |
 | «Name der Wehr» | Station & Karte | Login screen and Rapport show the product name, not yours |
 | «Kartenmitte» | Station & Karte | Every new Lage starts somewhere arbitrary |
 | «Brandmark hochladen» | Station & Karte | No logo on the login screen, no letterhead on the printed Rapport |
-| «Eigene Zugänge» | Mitglieder & Zugriff | Only the one seeded account from §2 can log in |
+| «Eigene Zugänge» | Logins | Only the one seeded account from §2 can log in |
 | «Personal erfassen» | Personal | Anwesenheit and Rapport stay empty lists |
-| «Fahrzeuge hinterlegen» | Fahrzeuge & Symbole | The Rapport has no grid for Ausrückzeiten |
+| «Fahrzeuge hinterlegen» | Fahrzeuge | The Rapport has no grid for Ausrückzeiten |
 | «Adresssuche eingrenzen» | Station & Karte | Address suggestions are not biased to the station's own area |
-| «SharePoint-Anbindung» | Anbindungen | Nothing is pulled from the Wehr's own folders – object plans, geodata, checklists and the Arbeitsmappe stay whatever was last loaded by hand ([`sharepoint-connector.md`](sharepoint-connector.md)) |
-| «Überwachung» | Anbindungen | `HEALTHCHECK_PING_URL` is unset, so an outage is nobody's news (§5, and [`DEPLOYMENT.md` §5.5](DEPLOYMENT.md#55-knowing-when-it-is-down)) |
-
-The card follows one rule, and it is worth knowing because it explains what is *not* on it: **it
-only ever lists things this UI can finish.** «Überwachung» used to be the exception – reported
-below the rows, outside the «x von n» count, because the ping URL was env-only and a row nobody
-could tick would have parked the card at «6 von 7» forever. It is now one of the seventeen
-credentials «Anbindungen» sets, so it is an ordinary counted row like every other
-([`SetupChecklist.tsx`](../src/admin/SetupChecklist.tsx) · `SetupChecklist`).
+| «SharePoint-Anbindung» | Verbindungen | Nothing is pulled from the Wehr's own folders – object plans, geodata, checklists and the Arbeitsmappe stay whatever was last loaded by hand ([`sharepoint-connector.md`](sharepoint-connector.md)) |
+| «Überwachung» | Verbindungen | `HEALTHCHECK_PING_URL` is unset, so an outage is nobody's news (§5, and [`DEPLOYMENT.md` §5.5](DEPLOYMENT.md#55-knowing-when-it-is-down)) |
 
 Opening incidents manually is a complete, supported setup, so «Alarmquelle» is deliberately not
 one of these rows. Divera and generic webhook intake remain optional upgrades under
-**Daten › Alarme & Einsätze** and **Anbindungen**.
+**Verbindungen**.
 
-Not every row is for every station – a Wehr that keeps no files in SharePoint will never tick
-«SharePoint-Anbindung» by doing the work. Any open row therefore also carries **«Abhaken»**,
-which records the decision in the deployment config (`setup.acknowledged`) rather than on the
-tablet it was tapped on, so the next admin on the next device sees the same card.
+Not every step is for every station. **«Abhaken»** takes one off the list. The decision is stored in
+the deployment config (`setup.acknowledged`), so the next admin on the next device sees the same list.
 
-⚠️ **A card with nothing left on it is not a finished setup.** «Eigene Zugänge» ticks as soon as
-the deployment holds more than one account – it cannot see whether the setup PIN from §2 was ever
-changed. It knows nothing about backups, HTTPS, or whether your `ADMIN_SECRET` is written down
-anywhere. And it **disappears entirely** once every row is done, making it a nudge on the way in,
-not a record to come back to. §8 is the list that decides whether you can rely on this in the
-field.
+⚠️ **An empty list is not a finished setup.** It cannot see whether the setup PIN from §2 was changed,
+whether HTTPS works, or whether your `ADMIN_SECRET` is written down. §8 is the list that decides
+whether you can rely on this in the field.
 
 ### What the browser does
 
@@ -370,23 +358,20 @@ forget.
 | Admin page | What you set there |
 | --- | --- |
 | **Station & Karte** | Name der Wehr, language, accent colour, Kommandant, map centre and zoom – and the **five** image slots, each uploaded with a live preview: **`logo`** (login screen and app brandmark), **`reportLogo`** (the letterhead on the printed Rapport, falling back to `logo` when empty), **`favicon`**, and **`iconPng192`** / **`iconPng512`** – the home-screen icons of the installed app, square PNGs at exactly those sizes (a larger square is accepted and scaled). Without the last two, a tablet that adds KP Front to its home screen shows *our* icon, not yours |
-| **Doktrin** | Standard-Funkkanal, AGT-Kontaktintervall, warning lead time |
-| **Journal** | The Verlauf text snippets that complete as you type |
-| **Rapport** | Hours rounding, the attendance merge gap, Partnerorganisationen, and your station's own Formulare |
-| **Fahrzeuge & Symbole** | The vehicle list – the rows of the Ausrückzeiten grid on the Rapport. A row needs both of its fields, in the order the page shows them: **Bezeichnung** (what the crew calls it, «TLF Steintal 11») and then **Kennung** (the short id, `tlf-11`, which auto-follows the Bezeichnung until you edit it). Incomplete or duplicate rows stay on screen with a warning instead of reaching the config, because the whole document is saved at once and one blank row would 422 every other Station page too |
-| **Alarme & Einsätze** | The alarmable Gruppen (the Alarmierungs-/Ausrückzeiten grid on the Rapport), the three clocks on an incident's life – how long before it auto-archives, before it counts as stale, and how long the capture poster still reaches it – and the outbound `alarms.webhooks` that tell a second system an incident exists |
+| **Funk & Atemschutz** | Standard-Funkkanal, Eingangsdruck, Alarmdruck, contact interval and Nachfrist, cylinder volume |
+| **Fahrzeuge** | The vehicle list – the rows of the Ausrückzeiten grid on the Rapport. A row needs both of its fields, in the order the page shows them: **Bezeichnung** (what the crew calls it, «TLF Steintal 11») and then **Kennung** (the short id, `tlf-11`, which auto-follows the Bezeichnung until you edit it). Incomplete or duplicate rows stay on screen with a warning instead of reaching the config, because the whole document is saved at once and one blank row would 422 every other Station page too |
+| **Alarmgruppen** | The alarmable Gruppen: the Alarmierungs-/Ausrückzeiten grid on the Rapport |
 | **Kartenebenen** | Reference layers with their load status – and now their editors: **upload a GeoJSON** (hydrants, Leitungskataster) and it writes both the dataset and its layer entry; paste a canton's **WMS/WMTS** template as a raster layer. Replacing a GeoJSON writes the **same dataset id**, so the layer updates in place instead of gaining a twin |
 | **Objektpläne** | The module catalogue with per-module coverage, and the Einsatzobjekte themselves: create an object, upload or replace its Modul-PDFs. Nobody types a UUID – you give the object a short, retypable key and the page hashes it to the same uuid5 the CLI derives, so a manifest later addresses *this* object instead of creating a twin |
 | **Checklisten** | The FU/EL checklist templates: upload, replace, delete, and their per-page diagram assets |
-| **Mitglieder & Zugriff** | Who may log in, with which role and which PIN; deactivate an account |
+| **Logins** | Who may log in, with which role and which PIN; deactivate an account |
 | **Personal** | The crew – hand entry, a CSV import with a downloadable template, or the workbook below |
-| **Erfassungsblatt** | The A4 paper form for the fallback case – the capture poster itself now lives under Links & Zugänge |
-| **Anbindungen** | The keys of every integration – Divera, Traccar, Web Push, speech-to-text, the two webhook intakes, the print relay and the monitor ping. Stored encrypted, live without a restart (§5) |
+| **Verbindungen** | One row per job – alarms, people, plans, vehicle tracking, push, printer, monitoring – with its keys, address, test and state in place. Several alarm paths at once are welcome. Also the addresses the station hands out (capture poster, Stations-Terminal, Atemschutz code, Statistik-Export) and the agent keys (§5) |
+| **Alle Einstellungen** | Every setting to read, also the ones without a form. Those are changed in [`station.yaml`](station-folder.md) |
 | **Arbeitsmappe** | The station's list-shaped data as one `.xlsx`: download, edit, upload back – see below |
-| **Alarmierung · Fahrzeugortung** | Connection status, test calls, the alarm pool and the vehicle positions |
-| **Links & Zugänge** | Every address the station hands out – capture poster, Einsatz-Link, Stations-Terminal, the fixed Atemschutz code and the Statistik-Export token: address, state, rotation and the printouts |
 | **Einsatzhistorie** | Every incident with status, origin, rapport state |
-| **System & Wartung** | Health, counts, storage |
+| **Status** | What needs a person, what runs, the setup steps still open, and the latest changes with an undo each |
+| **Technik** | Version, connections in detail, counts, storage |
 | **Sicherung** | Export the whole config to a file, import one back, and **restore any previous version** |
 
 **Sicherung is the safety net worth knowing about before you need it.** Every config write ever
@@ -704,7 +689,7 @@ Every integration is fail-closed: no credential means the feature is off, not br
 trio, the VAPID trio, the four speech-to-text settings, `CARTO_API_KEY`, `ALARM_WEBHOOK_SECRET`, `PRINT_AGENT_SECRET`,
 `HEALTHCHECK_PING_URL`, the Azure app registrations for the SharePoint pull, the SharePoint export
 and «Mit Microsoft anmelden», the Objektbesuche organizer key, and the station-index and
-roster-snapshot sources and tokens – are set at `/admin` → **Anbindungen**. They are stored
+roster-snapshot sources and tokens – are set at `/admin` → **Verbindungen**. They are stored
 **encrypted** in this deployment's own database (AES-256-GCM under a key derived from
 `SECRET_KEY`) and take effect **without a restart**. Three rules, once:
 
@@ -734,7 +719,7 @@ Full list and formats in [`.env.example`](../.env.example); the API is in
   account, no code. See [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md).
 - ⚠️ **Webhook secrets are created during the integration handoff, not at install.** You cannot
   read one back after saving it. Generate a long random value, paste it into
-  «Anbindungen» → «Webhooks» and the external alarm system in the same session. If the handoff
+  «Verbindungen» → «Webhooks» and the external alarm system in the same session. If the handoff
   value is lost, rotate it on both sides.
 - **Traccar** – live vehicle positions on the Lage map.
 - **Web Push** – **`./scripts/setup.sh` already did this one** on a fresh install (§1), and the
@@ -745,7 +730,7 @@ Full list and formats in [`.env.example`](../.env.example); the API is in
   docker compose exec app uv run python -m app.gen_vapid   # prints both lines
   ```
 
-  Paste **both** halves into `/admin` → «Anbindungen» → «Web Push». There is no restart: the
+  Paste **both** halves into `/admin` → «Verbindungen» → «Web Push». There is no restart: the
   value reaches its consumer on the next request. (Pasting them into `.env` instead also works,
   and is the deliberate way to lock them there – that route does need `docker compose up -d`,
   because `.env` is read once at process start.)
@@ -847,7 +832,7 @@ The rest of this section is ordered by how often it catches people.
 
 1. **`SECRET_KEY` must never change.** It signs sessions, peppers PINs, *and* is the key every
    stored integration credential is encrypted under (§5). Rotate it and you get all three at
-   once: everyone logged out, every PIN dead, and every credential in «Anbindungen» reporting
+   once: everyone logged out, every PIN dead, and every credential in «Verbindungen» reporting
    itself as «unlesbar, bitte neu setzen» with that integration off until somebody types it in
    again. It is labelled rather than silently missing, on purpose – but it is still an outage.
    Back it up with your secrets, not with your code.
@@ -905,7 +890,7 @@ are written down, whether push notifications actually arrive on a locked tablet.
       Wartung → «Verbindungen» is green**, and an alarm actually arrived on a locked tablet. That
       row is the check – not a grep of `.env`, which on a current install is empty by design
       because the pair lives in the credential store (§5).
-- [ ] If you set up the SharePoint-Pull: the **SharePoint card on `/admin` → System & Wartung**
+- [ ] If you set up the SharePoint-Pull: the **SharePoint card on `/admin` → Technik**
       shows a last *successful* sync per area, and its client-secret expiry countdown shows the
       date you expect. Put that date in the station's calendar too – Azure caps a secret at
       24 months and warns nobody when it lapses.

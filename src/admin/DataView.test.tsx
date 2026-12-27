@@ -143,32 +143,6 @@ describe('DataView — neutral states', () => {
 
     expect(await screen.findByText('Keine Objekte hinterlegt.')).toBeTruthy()
     expect(await screen.findByText('Keine Referenzdaten eingespielt.')).toBeTruthy()
-    // Two "nicht konfiguriert" badges (Divera + Traccar)
-    await waitFor(() => expect(screen.getAllByText('nicht konfiguriert').length).toBeGreaterThanOrEqual(2))
-  })
-
-  // ⚠️ The reason this exists: both pages used to report «nicht konfiguriert» and offer nothing
-  // but «Verbindung testen», which on an unconfigured instance fails by construction. The key
-  // is entered on «Anbindungen», and until the shell passed a navigator down here these two
-  // pages structurally could not say so.
-  //
-  // The Fahrzeugortung page carries it inside its «nicht eingerichtet»-Offer; the Alarmierung page
-  // absorbed it into «Anbindung einrichten» (below), because two buttons to the same page on one
-  // screen is one too many — so exactly ONE «Anbindungen öffnen» is the correct count now.
-  it('offers the way out of «nicht konfiguriert» — the tracking page links to Anbindungen', async () => {
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') return Promise.resolve({ integrations: { diveraConfigured: false } })
-      if (path === '/api/traccar/status') return Promise.resolve({ configured: false })
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-    const onNavigate = vi.fn()
-
-    render(<><AlarmProviderView onNavigate={onNavigate} /><VehicleProviderView onNavigate={onNavigate} /></>)
-
-    const buttons = await screen.findAllByRole('button', { name: 'Anbindungen öffnen' })
-    expect(buttons.length).toBe(1)
-    fireEvent.click(buttons[0])
-    expect(onNavigate.mock.calls).toEqual([['zugaenge']])
   })
 
   it('survives an errored config + failed endpoints', async () => {
@@ -186,126 +160,6 @@ describe('DataView — neutral states', () => {
     // one reports when its own status endpoint is unreachable: «nicht verfügbar», not
     // «nicht konfiguriert» — nothing is known about the credentials.
     await waitFor(() => expect(screen.getAllByText(C.stateUnavailable).length).toBe(2))
-  })
-})
-
-// «Anbindung einrichten» — the page that reports «nicht konfiguriert» now also says how.
-// What is pinned here is the three things that made the old page a dead end: the two paths are
-// both named, manual creation is named as the valid baseline, and the card is gone once an alarm
-// source works.
-//
-// ⚠️ The two webhook ADDRESSES are no longer part of that: since 2026-09-10 every address this
-// Wehr hands out is a row of «Links & Zugänge» (admin/LinksView), and this card printing them a
-// third time was the duplication that page exists to end. So the card must carry NO copy chip —
-// on either path.
-describe('DataView — die Alarmierungs-Seite richtet die Anbindung ein', () => {
-  const C = appConfig.copy.admin.data
-
-  const unconfigured = () => {
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') return Promise.resolve({ integrations: { diveraConfigured: false } })
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-  }
-
-  it('names both paths, and hands out no address of its own any more', async () => {
-    unconfigured()
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    expect(await screen.findByText(C.setupTitle)).toBeTruthy()
-    expect(C.setupCaption).toContain('manuell')
-    expect(C.setupCaption.toLowerCase()).toContain('optional')
-    expect(screen.getByText(C.setupCaption)).toBeTruthy()
-    expect(screen.getByRole('radio', { name: new RegExp(C.pathDivera) })).toBeTruthy()
-
-    // the webhook path used to print /api/alarms and /api/firehub/webhook here; both live on
-    // «Links & Zugänge» now, so what this card still owes the reader is the secret's whereabouts
-    expect(screen.getByText(C.secretTitle)).toBeTruthy()
-    expect(document.querySelectorAll('.adm-copychip').length).toBe(0)
-  })
-
-  // ⚠️ This was the only class-less anchor in /admin: a bare <a> inheriting the global anchor
-  // styling, and carrying a whole sentence as its link text where every other docs pointer in
-  // /admin is a two-word chip («Doku», «Integrations-Doku»). Copy-agnostic on purpose — what is
-  // pinned is the SHAPE (an `.adm-link` whose text is the document, with the sentence beside it),
-  // not the words, which live in the copy catalogue.
-  it('points at the field list as an .adm-link chip, not as a class-less sentence', async () => {
-    unconfigured()
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    await screen.findByText(C.setupTitle)
-    const links = [...document.querySelectorAll('.adm-card a')]
-    expect(links.length).toBe(1)
-    const doc = links[0]
-    expect(doc.classList.contains('adm-link')).toBe(true)
-    expect(doc.getAttribute('href')).toContain('ALARM-INTEGRATIONS.md')
-    // the caption around it carries the sentence; the anchor carries only the document
-    expect((doc.textContent ?? '').length).toBeLessThan((doc.closest('p')?.textContent ?? '').length)
-  })
-
-  it('switches to the Divera instructions — which need no address at all', async () => {
-    unconfigured()
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    fireEvent.click(await screen.findByRole('radio', { name: new RegExp(C.pathDivera) }))
-    expect(screen.getByText(C.diveraNote)).toBeTruthy()
-  })
-
-  it('leads to «Anbindungen», the only page that can set the secret', async () => {
-    unconfigured()
-    const onNavigate = vi.fn()
-    render(<AlarmProviderView onNavigate={onNavigate} />)
-
-    fireEvent.click(await screen.findByRole('button', { name: C.secretGo }))
-    expect(onNavigate).toHaveBeenCalledWith('zugaenge')
-  })
-
-  // ⚠️ A setup card on a working station is clutter, and one that flashes up while the status is
-  // still loading is worse — it accuses a configured instance of being unconfigured.
-  it('is absent while the status loads, and stays absent once an alarm source works', async () => {
-    let resolve!: (v: unknown) => void
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') return new Promise((r) => { resolve = r })
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-    getDiveraPool.mockResolvedValue([])
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    expect(screen.queryByText(C.setupTitle)).toBeNull()
-    resolve({ integrations: { diveraConfigured: true } })
-    expect(await screen.findByText(C.stateConnected)).toBeTruthy()
-    expect(screen.queryByText(C.setupTitle)).toBeNull()
-  })
-
-  it('offers no Verbindungstest at all while nothing is configured', async () => {
-    unconfigured()
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    expect(await screen.findByText(C.stateNotConfigured)).toBeTruthy()
-    // A probe that can only fail teaches nothing – the setup card is the whole answer here.
-    expect(screen.queryByRole('button', { name: C.testConnection })).toBeNull()
-    expect(screen.getByRole('button', { name: C.secretGo })).toBeTruthy()
-  })
-
-  it('shows a configured webhook truthfully without probing the Divera pool', async () => {
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') {
-        return Promise.resolve({
-          integrations: {
-            alarms: { provider: 'webhook', configured: true, capabilities: ['generic-webhook', 'auto-open'] },
-          },
-        })
-      }
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    // the badge carries the state only — «Webhook» was its label until the house-style pass
-    expect(await screen.findByText(C.stateConnected)).toBeTruthy()
-    expect(screen.getByText(C.webhookActive)).toBeTruthy()
-    expect(getDiveraPool).not.toHaveBeenCalled()
-    expect(screen.queryByText(C.poolUnavailable)).toBeNull()
   })
 })
 
@@ -332,47 +186,20 @@ describe('DataView — die Karten halten sich an die Hausordnung', () => {
     expect(document.querySelectorAll('.adm-card-body > .adm-brand-row')).toHaveLength(0)
   })
 
-  it('betitelt die Status-Karte genau dann, wenn die Einrichtungs-Karte daneben steht', async () => {
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') return Promise.resolve({ integrations: { diveraConfigured: false } })
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    // two cards on screen → both titled
-    expect(await screen.findByText(C.setupTitle)).toBeTruthy()
-    expect(screen.getByText(C.statusTitle)).toBeTruthy()
-
-    cleanup()
-    apiGet.mockImplementation((path: string) => {
-      if (path === '/api/config') return Promise.resolve({ integrations: { diveraConfigured: true } })
-      return Promise.reject(new ApiError(503, 'off'))
-    })
-    getDiveraPool.mockResolvedValue([])
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
-
-    // one card → it leans on the page head instead
-    expect(await screen.findByText(C.stateConnected)).toBeTruthy()
-    expect(screen.queryByText(C.statusTitle)).toBeNull()
-  })
 })
 
 describe('DataView — kein Verbindungstest ohne Anbindung', () => {
   const C = appConfig.copy.admin.data
 
-  it('Fahrzeugortung: nicht eingerichtet – kein Test, dafür der Weg zu den Zugangsdaten', async () => {
+  it('nicht eingerichtet: die Schlüssel stehen darüber, also steht hier nichts', async () => {
     apiGet.mockImplementation((path: string) => {
       if (path === '/api/traccar/status') return Promise.resolve({ configured: false })
+      if (path === '/api/config') return Promise.resolve({ integrations: { diveraConfigured: false } })
       return Promise.reject(new ApiError(503, 'off'))
     })
-    const onNavigate = vi.fn()
-
-    render(<VehicleProviderView onNavigate={onNavigate} />)
-
-    expect(await screen.findByText(C.stateNotConfigured)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: C.testConnection })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: C.openCredentials }))
-    expect(onNavigate.mock.calls).toEqual([['zugaenge']])
+    const { container } = render(<><AlarmProviderView /><VehicleProviderView /></>)
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2))
+    expect(container.textContent).toBe('')
   })
 
   it('Fahrzeugortung: eingerichtet, aber nicht erreichbar – der Test bleibt', async () => {
@@ -381,22 +208,20 @@ describe('DataView — kein Verbindungstest ohne Anbindung', () => {
       return Promise.reject(new ApiError(502, 'upstream down'))
     })
 
-    render(<VehicleProviderView onNavigate={vi.fn()} />)
+    render(<VehicleProviderView />)
 
     expect(await screen.findByText(C.positionsUnavailable)).toBeTruthy()
     expect(screen.getByRole('button', { name: C.testConnection })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: C.openCredentials })).toBeNull()
   })
 
   it('Fahrzeugortung: Status nicht abrufbar – «nicht verfügbar», Test als zweiter Versuch', async () => {
     apiGet.mockRejectedValue(new ApiError(500, 'boom'))
 
-    render(<VehicleProviderView onNavigate={vi.fn()} />)
+    render(<VehicleProviderView />)
 
     expect(await screen.findByText(C.stateUnavailable)).toBeTruthy()
     expect(screen.getByRole('button', { name: C.testConnection })).toBeTruthy()
     // Nichts sagt, dass die Zugangsdaten fehlen – also wird auch nicht dorthin geschickt.
-    expect(screen.queryByRole('button', { name: C.openCredentials })).toBeNull()
   })
 
   it('Alarmierung: eingerichtet, aber Pool nicht erreichbar – der Test bleibt', async () => {
@@ -406,21 +231,19 @@ describe('DataView — kein Verbindungstest ohne Anbindung', () => {
     })
     getDiveraPool.mockRejectedValue(new ApiError(502, 'upstream down'))
 
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
+    render(<AlarmProviderView />)
 
     expect(await screen.findByText(C.poolUnavailable)).toBeTruthy()
     expect(screen.getByRole('button', { name: C.testConnection })).toBeTruthy()
-    expect(screen.queryByText(C.setupTitle)).toBeNull()
   })
 
   it('Alarmierung: /api/config nicht abrufbar – keine Einrichtungs-Karte, aber ein Test', async () => {
     apiGet.mockRejectedValue(new ApiError(500, 'boom'))
 
-    render(<AlarmProviderView onNavigate={vi.fn()} />)
+    render(<AlarmProviderView />)
 
     expect(await screen.findByText(C.stateUnavailable)).toBeTruthy()
     // Ein nicht erreichbarer Server hat nicht gesagt, dass hier nie etwas eingerichtet wurde.
-    expect(screen.queryByText(C.setupTitle)).toBeNull()
     expect(screen.getByRole('button', { name: C.testConnection })).toBeTruthy()
   })
 })

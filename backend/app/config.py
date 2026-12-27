@@ -437,6 +437,9 @@ class Settings(BaseSettings):
     # An OSRM server for the way from the Magazin to the Einsatzort on the wall monitor
     # (app/routing.py). Empty = no route. It receives the two coordinates of each alarm.
     routing_url: str = ""
+    # Where the station's own monitoring says whether alarms still get through (app/alarm_path.py), for
+    # the wall monitor. Empty = the monitor says nothing about it.
+    alarm_status_url: str = ""
 
     # Called by the backend, never by the browser — see app/overpass.py for why that matters.
     # The default list is the one the browser used to race, unchanged — moving it behind the

@@ -639,6 +639,8 @@ export default defineConfig(({ mode }) => {
       // transpiled, only syntax is.
       target: ['es2020', 'safari15.4', 'chrome98', 'edge98', 'firefox94'],
       rolldownOptions: {
+        // a group without its dependencies needs it (below); nothing imports from our entry
+        preserveEntrySignatures: 'allow-extension',
         output: {
           // Split maplibre (~1 MB since v6, ~800 KB in v4) into its own chunk so it no longer
           // bloats the initial app chunk. pdfjs deliberately has NO group here: PdfViewport's dynamic import
@@ -659,6 +661,14 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               { name: 'maplibre', test: /\/node_modules\/maplibre-gl\/.*\.m?js$/ },
+              // What the wall monitor (src/monitor) shares with the field app, as ONE file: a second
+              // page that imports four small modules otherwise gives each its own, and every device
+              // fetches those on its first start. ⚠️ Without their dependencies: with them the group
+              // takes React, the copy and the API out of the entry.
+              {
+                name: 'wall-shared', includeDependenciesRecursively: false,
+                test: /\/src\/(lib\/(basemapLabels|offlineTiles|carto|useWakeLock|useResumingPoll|weatherCondition)\.ts|data\/cartoLabelLayers\.json)$/,
+              },
             ],
           },
         },

@@ -515,10 +515,11 @@ export interface GetOpts {
   cache?: RequestCache
   signal?: AbortSignal
   timeoutMs?: number
+  headers?: Record<string, string>
 }
 
 export function apiGet<T>(path: string, opts?: GetOpts): Promise<T> {
-  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.cache ?? 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  return request<T>(path, { method: 'GET', headers: opts?.headers, signal: opts?.signal, cache: opts?.cache ?? 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 }
 
 // Compress large JSON request bodies (the workspace blob is highly repetitive JSON —

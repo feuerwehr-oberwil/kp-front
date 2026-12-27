@@ -2,14 +2,18 @@
 
 import json
 import time
+import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 
-from app import connector_state, divera_responses, divera_wall, routing
+from app import alarm_path, connector_state, divera_responses, divera_wall, forecast, routing, wall
 from app.auth.cookies import TERMINAL_COOKIE
 from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
+from app.schemas import MonitorConfig
 
 KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
 NOW = datetime.now(UTC)
@@ -21,12 +25,18 @@ def _event(**kw) -> dict:
 
 
 @pytest.fixture(autouse=True)
+def _divera_by_webhook(monkeypatch):
+    """The alerting system of these tests, unless one says otherwise."""
+    monkeypatch.setattr(wall, "credential", lambda name: "x" if name == "divera_webhook_secret" else "")
+
+
+@pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_wall, routing):
+    for module in (divera_wall, routing, alarm_path, forecast):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_wall, routing):
+    for module in (divera_wall, routing, alarm_path, forecast):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -48,6 +58,19 @@ async def test_only_a_set_up_terminal_reads_it(client, terminal, db_session):
     assert (await client.get("/api/monitor")).status_code == 200
     client.cookies.delete(TERMINAL_COOKIE)
     assert (await client.get("/api/monitor")).status_code == 401
+
+
+async def test_the_waiting_terminal_reads_it_after_its_einsatz_closed(client, terminal, db_session):
+    """/terminal still holds the link session of the last Einsatz, which may not read this. So the page
+    asks as /monitor does (src/lib/monitor.ts): «off» leaves only the device cookie."""
+    inc = Incident(title="Brand", source="manual", status="offen", started_at=NOW)
+    db_session.add(inc)
+    await db_session.commit()
+    assert (await client.post("/api/incident-link/terminal-session", json={})).json()["status"] == "ok"
+    inc.is_archived = True
+    await db_session.commit()
+    assert (await client.get("/api/monitor", headers={"X-Incident-Link": "use"})).status_code == 403
+    assert (await client.get("/api/monitor", headers={"X-Incident-Link": "off"})).status_code == 200
 
 
 async def test_a_screen_that_keeps_asking_is_never_signed_out(client, terminal, monkeypatch):
@@ -115,14 +138,15 @@ async def test_a_waiting_second_alarm_stands_on_the_wall_and_the_newest_real_one
 
 
 async def test_the_feed_says_when_divera_stopped_answering(terminal, db_session, monkeypatch):
-    assert (await terminal.get("/api/monitor")).json()["feed"] is None  # no Divera key: nothing to report
+    assert (await terminal.get("/api/monitor")).json()["feed"] is None  # it only sends: nothing to watch
 
-    monkeypatch.setattr("app.api.monitor.credential", lambda _name: "key")
+    monkeypatch.setattr(divera_wall, "credential", lambda _name: "key")
     monkeypatch.setattr(divera_wall, "for_the_wall", lambda _now: ([], []))
     assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is False
     await connector_state.record(db_session, connector_state.DIVERA_ALARMS, ok=True)
     await db_session.commit()
     assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is True
+    assert (await terminal.get("/api/monitor")).json()["feed"]["source"] == "Divera"
 
 
 def test_a_termin_for_a_few_people_never_reaches_the_wall():
@@ -185,6 +209,51 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
     assert shown() == (["Übung"], ["Neu"])
 
 
+# --- any vendor, or none ------------------------------------------------------------------
+
+
+async def test_without_an_alerting_system_the_monitor_shows_the_einsaetze(terminal, db_session, monkeypatch):
+    monkeypatch.setattr(wall, "credential", lambda _name: "")
+    db_session.add(Incident(title="Aus der Leitstelle", source="fe2", source_ref="7", status="offen"))
+    await db_session.commit()
+    body = (await terminal.get("/api/monitor")).json()
+    assert [a["title"] for a in body["alarms"]] == ["Aus der Leitstelle"]
+    assert (body["feed"], body["events"], body["news"]) == (None, [], [])
+
+
+async def test_another_alerting_system_needs_no_change_in_the_monitor(terminal, db_session, monkeypatch):
+    class Other:
+        async def answers(self, _db, _incident_id, _now):
+            return wall.Answers(coming=5, not_coming=1, by_category=Counter({"Truppmann": 4}))
+
+        async def waiting(self, _db, now):
+            return [wall.WaitingAlarm(uuid.uuid4(), "Wartet", None, None, None, None, now, None)]
+
+        def categories(self):
+            return wall.Categories(names=["Truppmann"])
+
+        def board(self, now):
+            return [], [wall.MonitorNews(title="Hallo", text=None, at=now)]
+
+        async def feed(self, _db, now):
+            return wall.MonitorFeed(source="Anderes System", ok=True, last_success=now)
+
+    monkeypatch.setattr("app.api.monitor.source", Other)
+    db_session.add(Incident(title="Läuft", source="fe2", status="offen", started_at=NOW - timedelta(hours=1)))
+    await db_session.commit()
+    body = (await terminal.get("/api/monitor")).json()
+    assert [(a["title"], a["coming"]) for a in body["alarms"]] == [("Wartet", None), ("Läuft", 5)]
+    assert body["alarms"][1]["categories"] == [{"name": "Truppmann", "short": None, "count": 4}]
+    assert (body["feed"]["source"], body["news"][0]["title"]) == ("Anderes System", "Hallo")
+
+
+def test_no_vendor_is_named_in_the_monitor():
+    root = Path(__file__).resolve().parents[2]
+    files = [root / "backend/app/api/monitor.py", *(root / "src/monitor").glob("*"), root / "src/lib/monitor.ts"]
+    named = [f.name for f in files if ".test." not in f.name and "divera" in f.read_text().lower()]
+    assert named == []
+
+
 # --- the categories ------------------------------------------------------------------------
 
 PULL_ALL = {
@@ -210,9 +279,9 @@ PULL_ALL = {
 @pytest.mark.parametrize(
     ("chosen", "shown"),
     [
-        ([], [("Offizier", 1), ("Atemschutz", 2)]),
+        ([], [("Offizier", None, 1), ("Atemschutz", None, 2)]),
         # the station's own list, in its order, by short form too; 0 stands, and an unknown name is no 0
-        (["MA", "Atemschutz", "Taucher"], [("Maschinist", 0), ("Atemschutz", 2)]),
+        (["MA", "Atemschutz", "Taucher"], [("Maschinist", "Ma", 0), ("Atemschutz", None, 2)]),
     ],
 )
 async def test_the_categories_count_those_who_are_coming(terminal, db_session, chosen, shown):
@@ -239,7 +308,7 @@ async def test_the_categories_count_those_who_are_coming(terminal, db_session, c
     await db_session.commit()
     r = await terminal.get("/api/monitor")
     (alarm,) = r.json()["alarms"]
-    assert [(c["name"], c["count"]) for c in alarm["categories"]] == shown
+    assert [(c["name"], c["short"], c["count"]) for c in alarm["categories"]] == shown
     assert not any(i in r.text for i in ids)
 
 
@@ -312,3 +381,129 @@ async def test_a_failed_route_rests_before_it_is_asked_again(monkeypatch):
     await next(iter(routing._running.values()))
     assert routing.route((7.55, 47.51), (7.56, 47.52)) is None
     assert not routing._running
+
+
+async def test_a_page_of_the_station_is_handed_to_the_screen_and_only_over_https(terminal, db_session):
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"embed": "https://weather.example/"}}
+    await db_session.commit()
+    assert (await terminal.get("/api/monitor")).json()["embed"] == "https://weather.example/"
+    with pytest.raises(ValueError, match="https"):
+        MonitorConfig(embed="javascript:alert(1)")
+
+
+# --- the way in ----------------------------------------------------------------------------
+
+
+async def test_a_broken_way_in_is_on_the_wall_and_a_silent_status_page_is_not_fine(terminal, monkeypatch):
+    async def shown() -> dict | None:
+        body = (await terminal.get("/api/monitor")).json()["alarm_path"]
+        if alarm_path._running:
+            await alarm_path._running
+        return body
+
+    assert await shown() is None  # no status page, no word about it
+
+    monkeypatch.setattr(alarm_path.settings, "alarm_status_url", "https://status.example")
+    answers = [
+        httpx.Response(200, json={"overall": "down", "reason": "Kein Modem empfängt.", "path": []}),
+        httpx.Response(200, json={"overall": "great"}),
+        httpx.Response(503),
+    ]
+    transport = httpx.MockTransport(lambda _request: answers.pop(0))
+    ask = httpx.AsyncClient
+    monkeypatch.setattr(alarm_path.httpx, "AsyncClient", lambda **kw: ask(**kw, transport=transport))
+    clock = [1000.0]
+    monkeypatch.setattr(alarm_path.time, "monotonic", lambda: clock[0])
+    broken = {"state": "down", "reason": "Kein Modem empfängt."}
+    assert await shown() is None  # asked in the background
+    assert await shown() == broken
+    clock[0] += alarm_path.REFRESH_SECONDS  # an answer nobody understands keeps the last one
+    await shown()
+    assert await shown() == broken
+    clock[0] += alarm_path.UNKNOWN_AFTER_SECONDS
+    assert (await shown())["state"] == "unknown"
+
+
+# --- the weather ---------------------------------------------------------------------------
+
+
+def _open_meteo() -> dict:
+    """Five days in Swiss winter time, asked at 22:15 local time."""
+    midnight = int(datetime(2026, 12, 26, 23, tzinfo=UTC).timestamp())
+    n = 5 * 24
+    hourly = {
+        "time": [midnight + i * 3600 for i in range(n)],
+        "temperature_2m": [float(i) for i in range(n)],
+        "precipitation": [0.0] * n,
+        "weather_code": [3] * n,
+        "wind_gusts_10m": [float(i) for i in range(n)],
+        "wind_direction_10m": [200] * n,
+        "is_day": [0] * n,
+    }
+    hourly["precipitation"][28] = 1.2  # fell between 03:00 and 04:00 on the 28th
+    hourly["weather_code"][27] = 61
+    hourly["weather_code"][31] = 61  # drizzle in the forecast, and no millimetre of it
+    return {
+        "utc_offset_seconds": 3600,
+        "current": {
+            "time": midnight + 22 * 3600 + 900,
+            "temperature_2m": 6.1,
+            "wind_speed_10m": 3,
+            "wind_gusts_10m": 7,
+            "wind_direction_10m": 203,
+            "weather_code": 3,
+            "is_day": 0,
+        },
+        "hourly": hourly,
+        "daily": {
+            "time": [midnight + i * 86400 for i in range(5)],
+            "temperature_2m_max": [1, 2, 3, 4, 5],
+            "temperature_2m_min": [0, 0, 0, 0, 0],
+            "precipitation_sum": [0, 0, 0, 0, 0],
+            "weather_code": [61, 3, 3, 3, 3],
+            "wind_gusts_10m_max": [9, 9, 9, 9, 9],
+        },
+    }
+
+
+def test_the_forecast_runs_in_steps_of_the_stations_own_clock():
+    seen = forecast.parse(_open_meteo())
+    assert [h.at.hour for h in seen.hours] == [23, 2, 5, 8, 11, 14]  # 00, 03, 06 … local time
+    assert [(h.rain, h.code) for h in seen.hours[:3]] == [(0.0, 3), (1.2, 61), (0.0, 3)]
+    assert seen.hours[0].gust == 27  # the strongest of the three hours that follow
+    assert [d.day.isoformat() for d in seen.days] == ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
+
+
+async def test_the_weather_is_off_until_a_station_wants_it_and_an_old_one_is_not_shown(
+    terminal, db_session, monkeypatch
+):
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["latitude"])
+        return httpx.Response(200, json=_open_meteo()) if len(asked) == 1 else httpx.Response(503)
+
+    ask = httpx.AsyncClient
+    monkeypatch.setattr(forecast.httpx, "AsyncClient", lambda **kw: ask(**kw, transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(forecast.settings, "open_meteo_url", "https://weather.example")
+    clock = [1000.0]
+    monkeypatch.setattr(forecast.time, "monotonic", lambda: clock[0])
+
+    async def shown() -> dict | None:
+        body = (await terminal.get("/api/monitor")).json()["weather"]
+        if forecast._running:
+            await forecast._running
+        return body
+
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"station": [7.5618, 47.5164]}}
+    await db_session.commit()
+    assert await shown() is None and asked == []
+    row.config_json = {"monitor": {"station": [7.5618, 47.5164], "weather": True}}
+    await db_session.commit()
+    assert await shown() is None
+    assert (await shown())["now"]["temp"] == 6.1
+    assert asked == ["47.52"]  # the place is rounded before it leaves
+    clock[0] += forecast.MAX_AGE_SECONDS
+    assert await shown() is None

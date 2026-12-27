@@ -1,50 +1,47 @@
 """The wall monitor in the Magazin (`GET /api/monitor`, page `/monitor`).
 
 One read for a screen nobody operates: the running alarms with the NUMBER of people who said they
-are coming, and the Mitteilungen and next Termine while nothing runs. The credential is the Stations-Terminal's
-device cookie (api/incident_link · enrolled_terminal), so a PC that is set up as a terminal shows
-the monitor too, and renewing the terminal key ends both.
+are coming, and the Mitteilungen and next Termine while nothing runs. The credential is the
+Stations-Terminal's device cookie (api/incident_link · enrolled_terminal), so a PC that is set up as a
+terminal shows the monitor too, and renewing the terminal key ends both.
 
-⚠️ Numbers only, never a name or a personnel id: the screen hangs where
-everybody can read it. ⚠️ It opens no link session and writes nothing.
+The Einsätze are KP Front's own, whatever system alarmed them. Everything else comes from the alerting
+system through app/wall · WallSource. ⚠️ No vendor's name or module belongs in this file.
 
-An alarm that waits in the Divera pool is shown like a running Einsatz. A second alarm during an
-Einsatz is not opened by itself, and the wall must not keep quiet about it.
+⚠️ Numbers only, never a name or a personnel id: the screen hangs where everybody can read it.
+⚠️ It opens no link session and writes nothing.
+
+An alarm that waits to be opened is shown like a running Einsatz. A second alarm during an Einsatz is
+not opened by itself, and the wall must not keep quiet about it.
 """
 
 import datetime
 import uuid
-from collections import Counter
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import connector_state, divera_wall, routing
+from .. import alarm_path, forecast, routing
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
-from ..divera import alarm_time, incident_answers, person_by_ucr
-from ..divera_responses import cached_qualifications, summarise
-from ..models import ConnectorState, DiveraEmergency, Incident
+from ..models import Incident
 from ..schemas import MonitorConfig
+from ..wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, WaitingAlarm, WallSource, source
 from .config import stored_document
 from .incident_link import enrolled_terminal, open_incident_rows
 
 router = APIRouter(prefix="/monitor", tags=["monitor"])
 
-#: A waiting alarm leaves the wall after this long: it is over, or somebody forgot to discard it.
-WAITING_MAX_AGE = datetime.timedelta(hours=6)
-#: Without a list of its own a station sees at most this many Qualifikationen.
+#: Without a list of its own a station sees at most this many categories.
 CATEGORIES_SHOWN = 8
-#: Without a good answer from Divera for this long, the monitor says so. The poll runs every
-#: 30 s, during an Einsatz every 120 s.
-FEED_STALE_AFTER = datetime.timedelta(minutes=5)
 
 
 class MonitorCategory(BaseModel):
     name: str
+    #: for a narrow place on the screen
+    short: str | None
     count: int
 
 
@@ -60,55 +57,50 @@ class MonitorAlarm(BaseModel):
     #: None = no answers known, which is not the same as «nobody is coming»
     coming: int | None
     not_coming: int | None
-
-    #: how many of those coming hold each Qualifikation; one person counts in each of theirs
+    #: how many of those coming belong to each category; one person counts in each of theirs
     categories: list[MonitorCategory]
     route: routing.MonitorRoute | None
 
 
-class MonitorFeed(BaseModel):
-    ok: bool
-    last_success: datetime.datetime | None
-
-
 class MonitorOut(BaseModel):
     alarms: list[MonitorAlarm]
-    events: list[divera_wall.MonitorEvent]
-    news: list[divera_wall.MonitorNews]
-    #: None = this station has no Divera key, so there is no connection to report
+    events: list[MonitorEvent]
+    news: list[MonitorNews]
+    #: None = no alerting system that answers, so there is no connection and nobody to count
     feed: MonitorFeed | None
+    #: the station's own page for the waiting screen (monitor.embed)
+    embed: str | None
+    #: None = switched off, or not known now
+    weather: forecast.MonitorWeather | None
+    #: whether alarms still get through as far as KP Front; None = the station does not watch it
+    alarm_path: alarm_path.MonitorAlarmPath | None
     #: the station's CARTO browser key. `/api/config` gives it to a session only, and this page has
     #: none; a set-up terminal may have it (api/config · get_config).
     map_key: str | None
 
 
-def _aware(at: datetime.datetime) -> datetime.datetime:
-    return at if at.tzinfo else at.replace(tzinfo=datetime.UTC)
-
-
-def count_categories(coming: list[str], ucr_of: dict[str, str], chosen: list[str]) -> list[MonitorCategory]:
-    """How many of `coming` (our personnel ids) hold each Qualifikation. `chosen` names the station's
-    own list, shown at 0 too; a name Divera does not know is left out, because its 0 would be a lie."""
-    known = cached_qualifications()
-    if known is None or not coming:
+def count_categories(answers: Answers | None, known: Categories | None, chosen: list[str]) -> list[MonitorCategory]:
+    """The categories of those who are coming. `chosen` is the station's own list, by name or short
+    form, shown at 0 too; one the alerting system does not know is left out, because its 0 would be a
+    lie."""
+    if answers is None or answers.by_category is None or known is None or answers.coming == 0:
         return []
-    count = Counter(name for person in coming for name in known.of.get(ucr_of.get(person, ""), ()))
+    count = answers.by_category
     if not chosen:
-        return [MonitorCategory(name=n, count=count[n]) for n in known.names if count[n]][:CATEGORIES_SHOWN]
-    by_fold = known.short | {n.casefold(): n for n in known.names}
-    names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
-    return [MonitorCategory(name=n, count=count[n]) for n in names]
+        names = [n for n in known.names if count[n]][:CATEGORIES_SHOWN]
+    else:
+        by_fold = {s.casefold(): n for n, s in known.short.items()} | {n.casefold(): n for n in known.names}
+        names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
+    return [MonitorCategory(name=n, short=known.short.get(n), count=count[n]) for n in names]
 
 
 def _alarm(
-    row: Incident | DiveraEmergency,
+    row: Incident | WaitingAlarm,
     at: datetime.datetime,
-    answers: dict,
-    exercise: bool,
-    ucr_of: dict[str, str],
+    answers: Answers | None,
+    known: Categories | None,
     config: MonitorConfig,
 ) -> MonitorAlarm:
-    counts = answers.get("counts") or {}
     lat, lng = (float(row.lat), float(row.lng)) if row.lat is not None and row.lng is not None else (None, None)
     return MonitorAlarm(
         id=row.id,
@@ -117,47 +109,26 @@ def _alarm(
         text=row.text,
         lat=lat,
         lng=lng,
-        alarmed_at=_aware(at),
-        is_exercise=exercise,
-        coming=counts.get("coming"),
-        not_coming=counts.get("not_coming"),
-        categories=count_categories(answers.get("coming") or [], ucr_of, config.categories),
+        alarmed_at=at if at.tzinfo else at.replace(tzinfo=datetime.UTC),
+        is_exercise=isinstance(row, Incident) and row.is_exercise,
+        coming=answers.coming if answers else None,
+        not_coming=answers.not_coming if answers else None,
+        categories=count_categories(answers, known, config.categories),
         route=routing.route(config.station, (lng, lat) if lng is not None and lat is not None else None, row.address),
     )
 
 
-async def _alarms(db: AsyncSession, now: datetime.datetime) -> list[MonitorAlarm]:
+async def _alarms(
+    db: AsyncSession, wall: WallSource | None, config: MonitorConfig, now: datetime.datetime
+) -> list[MonitorAlarm]:
     """Everything that runs or waits: a real alarm before an Übung, then the newest first."""
-    config = (await stored_document(db))[0].monitor
-    ucr_of = {person: ucr for ucr, person in (await person_by_ucr(db)).items()}
+    known = wall.categories() if wall else None
     out = [
-        _alarm(inc, inc.started_at, await incident_answers(db, inc.id, now), inc.is_exercise, ucr_of, config)
+        _alarm(inc, inc.started_at, await wall.answers(db, inc.id, now) if wall else None, known, config)
         for inc in await open_incident_rows(db)
     ]
-    waiting = (
-        await db.execute(
-            select(DiveraEmergency).where(
-                DiveraEmergency.is_taken.is_(False),
-                DiveraEmergency.is_archived.is_(False),
-                DiveraEmergency.received_at >= now - WAITING_MAX_AGE,
-            )
-        )
-    ).scalars()
-    out += [
-        _alarm(
-            em, alarm_time(em.ts_create) or em.received_at, summarise([em.responses_json or {}]), False, ucr_of, config
-        )
-        for em in waiting.all()
-    ]
+    out += [_alarm(w, w.alarmed_at, w.answers, known, config) for w in (await wall.waiting(db, now) if wall else [])]
     return sorted(out, key=lambda a: (a.is_exercise, -a.alarmed_at.timestamp()))
-
-
-async def _feed(db: AsyncSession, now: datetime.datetime) -> MonitorFeed | None:
-    if not credential("divera_access_key"):
-        return None
-    row = await db.get(ConnectorState, connector_state.DIVERA_ALARMS)
-    last = _aware(row.last_success_at) if row and row.last_success_at else None
-    return MonitorFeed(ok=last is not None and now - last < FEED_STALE_AFTER, last_success=last)
 
 
 @router.get("", response_model=MonitorOut)
@@ -167,11 +138,16 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     await enrolled_terminal(request, response, db)
     await load_credentials(db)
     now = datetime.datetime.now(datetime.UTC)
-    events, news = divera_wall.for_the_wall(now)
+    wall = source()
+    config = (await stored_document(db))[0].monitor
+    events, news = wall.board(now) if wall else ([], [])
     return MonitorOut(
-        alarms=await _alarms(db, now),
+        alarms=await _alarms(db, wall, config, now),
         events=events,
         news=news,
-        feed=await _feed(db, now),
+        feed=await wall.feed(db, now) if wall else None,
+        embed=config.embed,
+        weather=forecast.forecast(config.station) if config.weather and not config.embed else None,
+        alarm_path=alarm_path.state(),
         map_key=credential("carto_api_key") or None,
     )

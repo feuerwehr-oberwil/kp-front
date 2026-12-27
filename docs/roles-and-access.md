@@ -262,22 +262,41 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
 
 ## The wall monitor (`/monitor`)
 
-A large screen in the Magazin shows the running alarm, or a clock, Divera's Mitteilungen and the next Termine. It has no
+A large screen in the Magazin shows the running alarm, or a clock, the Mitteilungen and the next Termine. It has no
 login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
 and renewing the terminal key ends both.
+
+The Stations-Terminal (`/terminal`) shows this same screen while no Einsatz is open, with its name and in
+the device's own theme (`src/monitor/Wall.tsx`). When an Einsatz opens, the terminal opens the app and the
+monitor shows the alarm. An alarm that waits to be opened stands on both.
 
 - **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
   are not. No name and no personnel id leaves the server for this page
   (`backend/tests/test_monitor.py`).
-- **The people categories are Divera's Qualifikationen**, counted on the server among those who are
+- **It is not tied to a vendor.** The Einsätze come from any intake. Who is coming, waiting alarms, Termine
+  and Mitteilungen come from the alerting system through one interface (`backend/app/wall.py`). Divera is
+  the one that exists. A station without it sees the Einsätze, the map and the route.
+- **The people categories** (in Divera the Qualifikationen) are counted on the server among those who are
   coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
 - **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
   the street of the address. It knows no closed road and no fire engine, so the monitor names its
   source and shows no driving time.
 - **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
 - **It writes nothing and opens no link session.**
-- **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
+- **An alarm that waits to be opened is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
+- **Two alarms share the screen**, each with its map and its answers. An Übung does not take half of it
+  from a real alarm. More than two are named below.
+- **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
+  bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes
+  counts as unknown, not as fine. The bar stands on the waiting screen only.
+- **It can show the weather.** `monitor.weather` puts a strip below the waiting screen: now, the next hours and
+  four days at `monitor.station`. Gusts of 40 km/h and more are amber. It is left out when the last answer is
+  an hour old.
+- **A station can add a page of its own.** `monitor.embed` names any https page, a weather forecast for
+  example. It stands as a strip below the waiting screen and is loaded again every hour. It cannot open
+  windows or leave its strip. It wins over the weather. An alarm or a warning takes its place.
+- **A long Mitteilung is shown in full**, page by page, 20 seconds each.
 - **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
   waiting screen.
 - **A Termin or a Mitteilung for a few people is left out**: a private one, and one for fewer than 8

@@ -16,7 +16,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import compact_reference, plan_tiles, storage
+from .. import compact_reference, plan_tiles, reference_history, storage
 from ..auth.dependencies import CurrentAdmin, OptionalUser, UserOrAdmin
 from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
@@ -712,6 +712,16 @@ async def _replace_reference(
         pinned = select(PlanRevision.version).where(PlanRevision.storage_key == old_key).limit(1)
         if (await db.execute(pinned)).first() is not None:
             old_key = None
+    if reference_history.tracked(dataset_id):
+        old_key = None  # the history keeps the old file
+        await reference_history.keep(
+            db,
+            dataset_id,
+            ds,
+            "replaced" if ds is not None else "created",
+            title=title or (ds.title if ds is not None else None),
+            actor_id=actor.id if actor else None,
+        )
     storage.replaced_in_transaction(db, new_key=key, old_key=old_key)
 
     if ds is None:
@@ -745,8 +755,7 @@ async def prune_board_templates(keep: list[str], _admin: CurrentAdmin, db: Async
     for ds in rows:
         # only ever a board template: a row under `tafel:` that is not one is nobody's to delete here
         if ds.id not in keepset and _is_board_template(ds.id):
-            if ds.storage_key:
-                storage.delete_after_commit(db, ds.storage_key)
+            await reference_history.keep(db, ds.id, ds, "deleted")
             await db.delete(ds)
             pruned.append(ds.id)
     return {"pruned": pruned}
@@ -763,8 +772,7 @@ async def prune_checklists(keep: list[str], _admin: CurrentAdmin, db: AsyncSessi
     pruned: list[str] = []
     for ds in rows:
         if ds.id not in keepset:
-            if ds.storage_key:
-                storage.delete_after_commit(db, ds.storage_key)
+            await reference_history.keep(db, ds.id, ds, "deleted")
             await db.delete(ds)
             pruned.append(ds.id)
     return {"pruned": pruned}
@@ -779,6 +787,22 @@ async def delete_inventory(vehicle: str, _admin: CurrentAdmin, db: AsyncSession 
             if ds.storage_key:
                 storage.delete_after_commit(db, ds.storage_key)
             await db.delete(ds)
+
+
+@router.delete("/{dataset_id}", status_code=204)
+async def delete_reference(dataset_id: str, _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> None:
+    """Delete ONE map layer file, checklist (or its picture) or board template – `station push
+    --remove`. Plans and vehicle photos have rules of their own (devices keep them), and what a
+    connector delivers would be back with its next run."""
+    if not dataset_id.startswith(("geo:", "checklists:", "tafel:")):
+        raise HTTPException(status_code=422, detail="Dieser Datensatz lässt sich hier nicht löschen")
+    ds = await db.get(ReferenceDataset, dataset_id)
+    if ds is None:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
+    if ds.source_type != "uploaded":
+        raise HTTPException(status_code=409, detail="Diese Datei kommt aus einer Verbindung und wäre gleich wieder da")
+    await reference_history.keep(db, ds.id, ds, "deleted")
+    await db.delete(ds)
 
 
 @router.post("/{dataset_id}/fetch")

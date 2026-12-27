@@ -3,13 +3,13 @@
 //
 //   · The same tiles come from swisstopo online and from the station's copy on the device
 //     (lib/native/basemapSync), so the map looks the same with and without a network.
-//   · No swisstopo font or icon: the names are set in our own Noto Sans (lib/mapView · MAP_GLYPHS).
+//   · No swisstopo font or icon: the names are set in our own Noto Sans (lib/basemapLabels · MAP_GLYPHS).
 //   · The tiles end at the border: the country is laid on a ground of its own colour, so abroad does
 //     not look like an empty field, and a station abroad keeps CARTO.
 import type { ExpressionSpecification, FillLayerSpecification, FilterSpecification, LayerSpecification, LineLayerSpecification, SymbolLayerSpecification } from 'maplibre-gl'
 import type * as Browser from '../lib/swissMap'
 import { deploymentDefaultCenter } from '../lib/deploymentConfig'
-import { MAP_GLYPHS } from '../lib/mapView'
+import { MAP_GLYPHS } from '../lib/basemapLabels'
 import { VECTOR_TILE_MAX_ZOOM } from '../lib/offlineTiles'
 
 const TILES = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/{z}/{x}/{y}.pbf'

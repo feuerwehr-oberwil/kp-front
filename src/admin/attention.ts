@@ -1,6 +1,6 @@
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, formatTime } from '../lib/format'
-import { Card, EmptyState, fmtDateTime } from './ui'
+import { fmtDateTime } from './ui'
 import { connectorLabel } from './connectorLabel'
 
 /** One row of `/api/system` · `attention` (backend app/attention.py · Item). */
@@ -22,7 +22,7 @@ function sinceText(iso: string): string {
 }
 
 /** What a row says; the server's own error line goes under it, as on the connector table. */
-function rowText(item: AttentionItem): string {
+export function attentionText(item: AttentionItem): string {
   const C = appConfig.copy.admin.system
   const since = item.since ? sinceText(item.since) : ''
   switch (item.area) {
@@ -43,23 +43,13 @@ function rowText(item: AttentionItem): string {
   }
 }
 
-/**
- * «Braucht Aufmerksamkeit» – the top card of the System tab (hunt 11.12.2026, kp-front-1): what a
- * person has to look at, from the same list the heartbeat fails the external monitor with (backend
- * app/attention.py). `items` null: the server's read failed – never shown as «Alles in Ordnung».
- */
-export function AttentionCard({ items }: { items: AttentionItem[] | null }) {
-  const C = appConfig.copy.admin.system
-  return (
-    <Card title={C.attentionTitle} tip={C.attentionTip}>
-      {items === null && <EmptyState message={C.notAvailable} />}
-      {items?.length === 0 && <p className="adm-hint">{C.attentionEmpty}</p>}
-      {items?.map((item, i) => (
-        <div key={`${item.area}:${item.connector ?? ''}:${i}`} role="status">
-          <p className="adm-hint">{rowText(item)}</p>
-          {item.error && <p className="adm-card-cap">{item.error}</p>}
-        </div>
-      ))}
-    </Card>
-  )
+/** Where a row is dealt with: a page id, or a job of Verbindungen (`verbindungen#<job>`). */
+export function attentionTarget(item: AttentionItem): string {
+  if (item.area === 'archive' || item.area === 'report_keep') return 'einsaetze'
+  if (item.area === 'print') return 'verbindungen#print'
+  if (item.area === 'client_errors') return 'system'
+  if (item.connector === 'traccar') return 'verbindungen#ortung'
+  if (item.connector === 'divera_personnel' || item.connector === 'roster_snapshot') return 'verbindungen#personal'
+  if (item.connector?.startsWith('divera')) return 'verbindungen#alarme'
+  return 'system'
 }
