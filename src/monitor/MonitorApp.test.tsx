@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: null, feed: { ok: true, last_success: NOW.toISOString() }, ...over,
+  alarms: [], events: null, feed: { ok: true, last_success: NOW.toISOString() }, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)

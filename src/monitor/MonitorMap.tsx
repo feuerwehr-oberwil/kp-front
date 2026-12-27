@@ -1,12 +1,16 @@
 // The Einsatzort on the wall monitor and the way there from the Magazin, no input. A chunk of its own: the
 // screen itself stands without waiting for MapLibre.
+import { useMemo } from 'react'
+import type { StyleSpecification } from 'maplibre-gl'
 import Map, { Layer, Marker, Source } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { appConfig } from '../config/appConfig'
+import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
+import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { fc, lineFeat } from '../lib/mapView'
+import { MAP_GLYPHS, fc, lineFeat } from '../lib/mapView'
 import { routeBounds, type MonitorRoute } from '../lib/monitor'
 import type { LngLat } from '../types'
 import s from './Monitor.module.css'
@@ -15,40 +19,52 @@ import s from './Monitor.module.css'
 // level and drew the other, which left a blank strip.
 const ZOOM = 16.7
 
-// swisstopo's grey map, not the app's CARTO base: CARTO needs the station's key, and `/api/config`
-// gives that to a signed-in session only. The swapped brightness turns the light
-// map dark, dim enough for the pin to stand out. A tile that expires without a network stays
-// (`refreshExpiredTiles`).
-const STYLE = {
-  version: 8 as const,
+/** Street names for somebody who stands across the room. */
+const NAMES = labelLayers('names', 'names', true, 2.4)
+
+/** The Karte's own dark base: CARTO's unlabelled raster with the names as vector text on top. */
+const kpStyle = (key: string): StyleSpecification => ({
+  version: 8,
+  glyphs: MAP_GLYPHS,
+  sources: {
+    base: { type: 'raster', tileSize: 256, maxzoom: 20, tiles: cartoRasterTiles('dark_nolabels', undefined, key), attribution: '© CARTO, © OpenStreetMap-Mitwirkende' },
+    names: { type: 'vector', tiles: LABEL_TILES, maxzoom: LABEL_MAXZOOM, attribution: LABEL_ATTRIBUTION },
+  },
+  layers: [{ id: 'base', type: 'raster', source: 'base' }, ...NAMES],
+})
+
+// For a station without a CARTO key: swisstopo's grey map needs none. The swapped brightness turns
+// the light map dark.
+const FREE_STYLE: StyleSpecification = {
+  version: 8,
   sources: {
     base: {
-      type: 'raster' as const, tileSize: 256, maxzoom: 19, attribution: '© swisstopo',
+      type: 'raster', tileSize: 256, maxzoom: 19, attribution: '© swisstopo',
       tiles: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg'],
     },
   },
-  layers: [{
-    id: 'base', type: 'raster' as const, source: 'base',
-    paint: { 'raster-brightness-min': 0.52, 'raster-brightness-max': 0.07 },
-  }],
+  layers: [{ id: 'base', type: 'raster', source: 'base', paint: { 'raster-brightness-min': 0.52, 'raster-brightness-max': 0.07 } }],
 }
 
 const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
 
-export default function MonitorMap({ lng, lat, route }: { lng: number; lat: number; route: MonitorRoute | null }) {
+export default function MonitorMap({ lng, lat, route, mapKey }: { lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null }) {
+  const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
+  // the names stay readable on top of the route
+  const under = mapKey ? NAMES[0].id : undefined
   // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way.
   const view = route
     ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: 90, maxZoom: ZOOM } }
     : { longitude: lng, latitude: lat, zoom: ZOOM }
   return (
     <Map key={route ? 'route' : 'place'} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
-      mapStyle={STYLE} initialViewState={view} style={{ position: 'absolute', inset: 0 }}>
+      mapStyle={style} initialViewState={view} style={{ position: 'absolute', inset: 0 }}>
       <QuietAttributionControl />
       {route && (
         <>
           <Source id="route" type="geojson" data={fc([lineFeat(route.line.map((p): LngLat => [p[0], p[1]]))])}>
-            <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': '#0b1220', 'line-width': 15 }} />
-            <Layer id="route" type="line" layout={ROUND} paint={{ 'line-color': '#4d9dff', 'line-width': 9 }} />
+            <Layer id="route-edge" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#0b1220', 'line-width': 15 }} />
+            <Layer id="route" beforeId={under} type="line" layout={ROUND} paint={{ 'line-color': '#4d9dff', 'line-width': 9 }} />
           </Source>
           <Marker longitude={route.line[0][0]} latitude={route.line[0][1]} anchor="center">
             <span className={s.station}>{appConfig.copy.monitor.station}</span>

@@ -7029,6 +7029,8 @@ export interface components {
             /** Events */
             events: components["schemas"]["MonitorEvent"][] | null;
             feed: components["schemas"]["MonitorFeed"] | null;
+            /** Map Key */
+            map_key: string | null;
         };
         /** MonitorRoute */
         MonitorRoute: {

@@ -23169,13 +23169,25 @@
                 "type": "null"
               }
             ]
+          },
+          "map_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Key"
           }
         },
         "type": "object",
         "required": [
           "alarms",
           "events",
-          "feed"
+          "feed",
+          "map_key"
         ],
         "title": "MonitorOut"
       },

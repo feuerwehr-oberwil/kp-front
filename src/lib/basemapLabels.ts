@@ -42,13 +42,14 @@ export function scaleTextSize(size: TextSize, f: number): TextSize {
   return size
 }
 
-/** The label layers for one source, ids `<prefix>-<CARTO id>`, painted for the theme. */
-export function labelLayers(source: string, idPrefix: string, night: boolean): SymbolLayerSpecification[] {
+/** The label layers for one source, ids `<prefix>-<CARTO id>`, painted for the theme. `scale` is for a
+ *  screen that is read from across a room (monitor/MonitorMap). */
+export function labelLayers(source: string, idPrefix: string, night: boolean, scale = LABEL_SCALE): SymbolLayerSpecification[] {
   return LAYERS.map((l) => ({
     ...l,
     id: `${idPrefix}-${l.id}`,
     source,
-    layout: { ...l.layout, ...(l.layout?.['text-size'] != null && { 'text-size': scaleTextSize(l.layout['text-size'], LABEL_SCALE) }) },
+    layout: { ...l.layout, ...(l.layout?.['text-size'] != null && { 'text-size': scaleTextSize(l.layout['text-size'], scale) }) },
     paint: night ? { ...l.paint, ...NIGHT_PAINT } : l.paint,
   }))
 }

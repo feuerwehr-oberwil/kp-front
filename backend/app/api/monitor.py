@@ -76,6 +76,9 @@ class MonitorOut(BaseModel):
     events: list[divera_events.MonitorEvent] | None
     #: None = this station has no Divera key, so there is no connection to report
     feed: MonitorFeed | None
+    #: the station's CARTO browser key. `/api/config` gives it to a session only, and this page has
+    #: none; a set-up terminal may have it (api/config · get_config).
+    map_key: str | None
 
 
 def _aware(at: datetime.datetime) -> datetime.datetime:
@@ -163,4 +166,9 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     await enrolled_terminal(request, response, db)
     await load_credentials(db)
     now = datetime.datetime.now(datetime.UTC)
-    return MonitorOut(alarms=await _alarms(db, now), events=divera_events.upcoming(now), feed=await _feed(db, now))
+    return MonitorOut(
+        alarms=await _alarms(db, now),
+        events=divera_events.upcoming(now),
+        feed=await _feed(db, now),
+        map_key=credential("carto_api_key") or None,
+    )

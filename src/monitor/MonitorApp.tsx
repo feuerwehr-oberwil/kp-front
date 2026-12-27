@@ -48,8 +48,8 @@ function Answers({ alarm }: { alarm: MonitorAlarm }) {
   )
 }
 
-function AlarmScreen({ alarm, others, now, answers }: {
-  alarm: MonitorAlarm; others: MonitorAlarm[]; now: number
+function AlarmScreen({ alarm, others, now, answers, mapKey }: {
+  alarm: MonitorAlarm; others: MonitorAlarm[]; now: number; mapKey: string | null
   /** whether this station's alarms can be answered at all */
   answers: boolean
 }) {
@@ -77,7 +77,7 @@ function AlarmScreen({ alarm, others, now, answers }: {
           {alarm.lat !== null && alarm.lng !== null
             ? (
               <MonitorBoundary key={alarm.id} fallback={<p className={s.quiet}>{C.noMap}</p>}>
-                <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} route={alarm.route} /></Suspense>
+                <Suspense fallback={null}><MonitorMap lng={alarm.lng} lat={alarm.lat} route={alarm.route} mapKey={mapKey} /></Suspense>
               </MonitorBoundary>
             )
             : <p className={s.quiet}>{C.noPlace}</p>}
@@ -169,7 +169,7 @@ function Monitor() {
     <div className={s.wall}>
       <IconSprite />
       {refused ? <Refused disabled={refused === 403} />
-        : alarm ? <AlarmScreen alarm={alarm} others={others} now={now} answers={data?.feed != null} />
+        : alarm ? <AlarmScreen alarm={alarm} others={others} now={now} answers={data?.feed != null} mapKey={data?.map_key ?? null} />
           : data ? <WaitingScreen data={data} now={now} />
             : staleSince === null ? <Splash /> : null}
       {staleSince !== null && !refused && (
