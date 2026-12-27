@@ -25,6 +25,8 @@ import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { TERMINAL_PATH } from '../lib/linkMode'
+import { useUnattendedUpdates } from '../lib/unattended'
+import { useWakeLock } from '../lib/useWakeLock'
 import {
   STANDING_POLL_MS,
   exchangeStandingToken,
@@ -240,6 +242,12 @@ export default function StandingApp({ token }: { token: string | null }) {
     void run()
     return () => { alive = false; if (timer !== undefined) clearTimeout(timer) }
   }, [tok, terminal, tick])
+
+  // Nobody sits at the terminal while it waits, so it stays lit and takes a new build by itself. During
+  // an Einsatz the app decides about the screen (IncidentWorkspace), and no build is applied. A crash
+  // starts the page again (components/ErrorBoundary).
+  useWakeLock(terminal && state.phase !== 'ok')
+  useUnattendedUpdates(terminal && (state.phase === 'idle' || state.phase === 'failed'))
 
   if (state.phase === 'ok') {
     // Keyed by the Einsatz: a new resolution is a new session cookie, and the AuthProvider

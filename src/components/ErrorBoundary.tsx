@@ -5,6 +5,8 @@ import { clearCrash, isLooping, recordCrash, type CrashRecord } from '../lib/cra
 import { idbDel } from '../lib/idb'
 import { recordTrouble } from '../lib/trouble'
 import { Icon } from '../lib/icons'
+import { TERMINAL_PATH } from '../lib/linkMode'
+import { reloadAfterCrash } from '../lib/unattended'
 
 // The ROOT boundary's repeat-crash escape («App zurücksetzen»): drop the two shell caches that a
 // deterministic root throw can come from — the cached incident list (lib/api/incidents ·
@@ -84,6 +86,8 @@ export class ErrorBoundary extends Component<Props, State> {
     // operator can say what they were doing. Asked later, on the launcher — never here.
     recordTrouble(isLooping(crash, this.props.scopeId ?? '', Date.now()) ? 'crashLoop' : 'crash')
     this.setState({ crash })
+    // the station PC has nobody to tap «Neu laden», and it holds no edits
+    if (window.location.pathname === TERMINAL_PATH) reloadAfterCrash()
   }
 
   render() {

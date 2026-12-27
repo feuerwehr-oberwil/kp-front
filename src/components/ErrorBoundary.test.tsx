@@ -10,6 +10,9 @@ import { clearCrash, readCrash, recordCrash } from '../lib/crashLoop'
 const idbDel = vi.fn(async (_key: string) => {})
 vi.mock('../lib/idb', () => ({ idbDel: (k: string) => idbDel(k) }))
 
+const reloadAfterCrash = vi.hoisted(() => vi.fn())
+vi.mock('../lib/unattended', () => ({ reloadAfterCrash }))
+
 // This fallback IS the recovery surface. Before, its only action was «Neu laden» — which boot
 // answers by auto-reopening the very incident that just crashed, so a data-driven throw became a
 // loop with no way out (the landing list is unreachable while an incident is active, and the only
@@ -54,6 +57,14 @@ afterEach(() => {
 })
 
 describe('ErrorBoundary — recovery affordances', () => {
+
+  it.each([['/terminal', 1], ['/', 0], ['/l/s-secret', 0]])('on %s starts again by itself %i times', (path, times) => {
+    window.history.replaceState(null, '', path)
+    reloadAfterCrash.mockClear()
+    render(<ErrorBoundary scopeId="inc-1"><Boom /></ErrorBoundary>)
+    expect(reloadAfterCrash).toHaveBeenCalledTimes(times)
+    window.history.replaceState(null, '', '/')
+  })
 
   it('shows only reload at the root (no incident scope to escape from)', () => {
     render(<ErrorBoundary><Boom /></ErrorBoundary>)
