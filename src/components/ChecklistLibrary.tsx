@@ -289,10 +289,10 @@ export function ChecklistLibrary({ query }: { query: string }) {
   const upLabel = up?.kind === 'device' ? up.id : appConfig.copy.modes.checklists
   return (
     <div className={l.lib}>
-      <BackRow label={upLabel} onClick={() => setSel(up)} />
+      <BackRow bar label={upLabel} onClick={() => setSel(up)} />
       {/* the device page names itself under its picture */}
       {pageTitle !== null && (
-        <div className={l.pageHead}>
+        <div className={l.pageHead} data-bar="">
           <h2 className={l.pageTitle}>{pageTitle}</h2>
           {open.kind === 'entry' && open.entry.hazardColor && (
             <span className={cx(s['cl-head-hz'], s[`hz-${open.entry.hazardColor}`])}>

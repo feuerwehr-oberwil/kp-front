@@ -21,6 +21,8 @@ export function askSwipe(): Step {
 const PAINT_MS = 700
 
 export function stepBack(): Promise<void> {
+  // the page closed by itself under the finger: one more step would leave the app
+  if (appHistoryDepth() === 0) return Promise.resolve()
   return new Promise((done) => {
     // a menu's entry under the page is walked over first: paint only counts where the walk ends
     window.addEventListener('popstate', () => whenSettled(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))), { once: true })

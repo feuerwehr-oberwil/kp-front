@@ -101,9 +101,13 @@ export function ListGroup({ label, count, end, look, bare, className, children }
 
 /** THE way one level up: «‹ Label», naming where it goes («‹ TLF», «‹ Checkliste») – never a
  *  bare «Zurück». Quiet (ink-dim, no frame), --tap tall, at the top of the page it leaves. */
-export function BackRow({ label, onClick, className }: { label: ReactNode; onClick: () => void; className?: string }) {
+export function BackRow({ label, onClick, className, bar }: {
+  label: ReactNode; onClick: () => void; className?: string
+  /** it stands over the scrolled page: the iPhone app's swipe leaves it in place (lib/swipePicture) */
+  bar?: boolean
+}) {
   return (
-    <button type="button" className={cx('back-row', className)} onClick={onClick}>
+    <button type="button" className={cx('back-row', className)} data-bar={bar ? '' : undefined} onClick={onClick}>
       <Icon id="chevron-left" />{label}
     </button>
   )

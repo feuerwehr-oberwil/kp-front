@@ -60,6 +60,9 @@ it('a page opened from a menu goes back to the page without the menu, and leaves
   await waitFor(() => expect(app.appHistoryDepth()).toBe(0))
   expect(app.askSwipe()).toBeNull()
   expect(hasStep).toBe(false)
+  const back = vi.spyOn(window.history, 'back')
+  await app.stepBack()
+  expect(back).not.toHaveBeenCalled()
 })
 
 it('a sheet opened by a new tap right after another one closed has its own picture', async () => {
