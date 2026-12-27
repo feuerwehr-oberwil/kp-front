@@ -42,6 +42,7 @@ Response contract (GET with a session and PUT return the SAME projection ``Deplo
       "version": str,                    # opaque token of the STORED document — send it back as
                                          # If-Match on the next PUT (see put_config)
       "appsMin": { str: str },           # per store the oldest app that is still good (APPS_MIN)
+      "dataVersion": int,                # the newest workspace version whose data may be written
       "warnings": [str]                  # PUT only: keys the schema dropped, layers that cannot
                                          # resolve. Always [] on GET.
     }
@@ -97,6 +98,7 @@ from ..schemas import (
     stored_config_for_write,
 )
 from ..station_file import render
+from ..workspace_kinds import DATA_VERSION_ON
 
 logger = logging.getLogger(__name__)
 
@@ -311,6 +313,7 @@ def _projection(
             "categoryLabels": CATEGORY_LABELS,
             "version": version,
             "appsMin": APPS_MIN,
+            "dataVersion": DATA_VERSION_ON,
             "warnings": warnings or [],
         },
         context=serve_context(),

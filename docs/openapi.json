@@ -20013,6 +20013,17 @@
             ],
             "title": "Appsmin"
           },
+          "dataVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataversion"
+          },
           "warnings": {
             "items": {
               "type": "string"
