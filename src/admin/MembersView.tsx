@@ -327,7 +327,7 @@ type Async =
   | { kind: 'error'; detail: string }
 
 /**
- * «Mitglieder & Zugriff» — the login accounts, not the Personenstamm. The page head names it;
+ * Leute › Logins — the login accounts, not the Personenstamm. The page head names it;
  * the single card below carries only its caption.
  *
  * ⚠️ The amber notice about the shipped `fu` account is GONE (10.09.2026): a username is not a

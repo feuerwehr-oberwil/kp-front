@@ -119,6 +119,9 @@ rules that break silently.
 - **A setting, station data, geodata, coordinates** → [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md):
   device pref vs station doctrine (`/admin` only) vs per-incident; station data is never bundled;
   WGS84 `[lng, lat]` wherever the map renders; credentials via `app.credentials.get`.
+- **The Verwaltung, `station.yaml`, agent keys** → [`docs/station-folder.md`](docs/station-folder.md): a
+  setting gets a form only if a volunteer changes it without help. ⚠️ A new admin route is closed to
+  agent keys until `auth/agent_keys.py` lists it.
 - **Roles, links, admin** → [`docs/roles-and-access.md`](docs/roles-and-access.md).
 - **The Präsentationsmodus** (presenting, following, «Zeigen» pointers) → [`docs/presentation.md`](docs/presentation.md):
   ⚠️ none of it is record or synced. The view link can signal and must never write.

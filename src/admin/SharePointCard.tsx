@@ -171,7 +171,7 @@ export function SharePointCard({
   }
 
   // «Verbindung testen» — the setupOf()-gated pattern DataView's provider pages use (unconfigured
-  // hides the probe and offers Anbindungen, configured-but-unreachable keeps it), applied to a
+  // hides the probe and offers Verbindungen, configured-but-unreachable keeps it), applied to a
   // connector whose OWN status already tells credentials and folders apart: here that fact is
   // simply `status.credentials`, since the probe (api/sharepoint · POST /probe) only needs a
   // token — it works with zero folders configured, exactly like this button does.
@@ -252,7 +252,7 @@ export function SharePointCard({
                     </td>
                     <td>
                       {/* Label-less: the first cell already names the area, so the badge is
-                          dot + state only (same idiom as CredentialsView/MembersView). */}
+                          dot + state only (same idiom as Credentials/MembersView). */}
                       <StatusBadge
                         tone={areaTone(a.status)}
                         label=""

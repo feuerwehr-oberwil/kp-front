@@ -82,7 +82,7 @@ export interface SystemResponse {
   /** empty on every ordinary day; null when the server's read failed; absent from a server older
    *  than this page (read as empty) */
   loginLocks?: SystemLoginLock[] | null
-  /** «Einrichtung», derived server-side — see SetupChecklist. */
+  /** «Einrichtung», derived server-side — see setupSteps. */
   setup: SetupState | null
   /** «Braucht Aufmerksamkeit» (backend app/attention.py): null when the server's read failed;
    *  absent from a server older than this page (no card) */

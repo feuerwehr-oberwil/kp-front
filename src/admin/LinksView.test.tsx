@@ -2,13 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-// «Links & Zugänge» is six surfaces in one list — one RECORD CARD per address since the admin
+// «Verbindungen» is six surfaces in one list — one RECORD CARD per address since the admin
 // got its one grammar (13.09.) — and what the consolidation can get wrong is exactly what is
 // pinned here:
 //
 //   · every configured card shows ITS OWN address, once — four cards built from four endpoints
 //     is four chances to hand out the wrong one, or the same one twice.
-//   · the page is ADDRESSES. The Einsatz-Link minting key left for «Anbindungen» on
+//   · the page is ADDRESSES. The Einsatz-Link minting key left for «Verbindungen» on
 //     2026-09-11 because it never had one, and the test below holds it gone: not merely
 //     invisible, but not even fetched from here.
 //   · ⚠️ THE TWO GENERAL GUARDS, and the reason they are written over ALL cards rather than per
@@ -56,7 +56,7 @@ const COMMON = appConfig.copy.admin.common
  *  else's address is visible as such.
  *
  *  ⚠️ `/api/incident-link/secret` is deliberately NOT in here: the minting key belongs to
- *  «Anbindungen» now, and a GET for it from this page falls into the rejection below. */
+ *  «Verbindungen» now, and a GET for it from this page falls into the rejection below. */
 const KEYS: Record<string, string> = {
   '/api/capture/secret': 'cap-1',
   '/api/incident-link/terminal/secret': 'term-1',
@@ -86,7 +86,7 @@ const chips = (card: HTMLElement): string[] =>
 const labels = (card: HTMLElement): string[] =>
   [...card.querySelectorAll('.lnk-rec-lbl')].map((l) => l.textContent ?? '').filter(Boolean)
 
-describe('Links & Zugänge — one card per address', () => {
+describe('Verbindungen — one card per address', () => {
   it('gives every configured card its own address, exactly once', async () => {
     server(() => true)
     render(<LinksView />)

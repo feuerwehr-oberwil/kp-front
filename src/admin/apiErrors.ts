@@ -69,12 +69,12 @@ export function rejectedFieldLabel(path: string): string {
     // by the column that shows it, on the page that column is on.
     'incidentArchive': { field: A.incidentHistory.archive.column, page: P.einsaetze.title },
     // File-only sections (docs/CONFIGURATION.md · «Where each path is edited»): named, no page.
-    // The SharePoint folders are shown on System & Wartung, never edited there.
+    // The SharePoint folders are shown on Technik, never edited there.
     'alarmKeywords': { field: A.backup.fieldAlarmKeywords, page: A.backup.fieldAlarmKeywords },
     'sharepoint': { field: A.system.sharepoint, page: P.verbindungen.title },
     'access': { field: A.backup.fieldAccess, page: A.backup.fieldAccess },
     'monitor': { field: A.backup.fieldMonitor, page: A.backup.fieldMonitor },
-    // the «Einrichtung» card's hand ticks («Abhaken», SetupChecklist) – the one of the four a page writes
+    // the «Einrichtung» card's hand ticks («Abhaken», setupSteps) – the one of the four a page writes
     'setup': { field: A.backup.fieldSetup, page: P.status.title },
   }
   // Longest matching prefix wins, so a row path (`report.links.0.title`) resolves to the

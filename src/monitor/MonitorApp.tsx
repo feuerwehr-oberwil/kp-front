@@ -1,6 +1,6 @@
 // The wall monitor in the Magazin (/monitor). A screen nobody operates: a clock and the next
 // Termine while nothing runs, the alarm the moment one comes in. The device is set up once as a
-// Stations-Terminal (Verwaltung · Links & Zugänge); after that the address is enough.
+// Stations-Terminal (Verwaltung · Verbindungen); after that the address is enough.
 //
 // ⚠️ It must never look current when it is not. A red bar says since when the server has not
 // answered, over whatever stood there last (lib/useMonitor).

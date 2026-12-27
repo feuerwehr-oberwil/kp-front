@@ -194,7 +194,7 @@ type ServerState =
   | { kind: 'ok'; data: SystemResponse }
 
 /**
- * System & Wartung — a READ-OUT, not a settings page, and it deliberately stays cards.
+ * Technik — a READ-OUT, not a settings page, and it deliberately stays cards.
  *
  * ⚠️ Nothing here is a setting: Systemzustand, Verbindungen, Bestand and Speicher are
  * measurements the server took, and the only two controls on the page are actions

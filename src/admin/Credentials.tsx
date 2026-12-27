@@ -183,7 +183,7 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
  * on the shared secret trio instead (ui · useSecret — GET `/api/incident-link/secret`, POST
  * `…/rotate`, DELETE), which is why it is a component of its own rather than a row in the loop.
  *
- * ⚠️ And it does not belong on «Links & Zugänge», where it stood until 2026-09-11: that page is
+ * ⚠️ And it does not belong on «Verbindungen», where it stood until 2026-09-11: that page is
  * addresses, and this key has none. The alerting system SIGNS a per-incident token with it and
  * puts the result in the alarm (`/l/<token>`) — one token per Einsatz, minted by whoever has the
  * key, exactly as the app itself does from a running Einsatz. So there is no station-level URL

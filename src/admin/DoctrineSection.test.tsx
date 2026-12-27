@@ -98,8 +98,7 @@ describe('the doctrine numbers are integers on the backend, so a fraction never 
   })
 })
 
-// «Funkkanal (Standard)» took 999 under a «Funkkanal max» of 99 and the autosave pushed it to every
-// device (sweep F.4, 23.10.2026). The default channel lives inside the station's own range.
+// The default channel lives inside the station's own Funkkanal range: every device takes it as it is stored.
 describe('the default Funkkanal stays inside the station\'s Funkkanal min/max', () => {
   const D = appConfig.copy.admin.doctrine
   const RANGED = { ...STATION, doctrine: { ...STATION.doctrine, funkkanalMin: 1, funkkanalMax: 99 } }

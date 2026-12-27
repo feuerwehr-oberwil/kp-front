@@ -42,7 +42,7 @@ const NAMES_SHOWN = 5
 /** The roster-snapshot connector's own lines under its status badge on System › Verbindungen.
  *
  *  ⚠️ The only roster-snapshot UI there is, on purpose (owner, 08.10.2026: «as little active
- *  changes as possible»): the source is set on Anbindungen like every credential, the policy
+ *  changes as possible»): the source is set on Verbindungen like every credential, the policy
  *  (interval, deactivation cap) in the config document, and what a run did is read HERE. Two
  *  buttons, both admin-only server-side: «Jetzt abrufen», and — only while a run is held by the
  *  deactivation cap — «Abgänge übernehmen», which is the human decision the hold waits for. */
