@@ -96,7 +96,7 @@ describe('HelpOverlay · the clip line under a section title (lib/lernen)', () =
     expect(link.href).toBe('https://lernen.kp-front.ch/?app=front&clip=trupps-anmelden')
     expect(link.target).toBe('_blank')
     expect(link.rel).toBe('noopener')
-    expect(link.textContent).toBe('Video: Trupp anmelden · 1:33')
+    expect(link.textContent).toBe('Video: Trupp anmelden · 1:38')
   })
 
   it('draws no line for a section without a clip', () => {
