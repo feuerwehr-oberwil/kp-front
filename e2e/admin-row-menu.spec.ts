@@ -4,7 +4,7 @@ import { test, expect, openApp } from './helpers'
 // unreachable (shipped in v0.6.0): the kebab (⋮) menu opened, Base UI portalled its popup to
 // <body>, and the popup painted BEHIND the admin shell (`.adm` is position:fixed, z-index:100).
 // Nothing was visible and nothing was clickable — Bearbeiten, Rolle ändern, Deaktivieren and
-// PIN zurücksetzen were all dead on «Mitglieder & Zugriff» and on «Personal».
+// PIN zurücksetzen were all dead on «Logins» and on «Personal».
 //
 // A screenshot cannot catch this and neither can jsdom (it has no compositor), so the check is
 // the one that found it: open the menu, then ask the browser what is ACTUALLY on top at the
@@ -26,11 +26,11 @@ test.describe('admin row action menu', () => {
     await expect(page.locator('.adm')).toBeVisible()
 
     await page.locator('summary').filter({ hasText: 'Personal & Zugriff' }).click()
-    await page.getByRole('link', { name: 'Mitglieder & Zugriff' }).click()
+    await page.getByRole('link', { name: 'Logins' }).click()
     await expect(page).toHaveURL(/\/admin\/personal\/mitglieder$/)
     // Deep links must boot the admin gate and page after a real network reload too.
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Mitglieder & Zugriff' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Logins' })).toBeVisible()
     const kebab = page.locator('.adm-menu-btn').first()
     await expect(kebab, 'seeded members should render at least one row').toBeVisible()
     await kebab.click()

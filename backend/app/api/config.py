@@ -96,6 +96,7 @@ from ..schemas import (
     serve_context,
     stored_config_for_write,
 )
+from ..station_file import render
 
 logger = logging.getLogger(__name__)
 
@@ -415,6 +416,13 @@ async def get_config_meta(
         name = (await db.execute(select(User.display_name).where(User.id == row.updated_by))).scalar_one_or_none()
     updated_at = row.updated_at.isoformat() if row.updated_at else None
     return {"updated_at": updated_at, "updated_by_name": name}
+
+
+@router.get("/station-file")
+async def get_station_file(_admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+    """The whole configuration as ``station.yaml`` (app/station_file), for «Alle Einstellungen»."""
+    _doc, raw = await stored_document(db)
+    return {"text": render(raw)}
 
 
 @router.put("", response_model=DeploymentConfigOut)

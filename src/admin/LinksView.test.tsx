@@ -39,7 +39,7 @@ const { apiGet, apiPost, apiDelete } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({ apiGet, apiPost, apiDelete }))
 
-import { LinksView } from './LinksView'
+import { AlarmAddresses, LinksView } from './LinksView'
 import { appConfig } from './adminAppConfig'
 
 const E = appConfig.copy.admin.erfassung
@@ -130,7 +130,7 @@ describe('Links & Zugänge — one card per address', () => {
 
     await waitFor(() => expect(screen.getByText(`${window.location.origin}/e/cap-1`)).toBeTruthy())
     const cards = [...container.querySelectorAll('.lnk-rec')] as HTMLElement[]
-    expect(cards.length).toBe(6)
+    expect(cards.length).toBe(4)
 
     for (const card of cards) {
       const values = chips(card)
@@ -177,8 +177,7 @@ describe('Links & Zugänge — one card per address', () => {
 
   it('splits the alarm intake into one card per address, both on the same key', async () => {
     server(() => true)
-    const go = vi.fn()
-    render(<LinksView onNavigate={go} />)
+    render(<AlarmAddresses />)
     const origin = window.location.origin
 
     await waitFor(() => expect(screen.getByText(D.genericLabel)).toBeTruthy())
@@ -191,13 +190,11 @@ describe('Links & Zugänge — one card per address', () => {
     expect(chips(generic)).toEqual([`${origin}/api/alarms`])
     expect(chips(firehub)).toEqual([`${origin}/api/firehub/webhook`])
 
-    // one key behind both: same chip, same instruction, and both lead to the page that sets it
+    // one key behind both: same chip, same instruction
     for (const card of [generic, firehub]) {
       expect(within(card).getByText(Z.stateStored)).toBeTruthy()
       expect(within(card).getByText(L.secretAppend)).toBeTruthy()
-      fireEvent.click(within(card).getByRole('button', { name: L.toCredentials }))
     }
-    expect(go.mock.calls).toEqual([['zugaenge'], ['zugaenge']])
   })
 
   it('offers «Aktivieren» on every card whose key is off, and no address to copy', async () => {
@@ -245,7 +242,7 @@ describe('Links & Zugänge — one card per address', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: S.enableBtn })).toBeTruthy())
     const cards = [...container.querySelectorAll('.lnk-rec')] as HTMLElement[]
-    expect(cards.length).toBe(6)
+    expect(cards.length).toBe(4)
     for (const card of cards) {
       // the whole explanation of an entry hangs on its name — not one ⓘ per column, as the
       // table before it had (Zweck, Adresse, Status)

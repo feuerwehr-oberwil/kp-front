@@ -522,7 +522,7 @@ export const helpCopy = {
       {
         id: 'erfassung', title: 'Erfassung per QR', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Links & Zugänge** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
+          { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Verbindungen** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
           { kind: 'list', items: [
             'Den Einsatz wählen. **Anwesenheit**, **Material**, **Rapport** und **Abschluss** stehen unten am Handy oder links auf dem Tablet.',
             'Neben dem Namen **Magazin** oder **Vor Ort** wählen. Die erste Ankunft zählt ab Alarmzeit. Zum Ändern die Zeit antippen.',
@@ -612,7 +612,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'In der Verwaltung werden die Daten der Feuerwehr wie Personal, Dienstgrade, Fahrzeuge, Material, Kartenebenen, Objektpläne und Checklisten verwaltet. Der Zugriff erfolgt über einen eigenen Adminschlüssel, unabhängig von den Einsatz-PINs.' },
           { kind: 'sub', text: 'Die Arbeitsmappe (Excel)' },
           { kind: 'list', items: [
-            'Im Bereich **Fahrzeuge & Material** unter **Arbeitsmappe** lassen sich die Listen der Feuerwehr als Excel-Datei herunterladen, mit einem geeigneten Tabellenkalkulationsprogramm bearbeiten und wieder hochladen. Die Arbeitsmappe enthält acht Tabellenblätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder.',
+            'Im Bereich **Objekte & Vorlagen** unter **Arbeitsmappe** lassen sich die Listen der Feuerwehr als Excel-Datei herunterladen, mit einem geeigneten Tabellenkalkulationsprogramm bearbeiten und wieder hochladen. Die Arbeitsmappe enthält acht Tabellenblätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder.',
             'Vor dem Import zeigt eine Vorschau für jedes Tabellenblatt, welche Einträge neu angelegt, geändert oder entfernt werden. Abgelehnte Zeilen werden mit dem jeweiligen Tabellenblatt und der Zeilennummer angezeigt; solange eine Zeile abgelehnt ist, wird nichts übernommen, auch die übrigen Zeilen nicht. Erst nach der Bestätigung werden die Änderungen übernommen. Mit **Abbrechen** bleibt der bisherige Datenbestand unverändert.',
             'Wird eine Arbeitsmappe unverändert erneut hochgeladen, werden keine Änderungen vorgenommen. Die heruntergeladene Arbeitsmappe dient gleichzeitig als aktuelle Vorlage für spätere Anpassungen und kann auch zur Kontrolle der vorhandenen Daten verwendet werden.',
           ] },

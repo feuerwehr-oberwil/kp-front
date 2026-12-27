@@ -65,7 +65,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     today: 'Today',
     tomorrow: 'Tomorrow',
     stale: 'No connection since {time} – this display is out of date',
-    notEnrolledHint: 'In Administration under «Links & access», open the station terminal’s setup link on this device. Then go to the address /monitor.',
+    notEnrolledHint: 'In Administration under «Connections», open the station terminal’s setup link on this device. Then go to the address /monitor.',
   },
   standingLink: {
     idleTitle: 'No incident running',
@@ -78,11 +78,11 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     chooseTitle: 'Several incidents are running',
     chooseHint: 'Pick which incident this display should show.',
     notEnrolledTitle: 'This device is not set up as a station terminal.',
-    notEnrolledHint: 'In Administration under «Links & access», generate the setup link and open it on this device.',
+    notEnrolledHint: 'In Administration under «Connections», generate the setup link and open it on this device.',
     asInvalidTitle: 'This SCBA code is no longer valid.',
     asInvalidHint: 'The code was renewed. Print the current QR code in Administration and put it up.',
     disabledTitle: 'This feature is not enabled.',
-    disabledHint: 'Administration can enable it under «Links & access».',
+    disabledHint: 'Administration can enable it under «Connections».',
   },
   sharePosition: {
     askTitle: 'Share your location?',

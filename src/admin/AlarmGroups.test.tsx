@@ -33,9 +33,6 @@ const sentGroups = () => {
   const last = apiPut.mock.calls[apiPut.mock.calls.length - 1]
   return (last?.[1] as { alarms?: { groups?: unknown[] } })?.alarms?.groups
 }
-const sentBody = () => apiPut.mock.calls[apiPut.mock.calls.length - 1]?.[1] as
-  { alarms?: { groups?: unknown[]; captureWindowHours?: number } }
-
 // one group = one `.adm-irec` row (ui · InlineRecord). It holds nothing but its inputs, so the record's
 // inputs are still Bezeichnung, Kennung, Zusatz — in that order.
 const rowInputs = (i: number) =>
@@ -88,21 +85,6 @@ describe('Alarmgruppen — what reaches the config document', () => {
     // nothing is written at all: the stored list is unchanged, so there is not even a PUT
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(C.groupDuplicate)).toBeTruthy()
-  })
-
-  it('lets a sibling field on the same page save while a row is still half-typed', async () => {
-    await setup()
-    await act(async () => { screen.getByText(C.groupAdd).click() })
-    await act(async () => { fireEvent.change(rowInputs(1)[0], { target: { value: 'Gr. 9' } }) })
-    await act(async () => { fireEvent.change(rowInputs(1)[1], { target: { value: '' } }) })
-    // …and now the capture window, which lives in the same document and the same 700 ms save
-    const hours = screen.getByDisplayValue('12')
-    await act(async () => { fireEvent.change(hours, { target: { value: '48' } }) })
-    await settle()
-    expect(sentBody().alarms?.captureWindowHours).toBe(48)
-    // the incomplete group stayed on screen and out of the document
-    expect(sentBody().alarms?.groups).toEqual([STORED])
-    expect(screen.getByText(C.groupIncomplete)).toBeTruthy()
   })
 
   it('edits the «Zusatz in Klammern» that the Rapport prints after the Bezeichnung', async () => {

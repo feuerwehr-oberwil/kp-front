@@ -1331,6 +1331,60 @@
         }
       }
     },
+    "/api/config/station-file": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Station File",
+        "description": "The whole configuration as ``station.yaml`` (app/station_file), for «Alle Einstellungen».",
+        "operationId": "get_station_file_api_config_station_file_get",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Station File Api Config Station File Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/config/validate": {
       "post": {
         "tags": [

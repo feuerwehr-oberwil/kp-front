@@ -75,7 +75,7 @@ export const linksCopy = {
     today: 'Heute',
     tomorrow: 'Morgen',
     stale: 'Keine Verbindung seit {time} – diese Anzeige ist nicht aktuell',
-    notEnrolledHint: 'In der Verwaltung unter «Links & Zugänge» den Einrichtungs-Link des Stations-Terminals auf diesem Gerät öffnen. Danach die Adresse /monitor aufrufen.',
+    notEnrolledHint: 'In der Verwaltung unter «Verbindungen» den Einrichtungs-Link des Stations-Terminals auf diesem Gerät öffnen. Danach die Adresse /monitor aufrufen.',
   },
   // Standing links (Stations-Terminal /terminal + fixe Atemschutz-URL /l/s…): the states such
   // a page can be in besides «the app» — src/link/StandingApp renders them. Both bind to
@@ -104,11 +104,11 @@ export const linksCopy = {
     chooseTitle: 'Mehrere Einsätze laufen',
     chooseHint: 'Wähle, welchen Einsatz diese Anzeige zeigen soll.',
     notEnrolledTitle: 'Dieses Gerät ist nicht als Stations-Terminal eingerichtet.',
-    notEnrolledHint: 'In der Verwaltung unter «Links & Zugänge» den Einrichtungs-Link erzeugen und auf diesem Gerät öffnen.',
+    notEnrolledHint: 'In der Verwaltung unter «Verbindungen» den Einrichtungs-Link erzeugen und auf diesem Gerät öffnen.',
     asInvalidTitle: 'Dieser Atemschutz-Code gilt nicht mehr.',
     asInvalidHint: 'Der Code wurde erneuert. In der Verwaltung den aktuellen QR-Code drucken und aufhängen.',
     disabledTitle: 'Diese Funktion ist nicht freigeschaltet.',
-    disabledHint: 'Die Verwaltung kann sie unter «Links & Zugänge» aktivieren.',
+    disabledHint: 'Die Verwaltung kann sie unter «Verbindungen» aktivieren.',
   },
   // Standort teilen — the question put to your own phone and what the pill says afterwards.
   // Deliberately without marketing text: who sees what and when is spelled out in full, because

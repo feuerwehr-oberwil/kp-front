@@ -66,12 +66,10 @@
    A tile is `.adm-tile-*`, never `.adm-card-*`: those names belong to the page card (admin.css ·
    section cards), whose padding, shadow, `+ .adm-card` margin and caption voice a tile picked up
    by name – an inset picture, the first tile 20px above its row, a clipped state chip. */
-/* ⚠️ …and the clash ran both ways: this sheet sits in the admin chunk BEFORE admin.css, so the old
-   tile rules gave EVERY page card these declarations, which admin.css never overrode. The page
-   card keeps them, at this cascade position, so no page card moves a pixel (they belong in
-   admin.css · section cards once someone checks each card there); the tile shares them. */
+/* ⚠️ `overflow: hidden` and the column reach the page card from here too: this sheet sits in the admin
+   chunk before admin.css, which overrides neither. */
 :is(.adm-card, .adm-tile) { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-:is(.adm-card-cap, .adm-tile-cap) { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
+.adm-tile-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-grid-section { margin: 22px 0 6px; }
 .adm-grid-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
 .adm-grid-head h3 { margin: 0; font-size: 14.5px; }

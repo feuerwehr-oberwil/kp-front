@@ -16,6 +16,7 @@
 // tellable apart — otherwise somebody looks for a «show» on a Divera key, or retypes a minting
 // key they could simply have copied.
 
+import { useCallback, useState } from 'react'
 import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,11 +36,27 @@ vi.mock('../lib/api', async () => {
   }
 })
 
-import { CredentialsView } from './CredentialsView'
+import { CredentialRows, IncidentLinkKey, StaysInEnv, type CredentialState } from './Credentials'
+import { SettingsSheet } from './ui'
+import { useReadOnMount } from '../lib/firstReads'
 import { appConfig } from './adminAppConfig'
 import { ApiError } from '../lib/api'
 
 const C = appConfig.copy.admin.zugaenge
+
+/** The pieces as ConnectionsView places them: the rows of a job, then what stands on its own. */
+function Host() {
+  const [creds, setCreds] = useState<CredentialState[]>([])
+  const load = useCallback(async () => setCreds(await apiGet('/api/integrations/credentials')), [])
+  useReadOnMount(load)
+  return (
+    <>
+      <SettingsSheet><CredentialRows creds={creds} names={creds.map((c) => c.name)} onChanged={() => void load()} /></SettingsSheet>
+      <IncidentLinkKey />
+      <StaysInEnv />
+    </>
+  )
+}
 
 interface Cred {
   name: string; group: string; label: string; secret: boolean
@@ -68,7 +85,7 @@ afterEach(cleanup)
 describe('a credential the server supplies', () => {
   it('names the variable instead of offering a box that could not take effect', async () => {
     serve([cred({ name: 'divera_access_key', group: 'divera', label: 'Divera Accesskey', source: 'env', configured: true, env: 'DIVERA_ACCESS_KEY' })])
-    render(<CredentialsView />)
+    render(<Host />)
 
     expect(await screen.findByText(C.stateEnv)).toBeTruthy()
     expect(screen.getByText('DIVERA_ACCESS_KEY')).toBeTruthy()
@@ -98,7 +115,7 @@ describe('a credential whose value IS shown', () => {
       name: 'vapid_public_key', group: 'push', label: 'VAPID Public Key', secret: false,
       source, configured: true, env: 'VAPID_PUBLIC_KEY', value: VAPID,
     })])
-    render(<CredentialsView />)
+    render(<Host />)
 
     const shown = await screen.findByText(VAPID)
     expect(shown.className).toContain('adm-cred-val')
@@ -108,7 +125,7 @@ describe('a credential whose value IS shown', () => {
 describe('a credential that will not decrypt', () => {
   it('says «unlesbar» and asks for it again, never «nicht gesetzt»', async () => {
     serve([cred({ source: 'unreadable', configured: false, updatedAt: '2026-08-01T10:00:00Z' })])
-    render(<CredentialsView />)
+    render(<Host />)
 
     expect(await screen.findByText(C.stateUnreadable)).toBeTruthy()
     expect(screen.getByText(C.unreadableHint)).toBeTruthy()
@@ -122,7 +139,7 @@ describe('saving', () => {
   it('sends the value to its own endpoint and clears the box afterwards', async () => {
     serve([cred({})])
     apiPut.mockResolvedValue({})
-    render(<CredentialsView />)
+    render(<Host />)
 
     const box = await screen.findByLabelText('STT-API-Key')
     fireEvent.change(box, { target: { value: 'sk-live-abc' } })
@@ -137,7 +154,7 @@ describe('saving', () => {
   it('shows the server refusal verbatim — it is the useful sentence', async () => {
     serve([cred({ name: 'traccar_url', group: 'traccar', label: 'Traccar-Server', secret: false, env: 'TRACCAR_URL' })])
     apiPut.mockRejectedValue(new ApiError(422, 'Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.'))
-    render(<CredentialsView />)
+    render(<Host />)
 
     fireEvent.change(await screen.findByLabelText('Traccar-Server'), { target: { value: 'http://gps.example.org' } })
     fireEvent.click(screen.getByRole('button', { name: C.saveBtn }))
@@ -152,15 +169,13 @@ describe('the settings table', () => {
   // — silently, with no error anywhere. A row must be a DIRECT child of `.adm-settings`.
   it('hangs every credential row straight off the grid, never inside a wrapper', async () => {
     serve([cred({}), cred({ name: 'traccar_url', group: 'traccar', label: 'Traccar-Server', secret: false })])
-    render(<CredentialsView />)
+    render(<Host />)
 
     await screen.findByLabelText('STT-API-Key')
     // ⚠️ The FIRST grid: the minting key has a sheet of its own further down, and counting both
     // would say nothing about either.
     const sheet = document.querySelector('.adm-settings') as HTMLElement
     expect(sheet.querySelectorAll(':scope > .adm-set-row')).toHaveLength(2)
-    // …and the integration is a group divider, not a card of its own.
-    expect(sheet.querySelectorAll(':scope > .adm-set-grp')).toHaveLength(2)
   })
 
   // ⚠️ The state is the row's VALUE, drawn by the shared `StatusBadge` (a hand-rolled `StatePill`
@@ -168,7 +183,7 @@ describe('the settings table', () => {
   // the credential, so a labelled badge would read «Divera Accesskey — Divera Accesskey gesetzt».
   it('draws the state as a label-less StatusBadge, not a badge repeating the row name', async () => {
     serve([cred({ name: 'divera_access_key', group: 'divera', label: 'Divera Accesskey', source: 'stored', configured: true })])
-    render(<CredentialsView />)
+    render(<Host />)
 
     const badge = await waitFor(() => {
       const el = document.querySelector('.adm-set-ctl .adm-badge')
@@ -190,7 +205,7 @@ describe('the Einsatz-Link minting key', () => {
   it('stands in its own sheet, readable, where the write-only credentials never are', async () => {
     serve([cred({ name: 'divera_access_key', group: 'divera', label: 'Divera Accesskey', source: 'stored', configured: true })],
       [], { configured: true, token: 'mint-1' })
-    render(<CredentialsView />)
+    render(<Host />)
 
     const chip = await waitFor(() => {
       const el = document.querySelector('.adm-copychip') as HTMLElement | null
@@ -215,7 +230,7 @@ describe('the Einsatz-Link minting key', () => {
 
   it('offers «Aktivieren» while it is off, and rotates and disables in two clicks', async () => {
     serve([cred({})])
-    render(<CredentialsView />)
+    render(<Host />)
 
     // off: no key to copy, one way to get one
     const enable = await screen.findByRole('button', { name: I.enableBtn })
@@ -235,7 +250,7 @@ describe('the Einsatz-Link minting key', () => {
 describe('the page says what a browser deliberately cannot set', () => {
   it('names SECRET_KEY and ADMIN_SECRET with the reason each stays in .env', async () => {
     serve([cred({})])
-    render(<CredentialsView />)
+    render(<Host />)
 
     expect(await screen.findByText('SECRET_KEY')).toBeTruthy()
     expect(screen.getByText('ADMIN_SECRET')).toBeTruthy()
@@ -254,24 +269,9 @@ describe('a read that failed', () => {
     return Promise.resolve(p.startsWith('/api/integrations/credentials-audit') ? [] : [cred({})])
   })
 
-  it('takes only its own card away, and «Erneut versuchen» brings it back', async () => {
-    const down = new Set(['/api/integrations/credentials-audit'])
-    serveWithout(down)
-    render(<CredentialsView />)
-
-    expect(await screen.findByText(COMMON.loadFailed)).toBeTruthy()
-    expect(screen.getByLabelText('STT-API-Key')).toBeTruthy()
-    expect(screen.getByText(I.stateOn)).toBeTruthy()
-
-    down.clear()
-    fireEvent.click(screen.getByRole('button', { name: COMMON.retry }))
-    expect(await screen.findByText(C.audit.empty)).toBeTruthy()
-    expect(screen.queryByText(COMMON.loadFailed)).toBeNull()
-  })
-
   it('never calls an unread key «off», nor offers to mint one', async () => {
     serveWithout(new Set(['/api/incident-link/secret']))
-    render(<CredentialsView />)
+    render(<Host />)
 
     expect(await screen.findByText(COMMON.loadFailed)).toBeTruthy()
     expect(screen.queryByText(I.stateOff)).toBeNull()

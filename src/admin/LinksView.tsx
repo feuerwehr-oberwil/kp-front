@@ -286,12 +286,11 @@ function useAlarmSecretSet(): boolean | null {
  * a URL, copied like a URL and was not one. The note under it says what still has to be
  * appended, and the button leads to the one surface that can set the key.
  */
-function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
+function AlarmCard({ name, purpose, address, keySet }: {
   name: string
   purpose: string
   address: string
   keySet: boolean | null
-  onNavigate?: (id: string) => void
 }) {
   const L = appConfig.copy.admin.links
   const D = appConfig.copy.admin.data
@@ -308,21 +307,31 @@ function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
         : undefined}
       rows={[{ label: L.addressLabel, value: <CopyChip value={address} /> }]}
       note={L.secretAppend}
-      actions={onNavigate && (
-        <button type="button" className="btn adm-int-btn"
-          onClick={() => onNavigate('zugaenge')}>{L.toCredentials}</button>
-      )}
+      actions={null}
     />
   )
 }
 
-/** The page: six cards, in the order a station meets them — the poster on the wall first, the
- *  export token last, and the two addresses somebody else calls US on at the bottom. */
-export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
-  return <ReadTogether><LinkCards onNavigate={onNavigate} /></ReadTogether>
+/** The two addresses an alarm can be sent to, for the job «Alarme» (ConnectionsView). */
+export function AlarmAddresses() {
+  const L = appConfig.copy.admin.links
+  const DA = appConfig.copy.admin.data
+  const keySet = useAlarmSecretSet()
+  return (
+    <div className="lnk-recs">
+      <AlarmCard name={DA.genericLabel} purpose={L.purposeAlarm} address={`${appOrigin()}/api/alarms`} keySet={keySet} />
+      <AlarmCard name={DA.firehubLabel} purpose={L.purposeFirehub} address={`${appOrigin()}/api/firehub/webhook`} keySet={keySet} />
+    </div>
+  )
 }
 
-function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
+/** Every address this Wehr hands out, in the order a station meets them: the poster on the wall
+ *  first, the export token last. */
+export function LinksView() {
+  return <ReadTogether><LinkCards /></ReadTogether>
+}
+
+function LinkCards() {
   const E = appConfig.copy.admin.erfassung
   const T = appConfig.copy.admin.terminal
   const A = appConfig.copy.admin.atemschutzUrl
@@ -330,8 +339,6 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const L = appConfig.copy.admin.links
   // Doc addresses live in the copy layer (admin.docs) — one line for a fork to retarget.
   const D = appConfig.copy.admin.docs
-  const DA = appConfig.copy.admin.data
-  const alarmKeySet = useAlarmSecretSet()
 
   const capture = useSecret('/api/capture/secret', { rotated: E.rotated, disabled: E.disabled, failed: E.failed })
   const terminal = useSecret('/api/incident-link/terminal/secret', { rotated: T.rotated, disabled: T.disabled, failed: T.failed })
@@ -357,7 +364,7 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const linkDocs = `${D.repo}${D.incidentLink}`
 
   return (
-    <Card caption={L.rotateNote}>
+    <Card title={appConfig.copy.admin.jobs.links} caption={L.rotateNote}>
       <div className="lnk-recs">
         <SecretCard
           copy={{ ...E, name: E.stateLabel, purpose: L.purposeCapture }}
@@ -400,20 +407,6 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
             { label: L.keyLabel, value: t },
           ]}
           docsUrl={`${D.repo}${D.statsExport}`}
-        />
-        <AlarmCard
-          name={DA.genericLabel}
-          purpose={L.purposeAlarm}
-          address={`${appOrigin()}/api/alarms`}
-          keySet={alarmKeySet}
-          onNavigate={onNavigate}
-        />
-        <AlarmCard
-          name={DA.firehubLabel}
-          purpose={L.purposeFirehub}
-          address={`${appOrigin()}/api/firehub/webhook`}
-          keySet={alarmKeySet}
-          onNavigate={onNavigate}
         />
       </div>
     </Card>

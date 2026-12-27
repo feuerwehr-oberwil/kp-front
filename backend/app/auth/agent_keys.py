@@ -36,6 +36,7 @@ _READ = {
     ("GET", "/api/config"),
     ("GET", "/api/config/meta"),
     ("GET", "/api/config/history"),
+    ("GET", "/api/config/station-file"),
     ("POST", "/api/config/validate"),  # a dry run, writes nothing
     ("GET", "/api/branding/file/{key:path}"),
     ("GET", "/api/reference"),

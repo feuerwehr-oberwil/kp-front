@@ -30,7 +30,7 @@ describe('describeApiError', () => {
     const A = appConfig.copy.admin
     const said = describeApiError(e, 'Speichern fehlgeschlagen')
     expect(said.message).toBe(fillTemplate(A.autosave.rejected, {
-      fields: `${A.map.centerField} (${A.nav.karte.title}) · ${A.report.groupLinks} (${A.nav.rapport.title})`,
+      fields: `${A.map.centerField} (${A.nav.karte.title}) · ${A.report.groupLinks} (${A.nav.einstellungen.title})`,
     }))
     expect(said.message).not.toMatch(/Input should|String should/)
     expect(said.hint).toBeUndefined()
@@ -60,7 +60,7 @@ describe('describeApiError', () => {
     const configSchema: { properties: Record<string, unknown> } = JSON.parse(readFileSync('docs/config.schema.json', 'utf8'))
     const raw = Object.keys(configSchema.properties).filter((k) => rejectedFieldLabel(k) === k)
     expect(raw).toEqual([])
-    expect(rejectedFieldLabel('setup.acknowledged')).toBe(`${appConfig.copy.admin.backup.fieldSetup} (${appConfig.copy.admin.nav.system.title})`)
+    expect(rejectedFieldLabel('setup.acknowledged')).toBe(`${appConfig.copy.admin.backup.fieldSetup} (${appConfig.copy.admin.nav.status.title})`)
   })
 
   it('keeps the hint that belongs to a refusal', async () => {
