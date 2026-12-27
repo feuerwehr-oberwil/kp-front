@@ -45,7 +45,7 @@ export function StateGlyph({ kind, percent, className }: { kind: DeviceKind; per
 /** The page's own frame: ‹ and its name, then one column. */
 export function DeviceFrame({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return <>
-    <header className={s.head}>
+    <header className={s.head} data-bar="">
       <IconButton label={appConfig.copy.karte.offlineScreen.back} onClick={onClose}><Icon id="chevron-left" /></IconButton>
       <h1>{appConfig.copy.settings.deviceGroup}</h1>
     </header>

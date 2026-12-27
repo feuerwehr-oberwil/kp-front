@@ -1,0 +1,71 @@
+// The iPhone app's swipe back (ios · SwipeBack, lib/native/swipeBack) shows the page before under the
+// finger. That page is gone from the DOM by then, so the app keeps a picture of the screen for each
+// step: asked for here in the same task as the step, before the next page is painted. Everywhere
+// else this file does nothing.
+//
+// The bars stand still in that swipe, so each picture says where its content is (`contentArea`).
+
+/** x, y, width, height in CSS px */
+export type Area = [number, number, number, number]
+
+/** `d<depth>`: the page on that history depth · `clean`: the page without the layer that opened over
+ *  it · `cover`: the screen with the layers that stay open under a covering page */
+export type PictureKey = `d${number}` | 'clean' | 'cover'
+
+type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey }): void } } } }
+const bridge = () => (globalThis as Bridge).webkit?.messageHandlers?.kpSwipe
+
+/** the bars of the app, and any page's own head or foot (`data-bar`) */
+const BARS = '.topbar, .navrail, .rp-tabs, [data-bar]'
+
+/** Is this bar on the screen, and not under a page or a sheet? A floating bar has gaps that let
+ *  the finger through, so more than one point is asked. */
+function seen(bar: Element, r: DOMRect): boolean {
+  if (r.width < 1 || r.height < 1) return false
+  return [0.08, 0.3, 0.5, 0.7, 0.92].some((f) => bar.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)))
+}
+
+/** What moves with the finger: the screen without the bars at its edges. */
+export function contentArea(): Area {
+  const w = window.innerWidth, h = window.innerHeight
+  let left = 0, top = 0, bottom = h
+  for (const bar of document.querySelectorAll(BARS)) {
+    const r = bar.getBoundingClientRect()
+    if (!seen(bar, r)) continue
+    if (r.height > r.width) { if (r.left < w / 4) left = Math.max(left, r.right) }
+    else if (r.bottom < h / 2) top = Math.max(top, r.bottom)
+    else if (r.top > h / 2) bottom = Math.min(bottom, r.top)
+  }
+  return [left, top, w - left, bottom - top]
+}
+
+/** The area as the finger last went down with no layer open: by the time a step is made, the DOM can
+ *  already hold the next page. */
+let area: Area | null = null
+let layers = false
+let layersGone = -Infinity
+/** a menu closes and its choice opens a page: the picture is the page without the menu */
+const HANDOVER_MS = 600
+const underLayer = () => layers || performance.now() - layersGone < HANDOVER_MS
+
+if (bridge()) window.addEventListener('pointerdown', () => { if (!underLayer()) area = contentArea() }, { capture: true, passive: true })
+
+const send = (key: PictureKey, from?: PictureKey) => bridge()?.postMessage({ key, area: area ?? contentArea(), from })
+
+/** The page on `depth` is about to be left for a deeper one. */
+export function pictureOfStep(depth: number): void {
+  if (bridge()) send(`d${depth}`, underLayer() ? 'clean' : undefined)
+}
+
+/** The first layer opens, or the last one is gone. */
+export function pictureUnderLayers(open: boolean): void {
+  if (!bridge()) return
+  if (open && !underLayer()) send('clean')
+  layers = open
+  if (!open) layersGone = performance.now()
+}
+
+/** A page opens over layers that stay open under it. */
+export function pictureOfCovered(): void {
+  if (bridge()) send('cover')
+}

@@ -42,6 +42,7 @@
 		1AB026000000000000000014 /* KpWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000003 /* KpWidgets.swift */; };
 		1AB026000000000000000015 /* KpWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000005 /* KpWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1AB026000000000000000109 /* AppFeel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000101 /* AppFeel.swift */; };
+		1AB026000000000000000281 /* SwipeBack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000280 /* SwipeBack.swift */; };
 		1AB026000000000000000115 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000106 /* ShareViewController.swift */; };
 		1AB026000000000000000128 /* KpShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000127 /* KpShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -122,6 +123,7 @@
 		1AB026000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1AB026000000000000000005 /* KpWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KpWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AB026000000000000000101 /* AppFeel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFeel.swift; sourceTree = "<group>"; };
+		1AB026000000000000000280 /* SwipeBack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeBack.swift; sourceTree = "<group>"; };
 		1AB026000000000000000106 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		1AB026000000000000000107 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		1AB026000000000000000108 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 				1AB026000000000000000205 /* TruppWatch.swift */,
 				1AB026000000000000000220 /* Station */,
 				1AB026000000000000000101 /* AppFeel.swift */,
+				1AB026000000000000000280 /* SwipeBack.swift */,
 				1AB026000000000000000107 /* App.entitlements */,
 				1AB026000000000000000001 /* TruppActivity.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -444,6 +447,7 @@
 				1AB026000000000000000380 /* KpStore.swift in Sources */,
 				1AB026000000000000000390 /* KpSchemeHandler.swift in Sources */,
 				1AB026000000000000000109 /* AppFeel.swift in Sources */,
+				1AB026000000000000000281 /* SwipeBack.swift in Sources */,
 				1AB026000000000000000011 /* TruppActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

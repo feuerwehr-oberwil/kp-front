@@ -9,7 +9,7 @@ export function OfflineHost({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useOfflinePage()
   useCoveringPage(open)
   // after the line above: the page itself is not one of the layers it covers
-  useBackLayer(open, () => setOpen(false))
+  useBackLayer(open, () => setOpen(false), { page: true })
   return <><div style={{ display: 'contents' }} inert={open} data-covered={open || undefined}>{children}</div>
     {open && <Suspense fallback={null}><Screen onClose={() => setOpen(false)} /></Suspense>}
   </>

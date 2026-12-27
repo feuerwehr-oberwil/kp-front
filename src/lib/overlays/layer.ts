@@ -35,8 +35,9 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
+import { flatStep, isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
+import { pictureOfCovered, pictureUnderLayers } from '../swipePicture'
 import { besideKarte, keysFor, sideOf } from '../splitView'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
@@ -51,7 +52,7 @@ import { besideKarte, keysFor, sideOf } from '../splitView'
  * has had its chance to open the next.
  */
 const ENTRY = 'kpLayer'
-type BackLayer = { close: () => void }
+type BackLayer = { close: () => void; page?: boolean }
 const backStack: BackLayer[] = []
 let entryPushed = false
 let syncQueued = false
@@ -65,7 +66,7 @@ function syncEntry(): void {
   if (typeof window === 'undefined') return
   whenSettled(() => {
     if (backStack.length && !entryPushed) {
-      pushAppEntry(window.location.href, { [ENTRY]: true })
+      pushAppEntry(window.location.href, { [ENTRY]: true, ...flatStep })
       entryPushed = true
     } else if (!backStack.length && entryPushed) {
       entryPushed = false
@@ -94,7 +95,10 @@ function scheduleSync(): void {
 
 function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
-  if (isWalkPop(e) || !entryPushed || onEntry()) return
+  if (isWalkPop(e)) return
+  // back out of a page that a menu opened: the menu's own entry still stands under it
+  if (!entryPushed && !backStack.length && onEntry()) { walkBack(1); return }
+  if (!entryPushed || onEntry()) return
   entryPushed = false
   backStack[backStack.length - 1]?.close()
   scheduleSync()
@@ -127,8 +131,16 @@ export function useCoveringPage(open: boolean): void {
   useEffect(() => {
     if (!open) return
     underPage = new Set(backStack)
+    if (underPage.size) pictureOfCovered()
     return () => { underPage = new Set() }
   }, [open])
+}
+
+/** The layer the native back closes next. `page`: it covers the screen as a page of its own ·
+ *  `overLayers`: a layer is still open under it. */
+export function topLayer(): { page: boolean; overLayers: boolean } | null {
+  const top = backStack[backStack.length - 1]
+  return top ? { page: !!top.page, overLayers: backStack.some((l) => underPage.has(l)) } : null
 }
 
 /** Test seam – the stack is module state. */
@@ -141,22 +153,25 @@ export function resetBackLayers(): void {
 
 /**
  * The native back closes this layer while `open` – one layer per press, the newest first. Every
- * overlay primitive calls it; a hand-rolled container gets it through `useLayer`.
+ * overlay primitive calls it; a hand-rolled container gets it through `useLayer`. `page`: it covers
+ * the screen as a page of its own, so the iPhone app's swipe moves it (lib/native/swipeBack).
  */
-export function useBackLayer(open: boolean, close: () => void): void {
+export function useBackLayer(open: boolean, close: () => void, { page = false } = {}): void {
   const latest = useRef(close)
   useEffect(() => { latest.current = close })
   useEffect(() => {
     if (!open) return
-    const layer: BackLayer = { close: () => latest.current() }
+    const layer: BackLayer = { close: () => latest.current(), page }
+    if (!backStack.length) pictureUnderLayers(true)
     backStack.push(layer)
     scheduleSync()
     return () => {
       const i = backStack.indexOf(layer)
       if (i >= 0) backStack.splice(i, 1)
+      if (!backStack.length) pictureUnderLayers(false)
       scheduleSync()
     }
-  }, [open])
+  }, [open, page])
 }
 
 // ── the outside tap (CONT.1) ────────────────────────────────────────────────────────────────────
