@@ -588,6 +588,17 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
   })
 
+  it('a plain crossing owed by a replay is written under a Notfall raised meanwhile, as outside a replay', () => {
+    const { logAlarm, show, wait } = setup(trupp(), held)
+    wait(PAST)
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), held)
+    show(trupp({ notfallAt }))
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+    wait(60_000)
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+  })
+
   it('a later contact that is overdue again when it arrives under the Notfall opens a line of its own', () => {
     const notfallAt = iso(T0 + 60_000)
     const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
