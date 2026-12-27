@@ -181,6 +181,10 @@ export function useAtemschutzAlarm({
    * after a reload (`recoverLines`). */
   /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall */
   const prevClock = useRef<Map<string, number>>(new Map())
+  /** the clock start (ms) of a Trupp last seen overdue. A LATER one, overdue as well, is a crossing
+   *  too: a device without network gets the Funkkontakt and the deadline after it in one sync, so
+   *  the tier never leaves 2 in between. An earlier one is a ↶, not a crossing. */
+  const overdueSince = useRef<Map<string, number>>(new Map())
   /** the Notfall line this session WROTE: its turnus (the row id) and its clock start in ms
    *  (`lastContactTime || entryTime`, what the clock counts from — a legacy `''` contact included) */
   const nfOpen = useRef<Map<string, { turnus: string; since: number }>>(new Map())
@@ -295,6 +299,16 @@ export function useAtemschutzAlarm({
       if (demo) return
       endLine(seen, turnus, seen, true, endedBySetting(seen, turnus))
     }
+    /** End the plain line held for `turnus`, an earlier one than the clock's: a later report reset
+     *  the clock, and the line is credited to that one */
+    const supersede = (t: Trupp, turnus: string) => {
+      const id = alarmRowId('open', t.id, turnus, false)
+      adopted.current.delete(id)
+      alarmedFor.current.delete(t.id)
+      heldSetting.current.delete(t.id)
+      endedLines.current.add(id)
+      endLine(t, turnus, endedAfter(t, turnus), false)
+    }
     /** Take over the Trupp's lines the record holds open (`record`). One of the turnus its
      *  clock runs from now is this session's alarm from here on, and ends by the rules below (a
      *  Funkkontakt, a Druckmeldung, the Austritt, a setting). One of an EARLIER turnus is over — a
@@ -327,13 +341,7 @@ export function useAtemschutzAlarm({
       // record: ended now, before the scan, so it never stands in the later line's way
       const held = alarmedFor.current.get(t.id)
       if (logAlarmCleared && held !== undefined && adopted.current.has(alarmRowId('open', t.id, held, false))
-        && from(held) < from(turnus) && crossedSince(held)) {
-        adopted.current.delete(alarmRowId('open', t.id, held, false))
-        alarmedFor.current.delete(t.id)
-        heldSetting.current.delete(t.id)
-        endedLines.current.add(alarmRowId('open', t.id, held, false))
-        endLine(t, held, endedAfter(t, held), false)
-      }
+        && from(held) < from(turnus) && crossedSince(held)) supersede(t, held)
       for (const line of record.open.get(t.id) ?? []) {
         if (endedLines.current.has(line.id)) continue
         const mine = line.notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
@@ -388,6 +396,7 @@ export function useAtemschutzAlarm({
         settleNotfallLine(t, true)
         nfOwed.current.delete(t.id)
         prevClock.current.set(t.id, 0)
+        overdueSince.current.delete(t.id)
         prevSeverity.current.set(t.id, 0)
         prevReason.current.set(t.id, null)
         prevPressureAlert.current.delete(t.id)
@@ -422,13 +431,21 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
+      // the contact clock as it would stand without the Notfall (see prevClock) — an Alarmdruck still
+      // answers first and hides «Überfällig», with or without one (owner, 05.12.)
+      const clock = notfall ? truppAlarm({ status: t.status, exitTime: t.exitTime }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
+      const overdue = clock.sev >= 2 && clock.reason === 'contact'
+      const since = Date.parse(t.lastContactTime || t.entryTime || '')
+      const crossedAgain = overdue && since > (overdueSince.current.get(t.id) ?? Infinity)
       // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
       // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
       const owes = (held: Map<string, string>) => held.has(t.id) && (held.get(t.id) === turnus || t.contactRestartedAt === turnus)
       const owed = sev >= 2 && owes(owedFor.current)
-      if (!demo && (justCrossed || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
+      if (!demo && (justCrossed || crossedAgain || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
+          const before = alarmedFor.current.get(t.id)
+          if (logAlarmCleared && before !== undefined && Date.parse(before || t.entryTime || '') < since) supersede(t, before)
           alarmedFor.current.set(t.id, turnus)
           // …this session opens it, even when the record brought the same row this tick (Sol r3 S2)
           adopted.current.delete(alarmRowId('open', t.id, turnus, false))
@@ -440,15 +457,12 @@ export function useAtemschutzAlarm({
       // the crossing so a tier that goes 2 → 2 in one pass cannot open and close in the same
       // evaluation; `alarmedFor` is the guard either way (closeAlarm no-ops without an entry).
       if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
-      // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
-      // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
-      const clock = notfall ? truppAlarm({ status: t.status, exitTime: t.exitTime }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
-      // a setting end held by a replay is void once the contact deadline is overdue again
-      if (clock.sev >= 2 && clock.reason === 'contact') heldSetting.current.delete(t.id)
+      // the Notfall line (see prevClock). A setting end held by a replay is void once the contact
+      // deadline is overdue again
+      if (overdue) heldSetting.current.delete(t.id)
       // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end
       // held through a replay while that turnus ran overdue again, or a Druckmeldung at the
       // Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
-      const since = Date.parse(t.lastContactTime || t.entryTime || '')
       const open = nfOpen.current.get(t.id)
       settleNotfallLine(t, clock.sev < 2 || (open !== undefined && since > open.since))
       if (clock.sev < 2) nfOwed.current.delete(t.id)
@@ -456,8 +470,8 @@ export function useAtemschutzAlarm({
       // through a deadline passed before the Notfall (or a ↶ back to one) leaves it to the plain alarm
       const deadline = since + (intervalMin * 60 + graceSec) * 1000
       const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
-        && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
-      if (!demo && (clockCrossed || (clock.sev >= 2 && owes(nfOwed.current))) && clock.reason === 'contact'
+        && prevClock.current.has(t.id) && ((prevClock.current.get(t.id) ?? 0) < 2 || crossedAgain)
+      if (!demo && overdue && (clockCrossed || owes(nfOwed.current))
         && !openedHere(t.id, turnus, true) && !openedHere(t.id, turnus, false)) {
         // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
         if (logAlarm) {
@@ -469,6 +483,8 @@ export function useAtemschutzAlarm({
         } else if (logHeld) nfOwed.current.set(t.id, turnus)
       }
       prevClock.current.set(t.id, clock.sev)
+      if (overdue) overdueSince.current.set(t.id, since)
+      else overdueSince.current.delete(t.id)
       // opt-in early nudge: a soft one-shot pip the moment a Trupp crosses into the amber
       // «Kontakt fällig» lead (sev 0→1). Off by default; muted/demo suppress it like the alarm.
       if (cfg.contactDueChime && !muted && !demo && sev >= 1 && was < 1) chime()

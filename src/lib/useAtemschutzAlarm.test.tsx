@@ -255,6 +255,44 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarmCleared.mock.calls[0][1]).toBe(new Date(T0).toISOString())
   })
 
+  // A tablet without network while the crew was reached (min 8, on another device) and ran overdue
+  // again: both reach it in one sync, so the tier never leaves 2 and only the turnus says it
+  it('a later contact that is overdue again when it arrives ends the old line and opens its own', () => {
+    const calls: unknown[][] = []
+    const el = (t: Trupp, writer = true) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={writer ? (...a) => { calls.push(['open', ...a]) } : undefined}
+        logAlarmCleared={writer ? (...a) => { calls.push(['end', ...a]) } : undefined} logHeld={!writer}
+        intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const iso = (min: number) => new Date(T0 + min * 60_000).toISOString()
+    const again = trupp({ lastContactTime: iso(8), readings: [{ t: iso(8), bar: 250, kind: 'contact' }] })
+    const { rerender } = render(el(trupp()))
+    act(() => { vi.advanceTimersByTime(6 * 60_000) })
+    act(() => { vi.advanceTimersByTime(9 * 60_000) })
+    rerender(el(again))
+    act(() => { vi.advanceTimersByTime(1000) })
+    const both = [['open', 't1', 'ueberfaellig', iso(0)], ['end', 't1', iso(0), again], ['open', 't1', 'ueberfaellig', iso(8)]]
+    expect(calls).toEqual(both)
+    // ↶ of that contact goes back to an older turnus: no crossing
+    rerender(el(trupp()))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(calls).toEqual(both)
+
+    // …and the same when the writer was held in between (a replay)
+    cleanup()
+    calls.length = 0
+    vi.setSystemTime(T0)
+    const r = render(el(trupp()))
+    act(() => { vi.advanceTimersByTime(7 * 60_000) })
+    r.rerender(el(trupp(), false))
+    act(() => { vi.advanceTimersByTime(8 * 60_000) })
+    r.rerender(el(again, false))
+    act(() => { vi.advanceTimersByTime(1000) })
+    r.rerender(el(again))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(calls).toEqual(both)
+  })
+
   // ⚠️ 03.09.: Fabich's 06:50 alarm stands twice in the record, four seconds apart, because two
   // tablets each wrote their own copy. The row is minted under an id built from the Trupp and
   // the Funkkontakt-Turnus, which is the same on every device (useTruppActions · logTruppAlarm).
@@ -548,6 +586,16 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     expect(logAlarm).not.toHaveBeenCalled()
     show(trupp({ notfallAt }))
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+  })
+
+  it('a later contact that is overdue again when it arrives under the Notfall opens a line of its own', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(15 * 60_000)
+    const c = iso(T0 + 8 * 60_000)
+    show(trupp({ notfallAt, lastContactTime: c }))
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true], ['t1', 'ueberfaellig', c, true]])
+    expect(logAlarmCleared.mock.calls.map((a) => a[1])).toEqual([iso(T0)])
   })
 
   it('…and owes nothing once a Funkkontakt came in during the replay', () => {
