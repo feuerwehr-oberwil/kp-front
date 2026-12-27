@@ -83,6 +83,7 @@ import { dirtyFormMeta, formToMeta, geretteteMeta, numOrU, partnerFilled, partne
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { normCount, normIso, normList, normPartners, normText, useBlurTick, useSyncedField } from './useSyncedField'
 import { ReportHandover } from './ReportHandover'
+import { downloadBlankSheet } from '../lib/blankSheet'
 import { ReportSignatures } from './ReportSignatures'
 import { handoverSignatureToPrint, signaturesToPrint, useHandoverSignatureState, useSignatureLock } from './useReportSignatures'
 import type { HandoverSignSubmit } from './HandoverSignSheet'
@@ -1508,6 +1509,8 @@ export function ReportPreflight({
                   })
                 },
               },
+              // the empty paper form for a hand-filled Einsatz: made on this device, so also offline
+              { label: P.blankSheet, onClick: () => { void downloadBlankSheet() } },
             ]}
           />
         </span>

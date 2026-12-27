@@ -111,8 +111,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     appLockSub: 'Dopo un minuto in secondo piano. L’accesso con il PIN resta uguale.',
     appLockReason: 'Aprire KP Front',
     appLockButton: 'Sbloccare',
-    blankSheet: 'Foglio di registrazione vuoto (PDF)',
-    blankSheetFailed: 'PDF non creato – riprova',
     feedbackRow: 'Dai un riscontro',
     feedbackRowSub: 'Cosa era scomodo o mancava',
     feedbackOpen: 'Scrivi',

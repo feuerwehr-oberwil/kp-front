@@ -2,7 +2,7 @@
 // the A4 Erfassungs-Poster (QR) and the A4 Erfassungsblatt (paper fallback, generated
 // from the CURRENT roster + Mittel catalogue). Downloads a file — no print dialog, no
 // popup: the admin picks when and where to print the stack.
-// The field app's Einstellungen load it too (the blank Erfassungsblatt), so the sheet's texts are
+// The Rapport's PDF menu loads it too (the blank Erfassungsblatt, lib/blankSheet), so the sheet's texts are
 // field copy (`copy.capturePdf`), the poster's are handed in by /admin, and it reads the field
 // `appConfig`, never admin/adminAppConfig.
 

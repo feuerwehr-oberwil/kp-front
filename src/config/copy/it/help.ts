@@ -505,9 +505,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Toccare il nome per cambiare luogo o scegliere **Partito**. **Di ritorno** inizia un nuovo periodo. La freccia accanto al conteggio annulla l’ultima modifica.',
             '**Rapporto** comprende anche il resoconto, gli orari di allarme e partenza, i partner e le foto. In **Chiusura** ogni dato mancante porta al campo da compilare. È possibile stampare anche con campi vuoti.',
             'I dati confluiscono nello **stesso intervento** del tablet del posto comando e vengono uniti (con un avviso da controllare in caso di scostamento).',
-            'Come ripiego c’è il **foglio di registrazione vuoto (PDF)** da stampare e completare a mano.',
+            'Come ripiego c’è il **foglio di registrazione vuoto (PDF)** da stampare e completare a mano: nel **Rapporto**, nel ▾ accanto al PDF.',
           ] },
-          { kind: 'blankSheet' },
         ],
       },
       {

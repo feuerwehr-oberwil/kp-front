@@ -102,8 +102,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     contactInterval: 'SCBA radio contact',
     grace: 'Grace period',
     funkkanal: 'Radio channel',
-    blankSheet: 'Blank capture sheet (PDF)',
-    blankSheetFailed: 'PDF not created – try again',
 
     keepScreenOn: 'Keep the display on',
     keepScreenOnSub: 'Do not dim the screen during an incident',

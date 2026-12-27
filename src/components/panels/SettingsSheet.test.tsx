@@ -50,11 +50,10 @@ const row = () => document.querySelector('[data-device-row]')!
 const page = () => screen.queryByRole('dialog', { name: cp.deviceGroup })
 
 describe('Einstellungen', () => {
-  it('reads Bedienung → reset → Dieses Gerät, and offers no download', () => {
+  it('reads Bedienung → reset → Dieses Gerät', () => {
     render(<HomeDeviceSheet onClose={() => {}} readiness={<Block state="ok" />} />)
     const order = [screen.getByRole('heading', { name: cp.handGroup }), screen.getByText(cp.colorScheme), screen.getByText(cp.resetDevice), screen.getByText(cp.deviceGroup)]
     order.slice(1).forEach((el, i) => expect(follows(order[i], el)).toBe(true))
-    expect(screen.queryByText(cp.blankSheet)).toBeNull()
   })
 
   it('says on the row how the device is while the page is shut, and opens the page over the sheet', () => {

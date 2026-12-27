@@ -173,9 +173,6 @@ export const panelsCopy = {
     contactInterval: 'Atemschutz-Funkkontakt',
     grace: 'Nachfrist',
     funkkanal: 'Funkkanal',
-    // the blank paper Erfassungsblatt (BlankSheetButton, in the Hilfe)
-    blankSheet: 'Leeres Erfassungsblatt (PDF)',
-    blankSheetFailed: 'PDF nicht erstellt – erneut versuchen',
     feedbackRow: 'Rückmeldung geben',
     feedbackRowSub: 'Was umständlich war oder gefehlt hat',
     feedbackOpen: 'Schreiben',

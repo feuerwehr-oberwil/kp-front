@@ -140,7 +140,7 @@ export const captureCopy = {
     // changedReportMetaLines), marked like every other poster row
     logMetaStatement: '{statement} (QR)',
   },
-  // admin/capturePdf · downloadSheetPdf: the Erfassungsblatt (field Einstellungen and /admin)
+  // admin/capturePdf · downloadSheetPdf: the Erfassungsblatt (the Rapport and /admin)
   capturePdf: {
     sheetHead: 'Erfassungsblatt Einsatz',
     sheetIncident: 'Einsatz',

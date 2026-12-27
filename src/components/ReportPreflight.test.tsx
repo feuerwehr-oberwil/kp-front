@@ -6,6 +6,7 @@ import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import type { IncidentMeta } from '../lib/incidents'
+import { downloadBlankSheet } from '../lib/blankSheet'
 import { downloadDirectReportPdf, downloadHandoverSheetPdf, handoverPartOf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature, type SignatureStrokes } from '../lib/reportSignature'
 import type { HandoverSignature } from '../lib/handover'
@@ -22,6 +23,7 @@ import type { Person, Trupp } from '../types'
 // ahead. Pinned: the rows are there, tapping one closes the ask, scrolls the sheet to the step and
 // focuses its field, and no PDF was made.
 
+vi.mock('../lib/blankSheet', () => ({ downloadBlankSheet: vi.fn(async () => {}) }))
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
@@ -718,6 +720,18 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     // not the Rapport: no «Rapport erstellt» stamp, and no Rapport-PDF was made
     expect(onSaveMeta).not.toHaveBeenCalled()
     expect(vi.mocked(downloadDirectReportPdf)).not.toHaveBeenCalled()
+  })
+
+  it('offers the empty Erfassungsblatt without a connection: this device makes it', async () => {
+    render(sheet(vi.fn(), { incident: { ...incident, id: 'blank-sheet' } }))
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+      await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.blankSheet })) })
+      expect(vi.mocked(downloadBlankSheet)).toHaveBeenCalledOnce()
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
   })
 
   it('offers no «Übergabeprotokoll (PDF)» without a connection: the server makes it', async () => {
