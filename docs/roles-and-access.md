@@ -286,9 +286,12 @@ and renewing the terminal key ends both.
 - **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
   bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes
   counts as unknown, not as fine. The bar stands on the waiting screen only.
+- **It can show the weather.** `monitor.weather` puts a strip below the waiting screen: now, the next hours and
+  four days at `monitor.station`. Gusts of 40 km/h and more are amber. It is left out when the last answer is
+  an hour old.
 - **A station can add a page of its own.** `monitor.embed` names any https page, a weather forecast for
   example. It stands as a strip below the waiting screen and is loaded again every hour. It cannot open
-  windows or leave its strip. An alarm or a warning takes its place.
+  windows or leave its strip. It wins over the weather. An alarm or a warning takes its place.
 - **A long Mitteilung is shown in full**, page by page, 20 seconds each.
 - **An alarm holds the wall for 12 hours.** After that an Einsatz that nobody closed is only named on the
   waiting screen.

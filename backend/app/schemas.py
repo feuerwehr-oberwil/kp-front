@@ -2832,6 +2832,8 @@ class MonitorConfig(BaseModel):
     categories: list[str] = Field(default_factory=list)
     #: a web page the monitor shows as a strip while no alarm runs, e.g. a weather forecast
     embed: str | None = None
+    #: the weather at ``station`` in that place (app/forecast.py); ``embed`` wins over it
+    weather: bool = False
 
     @field_validator("embed")
     @classmethod

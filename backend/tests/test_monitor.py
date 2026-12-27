@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import alarm_path, connector_state, divera_responses, divera_wall, routing, wall
+from app import alarm_path, connector_state, divera_responses, divera_wall, forecast, routing, wall
 from app.auth.cookies import TERMINAL_COOKIE
 from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
 from app.schemas import MonitorConfig
@@ -32,11 +32,11 @@ def _divera_by_webhook(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_wall, routing, alarm_path):
+    for module in (divera_wall, routing, alarm_path, forecast):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_wall, routing, alarm_path):
+    for module in (divera_wall, routing, alarm_path, forecast):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -410,3 +410,87 @@ async def test_a_broken_way_in_is_on_the_wall_and_a_silent_status_page_is_not_fi
     assert await shown() == broken
     clock[0] += alarm_path.UNKNOWN_AFTER_SECONDS
     assert (await shown())["state"] == "unknown"
+
+
+# --- the weather ---------------------------------------------------------------------------
+
+
+def _open_meteo() -> dict:
+    """Five days in Swiss winter time, asked at 22:15 local time."""
+    midnight = int(datetime(2026, 12, 26, 23, tzinfo=UTC).timestamp())
+    n = 5 * 24
+    hourly = {
+        "time": [midnight + i * 3600 for i in range(n)],
+        "temperature_2m": [float(i) for i in range(n)],
+        "precipitation": [0.0] * n,
+        "weather_code": [3] * n,
+        "wind_gusts_10m": [float(i) for i in range(n)],
+        "wind_direction_10m": [200] * n,
+        "is_day": [0] * n,
+    }
+    hourly["precipitation"][28] = 1.2  # fell between 03:00 and 04:00 on the 28th
+    hourly["weather_code"][27] = 61
+    hourly["weather_code"][31] = 61  # drizzle in the forecast, and no millimetre of it
+    return {
+        "utc_offset_seconds": 3600,
+        "current": {
+            "time": midnight + 22 * 3600 + 900,
+            "temperature_2m": 6.1,
+            "wind_speed_10m": 3,
+            "wind_gusts_10m": 7,
+            "wind_direction_10m": 203,
+            "weather_code": 3,
+            "is_day": 0,
+        },
+        "hourly": hourly,
+        "daily": {
+            "time": [midnight + i * 86400 for i in range(5)],
+            "temperature_2m_max": [1, 2, 3, 4, 5],
+            "temperature_2m_min": [0, 0, 0, 0, 0],
+            "precipitation_sum": [0, 0, 0, 0, 0],
+            "weather_code": [61, 3, 3, 3, 3],
+            "wind_gusts_10m_max": [9, 9, 9, 9, 9],
+        },
+    }
+
+
+def test_the_forecast_runs_in_steps_of_the_stations_own_clock():
+    seen = forecast.parse(_open_meteo())
+    assert [h.at.hour for h in seen.hours] == [23, 2, 5, 8, 11, 14]  # 00, 03, 06 … local time
+    assert [(h.rain, h.code) for h in seen.hours[:3]] == [(0.0, 3), (1.2, 61), (0.0, 3)]
+    assert seen.hours[0].gust == 27  # the strongest of the three hours that follow
+    assert [d.day.isoformat() for d in seen.days] == ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
+
+
+async def test_the_weather_is_off_until_a_station_wants_it_and_an_old_one_is_not_shown(
+    terminal, db_session, monkeypatch
+):
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["latitude"])
+        return httpx.Response(200, json=_open_meteo()) if len(asked) == 1 else httpx.Response(503)
+
+    ask = httpx.AsyncClient
+    monkeypatch.setattr(forecast.httpx, "AsyncClient", lambda **kw: ask(**kw, transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(forecast.settings, "open_meteo_url", "https://weather.example")
+    clock = [1000.0]
+    monkeypatch.setattr(forecast.time, "monotonic", lambda: clock[0])
+
+    async def shown() -> dict | None:
+        body = (await terminal.get("/api/monitor")).json()["weather"]
+        if forecast._running:
+            await forecast._running
+        return body
+
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"station": [7.5618, 47.5164]}}
+    await db_session.commit()
+    assert await shown() is None and asked == []
+    row.config_json = {"monitor": {"station": [7.5618, 47.5164], "weather": True}}
+    await db_session.commit()
+    assert await shown() is None
+    assert (await shown())["now"]["temp"] == 6.1
+    assert asked == ["47.52"]  # the place is rounded before it leaves
+    clock[0] += forecast.MAX_AGE_SECONDS
+    assert await shown() is None

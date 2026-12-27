@@ -6,6 +6,7 @@ import { cx } from '../lib/cx'
 import { deploymentName } from '../lib/deploymentConfig'
 import { fillTemplate, fmtWhen, formatDate, formatTime } from '../lib/format'
 import { SHORT_PAGE_CHARS, newsPages, type MonitorAlarm, type MonitorData, type MonitorEvent } from '../lib/monitor'
+import { WeatherStrip } from './WeatherStrip'
 import s from './Monitor.module.css'
 
 const DAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }
@@ -74,11 +75,13 @@ export function WaitingScreen({ data, open, now, stale }: {
   const lost = feed && !feed.ok ? feed : null
   // no green tick beside a warning that alarms may not arrive, or that this is not current
   const fine = !stale && !lost && path?.state !== 'down' && path?.state !== 'unknown'
-  // a warning takes the page's place, and so does the page's own «not current»
+  // a warning takes the place of the page or the weather, and so does «not current»
   const embed = !path && !stale ? data.embed : null
+  const weather = !path && !stale && !embed ? data.weather : null
+  const low = embed || weather
   return (
     <>
-      <main className={cx(s.waiting, events.length + news.length === 0 && s.alone, embed && s.low)}>
+      <main className={cx(s.waiting, events.length + news.length === 0 && s.alone, low && s.low)}>
         <div>
           <p className={s.brigade}>{deploymentName()}</p>
           <p className={s.clock}>{formatTime(clock)}</p>
@@ -95,11 +98,11 @@ export function WaitingScreen({ data, open, now, stale }: {
         </div>
         {events.length + news.length > 0 && (
           <div className={s.lists}>
-            {news.length > 0 && <News news={news} now={now} chars={embed ? SHORT_PAGE_CHARS : undefined} />}
+            {news.length > 0 && <News news={news} now={now} chars={low ? SHORT_PAGE_CHARS : undefined} />}
             {events.length > 0 && (
               <section>
                 <h2>{C.events}</h2>
-                {events.slice(0, news.length === 0 ? undefined : path || embed || stale ? 1 : 2).map((e) => (
+                {events.slice(0, news.length === 0 ? undefined : path || low || stale ? 1 : 2).map((e) => (
                   <div key={`${e.start} ${e.title}`} className={s.item}><b>{e.title}</b><span>{eventWhen(e, now)}</span></div>
                 ))}
               </section>
@@ -107,6 +110,7 @@ export function WaitingScreen({ data, open, now, stale }: {
           </div>
         )}
       </main>
+      {weather && <WeatherStrip weather={weather} />}
       {embed && <Embed url={embed} now={now} />}
       {path && !stale && <PathBar path={path} />}
     </>

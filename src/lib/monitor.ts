@@ -7,6 +7,7 @@ import type { Out } from './api/wire'
 export type MonitorData = Out<'MonitorOut'>
 export type MonitorAlarm = Out<'MonitorAlarm'>
 export type MonitorEvent = Out<'MonitorEvent'>
+export type MonitorWeather = Out<'MonitorWeather'>
 export type MonitorRoute = Out<'MonitorRoute'>
 
 export const MONITOR_PATH = '/monitor'

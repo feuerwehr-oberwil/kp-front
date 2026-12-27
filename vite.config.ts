@@ -667,7 +667,7 @@ export default defineConfig(({ mode }) => {
               // takes React, the copy and the API out of the entry.
               {
                 name: 'wall-shared', includeDependenciesRecursively: false,
-                test: /\/src\/(lib\/(basemapLabels|offlineTiles|carto|useWakeLock|useResumingPoll)\.ts|data\/cartoLabelLayers\.json)$/,
+                test: /\/src\/(lib\/(basemapLabels|offlineTiles|carto|useWakeLock|useResumingPoll|weatherCondition)\.ts|data\/cartoLabelLayers\.json)$/,
               },
             ],
           },
