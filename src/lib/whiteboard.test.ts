@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE } from './whiteboard'
+import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_VPAD, laneTopUnder, sheetLanes } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -155,6 +155,40 @@ describe('storeyTowards', () => {
     expect(storeyTowards(floors, 3, 4)).toBeNull()
     expect(storeyTowards(floors, -1, -2)).toBeNull()
     expect(storeyTowards(floors, 0, 0)).toBeNull()
+  })
+})
+
+describe('sheetLanes — what a sheet keeps clear', () => {
+  const lanes = (over: Partial<Parameters<typeof sheetLanes>[0]> = {}) =>
+    sheetLanes({ width: 1180, phone: false, oneLineHead: false, replay: false, keepsRow: false, aspect: 0.7, stack: null, readings: false, safeTop: 0, ...over })
+  const sideways = { width: 844, phone: true, oneLineHead: true }
+
+  it('upright: the bar, the rails and the bottom row; the Gebäude its chip row, its labels and the air for «+ OG»', () => {
+    expect(lanes()).toMatchObject({ top: 80, bottom: 94, shift: -7, beside: false, inset: { l: 88, r: 92, top: 80, bottom: 94 } })
+    expect(lanes({ stack: { above: 1, below: 1 }, readings: true })).toMatchObject({
+      top: 80, bottom: STACK_CHIP_ROW, side: { l: 88 + STACK_LABEL_LANE + STACK_READINGS_LANE, r: 92 },
+      inset: { top: 80 + STACK_VPAD, bottom: STACK_CHIP_ROW + STACK_VPAD },
+    })
+  })
+
+  it('sideways: the chips stand beside the sheet, except under a very wide one', () => {
+    expect(lanes({ ...sideways, safeTop: 10 })).toMatchObject({ head: 72, top: 72, bottom: 0, beside: true, inset: { l: 844 * 0.31, r: 844 * 0.31 }, side: { l: 0, r: 0 } })
+    expect(lanes({ ...sideways, aspect: 0.3 })).toMatchObject({ bottom: 66, beside: false, inset: { l: 0, r: 0 } })
+  })
+
+  it('sideways, the stack keeps room for two folded strips an end, and for the stair mark at the top', () => {
+    const at = (above: number, below: number) => { const l = lanes({ ...sideways, stack: { above, below } }); return [l.top - l.head, l.bottom, l.pad] }
+    expect([at(0, 0), at(1, 1), at(4, 4)]).toEqual([[12, 0, 0], [28, 36, 0], [56, 64, 0]])
+  })
+
+  it('sideways in the Wiedergabe: nothing stands beside, and only a row that stays keeps its room', () => {
+    expect(lanes({ ...sideways, replay: true })).toMatchObject({ bottom: 0, beside: false, inset: { l: 0, r: 0 } })
+    expect(lanes({ ...sideways, replay: true, keepsRow: true })).toMatchObject({ bottom: 66, beside: false })
+  })
+
+  it('a message strip moves where the lane starts, and the folded storeys with it', () => {
+    const l = lanes({ ...sideways, stack: { above: 2, below: 0 } })
+    expect([laneTopUnder(l, null), laneTopUnder(l, 20), laneTopUnder(l, 100)]).toEqual([118, 118, 164])
   })
 })
 

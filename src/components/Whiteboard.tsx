@@ -93,7 +93,7 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, restView, STRIP_GAP, TOP_INSET, TOP_INSET_SIDEWAYS, besideInsets, chipsBeside, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, restView, FOLDED_H, sheetLanes, laneTopUnder, STACK_READINGS_LANE, STACK_LABEL_LANE, containFit, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { packFrameRing, packPagePlacement, pagePlacement, regionCorners, stackGroundFit } from '../lib/stackFit'
@@ -176,8 +176,6 @@ import { useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
-/** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
-const FOLDED_H = 28
 /** the air over a folded storey's strip in the grid */
 const FOLDED_GAP = 8
 /** `trupps` when the caller passes none – one identity, so the memo'd annos hold (annoBoard) */
@@ -639,12 +637,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const georef = useGeorefMode()
   const georefArmed = georef.planId === activeId
   const oneLineHead = useMediaQuery(PHONE_LANDSCAPE_QUERY) && planHead && !georefArmed
-  /** the top lane the fit keeps clear: the floating bar, and on the Tafel its page strip too */
-  // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
-  // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
-  // …the plan's own head is one line on a phone held sideways, except while «Karte verknüpfen» is armed
-  // …and the bar hangs under the phone's own status bar (the iPhone app runs up behind it)
-  const headRes = useSafeTop() + (oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET)
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -796,37 +788,29 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // floor-stack: a vertical stack of footprint sheets (top = highest storey). Read before the
   // view hook because the stack zooms one step deeper than a sheet does (see MAX_SCALE_STACK).
   const stack = !!(active.floorStack && building && building.floors.length)
-  // the Gebäude also keeps its «+ UG» off the bottom-left chip row (lib/whiteboard ·
-  // STACK_CHIP_ROW), and an ordinary sheet keeps its foot off it and off the view bar
-  // (bottomInset, sweep B8 + staging review 06.11.2026);
-  // `vShift` is where the centre of the lane between bar and row lies — the board transform,
-  // the zoom focus (useBoardView) and «centre on» all read it
   // which storeys are drawn and which this device has folded away (lib/useFoldedStoreys)
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
   const { all: allFloorsTTB, shown: floorsTTB, hidden: hiddenFloors, folded, foldedTeams, toggle: toggleFloor, reveal: revealFloor } = useFoldedStoreys({
     building: stack ? building : null, incidentId, annos, trupps, severities: truppSeverities, sheet: activeId, replay, hold: stack && veryWide && !isPhone,
   })
   const N = floorsTTB.length || 1
-  /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
-   *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe… */
-  const beside = oneLineHead && !replay && (stack || chipsBeside(aspect))
-  /** …whose scrubber stands LEFT of the plan there (ReplayBar.module.css): the canvas is the room
-   *  beside it, and with no chip row and no «+ UG» a sheet runs down to the nav bar. The Tafel keeps
-   *  its row of pages, the building picker its way back */
-  const besideReplay = oneLineHead && replay && !onTafel && !active.osm
-  /** In both, the stack keeps room above and below only for its folded storeys (two strips an end),
-   *  and at the top at least for the stair mark, which straddles the edge of the top storey */
-  const lowStack = stack && (beside || besideReplay)
-  const foldedRoom = (strips: number) => (lowStack ? Math.min(strips, 2) * FOLDED_H : 0)
-  const foldedBelow = allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])
-  const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), lowStack ? 12 : 0)
-  // (+ 8: a strip's touch area is 44px, 8px more than the strip on each side – the canvas ends here)
-  const botRes = beside || besideReplay ? foldedRoom(foldedBelow) + (lowStack && foldedBelow > 0 ? 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
-  const vShift = (topRes - botRes) / 2
+  // the Gebäude's Messungen beside the storeys (ReadingParts · StackReadings): every Messpunkt on a
+  // shown storey, once per storey it spans. Not on a phone – there is no lane beside the stack.
+  const stackReadings = useMemo(
+    () => (stack && !isPhone ? annos.filter((a) => a.kind === 'symbol' && isMeasuredSymbol(a)).flatMap((a) => stackInstances(a, floorsTTB)) : []),
+    [stack, isPhone, annos, floorsTTB],
+  )
+  // the room the head, the rails, the chips and the folded storeys take around the sheet
+  // (lib/whiteboard · sheetLanes)
+  const safeTop = useSafeTop()
+  const lanes = useMemo(() => sheetLanes({
+    width: vp.w, phone: isPhone, oneLineHead, replay, keepsRow: onTafel || !!active.osm, aspect,
+    stack: stack ? { above: allFloorsTTB.indexOf(floorsTTB[0]), below: allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1]) } : null,
+    readings: stackReadings.length > 0, safeTop,
+  }), [vp.w, isPhone, oneLineHead, replay, onTafel, active.osm, aspect, stack, allFloorsTTB, floorsTTB, N, stackReadings.length, safeTop])
+  const { bottom: botRes, shift: vShift, beside, pad } = lanes
   /** …and where the free lane starts NOW, under the message strip while one stands (Meldeleiste) */
-  const stripAt = useSyncExternalStore(stripFoot.subscribe, stripFoot.get, () => null)
-  // (+ topRes − headRes: the folded storeys of a sideways stack stand under the strip as well)
-  const laneTop = stripAt == null ? topRes : Math.max(headRes, stripAt + STRIP_GAP) + topRes - headRes
+  const laneTop = laneTopUnder(lanes, useSyncExternalStore(stripFoot.subscribe, stripFoot.get, () => null))
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
   // reads it through a ref.
@@ -841,12 +825,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { scale, pos, scaleRef, posRef, restRef, applyView, fitView, zoomTo, zoom, clamp: clampScale } = view
 
   const osm = active.osm
-  // the Gebäude's Messungen beside the storeys (ReadingParts · StackReadings): every Messpunkt on a
-  // shown storey, once per storey it spans. Not on a phone – there is no lane beside the stack.
-  const stackReadings = useMemo(
-    () => (stack && !isPhone ? annos.filter((a) => a.kind === 'symbol' && isMeasuredSymbol(a)).flatMap((a) => stackInstances(a, floorsTTB)) : []),
-    [stack, isPhone, annos, floorsTTB],
-  )
   /** how many PDF regions the stack bakes, which is what shares the device's pixel budget – a
    *  storey drawn as two wings is two rasters, not one (lib/pdfRenderBudget · pageCanvasBudget) */
   const drawings = Math.max(N, floorPack ? floorsTTB.reduce((n, f) => n + (floorPack.tiles[f]?.length ?? 0), 0) : 0)
@@ -968,33 +946,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const previewing = previewAnnos != null
   /** what the board DRAWS: the live preview while the slider is held, else the sheet */
   const shownAnnos = previewAnnos ?? annos
-  // "contain" the plan in the area below the top bar: full width, but the usable
-  // height excludes the top reserve so the fitted plan never sits behind the bar. In the
-  // floor-stack we also reserve STACK_VPAD top & bottom so the +OG / −UG pills (which
-  // straddle the stack edges) stay fully visible at the default fit.
-  // …and the rails: the WINDOW decides whether they are floating side rails or bottom bars, not
-  // the canvas width — during the «Karte verknüpfen» split the canvas is half a screen wide with
-  // both rails still in place (lib/whiteboard · sideInsets).
-  const stackSide = useMemo(() => {
-    const base = sideInsets(vp.w, isPhone)
-    if (!stack) return base
-    // the stack keeps its storey-label gutter free on the left (STACK_LABEL_LANE), and with
-    // Messpunkte it moves over for their list too (StackReadings)
-    return { ...base, l: base.l + STACK_LABEL_LANE + (stackReadings.length ? STACK_READINGS_LANE : 0) }
-  }, [vp.w, isPhone, stack, stackReadings.length])
-  const pad = !beside && stack && !lowStack ? STACK_VPAD : 0
-  const stackInset = useMemo(() => ({
-    ...(beside ? besideInsets(vp.w, stack) : { l: stackSide.l, r: stackSide.r }), top: topRes + pad, bottom: botRes + pad,
-  }), [vp.w, stack, stackSide, botRes, topRes, beside, pad])
   // From VERY_WIDE_QUERY up the storeys may stand side by side (lib/floorArrangement, the one owner of
   // where each stands). There the names stand above their storeys, so the label gutter is free.
   const gridSide = useMemo(() => ({ l: GRID_SIDE + (stackReadings.length ? STACK_READINGS_LANE : 0), r: GRID_SIDE + (verlaufBeside ? VERLAUF_LANE : 0) }), [stackReadings.length, verlaufBeside])
   const laidOut = useMemo(() => {
-    const w = vp.w - gridSide.l - gridSide.r, h = vp.h - stackInset.top - stackInset.bottom
+    const w = vp.w - gridSide.l - gridSide.r, h = vp.h - lanes.inset.top - lanes.inset.bottom
     const grid = !stack || !veryWide || isPhone ? null
-      : floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, stackInset).w, folded: folded.length })
-    return { grid, room: vp, inset: grid ? { ...stackInset, ...gridSide } : stackInset, side: grid ? gridSide : stackSide }
-  }, [stack, veryWide, isPhone, vp, stackInset, stackSide, gridSide, N, tileAR, effAspect, folded.length])
+      : floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, lanes.inset).w, folded: folded.length })
+    return { grid, room: vp, inset: grid ? { ...lanes.inset, ...gridSide } : lanes.inset, side: grid ? gridSide : lanes.side }
+  }, [stack, veryWide, isPhone, vp, lanes, gridSide, N, tileAR, effAspect, folded.length])
   // a gesture measures by the storeys' places and size: they change with its release, not under it
   const { grid, room, inset, side } = useHeldWhilePressed(laidOut, (was, next) => !!(was.grid || next.grid))
   // one identity per layout, so the memo'd PlanAnno (annoBoard below) holds across renders
