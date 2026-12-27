@@ -63,7 +63,7 @@ import { useNotePanelClosing } from '../lib/useNotePanelClosing'
 import { usePlanTool } from './usePlanTool'
 import { useOnResume } from '../lib/useOnResume'
 import { endingWireFlags, personChange, wirePerson, type LineEnding } from '../lib/drawingEdit'
-import { noteTextRow } from '../lib/entityEdit'
+import { useNoteTyping } from '../lib/useNoteTyping'
 import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
 import { connectedLineLabel } from '../lib/connectedLines'
 import { OpenPill } from './OpenPill'
@@ -771,14 +771,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const planEndpointDrag = useRef<PlanEndpointDrag | null>(null)
   const planDwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const setPlanEndpointDrag = (next: PlanEndpointDrag | null) => { planEndpointDrag.current = next; setPlanEndpointDragState(next) }
-  // which text note is mid-edit in its field on the sheet (so we checkpoint undo once per edit
-  // session, then stream each keystroke live into the anno — like the Lage note title), the
-  // sheet it is typed on, its text when the session began and its text so far (typeText … endTextEdit)
-  const textEdit = useRef<{ id: string; planId: string; from: string; text: string } | null>(null)
-  // …a field that went without a blur, settled after the commit (settleTextEdit), and the
-  // leave-document end of an open session, re-pointed every commit like releaseRef
-  const textFieldGone = useRef<string | null>(null)
-  const leaveTextRef = useRef(() => {})
   // zoom/pan view state (layout-based zoom + focal wheel-zoom) lives in a hook, which also
   // remembers it per plan across a surface switch — `signature` says when a remembered view has
   // gone stale (the plan's image / floor stack / calibration changed under it).
@@ -1154,22 +1146,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // and the global-TopBar history wiring) live in useBoardDoc; the gesture handlers and render
   // below call the returned mutators exactly as before. The keyed history MAP itself is passed
   // through from the caller — it has to outlive this component's unmount (see Props · hist).
-  // which drawing's label is being typed right now (one undo step per edit, not per keystroke)
+  // which drawing's label is being typed right now (one undo step per edit, not per keystroke) – a
+  // Notiz's text is lib/useNoteTyping's, a symbol's name a draft (`titleDraft`)
   const labelLive = useRef<string | null>(null)
-  // …and the same for a note's TEXT in the detail panel: the panel streams every keystroke
-  // (ContextPanel · onPatch 'typing') so the note updates under the finger, exactly as it does on
-  // the Lage. Checkpoint once when typing starts, emit once on blur — otherwise «Sicherung» is
-  // nine undo steps and nine audit rows. (A symbol's name is a draft instead: `titleDraft`.)
-  // `from` is the Notiz's text when the typing began and `planId` the sheet it began on, for its
-  // Verlauf row; `steppedOver` once a ↶ / ↷ on the board ran while it was open (onRestore)
-  const titleLive = useRef<{ id: string; planId: string; from: string; steppedOver?: boolean } | null>(null)
   /** ↶ / ↷ on the Tafel lands where the step was: the page it changed, else the Skizze. Any ↶ / ↷
-   *  also closes the Notiz editor on the sheet (useBoardDoc · undo) and takes its typing session
-   *  with it, so the field's end (endTextEdit) writes no row with the text the step took back. */
+   *  also closes the Notiz editor on the sheet (useBoardDoc · undo) and ends the typing of one. */
   const onRestore = (from: BoardAnno[], to: BoardAnno[]) => {
-    textEdit.current = null
-    // …and the panel's typing session writes no row with a text the step may have taken back
-    if (titleLive.current) titleLive.current = { ...titleLive.current, steppedOver: true }
+    noteTyping.steppedOver()
     if (!onTafel) return
     const was = new Map(from.filter((a) => a.kind === 'form').map((a) => [a.id, JSON.stringify(a)]))
     const changed = to.find((a) => a.kind === 'form' && was.get(a.id) !== JSON.stringify(a))
@@ -1185,6 +1168,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
+  const noteTyping = useNoteTyping({ annos, sheet: activeId, checkpoint: pushPast, emit, log })
+  const { leaveSheet: endTypingHere } = noteTyping
   /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
    *  arrives after it – the armed ✥ / ⟳ closes its gesture in a PASSIVE cleanup, after this layout
    *  one (lib/useArmedTransform) – finds the gesture written and writes nothing: it wrote twice,
@@ -1587,73 +1572,20 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // commit and read before any new effect runs, still holds the old document's closure, so
     // the auto-commit lands on the sheet the shape was actually drawn on.
     // …and a Notiz being typed in its field ends its session here, on the sheet it was typed on,
-    // before the field could read the next sheet (leaveTextEdit)
+    // before the field could read the next sheet (useNoteTyping · leaveSheet)
     // ⚠️ …and the release is THIS cleanup's alone: `prevTool` goes to rest with it, so the tool-change
     // effect below cannot release the same draft again. On the selection-only Umrisse the tool reads
     // `pan` in the very render of the switch, and that effect asked about the draft just saved –
     // «Speichern» wrote it a second time, onto the Umrisse (Sol review of #14).
-    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; leaveTextRef.current() }
+    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; endTypingHere() }
   }, [activeId, activeSheet, active?.imageUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** A keystroke in a Notiz's field on the sheet (PlanAnno): the session's first lays its ↶ step. */
-  const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => {
-    const open = textEdit.current
-    if (open?.id === id) open.text = p.text
-    else {
-      const from = annos.find((a) => a.id === id)?.text ?? ''
-      textEdit.current = { id, planId: activeId, from, text: p.text }
-      pushPast()
-    }
-    patch(id, p)
-  }
-  /** The session's one audit edit, on the sheet it was typed on. It keeps the note even if empty
-   *  (a placed note must persist, mirroring the Lage map). */
-  const writeTextEdit = (open: { id: string; planId: string; from: string }, value: string) => {
-    emit('board.edit', { id: open.id, patch: { text: value }, planId: open.planId })
-    // …and the Verlauf gets what it SAYS, not that a note exists (the Lage's row, lib/entityEdit ·
-    // noteTextRow). Once per editing session, on the way out, against the text the session began
-    // with — a row per keystroke would be a wall.
-    // On the sheet it was typed on: the session can end after another sheet is shown (leaveTextEdit).
-    const row = noteTextRow(open.from, value)
-    if (row) log('type', row, { planId: open.planId, annoId: open.id })
-  }
-  /** The blur ends the session now. Once per session: a later end finds the marker cleared. */
-  const endTextEdit = (a: BoardAnno, value: string) => {
-    const open = textEdit.current
-    if (open?.id !== a.id) return
-    textEdit.current = null
-    writeTextEdit(open, value)
-  }
-  /** The field went without a blur (PlanAnno · NoteField). Its closure is the last render's, which
-   *  cannot tell whether the Notiz left the sheet (another device removed it), so the end is
-   *  settled after the commit (settleTextEdit). */
-  const textFieldEnded = (id: string) => { if (textEdit.current?.id === id) textFieldGone.current = id }
-  /** After every commit, against the sheet as it now stands. A session whose Notiz no longer holds
-   *  the text it typed ends with NO row: the history moved under it – a ↶ / ↷ of either history (a
-   *  Notiz the Karte lends to the sheet steps on the Karte's, which never calls onRestore), another
-   *  device's write, the Notiz removed. Otherwise a field that went ends its session with its row. */
-  const settleTextEdit = () => {
-    const gone = textFieldGone.current
-    textFieldGone.current = null
-    const open = textEdit.current
-    if (!open) return
-    if (annos.find((a) => a.id === open.id)?.text !== open.text) { textEdit.current = null; return }
-    if (gone !== open.id) return
-    textEdit.current = null
-    writeTextEdit(open, open.text)
-  }
-  /** Leaving the sheet or closing the board (the document effect's cleanup): the open session
-   *  ends on the sheet it was typed on. */
-  const leaveTextEdit = () => {
-    const open = textEdit.current
-    textEdit.current = null
-    textFieldGone.current = null
-    if (open) writeTextEdit(open, open.text)
-  }
+  // a Notiz's field on the sheet (PlanAnno)
+  const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => { noteTyping.typeInField(id, p.text); patch(id, p) }
+  const endTextEdit = (a: BoardAnno, value: string) => noteTyping.endField(a.id, value)
   // re-point the leave-document release every commit (see releaseRef above for why a ref), and
   // release on a TOOL change — below usePlanDraft, whose commit machinery the release is.
-  // …and settle a Notiz field that went in this commit, against the sheet as it now stands
-  useEffect(() => { releaseRef.current = releaseDraft; leaveTextRef.current = leaveTextEdit; settleTextEdit() })
+  useEffect(() => { releaseRef.current = releaseDraft })
   useEffect(() => {
     const from = prevTool.current
     prevTool.current = tool
@@ -1837,28 +1769,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       if (Object.keys(edit).length) patchCommit(a.id, edit)
     } finally { end() }
   }
-  /** The panel's typing session ends (its blur, the panel or field going, «Entfernen»): its audit
-   *  row and, for a text that changed from the one it began with, its one Verlauf row
-   *  (lib/entityEdit · noteTextRow), on the sheet the typing began on – the panel of a Notiz the
-   *  Karte lends to two sheets stays open across a sheet switch. No row when a ↶ / ↷ stepped over
-   *  the session or the Notiz no longer holds the text (the Karte's ↶ of a Notiz it lends the
-   *  sheet), nor with `row: false` – the Notiz is being removed, and the removal's row says the
-   *  text. Answers whether a session was open. */
-  const endNoteTyping = (n: BoardAnno, label: string, { row = true }: { row?: boolean } = {}) => {
-    const live = titleLive.current?.id === n.id ? titleLive.current : null
-    if (!live) return false
-    titleLive.current = null
-    // …with the width the typing fitted (patchNote · autoFit), so the record and the Wiedergabe lay
-    // the note out as the sheet does
-    emit('board.edit', { id: n.id, patch: { text: label, ...(n.noteAutoW && n.wN != null ? { wN: n.wN } : null) }, planId: activeId })
-    const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
-    if (line) log('type', line, { planId: live.planId, annoId: n.id })
-    return true
-  }
-  /** …and a note's: its TEXT is the panel's title. One checkpoint when typing starts, one audit
-   *  row on blur — the live `patch` writes without a checkpoint, so committing again on blur used
-   *  to snapshot the ALREADY typed text and «Rückgängig» after renaming a note did nothing at all.
-   *  The session's end (endNoteTyping) also writes its one Verlauf row.
+  /** …and a note's: its TEXT is the panel's title. The typing is one ↶ step, one
+   *  audit row and one Verlauf row (lib/useNoteTyping).
    *  Each style edit is remembered as the NEXT note's default too («D pur», 09.09.: the Notiz dock
    *  carries no style controls any more — this is the stickiness).
    *  While the note follows its text (`noteAutoW`), the panel's typing re-measures its width as the
@@ -1867,14 +1779,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const patchNote = (n: BoardAnno, p: SymbolPatch, phase: PatchPhase) => {
     const autoFit = (text: string, size = n.noteSize) => n.noteAutoW ? { wN: autoNoteWN(text, txtBase * scale * noteScale(size), sW) } : null
     if (phase === 'typing') {
-      // …a fresh session once a ↶ / ↷ stepped over the open one: what is typed next is its own edit
-      const open = titleLive.current
-      if (open?.id !== n.id || open.steppedOver) { titleLive.current = { id: n.id, planId: activeId, from: n.text ?? '' }; pushPast() }
+      noteTyping.typeInPanel(n)
       patch(n.id, { text: p.label, ...autoFit(p.label ?? '') })
       return
     }
     const { label, noteSize, ...rest } = p
-    if (label !== undefined && !endNoteTyping(n, label)) patchCommit(n.id, { text: label, ...autoFit(label) })
+    if (label !== undefined && !noteTyping.endPanel(n, label)) patchCommit(n.id, { text: label, ...autoFit(label) })
     // a width set by hand ends the auto-fit; the size-slider step keeps it and re-measures
     if ('noteSize' in p) {
       patchCommit(n.id, { noteSize, ...autoFit(n.text ?? '', noteSize) })
@@ -2812,7 +2722,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the sheet's geometry, the tool, the annos and the hazard tables' version. Nothing here reads
   // the pan offset.
   const annoFns = useSteadyFns({
-    chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded,
+    chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded: noteTyping.fieldWent,
     teamNameTaken, onTeamTrupp, onTeamNewTrupp, onShowTrupp, markPosition, clearTrail, removeWithConnections, removeWithTrail,
     toggleTrail, rotDown, rotMove, rotUp,
   })
@@ -3689,7 +3599,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           subject="note"
           onPatch={(patch, phase) => patchNote(selNote, patch, phase)}
           // «Entfernen» ends the open typing here, as its own ↶ step without a Verlauf row, then removes
-          onDelete={() => { setNotePanelId(null); endNoteTyping(selNote, selNote.text ?? '', { row: false }); void removeWithConnections(selNote) }}
+          onDelete={() => { setNotePanelId(null); noteTyping.endPanel(selNote, selNote.text ?? '', { row: false }); void removeWithConnections(selNote) }}
         />
       )}
 

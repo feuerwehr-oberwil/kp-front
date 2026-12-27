@@ -104,11 +104,11 @@ export interface PlanAnnoBoard {
   setSelId: (id: string | null) => void
   setNotePanelId: (id: string | null) => void
   patchCommit: BoardDoc['patchCommit']
-  /** a keystroke in a Notiz's field: one ↶ step per editing session (Whiteboard · typeText) */
+  /** a keystroke in a Notiz's field: one ↶ step per editing session (lib/useNoteTyping · typeInField) */
   typeText: (id: string, p: Partial<BoardAnno> & { text: string }) => void
-  /** the session ends on the field's blur, with what it holds (Whiteboard · endTextEdit) … */
+  /** the session ends on the field's blur, with what it holds (useNoteTyping · endField) … */
   endTextEdit: (a: BoardAnno, value: string) => void
-  /** …or when the field goes without one (NoteField · onEnd; Whiteboard · textFieldEnded) */
+  /** …or when the field goes without one (NoteField · onEnd; useNoteTyping · fieldWent) */
   textFieldEnded: (id: string) => void
   teamNameTaken?: (id: string, label: string) => boolean
   onTeamTrupp?: (annoId: string, truppId: string | undefined) => void
