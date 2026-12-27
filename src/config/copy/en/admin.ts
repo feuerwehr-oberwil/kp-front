@@ -452,7 +452,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       stateLabel: 'Station terminal',
       stateOn: 'active',
       stateOff: 'disabled',
-      exampleTip: 'Open it once on the terminal; from then on the address /terminal is enough there.',
+      exampleTip: 'Open it once on the terminal; from then on the address /terminal is enough there – or /monitor for the large screen in the station.',
       docsLink: 'Docs',
       enableBtn: 'Enable & generate setup link',
       rotateBtn: 'Renew key',

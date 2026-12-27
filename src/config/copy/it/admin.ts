@@ -452,7 +452,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       stateLabel: 'Terminale di caserma',
       stateOn: 'attivo',
       stateOff: 'disattivato',
-      exampleTip: 'Da aprire una volta sul terminale; poi lì basta l’indirizzo /terminal.',
+      exampleTip: 'Da aprire una volta sul terminale; poi lì basta l’indirizzo /terminal – o /monitor per il grande schermo in caserma.',
       docsLink: 'Documentazione',
       enableBtn: 'Attivare e generare il link di configurazione',
       rotateBtn: 'Rinnovare la chiave',

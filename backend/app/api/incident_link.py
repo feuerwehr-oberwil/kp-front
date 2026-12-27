@@ -112,6 +112,7 @@ from ..auth.incident_link import (
     key_fingerprint,
     read_terminal_device_fingerprint,
     require_handover_qr,
+    terminal_device_due,
 )
 from ..auth.secret_token import secret_matches
 from ..database import get_db
@@ -355,7 +356,7 @@ async def _open_atemschutz_session(token: str, response: Response, db: AsyncSess
 # --- the standing exchange ----------------------------------------------------------------
 
 
-async def _open_incident_rows(db: AsyncSession) -> list[Incident]:
+async def open_incident_rows(db: AsyncSession) -> list[Incident]:
     """Every Einsatz a standing link may bind to right now — `Incident.is_open`, as a query.
     Übungen INCLUDED, deliberately: the Atemschutzüberwachung is exactly what gets drilled,
     and a laminated QR that goes dead in the Übung defeats the training purpose."""
@@ -388,7 +389,7 @@ async def _resolve_standing(db: AsyncSession, chosen: str | None) -> tuple[str, 
     while others open and close around it. A chosen id that is not in the open set any more is
     not an error: the poll's Einsatz just closed, and the honest answer is a fresh resolution.
     """
-    rows = await _open_incident_rows(db)
+    rows = await open_incident_rows(db)
     if chosen:
         for inc in rows:
             if str(inc.id) == chosen:
@@ -464,20 +465,15 @@ class TerminalSessionIn(BaseModel):
     incident_id: str | None = None
 
 
-@router.post("/terminal-session")
-async def open_terminal_session(
-    body: TerminalSessionIn,
-    request: Request,
-    response: Response,
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    """The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC
-    every few seconds, so its answers are the terminal's whole world — «ok» (mount the
-    Einsatz), «idle» (kein Einsatz), «choose» (more than one running).
+async def enrolled_terminal(request: Request, response: Response, db: AsyncSession) -> str:
+    """The terminal key behind this device's cookie, for every surface a set-up terminal may show
+    (the poll below, the wall monitor in api/monitor).
 
     One 401 for a missing, expired, mistyped or ROTATED-AWAY cookie: they all mean the same
     thing to the person at the PC («Terminal neu einrichten»), and telling them apart helps
     only a probe. Fail-closed on a deleted key like every other link door: 403, feature off.
+
+    A device that keeps asking keeps its enrollment: the cookie is written again once a week.
     """
     fingerprint = read_terminal_device_fingerprint(request.cookies.get(TERMINAL_COOKIE))
     if fingerprint is None:
@@ -487,6 +483,24 @@ async def open_terminal_session(
         raise no_minting_key()
     if not secrets.compare_digest(fingerprint, key_fingerprint(key)):
         raise _invalid_token()
+    if terminal_device_due(request.cookies.get(TERMINAL_COOKIE)):
+        set_terminal_cookie(response, create_terminal_device_token(key))
+    return key
+
+
+@router.post("/terminal-session")
+async def open_terminal_session(
+    body: TerminalSessionIn,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC
+    every few seconds, so its answers are the terminal's whole world — «ok» (mount the
+    Einsatz), «idle» (kein Einsatz), «choose» (more than one running). Its refusals are
+    `enrolled_terminal`'s.
+    """
+    key = await enrolled_terminal(request, response, db)
     return await _terminal_answer(key, body.incident_id, response, db)
 
 

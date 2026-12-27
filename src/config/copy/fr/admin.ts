@@ -452,7 +452,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       stateLabel: 'Terminal de caserne',
       stateOn: 'actif',
       stateOff: 'désactivé',
-      exampleTip: 'À ouvrir une fois sur le terminal ; ensuite l’adresse /terminal y suffit.',
+      exampleTip: 'À ouvrir une fois sur le terminal ; ensuite l’adresse /terminal y suffit – ou /monitor pour le grand écran de la caserne.',
       docsLink: 'Documentation',
       enableBtn: 'Activer et générer le lien de configuration',
       rotateBtn: 'Renouveler la clé',

@@ -6744,7 +6744,7 @@
           "incident-link"
         ],
         "summary": "Open Terminal Session",
-        "description": "The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC\nevery few seconds, so its answers are the terminal's whole world — «ok» (mount the\nEinsatz), «idle» (kein Einsatz), «choose» (more than one running).\n\nOne 401 for a missing, expired, mistyped or ROTATED-AWAY cookie: they all mean the same\nthing to the person at the PC («Terminal neu einrichten»), and telling them apart helps\nonly a probe. Fail-closed on a deleted key like every other link door: 403, feature off.",
+        "description": "The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC\nevery few seconds, so its answers are the terminal's whole world — «ok» (mount the\nEinsatz), «idle» (kein Einsatz), «choose» (more than one running). Its refusals are\n`enrolled_terminal`'s.",
         "operationId": "open_terminal_session_api_incident_link_terminal_session_post",
         "requestBody": {
           "content": {
@@ -14233,6 +14233,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor": {
+      "get": {
+        "tags": [
+          "monitor"
+        ],
+        "summary": "Monitor",
+        "description": "What the wall shows now. 401 = this device is not set up as a terminal, 403 = the station\nhas switched the terminal off.",
+        "operationId": "monitor_api_monitor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorOut"
                 }
               }
             }
@@ -22812,6 +22834,225 @@
         ],
         "title": "ModuleConfig",
         "description": "One Objektplan module — drives BOTH the app's plan tile and the import parsing, so a\nstation configures its module set / labels / parsing in one place.\n\nDisplay: ``code`` is the short tile label ('M1', '2/3', 'Wasser'), plus title/subtitle/\norientation/order/icon. Parsing: ``match`` is a regex tested (case-insensitive) against a\nsource PDF's filename stem — the first module whose ``match`` hits claims the file.\n``combinedWith`` marks a combined sheet that also fills other slots (modul2-3 → modul2 +\nmodul3). ``family`` marks a generative module whose ``match`` has a capture group for a\nsub-slot — \"Modul 5 - Wasser\" → ``modul5-wasser`` labelled \"Wasser\".\n\n``alignment`` says how this module's sheets get onto the Karte: ``auto`` — the server\nproposes a fit for the admin to approve on Objektpläne (the field sets points by hand until\nthen); ``manual`` — reference points by hand only (admin wall or field); ``none`` — the sheet is\nnever laid on the map. Unset = ``auto`` for modul1/modul2/modul2-3, ``none`` otherwise\n(``module_alignment`` in plan_alignment_compute is the one resolver)."
+      },
+      "MonitorAlarm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "alarmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Alarmed At"
+          },
+          "is_exercise": {
+            "type": "boolean",
+            "title": "Is Exercise"
+          },
+          "coming": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coming"
+          },
+          "not_coming": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Coming"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "address",
+          "text",
+          "lat",
+          "lng",
+          "alarmed_at",
+          "is_exercise",
+          "coming",
+          "not_coming"
+        ],
+        "title": "MonitorAlarm"
+      },
+      "MonitorEvent": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "place",
+          "start",
+          "end",
+          "all_day"
+        ],
+        "title": "MonitorEvent"
+      },
+      "MonitorFeed": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "last_success"
+        ],
+        "title": "MonitorFeed"
+      },
+      "MonitorOut": {
+        "properties": {
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorAlarm"
+            },
+            "type": "array",
+            "title": "Alarms"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MonitorEvent"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorFeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarms",
+          "events",
+          "feed"
+        ],
+        "title": "MonitorOut"
       },
       "NativeTokenIn": {
         "properties": {

@@ -1,0 +1,61 @@
+/* The wall monitor (/monitor), read from across the Magazin. Type grows with the screen: each size
+   is a share of the viewport, bounded by its height too, and never below its step of the scale. */
+.wall { position: fixed; inset: 0; overflow: hidden; background: var(--app-bg); color: var(--ink); font-family: var(--body); cursor: none; }
+.wall h1, .wall h2, .wall p { margin: 0; }
+.wall h2 { font-size: max(var(--fs-2), min(1.35vw, 2.4vh)); font-weight: var(--fw-medium); color: var(--ink-dim); }
+
+.alarm { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 34vw; gap: var(--sp-5); padding: var(--sp-5); }
+.head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-6); }
+.head h1 { font-size: max(var(--fs-6), min(4vw, 7vh)); font-weight: var(--fw-bold); line-height: 1.08; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.address { font-size: max(var(--fs-5), min(2.5vw, 4.4vh)); font-weight: var(--fw-medium); line-height: 1.25; }
+.exercise { display: inline-block; margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-xs);
+  background: var(--amber); color: var(--on-amber); font-size: max(var(--fs-3), min(1.4vw, 2.5vh)); font-weight: var(--fw-bold); }
+.time { flex: none; text-align: right; }
+.time b { display: block; font: var(--fw-bold) max(var(--fs-6), min(4vw, 7vh))/1.08 var(--mono); }
+.time span { font-size: max(var(--fs-3), min(1.4vw, 2.5vh)); color: var(--ink-dim); white-space: nowrap; }
+
+.map { position: relative; border-radius: var(--r-sm); overflow: hidden; background: var(--surface); display: grid; place-items: center; }
+.pin { display: block; width: max(48px, 4.4vw); aspect-ratio: 1; border-radius: 50%; border: max(6px, .5vw) solid var(--red); background: var(--red-28); box-shadow: 0 0 0 max(3px, .2vw) var(--on-fill); }
+
+.side { min-height: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.card { padding: var(--sp-5); border-radius: var(--r-sm); background: var(--surface); }
+.order { margin: var(--sp-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2);
+  font-size: max(var(--fs-5), min(2.1vw, 3.8vh)); font-weight: var(--fw-bold); }
+.order li { display: flex; align-items: baseline; gap: var(--sp-4); }
+.order b { min-width: 1.2em; font-family: var(--mono); color: var(--ink-dim); }
+.answers { display: grid; grid-template-columns: 1.3fr 1fr; align-items: end; gap: var(--sp-5); }
+.answers b { display: block; line-height: 1; font-family: var(--mono); font-weight: var(--fw-bold); }
+.answers span { font-size: max(var(--fs-3), min(1.6vw, 2.8vh)); }
+.coming b { font-size: max(var(--fs-7), min(7.5vw, 13vh)); color: var(--green-strong); }
+.notComing b { font-size: max(var(--fs-6), min(4vw, 7vh)); color: var(--ink-dim); }
+.quiet { font-size: max(var(--fs-4), min(1.7vw, 3vh)); color: var(--ink-dim); }
+.text { font-size: max(var(--fs-4), min(1.6vw, 2.8vh)); line-height: 1.35; min-height: 0; overflow: hidden; }
+.others { font-size: max(var(--fs-3), min(1.4vw, 2.5vh)); box-shadow: inset 0 0 0 3px var(--red); }
+.others p { margin-top: var(--sp-2); }
+
+.waiting { height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 5vw; padding: 5vw; }
+.alone { grid-template-columns: 1fr; text-align: center; }
+.station { font-size: max(var(--fs-4), min(1.7vw, 3vh)); color: var(--ink-dim); }
+.clock { font: var(--fw-medium) max(var(--fs-7), min(13vw, 26vh))/1.1 var(--mono); letter-spacing: -.04em; }
+.date { font-size: max(var(--fs-5), min(2.2vw, 4vh)); }
+.state { display: inline-flex; align-items: center; gap: var(--sp-3); font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
+.wall .state { margin-top: 5vh; }
+.state svg { flex: none; width: 1.3em; height: 1.3em; color: var(--green-strong); }
+.bad { color: var(--amber-strong); }
+.bad svg { color: inherit; }
+.event { padding: max(var(--sp-4), 2vh) 0; border-bottom: 1px solid var(--border); }
+.event b { display: block; font-size: max(var(--fs-5), min(2vw, 3.6vh)); font-weight: var(--fw-bold); line-height: 1.25; }
+.event span { font-size: max(var(--fs-3), min(1.45vw, 2.6vh)); color: var(--ink-dim); }
+
+.refused { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--sp-4); padding: var(--sp-6); text-align: center; }
+.refused svg { width: 64px; height: 64px; }
+.refused h1 { font-size: max(var(--fs-5), min(2.4vw, 4.4vh)); }
+.refused p { max-width: 40ch; font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); color: var(--ink-dim); }
+.wall .stale { position: absolute; z-index: var(--z-chrome); left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-3);
+  padding: var(--sp-4); background: var(--red-fill); color: var(--on-fill); font-size: max(var(--fs-4), min(1.8vw, 3.2vh)); font-weight: var(--fw-bold); }
+.stale svg { flex: none; width: 1.3em; height: 1.3em; }
+
+@media (max-width: 900px) {
+  .alarm { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .waiting { grid-template-columns: 1fr; }
+}

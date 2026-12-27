@@ -1,0 +1,124 @@
+"""The wall monitor in the Magazin (`GET /api/monitor`, page `/monitor`).
+
+One read for a screen nobody operates: the running alarms with the NUMBER of people who said they
+are coming, and the next Termine while nothing runs. The credential is the Stations-Terminal's
+device cookie (api/incident_link · enrolled_terminal), so a PC that is set up as a terminal shows
+the monitor too, and renewing the terminal key ends both.
+
+⚠️ Numbers only, never a name or a personnel id (owner, 27.12.2026): the screen hangs where
+everybody can read it. ⚠️ It opens no link session and writes nothing.
+
+An alarm that waits in the Divera pool is shown like a running Einsatz. A second alarm during an
+Einsatz is not opened by itself, and the wall must not keep quiet about it.
+"""
+
+import datetime
+import uuid
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .. import connector_state, divera_events
+from ..credentials import get as credential
+from ..credentials import load as load_credentials
+from ..database import get_db
+from ..divera import alarm_time, incident_answers
+from ..divera_responses import summarise
+from ..models import ConnectorState, DiveraEmergency, Incident
+from .incident_link import enrolled_terminal, open_incident_rows
+
+router = APIRouter(prefix="/monitor", tags=["monitor"])
+
+#: A waiting alarm leaves the wall after this long: it is over, or somebody forgot to discard it.
+WAITING_MAX_AGE = datetime.timedelta(hours=6)
+#: Without a good answer from Divera for this long, the monitor says so. The poll runs every
+#: 30 s, during an Einsatz every 120 s.
+FEED_STALE_AFTER = datetime.timedelta(minutes=5)
+
+
+class MonitorAlarm(BaseModel):
+    id: uuid.UUID
+    title: str
+    address: str | None
+    text: str | None
+    lat: float | None
+    lng: float | None
+    alarmed_at: datetime.datetime
+    is_exercise: bool
+    #: None = no answers known, which is not the same as «nobody is coming»
+    coming: int | None
+    not_coming: int | None
+
+
+class MonitorFeed(BaseModel):
+    ok: bool
+    last_success: datetime.datetime | None
+
+
+class MonitorOut(BaseModel):
+    alarms: list[MonitorAlarm]
+    events: list[divera_events.MonitorEvent] | None
+    #: None = this station has no Divera key, so there is no connection to report
+    feed: MonitorFeed | None
+
+
+def _aware(at: datetime.datetime) -> datetime.datetime:
+    return at if at.tzinfo else at.replace(tzinfo=datetime.UTC)
+
+
+def _alarm(row: Incident | DiveraEmergency, at: datetime.datetime, answers: dict, exercise: bool) -> MonitorAlarm:
+    counts = answers.get("counts") or {}
+    return MonitorAlarm(
+        id=row.id,
+        title=row.title,
+        address=row.address,
+        text=row.text,
+        lat=float(row.lat) if row.lat is not None else None,
+        lng=float(row.lng) if row.lng is not None else None,
+        alarmed_at=_aware(at),
+        is_exercise=exercise,
+        coming=counts.get("coming"),
+        not_coming=counts.get("not_coming"),
+    )
+
+
+async def _alarms(db: AsyncSession, now: datetime.datetime) -> list[MonitorAlarm]:
+    """Everything that runs or waits: a real alarm before an Übung, then the newest first."""
+    out = [
+        _alarm(inc, inc.started_at, await incident_answers(db, inc.id, now), inc.is_exercise)
+        for inc in await open_incident_rows(db)
+    ]
+    waiting = (
+        await db.execute(
+            select(DiveraEmergency).where(
+                DiveraEmergency.is_taken.is_(False),
+                DiveraEmergency.is_archived.is_(False),
+                DiveraEmergency.received_at >= now - WAITING_MAX_AGE,
+            )
+        )
+    ).scalars()
+    out += [
+        _alarm(em, alarm_time(em.ts_create) or em.received_at, summarise([em.responses_json or {}]), False)
+        for em in waiting.all()
+    ]
+    return sorted(out, key=lambda a: (a.is_exercise, -a.alarmed_at.timestamp()))
+
+
+async def _feed(db: AsyncSession, now: datetime.datetime) -> MonitorFeed | None:
+    if not credential("divera_access_key"):
+        return None
+    row = await db.get(ConnectorState, connector_state.DIVERA_ALARMS)
+    last = _aware(row.last_success_at) if row and row.last_success_at else None
+    return MonitorFeed(ok=last is not None and now - last < FEED_STALE_AFTER, last_success=last)
+
+
+@router.get("", response_model=MonitorOut)
+async def monitor(request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> MonitorOut:
+    """What the wall shows now. 401 = this device is not set up as a terminal, 403 = the station
+    has switched the terminal off."""
+    await enrolled_terminal(request, response, db)
+    await load_credentials(db)
+    now = datetime.datetime.now(datetime.UTC)
+    return MonitorOut(alarms=await _alarms(db, now), events=divera_events.upcoming(now), feed=await _feed(db, now))

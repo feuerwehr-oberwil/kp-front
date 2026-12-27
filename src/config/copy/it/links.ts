@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -31,6 +31,28 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedHint: 'Se l’intervento viene riaperto, ricompare qui da solo.',
     unavailable: 'Questo intervento non è raggiungibile al momento. Ricarica la pagina appena hai di nuovo rete.',
     invalidHintShared: 'Chiedere un nuovo link al PC.',
+  },
+  monitor: {
+    coming: 'vengono',
+    notComing: 'non vengono',
+    noAnswers: 'Ancora nessuna risposta',
+    justNow: 'Allarme appena ricevuto',
+    minutesAgo: 'Allarme {n} min fa',
+    since: 'Allarme alle {time}',
+    exercise: 'Esercizio',
+    order: 'Ordine di uscita',
+    others: 'Altri allarmi',
+    noPlace: 'Nessun luogo sulla carta',
+    noMap: 'Carta non disponibile',
+    restarting: 'Lo schermo si riavvia …',
+    idle: 'Nessun intervento in corso',
+    feedLost: 'Nessuna connessione a Divera dalle {time}',
+    feedNever: 'Nessuna connessione a Divera',
+    events: 'Prossimi appuntamenti',
+    today: 'Oggi',
+    tomorrow: 'Domani',
+    stale: 'Nessuna connessione dalle {time} – questo schermo non è aggiornato',
+    notEnrolledHint: 'Nell’amministrazione, sotto «Link e accessi», aprire su questo dispositivo il link di configurazione del terminale di caserma. Poi aprire l’indirizzo /monitor.',
   },
   standingLink: {
     idleTitle: 'Nessun intervento in corso',

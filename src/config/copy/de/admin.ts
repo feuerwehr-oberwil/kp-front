@@ -521,7 +521,7 @@ export const adminCopy = {
       stateLabel: 'Stations-Terminal',
       stateOn: 'aktiv',
       stateOff: 'deaktiviert',
-      exampleTip: 'Auf dem Terminal einmal öffnen, danach genügt dort die Adresse /terminal.',
+      exampleTip: 'Auf dem Terminal einmal öffnen, danach genügt dort die Adresse /terminal – oder /monitor für den grossen Bildschirm im Magazin.',
       docsLink: 'Doku',
       enableBtn: 'Aktivieren & Einrichtungs-Link erzeugen',
       rotateBtn: 'Schlüssel erneuern',

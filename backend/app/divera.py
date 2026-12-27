@@ -26,6 +26,7 @@ refreshed – and if it is the alarm of an open Einsatz, the update waits on tha
 import asyncio
 import logging
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -39,7 +40,15 @@ from .alarm_keywords import SHIPPED, InvalidVocabularyError, Vocabulary, parse
 from .config import settings
 from .credentials import get as credential
 from .database import dialect_insert
-from .divera_responses import cached_catalogue, classify_answers, ensure_catalogue, parse_responses_by_alarm, resolvable
+from .divera_responses import (
+    RESPONSES_MAX_AGE_SECONDS,
+    cached_catalogue,
+    classify_answers,
+    ensure_catalogue,
+    parse_responses_by_alarm,
+    resolvable,
+    summarise,
+)
 from .models import INCIDENT_ACTIVE_STATUSES, DiveraEmergency, Incident
 from .push import notify_new_alarm
 from .schemas import DiveraWebhookPayload
@@ -673,6 +682,26 @@ async def person_by_ucr(db: AsyncSession) -> dict[str, str]:
     for ucr, pid in legacy.all():
         out.setdefault(str(ucr), str(pid))
     return out
+
+
+async def incident_answers(db: AsyncSession, incident_id: uuid.UUID, now: datetime) -> dict:
+    """What an Einsatz's alarms were answered, merged (divera_responses · summarise): personnel ids
+    and counts. Only alarms of the last RESPONSES_MAX_AGE_SECONDS count."""
+    cutoff = now - timedelta(seconds=RESPONSES_MAX_AGE_SECONDS)
+    blobs = (
+        await db.execute(
+            select(DiveraEmergency.responses_json)
+            .where(
+                DiveraEmergency.taken_incident_id == incident_id,
+                DiveraEmergency.responses_json.is_not(None),
+                (DiveraEmergency.ts_create >= int(cutoff.timestamp()))
+                | (DiveraEmergency.ts_create.is_(None) & (DiveraEmergency.received_at >= cutoff)),
+            )
+            # oldest alarm first: summarise lets the newer one's answer win
+            .order_by(func.coalesce(DiveraEmergency.ts_create, 0), DiveraEmergency.received_at)
+        )
+    ).scalars()
+    return summarise([b for b in blobs.all() if b is not None])
 
 
 async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]], catalogue: dict | None) -> int:

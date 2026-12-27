@@ -1,0 +1,154 @@
+"""The wall monitor (api/monitor) and the Termine it shows (app/divera_events)."""
+
+import json
+import time
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+from app import connector_state, divera_events
+from app.auth.cookies import TERMINAL_COOKIE
+from app.models import DeploymentConfig, DiveraEmergency, Incident
+
+KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
+NOW = datetime.now(UTC)
+
+
+def _event(**kw) -> dict:
+    start = int((NOW + timedelta(days=1)).timestamp())
+    return {"title": "Übung", "address": "Magazin", "start": start, "end": start + 7200, "notification_type": 2} | kw
+
+
+@pytest.fixture(autouse=True)
+def _no_events():
+    divera_events.reset()
+    yield
+    divera_events.reset()
+
+
+@pytest.fixture
+async def terminal(client, db_session):
+    """A device set up as a Stations-Terminal."""
+    db_session.add(DeploymentConfig(id=1, terminal_link_key=KEY))
+    await db_session.commit()
+    assert (await client.post("/api/incident-link/session", json={"token": f"t{KEY}"})).status_code == 200
+    return client
+
+
+def _answers(coming: list[str], not_coming: list[str]) -> dict:
+    return {"coming": coming, "not_coming": not_coming, "unmapped": {"coming": 1, "not_coming": 0}}
+
+
+async def test_only_a_set_up_terminal_reads_it(client, terminal, db_session):
+    assert (await client.get("/api/monitor")).status_code == 200
+    client.cookies.delete(TERMINAL_COOKIE)
+    assert (await client.get("/api/monitor")).status_code == 401
+
+
+async def test_a_screen_that_keeps_asking_is_never_signed_out(client, terminal, monkeypatch):
+    first = client.cookies.get(TERMINAL_COOKIE)
+    assert TERMINAL_COOKIE not in (await client.get("/api/monitor")).cookies  # new: left alone
+
+    later = time.time() + 300 * 86400
+    monkeypatch.setattr("app.auth.incident_link.time.time", lambda: later)
+    renewed = (await client.get("/api/monitor")).cookies
+    assert renewed[TERMINAL_COOKIE] != first
+    assert (await client.get("/api/monitor")).status_code == 200
+
+
+async def test_a_running_alarm_shows_numbers_and_never_a_person(terminal, db_session):
+    inc = Incident(title="Brand mittel", address="Lindenweg 14", source="divera", status="offen")
+    db_session.add(inc)
+    await db_session.flush()
+    db_session.add(
+        DiveraEmergency(
+            divera_id=1,
+            title="B",
+            ts_create=int(NOW.timestamp()),
+            is_taken=True,
+            taken_incident_id=inc.id,
+            responses_json=_answers(["person-a", "person-b"], ["person-c"]),
+        )
+    )
+    await db_session.commit()
+
+    r = await terminal.get("/api/monitor")
+    (alarm,) = r.json()["alarms"]
+    assert (alarm["title"], alarm["coming"], alarm["not_coming"]) == ("Brand mittel", 3, 1)
+    assert "person-" not in json.dumps(r.json())
+
+
+async def test_no_answers_is_not_nobody(terminal, db_session):
+    db_session.add(Incident(title="Ölspur", source="manual", status="in_arbeit"))
+    await db_session.commit()
+    (alarm,) = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert alarm["coming"] is None and alarm["not_coming"] is None
+
+
+async def test_a_waiting_second_alarm_stands_on_the_wall_and_the_newest_real_one_leads(terminal, db_session):
+    db_session.add_all(
+        [
+            Incident(title="Übung", source="manual", status="offen", is_exercise=True, started_at=NOW),
+            Incident(title="Erster", source="manual", status="offen", started_at=NOW - timedelta(hours=1)),
+            # closed once and reopened: `closed_at` keeps the first close
+            Incident(
+                title="Wieder offen",
+                source="manual",
+                status="offen",
+                started_at=NOW - timedelta(hours=2),
+                closed_at=NOW - timedelta(hours=1),
+            ),
+            Incident(title="Vorbei", source="manual", status="abgeschlossen"),
+            DiveraEmergency(divera_id=2, title="Zweiter", ts_create=int(NOW.timestamp()), received_at=NOW),
+            DiveraEmergency(divera_id=3, title="Verworfen", received_at=NOW, is_archived=True),
+            DiveraEmergency(divera_id=4, title="Vergessen", received_at=NOW - timedelta(hours=7)),
+        ]
+    )
+    await db_session.commit()
+    titles = [a["title"] for a in (await terminal.get("/api/monitor")).json()["alarms"]]
+    assert titles == ["Zweiter", "Erster", "Wieder offen", "Übung"]
+
+
+async def test_the_feed_says_when_divera_stopped_answering(terminal, db_session, monkeypatch):
+    assert (await terminal.get("/api/monitor")).json()["feed"] is None  # no Divera key: nothing to report
+
+    monkeypatch.setattr("app.api.monitor.credential", lambda _name: "key")
+    monkeypatch.setattr(divera_events, "upcoming", lambda _now: None)
+    assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is False
+    await connector_state.record(db_session, connector_state.DIVERA_ALARMS, ok=True)
+    await db_session.commit()
+    assert (await terminal.get("/api/monitor")).json()["feed"]["ok"] is True
+
+
+def test_a_termin_for_a_few_people_never_reaches_the_wall():
+    data = {
+        "data": {
+            "items": {
+                "1": _event(title="Übung Atemschutz"),
+                "2": _event(title="Gespräch", private_mode=True),
+                "3": _event(title="Einzeln", notification_type=4, user_cluster_relation=[7]),
+                "4": _event(title="Zug 1", notification_type=4, ucr_addressed=list(range(20))),
+                "5": _event(title="Kaputt", start=None),
+                "6": _event(title="Unklar", notification_type="x"),
+            }
+        }
+    }
+    assert [e.title for e in divera_events.parse_events(data)] == ["Übung Atemschutz", "Zug 1"]
+    assert divera_events.parse_events({"data": []}) == []
+
+
+async def test_termine_are_read_in_the_background_and_a_failure_keeps_the_last_list(monkeypatch):
+    monkeypatch.setattr(divera_events, "credential", lambda _name: "geheim")
+    past = int((NOW - timedelta(days=1)).timestamp())
+    items = {"1": _event(), "2": _event(title="Vorbei", start=past, end=past)}
+    answers = [httpx.Response(200, json={"success": True, "data": {"items": items}}), httpx.Response(500)]
+    init = httpx.AsyncClient.__init__
+    transport = httpx.MockTransport(lambda _request: answers.pop(0))
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", lambda self, **kw: init(self, **(kw | {"transport": transport})))
+
+    assert divera_events.upcoming(NOW) is None  # the wall never waits for Divera
+    await divera_events._running
+    assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]
+    await divera_events.refresh()
+    assert [e.title for e in divera_events.upcoming(NOW)] == ["Übung"]

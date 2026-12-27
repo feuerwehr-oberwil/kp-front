@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -31,6 +31,28 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedHint: 'If the incident is reopened, it comes back here by itself.',
     unavailable: 'This incident is not reachable right now. Reload the page once you have network again.',
     invalidHintShared: 'Ask the command post for a new link.',
+  },
+  monitor: {
+    coming: 'coming',
+    notComing: 'not coming',
+    noAnswers: 'No replies yet',
+    justNow: 'Alert just came in',
+    minutesAgo: 'Alert {n} min ago',
+    since: 'Alert at {time}',
+    exercise: 'Exercise',
+    order: 'Turnout order',
+    others: 'Other alerts',
+    noPlace: 'No location on the map',
+    noMap: 'Map not available',
+    restarting: 'Display is restarting …',
+    idle: 'No incident running',
+    feedLost: 'No connection to Divera since {time}',
+    feedNever: 'No connection to Divera',
+    events: 'Coming up',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+    stale: 'No connection since {time} – this display is out of date',
+    notEnrolledHint: 'In Administration under «Links & access», open the station terminal’s setup link on this device. Then go to the address /monitor.',
   },
   standingLink: {
     idleTitle: 'No incident running',

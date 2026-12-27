@@ -2021,11 +2021,8 @@ export interface paths {
          * Open Terminal Session
          * @description The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC
          *     every few seconds, so its answers are the terminal's whole world — «ok» (mount the
-         *     Einsatz), «idle» (kein Einsatz), «choose» (more than one running).
-         *
-         *     One 401 for a missing, expired, mistyped or ROTATED-AWAY cookie: they all mean the same
-         *     thing to the person at the PC («Terminal neu einrichten»), and telling them apart helps
-         *     only a probe. Fail-closed on a deleted key like every other link door: 403, feature off.
+         *     Einsatz), «idle» (kein Einsatz), «choose» (more than one running). Its refusals are
+         *     `enrolled_terminal`'s.
          */
         post: operations["open_terminal_session_api_incident_link_terminal_session_post"];
         delete?: never;
@@ -4199,6 +4196,27 @@ export interface paths {
          *     an all-zero month on a box with the flag off is not the same fact as a quiet month.
          */
         get: operations["read_visits_api_admin_visits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitor
+         * @description What the wall shows now. 401 = this device is not set up as a terminal, 403 = the station
+         *     has switched the terminal off.
+         */
+        get: operations["monitor_api_monitor_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6904,6 +6922,66 @@ export interface components {
              * @default false
              */
             hideWhenGebaeude?: boolean;
+        };
+        /** MonitorAlarm */
+        MonitorAlarm: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Address */
+            address: string | null;
+            /** Text */
+            text: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /**
+             * Alarmed At
+             * Format: date-time
+             */
+            alarmed_at: string;
+            /** Is Exercise */
+            is_exercise: boolean;
+            /** Coming */
+            coming: number | null;
+            /** Not Coming */
+            not_coming: number | null;
+        };
+        /** MonitorEvent */
+        MonitorEvent: {
+            /** Title */
+            title: string;
+            /** Place */
+            place: string | null;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** End */
+            end: string | null;
+            /** All Day */
+            all_day: boolean;
+        };
+        /** MonitorFeed */
+        MonitorFeed: {
+            /** Ok */
+            ok: boolean;
+            /** Last Success */
+            last_success: string | null;
+        };
+        /** MonitorOut */
+        MonitorOut: {
+            /** Alarms */
+            alarms: components["schemas"]["MonitorAlarm"][];
+            /** Events */
+            events: components["schemas"]["MonitorEvent"][] | null;
+            feed: components["schemas"]["MonitorFeed"] | null;
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -17014,6 +17092,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monitor_api_monitor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorOut"];
                 };
             };
         };

@@ -41,6 +41,29 @@ export const linksCopy = {
     // «Teilen» made this link (view, Trupps): the next one comes from the KP, not from an alarm
     invalidHintShared: 'Beim KP einen neuen Link verlangen.',
   },
+  // The wall monitor in the Magazin (/monitor, src/monitor/MonitorApp): read from across a room.
+  monitor: {
+    coming: 'kommen',
+    notComing: 'kommen nicht',
+    noAnswers: 'Noch keine Antworten',
+    justNow: 'Alarm gerade eingegangen',
+    minutesAgo: 'Alarm vor {n} Min.',
+    since: 'Alarm um {time}',
+    exercise: 'Übung',
+    order: 'Ausrücken',
+    others: 'Weitere Alarme',
+    noPlace: 'Kein Einsatzort auf der Karte',
+    noMap: 'Karte nicht verfügbar',
+    restarting: 'Anzeige startet neu …',
+    idle: 'Kein laufender Einsatz',
+    feedLost: 'Keine Verbindung zu Divera seit {time}',
+    feedNever: 'Keine Verbindung zu Divera',
+    events: 'Nächste Termine',
+    today: 'Heute',
+    tomorrow: 'Morgen',
+    stale: 'Keine Verbindung seit {time} – diese Anzeige ist nicht aktuell',
+    notEnrolledHint: 'In der Verwaltung unter «Links & Zugänge» den Einrichtungs-Link des Stations-Terminals auf diesem Gerät öffnen. Danach die Adresse /monitor aufrufen.',
+  },
   // Standing links (Stations-Terminal /terminal + fixe Atemschutz-URL /l/s…): the states such
   // a page can be in besides «the app» — src/link/StandingApp renders them. Both bind to
   // «whichever Einsatz is open», so «kein Einsatz» and «mehrere Einsätze» are ordinary states

@@ -756,6 +756,7 @@ def _register_optional_routers() -> None:
         ("app.api.diag", "router"),
         ("app.api.visits", "router"),
         ("app.api.demo", "router"),
+        ("app.api.monitor", "router"),
         ("app.api.object_visits", "router"),
         ("app.api.integrations", "router"),
         ("app.api.object_visits_admin", "router"),

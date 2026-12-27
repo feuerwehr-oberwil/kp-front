@@ -260,6 +260,38 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
   `access.viewerHistoryDays` in `GET /api/config`); the Einsatz card says «Gespeichert» only to a
   session that saves.
 
+## The wall monitor (`/monitor`)
+
+A large screen in the Magazin shows the running alarm, or a clock and the next Termine. It has no
+login. Its credential is the device cookie of the Stations-Terminal, so one set-up serves both pages
+and renewing the terminal key ends both.
+
+- **It shows numbers, never a name.** `GET /api/monitor` sends how many people are coming and how many
+  are not. No name and no personnel id leaves the server for this page
+  (`backend/tests/test_monitor.py`).
+- **It writes nothing and opens no link session.**
+- **An alarm that waits in the Divera pool is on the wall too.** During an Einsatz a second alarm is not
+  opened by itself.
+- **A Termin for a few people is left out**: a private one, and one for fewer than 8 selected people
+  (`backend/app/divera_events.py`).
+- **It says when it is not current.** Without an answer for 30 s a red bar shows since when. The last
+  alarm stays up.
+
+### Run it day and night
+
+The page runs without anybody at it (`src/lib/unattended.ts`). It installs a new version only while no
+alarm runs. It starts again after a crash. The device cookie is written again every week, so a screen
+that keeps asking is never signed out. It ends when the terminal key or `SECRET_KEY` is renewed, or
+after a year switched off.
+
+On a Windows PC [`scripts/monitor-kiosk.ps1`](../scripts/monitor-kiosk.ps1) keeps the browser alive:
+
+1. In «Links & Zugänge», copy the set-up link of the Stations-Terminal.
+2. On the PC, sign in as the user the screen runs under. That user must be an administrator.
+3. Run `powershell -ExecutionPolicy Bypass -File monitor-kiosk.ps1 -Install -Station https://<station>`
+   as administrator. Paste the set-up link when the script asks for it.
+4. Restart the PC. The monitor must come up by itself. For that, Windows must sign in by itself.
+
 ## Signing in with Microsoft (optional)
 
 Since 09.10.2026 a station can add «Mit Microsoft anmelden» beside the PIN tiles

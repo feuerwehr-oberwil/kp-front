@@ -53,6 +53,7 @@ without the other two, and KP Front tells you which one is missing.
 | **Alarm intake – the fallback** | KP Front polls Divera's `/alarms` every **30 s** while no Einsatz runs and every **120 s** while one does (30 s again for the first 10 min after an alarm), and picks up anything it has not seen | the unit accesskey (Step 1) |
 | **Mannschaft** | KP Front reads the members out of Divera nightly and on demand, and derives each person's **Dienstgrad** from their Qualifikationen | the personnel accesskey + `roster.autoSync` (Step 5) |
 | **Rückmeldungen** | the same `/alarms` poll carries who answered «komme» / «komme nicht»; the Anwesenheit shows them as «Anrückend», yes / no only | nothing extra – the unit accesskey, plus the Mannschaft sync for the names ([Rückmeldungen](#rückmeldungen--anrückend-in-the-anwesenheit)) |
+| **Termine** | the wall monitor shows the next Termine; the server reads `/events` at most every 10 min, only while a monitor asks | nothing extra – the unit accesskey ([The wall monitor](roles-and-access.md#the-wall-monitor-monitor)) |
 
 The webhook is the one that matters: it arrives in seconds, the poll within half a minute while
 no Einsatz runs (up to two minutes during one). Run both – the poll is what covers the delivery
