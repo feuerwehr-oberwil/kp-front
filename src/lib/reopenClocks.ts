@@ -17,7 +17,7 @@ import type { TimelineEvent, Trupp } from '../types'
  *  - the Verlauf row id is derived (`azro-<reopen row>-<Trupp>`), so three tablets write ONE row
  *    (docs/sync-and-offline.md · what every device OBSERVES is recorded under a DERIVED id, once);
  *  - until the reopen row has arrived on this device – offline it never does – its clocks restart
- *    at the moment it saw the Einsatz run again (lib/useReopenBoundary), for its own alarm only:
+ *    at the moment it saw the Einsatz run again (lib/useReopenClocks), for its own alarm only:
  *    nothing is written off that.
  *
  * The close's own «beim Abschluss noch drin» row is written by the Abschluss (not here): this

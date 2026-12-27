@@ -192,7 +192,7 @@ export class AlarmLedger {
     const { clock } = view
     const overdue = clock.sev >= 2 && clock.reason === 'contact'
     const crossedAgain = overdue && since > (m.overdueSince ?? Infinity)
-    // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
+    // …held for this clock, or for this device's own reopen time (lib/useReopenClocks) that the
     // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
     const owes = (held?: string) => overdue && held !== undefined && (held === turnus || t.contactRestartedAt === turnus)
     // ⚠️ A crossing this session SAW (`m.sev`), and only the contact's: the pressure crossing is

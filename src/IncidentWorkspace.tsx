@@ -166,8 +166,7 @@ import type { NoteSize } from './types'
 import { TruppFinder } from './components/TruppFinder'
 import { chipSheet, counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
-import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
-import { useReopenBoundary } from './lib/useReopenBoundary'
+import { useReopenClocks } from './lib/useReopenClocks'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
@@ -1907,12 +1906,15 @@ function IncidentWorkspaceView({
     abschlussRef.current = canCloseHere ? () => { setMenuCloseKey((n) => n + 1); return confirmAndComplete() } : null
     return () => { abschlussRef.current = null }
   }, [abschlussRef, canCloseHere, confirmAndComplete])
-  // --- the Atemschutz clocks across «Wieder öffnen» (staging r3, F4; lib/reopenClocks) ----------
-  // Every crew still inside is counted from the newest reopen — never across the closed interval,
-  // which rang «Überfällig» the instant it ran again. Until the Verlauf has the reopen row, from the
-  // moment this device saw the Einsatz run (useReopenBoundary).
-  const reopened = useReopenBoundary(running, lifecycleBoundary)
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
+  // the Atemschutz clocks across «Wieder öffnen»: what the alarm counts by, and the restart written
+  // into the record (lib/useReopenClocks)
+  const { alarmTrupps, ownClock: ownReopenClock } = useReopenClocks({
+    running, boundary: lifecycleBoundary, trupps, canWrite: !replayActive && canEditTrupps, allTrupps, setTrupps, rows: journal.rows,
+    logRestart: (t, rowId) => {
+      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
+      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
+    },
+  })
   // the phone apps: the clock on the lock screen, and the alarm of the phone that monitors
   const truppWatch = useTruppWatch({
     incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
@@ -2239,26 +2241,6 @@ function IncidentWorkspaceView({
   // app/vehicle_presence). This device used to run the same rings and stamp the moment IT
   // noticed — all five vehicles «vor Ort» at 19:43 in the Übung, when a tablet woke up; GPS said
   // 19:23–19:28. The server observes; devices never write observations.
-
-  // …and the write that makes the reopen's restart part of the record: every crew still inside
-  // gets its contact clock set to the reopen, and ONE Verlauf row per crew under a derived id
-  // (three tablets, one row). Only where the Tafel may be written; idempotent, so it settles
-  // once the Trupps carry the new time (lib/reopenClocks · clocksAfterReopen).
-  useEffect(() => {
-    if (!running || replayActive || !canEditTrupps || lifecycleBoundary?.kind !== 'reopened') return
-    const next = clocksAfterReopen(allTrupps, lifecycleBoundary)
-    if (next === allTrupps) return
-    const moved = next.filter((t, i) => t !== allTrupps[i])
-    setTrupps((ts) => clocksAfterReopen(ts, lifecycleBoundary))
-    const logged = new Set(journal.rows.map((r) => r.id))
-    for (const t of moved) {
-      const rowId = clockRestartRowId(lifecycleBoundary.id, t.id)
-      if (logged.has(rowId)) continue
-      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
-      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, replayActive, canEditTrupps, lifecycleBoundary, allTrupps])
 
   // The GPS ends the Meldeleiste speaks about (lib/gpsReturn · gpsNotices) — ONE row per vehicle
   // and question: drove off, following stopped, back on site while its Leitungen still follow.
@@ -2685,9 +2667,7 @@ function IncidentWorkspaceView({
   // owed until it ends (atemschutzAlarmLedger · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
   // (atemschutzAlarmLedger · recover)
-  // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
-  // a row's id names its clock, and every device must write the one of the server's reopen row
-  const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
+  // …and the same hold while the clocks run from this device's own reopen time (useReopenClocks · ownClock)
   const alarmLog = canEditTrupps && !ownReopenClock ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
     : canEditTrupps || (replayActive && canEndAzAlarm) ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it

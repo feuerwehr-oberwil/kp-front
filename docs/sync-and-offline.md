@@ -727,7 +727,7 @@ and remount, serially (3.2 s against 0.5 s for the PATCH at 300 ms latency and a
 contract above), and the crews' restart rows derive their ids from it — so an Einsatz reopened
 offline would count its crews from another moment on every device. (A device that hears «running»
 before that row, or loses its network in between, counts from the moment it saw the reopen:
-`useReopenBoundary`; the alarm never pauses for the row.) Offline the doors stay
+`useReopenClocks`; the alarm never pauses for the row.) Offline the doors stay
 (useOnline is a hint) but say so: «Braucht Netz» over the closed Einsatz's buttons in its card, one
 line over «Alle Einsätze», and an unreachable server answers with `reactivateNeedsServer`, not
 a raw network error. An offline reopen would need a client-stamped reopen time and a
@@ -747,7 +747,7 @@ honoured up to 120 s past the close, `verlauf · isNachtrag`). A reopen clears
 Einsatzende, which marks the Nachträge — so the Einsatzuhr ignores it while the Einsatz runs),
 and writes its boundary row with `lifecycle: 'reopened'`; every crew still inside restarts its
 contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm never
-waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenBoundary`); the alarm that restart ends names the reopen
+waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenClocks`); the alarm that restart ends names the reopen
 (`contactRestartedAt`), never a Funkkontakt — read off the Trupp the alarm engine EVALUATED
 (`logAlarmCleared(id, turnus, seen)`), not the parent's state, which gets the restart one effect
 later, so every tablet writes the same reason under the one derived id — and the pressure estimate skips the closed
