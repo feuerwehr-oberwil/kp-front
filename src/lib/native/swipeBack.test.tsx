@@ -41,7 +41,7 @@ it('the operational screen has no step; a page has one, back to the picture take
 it('a sheet closes without a slide and takes no picture of its own', async () => {
   const sheet = renderHook(() => app.useBackLayer(true, () => {}))
   await waitFor(() => expect(app.appHistoryDepth()).toBe(1))
-  expect(app.askSwipe()).toEqual({ flat: true })
+  expect(app.askSwipe()).toEqual({ depth: 1, flat: true })
   expect(keys()).toEqual(['clean'])
   sheet.unmount()
 })
@@ -55,13 +55,13 @@ it('a page opened from a menu goes back to the page without the menu, and leaves
   app.pushAppEntry('/besuche/1')
   expect(keys()).toEqual(['clean', 'd1<clean', 'd2'])
   await new Promise((r) => setTimeout(r, 5))
-  await act(app.stepBack)
-  await act(app.stepBack)
+  await act(() => app.stepBack(app.appHistoryDepth()))
+  await act(() => app.stepBack(app.appHistoryDepth()))
   await waitFor(() => expect(app.appHistoryDepth()).toBe(0))
   expect(app.askSwipe()).toBeNull()
   expect(hasStep).toBe(false)
   const back = vi.spyOn(window.history, 'back')
-  await app.stepBack()
+  await app.stepBack(1)
   expect(back).not.toHaveBeenCalled()
 })
 
@@ -119,6 +119,10 @@ it('the content is the screen without the bars that can be seen', async () => {
   bar('topbar', 0, 0, 390, 300) // of the Einsatz under this page
   document.elementFromPoint = (_x, y) => (y < 100 ? seen[0] : y > 700 ? seen[1] : null)
   expect(contentArea()).toEqual([0, 100, 390, 620])
+  // a message with a long text
+  const message = bar('ml', 8, 108, 374, 400)
+  document.elementFromPoint = () => message
+  expect(contentArea()).toEqual([0, 508, 390, 292])
   // on a tablet the rail stands at the left
   document.body.replaceChildren()
   vi.stubGlobal('innerWidth', 1200)

@@ -28,6 +28,8 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
     private var pictures: [String: Picture] = [:]
     /// what the page answered to this touch, before the finger has moved
     private var step: Step?
+    /// where that step starts; the page makes it only from there
+    private var depth = 0
     private var touch = 0
     /// the answer is on its way; a quick finger moves before it comes
     private var asking = false
@@ -93,6 +95,7 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
             guard let self, asked == self.touch else { return }
             self.asking = false
             guard let said = answer as? [String: Any] else { return }
+            self.depth = said["depth"] as? Int ?? 0
             if said["flat"] as? Bool == true {
                 self.step = .close
                 if let late = self.late, late.back || late.x > self.near { self.leave {} }
@@ -140,7 +143,7 @@ final class SwipeBack: NSObject, UIGestureRecognizerDelegate, WKScriptMessageHan
             self?.busy = false
             done()
         }
-        web.callAsyncJavaScript("await window.kpSwipe.back()", arguments: [:], in: nil, in: .page) { _ in end() }
+        web.callAsyncJavaScript("await window.kpSwipe.back(depth)", arguments: ["depth": depth], in: nil, in: .page) { _ in end() }
         // a page that hangs must not keep the picture on the screen
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: end)
     }

@@ -32,9 +32,10 @@ export function contentArea(): Area {
   for (const bar of document.querySelectorAll(BARS)) {
     const r = bar.getBoundingClientRect()
     if (!seen(bar, r)) continue
-    if (r.height > r.width) { if (r.left < w / 4) left = Math.max(left, r.right) }
-    else if (r.bottom < h / 2) top = Math.max(top, r.bottom)
-    else if (r.top > h / 2) bottom = Math.min(bottom, r.top)
+    // narrow and tall is a rail; a message with a long text can be tall too, but it is wide
+    if (r.height > r.width && r.width < w / 2) { if (r.left < w / 4) left = Math.max(left, r.right) }
+    else if (r.top < h / 2) top = Math.max(top, r.bottom)
+    else bottom = Math.min(bottom, r.top)
   }
   return [left, top, w - left, bottom - top]
 }
