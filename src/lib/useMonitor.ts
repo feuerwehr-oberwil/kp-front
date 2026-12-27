@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from './api'
 import { fetchMonitor, type MonitorData } from './monitor'
-import { applyTheme } from './prefs'
 import { serverNow } from './serverClock'
 import { useResumingPoll } from './useResumingPoll'
 
@@ -10,7 +9,7 @@ const POLL_MS = 5_000
 export const MONITOR_STALE_MS = 30_000
 
 /**
- * What the wall monitor (/monitor) shows, asked every 5 s for as long as the page lives.
+ * What the wall monitor (/monitor) and the waiting Stations-Terminal show, asked every 5 s for as long as the page lives.
  *
  * - `data` stays on a failed round: a dropped Wi-Fi must not take the running alarm off the wall.
  *   `staleSince` is then the last answer (or the page's opening), so the page can say so.
@@ -24,8 +23,6 @@ export function useMonitor() {
   const [answeredAt, setAnsweredAt] = useState(() => Date.now())
   const [clock, setClock] = useState(() => ({ now: serverNow(), device: Date.now() }))
 
-  // Always dark: the screen shines into the Magazin all night.
-  useEffect(() => { applyTheme('night') }, [])
   useEffect(() => {
     const id = window.setInterval(() => setClock({ now: serverNow(), device: Date.now() }), 1000)
     return () => clearInterval(id)

@@ -281,7 +281,7 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .lgroup, .ctx-section-label, .combo-group-head, .sym-ghead, .dw-sec h3, .wb-readings h4,
 .jr-day-sep, .jc-due-label, .ig-or, .draw-editor .de-conn-title, .login-hint,
 .ip-menu-label, .ip-menu-kicker, .set-group-t, .ip-menu-userrole, .ip-card-alarm-head,
-.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker, .cv-list-head,
+.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker,
 .cv-matgroup-head, .ui-menu-head, .rp-control-open-head, .ip-launch-kicker, .help-toc-h,
 .report-meta-dispatch-head, .report-pre-section h3, .kf-legend-head, .rp-conf-side h6,
 .ap-list-head, .fb-prompt-kicker {

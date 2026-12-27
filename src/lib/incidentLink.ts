@@ -6,7 +6,7 @@
 import { ApiError, apiPost } from './api'
 import { isIncidentClosedRefusal, refusalClosedAt } from './incidentClosed'
 import { SLOW_FOLLOW_MS } from './pollBackoff'
-import type { StandingCandidate } from './standingLink'
+import { exchangeFailure, type StandingCandidate, type StandingFailure } from './standingLink'
 
 /** How often a link page showing «Einsatz abgeschlossen» asks again — the same once a minute a
  *  frozen Link follows its closed Einsatz with (lib/useIncidentSync · slowFollow). */
@@ -21,7 +21,7 @@ export const LINK_CLOSED_FOLLOW_MS = SLOW_FOLLOW_MS
  * From the responder's side they also collapse into the same instruction anyway: this Einsatz
  * isn't on this device, wait a moment or ask the Einsatzleitung.
  */
-export type LinkFailure = 'disabled' | 'invalid' | 'notReady' | 'offline' | 'error' | 'closed'
+export type LinkFailure = StandingFailure | 'notReady' | 'closed'
 
 /** A running Einsatz the waiting phone can open (backend api/incident_link · _candidate). */
 export type LinkCandidate = StandingCandidate
@@ -53,15 +53,9 @@ export async function exchangeLinkToken(token: string, incidentId?: string): Pro
     }
     return res?.incident_id ? { ok: true, incidentId: res.incident_id } : { ok: false, reason: 'error' }
   } catch (e) {
-    if (!(e instanceof ApiError)) return { ok: false, reason: 'error' }
-    // status 0 is api.ts's "no connection / timed out / captive portal" — waiting for signal
-    // is a different instruction than anything the server said.
-    if (e.status === 0) return { ok: false, reason: 'offline' }
-    if (e.status === 403) return { ok: false, reason: 'disabled' } // station has the feature off
-    if (e.status === 401) return { ok: false, reason: 'invalid' }  // link invalid or expired
     if (isIncidentClosedRefusal(e)) return { ok: false, reason: 'closed', closedAt: refusalClosedAt(e) }
-    if (e.status === 404) return { ok: false, reason: 'notReady' } // closed / archived / not ingested
-    return { ok: false, reason: 'error' }
+    if (e instanceof ApiError && e.status === 404) return { ok: false, reason: 'notReady' } // closed / archived / not ingested
+    return { ok: false, reason: exchangeFailure(e) }
   }
 }
 

@@ -63,10 +63,11 @@ function PathBar({ path }: { path: NonNullable<MonitorData['alarm_path']> }) {
   )
 }
 
-export function WaitingScreen({ data, open, now, stale }: {
+export function WaitingScreen({ data, open, now, stale, terminal }: {
   data: MonitorData; open: MonitorAlarm[]; now: number
   /** the page has its own bar up: it is not current */
   stale: boolean
+  terminal?: boolean
 }) {
   const C = appConfig.copy.monitor
   const clock = new Date(now)
@@ -83,7 +84,7 @@ export function WaitingScreen({ data, open, now, stale }: {
     <>
       <main className={cx(s.waiting, events.length + news.length === 0 && s.alone, low && s.low)}>
         <div>
-          <p className={s.brigade}>{deploymentName()}</p>
+          <p className={s.brigade}>{terminal ? `${deploymentName()} · ${appConfig.copy.standingLink.terminalKicker}` : deploymentName()}</p>
           <p className={s.clock}>{formatTime(clock)}</p>
           <p className={s.date}>{formatDate(clock, DAY)}</p>
           {(fine || lost || open.length > 0) && (
@@ -95,6 +96,8 @@ export function WaitingScreen({ data, open, now, stale }: {
                 : open.length > 0 ? fillTemplate(C.stillOpen, { names: open.map((a) => a.title).join(', ') }) : C.idle}
             </p>
           )}
+          {/* a promise, so only while nothing says that alarms may not arrive */}
+          {terminal && fine && <p className={s.hint}>{appConfig.copy.standingLink.idleHintTerminal}</p>}
         </div>
         {events.length + news.length > 0 && (
           <div className={s.lists}>

@@ -60,6 +60,19 @@ async def test_only_a_set_up_terminal_reads_it(client, terminal, db_session):
     assert (await client.get("/api/monitor")).status_code == 401
 
 
+async def test_the_waiting_terminal_reads_it_after_its_einsatz_closed(client, terminal, db_session):
+    """/terminal still holds the link session of the last Einsatz, which may not read this. So the page
+    asks as /monitor does (src/lib/monitor.ts): «off» leaves only the device cookie."""
+    inc = Incident(title="Brand", source="manual", status="offen", started_at=NOW)
+    db_session.add(inc)
+    await db_session.commit()
+    assert (await client.post("/api/incident-link/terminal-session", json={})).json()["status"] == "ok"
+    inc.is_archived = True
+    await db_session.commit()
+    assert (await client.get("/api/monitor", headers={"X-Incident-Link": "use"})).status_code == 403
+    assert (await client.get("/api/monitor", headers={"X-Incident-Link": "off"})).status_code == 200
+
+
 async def test_a_screen_that_keeps_asking_is_never_signed_out(client, terminal, monkeypatch):
     first = client.cookies.get(TERMINAL_COOKIE)
     assert TERMINAL_COOKIE not in (await client.get("/api/monitor")).cookies  # new: left alone
