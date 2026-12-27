@@ -15,8 +15,8 @@ export type PictureKey = `d${number}` | 'clean' | 'cover'
 type Bridge = { webkit?: { messageHandlers?: { kpSwipe?: { postMessage(m: { key: PictureKey; area: Area; from?: PictureKey; none?: true } | { back: boolean }): void } } } }
 const bridge = () => (globalThis as Bridge).webkit?.messageHandlers?.kpSwipe
 
-/** the bars of the app, and any page's own head or foot (`data-bar`) */
-const BARS = '.topbar, .navrail, .rp-tabs, [data-bar]'
+/** the bars of the app, the messages (they stand over every page), and any page's own head or foot (`data-bar`) */
+const BARS = '.topbar, .navrail, .vrail, .rp-tabs, .ml, [data-bar]'
 
 /** Is this bar on the screen, and not under a page or a sheet? A floating bar has gaps that let
  *  the finger through, so more than one point is asked. */
