@@ -1549,14 +1549,14 @@ class PersonnelSyncResult(BaseModel):
 
 class IdentityAssets(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    logo: str | None = None
+    logo: str | None = Field(default=None, description="Logo on the login screen and in the app.")
     #: Letterhead of the printed Einsatzrapport; falls back to `logo` when unset.
     #: ⚠️ A slot missing HERE is silently dropped — `extra="ignore"` means the upload succeeds,
     #: the blob is stored, and the URL vanishes on the way back out through this projection.
-    reportLogo: str | None = None
-    iconPng192: str | None = None
-    iconPng512: str | None = None
-    favicon: str | None = None
+    reportLogo: str | None = Field(default=None, description="Letterhead logo of the printed Rapport.")
+    iconPng192: str | None = Field(default=None, description="Install icon, 192 x 192 px PNG.")
+    iconPng512: str | None = Field(default=None, description="Install icon, 512 x 512 px PNG.")
+    favicon: str | None = Field(default=None, description="Browser-tab icon.")
 
 
 #: What `identity.accentColor` may be. The NARROWEST consumer sets the format: the PWA
@@ -1596,10 +1596,14 @@ _SHORT_NAME_ERROR = f"Kurzname darf höchstens {SHORT_NAME_MAX} Zeichen haben, z
 
 class IdentityConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    appName: str | None = None
+    appName: str | None = Field(
+        default=None, description="Name of the brigade, shown on the login screen and the Rapport."
+    )
     #: the menu button's label at the top left of «Karte & Objekte»; unset → a neutral menu symbol
-    shortName: Annotated[str, LengthCap(SHORT_NAME_MAX)] | None = None
-    locale: str | None = None
+    shortName: Annotated[str, LengthCap(SHORT_NAME_MAX)] | None = Field(
+        default=None, description="Short label on the menu button, at most 8 characters (FWO)."
+    )
+    locale: str | None = Field(default=None, description="Language and region: de-CH, fr-CH, it-CH or en.")
 
     @field_validator("shortName", mode="before")
     @classmethod
@@ -1621,7 +1625,9 @@ class IdentityConfig(BaseModel):
             raise ValueError(_SHORT_NAME_ERROR)
         return text
 
-    accentColor: str | None = None
+    accentColor: str | None = Field(
+        default=None, description="Brand colour as hex. State colours (alarm, danger) do not follow it."
+    )
 
     @field_validator("accentColor", mode="before")
     @classmethod
@@ -1656,21 +1662,29 @@ class IdentityConfig(BaseModel):
             return None
         raise ValueError(_ACCENT_ERROR)
 
-    assets: IdentityAssets = Field(default_factory=IdentityAssets)
-    helpIntro: str | None = None
+    assets: IdentityAssets = Field(
+        default_factory=IdentityAssets, description="Logos and icons. They are files in branding/, not settings."
+    )
+    helpIntro: str | None = Field(default=None, description="First sentence of the in-app help.")
     # Station Kommandant (display name) — pre-fills the Kommandant signature line on the
     # Einsatzrapport; purely informational, grants no role/permission.
-    kommandant: str | None = None
+    kommandant: str | None = Field(
+        default=None, description="Name printed on the Kommandant's signature line. Grants no rights."
+    )
     # Demo deployments: render a persistent "DEMO" ribbon everywhere and an optional note
     # (e.g. login credentials / reset cadence). Off/empty for real stations. The client shows
     # demoNote only while demoMode is true (lib/deploymentConfig · demoNote), so switching demo
     # mode off also retires the «PIN 000000 für alle» line without anyone having to clear it.
-    demoMode: bool | None = None
-    demoNote: str | None = None
+    demoMode: bool | None = Field(
+        default=None, description="Public demo only: shows the DEMO ribbon and blocks new Einsätze."
+    )
+    demoNote: str | None = Field(default=None, description="Public demo only: note on the login screen.")
     #: The Lern-Clips site the help sections and the menu row «Videoanleitungen» link to
     #: (src/lib/lernen.ts). Unset → the app's built-in default (https://lernen.kp-front.ch);
     #: «off» (or «») → no clip links anywhere; anything else must be an http(s) URL.
-    clipsUrl: str | None = None
+    clipsUrl: str | None = Field(
+        default=None, description='Address of the video clips linked in the help. "off" hides the links.'
+    )
 
     @field_validator("clipsUrl", mode="before")
     @classmethod
@@ -1694,9 +1708,13 @@ class IdentityConfig(BaseModel):
 
 class MapDefaultView(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    center: list[float] | None = None  # [lon, lat] WGS84
-    centerLv95: list[float] | None = None  # [easting, northing] EPSG:2056
-    zoom: float | None = None
+    center: list[float] | None = Field(
+        default=None, description="Map centre before an Einsatz is open, [lng, lat] in WGS84."
+    )  # [lon, lat] WGS84
+    centerLv95: list[float] | None = Field(
+        default=None, description="The same centre in Swiss coordinates, [E, N]. Set one of the two."
+    )  # [easting, northing] EPSG:2056
+    zoom: float | None = Field(default=None, description="Zoom of the start view, about 13 (town) to 18 (house).")
 
     @model_validator(mode="after")
     def _one_crs(self) -> "MapDefaultView":
@@ -1708,8 +1726,12 @@ class MapDefaultView(BaseModel):
 
 class MapGeocoder(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    defaultLocality: str | None = None
-    bboxLv95: str | None = None
+    defaultLocality: str | None = Field(
+        default=None, description="Town the address search prefers, with postcode (4104 Oberwil BL)."
+    )
+    bboxLv95: str | None = Field(
+        default=None, description='Box the address search prefers, LV95: "west,south,east,north".'
+    )
 
 
 class ObjectCategoryMatch(BaseModel):
@@ -1719,9 +1741,15 @@ class ObjectCategoryMatch(BaseModel):
     #: the object's kind is one of these. ``depot`` is RETIRED (review round 3, 17.10.2026: there
     #: are no key-box objects any more): still accepted so an existing config stays valid, it
     #: never matches — a rule naming only ``depot`` matches nothing (lib/karte/categories)
-    kinds: list[Literal["einsatzobjekt", "objekt", "depot"]] | None = None
+    kinds: list[Literal["einsatzobjekt", "objekt", "depot"]] | None = Field(
+        default=None, description="Matches objects of this kind."
+    )
     #: one of the object's plan modules matches one of these globs (``modul5-pv*``, ``modul6``)
-    modules: list[Annotated[str, LengthCap(60, min_length=1)]] | None = Field(default=None, max_length=30)
+    modules: list[Annotated[str, LengthCap(60, min_length=1)]] | None = Field(
+        default=None,
+        max_length=30,
+        description="Matches objects with one of these plan modules. * is a wildcard (modul5-pv*).",
+    )
 
 
 class ObjectCategoryConfig(BaseModel):
@@ -1729,13 +1757,21 @@ class ObjectCategoryConfig(BaseModel):
     wins; an object no rule matches keeps the default look (ink, grey without plans)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: Annotated[str, LengthCap(40, min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")]
+    id: Annotated[str, LengthCap(40, min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")] = Field(
+        description="Stable key of the category, a-z 0-9 - _."
+    )
     #: one string, or one per language (``{"de": "Photovoltaik", "fr": "Photovoltaïque"}``)
-    label: str | dict[Literal["de", "fr", "it", "en"], str]
+    label: str | dict[Literal["de", "fr", "it", "en"], str] = Field(
+        description="Name of the category, one text or one per language."
+    )
     #: ``#rrggbb``, or ``ink``: the default look's colour (the theme's ``--obj-plans`` — near-white
     #: at night, near-black by day), for a category that only wants its own Ebenen row
-    color: str = Field(pattern=r"^(#[0-9a-fA-F]{6}|ink)$")
-    match: ObjectCategoryMatch = Field(default_factory=ObjectCategoryMatch)
+    color: str = Field(
+        pattern=r"^(#[0-9a-fA-F]{6}|ink)$", description="Colour as #rrggbb, or ink for the default look."
+    )
+    match: ObjectCategoryMatch = Field(
+        default_factory=ObjectCategoryMatch, description="Which objects belong to the category."
+    )
 
 
 class MapServiceArea(BaseModel):
@@ -1743,7 +1779,11 @@ class MapServiceArea(BaseModel):
     over the station's area (app/underground). Empty = the municipality at ``defaultView``."""
 
     model_config = ConfigDict(extra="ignore")
-    municipalities: list[int] = Field(default_factory=list, max_length=50)
+    municipalities: list[int] = Field(
+        default_factory=list,
+        max_length=50,
+        description="BFS numbers of the municipalities whose underground buildings the map draws.",
+    )
 
 
 #: The bounds of ``map.offlineRadiusM`` (the device slider's range it replaced, 13.11.2026).
@@ -1753,11 +1793,15 @@ OFFLINE_RADIUS_MAX_M = 3000
 
 class MapConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    defaultView: MapDefaultView = Field(default_factory=MapDefaultView)
-    geocoder: MapGeocoder = Field(default_factory=MapGeocoder)
+    defaultView: MapDefaultView = Field(default_factory=MapDefaultView, description="Start view of the map.")
+    geocoder: MapGeocoder = Field(default_factory=MapGeocoder, description="What the address search prefers.")
     # «Karte & Objekte»: the station's object colours (docs/karte-objekte.md · Categories). Empty
     # = the default look for every object (ink, grey without plans).
-    objectCategories: list[ObjectCategoryConfig] = Field(default_factory=list, max_length=20)
+    objectCategories: list[ObjectCategoryConfig] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Own colours for groups of objects. Empty = all objects look the same.",
+    )
 
     @model_validator(mode="after")
     def _unique_category_ids(self) -> "MapConfig":
@@ -1771,11 +1815,15 @@ class MapConfig(BaseModel):
     # = on wherever the Einsatzort lies in Switzerland; false = never ask them (a station that does
     # not want it, or one outside CH that wants to say so). The Objekt's Sofortmassnahmen are the
     # station's own data and show either way.
-    buildingRegister: bool | None = None
+    buildingRegister: bool | None = Field(
+        default=None, description="Building facts from the federal registers. Unset = on in Switzerland."
+    )
     # The Einsatzgebiet (review round 4, 17.10.2026): the municipalities whose underground buildings
     # «Unterirdische Bauten» draws, plus the surroundings of every station object. Unset = the
     # municipality the station's map centre (`defaultView`) lies in.
-    serviceArea: MapServiceArea = Field(default_factory=MapServiceArea)
+    serviceArea: MapServiceArea = Field(
+        default_factory=MapServiceArea, description="Area the station is responsible for."
+    )
     #: Half-width (m) of the box «Alles für offline laden» caches around an Einsatz on every
     #: device, and crops the Leitungskataster layers to (src/workspace/useOfflinePrefetch). A
     #: per-device setting until 13.11.2026 (owner pick PLACE.7): how much of the area is ready
@@ -1783,7 +1831,9 @@ class MapConfig(BaseModel):
     #: (the /admin field reads them) but enforced in `_offline_radius_in_range`, so a stored
     #: value outside them degrades instead of failing the whole document.
     offlineRadiusM: int | None = Field(
-        default=None, json_schema_extra={"minimum": OFFLINE_RADIUS_MIN_M, "maximum": OFFLINE_RADIUS_MAX_M}
+        default=None,
+        json_schema_extra={"minimum": OFFLINE_RADIUS_MIN_M, "maximum": OFFLINE_RADIUS_MAX_M},
+        description="Half-width in metres of the map stored for offline use around an Einsatz.",
     )
 
     @model_validator(mode="after")
@@ -1809,23 +1859,27 @@ class ReferenceLayerConfig(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: str | None = None
-    group: str | None = None
-    label: str | None = None
-    icon: str | None = None
-    kind: Literal["wms", "wmts", "geojson"] | None = None
-    tiles: list[str] | None = None
-    geojson: str | None = None
-    vectorKind: str | None = None
-    symbol: str | None = None
-    color: str | None = None
-    nightColor: str | None = None
-    opacity: float | None = None
-    maxzoom: float | None = None
-    attribution: str | None = None
+    id: str | None = Field(default=None, description="Stable key of the layer.")
+    group: str | None = Field(default=None, description="Heading the layer stands under in the layer menu.")
+    label: str | None = Field(default=None, description="Name of the layer.")
+    icon: str | None = Field(default=None, description="Icon in the layer menu.")
+    kind: Literal["wms", "wmts", "geojson"] | None = Field(
+        default=None, description="geojson for own points and lines, wms or wmts for map services."
+    )
+    tiles: list[str] | None = Field(default=None, description="Address templates of a wms or wmts service.")
+    geojson: str | None = Field(default=None, description="File in layers/, or an address, with the points and lines.")
+    vectorKind: str | None = Field(default=None, description="point, line or fill.")
+    symbol: str | None = Field(default=None, description="Tactical symbol drawn at each point.")
+    color: str | None = Field(default=None, description="Colour by day.")
+    nightColor: str | None = Field(default=None, description="Colour by night.")
+    opacity: float | None = Field(default=None, description="Opacity in percent, 0 to 100.")
+    maxzoom: float | None = Field(default=None, description="Highest zoom the map service delivers.")
+    attribution: str | None = Field(default=None, description="Source line on the map. Often required by the licence.")
     # Einsatz categories (German `kategorien` values, e.g. "Brandbekämpfung") that switch
     # this layer visible when an incident of that category is created / re-categorized.
-    autoActivate: list[str] | None = None
+    autoActivate: list[str] | None = Field(
+        default=None, description="Einsatz categories that switch this layer on by themselves."
+    )
 
     @model_validator(mode="after")
     def _kind_payload(self) -> "ReferenceLayerConfig":
@@ -1838,11 +1892,11 @@ class ReferenceLayerConfig(BaseModel):
 
 class FleetPartner(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    feuerwehr: list[str] = Field(default_factory=list)
-    sanitaet: list[str] = Field(default_factory=list)
-    polizei: list[str] = Field(default_factory=list)
-    chemiewehr: list[str] = Field(default_factory=list)
-    zivilschutz: list[str] = Field(default_factory=list)
+    feuerwehr: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    sanitaet: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    polizei: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    chemiewehr: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    zivilschutz: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
 
 
 class FleetAttributeList(BaseModel):
@@ -1851,9 +1905,11 @@ class FleetAttributeList(BaseModel):
     lists below so a deployment can attach a list to any symbol field."""
 
     model_config = ConfigDict(extra="ignore")
-    symbol: str
-    field: str
-    options: list[str] = Field(default_factory=list)
+    symbol: str = Field(description="Name of the tactical symbol.")
+    field: str = Field(description="Field of the symbol: title, or a detail such as Typ or Einheit.")
+    options: list[str] = Field(
+        default_factory=list, description="Suggestions for that field. Free typing always stays possible."
+    )
 
 
 class FleetVehicle(BaseModel):
@@ -1863,35 +1919,43 @@ class FleetVehicle(BaseModel):
     compare. Empty `fleet.vehicles` (default) hides every vehicle-times surface."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1)
-    label: str = Field(min_length=1)
-    winfapAlias: str | None = None
+    id: str = Field(min_length=1, description="Stable key, e.g. tlf. Recorded Einsätze refer to it: do not change it.")
+    label: str = Field(min_length=1, description="Name the crew uses.")
+    winfapAlias: str | None = Field(default=None, description="Name of the vehicle in WinFAP, when it differs.")
 
 
 class FleetConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    vehicles: list[FleetVehicle] = Field(default_factory=list)
-    attributeLists: list[FleetAttributeList] = Field(default_factory=list)
+    vehicles: list[FleetVehicle] = Field(
+        default_factory=list, description="Own vehicles: the rows of the Ausrückzeiten on the Rapport."
+    )
+    attributeLists: list[FleetAttributeList] = Field(
+        default_factory=list, description="Suggestions behind the fields of the symbols."
+    )
     #: «Herkunft» (05.11.2026): where a vehicle that is not the own Feuerwehr comes from
     #: (Stützpunkt, Zivilschutz, Wache Nord …). ONE suggestion list for every vehicle symbol and
     #: every live GPS vehicle; free typing stays possible, empty = no suggestions. Edited at
     #: /admin › Fahrzeuge & Symbole and as Kategorie «Herkunft» on the workbook's
     #: Partnerorganisationen sheet.
-    origins: list[str] = Field(default_factory=list)
+    origins: list[str] = Field(
+        default_factory=list, description="Suggestions for where a vehicle of another organisation comes from."
+    )
     # Legacy fixed lists — still accepted/echoed so existing stored configs round-trip; the
     # admin editor migrates them into attributeLists on first edit.
-    vehicleTypes: list[str] = Field(default_factory=list)
-    luefterTypes: list[str] = Field(default_factory=list)
-    kleinloeschTypes: list[str] = Field(default_factory=list)
-    partner: FleetPartner = Field(default_factory=FleetPartner)
+    vehicleTypes: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    luefterTypes: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    kleinloeschTypes: list[str] = Field(default_factory=list, description="Retired: use attributeLists.")
+    partner: FleetPartner = Field(default_factory=FleetPartner, description="Retired: use attributeLists.")
 
 
 class EquipmentItem(BaseModel):
     """One entry of ``doctrine.equipment`` — the id a Trupp stores, the label people read."""
 
     model_config = ConfigDict(extra="ignore")
-    id: Annotated[str, LengthCap(40, min_length=1)]
-    label: Annotated[str, LengthCap(40, min_length=1)]
+    id: Annotated[str, LengthCap(40, min_length=1)] = Field(description="Stable key of the item.")
+    label: Annotated[str, LengthCap(40, min_length=1)] = Field(
+        description="Short label on the Trupp card and the Rapport."
+    )
 
 
 #: The upper bound of ``doctrine.nearbyObjectWarnM`` – beyond it the nearest object is no
@@ -1901,11 +1965,19 @@ NEARBY_OBJECT_WARN_MAX_M = 500
 
 class DoctrineConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    defaultFunkkanal: int | None = None
+    defaultFunkkanal: int | None = Field(
+        default=None, description="Radio channel a new Atemschutz Trupp starts on.", json_schema_extra={"x-shipped": 11}
+    )
     #: Default channel for a Trupp OHNE Atemschutz; unset = same as ``defaultFunkkanal``.
-    defaultFunkkanalEinfach: int | None = None
-    funkkanalMin: int | None = None
-    funkkanalMax: int | None = None
+    defaultFunkkanalEinfach: int | None = Field(
+        default=None, description="Radio channel of a Trupp without Atemschutz. Unset = same as defaultFunkkanal."
+    )
+    funkkanalMin: int | None = Field(
+        default=None, description="Lowest channel that can be picked.", json_schema_extra={"x-shipped": 1}
+    )
+    funkkanalMax: int | None = Field(
+        default=None, description="Highest channel that can be picked.", json_schema_extra={"x-shipped": 9999}
+    )
     # Zero is a deliberate public-demo escape hatch. DeploymentConfigIn rejects it for
     # ordinary station configs; positive station thresholds stay within the same safety range
     # as the Rückzug line.
@@ -1916,56 +1988,106 @@ class DoctrineConfig(BaseModel):
     # row written back then can hold anything. A stored 320 would then take the WHOLE document
     # down and `get_config` would serve the station an empty config (no name, fleet or roster)
     # over one doctrine number. Exactly the case `load_stored_config` exists to prevent.
-    alarmBar: int | None = None
+    alarmBar: int | None = Field(
+        default=None,
+        description="Alarmdruck in bar: at or below it the Trupp turns back.",
+        json_schema_extra={"x-shipped": 100},
+    )
     #: The lower Alarmdruck applied while a Trupp is on Rückzug. Bounded like ``cylinderLiters``
     #: below, because on this field an empty-looking value is not «off»: ``app/push.py`` only
     #: alarms while ``line > 0``, and the frontend reads ``alarmBarRueckzug ?? alarmBar``, where
     #: ``0 ?? x`` is ``0`` — so a stored zero silently removes the Rückzug alarm on BOTH paths
     #: instead of falling back to ``alarmBar``. To switch the lower line off, set it EQUAL to
     #: ``alarmBar`` (src/lib/atemschutz.ts documents that as the way back to the old behaviour).
-    alarmBarRueckzug: int | None = None
-    contactIntervalMin: int | None = None
-    contactGraceSec: int | None = None
-    defaultPressureBar: int | None = None
+    alarmBarRueckzug: int | None = Field(
+        default=None,
+        description="Lower Alarmdruck in bar for a Trupp already on its way out.",
+        json_schema_extra={"x-shipped": 50},
+    )
+    contactIntervalMin: int | None = Field(
+        default=None,
+        description="Minutes between two radio contacts with an Atemschutz Trupp.",
+        json_schema_extra={"x-shipped": 5},
+    )
+    contactGraceSec: int | None = Field(
+        default=None,
+        description="Seconds after a missed contact until the alarm sounds.",
+        json_schema_extra={"x-shipped": 60},
+    )
+    defaultPressureBar: int | None = Field(
+        default=None, description="Eingangsdruck in bar the form starts on.", json_schema_extra={"x-shipped": 300}
+    )
     #: The lowest Eingangsdruck the Trupp form takes without asking once (24.09.2026): below it,
     #: registering, re-entering on a new cylinder or correcting asks «180 bar ist für einen Eintritt
     #: tief (Station: ab 270)» with the value on the confirm button. ``0`` switches the question
     #: off; unset is the shipped 270. No upper bound on purpose. A frontend-only question — the
     #: server never refuses a reading over it (a low entry is sometimes simply true).
-    entryPressureMin: int | None = None
-    pressureStep: int | None = None
-    pressureMax: int | None = None
+    entryPressureMin: int | None = Field(
+        default=None,
+        description="Below this Eingangsdruck (bar) the form asks once. 0 = never.",
+        json_schema_extra={"x-shipped": 270},
+    )
+    pressureStep: int | None = Field(
+        default=None, description="Step of the pressure buttons in bar.", json_schema_extra={"x-shipped": 10}
+    )
+    pressureMax: int | None = Field(
+        default=None, description="Highest pressure in bar that can be entered.", json_schema_extra={"x-shipped": 320}
+    )
     #: The two numbers behind the Atemschutz air estimate («noch ≈ 246 bar»): the cylinder's
     #: volume in litres and the litres/min a working AdF is reckoned to breathe. The frontend has
     #: read these from the deployment config all along — but ``extra="ignore"`` meant the backend
     #: silently DROPPED them on save, so the estimate looked like a station setting and was in
     #: fact the shipped 7 L / 50 L·min⁻¹ everywhere. A 9-litre cylinder is an ordinary thing for a
     #: Wehr to own, and the estimate is what an Überwacher plans a relief against.
-    cylinderLiters: float | None = Field(default=None, gt=0, le=30)
-    estConsumptionLPerMin: float | None = Field(default=None, gt=0, le=200)
+    cylinderLiters: float | None = Field(
+        default=None,
+        gt=0,
+        le=30,
+        description="Cylinder volume in litres, for the estimate of the air left.",
+        json_schema_extra={"x-shipped": 7},
+    )
+    estConsumptionLPerMin: float | None = Field(
+        default=None,
+        gt=0,
+        le=200,
+        description="Assumed air consumption in litres per minute, for the same estimate.",
+        json_schema_extra={"x-shipped": 50},
+    )
     # Station colour per Atemschutz-Auftrag (auftrag id → CSS colour), e.g. {"loeschen": "#e8392b"}.
     # The colour a Trupp with that order STARTS in; it stays overridable per Trupp. Absent/empty
     # keeps the automatic behaviour (every Trupp a different colour from the palette).
-    auftragColors: dict[str, str] | None = None
+    auftragColors: dict[str, str] | None = Field(
+        default=None, description='Colour a Trupp starts in, per Auftrag: {loeschen: "#1f6feb"}.'
+    )
     # The station's Ausrüstung list for a Trupp — short labels, as they print on the card and the
     # Rapport («Retthaube», «WBK»). Absent/empty keeps the shipped default (src/config/appConfig.ts ·
     # atemschutz.equipment). Declared here because ``extra="ignore"`` would otherwise drop it on save.
-    equipment: list[EquipmentItem] | None = None
+    equipment: list[EquipmentItem] | None = Field(
+        default=None, description="Equipment a Trupp can take along. Unset = Retthaube, WBK, Multiwarn."
+    )
     #: Modul-Pläne (sweep E.6, 23.10.2026): the «nächstes Objekt, nicht die Einsatzadresse»
     #: warning shows only when the nearest object lies farther than this from the Einsatzort, in
     #: metres. It fired at «0 m entfernt» for an Einsatz addressed by the object's own name.
     #: 0 warns on every address mismatch (the old rule). The bounds are published in the schema
     #: (the /admin field reads them) but enforced in `_nearby_warning_in_range`, so a stored
     #: value outside them degrades instead of failing the whole document.
-    nearbyObjectWarnM: int = Field(default=25, json_schema_extra={"minimum": 0, "maximum": NEARBY_OBJECT_WARN_MAX_M})
+    nearbyObjectWarnM: int = Field(
+        default=25,
+        json_schema_extra={"minimum": 0, "maximum": NEARBY_OBJECT_WARN_MAX_M},
+        description='The plans warn "nicht die Einsatzadresse" when the object is farther than this, in metres.',
+    )
     #: The hose Ø (owner 05.11.2026, src/lib/hydraulics · hoseDefaults): what a plain Leitung that
     #: stores none reads as – unset = none, the Leitung has no Ø until one is picked (owner
     #: 14.11.2026) – and what a Wassertransport in Messen starts on, unset = a 75 mm
     #: Transportleitung. The relay one never takes
     #: 40: the 40 mm friction table ends at 500 l/min, below a relay's usual flows. The keys are
     #: the frontend's `HoseSize` («2x75» = the identical double line).
-    defaultLineHose: Literal["40", "55", "75", "2x75", "110"] | None = None
-    defaultRelayHose: Literal["55", "75", "2x75", "110"] | None = None
+    defaultLineHose: Literal["40", "55", "75", "2x75", "110"] | None = Field(
+        default=None, description="Hose diameter a plain Leitung starts with. Unset = none."
+    )
+    defaultRelayHose: Literal["55", "75", "2x75", "110"] | None = Field(
+        default=None, description="Hose diameter a Wassertransport starts with.", json_schema_extra={"x-shipped": "75"}
+    )
 
     @model_validator(mode="after")
     def _nearby_warning_in_range(self, info: ValidationInfo) -> "DoctrineConfig":
@@ -2072,11 +2194,15 @@ class AlarmGroup(BaseModel):
     what the milestone sender uses; `tagespikett` marks the day-duty group."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1)
-    label: str = Field(min_length=1)
-    color: str | None = None  # display hint on paper/form ('Rot', 'Grün', …)
-    winfapAlias: str | None = None
-    tagespikett: bool = False
+    id: str = Field(
+        min_length=1, description="Stable key of the group. Recorded Einsätze refer to it: do not change it."
+    )
+    label: str = Field(min_length=1, description="Name of the group.")
+    color: str | None = Field(
+        default=None, description="Addition in brackets on the Rapport (Rot). It is a word, not a colour."
+    )  # display hint on paper/form ('Rot', 'Grün', …)
+    winfapAlias: str | None = Field(default=None, description="Name of the group in WinFAP, when it differs.")
+    tagespikett: bool = Field(default=False, description="Marks the day-duty group.")
 
 
 class AlarmsConfig(BaseModel):
@@ -2093,35 +2219,48 @@ class AlarmsConfig(BaseModel):
     # instead, which measures whether anyone ATTENDED rather than guessing from the keyword.
     # Kept in the schema so existing config files and the admin round-trip keep validating;
     # they will be dropped in the next MAJOR.
-    autoOpen: bool = False
-    autoOpenPriorities: list[Literal["HIGH", "LOW"]] | None = None
-    autoOpenKeywords: list[str] | None = None
-    autoArchiveDays: int = Field(default=7, ge=0)  # 0 = sweep off
+    autoOpen: bool = Field(default=False, description="Retired and ignored: every alarm opens an Einsatz.")
+    autoOpenPriorities: list[Literal["HIGH", "LOW"]] | None = Field(default=None, description="Retired and ignored.")
+    autoOpenKeywords: list[str] | None = Field(default=None, description="Retired and ignored.")
+    autoArchiveDays: int = Field(
+        default=7, ge=0, description="Days until an Einsatz nobody touched goes to the archive. 0 = never."
+    )  # 0 = sweep off
     # …and the OTHER way an Einsatz stays open forever: one that WAS worked on and then simply
     # never closed. Archiving is a deliberate act nobody performs unless they know they have to,
     # so the open list grows by one row per Einsatz until somebody tidies up. Its own, much
     # longer clock — this one sweeps real work, so it must sit far past any chance of the Einsatz
     # still being in use. Archived WITHOUT stamping report_done_at: the Rapport was never
     # finished and the record must not claim it was. Reversible like every archive. 0 = off.
-    staleIncidentDays: int = Field(default=30, ge=0)
+    staleIncidentDays: int = Field(
+        default=30, ge=0, description="Days until an Einsatz nobody closed goes to the archive. 0 = never."
+    )
     # …and an Übung closes itself much sooner (owner, 27.10.2026): a drill is over when nobody
     # has changed anything for this many hours, and leaving it open kept it in every device's
     # list and on the Erfassungs-Poster. Ernstfälle are never on this clock. Counted from the
     # last HUMAN change (vehicle_presence · last_activity), reversible like every archive. 0 = off.
-    exerciseAutoCloseHours: int = Field(default=12, ge=0)
+    exerciseAutoCloseHours: int = Field(
+        default=12, ge=0, description="Hours without a change until an Übung closes. 0 = never."
+    )
     # How long after an incident opened the station capture link (Erfassungs-Poster QR)
     # may still reach it once its Rapport is done. Incidents WITHOUT a completed Rapport
     # (and not archived) stay reachable regardless of age — the poster shows the open
     # backlog (decided 2026-07-11); the window only ages out finished ones.
-    captureWindowHours: int = Field(default=12, ge=1, le=168)
+    captureWindowHours: int = Field(
+        default=12, ge=1, le=168, description="Hours the capture poster still reaches an Einsatz whose Rapport is done."
+    )
     # Outbound webhooks: every URL gets a POST when an incident is created (any path —
     # manual, Divera take, auto-open, generic intake). Fail-open: delivery is retried,
     # logged, and NEVER blocks intake. Example receiver: a kp-rueck QR-slip adapter.
-    webhooks: list[str] = Field(default_factory=list)
+    webhooks: list[str] = Field(
+        default_factory=list,
+        description="Addresses that get a message for every new Einsatz. An address often is a secret.",
+    )
     # Station alarm groups for the Alarmierungs-/Ausrückzeiten grid (rapport form, paper
     # Erfassungsblatt, milestone webhook, stats export). Empty (default) hides the grid
     # everywhere — a vanilla deployment is unchanged.
-    groups: list[AlarmGroup] = Field(default_factory=list)
+    groups: list[AlarmGroup] = Field(
+        default_factory=list, description="Alarm groups on the Rapport and the paper form. Empty = hidden."
+    )
 
 
 class AlarmKeywordGroup(BaseModel):
@@ -2129,21 +2268,23 @@ class AlarmKeywordGroup(BaseModel):
     — priority inference is an any-match, so the grouping carries no meaning at runtime."""
 
     model_config = ConfigDict(extra="ignore")
-    group: str | None = None
-    note: str | None = None
-    keywords: list[str] = Field(default_factory=list)
+    group: str | None = Field(default=None, description="Name of the group, for people.")
+    note: str | None = Field(default=None, description="Remark, for people.")
+    keywords: list[str] = Field(default_factory=list, description="Words that make an alarm urgent.")
 
 
 class AlarmHighPriorityKeywords(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    groups: list[AlarmKeywordGroup] = Field(default_factory=list)
+    groups: list[AlarmKeywordGroup] = Field(default_factory=list, description="Urgent words, in groups.")
 
 
 class AlarmKeywordCategories(BaseModel):
     """`pairs` is ordered: the first keyword found in an uppercased title wins."""
 
     model_config = ConfigDict(extra="ignore")
-    pairs: list[tuple[str, str]] = Field(default_factory=list)
+    pairs: list[tuple[str, str]] = Field(
+        default_factory=list, description="Pairs of [word, category]. The first match wins."
+    )
 
 
 class AlarmMatcherDivergence(BaseModel):
@@ -2151,7 +2292,9 @@ class AlarmMatcherDivergence(BaseModel):
     the shipped file verbatim. kp-front's matcher does not read it."""
 
     model_config = ConfigDict(extra="ignore")
-    kp_rueck_word_bounded: list[str] = Field(default_factory=list)
+    kp_rueck_word_bounded: list[str] = Field(
+        default_factory=list, description="Words KP Rück matches as whole words only."
+    )
 
 
 class AlarmKeywordsConfig(BaseModel):
@@ -2171,11 +2314,15 @@ class AlarmKeywordsConfig(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    schema_version: int
-    keyword_to_category: AlarmKeywordCategories
-    fallback_category: str
-    high_priority_keywords: AlarmHighPriorityKeywords = Field(default_factory=AlarmHighPriorityKeywords)
-    known_matcher_divergence: AlarmMatcherDivergence = Field(default_factory=AlarmMatcherDivergence)
+    schema_version: int = Field(description="Version of this block's format.")
+    keyword_to_category: AlarmKeywordCategories = Field(description="Which word means which category.")
+    fallback_category: str = Field(description="Category when no word matches.")
+    high_priority_keywords: AlarmHighPriorityKeywords = Field(
+        default_factory=AlarmHighPriorityKeywords, description="Words that make an alarm urgent."
+    )
+    known_matcher_divergence: AlarmMatcherDivergence = Field(
+        default_factory=AlarmMatcherDivergence, description="Known differences to KP Rück."
+    )
 
     @model_validator(mode="after")
     def _must_parse_and_stay_labelled(self) -> "AlarmKeywordsConfig":
@@ -2215,7 +2362,9 @@ class JournalConfig(BaseModel):
     tappable chips that pre-fill the entry text. Empty = the app's national defaults."""
 
     model_config = ConfigDict(extra="ignore")
-    quickPhrases: list[str] = Field(default_factory=list)
+    quickPhrases: list[str] = Field(
+        default_factory=list, description="Phrases the Verlauf offers while typing. Empty = the shipped list."
+    )
 
 
 class ReportConfig(BaseModel):
@@ -2224,7 +2373,7 @@ class ReportConfig(BaseModel):
     remain possible everywhere. Empty = no preset row."""
 
     model_config = ConfigDict(extra="ignore")
-    partnerOrgs: list[str] = Field(default_factory=list)
+    partnerOrgs: list[str] = Field(default_factory=list, description="Partner organisations offered on the Rapport.")
     #: Send the Rapport to the STATION PRINTER with its pages in reverse order.
     #:
     #: A printer that ejects face-up delivers a stack that is back-to-front, so the rapport has
@@ -2234,7 +2383,7 @@ class ReportConfig(BaseModel):
     #:
     #: Default on: the relay is deliberately configured per station (PRINT_AGENT_SECRET), so
     #: whoever switches the printer on can switch this off if theirs ejects face-down.
-    reversePrintOrder: bool = True
+    reversePrintOrder: bool = Field(default=True, description="Send the pages to the station printer in reverse order.")
     #: How the SECOND Einsatzstunden figure on the rapport is rounded (the one in brackets).
     #:
     #: The first figure is the raw sum — what actually happened, never rounded. The second is
@@ -2246,7 +2395,9 @@ class ReportConfig(BaseModel):
     #: Rounding is per PERSON and then summed — rounding the total instead would give the same
     #: Einsatz a different answer depending on how many people came. Set ``stepMin: 60`` for a
     #: station that counts whole hours. See ``docs/CONFIGURATION.md`` §1b.
-    hoursRounding: "HoursRoundingConfig" = Field(default_factory=lambda: HoursRoundingConfig())
+    hoursRounding: "HoursRoundingConfig" = Field(
+        default_factory=lambda: HoursRoundingConfig(), description="Rounding of the Einsatzstunden in brackets."
+    )
     #: How short a break between two recorded presence blocks still counts as ONE stretch on
     #: the Personalblatt, in minutes.
     #:
@@ -2260,7 +2411,9 @@ class ReportConfig(BaseModel):
     #: every block exactly as recorded. A station number, not a per-incident one: whether a
     #: ten-minute gap is «a break» or «two deployments» has to mean the same on every sheet
     #: the Wehr files. See ``docs/CONFIGURATION.md`` §1b.
-    attendanceMergeGapMin: int = Field(default=15, ge=0, le=240)
+    attendanceMergeGapMin: int = Field(
+        default=15, ge=0, le=240, description="Breaks up to this many minutes count as one stretch of attendance."
+    )
     #: The station's OWN paperwork, as links on the Rapport ("Formulare & Links").
     #:
     #: Every Wehr has forms that live outside this app and still have to be filled in after an
@@ -2273,7 +2426,9 @@ class ReportConfig(BaseModel):
     #: ⚠️ NOT optional. Verwaltung PUTs the whole document, so accepting ``None`` here would be
     #: the difference between "this station has no forms" and a 422 that wedges every later
     #: config edit in that tab. An empty list is how "none" is said.
-    links: list["ReportLinkConfig"] = Field(default_factory=list, max_length=30)
+    links: list["ReportLinkConfig"] = Field(
+        default_factory=list, max_length=30, description="Own forms and links shown at the end of the Rapport."
+    )
 
 
 class ReportLinkConfig(BaseModel):
@@ -2294,11 +2449,15 @@ class ReportLinkConfig(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
     #: stable id — an incident's tick state is filed under it
-    id: Annotated[str, LengthCap(64, min_length=1)]
-    title: Annotated[str, LengthCap(120, min_length=1)]
-    url: Annotated[str, LengthCap(2048, min_length=1)]
+    id: Annotated[str, LengthCap(64, min_length=1)] = Field(description="Stable key of the link.")
+    title: Annotated[str, LengthCap(120, min_length=1)] = Field(description="Text of the link.")
+    url: Annotated[str, LengthCap(2048, min_length=1)] = Field(
+        description="Address. Placeholders such as {ort} and {datum} send Einsatz data to that host."
+    )
     #: when this has to be filled in ("nur bei Gebäudeschaden, innert 48 h")
-    note: Annotated[str, LengthCap(200)] | None = None
+    note: Annotated[str, LengthCap(200)] | None = Field(
+        default=None, description="When the form is needed (nur bei Gebäudeschaden)."
+    )
 
     @field_validator("id", "title", "url")
     @classmethod
@@ -2325,9 +2484,9 @@ class HoursRoundingConfig(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
     #: block size in minutes (30 = half hours, 60 = whole hours)
-    stepMin: int = Field(default=30, ge=1, le=480)
+    stepMin: int = Field(default=30, ge=1, le=480, description="Block size in minutes (30 = half hours).")
     #: minutes past a block that still count as that block, not the next one
-    graceMin: int = Field(default=5, ge=0, le=479)
+    graceMin: int = Field(default=5, ge=0, le=479, description="Minutes past a block that still count as that block.")
 
 
 class RankConfig(BaseModel):
@@ -2336,10 +2495,10 @@ class RankConfig(BaseModel):
     filter and the Anwesenheit grouping; ``abbr`` is the short badge shown in lists."""
 
     model_config = ConfigDict(extra="ignore")
-    key: str
-    label: str
-    abbr: str | None = None
-    tier: Literal["officer", "nco", "crew"] = "crew"
+    key: str = Field(description="Stable key of the rank.")
+    label: str = Field(description="Full name of the rank.")
+    abbr: str | None = Field(default=None, description="Short form.")
+    tier: Literal["officer", "nco", "crew"] = Field(default="crew", description="officer, nco or crew.")
 
 
 class RosterConfig(BaseModel):
@@ -2350,15 +2509,21 @@ class RosterConfig(BaseModel):
     # `roster_snapshot_source` credential (app/roster_snapshot_sync.py) — set it and the file
     # is polled, leave it empty and nothing is fetched, whatever this says. CSV and hand entry
     # keep working on every value.
-    source: Literal["manual", "divera", "snapshot"] | None = None
+    source: Literal["manual", "divera", "snapshot"] | None = Field(
+        default=None, description="Where the people come from: manual, divera or snapshot."
+    )
     # Ordered rank list (most senior first). Empty → the frontend falls back to its in-code
     # Swiss default (see src/lib/rank.ts). Ranks reference these keys.
-    ranks: list[RankConfig] = Field(default_factory=list)
+    ranks: list[RankConfig] = Field(
+        default_factory=list, description="Ranks, most senior first. Empty = the Swiss ranks."
+    )
     # How a crew member's name reads, station-wide: "Müller Hans" (default — what Divera
     # delivers and how a Feuerwehr calls people) or "Hans Müller". One order for the whole
     # deployment, applied when a name is SERVED, not when it is stored: a station can flip
     # this and every list, Trupp card and Rapport changes with the next request.
-    nameOrder: Literal["last-first", "first-last"] = "last-first"
+    nameOrder: Literal["last-first", "first-last"] = Field(
+        default="last-first", description="last-first (Müller Hans) or first-last."
+    )
     # How much the nightly Mannschaft sync is allowed to do on its own (Divera only; every
     # other source ignores it). Until this existed the sync was manual-only, so a station's
     # roster was as current as the last time somebody remembered to press the button:
@@ -2368,29 +2533,40 @@ class RosterConfig(BaseModel):
     #   "full"           — also deactivates the stale ones. Never a deletion: `is_active`
     #     goes false, and every past Einsatz keeps its names.
     #   "off"            — nothing unattended; «Mit Divera abgleichen» still works.
-    autoSync: Literal["off", "safe", "full"] = "safe"
+    autoSync: Literal["off", "safe", "full"] = Field(
+        default="safe", description="Nightly Divera sync: off, safe (never deactivates anybody) or full."
+    )
     # What each Divera Rückmelde-Status MEANS for the Anwesenheit's «Anrückend» block (Divera
     # only; see docs/divera-connector.md «Rückmeldungen»). Keyed by the status id («13») or its
     # name («Komme nicht», case- and accent-insensitive; an id beats a name). Unset statuses are
     # read off their name — «nicht»/«abwesend» → not_coming, «komme»/«N min» → coming, else other,
     # which is not shown — so most stations never set this. Only for an Einheit whose words the
     # default misreads. Applies to answers the poll stores from then on.
-    diveraResponses: dict[str, Literal["coming", "not_coming", "other"]] = Field(default_factory=dict)
+    diveraResponses: dict[str, Literal["coming", "not_coming", "other"]] = Field(
+        default_factory=dict, description="What a Divera answer means: coming, not_coming or other, by status id."
+    )
     # How often the roster snapshot is polled (minutes), when a source is configured. A roster
     # changes a few times a month; «Jetzt abrufen» on System › Verbindungen covers the urgent one.
-    snapshotIntervalMin: int = Field(default=60, ge=5, le=1440)
+    snapshotIntervalMin: int = Field(
+        default=60, ge=5, le=1440, description="Minutes between two reads of the roster file."
+    )
     # A complete snapshot that would deactivate MORE than this share of the active people in one
     # run is held for a human (nothing written, a warning on System › Verbindungen). 0 = never
     # deactivate unattended, 100 = no cap. See app/roster_snapshot_ingest.py.
-    snapshotMaxDeactivatePct: int = Field(default=20, ge=0, le=100)
+    snapshotMaxDeactivatePct: int = Field(
+        default=20,
+        ge=0,
+        le=100,
+        description="A roster file that would deactivate more than this percentage waits for a person.",
+    )
 
 
 class MittelStockEntry(BaseModel):
     """How many of a material are normally carried at one source (the standard load-out)."""
 
     model_config = ConfigDict(extra="ignore")
-    source: str  # matches a MittelSource.id
-    qty: int
+    source: str = Field(description="Key of the vehicle or depot.")  # matches a MittelSource.id
+    qty: int = Field(description="Nominal amount there.")
 
 
 class MittelItem(BaseModel):
@@ -2399,13 +2575,13 @@ class MittelItem(BaseModel):
     where it lives → drives the used/available readout and the Bestand overview)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str
-    label: str
-    unit: str | None = None
-    category: str | None = None
-    stock: list[MittelStockEntry] = Field(default_factory=list)
+    id: str = Field(description="Stable key. Recorded Einsätze refer to it: do not change it.")
+    label: str = Field(description="Name of the material.")
+    unit: str | None = Field(default=None, description="Unit it is counted in.")
+    category: str | None = Field(default=None, description="Heading in the picker.")
+    stock: list[MittelStockEntry] = Field(default_factory=list, description="Nominal amount per vehicle or depot.")
     # tactical-symbol pack name → placing that symbol offers logging this material
-    symbol: str | None = None
+    symbol: str | None = Field(default=None, description="Placing this symbol offers to log the material.")
     # …and WHICH variant of that symbol, keyed on the symbol's own fields: {"Typ": "Exhauster"}.
     # One symbol is routinely several materials (Lüfter / Grosslüfter / Exhauster share one pack
     # name and are told apart by the Typ a station already configures in fleet.attributeLists).
@@ -2415,24 +2591,30 @@ class MittelItem(BaseModel):
     # ⚠️ `extra="ignore"` above means an unknown key is dropped SILENTLY on load, so this field
     # has to exist here or the whole mapping vanishes between the file and the app — the same way
     # the demo's doctrine block did.
-    when: dict[str, str] | list[dict[str, str]] | None = None
+    when: dict[str, str] | list[dict[str, str]] | None = Field(
+        default=None, description="Only for this variant of the symbol, e.g. {Typ: Exhauster}."
+    )
     # Counted off the Atemschutz-Tafel instead of a symbol: "person" = one per crew member of
     # every live AS-Trupp (Atemschutzgerät), "trupp" = one per live AS-Trupp.
-    perAtemschutz: Literal["person", "trupp"] | None = None
+    perAtemschutz: Literal["person", "trupp"] | None = Field(
+        default=None, description="Counted by itself: one per person or per trupp under Atemschutz."
+    )
     # An Ausrüstung id (doctrine.equipment / Trupp.equipment · retthaube/wbk/multiwarn …): one per
     # live Trupp of any kind that carries it in. Both file/CLI only, like `when` — and declared
     # here for the same reason: `extra="ignore"` would drop them on the next save.
-    equipment: str | None = None
+    equipment: str | None = Field(
+        default=None, description="Counted by itself: one per Trupp that carries this equipment."
+    )
     # consumable (Nachschub list) vs. equipment (Retablierung status zurück/vor Ort/defekt)
-    verbrauchbar: bool = False
+    verbrauchbar: bool = Field(default=False, description="true = used up, false = comes back.")
 
 
 class MittelSource(BaseModel):
     """One source a material can be drawn from (vehicle / depot / …)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str
-    label: str
+    id: str = Field(description="Stable key of the vehicle or depot.")
+    label: str = Field(description="Its name.")
 
 
 class MittelConfig(BaseModel):
@@ -2441,9 +2623,11 @@ class MittelConfig(BaseModel):
     back to its national defaults (empty catalogue, free-typed materials)."""
 
     model_config = ConfigDict(extra="ignore")
-    catalogue: list[MittelItem] = Field(default_factory=list)
-    sources: list[MittelSource] = Field(default_factory=list)
-    units: list[str] = Field(default_factory=list)
+    catalogue: list[MittelItem] = Field(default_factory=list, description="Material and devices that can be logged.")
+    sources: list[MittelSource] = Field(default_factory=list, description="Vehicles and depots material comes from.")
+    units: list[str] = Field(
+        default_factory=list, description="Units offered for free entries. Empty = the shipped list."
+    )
 
 
 class ModuleConfig(BaseModel):
@@ -2465,22 +2649,28 @@ class ModuleConfig(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: str
-    code: str | None = None
-    title: str | None = None
-    subtitle: str | None = None
-    orientation: Literal["portrait", "landscape"] = "landscape"
-    order: int = 0
-    icon: str | None = None
-    match: str | None = None  # filename regex for the importer; None = display-only / data-driven
-    combinedWith: list[str] | None = None
-    family: bool = False
-    viewer: bool = False  # render as a plain PDF viewer (no drawing); on a family applies to all sub-slots
-    alignment: Literal["auto", "manual", "none"] | None = None
+    id: str = Field(description="Stable key (modul1). Stored plans refer to it: do not change it.")
+    code: str | None = Field(default=None, description="Short label on the tile (M1).")
+    title: str | None = Field(default=None, description="Name of the plan.")
+    subtitle: str | None = Field(default=None, description="Second line on the tile.")
+    orientation: Literal["portrait", "landscape"] = Field(default="landscape", description="portrait or landscape.")
+    order: int = Field(default=0, description="Position among the tiles.")
+    icon: str | None = Field(default=None, description="Icon on the tile.")
+    match: str | None = Field(
+        default=None, description="Pattern that recognises the module in a file name."
+    )  # filename regex for the importer; None = display-only / data-driven
+    combinedWith: list[str] | None = Field(default=None, description="Modules this one sheet also fills.")
+    family: bool = Field(default=False, description="One module per file name part (Modul 5 - Wasser).")
+    viewer: bool = Field(
+        default=False, description="Only read and scroll, no drawing."
+    )  # render as a plain PDF viewer (no drawing); on a family applies to all sub-slots
+    alignment: Literal["auto", "manual", "none"] | None = Field(
+        default=None, description="How the plan gets onto the map: auto, manual or none."
+    )
     #: hide this module's tile in an Einsatz whose object HAS a floor pack (the Gebäude stack
     #: then shows its pages): a station-wide presentation rule, decided 14.09.2026. Default off –
     #: the original sheet keeps sections, legend and title block the stack does not show.
-    hideWhenGebaeude: bool = False
+    hideWhenGebaeude: bool = Field(default=False, description="Hide the tile when the object has floor plans.")
 
 
 #: The four kinds of station data the SharePoint connector can pull. One entry per area at
@@ -2519,18 +2709,18 @@ class SharePointSource(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    area: SharePointArea
-    siteUrl: str | None = None
-    driveId: str | None = None
+    area: SharePointArea = Field(description="What the folder holds: plans, geodata, checklists or workbook.")
+    siteUrl: str | None = Field(default=None, description="Address of the SharePoint site.")
+    driveId: str | None = Field(default=None, description="Id of the library, instead of site and name.")
     #: Display name of the document library, when it is not the site's default one.
-    library: str | None = None
+    library: str | None = Field(default=None, description="Name of the library, when it is not the default one.")
     #: Folder inside the library; empty = its root. Stored without leading/trailing slashes.
-    path: str = ""
+    path: str = Field(default="", description="Folder in the library. Empty = its root.")
     #: Folder NAMES directly under ``path`` that the pull skips outright, compared without
     #: regard to case or Unicode spelling. Plain names, deliberately NOT globs: an operator
     #: copies what SharePoint shows them, while a pattern that quietly matches one folder more
     #: than it was meant to is the accident this list exists to prevent.
-    ignore: list[str] = Field(default_factory=list)
+    ignore: list[str] = Field(default_factory=list, description="Names of subfolders to skip.")
 
     @model_validator(mode="after")
     def _addressable(self) -> "SharePointSource":
@@ -2592,8 +2782,10 @@ class SharePointConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
     #: Poll cadence. Clamped by the worker to at least one minute; a station that wants the
     #: pull off empties `sources` (or clears the credentials) rather than setting a huge number.
-    intervalMinutes: int = Field(default=60, ge=1, le=10080)
-    sources: list[SharePointSource] = Field(default_factory=list)
+    intervalMinutes: int = Field(default=60, ge=1, le=10080, description="Minutes between two pulls.")
+    sources: list[SharePointSource] = Field(
+        default_factory=list, description="Folders KP Front reads from. Empty = no pull."
+    )
 
     @model_validator(mode="after")
     def _one_source_per_area(self) -> "SharePointConfig":
@@ -2636,8 +2828,8 @@ class ObjectVisitProposalField(BaseModel):
     organizer maps it to its own master data (docs/object-visits.md)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: Annotated[str, LengthCap(64, min_length=1)]
-    label: Annotated[str, LengthCap(120, min_length=1)]
+    id: Annotated[str, LengthCap(64, min_length=1)] = Field(description="Stable key of the field.")
+    label: Annotated[str, LengthCap(120, min_length=1)] = Field(description="Name of the field.")
 
     @field_validator("id")
     @classmethod
@@ -2657,20 +2849,35 @@ class ObjectVisitDestination(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: Annotated[str, LengthCap(64, min_length=1)]
-    kind: Literal["sharepoint"] = "sharepoint"
-    enabled: bool = True
-    timing: Literal["every-sync", "completed"] = "every-sync"
-    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)]
+    id: Annotated[str, LengthCap(64, min_length=1)] = Field(description="Stable key of the destination.")
+    kind: Literal["sharepoint"] = Field(default="sharepoint", description="Always sharepoint.")
+    enabled: bool = Field(default=True, description="Whether visits are filed here.")
+    timing: Literal["every-sync", "completed"] = Field(
+        default="every-sync", description="every-sync, or completed for finished visits only."
+    )
+    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)] = Field(
+        description="Address of the SharePoint site."
+    )
     #: Display name of the document library, when it is not the site's default one.
-    library: Annotated[str, LengthCap(200)] | None = None
+    library: Annotated[str, LengthCap(200)] | None = Field(
+        default=None, description="Name of the library, when it is not the default one."
+    )
     #: Folder inside the library that holds the object folders; empty = the library root.
-    root: Annotated[str, LengthCap(_SHAREPOINT_PATH_MAX)] = ""
-    objectFolder: Annotated[str, LengthCap(200, min_length=1)] = "{object.folder}"
-    visitFolder: Annotated[str, LengthCap(200, min_length=1)] = "Objektbesuche/{date} {checklist} ({short})"
+    root: Annotated[str, LengthCap(_SHAREPOINT_PATH_MAX)] = Field(
+        default="", description="Folder that holds the object folders."
+    )
+    objectFolder: Annotated[str, LengthCap(200, min_length=1)] = Field(
+        default="{object.folder}", description="Folder name per object."
+    )
+    visitFolder: Annotated[str, LengthCap(200, min_length=1)] = Field(
+        default="Objektbesuche/{date} {checklist} ({short})", description="Folder name per visit."
+    )
     #: Where a visit at a PLACE (no catalogue object) is filed, below ``root`` and instead of
     #: objectFolder/visitFolder: one general folder, no year subdivision (16.10.2026).
-    locationFolder: Annotated[str, LengthCap(200, min_length=1)] = "Allgemeine Meldungen/{date} {checklist} ({short})"
+    locationFolder: Annotated[str, LengthCap(200, min_length=1)] = Field(
+        default="Allgemeine Meldungen/{date} {checklist} ({short})",
+        description="Folder name for a visit without an object.",
+    )
 
     @model_validator(mode="after")
     def _addressable(self, info: ValidationInfo) -> "ObjectVisitDestination":
@@ -2699,15 +2906,23 @@ class ObjectVisitsConfig(BaseModel):
     """The optional Objektbesuche module (docs/object-visits.md). Off unless switched on."""
 
     model_config = ConfigDict(extra="ignore")
-    enabled: bool = False
-    captureRoles: list[ObjectVisitRole] = Field(default_factory=lambda: list(_DEFAULT_CAPTURE_ROLES))
+    enabled: bool = Field(default=False, description="Switches the Objektbesuche on.")
+    captureRoles: list[ObjectVisitRole] = Field(
+        default_factory=lambda: list(_DEFAULT_CAPTURE_ROLES), description="Who may record a visit: editor, el, viewer."
+    )
     #: Hours after the COMPLETION during which a completed visit may still be corrected; after
     #: that it is view-only (owner, 20.10.2026 — a plan stayed open for over a week). ``0`` locks
     #: it the moment it is completed, ``null`` never locks it. The server enforces it
     #: (``object_visits.locked_at``); the app only draws what the server says.
-    lockAfterHours: int | None = Field(default=24, ge=0, le=8760)
-    proposalFields: list[ObjectVisitProposalField] = Field(default_factory=list, max_length=50)
-    destinations: list[ObjectVisitDestination] = Field(default_factory=list, max_length=5)
+    lockAfterHours: int | None = Field(
+        default=24, ge=0, le=8760, description="Hours a finished visit can still be corrected."
+    )
+    proposalFields: list[ObjectVisitProposalField] = Field(
+        default_factory=list, max_length=50, description="Facts of an object a visitor can propose to change."
+    )
+    destinations: list[ObjectVisitDestination] = Field(
+        default_factory=list, max_length=5, description="Where visits are filed."
+    )
 
     @model_validator(mode="after")
     def _unique_ids(self) -> "ObjectVisitsConfig":
@@ -2736,15 +2951,24 @@ class IncidentArchiveDestination(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: Annotated[str, LengthCap(64, min_length=1)]
-    kind: Literal["sharepoint"] = "sharepoint"
-    enabled: bool = True
-    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)]
+    id: Annotated[str, LengthCap(64, min_length=1)] = Field(description="Stable key of the destination.")
+    kind: Literal["sharepoint"] = Field(default="sharepoint", description="Always sharepoint.")
+    enabled: bool = Field(default=True, description="Whether Einsätze are filed here.")
+    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)] = Field(
+        description="Address of the SharePoint site."
+    )
     #: Display name of the document library, when it is not the site's default one.
-    library: Annotated[str, LengthCap(200)] | None = None
+    library: Annotated[str, LengthCap(200)] | None = Field(
+        default=None, description="Name of the library, when it is not the default one."
+    )
     #: Below the library. The segments before the first placeholder must already exist.
-    photoFolder: Annotated[str, LengthCap(300, min_length=1)] = "Fotoarchiv/{year}/{date} {stichwort}"
-    reportFolder: Annotated[str, LengthCap(300, min_length=1)] = "Einsätze/{year}/{date} {stichwort}"
+    photoFolder: Annotated[str, LengthCap(300, min_length=1)] = Field(
+        default="Fotoarchiv/{year}/{date} {stichwort}",
+        description="Folder for the photos. {year}, {date} and {stichwort} are filled in.",
+    )
+    reportFolder: Annotated[str, LengthCap(300, min_length=1)] = Field(
+        default="Einsätze/{year}/{date} {stichwort}", description="Folder for the Rapport, with the same placeholders."
+    )
 
     @model_validator(mode="after")
     def _addressable(self, info: ValidationInfo) -> "IncidentArchiveDestination":
@@ -2781,8 +3005,10 @@ class IncidentArchiveConfig(BaseModel):
     way, into the station's SharePoint. Off unless switched on."""
 
     model_config = ConfigDict(extra="ignore")
-    enabled: bool = False
-    destinations: list[IncidentArchiveDestination] = Field(default_factory=list, max_length=5)
+    enabled: bool = Field(default=False, description="Files closed Einsätze in SharePoint.")
+    destinations: list[IncidentArchiveDestination] = Field(
+        default_factory=list, max_length=5, description="Where they are filed."
+    )
 
     @model_validator(mode="after")
     def _unique_ids(self) -> "IncidentArchiveConfig":
@@ -2800,7 +3026,12 @@ class AccessConfig(BaseModel):
     #: Days after its LAST close during which a `viewer` account (the «Fahrer» tile) still reads
     #: an Einsatz; older ones do not exist for it. ``0`` = only the running ones. Server-enforced
     #: (auth/viewer_scope); `editor` and `el` always read everything.
-    viewerHistoryDays: int = Field(default=7, ge=0, le=3650)
+    viewerHistoryDays: int = Field(
+        default=7,
+        ge=0,
+        le=3650,
+        description="Days a read-only login still sees a closed Einsatz. 0 = running ones only.",
+    )
 
 
 class SetupConfig(BaseModel):
@@ -2817,7 +3048,7 @@ class SetupConfig(BaseModel):
     #: Row keys (``fleet``, ``users``, …). Unknown keys are kept, not rejected: the card's row
     #: set changes with the product, and a tick for a row this version no longer shows must
     #: survive a downgrade rather than be silently dropped.
-    acknowledged: list[str] = Field(default_factory=list)
+    acknowledged: list[str] = Field(default_factory=list, description="Setup steps somebody ticked by hand.")
 
 
 class MonitorConfig(BaseModel):
@@ -2825,15 +3056,19 @@ class MonitorConfig(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
     #: where the Magazin stands, WGS84 ``[lng, lat]`` – the start of the route (app/routing.py)
-    station: tuple[float, float] | None = None
+    station: tuple[float, float] | None = Field(
+        default=None, description="Where the fire station stands, [lng, lat]: the start of the route."
+    )
     #: the people categories the monitor counts (in Divera the Qualifikationen), by name or short form («C1»), in this order. These are shown at 0
     #: too: «0 Maschinisten» is what an Einsatzleiter has to see. Empty = every one that somebody
     #: who is coming has.
-    categories: list[str] = Field(default_factory=list)
+    categories: list[str] = Field(
+        default_factory=list, description="Qualifications the wall monitor counts, in this order."
+    )
     #: a web page the monitor shows as a strip while no alarm runs, e.g. a weather forecast
-    embed: str | None = None
+    embed: str | None = Field(default=None, description="https page shown while no alarm runs.")
     #: the weather at ``station`` in that place (app/forecast.py); ``embed`` wins over it
-    weather: bool = False
+    weather: bool = Field(default=False, description="Show the weather while no alarm runs.")
 
     @field_validator("embed")
     @classmethod
@@ -2859,36 +3094,60 @@ class DeploymentConfigIn(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    identity: IdentityConfig = Field(default_factory=IdentityConfig)
-    map: MapConfig = Field(default_factory=MapConfig)
-    referenceLayers: list[ReferenceLayerConfig] = Field(default_factory=list)
-    modules: list[ModuleConfig] = Field(default_factory=list)
-    fleet: FleetConfig = Field(default_factory=FleetConfig)
-    doctrine: DoctrineConfig = Field(default_factory=DoctrineConfig)
-    roster: RosterConfig = Field(default_factory=RosterConfig)
-    mittel: MittelConfig = Field(default_factory=MittelConfig)
-    journal: JournalConfig = Field(default_factory=lambda: JournalConfig())
-    alarms: AlarmsConfig = Field(default_factory=AlarmsConfig)
+    identity: IdentityConfig = Field(
+        default_factory=IdentityConfig, description="Name, language and look of the station."
+    )
+    map: MapConfig = Field(default_factory=MapConfig, description="Start view and search area of the map.")
+    referenceLayers: list[ReferenceLayerConfig] = Field(
+        default_factory=list, description="Own map layers: hydrants, pipes, cantonal services."
+    )
+    modules: list[ModuleConfig] = Field(
+        default_factory=list, description="Kinds of object plans. Empty = the usual Module 1 to 6."
+    )
+    fleet: FleetConfig = Field(
+        default_factory=FleetConfig, description="Vehicles and the suggestions behind symbol fields."
+    )
+    doctrine: DoctrineConfig = Field(
+        default_factory=DoctrineConfig, description="Radio channels, Atemschutz limits and other rules of the brigade."
+    )
+    roster: RosterConfig = Field(
+        default_factory=RosterConfig, description="Where the people come from, and their ranks."
+    )
+    mittel: MittelConfig = Field(
+        default_factory=MittelConfig, description="Material and devices. The Excel workbook edits the same lists."
+    )
+    journal: JournalConfig = Field(default_factory=lambda: JournalConfig(), description="Phrases for the Verlauf.")
+    alarms: AlarmsConfig = Field(
+        default_factory=AlarmsConfig, description="Alarm groups, archiving and outgoing messages."
+    )
     # Unset (the normal case) = the vocabulary shipped in app/data/alarm_keywords.json. Set =
     # that file replaced wholesale for this deployment; there is no merging (§1 of
     # docs/CONFIGURATION.md says why, and says to copy the shipped file to add one keyword).
-    alarmKeywords: AlarmKeywordsConfig | None = None
-    report: ReportConfig = Field(default_factory=ReportConfig)
+    alarmKeywords: AlarmKeywordsConfig | None = Field(
+        default=None, description="Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it."
+    )
+    report: ReportConfig = Field(default_factory=ReportConfig, description="Rapport: rounding, partners and own forms.")
     # ⚠️ Declared HERE or it does not survive a save: every model in this document is
     # `extra="ignore"`, so an undeclared section is dropped on the next round-trip and the
     # station's folders vanish the first time anybody presses save in /admin.
-    sharepoint: SharePointConfig = Field(default_factory=SharePointConfig)
+    sharepoint: SharePointConfig = Field(
+        default_factory=SharePointConfig, description="Folders the station data is pulled from."
+    )
     # Same reason as sharepoint above: declared here or the hand ticks on the «Einrichtung»
     # card are dropped on the next save (see SetupConfig).
-    setup: SetupConfig = Field(default_factory=SetupConfig)
+    setup: SetupConfig = Field(default_factory=SetupConfig, description="State of the setup list. Not a setting.")
     # The optional Objektbesuche module — declared here for the same reason as the two above.
-    objectVisits: ObjectVisitsConfig = Field(default_factory=ObjectVisitsConfig)
+    objectVisits: ObjectVisitsConfig = Field(
+        default_factory=ObjectVisitsConfig, description="Optional module: visits at objects."
+    )
     # The viewer's window onto past Einsätze — declared here for the same reason as the above.
-    access: AccessConfig = Field(default_factory=AccessConfig)
+    access: AccessConfig = Field(default_factory=AccessConfig, description="How far back read-only logins see.")
     # The optional Einsatz-Ablage – declared here for the same reason as the above.
-    incidentArchive: IncidentArchiveConfig = Field(default_factory=IncidentArchiveConfig)
+    incidentArchive: IncidentArchiveConfig = Field(
+        default_factory=IncidentArchiveConfig, description="Optional: file closed Einsätze in SharePoint."
+    )
     # The wall monitor – declared here for the same reason as the above.
-    monitor: MonitorConfig = Field(default_factory=MonitorConfig)
+    monitor: MonitorConfig = Field(default_factory=MonitorConfig, description="Wall monitor in the fire station.")
     # Accepted on input but not authoritative (kept loose; not echoed from the document).
     # Future asset-upload slice: validate that identity.assets.* reference existing entries in
     # asset storage. Skipped while assets are still provisioned outside this document.

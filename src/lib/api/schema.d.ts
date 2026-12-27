@@ -4816,6 +4816,7 @@ export interface components {
         AccessConfig: {
             /**
              * Viewerhistorydays
+             * @description Days a read-only login still sees a closed Einsatz. 0 = running ones only.
              * @default 7
              */
             viewerHistoryDays?: number;
@@ -4838,23 +4839,39 @@ export interface components {
          *     what the milestone sender uses; `tagespikett` marks the day-duty group.
          */
         AlarmGroup: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the group. Recorded Einsätze refer to it: do not change it.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Name of the group.
+             */
             label: string;
-            /** Color */
+            /**
+             * Color
+             * @description Addition in brackets on the Rapport (Rot). It is a word, not a colour.
+             */
             color?: string | null;
-            /** Winfapalias */
+            /**
+             * Winfapalias
+             * @description Name of the group in WinFAP, when it differs.
+             */
             winfapAlias?: string | null;
             /**
              * Tagespikett
+             * @description Marks the day-duty group.
              * @default false
              */
             tagespikett?: boolean;
         };
         /** AlarmHighPriorityKeywords */
         AlarmHighPriorityKeywords: {
-            /** Groups */
+            /**
+             * Groups
+             * @description Urgent words, in groups.
+             */
             groups?: components["schemas"]["AlarmKeywordGroup"][];
         };
         /**
@@ -4902,7 +4919,10 @@ export interface components {
          * @description `pairs` is ordered: the first keyword found in an uppercased title wins.
          */
         AlarmKeywordCategories: {
-            /** Pairs */
+            /**
+             * Pairs
+             * @description Pairs of [word, category]. The first match wins.
+             */
             pairs?: [
                 string,
                 string
@@ -4914,11 +4934,20 @@ export interface components {
          *     — priority inference is an any-match, so the grouping carries no meaning at runtime.
          */
         AlarmKeywordGroup: {
-            /** Group */
+            /**
+             * Group
+             * @description Name of the group, for people.
+             */
             group?: string | null;
-            /** Note */
+            /**
+             * Note
+             * @description Remark, for people.
+             */
             note?: string | null;
-            /** Keywords */
+            /**
+             * Keywords
+             * @description Words that make an alarm urgent.
+             */
             keywords?: string[];
         };
         /**
@@ -4938,12 +4967,21 @@ export interface components {
          *     «Diverse Einsätze» and never say why.
          */
         AlarmKeywordsConfig: {
-            /** Schema Version */
+            /**
+             * Schema Version
+             * @description Version of this block's format.
+             */
             schema_version: number;
+            /** @description Which word means which category. */
             keyword_to_category: components["schemas"]["AlarmKeywordCategories"];
-            /** Fallback Category */
+            /**
+             * Fallback Category
+             * @description Category when no word matches.
+             */
             fallback_category: string;
+            /** @description Words that make an alarm urgent. */
             high_priority_keywords?: components["schemas"]["AlarmHighPriorityKeywords"];
+            /** @description Known differences to KP Rück. */
             known_matcher_divergence?: components["schemas"]["AlarmMatcherDivergence"];
         };
         /**
@@ -4952,7 +4990,10 @@ export interface components {
          *     the shipped file verbatim. kp-front's matcher does not read it.
          */
         AlarmMatcherDivergence: {
-            /** Kp Rueck Word Bounded */
+            /**
+             * Kp Rueck Word Bounded
+             * @description Words KP Rück matches as whole words only.
+             */
             kp_rueck_word_bounded?: string[];
         };
         /** AlarmOut */
@@ -5060,36 +5101,53 @@ export interface components {
         AlarmsConfig: {
             /**
              * Autoopen
+             * @description Retired and ignored: every alarm opens an Einsatz.
              * @default false
              */
             autoOpen?: boolean;
-            /** Autoopenpriorities */
+            /**
+             * Autoopenpriorities
+             * @description Retired and ignored.
+             */
             autoOpenPriorities?: ("HIGH" | "LOW")[] | null;
-            /** Autoopenkeywords */
+            /**
+             * Autoopenkeywords
+             * @description Retired and ignored.
+             */
             autoOpenKeywords?: string[] | null;
             /**
              * Autoarchivedays
+             * @description Days until an Einsatz nobody touched goes to the archive. 0 = never.
              * @default 7
              */
             autoArchiveDays?: number;
             /**
              * Staleincidentdays
+             * @description Days until an Einsatz nobody closed goes to the archive. 0 = never.
              * @default 30
              */
             staleIncidentDays?: number;
             /**
              * Exerciseautoclosehours
+             * @description Hours without a change until an Übung closes. 0 = never.
              * @default 12
              */
             exerciseAutoCloseHours?: number;
             /**
              * Capturewindowhours
+             * @description Hours the capture poster still reaches an Einsatz whose Rapport is done.
              * @default 12
              */
             captureWindowHours?: number;
-            /** Webhooks */
+            /**
+             * Webhooks
+             * @description Addresses that get a message for every new Einsatz. An address often is a secret.
+             */
             webhooks?: string[];
-            /** Groups */
+            /**
+             * Groups
+             * @description Alarm groups on the Rapport and the paper form. Empty = hidden.
+             */
             groups?: components["schemas"]["AlarmGroup"][];
         };
         /** AlignmentApproval */
@@ -5702,25 +5760,47 @@ export interface components {
          *     document (see ConfigIntegrations / config_projection in the router).
          */
         DeploymentConfigIn: {
+            /** @description Name, language and look of the station. */
             identity?: components["schemas"]["IdentityConfig"];
+            /** @description Start view and search area of the map. */
             map?: components["schemas"]["MapConfig"];
-            /** Referencelayers */
+            /**
+             * Referencelayers
+             * @description Own map layers: hydrants, pipes, cantonal services.
+             */
             referenceLayers?: components["schemas"]["ReferenceLayerConfig"][];
-            /** Modules */
+            /**
+             * Modules
+             * @description Kinds of object plans. Empty = the usual Module 1 to 6.
+             */
             modules?: components["schemas"]["ModuleConfig"][];
+            /** @description Vehicles and the suggestions behind symbol fields. */
             fleet?: components["schemas"]["FleetConfig"];
+            /** @description Radio channels, Atemschutz limits and other rules of the brigade. */
             doctrine?: components["schemas"]["DoctrineConfig"];
+            /** @description Where the people come from, and their ranks. */
             roster?: components["schemas"]["RosterConfig"];
+            /** @description Material and devices. The Excel workbook edits the same lists. */
             mittel?: components["schemas"]["MittelConfig"];
+            /** @description Phrases for the Verlauf. */
             journal?: components["schemas"]["JournalConfig"];
+            /** @description Alarm groups, archiving and outgoing messages. */
             alarms?: components["schemas"]["AlarmsConfig"];
+            /** @description Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it. */
             alarmKeywords?: components["schemas"]["AlarmKeywordsConfig"] | null;
+            /** @description Rapport: rounding, partners and own forms. */
             report?: components["schemas"]["ReportConfig"];
+            /** @description Folders the station data is pulled from. */
             sharepoint?: components["schemas"]["SharePointConfig"];
+            /** @description State of the setup list. Not a setting. */
             setup?: components["schemas"]["SetupConfig"];
+            /** @description Optional module: visits at objects. */
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
+            /** @description How far back read-only logins see. */
             access?: components["schemas"]["AccessConfig"];
+            /** @description Optional: file closed Einsätze in SharePoint. */
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            /** @description Wall monitor in the fire station. */
             monitor?: components["schemas"]["MonitorConfig"];
         };
         /**
@@ -5730,25 +5810,47 @@ export interface components {
          *     browser credential: CARTO requires it in every raster tile URL.
          */
         DeploymentConfigOut: {
+            /** @description Name, language and look of the station. */
             identity?: components["schemas"]["IdentityConfig"];
+            /** @description Start view and search area of the map. */
             map?: components["schemas"]["MapConfig"];
-            /** Referencelayers */
+            /**
+             * Referencelayers
+             * @description Own map layers: hydrants, pipes, cantonal services.
+             */
             referenceLayers?: components["schemas"]["ReferenceLayerConfig"][];
-            /** Modules */
+            /**
+             * Modules
+             * @description Kinds of object plans. Empty = the usual Module 1 to 6.
+             */
             modules?: components["schemas"]["ModuleConfig"][];
+            /** @description Vehicles and the suggestions behind symbol fields. */
             fleet?: components["schemas"]["FleetConfig"];
+            /** @description Radio channels, Atemschutz limits and other rules of the brigade. */
             doctrine?: components["schemas"]["DoctrineConfig"];
+            /** @description Where the people come from, and their ranks. */
             roster?: components["schemas"]["RosterConfig"];
+            /** @description Material and devices. The Excel workbook edits the same lists. */
             mittel?: components["schemas"]["MittelConfig"];
+            /** @description Phrases for the Verlauf. */
             journal?: components["schemas"]["JournalConfig"];
+            /** @description Alarm groups, archiving and outgoing messages. */
             alarms?: components["schemas"]["AlarmsConfig"];
+            /** @description Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it. */
             alarmKeywords?: components["schemas"]["AlarmKeywordsConfig"] | null;
+            /** @description Rapport: rounding, partners and own forms. */
             report?: components["schemas"]["ReportConfig"];
+            /** @description Folders the station data is pulled from. */
             sharepoint?: components["schemas"]["SharePointConfig"];
+            /** @description State of the setup list. Not a setting. */
             setup?: components["schemas"]["SetupConfig"];
+            /** @description Optional module: visits at objects. */
             objectVisits?: components["schemas"]["ObjectVisitsConfig"];
+            /** @description How far back read-only logins see. */
             access?: components["schemas"]["AccessConfig"];
+            /** @description Optional: file closed Einsätze in SharePoint. */
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            /** @description Wall monitor in the fire station. */
             monitor?: components["schemas"]["MonitorConfig"];
             integrations?: components["schemas"]["ConfigIntegrations"];
             alarmVocabulary?: components["schemas"]["AlarmVocabularyStatus"];
@@ -5846,48 +5948,103 @@ export interface components {
         };
         /** DoctrineConfig */
         DoctrineConfig: {
-            /** Defaultfunkkanal */
+            /**
+             * Defaultfunkkanal
+             * @description Radio channel a new Atemschutz Trupp starts on.
+             */
             defaultFunkkanal?: number | null;
-            /** Defaultfunkkanaleinfach */
+            /**
+             * Defaultfunkkanaleinfach
+             * @description Radio channel of a Trupp without Atemschutz. Unset = same as defaultFunkkanal.
+             */
             defaultFunkkanalEinfach?: number | null;
-            /** Funkkanalmin */
+            /**
+             * Funkkanalmin
+             * @description Lowest channel that can be picked.
+             */
             funkkanalMin?: number | null;
-            /** Funkkanalmax */
+            /**
+             * Funkkanalmax
+             * @description Highest channel that can be picked.
+             */
             funkkanalMax?: number | null;
-            /** Alarmbar */
+            /**
+             * Alarmbar
+             * @description Alarmdruck in bar: at or below it the Trupp turns back.
+             */
             alarmBar?: number | null;
-            /** Alarmbarrueckzug */
+            /**
+             * Alarmbarrueckzug
+             * @description Lower Alarmdruck in bar for a Trupp already on its way out.
+             */
             alarmBarRueckzug?: number | null;
-            /** Contactintervalmin */
+            /**
+             * Contactintervalmin
+             * @description Minutes between two radio contacts with an Atemschutz Trupp.
+             */
             contactIntervalMin?: number | null;
-            /** Contactgracesec */
+            /**
+             * Contactgracesec
+             * @description Seconds after a missed contact until the alarm sounds.
+             */
             contactGraceSec?: number | null;
-            /** Defaultpressurebar */
+            /**
+             * Defaultpressurebar
+             * @description Eingangsdruck in bar the form starts on.
+             */
             defaultPressureBar?: number | null;
-            /** Entrypressuremin */
+            /**
+             * Entrypressuremin
+             * @description Below this Eingangsdruck (bar) the form asks once. 0 = never.
+             */
             entryPressureMin?: number | null;
-            /** Pressurestep */
+            /**
+             * Pressurestep
+             * @description Step of the pressure buttons in bar.
+             */
             pressureStep?: number | null;
-            /** Pressuremax */
+            /**
+             * Pressuremax
+             * @description Highest pressure in bar that can be entered.
+             */
             pressureMax?: number | null;
-            /** Cylinderliters */
+            /**
+             * Cylinderliters
+             * @description Cylinder volume in litres, for the estimate of the air left.
+             */
             cylinderLiters?: number | null;
-            /** Estconsumptionlpermin */
+            /**
+             * Estconsumptionlpermin
+             * @description Assumed air consumption in litres per minute, for the same estimate.
+             */
             estConsumptionLPerMin?: number | null;
-            /** Auftragcolors */
+            /**
+             * Auftragcolors
+             * @description Colour a Trupp starts in, per Auftrag: {loeschen: "#1f6feb"}.
+             */
             auftragColors?: {
                 [key: string]: string;
             } | null;
-            /** Equipment */
+            /**
+             * Equipment
+             * @description Equipment a Trupp can take along. Unset = Retthaube, WBK, Multiwarn.
+             */
             equipment?: components["schemas"]["EquipmentItem"][] | null;
             /**
              * Nearbyobjectwarnm
+             * @description The plans warn "nicht die Einsatzadresse" when the object is farther than this, in metres.
              * @default 25
              */
             nearbyObjectWarnM?: number;
-            /** Defaultlinehose */
+            /**
+             * Defaultlinehose
+             * @description Hose diameter a plain Leitung starts with. Unset = none.
+             */
             defaultLineHose?: ("40" | "55" | "75" | "2x75" | "110") | null;
-            /** Defaultrelayhose */
+            /**
+             * Defaultrelayhose
+             * @description Hose diameter a Wassertransport starts with.
+             */
             defaultRelayHose?: ("55" | "75" | "2x75" | "110") | null;
         };
         /**
@@ -5895,9 +6052,15 @@ export interface components {
          * @description One entry of ``doctrine.equipment`` — the id a Trupp stores, the label people read.
          */
         EquipmentItem: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the item.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Short label on the Trupp card and the Rapport.
+             */
             label: string;
         };
         /** EventBatchIn */
@@ -6035,40 +6198,83 @@ export interface components {
          *     lists below so a deployment can attach a list to any symbol field.
          */
         FleetAttributeList: {
-            /** Symbol */
+            /**
+             * Symbol
+             * @description Name of the tactical symbol.
+             */
             symbol: string;
-            /** Field */
+            /**
+             * Field
+             * @description Field of the symbol: title, or a detail such as Typ or Einheit.
+             */
             field: string;
-            /** Options */
+            /**
+             * Options
+             * @description Suggestions for that field. Free typing always stays possible.
+             */
             options?: string[];
         };
         /** FleetConfig */
         FleetConfig: {
-            /** Vehicles */
+            /**
+             * Vehicles
+             * @description Own vehicles: the rows of the Ausrückzeiten on the Rapport.
+             */
             vehicles?: components["schemas"]["FleetVehicle"][];
-            /** Attributelists */
+            /**
+             * Attributelists
+             * @description Suggestions behind the fields of the symbols.
+             */
             attributeLists?: components["schemas"]["FleetAttributeList"][];
-            /** Origins */
+            /**
+             * Origins
+             * @description Suggestions for where a vehicle of another organisation comes from.
+             */
             origins?: string[];
-            /** Vehicletypes */
+            /**
+             * Vehicletypes
+             * @description Retired: use attributeLists.
+             */
             vehicleTypes?: string[];
-            /** Lueftertypes */
+            /**
+             * Lueftertypes
+             * @description Retired: use attributeLists.
+             */
             luefterTypes?: string[];
-            /** Kleinloeschtypes */
+            /**
+             * Kleinloeschtypes
+             * @description Retired: use attributeLists.
+             */
             kleinloeschTypes?: string[];
+            /** @description Retired: use attributeLists. */
             partner?: components["schemas"]["FleetPartner"];
         };
         /** FleetPartner */
         FleetPartner: {
-            /** Feuerwehr */
+            /**
+             * Feuerwehr
+             * @description Retired: use attributeLists.
+             */
             feuerwehr?: string[];
-            /** Sanitaet */
+            /**
+             * Sanitaet
+             * @description Retired: use attributeLists.
+             */
             sanitaet?: string[];
-            /** Polizei */
+            /**
+             * Polizei
+             * @description Retired: use attributeLists.
+             */
             polizei?: string[];
-            /** Chemiewehr */
+            /**
+             * Chemiewehr
+             * @description Retired: use attributeLists.
+             */
             chemiewehr?: string[];
-            /** Zivilschutz */
+            /**
+             * Zivilschutz
+             * @description Retired: use attributeLists.
+             */
             zivilschutz?: string[];
         };
         /**
@@ -6079,11 +6285,20 @@ export interface components {
          *     compare. Empty `fleet.vehicles` (default) hides every vehicle-times surface.
          */
         FleetVehicle: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key, e.g. tlf. Recorded Einsätze refer to it: do not change it.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Name the crew uses.
+             */
             label: string;
-            /** Winfapalias */
+            /**
+             * Winfapalias
+             * @description Name of the vehicle in WinFAP, when it differs.
+             */
             winfapAlias?: string | null;
         };
         /** FloorAssignment */
@@ -6197,48 +6412,93 @@ export interface components {
         HoursRoundingConfig: {
             /**
              * Stepmin
+             * @description Block size in minutes (30 = half hours).
              * @default 30
              */
             stepMin?: number;
             /**
              * Gracemin
+             * @description Minutes past a block that still count as that block.
              * @default 5
              */
             graceMin?: number;
         };
         /** IdentityAssets */
         IdentityAssets: {
-            /** Logo */
+            /**
+             * Logo
+             * @description Logo on the login screen and in the app.
+             */
             logo?: string | null;
-            /** Reportlogo */
+            /**
+             * Reportlogo
+             * @description Letterhead logo of the printed Rapport.
+             */
             reportLogo?: string | null;
-            /** Iconpng192 */
+            /**
+             * Iconpng192
+             * @description Install icon, 192 x 192 px PNG.
+             */
             iconPng192?: string | null;
-            /** Iconpng512 */
+            /**
+             * Iconpng512
+             * @description Install icon, 512 x 512 px PNG.
+             */
             iconPng512?: string | null;
-            /** Favicon */
+            /**
+             * Favicon
+             * @description Browser-tab icon.
+             */
             favicon?: string | null;
         };
         /** IdentityConfig */
         IdentityConfig: {
-            /** Appname */
+            /**
+             * Appname
+             * @description Name of the brigade, shown on the login screen and the Rapport.
+             */
             appName?: string | null;
-            /** Shortname */
+            /**
+             * Shortname
+             * @description Short label on the menu button, at most 8 characters (FWO).
+             */
             shortName?: string | null;
-            /** Locale */
+            /**
+             * Locale
+             * @description Language and region: de-CH, fr-CH, it-CH or en.
+             */
             locale?: string | null;
-            /** Accentcolor */
+            /**
+             * Accentcolor
+             * @description Brand colour as hex. State colours (alarm, danger) do not follow it.
+             */
             accentColor?: string | null;
+            /** @description Logos and icons. They are files in branding/, not settings. */
             assets?: components["schemas"]["IdentityAssets"];
-            /** Helpintro */
+            /**
+             * Helpintro
+             * @description First sentence of the in-app help.
+             */
             helpIntro?: string | null;
-            /** Kommandant */
+            /**
+             * Kommandant
+             * @description Name printed on the Kommandant's signature line. Grants no rights.
+             */
             kommandant?: string | null;
-            /** Demomode */
+            /**
+             * Demomode
+             * @description Public demo only: shows the DEMO ribbon and blocks new Einsätze.
+             */
             demoMode?: boolean | null;
-            /** Demonote */
+            /**
+             * Demonote
+             * @description Public demo only: note on the login screen.
+             */
             demoNote?: string | null;
-            /** Clipsurl */
+            /**
+             * Clipsurl
+             * @description Address of the video clips linked in the help. "off" hides the links.
+             */
             clipsUrl?: string | null;
         };
         /**
@@ -6249,10 +6509,14 @@ export interface components {
         IncidentArchiveConfig: {
             /**
              * Enabled
+             * @description Files closed Einsätze in SharePoint.
              * @default false
              */
             enabled?: boolean;
-            /** Destinations */
+            /**
+             * Destinations
+             * @description Where they are filed.
+             */
             destinations?: components["schemas"]["IncidentArchiveDestination"][];
         };
         /**
@@ -6264,30 +6528,43 @@ export interface components {
          *     use. The section reaches an admin session only (api/config · ``_projection``).
          */
         IncidentArchiveDestination: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the destination.
+             */
             id: string;
             /**
              * Kind
+             * @description Always sharepoint.
              * @default sharepoint
              * @constant
              */
             kind?: "sharepoint";
             /**
              * Enabled
+             * @description Whether Einsätze are filed here.
              * @default true
              */
             enabled?: boolean;
-            /** Siteurl */
+            /**
+             * Siteurl
+             * @description Address of the SharePoint site.
+             */
             siteUrl: string;
-            /** Library */
+            /**
+             * Library
+             * @description Name of the library, when it is not the default one.
+             */
             library?: string | null;
             /**
              * Photofolder
+             * @description Folder for the photos. {year}, {date} and {stichwort} are filled in.
              * @default Fotoarchiv/{year}/{date} {stichwort}
              */
             photoFolder?: string;
             /**
              * Reportfolder
+             * @description Folder for the Rapport, with the same placeholders.
              * @default Einsätze/{year}/{date} {stichwort}
              */
             reportFolder?: string;
@@ -6634,7 +6911,10 @@ export interface components {
          *     tappable chips that pre-fill the entry text. Empty = the app's national defaults.
          */
         JournalConfig: {
-            /** Quickphrases */
+            /**
+             * Quickphrases
+             * @description Phrases the Verlauf offers while typing. Empty = the shipped list.
+             */
             quickPhrases?: string[];
         };
         /** JournalEntryOut */
@@ -6718,30 +6998,57 @@ export interface components {
         };
         /** MapConfig */
         MapConfig: {
+            /** @description Start view of the map. */
             defaultView?: components["schemas"]["MapDefaultView"];
+            /** @description What the address search prefers. */
             geocoder?: components["schemas"]["MapGeocoder"];
-            /** Objectcategories */
+            /**
+             * Objectcategories
+             * @description Own colours for groups of objects. Empty = all objects look the same.
+             */
             objectCategories?: components["schemas"]["ObjectCategoryConfig"][];
-            /** Buildingregister */
+            /**
+             * Buildingregister
+             * @description Building facts from the federal registers. Unset = on in Switzerland.
+             */
             buildingRegister?: boolean | null;
+            /** @description Area the station is responsible for. */
             serviceArea?: components["schemas"]["MapServiceArea"];
-            /** Offlineradiusm */
+            /**
+             * Offlineradiusm
+             * @description Half-width in metres of the map stored for offline use around an Einsatz.
+             */
             offlineRadiusM?: number | null;
         };
         /** MapDefaultView */
         MapDefaultView: {
-            /** Center */
+            /**
+             * Center
+             * @description Map centre before an Einsatz is open, [lng, lat] in WGS84.
+             */
             center?: number[] | null;
-            /** Centerlv95 */
+            /**
+             * Centerlv95
+             * @description The same centre in Swiss coordinates, [E, N]. Set one of the two.
+             */
             centerLv95?: number[] | null;
-            /** Zoom */
+            /**
+             * Zoom
+             * @description Zoom of the start view, about 13 (town) to 18 (house).
+             */
             zoom?: number | null;
         };
         /** MapGeocoder */
         MapGeocoder: {
-            /** Defaultlocality */
+            /**
+             * Defaultlocality
+             * @description Town the address search prefers, with postcode (4104 Oberwil BL).
+             */
             defaultLocality?: string | null;
-            /** Bboxlv95 */
+            /**
+             * Bboxlv95
+             * @description Box the address search prefers, LV95: "west,south,east,north".
+             */
             bboxLv95?: string | null;
         };
         /**
@@ -6750,7 +7057,10 @@ export interface components {
          *     over the station's area (app/underground). Empty = the municipality at ``defaultView``.
          */
         MapServiceArea: {
-            /** Municipalities */
+            /**
+             * Municipalities
+             * @description BFS numbers of the municipalities whose underground buildings the map draws.
+             */
             municipalities?: number[];
         };
         /**
@@ -6823,11 +7133,20 @@ export interface components {
          *     back to its national defaults (empty catalogue, free-typed materials).
          */
         MittelConfig: {
-            /** Catalogue */
+            /**
+             * Catalogue
+             * @description Material and devices that can be logged.
+             */
             catalogue?: components["schemas"]["MittelItem"][];
-            /** Sources */
+            /**
+             * Sources
+             * @description Vehicles and depots material comes from.
+             */
             sources?: components["schemas"]["MittelSource"][];
-            /** Units */
+            /**
+             * Units
+             * @description Units offered for free entries. Empty = the shipped list.
+             */
             units?: string[];
         };
         /**
@@ -6837,30 +7156,58 @@ export interface components {
          *     where it lives → drives the used/available readout and the Bestand overview).
          */
         MittelItem: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key. Recorded Einsätze refer to it: do not change it.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Name of the material.
+             */
             label: string;
-            /** Unit */
+            /**
+             * Unit
+             * @description Unit it is counted in.
+             */
             unit?: string | null;
-            /** Category */
+            /**
+             * Category
+             * @description Heading in the picker.
+             */
             category?: string | null;
-            /** Stock */
+            /**
+             * Stock
+             * @description Nominal amount per vehicle or depot.
+             */
             stock?: components["schemas"]["MittelStockEntry"][];
-            /** Symbol */
+            /**
+             * Symbol
+             * @description Placing this symbol offers to log the material.
+             */
             symbol?: string | null;
-            /** When */
+            /**
+             * When
+             * @description Only for this variant of the symbol, e.g. {Typ: Exhauster}.
+             */
             when?: {
                 [key: string]: string;
             } | {
                 [key: string]: string;
             }[] | null;
-            /** Peratemschutz */
+            /**
+             * Peratemschutz
+             * @description Counted by itself: one per person or per trupp under Atemschutz.
+             */
             perAtemschutz?: ("person" | "trupp") | null;
-            /** Equipment */
+            /**
+             * Equipment
+             * @description Counted by itself: one per Trupp that carries this equipment.
+             */
             equipment?: string | null;
             /**
              * Verbrauchbar
+             * @description true = used up, false = comes back.
              * @default false
              */
             verbrauchbar?: boolean;
@@ -6870,9 +7217,15 @@ export interface components {
          * @description One source a material can be drawn from (vehicle / depot / …).
          */
         MittelSource: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the vehicle or depot.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Its name.
+             */
             label: string;
         };
         /**
@@ -6880,9 +7233,15 @@ export interface components {
          * @description How many of a material are normally carried at one source (the standard load-out).
          */
         MittelStockEntry: {
-            /** Source */
+            /**
+             * Source
+             * @description Key of the vehicle or depot.
+             */
             source: string;
-            /** Qty */
+            /**
+             * Qty
+             * @description Nominal amount there.
+             */
             qty: number;
         };
         /**
@@ -6904,45 +7263,74 @@ export interface components {
          *     (``module_alignment`` in plan_alignment_compute is the one resolver).
          */
         ModuleConfig: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key (modul1). Stored plans refer to it: do not change it.
+             */
             id: string;
-            /** Code */
+            /**
+             * Code
+             * @description Short label on the tile (M1).
+             */
             code?: string | null;
-            /** Title */
+            /**
+             * Title
+             * @description Name of the plan.
+             */
             title?: string | null;
-            /** Subtitle */
+            /**
+             * Subtitle
+             * @description Second line on the tile.
+             */
             subtitle?: string | null;
             /**
              * Orientation
+             * @description portrait or landscape.
              * @default landscape
              * @enum {string}
              */
             orientation?: "portrait" | "landscape";
             /**
              * Order
+             * @description Position among the tiles.
              * @default 0
              */
             order?: number;
-            /** Icon */
+            /**
+             * Icon
+             * @description Icon on the tile.
+             */
             icon?: string | null;
-            /** Match */
+            /**
+             * Match
+             * @description Pattern that recognises the module in a file name.
+             */
             match?: string | null;
-            /** Combinedwith */
+            /**
+             * Combinedwith
+             * @description Modules this one sheet also fills.
+             */
             combinedWith?: string[] | null;
             /**
              * Family
+             * @description One module per file name part (Modul 5 - Wasser).
              * @default false
              */
             family?: boolean;
             /**
              * Viewer
+             * @description Only read and scroll, no drawing.
              * @default false
              */
             viewer?: boolean;
-            /** Alignment */
+            /**
+             * Alignment
+             * @description How the plan gets onto the map: auto, manual or none.
+             */
             alignment?: ("auto" | "manual" | "none") | null;
             /**
              * Hidewhengebaeude
+             * @description Hide the tile when the object has floor plans.
              * @default false
              */
             hideWhenGebaeude?: boolean;
@@ -7003,17 +7391,27 @@ export interface components {
          * @description The wall monitor in the Magazin (api/monitor).
          */
         MonitorConfig: {
-            /** Station */
+            /**
+             * Station
+             * @description Where the fire station stands, [lng, lat]: the start of the route.
+             */
             station?: [
                 number,
                 number
             ] | null;
-            /** Categories */
+            /**
+             * Categories
+             * @description Qualifications the wall monitor counts, in this order.
+             */
             categories?: string[];
-            /** Embed */
+            /**
+             * Embed
+             * @description https page shown while no alarm runs.
+             */
             embed?: string | null;
             /**
              * Weather
+             * @description Show the weather while no alarm runs.
              * @default false
              */
             weather?: boolean;
@@ -7106,14 +7504,24 @@ export interface components {
          *     wins; an object no rule matches keeps the default look (ink, grey without plans).
          */
         ObjectCategoryConfig: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the category, a-z 0-9 - _.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Name of the category, one text or one per language.
+             */
             label: string | {
                 [key: string]: string;
             };
-            /** Color */
+            /**
+             * Color
+             * @description Colour as #rrggbb, or ink for the default look.
+             */
             color: string;
+            /** @description Which objects belong to the category. */
             match?: components["schemas"]["ObjectCategoryMatch"];
         };
         /**
@@ -7121,9 +7529,15 @@ export interface components {
          * @description When an object belongs to a category: every condition NAMED holds (none named = always).
          */
         ObjectCategoryMatch: {
-            /** Kinds */
+            /**
+             * Kinds
+             * @description Matches objects of this kind.
+             */
             kinds?: ("einsatzobjekt" | "objekt" | "depot")[] | null;
-            /** Modules */
+            /**
+             * Modules
+             * @description Matches objects with one of these plan modules. * is a wildcard (modul5-pv*).
+             */
             modules?: string[] | null;
         };
         /** ObjectIn */
@@ -7434,46 +7848,62 @@ export interface components {
          *     writer's app registration lives in the encrypted credential group ``sharepoint_export``.
          */
         ObjectVisitDestination: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the destination.
+             */
             id: string;
             /**
              * Kind
+             * @description Always sharepoint.
              * @default sharepoint
              * @constant
              */
             kind?: "sharepoint";
             /**
              * Enabled
+             * @description Whether visits are filed here.
              * @default true
              */
             enabled?: boolean;
             /**
              * Timing
+             * @description every-sync, or completed for finished visits only.
              * @default every-sync
              * @enum {string}
              */
             timing?: "every-sync" | "completed";
-            /** Siteurl */
+            /**
+             * Siteurl
+             * @description Address of the SharePoint site.
+             */
             siteUrl: string;
-            /** Library */
+            /**
+             * Library
+             * @description Name of the library, when it is not the default one.
+             */
             library?: string | null;
             /**
              * Root
+             * @description Folder that holds the object folders.
              * @default
              */
             root?: string;
             /**
              * Objectfolder
+             * @description Folder name per object.
              * @default {object.folder}
              */
             objectFolder?: string;
             /**
              * Visitfolder
+             * @description Folder name per visit.
              * @default Objektbesuche/{date} {checklist} ({short})
              */
             visitFolder?: string;
             /**
              * Locationfolder
+             * @description Folder name for a visit without an object.
              * @default Allgemeine Meldungen/{date} {checklist} ({short})
              */
             locationFolder?: string;
@@ -7669,9 +8099,15 @@ export interface components {
          *     organizer maps it to its own master data (docs/object-visits.md).
          */
         ObjectVisitProposalField: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the field.
+             */
             id: string;
-            /** Label */
+            /**
+             * Label
+             * @description Name of the field.
+             */
             label: string;
         };
         /**
@@ -7784,19 +8220,30 @@ export interface components {
         ObjectVisitsConfig: {
             /**
              * Enabled
+             * @description Switches the Objektbesuche on.
              * @default false
              */
             enabled?: boolean;
-            /** Captureroles */
+            /**
+             * Captureroles
+             * @description Who may record a visit: editor, el, viewer.
+             */
             captureRoles?: ("editor" | "el" | "viewer")[];
             /**
              * Lockafterhours
+             * @description Hours a finished visit can still be corrected.
              * @default 24
              */
             lockAfterHours?: number | null;
-            /** Proposalfields */
+            /**
+             * Proposalfields
+             * @description Facts of an object a visitor can propose to change.
+             */
             proposalFields?: components["schemas"]["ObjectVisitProposalField"][];
-            /** Destinations */
+            /**
+             * Destinations
+             * @description Where visits are filed.
+             */
             destinations?: components["schemas"]["ObjectVisitDestination"][];
         };
         /** ObjectWithPlans */
@@ -8747,14 +9194,24 @@ export interface components {
          *     filter and the Anwesenheit grouping; ``abbr`` is the short badge shown in lists.
          */
         RankConfig: {
-            /** Key */
+            /**
+             * Key
+             * @description Stable key of the rank.
+             */
             key: string;
-            /** Label */
+            /**
+             * Label
+             * @description Full name of the rank.
+             */
             label: string;
-            /** Abbr */
+            /**
+             * Abbr
+             * @description Short form.
+             */
             abbr?: string | null;
             /**
              * Tier
+             * @description officer, nco or crew.
              * @default crew
              * @enum {string}
              */
@@ -8828,35 +9285,80 @@ export interface components {
          *     must carry `tiles`, geojson layers must carry `geojson`. Malformed entries reject.
          */
         ReferenceLayerConfig: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the layer.
+             */
             id?: string | null;
-            /** Group */
+            /**
+             * Group
+             * @description Heading the layer stands under in the layer menu.
+             */
             group?: string | null;
-            /** Label */
+            /**
+             * Label
+             * @description Name of the layer.
+             */
             label?: string | null;
-            /** Icon */
+            /**
+             * Icon
+             * @description Icon in the layer menu.
+             */
             icon?: string | null;
-            /** Kind */
+            /**
+             * Kind
+             * @description geojson for own points and lines, wms or wmts for map services.
+             */
             kind?: ("wms" | "wmts" | "geojson") | null;
-            /** Tiles */
+            /**
+             * Tiles
+             * @description Address templates of a wms or wmts service.
+             */
             tiles?: string[] | null;
-            /** Geojson */
+            /**
+             * Geojson
+             * @description File in layers/, or an address, with the points and lines.
+             */
             geojson?: string | null;
-            /** Vectorkind */
+            /**
+             * Vectorkind
+             * @description point, line or fill.
+             */
             vectorKind?: string | null;
-            /** Symbol */
+            /**
+             * Symbol
+             * @description Tactical symbol drawn at each point.
+             */
             symbol?: string | null;
-            /** Color */
+            /**
+             * Color
+             * @description Colour by day.
+             */
             color?: string | null;
-            /** Nightcolor */
+            /**
+             * Nightcolor
+             * @description Colour by night.
+             */
             nightColor?: string | null;
-            /** Opacity */
+            /**
+             * Opacity
+             * @description Opacity in percent, 0 to 100.
+             */
             opacity?: number | null;
-            /** Maxzoom */
+            /**
+             * Maxzoom
+             * @description Highest zoom the map service delivers.
+             */
             maxzoom?: number | null;
-            /** Attribution */
+            /**
+             * Attribution
+             * @description Source line on the map. Often required by the licence.
+             */
             attribution?: string | null;
-            /** Autoactivate */
+            /**
+             * Autoactivate
+             * @description Einsatz categories that switch this layer on by themselves.
+             */
             autoActivate?: string[] | null;
         };
         /**
@@ -8965,20 +9467,29 @@ export interface components {
          *     remain possible everywhere. Empty = no preset row.
          */
         ReportConfig: {
-            /** Partnerorgs */
+            /**
+             * Partnerorgs
+             * @description Partner organisations offered on the Rapport.
+             */
             partnerOrgs?: string[];
             /**
              * Reverseprintorder
+             * @description Send the pages to the station printer in reverse order.
              * @default true
              */
             reversePrintOrder?: boolean;
+            /** @description Rounding of the Einsatzstunden in brackets. */
             hoursRounding?: components["schemas"]["HoursRoundingConfig"];
             /**
              * Attendancemergegapmin
+             * @description Breaks up to this many minutes count as one stretch of attendance.
              * @default 15
              */
             attendanceMergeGapMin?: number;
-            /** Links */
+            /**
+             * Links
+             * @description Own forms and links shown at the end of the Rapport.
+             */
             links?: components["schemas"]["ReportLinkConfig"][];
         };
         /**
@@ -8998,13 +9509,25 @@ export interface components {
          *     ``javascript:`` URL accepted into the stored document would be waiting for the next one.
          */
         ReportLinkConfig: {
-            /** Id */
+            /**
+             * Id
+             * @description Stable key of the link.
+             */
             id: string;
-            /** Title */
+            /**
+             * Title
+             * @description Text of the link.
+             */
             title: string;
-            /** Url */
+            /**
+             * Url
+             * @description Address. Placeholders such as {ort} and {datum} send Einsatz data to that host.
+             */
             url: string;
-            /** Note */
+            /**
+             * Note
+             * @description When the form is needed (nur bei Gebäudeschaden).
+             */
             note?: string | null;
         };
         /** RetryIn */
@@ -9014,33 +9537,46 @@ export interface components {
         };
         /** RosterConfig */
         RosterConfig: {
-            /** Source */
+            /**
+             * Source
+             * @description Where the people come from: manual, divera or snapshot.
+             */
             source?: ("manual" | "divera" | "snapshot") | null;
-            /** Ranks */
+            /**
+             * Ranks
+             * @description Ranks, most senior first. Empty = the Swiss ranks.
+             */
             ranks?: components["schemas"]["RankConfig"][];
             /**
              * Nameorder
+             * @description last-first (Müller Hans) or first-last.
              * @default last-first
              * @enum {string}
              */
             nameOrder?: "last-first" | "first-last";
             /**
              * Autosync
+             * @description Nightly Divera sync: off, safe (never deactivates anybody) or full.
              * @default safe
              * @enum {string}
              */
             autoSync?: "off" | "safe" | "full";
-            /** Diveraresponses */
+            /**
+             * Diveraresponses
+             * @description What a Divera answer means: coming, not_coming or other, by status id.
+             */
             diveraResponses?: {
                 [key: string]: "coming" | "not_coming" | "other";
             };
             /**
              * Snapshotintervalmin
+             * @description Minutes between two reads of the roster file.
              * @default 60
              */
             snapshotIntervalMin?: number;
             /**
              * Snapshotmaxdeactivatepct
+             * @description A roster file that would deactivate more than this percentage waits for a person.
              * @default 20
              */
             snapshotMaxDeactivatePct?: number;
@@ -9207,7 +9743,10 @@ export interface components {
          *     the next tablet has to see it.
          */
         SetupConfig: {
-            /** Acknowledged */
+            /**
+             * Acknowledged
+             * @description Setup steps somebody ticked by hand.
+             */
             acknowledged?: string[];
         };
         /**
@@ -9222,10 +9761,14 @@ export interface components {
         SharePointConfig: {
             /**
              * Intervalminutes
+             * @description Minutes between two pulls.
              * @default 60
              */
             intervalMinutes?: number;
-            /** Sources */
+            /**
+             * Sources
+             * @description Folders KP Front reads from. Empty = no pull.
+             */
             sources?: components["schemas"]["SharePointSource"][];
         };
         /**
@@ -9251,21 +9794,35 @@ export interface components {
         SharePointSource: {
             /**
              * Area
+             * @description What the folder holds: plans, geodata, checklists or workbook.
              * @enum {string}
              */
             area: "plans" | "geodata" | "checklists" | "workbook";
-            /** Siteurl */
+            /**
+             * Siteurl
+             * @description Address of the SharePoint site.
+             */
             siteUrl?: string | null;
-            /** Driveid */
+            /**
+             * Driveid
+             * @description Id of the library, instead of site and name.
+             */
             driveId?: string | null;
-            /** Library */
+            /**
+             * Library
+             * @description Name of the library, when it is not the default one.
+             */
             library?: string | null;
             /**
              * Path
+             * @description Folder in the library. Empty = its root.
              * @default
              */
             path?: string;
-            /** Ignore */
+            /**
+             * Ignore
+             * @description Names of subfolders to skip.
+             */
             ignore?: string[];
         };
         /**
