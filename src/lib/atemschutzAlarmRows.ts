@@ -2,7 +2,7 @@ import type { TimelineEvent } from '../types'
 
 // The Atemschutz-Alarm rows of the Verlauf, by id: the ONE grammar the writer mints
 // (truppActions/clock · logTruppAlarm) and the readers parse — the engine's recovery after a
-// reload (useAtemschutzAlarm · recoverLines) and the Verlauf's / Rapport's fold (verlauf · repeatRuns).
+// reload (atemschutzAlarmLedger · recover) and the Verlauf's / Rapport's fold (verlauf · repeatRuns).
 //
 //   open `azal-<trupp>-<turnus>`   end `azcl-<trupp>-<turnus>`   the Notfall line: the same + `-nf`
 //
@@ -24,7 +24,7 @@ export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string }
 /**
  * The alarm lines the record holds OPEN, per Trupp: an opening row without the end row of the
  * same turnus. What the engine recovers after a reload or a remount, when its own memory of the
- * lines it opened is gone (useAtemschutzAlarm · recoverLines).
+ * lines it opened is gone (atemschutzAlarmLedger · recover).
  */
 export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, OpenAlarmLine[]> {
   const ids = new Set(rows.map((r) => r.id))
@@ -45,7 +45,7 @@ export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, Open
 /**
  * The plain alarm rows the Verlauf and the Rapport show as their Notfall twin: ONE line for ONE
  * deadline. A device that learns of the Notfall only after the contact deadline writes the plain
- * «Überfällig» row, another device the Notfall row (useAtemschutzAlarm · prevClock) — the record
+ * «Überfällig» row, another device the Notfall row (atemschutzAlarmLedger) — the record
  * keeps both, and a reader sees the Notfall one. The end rows fold the same way, once the Notfall
  * line has its own end. Matched by Trupp and turnus alone: a row's time is when a device wrote it,
  * so the order of the two pairs proves nothing. Display only: every row stays in the record.

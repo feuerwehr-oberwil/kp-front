@@ -463,7 +463,7 @@ export function truppClockActions(deps: ClockDeps) {
    * payload carries nothing device-local, so the copies are byte-identical and the server keeps
    * one. Only `occurred_at` differs between observers, and the server keeps the first.
    *
-   * `notfall`: the deadline passed UNDER a Notfall (useAtemschutzAlarm · prevClock) — the same line,
+   * `notfall`: the deadline passed UNDER a Notfall (atemschutzAlarmLedger) — the same line,
    * as an alarm of its own under ids and words of its own (`…-nf`, «Atemschutz-Alarm (Notfall)»), so it
    * never dedupes against the rows above, nor folds into one of them in the Verlauf (repeatRuns).
    */
@@ -481,9 +481,9 @@ export function truppClockActions(deps: ClockDeps) {
    *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
    *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
    *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
-   *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
+   *  knows that, atemschutzAlarmLedger · endedBySetting), and the row says so instead of naming a reading.
    *  `end` a reading: the report that ended the line, made BEFORE the alarm was raised and
-   *  delivered after it (useAtemschutzAlarm · lateReport) — the row names that report with its own
+   *  delivered after it (atemschutzAlarmLedger · lateReport) — the row names that report with its own
    *  time (hunt 11.12.2026, kp-front-2). */
   const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
