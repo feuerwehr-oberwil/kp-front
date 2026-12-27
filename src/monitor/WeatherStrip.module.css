@@ -4,17 +4,17 @@
 .strip p { margin: 0; }
 .strip b, .strip i { font-family: var(--mono); font-style: normal; line-height: 1; white-space: nowrap; }
 .strip ul { margin: 0; padding: 1.4vh .8vw 2.6vh; list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; border-left: 1px solid var(--border); }
-.strip li { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-.strip li + li { border-left: 1px solid var(--border-soft); }
-.strip li > span:first-child { color: var(--ink-dim); white-space: nowrap; }
+.strip .step { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.strip .step + .step { border-left: 1px solid var(--border-soft); }
+.strip .when { color: var(--ink-dim); white-space: nowrap; }
 .strip li b { font-size: 1.5em; font-weight: var(--fw-bold); }
 .strip li small { margin-left: .4em; font-size: .7em; color: var(--ink-dim); }
 .strip .days b { font-size: 1.35em; letter-spacing: -.04em; }
 .strip li i { display: inline-flex; align-items: center; gap: .3em; font-size: .95em; font-weight: var(--fw-medium); }
-.strip .days li > span:first-child { color: var(--ink); font-weight: var(--fw-bold); }
+.strip .days .when { color: var(--ink); font-weight: var(--fw-bold); }
 .sky svg { display: block; width: 2.6em; height: 2.6em; }
 .arrow { flex: none; width: .9em; height: .9em; fill: currentColor; }
-.wet { color: var(--blue); }
+.wet { color: var(--blue-strong); }
 .strong { color: var(--amber-strong); }
 .now { display: flex; align-items: center; gap: 1.3vw; padding: 0 2vw; }
 .now .sky svg { width: 4.6em; height: 4.6em; }

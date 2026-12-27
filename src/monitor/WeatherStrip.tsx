@@ -39,8 +39,8 @@ export function WeatherStrip({ weather: { now, hours, days } }: { weather: Monit
         {hours.map((h, i) => {
           const at = new Date(h.at)
           return (
-            <li key={h.at}>
-              <span>{(i === 0 || at.getHours() < 3) && `${weekday(at)} `}{String(at.getHours()).padStart(2, '0')}</span>
+            <li key={h.at} className={s.step}>
+              <span className={s.when}>{(i === 0 || at.getHours() < 3) && `${weekday(at)} `}{String(at.getHours()).padStart(2, '0')}</span>
               <Sky code={h.code} day={h.is_day} />
               <b>{degrees(h.temp)}</b>
               <i className={cx(h.rain >= 0.1 && s.wet)}>{millimetres(h.rain)}</i>
@@ -51,8 +51,8 @@ export function WeatherStrip({ weather: { now, hours, days } }: { weather: Monit
       </ul>
       <ul className={s.days}>
         {days.map((d) => (
-          <li key={d.day}>
-            <span>{weekday(new Date(`${d.day}T12:00:00`))}</span>
+          <li key={d.day} className={s.step}>
+            <span className={s.when}>{weekday(new Date(`${d.day}T12:00:00`))}</span>
             <Sky code={d.code} day />
             <b>{degrees(d.high)}<small>{degrees(d.low)}</small></b>
             <i className={cx(d.rain >= 0.1 && s.wet)}>{millimetres(d.rain)}</i>
