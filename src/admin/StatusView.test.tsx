@@ -87,6 +87,25 @@ describe('to do', () => {
   })
 })
 
+describe('a connection that is quiet by design is not to do', () => {
+  const quiet = (id: string) => ({ ...SYSTEM.connectors[0], id, lastSuccess: ago(5 * 24 * 60) })
+
+  it('vehicle tracking between two Einsätze: it is asked only during one', async () => {
+    await open({ connectors: [quiet('traccar')] })
+    expect(heading()).toBe(C.allFine)
+  })
+
+  it('the people sync where the nightly one is off, and only there', async () => {
+    cfg.draft = { roster: { autoSync: 'off' } }
+    await open({ connectors: [quiet('divera_personnel')] })
+    expect(heading()).toBe(C.allFine)
+    cleanup()
+    cfg.draft = { roster: { autoSync: 'safe' } }
+    await open({ connectors: [quiet('divera_personnel')] })
+    expect(heading()).toBe(C.oneOpen)
+  })
+})
+
 it('a pull that waits for a person is a warning, not a failure', async () => {
   const S = appConfig.copy.admin.system
   await open({}, { sharepoint: { configured: true, credentials: true, secretExpiresInDays: 400, areas: [

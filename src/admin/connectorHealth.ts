@@ -11,10 +11,12 @@ import { appConfig } from './adminAppConfig'
 import type { SystemConnector } from './systemTypes'
 
 /** How long a connector may go without a successful run before the card calls it stale.
- *  Alarms poll every 2 min, Traccar samples every 30 s, the Mannschaft runs nightly. */
+ *  Alarms poll every 2 min, the Mannschaft runs nightly. */
 const STALE_AFTER_MS: Record<string, number> = {
   divera_alarms: 15 * 60_000,
-  traccar: 10 * 60_000,
+  // asked only while an Einsatz runs (backend scheduler · _vehicle_samples_sweep): between two, an old
+  // success is a quiet week and no fault. A failed poll still shows, through its error.
+  traccar: Infinity,
   divera_personnel: 2 * 24 * 60 * 60_000,
   // Polled hourly by default (roster.snapshotIntervalMin); a quarter of a day without one
   // success is a feed that stopped, not a slow one.

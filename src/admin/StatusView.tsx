@@ -94,7 +94,9 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
 
   // a failing connection is on the attention list; one that only fell silent is on none
   const now = at.getTime()
-  const silent = (system.connectors ?? []).filter((c) => pollsFor(c.id) && connectorHealth(c, now).tone === 'warn')
+  const silent = (system.connectors ?? []).filter((c) => pollsFor(c.id) && connectorHealth(c, now).tone === 'warn'
+    // without the nightly sync somebody starts it by hand, when they need it
+    && !(c.id === 'divera_personnel' && draft?.roster?.autoSync === 'off'))
   for (const c of silent) {
     todos.push({
       id: c.id, tone: 'warn', title: `${connectorLabel(c.id)}: ${S.connStale}`,
