@@ -45,7 +45,8 @@ The chapters of `station.yaml` have the names of the pages in the Verwaltung.
 - Logins, PINs and people. They live in the Verwaltung, or come from Divera.
 - Files a connection delivers, such as plans from SharePoint. Change them at their source.
 - The secret in a webhook address. `alarms.webhooks` shows `https://host/…#fingerprint`. A push keeps the
-  real address. Write a new address in full; the next pull masks it.
+  real address. Write a new address in full; the pull after its push masks it. The real addresses of
+  before the last push stay on your computer in `.station/undo/`, which git ignores.
 - `.env`. It belongs to the server.
 
 `station pull` writes `station.yaml` again. Keep your own notes in a README.

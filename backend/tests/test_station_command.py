@@ -9,7 +9,19 @@ import json
 
 import pytest
 
-from app.station import StationError, _key_command, check_folder, diff, local_files, pull, push, status, undo
+from app.station import (
+    StationError,
+    _geojson_problem,
+    _key_command,
+    check_folder,
+    diff,
+    local_files,
+    pull,
+    push,
+    status,
+    undo,
+)
+from app.station_file import mask_webhook
 
 pytestmark = pytest.mark.asyncio
 
@@ -292,6 +304,32 @@ async def test_a_new_webhook_is_written_in_full_and_an_undo_brings_a_removed_one
     assert "token=x" not in (folder / "station.yaml").read_text(encoding="utf-8")
     await undo(client, folder, BASE)
     assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+
+
+async def test_a_pull_keeps_a_new_webhook_that_was_not_pushed(client, folder):
+    _edit(folder, "  # webhooks: []", f"  webhooks: ['{HOOK}']\n  # webhooks: []")
+    await pull(client, folder, BASE)
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+
+
+async def test_a_folder_from_before_the_masking_is_no_change(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    file = folder / "station.yaml"
+    file.write_text(file.read_text(encoding="utf-8").replace(mask_webhook(HOOK), HOOK), encoding="utf-8")
+    assert (await diff(client, folder))[0].empty
+
+    await _change(client, put_config, "alarms", webhooks=["https://neu.example.ch/h"])
+    assert (await diff(client, folder))[0].empty
+
+
+@pytest.mark.parametrize(
+    "features",
+    [7, ["x"], [{"geometry": "x"}], [{"geometry": {"type": "Point", "coordinates": ["7.5", 47.5]}}]],
+)
+async def test_a_broken_layer_is_a_problem_and_no_crash(features):
+    assert _geojson_problem({"type": "FeatureCollection", "features": features})
 
 
 async def test_a_masked_webhook_of_another_station_stops_the_push(client, folder):

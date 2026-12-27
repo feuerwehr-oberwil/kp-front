@@ -142,12 +142,27 @@ def mask_webhook(address: str) -> str:
     return f"{place}/…#{hashlib.sha256(address.encode()).hexdigest()[:8]}"
 
 
-def masked(document: dict[str, Any]) -> dict[str, Any]:
-    """The document as a file may hold it. ⚠️ ``station.yaml`` and ``.station/`` are committed."""
+def masked(document: dict[str, Any], known: list[str] | None = None) -> dict[str, Any]:
+    """The document as a file may hold it. ⚠️ ``station.yaml`` and ``.station/`` are committed.
+    With ``known``, an address outside it stays in full: the file is its only copy."""
     hooks = (document.get("alarms") or {}).get("webhooks")
     if not hooks:
         return document
-    return {**document, "alarms": {**document["alarms"], "webhooks": [mask_webhook(h) for h in hooks]}}
+    return {
+        **document,
+        "alarms": {
+            **document["alarms"],
+            "webhooks": [h if known is not None and h not in known else mask_webhook(h) for h in hooks],
+        },
+    }
+
+
+def same_webhooks(ours: dict[str, Any], *sides: dict[str, Any]) -> dict[str, Any]:
+    """``ours`` masked where its webhooks are those of one of the (masked) ``sides``. A folder pulled
+    before addresses were masked holds them in full: that is no change."""
+    hidden = masked(ours)
+    hooks = (hidden.get("alarms") or {}).get("webhooks")
+    return hidden if any((side.get("alarms") or {}).get("webhooks") == hooks for side in sides) else ours
 
 
 def unmasked(document: dict[str, Any], known: list[str]) -> dict[str, Any]:
@@ -277,11 +292,14 @@ def _render_model(model: type[BaseModel], set_values: dict[str, Any], indent: st
     return lines
 
 
-def render(document: dict[str, Any], *, notes: dict[str, list[str]] | None = None) -> str:
+def render(
+    document: dict[str, Any], *, notes: dict[str, list[str]] | None = None, webhooks: list[str] | None = None
+) -> str:
     """The ``station.yaml`` of a config document. ``notes`` adds comment lines under a chapter's
-    heading (app/station puts the state of the connections there)."""
+    heading (app/station puts the state of the connections there). ``webhooks`` are the addresses the
+    station holds: a new one that was not pushed yet is then written in full."""
     stated = DeploymentConfigIn.model_validate(document, context={"stored": True})
-    values = masked(comparable(stated.model_dump(mode="json", exclude_defaults=True)))
+    values = masked(comparable(stated.model_dump(mode="json", exclude_defaults=True)), webhooks)
     for layer in values.get("referenceLayers") or []:
         if layer.get("geojson"):
             layer["geojson"] = _LAYER_URL.sub(r"layers/\1.geojson", layer["geojson"])

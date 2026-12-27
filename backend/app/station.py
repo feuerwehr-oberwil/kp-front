@@ -58,6 +58,7 @@ from .station_file import (
     merge,
     parse,
     render,
+    same_webhooks,
     unmasked,
 )
 
@@ -352,7 +353,7 @@ def connection_notes(live: Live) -> dict[str, list[str]]:
 
 async def compare(client: httpx.AsyncClient, folder: Path, state: dict[str, Any], live: Live) -> Plan:
     """What the folder changed since the last pull, laid over what the station holds now."""
-    ours = read_settings(folder)
+    ours = same_webhooks(read_settings(folder), state["document"], live.document)
     document, clashes = merge(state["document"], ours, live.document)
     plan = Plan(document, changes(live.document, document), {}, {}, {}, [f"station.yaml: {c}" for c in clashes])
     plan.emptied = emptied_declared_sections(live.document, document)
@@ -467,11 +468,19 @@ def check_folder(folder: Path) -> list[str]:
 def _geojson_problem(content: Any) -> str | None:
     if not isinstance(content, dict) or content.get("type") != "FeatureCollection":
         return "not a GeoJSON FeatureCollection"
-    for feature in content.get("features") or []:
-        point = ((feature or {}).get("geometry") or {}).get("coordinates")
+    features = content.get("features")
+    if not isinstance(features, list):
+        return "its features are not a list"
+    for feature in features:
+        geometry = feature.get("geometry") if isinstance(feature, dict) else feature
+        if not isinstance(feature, dict) or not isinstance(geometry, dict | None):
+            return "a feature is not a GeoJSON Feature"
+        point = (geometry or {}).get("coordinates")
         while isinstance(point, list) and point and isinstance(point[0], list):
             point = point[0]
         if isinstance(point, list) and len(point) >= 2:
+            if not all(isinstance(n, int | float) for n in point[:2]):
+                return "a coordinate is not a number"
             if abs(point[0]) > 180 or abs(point[1]) > 90:
                 return "coordinates are not WGS84 [lng, lat] (they look like LV95)"
             return None
@@ -524,7 +533,7 @@ async def pull(client: httpx.AsyncClient, folder: Path, base: str, *, theirs: bo
         if found not in live.files and (theirs or found in state["files"]) and found not in kept:
             (folder / path).unlink()
 
-    _write(folder / "station.yaml", render(document, notes=connection_notes(live)))
+    _write(folder / "station.yaml", render(document, notes=connection_notes(live), webhooks=live.webhooks))
     if objects:
         _write(folder / "objects.yaml", _render_objects(objects))
     else:
@@ -558,7 +567,8 @@ async def push(
     if mine and plan.conflicts:
         # the folder's side: compared with the station itself, every difference is ours
         placed = [c for c in plan.conflicts if "Verwaltung" in c or "cannot remove" in c]
-        plan.document = _overrides(state["document"], read_settings(folder), live.document)
+        ours = same_webhooks(read_settings(folder), state["document"], live.document)
+        plan.document = _overrides(state["document"], ours, live.document)
         plan.settings = changes(live.document, plan.document)
         plan.emptied = emptied_declared_sections(live.document, plan.document)
         for oid, row in read_objects(folder).items():
