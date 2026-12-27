@@ -134,6 +134,8 @@ code. A browser shows none of it, and you have nothing to set up.
   from «Einstellungen». The head of the Karte shows a sign only while something is wrong, for example «Keine
   Verbindung» or «Alarm fehlt»; no sign means that the alarms are fine.
 - **The empty Erfassungsblatt** is now in the Rapport, in the ▾ beside the PDF. It was in «Einstellungen».
+- **The iPhone app: swipe from the left edge to go back.** Only the content moves with the finger; the bars stand
+  still.
 - **«Braucht Aufmerksamkeit»** is the first card of the admin's System tab: what was not filed, not printed or
   not delivered, and which connector is silent.
 - **Smaller things.** A line end snaps to a hydrant of the Hydranten Ebene. The symbol search knows your
