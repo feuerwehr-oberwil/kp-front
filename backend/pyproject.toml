@@ -29,6 +29,8 @@ dependencies = [
     # edits in Excel/Numbers/LibreOffice and uploads back. Read-only for the import (values
     # only, `data_only=True`), write for the export. MIT.
     "openpyxl>=3.1.5",
+    # The station folder's `station.yaml` (app/station_file). MIT; uvicorn already brought it in.
+    "pyyaml>=6.0.2",
     "anyio>=4.14.0",
     # The map's precipitation radar (app/weather_radar): MeteoSwiss publishes it only as ODIM
     # HDF5, and the grid is resampled onto Web Mercator server-side. numpy was already in the
@@ -47,6 +49,10 @@ dependencies = [
     "brotli>=1.2.1",
 ]
 
+[project.scripts]
+# The one command for a station folder: `station pull | status | diff | push | undo | secret`.
+station = "app.station:main"
+
 [project.optional-dependencies]
 # Automatic plan alignment (app/georef_suggest.py). Deliberately optional — ~60 MB of numeric
 # stack the base image does not pay for; without it POST /api/georef/suggest answers 503 and
@@ -57,6 +63,7 @@ georef = [
     "scipy>=1.14",
 ]
 dev = [
+    "types-PyYAML>=6.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
     "pytest>=8.0.0",

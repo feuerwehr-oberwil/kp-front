@@ -2716,7 +2716,13 @@ export interface paths {
          */
         put: operations["replace_reference_api_reference__dataset_id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Reference
+         * @description Delete ONE map layer file, checklist (or its picture) or board template – `station push
+         *     --remove`. Plans and vehicle photos have rules of their own (devices keep them), and what a
+         *     connector delivers would be back with its next run.
+         */
+        delete: operations["delete_reference_api_reference__dataset_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -15212,6 +15218,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReferenceDatasetOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_reference_api_reference__dataset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

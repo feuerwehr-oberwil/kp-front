@@ -781,6 +781,23 @@ async def delete_inventory(vehicle: str, _admin: CurrentAdmin, db: AsyncSession 
             await db.delete(ds)
 
 
+@router.delete("/{dataset_id}", status_code=204)
+async def delete_reference(dataset_id: str, _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> None:
+    """Delete ONE map layer file, checklist (or its picture) or board template – `station push
+    --remove`. Plans and vehicle photos have rules of their own (devices keep them), and what a
+    connector delivers would be back with its next run."""
+    if not dataset_id.startswith(("geo:", "checklists:", "tafel:")):
+        raise HTTPException(status_code=422, detail="Dieser Datensatz lässt sich hier nicht löschen")
+    ds = await db.get(ReferenceDataset, dataset_id)
+    if ds is None:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
+    if ds.source_type != "uploaded":
+        raise HTTPException(status_code=409, detail="Diese Datei kommt aus einer Verbindung und wäre gleich wieder da")
+    if ds.storage_key:
+        storage.delete_after_commit(db, ds.storage_key)
+    await db.delete(ds)
+
+
 @router.post("/{dataset_id}/fetch")
 async def fetch_reference(dataset_id: str, _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> dict:
     """Fetch this dataset from its configured source, now, instead of waiting for the schedule.

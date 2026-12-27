@@ -9333,6 +9333,56 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Delete Reference",
+        "description": "Delete ONE map layer file, checklist (or its picture) or board template – `station push\n--remove`. Plans and vehicle photos have rules of their own (devices keep them), and what a\nconnector delivers would be back with its next run.",
+        "operationId": "delete_reference_api_reference__dataset_id__delete",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/reference/{dataset_id}/tiles": {
