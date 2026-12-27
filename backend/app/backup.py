@@ -6,6 +6,7 @@ surviving blob. Extra unreferenced files are harmless; missing referenced files 
 The private hardlinks survive subsequent replacement/deletion during compression.
 """
 
+import asyncio
 import contextlib
 import fcntl
 import gzip
@@ -133,7 +134,20 @@ def write_pair(output: BinaryIO) -> None:
             transport.add(assets, arcname="storage.tar.gz")
 
 
+async def report_done() -> None:
+    """Note that a verified backup pair exists, for the Status page (connector_state · BACKUP)."""
+    from . import connector_state
+    from .database import async_session_maker
+
+    async with async_session_maker() as db:
+        await connector_state.record(db, connector_state.BACKUP, ok=True)
+        await db.commit()
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--done"]:
+        asyncio.run(report_done())
+        sys.exit(0)
     try:
         write_pair(sys.stdout.buffer)
     except (OSError, RuntimeError, ValueError) as exc:

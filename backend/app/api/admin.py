@@ -9,15 +9,18 @@ cookie carrying no user identity (admin authority is the secret, not a role).
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import agent_keys
 from ..auth.client_ip import client_ip
 from ..auth.cookies import clear_admin_cookie, revoke_token, set_admin_cookie
 from ..auth.pin_limiter import pin_limiter
 from ..auth.security import admin_token_is_current, create_admin_token, decode_token
 from ..auth.token_blocklist import token_blocklist
 from ..config import settings
+from ..database import get_db
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -57,7 +60,9 @@ async def admin_session_state(admin_session: Annotated[str | None, Cookie()] = N
 
 
 @router.post("/login")
-async def admin_login(body: AdminLogin, request: Request, response: Response) -> dict:
+async def admin_login(
+    body: AdminLogin, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+) -> dict:
     if not settings.admin_secret:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -81,6 +86,12 @@ async def admin_login(body: AdminLogin, request: Request, response: Response) ->
             detail=f"Zu viele Fehlversuche. Bitte {wait}s warten.",
             headers={"Retry-After": str(wait)},
         )
+
+    agent = await agent_keys.find(db, body.secret)
+    if agent is not None:
+        pin_limiter.record_success(bucket)
+        set_admin_cookie(response, create_admin_token(agent=str(agent.id)))
+        return {"ok": True, "agent": agent.name, "scope": agent.scope}
 
     # Encode to bytes: compare_digest raises TypeError on a non-ASCII str, so a non-ASCII secret
     # guess would 500 instead of failing closed with 401. Bytes compare in constant time too.

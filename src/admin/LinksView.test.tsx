@@ -2,13 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-// «Links & Zugänge» is six surfaces in one list — one RECORD CARD per address since the admin
+// «Verbindungen» is six surfaces in one list — one RECORD CARD per address since the admin
 // got its one grammar (13.09.) — and what the consolidation can get wrong is exactly what is
 // pinned here:
 //
 //   · every configured card shows ITS OWN address, once — four cards built from four endpoints
 //     is four chances to hand out the wrong one, or the same one twice.
-//   · the page is ADDRESSES. The Einsatz-Link minting key left for «Anbindungen» on
+//   · the page is ADDRESSES. The Einsatz-Link minting key left for «Verbindungen» on
 //     2026-09-11 because it never had one, and the test below holds it gone: not merely
 //     invisible, but not even fetched from here.
 //   · ⚠️ THE TWO GENERAL GUARDS, and the reason they are written over ALL cards rather than per
@@ -39,7 +39,7 @@ const { apiGet, apiPost, apiDelete } = vi.hoisted(() => ({
 }))
 vi.mock('../lib/api', () => ({ apiGet, apiPost, apiDelete }))
 
-import { LinksView } from './LinksView'
+import { AlarmAddresses, LinksView } from './LinksView'
 import { appConfig } from './adminAppConfig'
 
 const E = appConfig.copy.admin.erfassung
@@ -56,7 +56,7 @@ const COMMON = appConfig.copy.admin.common
  *  else's address is visible as such.
  *
  *  ⚠️ `/api/incident-link/secret` is deliberately NOT in here: the minting key belongs to
- *  «Anbindungen» now, and a GET for it from this page falls into the rejection below. */
+ *  «Verbindungen» now, and a GET for it from this page falls into the rejection below. */
 const KEYS: Record<string, string> = {
   '/api/capture/secret': 'cap-1',
   '/api/incident-link/terminal/secret': 'term-1',
@@ -86,7 +86,7 @@ const chips = (card: HTMLElement): string[] =>
 const labels = (card: HTMLElement): string[] =>
   [...card.querySelectorAll('.lnk-rec-lbl')].map((l) => l.textContent ?? '').filter(Boolean)
 
-describe('Links & Zugänge — one card per address', () => {
+describe('Verbindungen — one card per address', () => {
   it('gives every configured card its own address, exactly once', async () => {
     server(() => true)
     render(<LinksView />)
@@ -130,7 +130,7 @@ describe('Links & Zugänge — one card per address', () => {
 
     await waitFor(() => expect(screen.getByText(`${window.location.origin}/e/cap-1`)).toBeTruthy())
     const cards = [...container.querySelectorAll('.lnk-rec')] as HTMLElement[]
-    expect(cards.length).toBe(6)
+    expect(cards.length).toBe(4)
 
     for (const card of cards) {
       const values = chips(card)
@@ -177,8 +177,7 @@ describe('Links & Zugänge — one card per address', () => {
 
   it('splits the alarm intake into one card per address, both on the same key', async () => {
     server(() => true)
-    const go = vi.fn()
-    render(<LinksView onNavigate={go} />)
+    render(<AlarmAddresses />)
     const origin = window.location.origin
 
     await waitFor(() => expect(screen.getByText(D.genericLabel)).toBeTruthy())
@@ -191,13 +190,11 @@ describe('Links & Zugänge — one card per address', () => {
     expect(chips(generic)).toEqual([`${origin}/api/alarms`])
     expect(chips(firehub)).toEqual([`${origin}/api/firehub/webhook`])
 
-    // one key behind both: same chip, same instruction, and both lead to the page that sets it
+    // one key behind both: same chip, same instruction
     for (const card of [generic, firehub]) {
       expect(within(card).getByText(Z.stateStored)).toBeTruthy()
       expect(within(card).getByText(L.secretAppend)).toBeTruthy()
-      fireEvent.click(within(card).getByRole('button', { name: L.toCredentials }))
     }
-    expect(go.mock.calls).toEqual([['zugaenge'], ['zugaenge']])
   })
 
   it('offers «Aktivieren» on every card whose key is off, and no address to copy', async () => {
@@ -245,7 +242,7 @@ describe('Links & Zugänge — one card per address', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: S.enableBtn })).toBeTruthy())
     const cards = [...container.querySelectorAll('.lnk-rec')] as HTMLElement[]
-    expect(cards.length).toBe(6)
+    expect(cards.length).toBe(4)
     for (const card of cards) {
       // the whole explanation of an entry hangs on its name — not one ⓘ per column, as the
       // table before it had (Zweck, Adresse, Status)

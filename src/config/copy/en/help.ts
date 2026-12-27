@@ -500,7 +500,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Capture by QR code', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Links & access»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet.' },
+          { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Connections»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet.' },
           { kind: 'list', items: [
             'Select the incident. **Attendance**, **Material**, **Report** and **Wrap-up** appear at the bottom on a phone and on the left on a tablet.',
             'Choose **Station** or **On scene** beside the name. The first arrival defaults to the alarm time. Tap the time to correct it.',
@@ -574,7 +574,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Anything that holds for the whole brigade – personnel, ranks, vehicles, material, map layers, object plans, checklists – is maintained under **Administration**, not during an incident. Getting in takes its own **Admin key**, not the incident PIN.' },
           { kind: 'sub', text: 'The workbook (Excel)' },
           { kind: 'list', items: [
-            'Under **Vehicles & material › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',
+            'Under **Objects & templates › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',
             'A **preview** always comes before any writing: sheet by sheet, what would be new, what changes, what falls away – and every refused row with its sheet and row number. While one row is refused, nothing is imported, not even the good rows. Nothing is written until you confirm, and cancelling writes nothing.',
             'Uploading the same file again changes nothing at all. The download is therefore also the template – and safe to fetch just to look at.',
           ] },

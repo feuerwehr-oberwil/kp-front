@@ -13,7 +13,8 @@ vi.mock('../lib/deploymentConfig', async (original) => ({
   ...await original<typeof import('../lib/deploymentConfig')>(),
   loadDeploymentConfig: vi.fn(async () => ({})), applyDeploymentBranding: vi.fn(),
 }))
-vi.mock('./SystemView', () => ({ SystemView: () => <p>system page</p> }))
+vi.mock('./StatusView', () => ({ StatusView: () => <p>status page</p> }))
+vi.mock('./SettingsFileView', () => ({ SettingsFileView: () => <p>all settings</p> }))
 vi.mock('./RosterView', async () => {
   const { Select } = await import('./ui')
   return { RosterView: () => <><p>personnel page</p><Select value="sdt" onChange={() => {}} ariaLabel="Rang" options={[{ value: 'sdt', label: 'Sdt' }, { value: 'kpl', label: 'Kpl' }]} /></> }
@@ -25,7 +26,7 @@ vi.mock('./ConfigSections', async () => {
     const { set, draft } = useConfig()
     return <><button onClick={() => set(['identity', 'appName'], 'Changed station')}>edit station</button><span>{draft?.identity?.appName}</span></>
   }
-  return { IdentitySection: Edit, ReportSection: () => <p>report page</p> }
+  return { IdentitySection: Edit }
 })
 
 import { AdminShell } from './AdminShell'
@@ -53,14 +54,14 @@ describe('admin shell navigation', () => {
     prefs.adminSection = 'mitglieder'
     window.history.replaceState(null, '', '/admin/journal')
     await mount()
-    expect(window.location.pathname).toBe('/admin/station/rapport')
+    expect(window.location.pathname).toBe('/admin/einstellungen/einstellungen')
   })
 
   it('opens the remembered page only at the bare entry, and opens its area', async () => {
     prefs.adminSection = 'mitglieder'
     await mount()
     expect(screen.getByText('accounts page')).toBeTruthy()
-    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
+    expect(window.location.pathname).toBe('/admin/leute/mitglieder')
     expect(screen.getByRole('link', { name: C.nav.mitglieder.label }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -68,10 +69,10 @@ describe('admin shell navigation', () => {
     window.history.replaceState(null, '', '/admin/identitaet')
     await mount()
     fireEvent.click(screen.getByText('edit station'))
-    act(() => go('/admin/personal/mannschaft'))
+    act(() => go('/admin/leute/mannschaft'))
     expect(screen.getByText('personnel page')).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
-    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
+    expect(window.location.pathname).toBe('/admin/leute/mitglieder')
     expect(screen.getByText('accounts page')).toBeTruthy()
     await act(async () => { window.history.back() })
     await waitFor(() => expect(screen.getByText('personnel page')).toBeTruthy())
@@ -82,22 +83,22 @@ describe('admin shell navigation', () => {
     expect(apiGet).toHaveBeenCalledTimes(1)
   })
 
-  it('opens an area without navigating and follows its actual page link', async () => {
+  it('opens an area on its first page and offers its other pages as tabs', async () => {
     await mount()
-    fireEvent.click(screen.getByText(C.nav.groupPersonen))
-    expect(screen.getByText('system page')).toBeTruthy()
-    await waitFor(() => expect(screen.getByRole('link', { name: C.nav.mannschaft.label })).toBeTruthy())
-    fireEvent.click(screen.getByRole('link', { name: C.nav.mannschaft.label }))
+    expect(screen.queryByRole('link', { name: C.nav.mitglieder.label })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: C.nav.groupPeople }))
     expect(screen.getByText('personnel page')).toBeTruthy()
-    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
+    expect(window.location.pathname).toBe('/admin/leute/mannschaft')
+    fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
+    expect(screen.getByText('accounts page')).toBeTruthy()
   })
 
-  it('opens System for an unknown explicit path, even with a different device preference', async () => {
+  it('opens Status for an unknown explicit path, even with a different device preference', async () => {
     prefs.adminSection = 'mitglieder'
     window.history.replaceState(null, '', '/admin/not-a-page')
     await mount()
-    expect(screen.getByText('system page')).toBeTruthy()
-    expect(window.location.pathname).toBe('/admin/uebersicht/system')
+    expect(screen.getByText('status page')).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/status/status')
   })
 
   it('keeps a refused save visible once on an unrelated page', async () => {
@@ -106,7 +107,7 @@ describe('admin shell navigation', () => {
     await mount()
     expect(screen.getByRole('status').textContent).toBe('')
     fireEvent.click(screen.getByText('edit station'))
-    act(() => go('/admin/personal/mitglieder'))
+    act(() => go('/admin/leute/mitglieder'))
     await waitFor(() => expect(within(screen.getByRole('status')).getByText('Coordinate refused')).toBeTruthy())
     expect(screen.getAllByText('Coordinate refused')).toHaveLength(1)
     expect(screen.getByText('accounts page')).toBeTruthy()
@@ -120,7 +121,7 @@ describe('admin shell navigation', () => {
 // the list AND the drawer – the key bubbled on to the drawer's own Esc
 describe('admin shell · the phone drawer', () => {
   it('Esc on an open Select closes its list alone, the drawer stays', async () => {
-    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    window.history.replaceState(null, '', '/admin/leute/mannschaft')
     await mount()
     const toggle = screen.getByRole('button', { name: C.shell.openSections })
     fireEvent.click(toggle)

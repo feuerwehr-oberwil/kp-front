@@ -115,13 +115,6 @@
 }
 .adm-side-group { margin-bottom: 10px; }
 .adm-side-group:last-child { margin-bottom: 0; }
-/* A navigation disclosure is a native summary, not a ListRow: it opens links without
-   pretending to select a page. Its visual family stays the existing sidebar's. */
-summary.adm-side-item { list-style: none; }
-summary.adm-side-item::-webkit-details-marker { display: none; }
-summary.adm-side-item .adm-side-ic:last-child { margin-left: auto; }
-details[open] > summary.adm-side-item .adm-side-ic:last-child { transform: rotate(180deg); }
-.adm-side-list.adm-side-pages { padding-left: var(--sp-4); }
 .adm-save-alert:empty { display: none; }
 .adm-save-alert { flex: 0 0 auto; padding: 0 var(--sp-4) var(--sp-3); background: var(--surface); }
 .adm-save-alert .adm-autosave { font-size: var(--fs-1); font-weight: var(--fw-medium); white-space: normal; flex-wrap: wrap; max-width: 100%; }
@@ -185,6 +178,15 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-h1 { font: var(--head-title); margin: 4px 0 4px; }
 .adm-h1 .adm-tip { margin-left: 7px; }
 .adm-h1 .adm-tip-trigger { width: 20px; height: 20px; font-size: 15px; }
+/* the pages of one area */
+.adm-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-soft); }
+.adm-tabs a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-ctl);
+  font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); text-decoration: none;
+}
+.adm-tabs a:hover { background: var(--ink-5); }
+.adm-tabs a.on { background: var(--blue-12); color: var(--ink); }
+
 /* the sentence under the page title. Held to a readable measure: across the full 1180px
    content column it ran to ~140 characters a line, which is twice what an eye tracks — the
    same reason `.adm-hint` inside a card stops at 62ch. */

@@ -65,7 +65,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     today: 'Oggi',
     tomorrow: 'Domani',
     stale: 'Nessuna connessione dalle {time} – questo schermo non è aggiornato',
-    notEnrolledHint: 'Nell’amministrazione, sotto «Link e accessi», aprire su questo dispositivo il link di configurazione del terminale di caserma. Poi aprire l’indirizzo /monitor.',
+    notEnrolledHint: 'Nell’amministrazione, sotto «Connessioni», aprire su questo dispositivo il link di configurazione del terminale di caserma. Poi aprire l’indirizzo /monitor.',
   },
   standingLink: {
     idleTitle: 'Nessun intervento in corso',
@@ -77,11 +77,11 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     chooseTitle: 'Più interventi in corso',
     chooseHint: 'Scegli quale intervento deve mostrare questo schermo.',
     notEnrolledTitle: 'Questo dispositivo non è configurato come terminale di caserma.',
-    notEnrolledHint: 'Nell\'amministrazione, sotto «Link e accessi», generare il link di configurazione e aprirlo su questo dispositivo.',
+    notEnrolledHint: 'Nell\'amministrazione, sotto «Connessioni», generare il link di configurazione e aprirlo su questo dispositivo.',
     asInvalidTitle: 'Questo codice per la protezione respiratoria non è più valido.',
     asInvalidHint: 'Il codice è stato rinnovato. Stampare il codice QR attuale nell\'amministrazione e appenderlo.',
     disabledTitle: 'Questa funzione non è attivata.',
-    disabledHint: 'L\'amministrazione può attivarla sotto «Link e accessi».',
+    disabledHint: 'L\'amministrazione può attivarla sotto «Connessioni».',
   },
   sharePosition: {
     askTitle: 'Condividere la tua posizione?',

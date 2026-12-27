@@ -2,8 +2,8 @@
 import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The scalars and paste-a-value fields that had no browser form at all: the Hilfe intro, the two
-// geocoder settings, the printer switch, the three incident clocks and the webhooks.
+// The scalars and paste-a-value fields that had no browser form at all: the Hilfe intro, the
+// short name and the two geocoder settings.
 //
 // Every one of them sits on a page that PUTs the WHOLE config document with a 700 ms autosave, so
 // the rule they all follow is the one FleetVehiclesEditor and the map centre already follow: an
@@ -21,13 +21,10 @@ const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
 vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
-import { AlarmsSection, IdentitySection, MapSection, ReportSection } from './ConfigSections'
+import { IdentitySection, MapSection } from './ConfigSections'
 import { appConfig } from './adminAppConfig'
-import { fillTemplate } from '../lib/format'
 
 const M = appConfig.copy.admin.map
-const A = appConfig.copy.admin.alarms
-const R = appConfig.copy.admin.report
 const I = appConfig.copy.admin.identity
 
 /** Let the 700 ms autosave debounce elapse. */
@@ -140,96 +137,3 @@ describe('map.geocoder — without these two, address search is national', () =>
   })
 })
 
-describe('report.reversePrintOrder — the one switch a print-relay station meets', () => {
-  it('starts from the shipped default (on) and stores the flip', async () => {
-    await setup(<ReportSection />, () => screen.queryByText(R.reverseOrder))
-    const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-    expect(box.checked).toBe(true)
-    await act(async () => { fireEvent.click(box) })
-    await settle()
-    expect(sent()?.report.reversePrintOrder).toBe(false)
-  })
-})
-
-describe('alarms — three numbers with hard bounds on the backend', () => {
-  /** autoArchiveDays / staleIncidentDays / captureWindowHours, in DOM order. */
-  const nums = () => Array.from(document.querySelectorAll<HTMLInputElement>('input[type="number"]'))
-  const open = () => setup(<AlarmsSection />, () => nums().length === 3)
-
-  it('stores each of the three', async () => {
-    await open()
-    await type(nums()[0], '14')
-    await type(nums()[1], '60')
-    await type(nums()[2], '48')
-    await settle()
-    expect(sent()?.alarms).toMatchObject({ autoArchiveDays: 14, staleIncidentDays: 60, captureWindowHours: 48 })
-  })
-
-  it('an EMPTIED field is not a null — it is held back, because the API has no optional int here', async () => {
-    await open()
-    await type(nums()[0], '')
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-    expect(screen.getByText(fillTemplate(A.numberRange, { min: 0, max: 3650 }))).toBeTruthy()
-  })
-
-  it('refuses a capture window past the API maximum — and the field beside it still saves', async () => {
-    await open()
-    await type(nums()[2], '999')
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-    expect(screen.getByText(fillTemplate(A.numberRange, { min: 1, max: 168 }))).toBeTruthy()
-    await type(nums()[0], '14')
-    await settle()
-    expect(sent()?.alarms.autoArchiveDays).toBe(14)
-    expect(sent()?.alarms.captureWindowHours).toBe(12) // the stored value, untouched
-  })
-
-  it('refuses a fraction: these are integers on the backend', async () => {
-    await open()
-    await type(nums()[1], '7.5')
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-  })
-})
-
-describe('alarms.webhooks — how a second system learns an Einsatz exists', () => {
-  const open = () => setup(<AlarmsSection />, () => screen.queryByText(A.webhookAdd))
-
-  it('holds back the empty row and stores the address once it is one', async () => {
-    await open()
-    await act(async () => { fireEvent.click(screen.getByText(A.webhookAdd)) })
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-    await type(screen.getByPlaceholderText(A.webhookPlaceholder), 'https://rueck.example.ch/api/alarms')
-    await settle()
-    expect(sent()?.alarms.webhooks).toEqual(['https://rueck.example.ch/api/alarms'])
-  })
-
-  it('says so when the address is not one, rather than never delivering in silence', async () => {
-    await open()
-    await act(async () => { fireEvent.click(screen.getByText(A.webhookAdd)) })
-    await type(screen.getByPlaceholderText(A.webhookPlaceholder), 'rueck.example.ch/api/alarms')
-    await settle()
-    expect(screen.getByText(A.webhookInvalid)).toBeTruthy()
-    expect(apiPut).not.toHaveBeenCalled()
-  })
-})
-
-// The bins of a config list were one-tap deletes on a page that autosaves 700 ms later, while the
-// Fahrzeug and Raster bins beside them asked first (A1, UX sweep). Every one asks now; the
-// webhook (a plain string row) and the map portal (an object row) stand for the two row shapes.
-describe('config-list bins ask before they delete', () => {
-  it('a webhook survives the first tap and the autosave, and goes on the answer', async () => {
-    apiGet.mockResolvedValue({ ...structuredClone(STATION), alarms: { ...STATION.alarms, webhooks: ['https://rueck.example.ch/api/alarms'] } })
-    await setup(<AlarmsSection />, () => screen.queryByLabelText(A.webhookRemove))
-    await act(async () => { fireEvent.click(screen.getByLabelText(A.webhookRemove)) })
-    await settle()
-    expect(screen.getByText(A.webhookRemoveConfirm)).toBeTruthy()
-    expect(apiPut).not.toHaveBeenCalled()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: A.webhookRemove })) })
-    await settle()
-    expect(sent()?.alarms.webhooks).toEqual([])
-  })
-
-})

@@ -12,7 +12,11 @@ DELETE FROM integration_credentials WHERE name IN (
   'healthcheck_ping_url', 'print_agent_secret', 'alarm_webhook_secret', 'divera_webhook_secret',
   'vapid_public_key', 'vapid_private_key', 'vapid_subject',
   'sharepoint_export_tenant_id', 'sharepoint_export_client_id', 'sharepoint_export_client_secret');
--- …and the destinations they wrote to: prod's archive library and Objektbesuche folders. A copied
+-- A key made for prod must not open staging too. The dump of an older prod has no such table yet.
+DO $$ BEGIN
+  IF to_regclass('public.agent_keys') IS NOT NULL THEN DELETE FROM agent_keys; END IF;
+END $$;
+-- …and the destinations the export wrote to: prod's archive library and Objektbesuche folders. A copied
 -- pending delivery then pauses (no destination) instead of writing into prod's SharePoint.
 UPDATE deployment_config SET config_json =
   jsonb_set(

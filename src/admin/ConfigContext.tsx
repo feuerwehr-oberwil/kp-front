@@ -414,7 +414,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       {children}
       {/* ⚠️ Rendered by the PROVIDER, not by the status chip: the chip is only mounted on the
           pages that autosave (AdminShell · AUTOSAVE_SECTIONS), and «Einrichtung › Abhaken»
-          writes this document from System & Wartung, which is not one of them. A question
+          writes this document from Technik, which is not one of them. A question
           attached to a chip that is not on screen is a halted autosave nobody can unhalt.
           The Sheet is the same overlay «Sicherung › Konfiguration ersetzen» asks with — the
           other full-document write in Verwaltung. */}

@@ -243,7 +243,7 @@ describe('the help names the buttons by the app’s own words', () => {
     // the Arbeitsmappe's path: its group, then its own entry («unter» in de, «›» in the others)
     const base = adminDe.admin.nav
     const nav = { 'de-CH': base, en: adminEn.admin?.nav, fr: adminFr.admin?.nav, it: adminIt.admin?.nav }[locale]
-    const fleet = nav?.groupFleet ?? base.groupFleet
+    const fleet = nav?.groupObjects ?? base.groupObjects
     const mappe = nav?.arbeitsmappe?.label ?? base.arbeitsmappe.label
     const path = locale === 'de-CH' ? `**${fleet}** unter **${mappe}**` : `**${fleet} › ${mappe}**`
     expect(text(section('verwaltung'))).toContain(path)

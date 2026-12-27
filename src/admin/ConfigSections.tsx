@@ -1,12 +1,11 @@
 import { ShellLoader } from '../components/ShellLoader'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { AlarmGroup, DeploymentConfig, FleetVehicle } from '../lib/deploymentConfig'
-import { legacyFleetToAttributeLists, DEFAULT_MODULES, OFFLINE_RADIUS_M } from '../lib/deploymentConfig'
+import { DEFAULT_MODULES, OFFLINE_RADIUS_M } from '../lib/deploymentConfig'
 import { geoDatasetId, geoLayerUrl, inspectGeojson, listReference, uploadReference, type ReferenceDataset } from '../lib/incidents'
 import { apiGet } from '../lib/api'
 import { useConfig, getPath } from './ConfigContext'
-import { ALARM_BAR_STATION_MIN, NUMBER_GUARDS, TEXT_MAX_LENGTH, fitsText, type NumberField, type NumberGuard } from './configGuards'
-import { tooLongNote } from './tooLongNote'
+import { ALARM_BAR_STATION_MIN, NUMBER_GUARDS, TEXT_MAX_LENGTH, type NumberField, type NumberGuard } from './configGuards'
 // No `Field` any more: every setting on these pages is a row of the settings table now, and
 // the list editors' records are a divider plus their fields as rows of the same grid.
 import {
@@ -14,29 +13,18 @@ import {
   SettingsGroup, SettingsNote, SettingsSheet, fmtDate, standardNote,
 } from './ui'
 import { AVAILABLE_LOCALES } from '../config/copy'
-import { FleetAttributesViewer } from './FleetAttributesViewer'
 import { ModulesViewer } from './ModulesViewer'
 import { ObjectPlansView } from './ObjectPlansView'
 import { ObjectCategoriesCard } from './ObjectCategoriesCard'
 import { GeodataView } from './DataView'
 import { BrandingFields } from './BrandingFields'
-import { allAuftragTypes } from '../config/appConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, compareText } from '../lib/format'
-import { DEFAULT_HOURS_ROUNDING, fmtHours, roundedMinutes } from '../lib/attendanceHours'
-import { DEFAULT_ATTENDANCE_MERGE_GAP_MIN } from '../lib/attendanceIntervals'
-import { HOSE_SIZES, RELAY_HOSE_SIZES, SHIPPED_HOSE } from '../lib/hydraulics'
-import {
-  isOpenableUrl, linkTokenValues, resolveLinkUrl, REPORT_LINK_TOKENS,
-  type ReportLink, type ReportLinkFacts,
-} from '../lib/reportLinks'
 import { Icon } from '../lib/icons'
 import { StringList } from './StringList'
 import { lv95ToWgs84, wgs84ToLV95 } from '../lib/geo'
 import type { DeploymentReferenceLayer } from '../lib/deploymentConfig'
-import type { HoseSize } from '../types'
 import { describeApiError } from './apiErrors'
-import { useStoredRows } from './useStoredRows'
 
 // The five "Station" pages. Each edits one facet of the single config document via the
 // shared ConfigContext (draft + Save live in the provider, not here). Section-level help
@@ -657,59 +645,6 @@ function GeocoderCard({ centre }: { centre: [number, number] | null }) {
   )
 }
 
-/**
- * Textbausteine für den Verlauf — a GROUP on the Rapport page, not a page of its own.
- *
- * It was one setting behind its own nav entry, its own sheet head and its own column header,
- * with the sheet title and the row label both reading «Textbausteine»: three headings and a
- * navigation stop for a single textarea. It sits under Rapport because that is where the same
- * question already lives — what this Wehr's own wording does to the record it leaves behind:
- * the Verlauf these phrases write IS what the Rapport prints.
- *
- * ⚠️ The nav entry went with it (AdminShell · NAV), and a device that still remembers
- * `adminSection: 'journal'` is redirected to Rapport rather than dumped on the default page.
- */
-function JournalGroup() {
-  const { draft, set } = useConfig()
-  const C = appConfig.copy.admin.journal
-  // Empty deployment config means the national defaults are effective. Seed the textarea
-  // with those actual values (not placeholder text), so editing one line preserves the rest.
-  const [raw, setRaw] = useState<string>(
-    () => {
-      const configured = getPath(draft, ['journal', 'quickPhrases']) ?? []
-      return (configured.length > 0 ? configured : appConfig.journal.quickPhrases).join('\n')
-    },
-  )
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight * 0.72))}px`
-  }, [raw])
-  return (
-    <>
-      {/* The group carries the explanation; the row below it is a page of text, so its control
-          spans Wert AND Standard — sixty Textbausteine are short lines, and what they needed was
-          height, which `span` gives them without taking the setting out of its own row. */}
-      <SettingsGroup title={C.quickPhrases} tip={C.quickPhrasesTip} />
-      <SettingRow label={C.quickPhrases} span>
-        <textarea
-          ref={textareaRef}
-          className="adm-input adm-textarea adm-textarea-tall"
-          rows={16}
-          value={raw}
-          onChange={(e) => {
-            setRaw(e.target.value)
-            const lines = e.target.value.split('\n').map((l) => l.trim()).filter(Boolean)
-            set(['journal', 'quickPhrases'], lines)
-          }}
-        />
-      </SettingRow>
-    </>
-  )
-}
-
 export function DoctrineSection() {
   const { draft, set } = useConfig()
   const numberField = useNumberField()
@@ -734,11 +669,6 @@ export function DoctrineSection() {
     max: getPath(draft, ['doctrine', 'funkkanalMax']) ?? appConfig.atemschutz.funkkanalMax,
   }
 
-  // ⚠️ A colour is stored as a KEY of `doctrine.auftragColors` (`dict[str, str] | None`), so
-  // «Automatisch» has to REMOVE the key — writing `null` under it is a `string_type` 422, and it
-  // was the already-active button on every row: one tap on the control that reads as «leave this
-  // alone» wedged the autosave for all five Station pages, with no way back that the button
-  // itself suggested. The last colour removed leaves `null`, which is how «none» is said here.
   // The Alarmdruck this station runs on right now — the stored value, or the shipped one while
   // the box is empty. It is the ceiling of the Rückzug line below it (see there).
   const effectiveAlarmBar = getPath(draft, ['doctrine', 'alarmBar']) ?? appConfig.atemschutz.alarmBar
@@ -758,31 +688,11 @@ export function DoctrineSection() {
   const storedRueckzug = getPath(draft, ['doctrine', 'alarmBarRueckzug'])
   if (rueckzugIntentRef.current === null && storedRueckzug != null) rueckzugIntentRef.current = storedRueckzug
 
-  const auftragColors = getPath(draft, ['doctrine', 'auftragColors'])
-  const setAuftragColor = (id: string, color: string | null) => {
-    if ((auftragColors?.[id] ?? null) === color) return // «Automatisch» on an automatic row writes nothing
-    const next = { ...(auftragColors ?? {}) }
-    if (color) next[id] = color
-    else delete next[id]
-    set(['doctrine', 'auftragColors'], Object.keys(next).length ? next : null)
-  }
   return (
     <SettingsSheet>
       <SettingsGroup title={C.groupFunk} />
       {numField(C.defaultFunkkanal, C.defaultFunkkanalTip, 'defaultFunkkanal', funkkanalRange,
         fillTemplate(C.funkkanalOutOfRange, funkkanalRange))}
-      {/* not in appConfig.atemschutz (its shipped fallback is «same as defaultFunkkanal»),
-          so it bypasses the numField helper: the placeholder shows the channel an empty box
-          actually yields — the station's AS default, else the shipped one. */}
-      {numberField({
-        field: NUMBER_GUARDS['doctrine.defaultFunkkanalEinfach'], narrow: funkkanalRange,
-        label: C.defaultFunkkanalEinfach, tip: C.defaultFunkkanalEinfachTip,
-        message: fillTemplate(C.funkkanalOutOfRange, funkkanalRange),
-        fallback: getPath(draft, ['doctrine', 'defaultFunkkanal']) ?? appConfig.atemschutz.defaultFunkkanal,
-      })}
-      {numField(C.funkkanalMin, C.funkkanalMinTip, 'funkkanalMin')}
-      {numField(C.funkkanalMax, C.funkkanalMaxTip, 'funkkanalMax')}
-
       <SettingsGroup title={C.groupPressure} />
       {/* The Rückzug line sits BESIDE the Alarmdruck it is bounded by — it was file-only until
           now (schemas.py · DoctrineConfig), so a browser-configured station never got it and a
@@ -795,11 +705,6 @@ export function DoctrineSection() {
           A zero Alarmdruck exists only in the public demo: it disables both pressure alarms, so
           the Rückzug line becomes a read-only 0 there. Station deployments require at least 1. */}
       {numField(C.defaultPressure, C.defaultPressureTip, 'defaultPressureBar')}
-      {/* The Eingangsdruck below which the Trupp form asks once (24.09.2026, Übung 23.09.: 60 and
-          180 bar went through as entries). It sits under the fill pressure it is read against.
-          0 is a real choice here — «never ask» — so the box takes it, unlike the alarm lines. */}
-      {numField(C.entryPressureMin, fillTemplate(C.entryPressureMinTip, { n: appConfig.atemschutz.entryPressureMin }),
-        'entryPressureMin')}
       {numberField({
           field: NUMBER_GUARDS['doctrine.alarmBar'],
           label: C.alarmBar,
@@ -837,95 +742,12 @@ export function DoctrineSection() {
           // Typing here IS the choice — it becomes the value a later Alarmdruck edit restores to.
           onAccepted: (value) => { rueckzugIntentRef.current = value },
       })}
-      {numField(C.pressureStep, C.pressureStepTip, 'pressureStep')}
-      {numField(C.pressureMax, C.pressureMaxTip, 'pressureMax')}
-
       <SettingsGroup title={C.groupContact} />
       {numField(C.contactInterval, C.contactIntervalTip, 'contactIntervalMin')}
       {numField(C.contactGrace, C.contactGraceTip, 'contactGraceSec')}
 
-      {/* The air estimate's two inputs. The app has read them from the config all along and the
-          card says «geschätzt mit 7 L Flasche und 50 L/min», which reads like a station setting —
-          it wasn't one, because the backend dropped both fields on save and there was nowhere to
-          type them. A 9-litre cylinder is an ordinary thing for a Wehr to own. */}
-      {/* ⚠️ The group's own explanation is the group's ⓘ — it explained the GROUP, never one of
-          the two boxes, which is exactly the prose this table was built to get off the page. */}
       <SettingsGroup title={C.groupAir} tip={C.airTip} />
-      {/* ⚠️ The two decimals on this page, and the only bounded ones: `gt=0, le=30` / `gt=0,
-          le=200` (schemas.py · DoctrineConfig). A 0-litre cylinder is not a smaller cylinder,
-          it is a division by zero in the estimate — which is why the API refuses it and why
-          this box has to refuse it here, where the operator can still see what happened. */}
       {numField(C.cylinderLiters, C.cylinderLitersTip, 'cylinderLiters')}
-      {numField(C.estConsumption, C.estConsumptionTip, 'estConsumptionLPerMin')}
-
-      {/* How far the auto-surfaced object may lie from the Einsatzadresse before the Plan warns
-          «nicht die Einsatzadresse» (useObjectPlans · objectNearbyOnly). Not an Atemschutz
-          number, so it bypasses numField. ⚠️ `int = 25` on the backend – no null, so an emptied
-          box is held back like Rapport › Rundung instead of being sent. */}
-      <SettingsGroup title={C.groupObject} />
-      {numberField({
-        field: NUMBER_GUARDS['doctrine.nearbyObjectWarnM'], label: C.nearbyObjectWarnM, tip: C.nearbyObjectWarnMTip,
-        fallback: appConfig.defaults.nearbyObjectWarnM,
-      })}
-
-      {/* The hose Ø a plain Linie without one reads as, and the one a Wassertransport (in Messen,
-          or on a Leitung without a picked Ø) starts on (lib/hydraulics · lineHose). Unset shows the
-          shipped value as chosen, like the name order, and writes nothing until a pick. The Linie
-          ships with none (owner 14.11.2026) – «Kein Standard» is its first entry, and picking it
-          writes null; the relay ships 75 (05.11.2026) and its list has no 40 mm. */}
-      <SettingsGroup title={C.groupHose} />
-      {([
-        ['defaultLineHose', HOSE_SIZES, SHIPPED_HOSE.line, C.defaultLineHose, C.defaultLineHoseTip],
-        ['defaultRelayHose', RELAY_HOSE_SIZES, SHIPPED_HOSE.relay, C.defaultRelayHose, C.defaultRelayHoseTip],
-      ] as const).map(([key, sizes, shipped, label, tip]) => {
-        const labels = appConfig.copy.relay.hoseLabels
-        const name = (h: HoseSize | undefined) => (h ? labels[h] : C.defaultLineHoseNone)
-        const stored = getPath(draft, ['doctrine', key])
-        const value = sizes.find((h) => h === stored) ?? shipped
-        return (
-          <SettingRow key={key} label={label} tip={fillTemplate(tip, { n: name(shipped) })}
-            standard={standardNote(stored == null ? null : name(value), name(shipped))}>
-            <Select value={value ?? ''} ariaLabel={label} onChange={(v) => set(['doctrine', key], sizes.find((h) => h === v) ?? null)}
-              options={[
-                ...(shipped ? [] : [{ value: '', label: C.defaultLineHoseNone }]),
-                ...sizes.map((h) => ({ value: h, label: labels[h] })),
-              ]} />
-          </SettingRow>
-        )
-      })}
-
-      {/* Optional station colour per Auftrag. Empty = the default behaviour, where a Trupp's
-          colour means IDENTITY (every Trupp a different one from the palette). Filling a row in
-          says «read this Lage by role» — every Löschtrupp red — and the EL can still override any
-          single Trupp. Left as swatches, not a free colour input: these have to be the SAME ten
-          colours the Trupp form and the plan chip offer, or the picture stops agreeing with
-          itself.
-          ⚠️ BOTH Auftrag lists (config · allAuftragTypes), PA first, each id once: the colour is
-          keyed by the stored id and a Trupp ohne Atemschutz wears it exactly like one under PA,
-          so offering only the PA words would leave «Verkehr» with no way to be coloured. */}
-      <SettingsGroup title={C.groupAuftragColors} tip={C.auftragColorsTip} />
-      {allAuftragTypes.map((a) => {
-        const value = auftragColors?.[a.id]
-        return (
-          // `span`: eleven swatches never fitted the Wert column and scrolled sideways instead,
-          // which hid the second half of the palette behind a scrollbar nobody looks for.
-          <SettingRow key={a.id} label={appConfig.copy.atemschutz.auftragLabels[a.id] ?? a.label} span>
-            <div className="adm-colorrow">
-              <button
-                type="button" className={`adm-swatch-auto${value ? '' : ' on'}`} aria-pressed={!value}
-                onClick={() => setAuftragColor(a.id, null)}
-              >{appConfig.copy.atemschutz.colorAuto}</button>
-              {appConfig.drawing.teamColors.map((c) => (
-                <button
-                  key={c} type="button" className={`dh-color${value === c ? ' on' : ''}`} style={{ background: c }}
-                  aria-pressed={value === c} aria-label={c}
-                  onClick={() => setAuftragColor(a.id, value === c ? null : c)}
-                />
-              ))}
-            </div>
-          </SettingRow>
-        )
-      })}
     </SettingsSheet>
   )
 }
@@ -934,15 +756,6 @@ export function FleetSection() {
   const { draft, set } = useConfig()
   const C = appConfig.copy.admin.fleet
   const fleet = getPath(draft, ['fleet'])
-  // Two halves, and they are NOT the same kind of surface:
-  //  · the vehicle list is edited here. «Einrichtung» sends a fresh station to this page for
-  //    «Fahrzeuge hinterlegen», and until now it arrived at a viewer with no inputs — the
-  //    checklist's own chevron promised a screen that could not do the thing it asked for.
-  //  · the symbol attribute lists stay a read-only viewer (the effective lists are the
-  //    configured `attributeLists`, with a pre-migration config shown as its migrated
-  //    equivalent) — but the card now says which command edits them, so a reader who arrives
-  //    from «Einrichtung» leaves with a next step rather than a shrug.
-  const lists = fleet?.attributeLists ?? legacyFleetToAttributeLists(fleet)
   // Array.isArray for the same reason as FleetVehiclesEditor: a CLI-written `origins: {}` must
   // not white-screen the page somebody comes to in order to fix it
   const origins = Array.isArray(fleet?.origins) ? fleet.origins : []
@@ -969,13 +782,6 @@ export function FleetSection() {
           />
         </SettingRow>
       </SettingsSheet>
-      {/* The heading is the CARD's, not an h3 standing over it: this page shows two surfaces, and
-          a page with more than one card titles every card (ui · Card). The ⓘ that explained the
-          lists rides on that title now, where every other card's does. */}
-      <Card title={C.attributesTitle} tip={C.cliTip}>
-        <p className="adm-hint">{C.cliHint}</p>
-        <FleetAttributesViewer lists={lists} origins={origins} />
-      </Card>
     </>
   )
 }
@@ -1737,100 +1543,6 @@ export function ModulesSection() {
 }
 
 /**
- * Rapport → Rundung. The one setting on this page changes what the Gemeinde is billed, and it
- * lived in a JSON blob reachable only through the CLI. It is shown with a worked example rather
- * than a description: the printed rapport deliberately does NOT carry the rule (it is identical
- * on every sheet a station produces — see docs/CONFIGURATION.md §1b), so this page is the one
- * place somebody can see what the two numbers actually do before changing them.
- */
-export function ReportSection() {
-  const { draft, set } = useConfig()
-  const numberField = useNumberField()
-  const C = appConfig.copy.admin.report
-  const stepMin = getPath(draft, ['report', 'hoursRounding', 'stepMin']) ?? DEFAULT_HOURS_ROUNDING.stepMin
-  const graceMin = getPath(draft, ['report', 'hoursRounding', 'graceMin']) ?? DEFAULT_HOURS_ROUNDING.graceMin
-  // the three durations from the docs' own worked example, run through the LIVE rule
-  const sample = [67, 23, 178]
-  const rule = { stepMin, graceMin }
-  const raw = sample.map((m) => fmtHours(m)).join(' · ')
-  const rounded = fmtHours(sample.reduce((n, m) => n + roundedMinutes(m, rule), 0))
-  return (
-    <SettingsSheet>
-      <SettingsGroup title={C.groupRounding} tip={C.roundingTip} />
-      {/* ⚠️ Both are plain `int` with a default (schemas.py · HoursRoundingConfig) and the GET
-          projection always fills them in, so there is no `null` to write back: backspacing «30»
-          to type «60» is an EMPTY box for a keystroke or two, and that emptiness used to reach
-          the draft and 422 the whole document — every Station page with it. Held locally
-          instead, exactly like the map centre and the three Alarm-Uhren. */}
-      {numberField({
-        field: NUMBER_GUARDS['report.hoursRounding.stepMin'], label: C.stepMin, tip: C.stepMinTip,
-        placeholder: String(DEFAULT_HOURS_ROUNDING.stepMin),
-        standard: DEFAULT_HOURS_ROUNDING.stepMin,
-      })}
-      {numberField({
-        field: NUMBER_GUARDS['report.hoursRounding.graceMin'], label: C.graceMin, tip: C.graceMinTip,
-        placeholder: String(DEFAULT_HOURS_ROUNDING.graceMin),
-        standard: DEFAULT_HOURS_ROUNDING.graceMin,
-      })}
-      {/* Not a setting — the two numbers above, worked through. It stays a ROW rather than
-          moving into an ⓘ, because it is the only thing on the page that changes when they do. */}
-      <SettingRow label={C.example}>
-        <span className="adm-set-example">{fillTemplate(C.exampleHint, { raw, rounded })}</span>
-      </SettingRow>
-
-      {/* The other number that decides what the Personalblatt says about a person's time. It
-          belongs beside the rounding rather than in its own card: both are the station's
-          convention for turning a recorded presence into a printed figure. */}
-      <SettingsGroup title={C.groupMerge} tip={C.mergeTip} />
-      {numberField({
-        field: NUMBER_GUARDS['report.attendanceMergeGapMin'], label: C.mergeGapMin, tip: C.mergeGapMinTip,
-        placeholder: String(DEFAULT_ATTENDANCE_MERGE_GAP_MIN),
-        standard: DEFAULT_ATTENDANCE_MERGE_GAP_MIN,
-      })}
-
-      {/* Partnerorganisationen — printed as an Ankreuz-Zeile on the Rapport AND on the paper
-          Erfassungsblatt (admin/capturePdf). It sat in the config document with no editor, so a
-          Wehr could not add one without a JSON file and a terminal. */}
-      {/* One setting whose value happens to be a list of words — so it is ONE row, spanning
-          Wert+Standard and wrapping, rather than a chip cloud floating under a heading. */}
-      <SettingRow label={C.groupPartners} tip={C.partnersTip} span>
-        <StringList
-          ariaLabel={C.groupPartners}
-          value={getPath(draft, ['report', 'partnerOrgs']) ?? []}
-          onChange={(next) => set(['report', 'partnerOrgs'], next)}
-          placeholder={C.partnerAddPlaceholder}
-        />
-      </SettingRow>
-
-      <SettingsGroup title={C.groupLinks} tip={C.linksTip} />
-      <ReportLinksEditor />
-
-      {/* The one switch that only a station with a print relay ever meets — and the one it meets
-          every single time, because a face-up printer delivers the Rapport back-to-front and
-          somebody re-sorts the stack by hand. Default ON (schemas.py · ReportConfig), so the
-          checkbox starts ticked on a station that has never touched it. */}
-      <SettingsGroup title={C.groupPrint} tip={C.printTip} />
-      {/* Default ON (schemas.py · ReportConfig), so the Standard column speaks only for the
-          station that turned it off. */}
-      <SettingRow
-        label={C.reverseOrder} tip={C.reverseOrderHint}
-        standard={standardNote(getPath(draft, ['report', 'reversePrintOrder']), true)}
-      >
-        <input
-          className="adm-set-check"
-          type="checkbox"
-          checked={getPath(draft, ['report', 'reversePrintOrder']) ?? true}
-          onChange={(e) => set(['report', 'reversePrintOrder'], e.target.checked)}
-        />
-      </SettingRow>
-
-      {/* …and the Verlauf's own wording, which used to be a whole page for one textarea. */}
-      <JournalGroup />
-    </SettingsSheet>
-  )
-}
-
-/**
  * «Alarme & Einsätze» — the three clocks on an Einsatz's life plus the webhooks that tell a
  * second system it started at all. All four were `admin_config`-only.
  *
@@ -1843,19 +1555,6 @@ export function ReportSection() {
  */
 export function AlarmsSection() {
   const C = appConfig.copy.admin.alarms
-  const numberField = useNumberField()
-
-  // ⚠️ The same rule the whole page follows, in the one shared implementation of it
-  // (`useNumberField` at the top of this file) — this section's own wording for the refusal,
-  // because these three are days and hours rather than a doctrine number.
-  const intField = (key: 'autoArchiveDays' | 'staleIncidentDays' | 'captureWindowHours', label: string, tip: string) => {
-    const field = NUMBER_GUARDS[`alarms.${key}`]
-    return numberField({
-      field, label, tip,
-      message: fillTemplate(C.numberRange, { min: field.min, max: field.max }),
-    })
-  }
-
   return (
     <>
       {/* ⚠️ A RecordTable, not a SettingsSheet — same reason as the Fahrzeuge above it: an
@@ -1865,19 +1564,6 @@ export function AlarmsSection() {
         <SettingsNote>{appConfig.copy.admin.common.deleteRecovery}</SettingsNote>
         <AlarmGroupsEditor />
       </RecordTable>
-      {/* Two sheets, each titled by its group — not one untitled sheet with two dividers in it.
-          The page's other three surfaces carry their heading in the card head, and a group divider
-          standing in for a card title is the same words one line lower and two sizes smaller. */}
-      <SettingsSheet title={C.groupArchive} tip={C.archiveTip}>
-        {intField('autoArchiveDays', C.autoArchiveDays, C.autoArchiveDaysTip)}
-        {intField('staleIncidentDays', C.staleIncidentDays, C.staleIncidentDaysTip)}
-      </SettingsSheet>
-      <SettingsSheet title={C.groupCapture} tip={C.captureTip}>
-        {intField('captureWindowHours', C.captureWindowHours, C.captureWindowHoursTip)}
-      </SettingsSheet>
-      <SettingsSheet title={C.groupWebhooks} tip={C.webhooksTip}>
-        <WebhooksEditor />
-      </SettingsSheet>
     </>
   )
 }
@@ -2002,271 +1688,6 @@ function AlarmGroupsEditor() {
           onClick={() => write([...rows, { id: '', label: '' }])}
         >
           <Icon id="plus" />{C.groupAdd}
-        </button>
-      </SettingsNote>
-    </>
-  )
-}
-
-/**
- * `alarms.webhooks` — one outbound POST per created Einsatz, to every address in this list
- * (backend/app/webhooks.py). This is how a second system learns an Einsatz exists at all; the
- * kp-rueck QR-slip printer is the one that exists today.
- *
- * The backend takes a bare `list[str]` and checks nothing, so a typo here does not 422 — it
- * simply never delivers, and nobody finds out until the slip printer stays silent during an
- * Einsatz. So the check is ours: only an openable http(s) address enters the document, the same
- * predicate the Rapport's own links use, and a row that fails it stays on screen saying so.
- */
-function WebhooksEditor() {
-  const { draft, set } = useConfig()
-  const C = appConfig.copy.admin.alarms
-  // Array.isArray, not `?? []`: a hand-edited `webhooks: {}` must not white-screen the page
-  // somebody would come to in order to fix it.
-  const raw = getPath(draft, ['alarms', 'webhooks'])
-  const stored = Array.isArray(raw) ? raw : []
-  const [editing, setEditing] = useState<string[] | null>(null)
-  const rows = editing ?? stored
-
-  /** Why a row is not stored, or null when it is. Duplicates are refused rather than merged:
-   *  the same address twice means the receiver gets every Einsatz twice. */
-  const problem = (url: string, i: number, all: string[]): string | null => {
-    if (!isOpenableUrl(url.trim())) return C.webhookInvalid
-    return all.findIndex((o) => o.trim() === url.trim()) === i ? null : C.webhookDuplicate
-  }
-
-  const write = (next: string[]) => {
-    setEditing(next)
-    set(['alarms', 'webhooks'], next.map((u) => u.trim()).filter((u, i, all) => problem(u, i, all) === null))
-  }
-
-  return (
-    <>
-      {rows.length === 0 && <SettingsNote>{C.webhooksEmpty}</SettingsNote>}
-      {rows.map((row, i) => {
-        const warn = problem(row, i, rows)
-        return (
-          // One field per record, so it needs no divider of its own: a webhook IS a row, and
-          // the bin travels inside the control rather than costing a fourth column.
-          // index key: a webhook has no identity beyond the URL being typed into it
-          <div className="adm-formlink" key={i}>
-            <SettingRow label={C.webhookUrl} span>
-              <span className="adm-set-inline">
-                <input
-                  className="adm-input adm-input-mono" type="url" value={row}
-                  placeholder={C.webhookPlaceholder}
-                  onChange={(e) => write(rows.map((r, j) => (j === i ? e.target.value : r)))}
-                />
-                <ConfirmButton
-                  className="adm-formlink-x" ariaLabel={C.webhookRemove} label={<Icon id="trash" />}
-                  question={C.webhookRemoveConfirm} danger
-                  onConfirm={() => write(rows.filter((_, j) => j !== i))}
-                />
-              </span>
-            </SettingRow>
-            {warn && <SettingsNote tone="warn">{warn}</SettingsNote>}
-          </div>
-        )
-      })}
-      <SettingsNote>
-        <button type="button" className="adm-formlink-add" onClick={() => write([...rows, ''])}>
-          <Icon id="plus" />{C.webhookAdd}
-        </button>
-      </SettingsNote>
-    </>
-  )
-}
-
-/** The Einsatz the link PREVIEW is resolved against — a plausible one, so an admin can read
- *  what a placeholder will turn into without having to open a real incident. */
-const SAMPLE_LINK_FACTS: ReportLinkFacts = {
-  stichwort: 'Brand Gebäude',
-  ort: 'Musterstrasse 3',
-  alarmiertAt: '2026-08-14T19:42:00Z',
-  endedAt: '2026-08-14T21:05:00Z',
-  einsatzleiter: 'Hans Muster',
-  kontaktperson: 'Anna Meier',
-  kurzbericht: 'Küchenbrand, durch Kleinlöschgerät gelöscht.',
-  wehr: 'Feuerwehr Musterdorf',
-}
-
-/** The links the server takes: a title, an openable URL, and none longer than the schema allows
- *  (configGuards · TEXT_MAX_LENGTH) – the boxes hold typing to it and a chip refuses to cross it,
- *  so the length only holds a row that came otherwise. */
-const writableLinks = (rows: readonly ReportLink[]) => rows.filter((l) => !!l.title?.trim() && isOpenableUrl(l.url ?? '')
-  && fitsText('report.links.0.title', l.title) && fitsText('report.links.0.url', l.url)
-  && fitsText('report.links.0.note', l.note))
-
-/**
- * «Formulare & Links» — the station's own paperwork as rows on the Rapport (lib/reportLinks).
- *
- * The workflow this is shaped around: in Google Forms press «Link zum Vorausfüllen abrufen»,
- * type sample values, paste the link here — then swap the sample values for placeholders. The
- * chips insert a placeholder AT THE CURSOR, so nobody has to remember their names, and the
- * preview underneath resolves the whole URL against a sample Einsatz: a typo shows up as a
- * `{platzhalter}` still standing in the preview, which is the only way to catch one before an
- * Einsatz does.
- */
-function ReportLinksEditor() {
-  const { draft, set } = useConfig()
-  const C = appConfig.copy.admin.report
-  // Array.isArray, not `?? []`: the document can also be written by the `admin_config` CLI
-  // straight into the DB, and a hand-edited `links: {}` would otherwise white-screen this page
-  // on `.map` — the one config surface somebody would go to in order to FIX that.
-  const raw = getPath(draft, ['report', 'links'])
-  const stored = Array.isArray(raw) ? raw : []
-  // The rows as they are being EDITED — the stored ones plus any that are not finished yet.
-  // Null until the first edit, so a config arriving from elsewhere still shows through.
-  const [editing, setEditing] = useState<ReportLink[] | null>(null)
-  const rows = editing ?? stored
-  const { edited, saved, keptOriginals } = useStoredRows(stored, writableLinks, (l) => !fitsText('report.links.0.title', l.title)
-    || !fitsText('report.links.0.url', l.url) || !fitsText('report.links.0.note', l.note))
-  // the URL field a chip inserts into: the one that was focused last. Held as an element ref
-  // rather than an index, because the insert needs its live selection anyway.
-  const urlRef = useRef<HTMLTextAreaElement | null>(null)
-  // ⚠️ The empty list is written as `[]`, NOT as `null`. `report.links` is a plain
-  // `list[ReportLinkConfig]` on the backend (schemas.py), so a `null` fails validation — and
-  // because Verwaltung PUTs the WHOLE document, that 422 does not just refuse the deletion:
-  // the null stays in the draft and every later edit on every Station page 422s with it, in a
-  // 700 ms autosave retry loop, until the tab is reloaded (which throws the edit away). The
-  // «a cleared section should look untouched» idea was void anyway — `model_dump` fills the
-  // default, so every saved document carries `"links": []` whatever we send.
-  const write = (next: ReportLink[]) => {
-    setEditing(next)
-    // ⚠️ Only COMPLETE rows reach the config document. «Link hinzufügen» necessarily creates an
-    // empty row, and the backend refuses a blank title or a non-http URL (schemas.py) — so
-    // writing the half-typed row straight into the draft made the whole document invalid. Not
-    // just this page: Verwaltung PUTs the WHOLE config, so one empty row 422'd every other
-    // Station page too, and the autosave re-sent it every 700 ms until the tab was reloaded.
-    // The row stays on screen and keeps its warning («erscheint nicht auf dem Rapport») until
-    // it is worth saving; the same predicate `reportLinks()` uses decides that, so what the
-    // preview promises and what gets stored cannot drift apart.
-    // …and none longer than the schema allows (writableLinks).
-    // A STORED link past a bound stays in the save as stored (useStoredRows).
-    set(['report', 'links'], saved(next))
-  }
-  const patch = (i: number, over: Partial<ReportLink>) =>
-    write(rows.map((r, j) => (j === i ? edited(r, { ...r, ...over }) : r)))
-
-  const insertToken = (i: number, token: string) => {
-    const row = rows[i]
-    const el = urlRef.current
-    const url = row?.url ?? ''
-    // ⚠️ Matched by link ID, never by row index. The ref is deliberately not cleared on blur
-    // (pressing a chip blurs the field, which is the whole point of holding it), so after a row
-    // above this one is deleted it still points at a DETACHED textarea — one that, matched by
-    // index, would answer to the row that moved up into its place. The token then went in at
-    // the caret of a different URL, usually mid-host, and the focus/caret restore silently did
-    // nothing because the node was no longer in the document.
-    const live = el && el.dataset.id === row?.id && el.isConnected ? el : null
-    // nothing focused → append, which is what a chip pressed straight after pasting asks for
-    const at = live ? (live.selectionStart ?? url.length) : url.length
-    const next = `${url.slice(0, at)}{${token}}${url.slice(at)}`
-    // a chip writes past the box's maxLength; a URL over the bound would take the whole link out
-    // of the stored list, so the chip does nothing there and the link stays as it is
-    if (!fitsText('report.links.0.url', next)) return
-    patch(i, { url: next })
-    if (live) {
-      const caret = at + token.length + 2
-      requestAnimationFrame(() => { live.focus(); live.setSelectionRange(caret, caret) })
-    }
-  }
-
-  /** The line under a link past a bound; `stored`: the wording for a stored original
-   *  (useStoredRows · keptOriginals). */
-  const linkLength = (l: ReportLink, stored = false) => tooLongNote([
-    ['report.links.0.title', C.linkTitle, l.title],
-    ['report.links.0.note', C.linkNote, l.note],
-    ['report.links.0.url', C.linkUrl, l.url],
-  ], stored)
-  const kept = keptOriginals(rows)
-  return (
-    <>
-      {rows.map((row, i) => {
-        const preview = resolveLinkUrl(row.url ?? '', linkTokenValues(SAMPLE_LINK_FACTS))
-        // the bounds `write` holds the row to, as the line under it. A link the save replaces by its
-        // stored original blocks every save until it is fixed: the field still too long in the
-        // edit, else the original's
-        const original = kept.get(row)
-        const tooLong = original ? linkLength(row, true) ?? linkLength(original, true) : linkLength(row)
-        return (
-          <div className="adm-formlink" key={row.id}>
-            <SettingsGroup
-              title={row.title?.trim() || appConfig.copy.admin.common.newEntry}
-              action={(
-                <ConfirmButton
-                  className="adm-formlink-x" ariaLabel={C.linkRemove} label={<Icon id="trash" />}
-                  question={C.linkRemoveConfirm} danger
-                  onConfirm={() => write(rows.filter((_, j) => j !== i))}
-                />
-              )}
-            />
-            <SettingRow label={C.linkTitle}>
-              <input
-                className="adm-input" type="text" value={row.title ?? ''}
-                maxLength={TEXT_MAX_LENGTH['report.links.0.title']}
-                placeholder={C.linkTitlePlaceholder}
-                onChange={(e) => patch(i, { title: e.target.value })}
-              />
-            </SettingRow>
-            <SettingRow label={C.linkNote}>
-              <input
-                className="adm-input" type="text" value={row.note ?? ''}
-                maxLength={TEXT_MAX_LENGTH['report.links.0.note']}
-                placeholder={C.linkNotePlaceholder}
-                onChange={(e) => patch(i, { note: e.target.value || null })}
-              />
-            </SettingRow>
-            {/* `span`: a prefill URL is 400 characters whose interesting end is the {…} pairs,
-                and the chips that insert them belong directly under it — inside the cell. */}
-            <SettingRow label={C.linkUrl} tip={C.linkUrlTip} span>
-              <div className="adm-set-col">
-                {/* ⚠️ No `maxLength` here: a browser CUTS a paste to it, and a prefill URL cut short
-                    is still a URL – it would save with its last parameters gone. A change that
-                    would cross the bound is refused whole, like a chip's (insertToken); one that
-                    shortens a stored URL past it is taken, so the admin can fix that by hand. */}
-                <textarea
-                  className="adm-input adm-input-mono adm-formlink-url" rows={3} value={row.url ?? ''}
-                  placeholder={C.linkUrlPlaceholder} data-id={row.id}
-                  onFocus={(e) => { urlRef.current = e.currentTarget }}
-                  onChange={(e) => {
-                    const url = e.target.value
-                    if (fitsText('report.links.0.url', url) || [...url].length < [...(row.url ?? '')].length) patch(i, { url })
-                  }}
-                />
-                <span className="adm-formlink-tokens" role="group" aria-label={C.linkTokens}>
-                  {REPORT_LINK_TOKENS.map((t) => (
-                    <button type="button" key={t} className="adm-token" onClick={() => insertToken(i, t)}>
-                      {`{${t}}`}
-                    </button>
-                  ))}
-                </span>
-              </div>
-            </SettingRow>
-            {/* What the Rapport will actually open — and, where it would not, WHY.
-                ⚠️ This warns on exactly the conditions `reportLinks()` drops a row on, title
-                included. Checking only the URL let an admin paste a link, see a correct green
-                preview, save without a title, and get a row that never appears on any Rapport
-                while Verwaltung said it was fine. */}
-            <SettingRow label={C.linkPreview} span>
-              {isOpenableUrl(preview) && !!row.title?.trim()
-                ? <p className="adm-formlink-preview">{preview}</p>
-                : (
-                  <p className="adm-hint adm-formlink-warn">
-                    {row.title?.trim() ? C.linkPreviewNone : C.linkPreviewNoTitle}
-                  </p>
-                )}
-            </SettingRow>
-            {tooLong && <SettingsNote tone="warn">{tooLong}</SettingsNote>}
-          </div>
-        )
-      })}
-      <SettingsNote>
-        <button
-          type="button" className="adm-formlink-add"
-          onClick={() => write([...rows, { id: `lnk${Date.now()}-${rows.length}`, title: '', url: '' }])}
-        >
-          <Icon id="plus" />{C.linkAdd}
         </button>
       </SettingsNote>
     </>

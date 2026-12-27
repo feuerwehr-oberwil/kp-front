@@ -42,3 +42,16 @@ def test_committed_config_schema_matches_the_model():
         "docs/config.schema.json has the right sections but differs in detail (a field, a rule, a "
         "default) – regenerate with `just config-schema` and commit it."
     )
+
+
+def test_every_setting_explains_itself():
+    """`station pull` writes these descriptions as the comments of `station.yaml` (app/station_file):
+    a setting without one would be a bare key in the file a station edits."""
+    schema = DeploymentConfigIn.model_json_schema()
+    bare = [
+        f"{owner}.{name}"
+        for owner, model in {"(root)": schema, **schema["$defs"]}.items()
+        for name, prop in model.get("properties", {}).items()
+        if not prop.get("description")
+    ]
+    assert not bare, f"add a Field(description=…) in app/schemas.py: {bare}"

@@ -498,7 +498,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Saisie par QR code', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Liens et accès»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette.' },
+          { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Connexions»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette.' },
           { kind: 'list', items: [
             'Choisir l’intervention. **Présences**, **Matériel**, **Rapport** et **Clôture** se trouvent en bas sur le téléphone ou à gauche sur la tablette.',
             'Choisir **Caserne** ou **Sur place** à côté du nom. La première arrivée prend par défaut l’heure de l’alarme. Toucher l’heure pour la corriger.',
@@ -572,7 +572,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tout ce qui vaut pour l’ensemble du corps – personnel, grades, véhicules, matériel, couches cartographiques, plans d’objet, checklists – se gère sous **Administration**, pas pendant une intervention. L’accès est une **Clé d’administration** propre, ce n’est pas le NIP d’intervention.' },
           { kind: 'sub', text: 'Le classeur (Excel)' },
           { kind: 'list', items: [
-            'Sous **Véhicules et matériel › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',
+            'Sous **Objets & modèles › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',
             'Un **Aperçu** précède toujours l’écriture : feuille par feuille, ce qui serait nouveau, ce qui change, ce qui disparaît – et chaque ligne refusée avec sa feuille et son numéro. Tant qu’une ligne est refusée, rien n’est importé, pas même les lignes correctes. Rien n’est écrit avant la confirmation, et annuler n’écrit rien.',
             'Réimporter le même fichier ne change absolument rien. Le téléchargement est donc aussi le modèle – et on peut le prendre sans risque juste pour regarder.',
           ] },
