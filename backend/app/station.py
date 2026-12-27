@@ -751,7 +751,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def _secret(client: httpx.AsyncClient, args: argparse.Namespace) -> dict[str, Any]:
+async def _key_command(client: httpx.AsyncClient, args: argparse.Namespace) -> dict[str, Any]:
+    """``station secret …``: answers which keys are set – name and state, never a value."""
     if args.action == "list":
         rows = _answer(await client.get("/api/integrations/credentials"), "Reading the connections")
         return {r["name"]: r["source"] for r in rows}
@@ -810,7 +811,7 @@ async def _run(args: argparse.Namespace) -> int:
                 print("The last push is taken back.")
                 print("\n".join(f"  stays: {row}" for row in left))
         else:
-            result = await _secret(client, args)
+            result = await _key_command(client, args)
             if not args.json:
                 print("\n".join(f"{name}: {state}" for name, state in result.items()))
     if args.json:
