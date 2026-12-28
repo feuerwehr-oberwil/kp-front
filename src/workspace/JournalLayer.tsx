@@ -22,6 +22,7 @@ import type { useReminders } from '../lib/useReminders'
 import type { useSharedIn } from '../lib/native/useSharedIn'
 import type { LiveTargets } from '../lib/verlauf'
 import type { TimelineEvent, PlanDocument } from '../types'
+import type { WrittenRow } from './useJournalWriters'
 import { AudioPlayerSheet } from './lazySurfaces'
 
 export interface JournalLayerProps {
@@ -71,7 +72,7 @@ export interface JournalLayerProps {
   /** the session may write nothing (access · roleReadOnly): no composer mounts, whatever asked
    *  for one – the checklist's «Verlauf» link reached it past every other gate (RBAC audit V4) */
   roleReadOnly: boolean
-  addJournal: (d: JournalDraft) => Promise<string>
+  addJournal: (d: JournalDraft) => Promise<WrittenRow>
   /** what another app shared into the phone app and the person decides on */
   sharedIn: ReturnType<typeof useSharedIn>
   noteOn: { id: string; text: string } | null
@@ -212,7 +213,11 @@ export function JournalLayer({
           // …and this Einsatz's own rows, so the chips offered on an empty field are the phrases
           // that are actually being used tonight (lib/startChips)
           timeline={timeline}
-          onSubmit={async draft => { await addJournal(draft) }}
+          onSubmit={async draft => {
+            const written = await addJournal(draft)
+            // only a share asks: its files leave the phone's box after this (lib/native/useSharedIn)
+            return draft.rowId ? written.stored() : true
+          }}
           onClose={() => { setComposerOpen(false); setNoteOn(null) }}
           shared={sharedIn.draft ?? undefined}
           onSharedSettled={sharedIn.settle}

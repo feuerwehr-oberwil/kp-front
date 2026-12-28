@@ -117,6 +117,26 @@ describe('JournalStore — append/flush/pull', () => {
     } finally { vi.useRealTimers(); read.mockRestore(); write.mockRestore(); store.dispose() }
   })
 
+  it('calls a row stored only once this device or the server holds it', async () => {
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+    const write = vi.spyOn(idb, 'idbSet').mockResolvedValue(false)
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('shared'))
+      expect(await store.stored('shared')).toBe(false)
+      expect(await store.stored('unknown')).toBe(false)
+      write.mockResolvedValue(true)
+      store.append(row('later'))
+      expect(await store.stored('shared')).toBe(true)
+      write.mockResolvedValue(false) // refused again, but the server takes it
+      fakeServer()
+      await store.retry()
+      expect(await store.stored('shared')).toBe(true)
+    } finally { write.mockRestore(); store.dispose() }
+  })
+
   it('reports refused journal storage and preserves a recoverable copy until retry succeeds', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))
     apiPost.mockRejectedValue(new ApiError(0, 'offline'))

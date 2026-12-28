@@ -102,6 +102,7 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   const requeueRefused = useCallback(() => store.requeueRefused(), [store])
   const recoveryData = useCallback(() => store.recoveryData(), [store])
   const getStatus = useCallback(() => store.syncStatus, [store])
+  const stored = useCallback((id: string) => store.stored(id), [store])
   const rowShown = useCallback((id: string) => store.rowShown(id), [store])
 
   // refusedCount: rows the CLOSED Einsatz refused (journalStore · refused) — for the notice that
@@ -109,6 +110,6 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   // the Verlauf marks them
   const { blobTimeline, syncStatus, pendingCount, rejectedCount, refusedCount, unsentIds, loaded } = view
   return { rows, blobTimeline, append, appendPatch, overlaySession, swapPhoto, swapFile, ingestLegacy,
-    retry, flush, requeueRefused, recoveryData, getStatus, rowShown, syncStatus,
+    retry, flush, requeueRefused, recoveryData, getStatus, rowShown, stored, syncStatus,
     pendingCount, rejectedCount, refusedCount, unsentIds, loaded }
 }

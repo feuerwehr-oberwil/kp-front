@@ -6,8 +6,10 @@ import { noteServerTime, resetServerClock } from '../serverClock'
 import { useSharedIn } from './useSharedIn'
 
 interface Item { id: string; at: number; files: string[]; note: string; incident?: string }
-const NO_ROW = { rowOf: () => undefined, completeRow: async () => undefined }
+const NO_ROW = { rowOf: () => undefined, completeRow: async () => true }
 const WRITTEN: TimelineEvent = { id: 'es1-j', t: '01:00', at: '2026-12-23T00:00:00Z', icon: 'photo', text: '' }
+type Written = { rowId: string; stored: () => Promise<boolean> }
+const STORED: Written = { rowId: 'row', stored: async () => true }
 const FIRST: Item = { id: 's1', at: 0, files: [], note: 'Schlüssel beim Hauswart' }
 const box = vi.hoisted(() => ({ items: [] as Item[], removed: [] as string[], read: vi.fn(), shared: () => undefined as void }))
 vi.mock('./features', () => ({
@@ -46,7 +48,7 @@ it('a share closed with ✕ stays what «Neuer Eintrag» starts with, and leaves
 
 it('a share whose row is already written leaves the box once the row has its files, and is not offered again', async () => {
   const openComposer = vi.fn(), file = photo()
-  const { promise, resolve } = later<void>()
+  const { promise, resolve } = later<boolean>()
   const completeRow = vi.fn(() => promise)
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
   box.read.mockResolvedValue(file)
@@ -55,13 +57,13 @@ it('a share whose row is already written leaves the box once the row has its fil
   }))
   await waitFor(() => expect(completeRow).toHaveBeenCalledWith(WRITTEN, [file], [], false))
   expect(box.removed).toEqual([])
-  resolve()
+  resolve(true)
   await waitFor(() => expect(box.removed).toEqual(['s1']))
   expect(openComposer).not.toHaveBeenCalled()
 })
 
 it('a picture for this Einsatz leaves the box only once the writer holds it', async () => {
-  const { promise, resolve } = later<string>()
+  const { promise, resolve } = later<Written>()
   const addJournal = vi.fn(() => promise), file = photo()
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
   box.read.mockResolvedValue(file)
@@ -69,7 +71,7 @@ it('a picture for this Einsatz leaves the box only once the writer holds it', as
   // the file goes along: with it addJournal resolves when the picture is queued (useJournalWriters)
   await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.objectContaining({ photoUrls: ['blob:p1'] }), expect.any(String), [file]))
   expect(box.removed).toEqual([])
-  await act(async () => resolve('row'))
+  await act(async () => resolve(STORED))
   expect(box.removed).toEqual(['s1'])
 })
 
@@ -88,7 +90,7 @@ it('an Einsatz left while the picture is prepared writes nothing and keeps the s
 })
 
 it('a file that cannot be read holds up no other share, and is tried again at the next one', async () => {
-  const addJournal = vi.fn(async () => 'row')
+  const addJournal = vi.fn(async () => STORED)
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }, { ...FIRST, id: 's2', incident: 'i1' }]
   box.read.mockRejectedValueOnce(new Error('gone')).mockResolvedValue(photo())
   renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
@@ -107,11 +109,29 @@ it('the row of one share does not take away another that came in meanwhile', asy
 })
 
 it.each([['fast', 5], ['slow', -5]])('a share taken on a phone 5 min %s is recorded at the station\'s time', async (_case, min) => {
-  const shared = Date.parse('2026-12-23T01:00:00Z'), now = Date.now(), addJournal = vi.fn(async () => 'row')
+  const shared = Date.parse('2026-12-23T01:00:00Z'), now = Date.now(), addJournal = vi.fn(async () => STORED)
   noteServerTime(new Date(now - min * 60_000).toISOString(), now, now)
   box.items = [{ ...FIRST, at: shared + min * 60_000, incident: 'i1' }]
   try {
     renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
     await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.anything(), '2026-12-23T01:00:00.000Z', []))
   } finally { resetServerClock() }
+})
+
+it.each(['a new row', 'a row already written', 'a row from «Neuer Eintrag»'])('stays in the box while the phone could not store it: %s', async (way) => {
+  const addJournal = vi.fn(async () => ({ rowId: 'row', stored: async () => false })), completeRow = vi.fn(async () => false)
+  box.items = [{ ...FIRST, files: ['f'], incident: way.startsWith('a row from') ? undefined : 'i1' }]
+  box.read.mockResolvedValue(photo())
+  const { result } = renderHook(() => useSharedIn({
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, completeRow, openComposer: vi.fn(),
+    rowOf: () => (way === 'a row already written' ? WRITTEN : undefined),
+  }))
+  if (way.startsWith('a row from')) {
+    await waitFor(() => expect(result.current.draft?.id).toBe('s1'))
+    act(() => result.current.settle('unstored', 's1'))
+    // its row is there: «Neuer Eintrag» does not start with it again
+    expect(result.current.draft).toBeNull()
+  } else await waitFor(() => expect(way === 'a new row' ? addJournal : completeRow).toHaveBeenCalled())
+  await act(async () => undefined)
+  expect(box.removed).toEqual([])
 })

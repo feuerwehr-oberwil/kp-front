@@ -41,6 +41,10 @@ import type { WorkspaceMode, PhotoRow } from './types'
  *  save's pill instead of adding a second «Auf Karte setzen». */
 export const JOURNAL_SAVED_KIND = 'journal-saved'
 
+/** A row the composer wrote. `stored`: this device or the server holds it and all its files – false
+ *  when the device refused one, which then waits in page memory only. */
+export interface WrittenRow { rowId: string; stored: () => Promise<boolean> }
+
 export interface UseJournalWritersInputs {
   building: BuildingDoc | null
   /** the Verlauf steps aside for the place it points at, where it covers it */
@@ -67,9 +71,9 @@ export interface UseJournalWritersInputs {
   composerOpenedAtRef: RefObject<string | null>
   activePlanId: string
   /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
-  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number, file?: File) => Promise<void>
+  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number, file?: File) => Promise<boolean>
   queueFiles: (rowId: string, files: JournalFile[]) => Promise<boolean>
-  uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
+  uploadAudioForRow: (rowId: string, localUrl: string) => Promise<boolean>
   player: { row: TimelineEvent; seekSec?: number } | null
   timeline: TimelineEvent[]
   running: boolean
@@ -147,12 +151,12 @@ export function useJournalWriters({
   }
 
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
-  // current view so the row becomes a clickable, located marker. Hands back the row's id – the
+  // current view so the row becomes a clickable, located marker. Hands back the row – the
   // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
   // `photoAt`: a quick photo or Tafel row stamped at its own pick, not a composer
   // save – it neither reads the composer's open time nor closes the composer the user may have
   // opened while the picture was being prepared.
-  const addJournal = async (d: JournalDraft, photoAt?: string, picked?: readonly File[]): Promise<string> => {
+  const addJournal = async (d: JournalDraft, photoAt?: string, picked?: readonly File[]): Promise<WrittenRow> => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
     const rowId = d.rowId ?? newRowId('j')
@@ -277,7 +281,7 @@ export function useJournalWriters({
     if (picked) await Promise.all(captures)
     // The composer closes when this resolves: the documents are on this device by then.
     await queued
-    return rowId
+    return { rowId, stored: async () => (await Promise.all([journal.stored(rowId), queued ?? true, ...captures])).every(Boolean) }
   }
 
   const playerRow = player?.row ?? null
@@ -397,7 +401,7 @@ export function useJournalWriters({
     const urls = files.map((f) => URL.createObjectURL(f))
     return holdCapture(incidentMeta.id, async () => {
       await Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      return addJournal({ text: '', photoUrls: urls }, photoAt, files)
+      return (await addJournal({ text: '', photoUrls: urls }, photoAt, files)).rowId
     })
   }
   const onQuickPhotoPicked = (e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>) => {

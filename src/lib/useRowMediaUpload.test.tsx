@@ -159,7 +159,7 @@ describe('useRowMediaUpload · completeRow', () => {
 
   it.each<[string, Partial<TimelineEvent>, unknown[], boolean, number[], number]>([
     ['nothing arrived: every file', {}, [], false, [0, 1], 1],
-    ['one picture is queued: the other one, and the document', {}, [{ rowId: row.id, kind: 'photo', slot: 0, status: 'pending' }], false, [1], 1],
+    ['one picture is queued: the other one, and the document', {}, [{ rowId: row.id, kind: 'photo', slot: 0, status: 'pending', blob: new Blob(['a']) }], false, [1], 1],
     ['one is linked, its receipt still queued: the other one', { photoUrls: ['/m/a'], files: [{ name: 'plan.pdf', url: '/m/p' }] },
       [{ rowId: row.id, kind: 'photo', slot: 0, status: 'uploaded', url: '/m/a' }], false, [1], 0],
     ['all are linked: none', { photoUrls: ['/m/a', '/m/b'], files: [{ name: 'plan.pdf', url: '/m/p' }] }, [], false, [], 0],
@@ -168,9 +168,18 @@ describe('useRowMediaUpload · completeRow', () => {
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
     queued.items = items
     const { hook, media, swapPhoto } = setup([])
-    await hook.result.current.completeRow({ ...row, ...over }, photos, [plan], edited)
+    expect(await hook.result.current.completeRow({ ...row, ...over }, photos, [plan], edited)).toBe(true)
     expect(slots(media)).toEqual(wanted)
     expect(swapPhoto.mock.calls.map((c) => c[3].slot)).toEqual(over.photoUrls ? wanted.slice(0, items.length ? undefined : 0) : wanted)
     expect(media.enqueueFiles).toHaveBeenCalledTimes(documents)
+  })
+
+  it.each(['the pictures', 'the document', 'a picture queued without its bytes'])('says when the phone does not hold everything: %s', async (what) => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
+    queued.items = what.endsWith('bytes') ? [{ rowId: row.id, kind: 'photo', slot: 0, status: 'failed', blob: null }] : []
+    const { hook, media } = setup([])
+    if (what === 'the pictures') media.enqueue.mockResolvedValue(false)
+    if (what === 'the document') media.enqueueFiles.mockResolvedValue(false)
+    expect(await hook.result.current.completeRow(row, photos, [plan], false)).toBe(false)
   })
 })

@@ -1,7 +1,7 @@
 // What other apps shared into this one (lib/native/features · Inbox) reaches the Verlauf. A share
 // whose sheet named THIS Einsatz becomes a row by itself; any other – another Einsatz, a recording
 // that needs its start time – opens «Neuer Eintrag» with everything in it, and the person decides.
-// It leaves the phone's box only once its row is written.
+// It leaves the phone's box only once its row and all its files are stored here or with the server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { classifyPick, validateFileImport } from '../audioImport'
@@ -14,17 +14,19 @@ import { sharedRowId } from './sharedRowId'
 import type { JournalDraft } from '../../components/JournalComposer'
 import type { TimelineEvent } from '../../types'
 
+/** Was the row of a share written? `unstored`: yes, but the phone could not store all of it. */
+export type SharedWritten = boolean | 'unstored'
 export interface SharedDraft { id: string; note: string; files: File[] }
 
 export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, completeRow, openComposer }: {
   incidentId: string; title: string
   /** this session writes the Verlauf */
   canWrite: boolean
-  addJournal: (draft: JournalDraft, at: string, photos: readonly File[]) => Promise<unknown>
+  addJournal: (draft: JournalDraft, at: string, photos: readonly File[]) => Promise<{ stored: () => Promise<boolean> }>
   /** this row, when the Verlauf holds it */
   rowOf: (id: string) => TimelineEvent | undefined
-  /** queue the files such a row still misses (lib/useRowMediaUpload) */
-  completeRow: (row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => Promise<void>
+  /** queue the files such a row still misses (lib/useRowMediaUpload); true = all of it is stored */
+  completeRow: (row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => Promise<boolean>
   openComposer: () => void
 }) {
   const on = has('Inbox') && canWrite
@@ -49,10 +51,11 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, co
       await Promise.all(photos.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
       if (gone) { urls.forEach((url) => URL.revokeObjectURL(url)); return false }
       const documents = files.filter((f) => classifyPick(f) === 'file')
-      // with the pictures it resolves once they are in the media queue – only then may the box let go
-      await latest.current.addJournal({
+      const row = await latest.current.addJournal({
         rowId, text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
       }, new Date(share.at - deviceAheadMs()).toISOString(), photos)
+      // the box is its only safe copy until then; the next start completes the row from it
+      if (!await row.stored()) { toast(appConfig.copy.journal.sharedKept, { icon: 'clock' }); return true }
       await Inbox.remove({ ids: [share.id] })
       toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
       return true
@@ -76,9 +79,9 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, co
             // the app ended between the row and the box, maybe before the row's files were queued
             const written = latest.current.rowOf(sharedRowId(share.id))
             if (written) {
-              await latest.current.completeRow(written, files.filter((f) => classifyPick(f) === 'photo'),
+              const stored = await latest.current.completeRow(written, files.filter((f) => classifyPick(f) === 'photo'),
                 files.filter((f) => classifyPick(f) === 'file' && validateFileImport(f).ok), share.incident !== incidentId || !fits)
-              await Inbox.remove({ ids: [share.id] })
+              if (stored) await Inbox.remove({ ids: [share.id] })
               continue
             }
             if (share.incident === incidentId && fits) { if (!await write(share, files)) { missed.push(share.id); return } }
@@ -108,14 +111,17 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, co
   /** The sheet that held it is closed: `written` = the row of share `id` exists (another one may
    *  have come in while it was being written, and stays). Without a row the share stays
    *  what «Neuer Eintrag» starts with: the kept draft holds its text, and a row written from that
-   *  later must empty the box too, or the next start offers it a second time. */
-  const settle = useCallback((written: boolean, id = open.current) => {
+   *  later must empty the box too, or the next start offers it a second time. `unstored`: it is not
+   *  offered again, and stays in the box for the next start to complete its row. */
+  const settle = useCallback((written: SharedWritten, id = open.current) => {
     if (!id) return
+    const close = () => { if (open.current === id) { open.current = null; setDraft(null) } }
     const remove = () => {
-      if (open.current === id) { open.current = null; setDraft(null) }
+      close()
       void Inbox.remove({ ids: [id] }).catch(() => undefined)
     }
-    if (written) remove()
+    if (written === 'unstored') { close(); toast(appConfig.copy.journal.sharedKept, { icon: 'clock' }) }
+    else if (written) remove()
     else toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
   }, [])
   return { draft, settle }

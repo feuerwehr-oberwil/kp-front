@@ -1426,6 +1426,14 @@ describe('JournalComposer · something shared into the phone app', () => {
     expect(onSharedSettled.mock.calls).toEqual([[false], [true, 's1']])
   })
 
+  it('says when its row was written but could not be stored on the phone', async () => {
+    const onSharedSettled = vi.fn(), onClose = vi.fn()
+    render(<JournalComposer onSubmit={vi.fn(async () => false)} onClose={onClose} shared={{ ...shared, files: [] }} onSharedSettled={onSharedSettled} />)
+    send()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(onSharedSettled.mock.calls).toEqual([['unstored', 's1']])
+  })
+
   it('settles the share it wrote, not one that came in during the save', async () => {
     const onSharedSettled = vi.fn()
     let written!: () => void

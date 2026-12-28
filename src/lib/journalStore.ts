@@ -962,6 +962,15 @@ export class JournalStore {
     queueMicrotask(() => this.writeSnapshot())
   }
 
+  /** Is this row safe: with the server, or in this device's store? Waits for the writes under way. */
+  async stored(id: string): Promise<boolean> {
+    if (this.initializing) await this.initializing
+    while (this.persisting) await this.landed()
+    const { rows, sent } = this.state
+    if (rows.some((r) => r.row.id === id) || sent?.some((r) => r.row.id === id)) return true
+    return this.cacheDurable && !this.disposed && this.knownIds().has(id)
+  }
+
   /** Issue the owed write NOW, and resolve once every write issued so far has landed. */
   private landed(): Promise<void> {
     this.writeSnapshot()

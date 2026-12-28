@@ -21,7 +21,7 @@ import { canScan, Capture, has, nativeFile, type PlacedPhoto } from '../lib/nati
 import { sayRefused } from '../lib/native/sayRefused'
 import { useDictation } from '../lib/native/useDictation'
 import { sharedRowId } from '../lib/native/sharedRowId'
-import type { SharedDraft } from '../lib/native/useSharedIn'
+import type { SharedDraft, SharedWritten } from '../lib/native/useSharedIn'
 import {
   MAX_AUDIO_UPLOAD_MB,
   MAX_FILE_UPLOAD_MB,
@@ -172,7 +172,8 @@ function dayLabel(day: string): string {
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
 export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms, shared, onSharedSettled }: {
-  onSubmit: (d: JournalDraft) => void | Promise<void>
+  /** false = the row is written, but this device could not store all of it */
+  onSubmit: (d: JournalDraft) => void | Promise<boolean | void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
    *  than a free-standing entry. Deliberately the ORDINARY composer — a Meldung then gets
@@ -204,7 +205,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
    *  It is given again as long as it waits. Told whether its row was written when the sheet goes. */
   shared?: SharedDraft
-  onSharedSettled?: (written: boolean, id?: string) => void
+  onSharedSettled?: (written: SharedWritten, id?: string) => void
 
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
@@ -757,10 +758,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     try {
       // one row per share, also when the app ended before the share was taken out of the phone's box
       const saved = onSubmit(sharedId ? { ...draft, rowId: sharedRowId(sharedId) } : draft)
-      if (saved) await saved
+      const stored = saved && await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)
-      if (sharedId) onSharedSettled?.(true, sharedId)
+      if (sharedId) onSharedSettled?.(stored === false ? 'unstored' : true, sharedId)
       // one that came in while this one was being written is not in this row: it keeps waiting
       if (taken.current && taken.current !== sharedId) onSharedSettled?.(false)
       onClose()

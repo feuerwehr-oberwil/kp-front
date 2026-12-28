@@ -5,7 +5,7 @@ import type { Dropper, UndoDomain } from './undoTimeline'
 import { recordKey, type RecordKey } from './undoKeys'
 import type { MediaQueueApi } from './useMediaQueue'
 import { prepareUploadImage } from './imagePrep'
-import { isReceipt, listMediaQueue } from './mediaQueue'
+import { isMediaQueueDurable, isReceipt, listMediaQueue } from './mediaQueue'
 import { mintLocalThumb } from './mediaUrl'
 import { newId } from './ids'
 import { holdCapture } from './tabLock'
@@ -58,9 +58,10 @@ export function useRowMediaUpload({
    * without its picture or voice memo while the badge said «gespeichert».
    * `slot` is the photo's place in the row as captured (mediaQueue · slot). Row and slot name the
    * upload, so a picture queued a second time (`completeRow`) is the same file for the server.
+   * Resolves whether the device holds its bytes until the upload.
    */
   const queueRowCapture = useCallback((rowId: string, localUrl: string, kind: 'photo' | 'audio', slot?: number, file?: File) => holdCapture(incidentId, async () => {
-    if (!canWriteRecord) return
+    if (!canWriteRecord) return false
     let blob: Blob | null
     try {
       // A picker already handed us the bytes. Only a URL-only draft needs a lookup.
@@ -72,8 +73,9 @@ export function useRowMediaUpload({
     } catch { blob = null }
     // a photo is keyed by its own blob: URL — a row-wide key made each photo of a multi-photo row
     // evict the previous one; a Sprachnotiz is one per row (mediaQueue · mediaQueueId)
-    await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, serverNowIso(), kind === 'photo' ? localUrl : undefined, undefined, slot == null ? undefined : photoUploadId(rowId, slot), slot)
+    const stored = await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, serverNowIso(), kind === 'photo' ? localUrl : undefined, undefined, slot == null ? undefined : photoUploadId(rowId, slot), slot)
     void media.flush()
+    return stored && blob !== null
   }), [incidentId, canWriteRecord, media])
   /** picture `slot` of the row's list */
   const uploadPhotoForRow = useCallback((rowId: string, localUrl: string, slot: number, file?: File) => queueRowCapture(rowId, localUrl, 'photo', slot, file), [queueRowCapture])
@@ -82,23 +84,27 @@ export function useRowMediaUpload({
 
   /** Queue what a written row still misses of its `photos` and `documents`: the app can end after the
    *  row is stored and before its files are. `edited`: a person finished the entry and may have taken
-   *  files out of it, so only a row without any gets them. */
+   *  files out of it, so only a row without any gets them. Resolves whether the device or the server
+   *  holds all of them. */
   const completeRow = useCallback((row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => holdCapture(incidentId, async () => {
-    if (!canWriteRecord) return
+    if (!canWriteRecord) return false
     const queued = (await listMediaQueue(incidentId)).filter((i) => i.rowId === row.id)
     const receipts = new Set(queued.filter(isReceipt).map((i) => i.url))
     const linked = rowPhotos(row).filter((url) => !url.startsWith('blob:') && !receipts.has(url)).length
-    if (edited && (queued.length || linked || row.files?.length)) return
+    const held = () => isMediaQueueDurable(incidentId) && queued.every((i) => isReceipt(i) || i.blob instanceof Blob)
+    let stored = true
+    if (edited && (queued.length || linked || row.files?.length)) return held()
     if (documents.length && !row.files?.length && !queued.some((i) => i.kind === 'file')) {
-      await media.enqueueFiles(row.id, documents.map((file) => ({ file, url: URL.createObjectURL(file) })), serverNowIso())
+      stored = await media.enqueueFiles(row.id, documents.map((file) => ({ file, url: URL.createObjectURL(file) })), serverNowIso())
     }
     const missing = [...photos.entries()].filter(([slot]) => !queued.some((i) => i.kind === 'photo' && i.slot === slot))
-    if (missing.length <= linked) return
+    if (missing.length <= linked) return stored && held()
     const captures = missing.map(([slot, file]) => ({ slot, file, url: URL.createObjectURL(file) }))
     await Promise.all(captures.map(({ url, file }) => mintLocalThumb(url, file)))
     // some are linked, and which ones only the server knows: those show once their upload answered
     if (!linked) for (const { url, slot } of captures) swapPhoto(row.id, '', url, { slot })
-    await Promise.all(captures.map(({ url, slot, file }) => queueRowCapture(row.id, url, 'photo', slot, file)))
+    const taken = await Promise.all(captures.map(({ url, slot, file }) => queueRowCapture(row.id, url, 'photo', slot, file)))
+    return stored && taken.every(Boolean) && held()
   }), [incidentId, canWriteRecord, media, swapPhoto, queueRowCapture])
 
   /**

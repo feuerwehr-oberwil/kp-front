@@ -2428,7 +2428,8 @@ function IncidentWorkspaceView({
   // the phone apps: what another app shared into this one
   const sharedIn = useSharedIn({
     incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
-    addJournal, rowOf: (id) => timeline.find((row) => row.id === id), completeRow, openComposer: () => { setNoteOn(null); setComposerOpen(true) },
+    addJournal, rowOf: (id) => timeline.find((row) => row.id === id),
+    completeRow: async (row, ...files) => await completeRow(row, ...files) && journal.stored(row.id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({
