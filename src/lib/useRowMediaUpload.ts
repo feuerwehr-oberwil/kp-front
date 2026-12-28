@@ -84,8 +84,9 @@ export function useRowMediaUpload({
 
   /** Queue what a written row still misses of its `photos` and `documents`: the app can end after the
    *  row is stored and before its files are. `edited`: a person finished the entry and may have taken
-   *  files out of it, so only a row without any gets them. Resolves whether the device or the server
-   *  holds all of them. */
+   *  files out of it, so nothing is filed when the row's own count (`shared`) differs from the share's;
+   *  a row without that count gets them only while it has none. Resolves whether the device or the
+   *  server holds all of them. */
   const completeRow = useCallback((row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => holdCapture(incidentId, async () => {
     if (!canWriteRecord) return false
     const queued = (await listMediaQueue(incidentId)).filter((i) => i.rowId === row.id)
@@ -95,7 +96,7 @@ export function useRowMediaUpload({
     let stored = true
     // counts that match the share: nothing was taken out, and the missing slots are known
     const said = row.shared
-    if ((said ? said.photos !== photos.length || said.files !== documents.length : edited) && (queued.length || linked || row.files?.length)) {
+    if (said ? said.photos !== photos.length || said.files !== documents.length : edited && (queued.length || linked || row.files?.length)) {
       const filed = queued.filter((i) => i.kind === 'file').length + (row.files ?? []).filter((f) => !f.url.startsWith('blob:') && !receipts.has(f.url)).length
       return held() && (!said || (queued.filter((i) => i.kind === 'photo').length + linked >= said.photos && filed >= said.files))
     }

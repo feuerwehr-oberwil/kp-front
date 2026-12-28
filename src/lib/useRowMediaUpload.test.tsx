@@ -188,6 +188,16 @@ describe('useRowMediaUpload · completeRow', () => {
     expect(slots(media)).toEqual([1])
   })
 
+  it('never files a picture the person took out, also when none was queued before the app ended', async () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
+    queued.items = []
+    const { hook, media } = setup([])
+    expect(await hook.result.current.completeRow({ ...row, shared: { photos: 1, files: 0 } }, photos, [plan], true)).toBe(false)
+    expect(await hook.result.current.completeRow({ ...row, shared: { photos: 0, files: 0 } }, photos, [plan], true)).toBe(true)
+    expect(slots(media)).toEqual([])
+    expect(media.enqueueFiles).not.toHaveBeenCalled()
+  })
+
   it.each(['the pictures', 'the document', 'a picture queued without its bytes'])('says when the phone does not hold everything: %s', async (what) => {
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
     queued.items = what.endsWith('bytes') ? [{ rowId: row.id, kind: 'photo', slot: 0, status: 'failed', blob: null }] : []
