@@ -13,6 +13,7 @@ nobody ever touched.
 """
 
 import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -510,6 +511,37 @@ async def test_a_position_that_is_not_wgs84_costs_no_alarm(
     assert r.status_code in (200, 201), r.text
     inc = (await db_session.execute(select(Incident))).scalar_one()
     assert (float(inc.lat), float(inc.lng)) == (47.524, 7.570)
+
+
+@pytest.mark.parametrize("door", ["alarms", "divera", "firehub"])
+async def test_texts_no_database_stores_cost_no_alarm(client, alarm_secret, db_session, monkeypatch, door):
+    """A zero byte answered 500 and half an emoji 422, and the alarm was lost."""
+
+    async def no_hit(_addr):
+        return None
+
+    monkeypatch.setattr("app.alarms.geocode", no_hit)
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    alarm = {"title": "Brand\x00 im \ud83dKeller", "address": "Bachweg\x00 17"}
+    url, body = {
+        "alarms": ("/api/alarms", {**alarm, "text": "Rauch\x00 \ud83d", "number": "E\x007"}),
+        "divera": ("/api/divera/webhook", {**alarm, "id": 77, "text": "Rauch\x00 \ud83d", "number": "E\x007"}),
+        "firehub": (
+            "/api/firehub/webhook",
+            {
+                "operation": {"opsID": 77, "title": alarm["title"], "street": alarm["address"]},
+                "trigger": {"action": "start"},
+            },
+        ),
+    }[door]
+    secret = "hook-secret-123" if door == "divera" else "alarm-secret-123"
+    # escaped by hand, as a sender does: httpx cannot encode half an emoji
+    r = await client.post(
+        url, params={"secret": secret}, content=json.dumps(body), headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code in (200, 201), r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (inc.title, inc.address) == ("Brand im Keller", "Bachweg 17")
 
 
 def test_a_broken_address_answer_is_no_hit():
