@@ -93,7 +93,12 @@ export function useRowMediaUpload({
     const linked = rowPhotos(row).filter((url) => !url.startsWith('blob:') && !receipts.has(url)).length
     const held = () => isMediaQueueDurable(incidentId) && queued.every((i) => isReceipt(i) || i.blob instanceof Blob)
     let stored = true
-    if (edited && (queued.length || linked || row.files?.length)) return held()
+    // counts that match the share: nothing was taken out, and the missing slots are known
+    const said = row.shared
+    if ((said ? said.photos !== photos.length || said.files !== documents.length : edited) && (queued.length || linked || row.files?.length)) {
+      const filed = queued.filter((i) => i.kind === 'file').length + (row.files ?? []).filter((f) => !f.url.startsWith('blob:') && !receipts.has(f.url)).length
+      return held() && (!said || (queued.filter((i) => i.kind === 'photo').length + linked >= said.photos && filed >= said.files))
+    }
     if (documents.length && !row.files?.length && !queued.some((i) => i.kind === 'file')) {
       stored = await media.enqueueFiles(row.id, documents.map((file) => ({ file, url: URL.createObjectURL(file) })), serverNowIso())
     }

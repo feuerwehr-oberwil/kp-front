@@ -174,6 +174,20 @@ describe('useRowMediaUpload · completeRow', () => {
     expect(media.enqueueFiles).toHaveBeenCalledTimes(documents)
   })
 
+  it('files the second picture of a finished entry that was written with both, and keeps the share when it cannot know which one is missing', async () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
+    queued.items = [{ rowId: row.id, kind: 'photo', slot: 0, status: 'pending', blob: new Blob(['a']) }]
+    const { hook, media } = setup([])
+    expect(await hook.result.current.completeRow({ ...row, shared: { photos: 2, files: 0 } }, photos, [], true)).toBe(true)
+    expect(slots(media)).toEqual([1])
+    const more = [...photos, new File(['c'], 'c.jpg', { type: 'image/jpeg' })]
+    // one of the three was taken out, and one of the two is there
+    expect(await hook.result.current.completeRow({ ...row, shared: { photos: 2, files: 0 } }, more, [], true)).toBe(false)
+    // …and one of one is all of it
+    expect(await hook.result.current.completeRow({ ...row, shared: { photos: 1, files: 0 } }, more, [], true)).toBe(true)
+    expect(slots(media)).toEqual([1])
+  })
+
   it.each(['the pictures', 'the document', 'a picture queued without its bytes'])('says when the phone does not hold everything: %s', async (what) => {
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
     queued.items = what.endsWith('bytes') ? [{ rowId: row.id, kind: 'photo', slot: 0, status: 'failed', blob: null }] : []

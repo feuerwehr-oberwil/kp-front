@@ -773,6 +773,9 @@ export interface TimelineEvent {
    *  the station gave its tablet, not a proof; absent on rows from before, from a device without a
    *  name, and on the server's own rows. */
   device?: string
+  /** A row made from something shared into the phone app: how many files it was written with, so a
+   *  start after a crash can tell whether one is still missing (useRowMediaUpload · completeRow). */
+  shared?: { photos: number; files: number }
 }
 
 /** `'info'` · `'auftrag'` (Befehlsgebung) · `'sofort'` (Sofortmassnahme). See TimelineEvent. */

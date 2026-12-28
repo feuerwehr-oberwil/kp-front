@@ -225,6 +225,7 @@ export function useJournalWriters({
       // where each picture was taken (EXIF, read at the pick — lib/photoGeo); absent when none knows
       photoGeo: photoGeo,
       files: files?.map(({ file, url }) => ({ name: file.name, url })),
+      ...(d.rowId ? { shared: { photos: photoUrls.length, files: files?.length ?? 0 } } : {}),
       // an imported memo lands at its confirmed recording start; everything else at composer-open
       at: (imported ? d.audioMeta?.startedAt : undefined) ?? photoAt ?? composerOpenedAtRef.current ?? undefined,
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? activePlanId : undefined,

@@ -59,3 +59,10 @@ describe('addJournal · stored', () => {
     expect(given.journal.stored).toHaveBeenCalledWith(rowId)
   })
 })
+
+it('addJournal notes on the row of a share how many files it was written with, and on no other row', async () => {
+  const { addJournal, given } = writers()
+  await addJournal({ rowId: 'es1-j', text: '', photoUrls: ['blob:p', 'blob:q'], files: [new File(['x'], 'plan.pdf')] })
+  await addJournal({ text: '', photoUrls: ['blob:p'] })
+  expect(given.pushEvent.mock.calls.map(([row]) => row.shared)).toEqual([{ photos: 2, files: 1 }, undefined])
+})
