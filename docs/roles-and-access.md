@@ -318,6 +318,7 @@ On a Windows PC [`scripts/monitor-kiosk.ps1`](../scripts/monitor-kiosk.ps1) keep
 2. On the PC, sign in as the user the screen runs under. That user must be an administrator.
 3. Run `powershell -ExecutionPolicy Bypass -File monitor-kiosk.ps1 -Install -Station https://<station>`
    as administrator. Paste the set-up link when the script asks for it.
+   The script asks the station about the link first. If the station refuses it, the script asks again.
 4. Restart the PC. The monitor must come up by itself. For that, Windows must sign in by itself.
 
 ## Signing in with Microsoft (optional)
