@@ -24,6 +24,7 @@
 .job-created .adm-card-cap { margin: 0; }
 .job-new { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .job-new > .adm-input { flex: 1 1 220px; }
+.job-new > .adm-select { flex: none; width: 200px; } /* its options in full, beside the tick */
 
 @media (max-width: 760px) {
   .job-row { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
