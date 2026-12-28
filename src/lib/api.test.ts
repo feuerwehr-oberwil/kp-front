@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getEventListeners } from 'node:events'
 import { execFileSync } from 'node:child_process'
-import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable, setRequestAccount } from './api'
+import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable, setCreateQueue, setRequestAccount } from './api'
 import { listReference, readReferenceDocument } from './api/reference'
 import { resetConnectivityForTests } from './connectivity'
 import { resetServerClock, serverClockOffsetMs } from './serverClock'
@@ -385,6 +385,21 @@ describe('request — transparent 401 refresh + retry', () => {
       await first
       expect(await write).toBe(401)
       expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/journal'))).toHaveLength(first ? 0 : 1)
+    })
+
+    it('a write that waited for its Einsatz to be created stays with its account', async () => {
+      let created!: (there: boolean) => void
+      setCreateQueue({ pendingCreate: () => () => new Promise((done) => { created = done }) })
+      try {
+        fetchMock.mockImplementation(async () => json({ ok: 1 }))
+        const write = apiPost('/api/incidents/x/journal', {}).then(() => 'sent', (e: ApiError) => e.status)
+        await vi.waitFor(() => expect(created).toBeDefined())
+        setCreateQueue(null)
+        setRequestAccount('user-b')
+        created(true)
+        expect(await write).toBe(401)
+        expect(fetchMock).not.toHaveBeenCalled()
+      } finally { setCreateQueue(null) }
     })
 
     it('a renewal that names no user holds the writes until the app knows who is signed in, also the same user', async () => {

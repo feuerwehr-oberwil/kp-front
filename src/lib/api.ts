@@ -386,6 +386,9 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
   /** this write is not of the account whose cookie goes with it: its queue keeps the work */
   const notMine = () => !isRead(init) && (foreign || (mine !== null && account !== mine))
   if (!isRead(init) && !isAuthPath && !linkPageOwnsSession()) {
+    // the wait for the Einsatz to be created can be long, so it comes before the checks
+    const create = createFirst(path, init)
+    if (create) await create
     // a renewal under way may bring another account's cookie; without a network it brings none
     if (refreshInFlight && isOnline()) await refreshInFlight
     if (notMine()) {
