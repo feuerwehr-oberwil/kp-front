@@ -45,6 +45,15 @@ describe('useSingleTap', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it('gives a press after the wait back to the host, but still swallows its click', () => {
+    const { open, result, at, tap } = setup()
+    tap('a', 0, 0)
+    vi.advanceTimersByTime(SINGLE_TAP_WAIT_MS)
+    expect(result.current.down(at(0, 450))).toBe(false)
+    result.current.tap('a')
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it('takes the later of two quick taps on different places', () => {
     const { open, tap } = setup()
     tap('a', 0, 0)

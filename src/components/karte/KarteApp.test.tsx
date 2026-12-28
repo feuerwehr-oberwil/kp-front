@@ -518,6 +518,16 @@ describe('KarteApp', () => {
           expect(opened(), `a double tap (${type}) selects nothing`).toBeNull()
         }
       }
+      // a right click before it is no first tap
+      act(() => { canvas.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 2, clientX: 200, clientY: 200 }), { pointerType: 'mouse' })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 2, clientX: 200, clientY: 200 })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 200 })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 200, clientY: 200 })) })
+      act(() => lastMap().onMapClick([at.lng, at.lat]))
+      await wait()
+      expect(opened(), 'a click after a right click opens').toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+      expect(opened()).toBeNull()
       // the keyboard is not blocked by the pair before it
       fireEvent.click(mark(), { detail: 0 })
       expect(opened()).toBeTruthy()

@@ -11,11 +11,13 @@ type PressAt = Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'>
 /**
  * Tells a single tap from the first half of a double tap or of tap-and-drag, on a surface where
  * those zoom (lib/tapDragZoom, finger and mouse alike) and a tap opens something. The host reports
- * every press (`down`, true = it follows a tap: the zoom's, not a tap of its own) and every quick,
+ * every press (`down`, true = a tap still waits: the press is the zoom's. After the wait the zoom may
+ * still take it, so its click opens nothing, but a still hold is the host's again) and every quick,
  * still release (`up`; `settled` runs when the wait is over), and hands each click to `tap`, which
  * calls the latest `open` once no second press came. A click without a quick press before it (a
- * long hold) opens at once; a keyboard click is the host's to open without `tap`. A press outside `box()` drops the waiting tap: what is
- * pressed there is the newer wish. Used by the Karte (karte/useKartePointer · useMapPress).
+ * long hold) opens at once; a keyboard click is the host's to open without `tap`. A press outside
+ * `box()` drops the waiting tap: what is pressed there is the newer wish. Used by the Karte
+ * (karte/useKartePointer · useMapPress).
  */
 export function useSingleTap<T>(open: (what: T) => void, box: () => Node | null | undefined) {
   const latest = useLatest({ open, box })
@@ -38,12 +40,13 @@ export function useSingleTap<T>(open: (what: T) => void, box: () => Node | null 
   const down = (e: PressAt): boolean => {
     const s = st.current
     window.clearTimeout(s.settle)
-    s.second = !!s.last && e.timeStamp - s.last.timeStamp <= TAP_GAP_MS
-      && Math.hypot(e.clientX - s.last.clientX, e.clientY - s.last.clientY) <= TAP_MAX_DIST_PX
+    const { last } = s
+    const gap = last ? e.timeStamp - last.timeStamp : Infinity
+    s.second = !!last && gap <= TAP_GAP_MS && Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) <= TAP_MAX_DIST_PX
     if (s.second) window.clearTimeout(s.wait)
     s.last = null
     s.quick = false
-    return s.second
+    return s.second && gap <= SINGLE_TAP_WAIT_MS
   }
   const up = (e: PressAt, settled: () => void) => {
     const s = st.current

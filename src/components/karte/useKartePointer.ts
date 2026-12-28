@@ -182,6 +182,7 @@ export function useMapPress(p: {
     }
     box.addEventListener('pointerdown', (e) => {
       end()
+      if (e.button) return // a right click is no half of a double tap
       const press = taps.current.tapDown(e) ? null : pressDown.current(e)
       const down = { x: e.clientX, y: e.clientY, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.pin?.() }, LONG_PRESS_MS) }
       live = down
