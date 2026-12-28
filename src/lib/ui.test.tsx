@@ -1,25 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MAX_TOASTS, Overlays, toast, undoToast, updateToast, dismissToast, confirmDialog, openPhoto } from './ui'
 import { noteRemoteChanges } from './undoKeys'
 import { appConfig } from '../config/appConfig'
+import { clearToasts } from '../test/clearToasts'
 
-afterEach(async () => {
-  // toasts leave in two phases now (mark `.out`, remove .16s later) and the store is
-  // module-level — no pill may leak into the next test, fading or standing. A fake clock
-  // flushes its own exits; on real timers a running exit ends by itself (.16s).
-  if (vi.isFakeTimers()) act(() => { vi.runAllTimers() })
-  else await waitFor(() => expect(document.querySelector('.toast.out')).toBeNull())
-  cleanup()
-  // what still stands (a pill on a real clock, a held one): a host without toasts clears the
-  // store (`muteToasts`), and a fake clock plays those exits
-  vi.useFakeTimers({ shouldClearNativeTimers: true })
-  render(<Overlays toasts={false} />)
-  act(() => { vi.runAllTimers() })
-  cleanup()
-  vi.useRealTimers()
-})
+afterEach(clearToasts)
 
 describe('confirmDialog (Base UI AlertDialog)', () => {
   it('shows the message and resolves true when the confirm action is clicked', async () => {

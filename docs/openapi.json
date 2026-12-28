@@ -17545,6 +17545,28 @@
       },
       "AlarmIn": {
         "properties": {
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
           "source": {
             "type": "string",
             "maxLength": 16,
@@ -17595,28 +17617,6 @@
               }
             ],
             "title": "Address"
-          },
-          "lat": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lat"
-          },
-          "lng": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lng"
           },
           "type": {
             "anyOf": [
@@ -20140,6 +20140,28 @@
       },
       "DiveraTakeBody": {
         "properties": {
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
           "title": {
             "anyOf": [
               {
@@ -20194,7 +20216,14 @@
               }
             ],
             "title": "Address"
-          },
+          }
+        },
+        "type": "object",
+        "title": "DiveraTakeBody",
+        "description": "Optional EL corrections applied when taking a pool alarm into an incident.\n\nAll fields optional: an empty body takes the alarm verbatim (backwards-compatible),\nany field present overrides the mirrored Divera value. The wizard sends the reviewed\nfields so a wrong address/keyword/pin is fixed before the incident is born."
+      },
+      "DiveraWebhookPayload": {
+        "properties": {
           "lat": {
             "anyOf": [
               {
@@ -20216,14 +20245,7 @@
               }
             ],
             "title": "Lng"
-          }
-        },
-        "type": "object",
-        "title": "DiveraTakeBody",
-        "description": "Optional EL corrections applied when taking a pool alarm into an incident.\n\nAll fields optional: an empty body takes the alarm verbatim (backwards-compatible),\nany field present overrides the mirrored Divera value. The wizard sends the reviewed\nfields so a wrong address/keyword/pin is fixed before the incident is born."
-      },
-      "DiveraWebhookPayload": {
-        "properties": {
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -20265,28 +20287,6 @@
               }
             ],
             "title": "Address"
-          },
-          "lat": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lat"
-          },
-          "lng": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lng"
           },
           "ts_create": {
             "anyOf": [
@@ -20836,6 +20836,28 @@
       },
       "FireHubOperation": {
         "properties": {
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
           "opsID": {
             "type": "integer",
             "title": "Opsid"
@@ -20901,32 +20923,6 @@
               }
             ],
             "title": "Created"
-          },
-          "lat": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 90.0,
-                "minimum": -90.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lat"
-          },
-          "lng": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 180.0,
-                "minimum": -180.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lng"
           }
         },
         "type": "object",

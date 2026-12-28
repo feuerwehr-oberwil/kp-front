@@ -269,6 +269,9 @@ async def geocode_alarm(address: str) -> tuple[float, float] | None:
     except TimeoutError:
         logger.warning("Alarm geocode took over %s s – opening without a pin", ALARM_GEOCODE_TIMEOUT)
         return None
+    except Exception:  # whatever the address register answers, the alarm opens
+        logger.exception("Alarm geocode failed – opening without a pin")
+        return None
 
 
 async def create_incident_from_alarm(

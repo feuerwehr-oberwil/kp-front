@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
@@ -9,6 +9,7 @@ import { loadDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
 import type { MittelEntry } from '../types'
+import { clearToasts } from '../test/clearToasts'
 
 /** the PDF module, still loading until `ready()` */
 const pdf = vi.hoisted(() => {
@@ -21,6 +22,9 @@ vi.mock('../lib/reportPdfDirect', async () => {
   return { downloadDirectReportPdf: pdf.download }
 })
 
+// The page loads this chunk at its first save. Here it is loaded before, so no test pays for it.
+beforeAll(() => import('../lib/report'))
+
 // The empty crew poster (owner's mock pick kpf-04 C, 13.12.2026): it says that the list re-reads
 // by itself, when it last read, and offers the same read by hand.
 describe('CaptureApp · the empty poster', () => {
@@ -31,8 +35,8 @@ describe('CaptureApp · the empty poster', () => {
     vi.spyOn(captureApi, 'roster').mockResolvedValue([])
     vi.spyOn(captureApi, 'config').mockResolvedValue({})
   })
-  afterEach(() => {
-    cleanup()
+  afterEach(async () => {
+    await clearToasts()
     vi.restoreAllMocks()
     window.history.pushState({}, '', '/')
   })
@@ -83,8 +87,8 @@ describe('CaptureApp · the first read fails', () => {
     vi.spyOn(captureApi, 'roster').mockResolvedValue([])
     vi.spyOn(captureApi, 'config').mockResolvedValue({})
   })
-  afterEach(() => {
-    cleanup()
+  afterEach(async () => {
+    await clearToasts()
     vi.restoreAllMocks()
     window.history.pushState({}, '', '/')
   })
@@ -158,8 +162,8 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     })
     vi.spyOn(captureApi, 'appendJournal').mockResolvedValue({ latest_seq: 1 })
   })
-  afterEach(() => {
-    cleanup()
+  afterEach(async () => {
+    await clearToasts()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     sessionStorage.clear() // text drafts
@@ -405,7 +409,8 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     ))
   })
 
-  /** «Angaben» open: `type` leaves a text in a field, `during` runs steps while an earlier save hangs */
+  /** «Angaben» open: `type` leaves a text in a field, `during` runs steps while an earlier save hangs,
+   *  then lets that save go on – the test waits for the end it expects */
   const openAngaben = async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
@@ -415,7 +420,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
       fireEvent.change(field, { target: { value } })
       fireEvent.blur(field)
     }
-    const during = async (first: () => void, ...later: (() => void)[]) => {
+    const during = async (first: () => void, ...later: (() => void | Promise<void>)[]) => {
       const read = vi.mocked(captureApi.workspace).getMockImplementation()
       if (!read) throw new Error('missing read stub')
       let answer = () => {}
@@ -424,12 +429,10 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
       first()
       await waitFor(() => expect(captureApi.workspace).toHaveBeenCalledTimes(reads + 1))
       for (const step of later) {
-        step()
+        await step()
         await new Promise((done) => setTimeout(done, 20)) // time to overtake, if it could
       }
       answer()
-      await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalled())
-      await screen.findByText(C.autoSave)
     }
     return { type, during }
   }
@@ -441,9 +444,11 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     const retry = await screen.findByText<HTMLButtonElement>(C.retry)
     await during(
       () => { fireEvent.click(retry) },
-      () => { expect(retry.disabled).toBe(true) }, // one attempt at a time
+      () => waitFor(() => expect(retry.disabled).toBe(true)), // one attempt at a time
       () => { type(C.kurzberichtHead, 'Keller ausgepumpt') },
     )
+    await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)) // the old text, then the new one
+    await screen.findByText(C.autoSave)
     expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' })
     expect(screen.queryByText(C.retry)).toBeNull()
   })
@@ -455,8 +460,13 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     const retry = await screen.findByText(C.retry)
     await during(
       () => { fireEvent.click(retry) },
-      () => { fireEvent.change(screen.getByLabelText(C.kurzberichtHead), { target: { value: 'Keller ausgepumpt' } }) },
+      () => {
+        // the field saves by itself 1 s after the last key: on a slow machine that is within this test
+        vi.mocked(captureApi.workspace).mockImplementation(() => new Promise(() => {}))
+        fireEvent.change(screen.getByLabelText(C.kurzberichtHead), { target: { value: 'Keller ausgepumpt' } })
+      },
     )
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull()) // the retry is through
     expect(workspace.reportMeta).toMatchObject({ summary: 'Keller voll' })
     expect(loadDraft(sessionStorage, 'i1', 'summary')).toBe('Keller ausgepumpt')
   })
@@ -465,6 +475,8 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     workspace = { reportMeta: { summary: 'Keller voll' } }
     const { type, during } = await openAngaben()
     await during(() => { type(C.kontaktpersonTelefon, '061 000 00 00') }, () => { type(C.kurzberichtHead, '') })
+    await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)) // the number, then the emptied text
+    await screen.findByText(C.autoSave)
     expect(workspace.reportMeta).toEqual({ kontaktpersonTelefon: '061 000 00 00' })
   })
 
