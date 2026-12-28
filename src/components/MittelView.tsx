@@ -946,7 +946,8 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
   const [sourceId, setSourceId] = useState<string | undefined>(seedSource ? sources.find((x) => x.label === seedSource)?.id : kept.sourceId)
   const [sourceLabel, setSourceLabel] = useState<string | undefined>(seedSource ?? kept.sourceLabel)
   // the amount set here; null = untouched, and then the field shows what is recorded for this
-  // material, also when another device records some. Another material, unit or source ends it.
+  // material, also when another device records some. Another material, unit or source ends it; the
+  // same one picked again does not.
   const [typedMenge, setTypedMenge] = useState(seeded ? null : kept.menge)
   const menge = typedMenge ?? (currentMengeFor(entries, { materialId, label, unit, sourceId, sourceLabel }) || 1)
   useEffect(() => {
@@ -955,13 +956,14 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
 
   const pickMaterial = (val: string) => {
     const item = catalogue.find((c) => c.label === val)
-    setTypedMenge(null)
+    const nextUnit = unitLabel(item?.unit || unit || units[0] || appConfig.mittel.defaultUnit)
+    if (val !== label || item?.id !== materialId || nextUnit !== unitLabel(unit)) setTypedMenge(null)
     setMaterialId(item?.id)
     setLabel(val)
-    setUnit((u) => unitLabel(item?.unit || u || units[0] || appConfig.mittel.defaultUnit))
+    setUnit(nextUnit)
   }
   const pickSource = (val: string) => {
-    setTypedMenge(null)
+    if (val !== (sourceLabel ?? '')) setTypedMenge(null)
     if (!val) { setSourceId(undefined); setSourceLabel(undefined); return }
     const item = sources.find((x) => x.label === val)
     setSourceId(item?.id)
@@ -1017,7 +1019,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
           <label className="field-label">{M.unitLabel}</label>
           {/* the picker SHOWS «L» (unitLabel) but stores the catalogue's «l»: a picked «L» saved as-is
                     would be a different unit to mittelKey and split the line in two */}
-                <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => { setTypedMenge(null); setUnit(v.trim() === 'L' ? 'l' : v) }} />
+                <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => { if (unitLabel(v) !== unitLabel(unit)) setTypedMenge(null); setUnit(v.trim() === 'L' ? 'l' : v) }} />
         </div>
         {/* shown even where the station configured NO sources: with the free-text escape there
             is still something to pick, and «woher kam das» is worth recording either way */}
