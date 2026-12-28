@@ -118,12 +118,16 @@ export async function localIncidentList() {
  *  this goes up as an edit. */
 export async function createOrKeep(body: IncidentCreate, changed: Partial<IncidentCreate> = {}): Promise<IncidentFull> {
   const id = body.id ?? newId('incident')
-  const earlier = async (inc: IncidentFull) =>
-    Object.keys(changed).length ? apiPatch<IncidentFull>(`/api/incidents/${id}`, changed) : inc
+  const author = owner
+  const earlier = async (inc: IncidentFull) => {
+    if (!Object.keys(changed).length) return inc
+    // another account signed in during a wait: the edit is not theirs to send
+    if (author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
+    return apiPatch<IncidentFull>(`/api/incidents/${id}`, changed)
+  }
   if (body.id) await loaded
   const waiting = body.id && localIncident(id)
   if (waiting) return earlier(waiting)
-  const author = owner
   const offline = !!author && navigator.onLine === false
   const at = serverNowIso()
   // Keep the time of the start, even with an empty alarm time: a replay without one is refused.

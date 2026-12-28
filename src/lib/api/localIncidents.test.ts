@@ -332,3 +332,23 @@ it('an offline retry of a create that had reached the server publishes only what
   ])
   expect(writes[3][2]).toEqual({ address: 'Teststrasse 9' })
 })
+
+it.each(['the answer of the server', 'the drafts of the phone'])('another account signed in during the wait for %s: the correction is not sent', async (wait) => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c03', slow = wait.startsWith('the answer')
+  let reply!: (answer: Response) => void
+  const answer = new Promise<Response>((resolve) => { reply = resolve })
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    return !init?.method || init.method === 'GET' ? answer : Response.json({ id, path })
+  })
+  vi.stubGlobal('fetch', fetch)
+  setCreateOwner('first')
+  const create = createOrKeep({ id, title: 'Brand Dachstock' }, { address: 'Teststrasse 9' })
+  if (slow) await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+  setCreateOwner('second')
+  reply(Response.json({ id }))
+  await expect(create).rejects.toMatchObject({ status: 403 })
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([])
+  // whatever still went out names the account it came from, and the server refuses it for another
+  for (const [, init] of fetch.mock.calls.filter(([, i]) => i?.method === 'POST')) expect(new Headers(init?.headers).get('X-Create-Owner')).toBe('first')
+})
