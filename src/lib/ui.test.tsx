@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MAX_TOASTS, Overlays, toast, undoToast, updateToast, dismissToast, confirmDialog, openPhoto } from './ui'
 import { noteRemoteChanges } from './undoKeys'
 import { appConfig } from '../config/appConfig'
