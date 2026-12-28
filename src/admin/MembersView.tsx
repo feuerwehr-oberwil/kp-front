@@ -9,7 +9,7 @@ import { SearchField } from '../components/SearchField'
 import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { ActionMenu, Card, ConfirmPrompt, EmptyState, Field, StatusBadge, fmtDate } from './ui'
+import { ActionMenu, Card, ColorField, ConfirmPrompt, EmptyState, Field, StatusBadge, fmtDate } from './ui'
 import { useCellLabels } from './useCellLabels'
 import { RoleChoice, type MemberRole } from './RoleChoice'
 import { PinSheet } from './PinSheet'
@@ -157,21 +157,7 @@ function AddMemberForm({ open, setOpen, onCreated }: {
             />
           </Field>
           <Field label={C.colorLabel} hint={C.colorOptional}>
-            <div className="adm-color-row">
-              <input
-                type="color"
-                className="adm-color-swatch"
-                value={color || '#888888'}
-                onChange={(e) => setColor(e.target.value)}
-                aria-label={C.pickColor}
-              />
-              <input
-                className="adm-input adm-input-mono"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                placeholder="#888888"
-              />
-            </div>
+            <ColorField value={color} onChange={setColor} fallback="#888888" pickLabel={C.pickColor} />
           </Field>
         </div>
 
@@ -263,21 +249,7 @@ function EditRow({ user, canDemote, onSaved, onCancel }: {
             locked={canDemote ? undefined : { roles: ['el', 'viewer'], reason: C.guardLastCmdRole }}
           />
           <Field label={C.colorLabel}>
-            <div className="adm-color-row">
-              <input
-                type="color"
-                className="adm-color-swatch"
-                value={color || '#888888'}
-                onChange={(e) => setColor(e.target.value)}
-                aria-label={C.pickColor}
-              />
-              <input
-                className="adm-input adm-input-mono"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                placeholder="#888888"
-              />
-            </div>
+            <ColorField value={color} onChange={setColor} fallback="#888888" pickLabel={C.pickColor} />
           </Field>
           {role === 'editor' && (
             <label className="adm-field adm-check">

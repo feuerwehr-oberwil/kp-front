@@ -79,7 +79,7 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
       const name = S.spAreas[area.area] ?? area.area
       const tone = areaTone(area.status)
       if ((tone === 'err' || tone === 'warn') && !(days !== null && days < 0)) {
-        todos.push({ id: area.area, tone, go: 'verbindungen#plaene', title: `${name}: ${S.spStates[area.status] ?? area.status}`, detail: area.detail ?? undefined })
+        todos.push({ id: area.area, tone, go: 'verbindungen#plaene', title: `${name}: ${S.spStates[area.status] ?? area.status}`, detail: area.status === 'needs_review' ? appConfig.copy.admin.jobs.plans.needsReview : area.detail ?? undefined })
       }
       if (area.objectsWithoutCoordinates > 0) {
         todos.push({ id: 'coords', tone: 'warn', go: 'objektplaene', title: fillTemplate(C.noPosition, { n: area.objectsWithoutCoordinates }), detail: C.noPositionDetail })

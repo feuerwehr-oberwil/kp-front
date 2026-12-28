@@ -9,6 +9,7 @@ import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
 import { FirstReads, useFirstRead, useFirstReads } from '../lib/firstReads'
 import { apiErrorText } from './apiErrors'
+import { isHexColor, pickerHex } from './hexColor'
 
 // Shared admin presentational primitives. One source of truth for the card, field,
 // status-badge, metric and usage-bar shapes that every admin surface reuses — they
@@ -120,11 +121,11 @@ export function Field({ label, hint, tip, children }: {
    rows where every field carried a paragraph of prose under it. Fourteen doctrine numbers came
    to nearly three screens, and «what is the Alarmdruck here» meant scrolling past the answer.
 
-   These four primitives are that same page as one strict table: Einstellung | Wert | Standard |
-   ⓘ, one row per setting, uppercase group dividers, and the prose moved verbatim into the row's
+   These four primitives are that same page as one strict table: Einstellung ⓘ | Wert + Standard,
+   one row per setting, uppercase group dividers, and the prose moved verbatim into the row's
    ⓘ (InfoTip — hover on a desktop, tap on an iPad, no layout shift either way).
 
-   ⚠️ A GRID, NOT A <table>. Each row is a `display: contents` box whose four cells become the
+   ⚠️ A GRID, NOT A <table>. Each row is a `display: contents` box whose two cells become the
    grid's own items, so the columns line up across every row without a <td> in sight. Its cells
    therefore carry the row's borders and hover themselves (a `display: contents` box paints
    nothing), and the grid STRETCHES them to the row's height — otherwise one wrapping label
@@ -226,12 +227,15 @@ export function standardNote(
 const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabindex]'
 
 /**
- * One setting: label | control (+ its Standard, when it deviates) | ⓘ.
+ * One setting: label + ⓘ (its hint under them) | control + its Standard, when it deviates.
+ *
+ * Every control wears the one height and the one width of the settings (admin.css · `--ctl-h`,
+ * `--field`): a caller sizes nothing. Monospace is for keys and IDs only (`adm-input-mono`).
  *
  * ⚠️ The rule, so that two controls that look alike are not laid out differently: EVERY setting
  * reads label-left / value-right. A control that does not fit the Wert column on its own takes
- * `span` — the Wert AND Standard columns, wrapping inside them, with the ⓘ still in its own
- * column — and that is the only exception there is. For swatch rows and chip lists, which used
+ * `span` — the whole Wert column instead of the field width, wrapping inside it — and that is
+ * the only exception there is. For swatch rows and chip lists, which used
  * to scroll sideways; for a long URL and its token chips; for a textarea.
  *
  * ⚠️ There used to be a third shape, `stack`, that put the control on its own full-width line
@@ -274,6 +278,7 @@ export function SettingRow({ label, hint, tip, standard, span, children }: {
     <div className={`adm-set-row${span ? ' span' : ''}`}>
       <span className="adm-set-lbl">
         <label className="adm-set-name" ref={name}>{label}</label>
+        {tip && <InfoTip label={label} text={tip} />}
         {hint && <span className="adm-field-hint">{hint}</span>}
       </span>
       {/* the shipped default stands INSIDE the value cell, after the control, and only when the
@@ -281,9 +286,6 @@ export function SettingRow({ label, hint, tip, standard, span, children }: {
       <span className="adm-set-ctl" ref={ctl}>
         {children}
         <span className="adm-set-std">{standard}</span>
-      </span>
-      <span className="adm-set-info">
-        {tip && <InfoTip label={label} text={tip} />}
       </span>
     </div>
   )
@@ -294,8 +296,8 @@ export function SettingRow({ label, hint, tip, standard, span, children }: {
    Modul, eine Alarmgruppe, ein Fahrzeug). So the admin's grammar splits them: «Karten für
    Datensätze, Zeilen für Werte». A record is a COMPACT CARD inside the page card — a head line
    that says WHICH record this is (swatch, name, its key or meta, its own action at the right
-   edge), and under it the record's values as rows of a three-column grid:
-   Bezeichnung | Wert | ⓘ.
+   edge), and under it the record's values as rows of a two-column grid:
+   Bezeichnung ⓘ | Wert.
 
    ⚠️ There is no column header above the list any more, and no cell spanning a record's rows.
    The head used to be a left cell with `grid-row: span N`, counted in React because CSS cannot
@@ -391,7 +393,15 @@ export function RecordRows({ name, swatch, meta, action, children }: {
    Use it only where the fields are short and few; a record with a file, a colour and six fields
    (Kartenebenen) stays a `RecordRows` card. */
 
-export interface InlineColumn { label: string; tip?: string }
+export interface InlineColumn {
+  label: string
+  tip?: string
+  /** a grid track; without it the columns share the room equally */
+  track?: string
+  /** the cell holds several controls (a colour field, a segmented choice), so it is a group and
+   *  not one control's `<label>` */
+  group?: boolean
+}
 const InlineColumns = createContext<InlineColumn[]>([])
 
 /** The list: its column header once, then `InlineRecord`s. Notes of the LIST go outside it. */
@@ -403,7 +413,7 @@ export function InlineRecords({ columns, recordLabel, children }: {
   return (
     <InlineColumns.Provider value={columns}>
       <div className="adm-irecs" role="group" aria-label={recordLabel}
-        style={{ '--irec-cols': columns.length } as CSSProperties}>
+        style={{ '--irec-tracks': columns.map((c) => c.track ?? 'minmax(0, 1fr)').join(' ') } as CSSProperties}>
         <div className="adm-irec-head">
           {columns.map((c) => (
             <span className="adm-irec-h" key={c.label}>
@@ -429,15 +439,71 @@ export function InlineRecord({ action, note, children }: {
   const columns = useContext(InlineColumns)
   return (
     <div className="adm-irec">
-      {Children.toArray(children).map((control, i) => (
-        <label className="adm-irec-cell" key={i}>
-          <span className="adm-irec-lbl">{columns[i]?.label}</span>
-          {control}
-        </label>
-      ))}
+      {Children.toArray(children).map((control, i) => (columns[i]?.group
+        ? (
+          <div className="adm-irec-cell" key={i}>
+            <span className="adm-irec-lbl" aria-hidden>{columns[i].label}</span>
+            {control}
+          </div>
+        )
+        : (
+          <label className="adm-irec-cell" key={i}>
+            <span className="adm-irec-lbl">{columns[i]?.label}</span>
+            {control}
+          </label>
+        )))}
       <span className="adm-irec-act">{action}</span>
       {note && <div className="adm-irec-note">{note}</div>}
     </div>
+  )
+}
+
+/**
+ * THE colour field: one box with the swatch in it – tap the swatch for the picker, or type the hex.
+ * `value` is the text as typed; the caller decides what it stores. `usable` false (or an empty box)
+ * paints `fallback`, the colour that is really live, never the unusable text.
+ *
+ * `preset` is a named colour beside the hex («Tinte»): a ▾ then offers it and the picker.
+ */
+export function ColorField({ value, onChange, fallback, usable = isHexColor(value), pickLabel, ariaLabel, preset }: {
+  value: string
+  onChange: (next: string) => void
+  fallback: string
+  usable?: boolean
+  /** the swatch's name for a screen reader */
+  pickLabel: string
+  /** the text box's own name, where no `<label>` names it */
+  ariaLabel?: string
+  preset?: { label: string; title: string; swatch: string; active: boolean; pickerLabel: string; onPick: () => void }
+}) {
+  const picker = useRef<HTMLInputElement>(null)
+  const colour = usable ? pickerHex(value) : fallback
+  return (
+    <span className="adm-input adm-colorfield">
+      <span className="adm-color-swatch" style={{ background: preset?.active ? preset.swatch : colour }}>
+        <input ref={picker} type="color" value={colour} aria-label={pickLabel} onChange={(e) => onChange(e.target.value)} />
+      </span>
+      <input
+        className={`adm-color-text${preset?.active ? ' named' : ''}`} type="text" value={preset?.active ? '' : value} aria-label={ariaLabel}
+        placeholder={preset?.active ? preset.label : fallback} aria-invalid={value.trim() !== '' && !usable && !preset?.active ? true : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {preset && (
+        <Menu
+          trigger={(
+            <button type="button" className="adm-color-more" aria-label={preset.pickerLabel} title={preset.pickerLabel}>
+              <Icon id="chevron-down" />
+            </button>
+          )}
+          items={[
+            { label: <span title={preset.title}>{preset.label}</span>, onClick: preset.onPick },
+            { label: <span>{preset.pickerLabel}</span>, onClick: () => picker.current?.click() },
+          ]}
+          popupClassName="adm-menu-list"
+          itemClassName={() => 'adm-menu-item'}
+        />
+      )}
+    </span>
   )
 }
 
