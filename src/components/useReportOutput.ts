@@ -18,7 +18,7 @@ import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import { reportKey } from '../lib/reportUndo'
 import { useLatest } from '../lib/useLatest'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
-import { serverNowIso } from '../lib/serverClock'
+import { serverNow, serverNowIso } from '../lib/serverClock'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
 const PRINT_CHECK = 'print-check'
@@ -206,17 +206,17 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   // open, across a reload and a change of device.
   const pendingJob = meta.printJob
   const [jobBusy, setJobBusy] = useState(false)
-  // «Seit X min» must move. Computed from a bare Date.now() at render it froze at whatever
+  // «Seit X min» must move, on the station clock that stamped the job. Computed from a bare read at render it froze at whatever
   // minute the band appeared in (and read the clock during render, which the purity lint
   // rightly flags) — a minute tick while a job is outstanding keeps the line honest. The
   // interval only exists while the band does; an Einsatz without an open job pays nothing.
   // No synchronous re-read when a job appears (the lint objects to setState in an effect
   // body, and it is not needed): a just-queued job's negative span is clamped to «Seit 0 min»
   // where the band renders it, which is the right sentence until the first tick.
-  const [jobNowMs, setJobNowMs] = useState(() => Date.now())
+  const [jobNowMs, setJobNowMs] = useState(serverNow)
   useEffect(() => {
     if (!pendingJob) return
-    const iv = setInterval(() => setJobNowMs(Date.now()), 60_000)
+    const iv = setInterval(() => setJobNowMs(serverNow()), 60_000)
     return () => clearInterval(iv)
   }, [pendingJob])
   // keyed on the JOB, not on the writer: `settlePrintJob` is re-created every render, so the

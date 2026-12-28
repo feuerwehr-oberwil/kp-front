@@ -9,6 +9,7 @@ import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import { downloadDirectReportPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { serverRoundTrip } from '../lib/jsonb.test-utils'
+import { noteServerTime, resetServerClock, serverNow } from '../lib/serverClock'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { useReportOutput } from './useReportOutput'
 
@@ -317,6 +318,20 @@ describe('useReportOutput · the station printer', () => {
     blob.current = newer
     vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')
     expect(blob.current).toBe(newer)
+  })
+
+  it('counts the wait of an open job on the station clock, also on a device two hours fast', async () => {
+    vi.useFakeTimers()
+    const now = Date.now()
+    noteServerTime(new Date(now - 2 * 3_600_000).toISOString(), now, now)
+    try {
+      const at = serverNow()
+      const { result } = setup({ printJob: { id: 'j1', at: new Date(at).toISOString() } })
+      const waited = () => Math.round((result.current.jobNowMs - at) / 60_000)
+      expect(waited()).toBe(0)
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(waited()).toBe(1)
+    } finally { resetServerClock() }
   })
 
   it('stops reading the open job once the surface is gone', async () => {
