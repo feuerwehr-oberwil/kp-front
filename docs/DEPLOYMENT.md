@@ -797,7 +797,9 @@ files in its recycle bin for 93 days, so a stolen app secret does not end every 
 
 1. Copy the whole backup folder, the subfolder `kp-front-files` included, to the machine that restores
    (OneDrive sync, or «Download» in the browser and unpack it). Put the private key file beside it.
-2. Prove the backup first. This changes nothing:
+2. Prove the backup first. This changes nothing. Repeat it about once a quarter:
+   a night does not read the files again that are already in the folder, so only this finds a file that
+   was damaged there later:
 
    ```bash
    docker run --rm -v /path/to/copy:/backup:ro -v /path/to/keys:/keys:ro -v /path/to/new-storage:/storage \
@@ -808,6 +810,8 @@ files in its recycle bin for 93 days, so a stolen app secret does not end every 
 
 3. Run it again without `--check` and with the target: `-e RESTORE_DATABASE_URL` (exported before, so
    the password is in no command line). `--set <name>` takes an older night than the newest.
+   For a database in Docker Compose, which has no public address, add `--network <project>_default`
+   before the image name (`docker network ls` shows the name).
 4. It checks every file against its checksum, moves the files into place, then restores the database in
    one transaction and compares the number of rows of every table. A wrong key, a missing file or a cut
    file stops it, and the target stays as it was. If the machine stops in between, the database is
