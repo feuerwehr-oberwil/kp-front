@@ -229,6 +229,8 @@ import { joinRefs, readsStrip } from './lib/laneVars'
 const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
 /** the alarm a replayed picture draws its hose tags with: none (see `pictureAlarm`) */
 const NO_AZ_ALARM: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
+/** How long an edit of the Rapportangaben rests before its Verlauf row: a sentence being typed is ONE
+ *  edit, and the row is there when somebody reads the Verlauf a moment later. */
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
