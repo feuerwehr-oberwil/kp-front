@@ -11,7 +11,8 @@ import { activityMoments, loadReplay, stateAt, vehiclesAt, type ReplayBundle } f
 import { autoRotation, vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import type { Drawing, Entity, TimelineEvent } from '../types'
 
-export type PastScene = { entities: Entity[]; drawings: Drawing[] }
+/** `at`: the instant it shows – while the next one loads, still the one before */
+export type PastScene = { at: number; entities: Entity[]; drawings: Drawing[] }
 
 /** The instant a freshly mounted Rapport opens on: the Stand kept across the hop to Anwesenheit
  *  (useReportPlace · rapportKept) when there is one — even «live» — else the last print's. */
@@ -79,7 +80,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
         const bundle = await loadBundle()
         const ws = await stateAt(bundle, at)
         if (!alive) return
-        setPastScene({ entities: [...(ws?.entities ?? []), ...replayVehicles(bundle, at)], drawings: ws?.drawings ?? [] })
+        setPastScene({ at, entities: [...(ws?.entities ?? []), ...replayVehicles(bundle, at)], drawings: ws?.drawings ?? [] })
       } catch {
         if (alive) { setPastScene(null); setFailedAt(at) }
       } finally {
@@ -116,7 +117,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
     [auditMoments, events],
   )
 
-  const printedAt = at != null && pastScene ? new Date(at).toISOString() : null
+  const printedAt = at != null && pastScene ? new Date(pastScene.at).toISOString() : null
   const atFailed = at != null && failedAt === at && !busy
   return { at, setAt, busy, pastScene, moments, printedAt, atFailed }
 }

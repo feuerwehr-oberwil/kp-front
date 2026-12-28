@@ -71,6 +71,15 @@ describe('useKrokiMoment', () => {
     expect(veh?.symbolSvg).toContain('>TLF</text>')
   })
 
+  it('while the next instant loads, the picture still up keeps its own time', async () => {
+    const { result } = hook({ initialAt: AT })
+    await waitFor(() => expect(result.current.pastScene).not.toBeNull())
+    vi.mocked(stateAt).mockReturnValue(new Promise(() => {}))
+    act(() => result.current.setAt(AT + 60_000))
+    expect(result.current.busy).toBe(true)
+    expect(result.current.printedAt).toBe(new Date(AT).toISOString())
+  })
+
   // toast diet, 17.11.2026: said at the Stand row (`atFailed`, KrokiFramingPanel), not as a toast
   it('a reconstruction that fails says so and falls back to live — no caption', async () => {
     vi.mocked(stateAt).mockRejectedValue(new Error('no snapshot'))
