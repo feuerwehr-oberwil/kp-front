@@ -643,6 +643,15 @@ before the report behind it writes nothing: it is still overdue on its old copy.
 
 A session that may not write opens no line, so it never ends one that nobody opened.
 
+## A contact stamped in the future
+
+A device that never reached the server and whose clock runs ahead writes contacts in the future. No
+device believes a stamp more than two minutes ahead of its own clock (`atemschutz · contactStamp`).
+The clock then counts from the latest earlier report. Without one, the crew counts as overdue. The
+alarm rings too early rather than too late, and the next Funkkontakt ends it. The board, the alarm,
+the record, the phone's own alarm and the server's push (`push.py · _contact_ms`) use the same rule.
+⚠️ Once the station's time passes such a stamp, it counts as a normal contact.
+
 A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
 – that fails safe and stays. But when the report that ended the line was made before the line's
 opening row, the alarm's device was missing it: the end row names that report at its own time,

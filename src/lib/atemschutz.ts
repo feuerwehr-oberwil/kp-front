@@ -63,6 +63,26 @@ function ms(iso?: string): number {
   return Number.isFinite(t) ? t : 0
 }
 
+/** How far ahead of this clock a stamp may be and still count: two devices are never exactly alike */
+const STAMP_AHEAD_MAX_MS = 120_000
+
+/**
+ * The stamp the contact clock counts from at `now`: the last contact, else the entry.
+ *
+ * ⚠️ A stamp in the FUTURE is not believed. A device that never reached the server and whose clock
+ * runs an hour ahead writes one, and every other device would count 0:00, silent, for that hour.
+ * The clock then counts from the latest earlier report. Null: there is none, and the crew counts as
+ * overdue. Both ring too early rather than too late, and the next Funkkontakt ends it.
+ * The server's push counts the same way (backend/app/push.py · _contact_ms).
+ */
+export function contactStamp(t: Pick<Trupp, 'entryTime' | 'lastContactTime' | 'contactRestartedAt' | 'readings'>, now: number): string | null {
+  const known = (iso?: string) => ms(iso) <= now + STAMP_AHEAD_MAX_MS
+  const last = ms(t.lastContactTime) ? t.lastContactTime : t.entryTime
+  if (known(last)) return last
+  return [t.entryTime, t.contactRestartedAt, ...(t.readings ?? []).filter((r) => CONTACT_KINDS.has(r.kind)).map((r) => r.t)]
+    .reduce<string | null>((best, iso) => (iso && ms(iso) && known(iso) && ms(iso) > ms(best ?? undefined) ? iso : best), null)
+}
+
 /**
  * Derive the live monitoring numbers for one Trupp at wall-clock time `now` (epoch ms).
  *
@@ -93,7 +113,8 @@ export function deriveTruppLive(
   // One line, and every downstream surface is right — rather than a `kind` check at each of them.
   const inField = isAtemschutzTrupp(t)
     && entry > 0 && truppInside(t)
-  const contactT = ms(t.lastContactTime) || entry // fall back to entry until the first contact
+  const stamp = contactStamp(t, now)
+  const contactT = stamp === null ? now - (contactIntervalMin * 60 + contactGraceSec) * SEC : ms(stamp)
   const sinceContactSec = inField ? Math.max(0, Math.round((now - contactT) / SEC)) : null
   const overdue = sinceContactSec != null && sinceContactSec >= contactIntervalMin * 60 + contactGraceSec
 
@@ -635,7 +656,7 @@ export function notfallFacts(t: Trupp, now: number): NotfallFacts {
     bar: t.lastPressureBar ?? t.entryPressureBar,
     barAt,
     barAgeSec: barMs ? Math.max(0, Math.round((now - barMs) / SEC)) : null,
-    contactAt: t.lastContactTime || t.entryTime || null,
+    contactAt: contactStamp(t, now) || null,
     funkkanal: t.funkkanal ?? null,
   }
 }

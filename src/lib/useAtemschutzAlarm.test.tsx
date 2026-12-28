@@ -271,13 +271,20 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarm).not.toHaveBeenCalled()
   })
 
-  // OPEN DEFECT: a device that never reached the server and whose clock runs an hour ahead stamps a
-  // Funkkontakt an hour into the future. Every other device then counts 0:00 until that hour is over.
-  it.fails('a contact stamped in the future does not silence the alarm', () => {
+  // A device that never reached the server and whose clock runs an hour ahead stamps a Funkkontakt an
+  // hour into the future: the clock runs on from the report before it (lib/atemschutz · contactStamp)
+  it('a contact stamped in the future does not silence the alarm, and the record names the one before it', () => {
     const seen: number[] = []
-    render(host([trupp({ lastContactTime: new Date(T0 + 60 * 60_000).toISOString() })], (s) => seen.push(s.peak)))
-    act(() => { vi.advanceTimersByTime(30 * 60_000) })
+    const logAlarm = vi.fn()
+    render(
+      <AtemschutzAlarmHost trupps={[trupp({ lastContactTime: new Date(T0 + 60 * 60_000).toISOString() })]} muted active logAlarm={logAlarm}
+        logAlarmCleared={() => {}} intervalMin={5} graceSec={60} onState={(s) => seen.push(s.peak)} />,
+    )
+    act(() => { vi.advanceTimersByTime(6 * 60_000 - 1000) })
+    expect(seen).not.toContain(2)
+    act(() => { vi.advanceTimersByTime(3000) })
     expect(seen).toContain(2)
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', new Date(T0).toISOString()]])
   })
 
   it('DOES log a crossing this session watched happen', () => {
