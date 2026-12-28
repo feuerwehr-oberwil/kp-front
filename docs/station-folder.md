@@ -44,6 +44,9 @@ The chapters of `station.yaml` have the names of the pages in the Verwaltung.
 - Keys and passwords. `station.yaml` says which are set. `station secret set <name>` asks for one.
 - Logins, PINs and people. They live in the Verwaltung, or come from Divera.
 - Files a connection delivers, such as plans from SharePoint. Change them at their source.
+- The secret in a webhook address. `alarms.webhooks` shows `https://host/…#fingerprint`. A push keeps the
+  real address. Write a new address in full; the pull after its push masks it. The real addresses of
+  before the last push stay on your computer in `.station/undo/`, which git ignores.
 - `.env`. It belongs to the server.
 
 `station pull` writes `station.yaml` again. Keep your own notes in a README.
@@ -53,6 +56,7 @@ The chapters of `station.yaml` have the names of the pages in the Verwaltung.
 | Command | Does |
 |---|---|
 | `station pull` | fetches the station. Changes you did not push yet stay |
+| `station check` | checks the folder itself, offline and without a key, for a CI. Exit code 1 = something is wrong |
 | `station status` | names what is broken and which setup steps are open |
 | `station diff` | shows what a push would change. Exit code 1 = it could not run |
 | `station push` | checks everything, then sends only the changes |
@@ -65,6 +69,7 @@ A push stops, and sends nothing, when:
 
 - a setting or file changed on both sides since the last pull,
 - a file or a setting is not valid,
+- a connection delivers the file, such as a plan from SharePoint,
 - files are gone from the folder. `--remove` deletes them on the station too,
 - it would empty a setting in use. `--allow-empty` allows it.
 
@@ -90,7 +95,8 @@ access at once.
 | with «Lesen und ändern»: change those, set a password | reach logins, PINs, people, Einsätze |
 | undo a change | see the links the station hands out, or create keys |
 
-⚠️ `alarms.webhooks` is a setting, so a key reads it. A webhook address often is a secret.
+⚠️ The API answers a key with the full webhook addresses, because a write replaces the whole document.
+Only the folder masks them.
 
 The list of allowed routes is `backend/app/auth/agent_keys.py`. A route that is not on it is closed.
 

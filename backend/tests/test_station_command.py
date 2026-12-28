@@ -9,7 +9,19 @@ import json
 
 import pytest
 
-from app.station import StationError, _key_command, diff, local_files, pull, push, status, undo
+from app.station import (
+    StationError,
+    _geojson_problem,
+    _key_command,
+    check_folder,
+    diff,
+    local_files,
+    pull,
+    push,
+    status,
+    undo,
+)
+from app.station_file import mask_webhook
 
 pytestmark = pytest.mark.asyncio
 
@@ -256,3 +268,106 @@ async def test_a_key_is_set_from_stdin_and_never_comes_back(client, admin_login,
     listed = await _key_command(client, argparse.Namespace(action="list", name=None))
     assert listed["stt_api_key"] == "stored"
     assert "geheim" not in json.dumps(listed)
+
+
+HOOK = "https://status.example.ch/api/hook?secret=sehr-geheim-123"
+
+
+async def test_a_webhook_secret_never_reaches_the_folder_and_survives_a_push(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    for file in folder.rglob("*"):
+        assert not file.is_file() or b"sehr-geheim" not in file.read_bytes(), file
+    assert "https://status.example.ch/…#" in (folder / "station.yaml").read_text(encoding="utf-8")
+    assert (await diff(client, folder))[0].empty
+
+    _edit(folder, "contactIntervalMin: 5", "contactIntervalMin: 4")
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+    assert "sehr-geheim" not in (await client.get("/api/admin/changes")).text
+
+
+async def test_a_new_webhook_is_written_in_full_and_an_undo_brings_a_removed_one_back(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    text = (folder / "station.yaml").read_text(encoding="utf-8")
+    line = next(x for x in text.split("\n") if "status.example.ch/…#" in x)
+    _edit(
+        folder,
+        line,
+        line.split("webhooks:")[0] + "webhooks: ['https://neu.example.ch/h?token=x']"
+        if "webhooks:" in line
+        else "    - https://neu.example.ch/h?token=x",
+    )
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == ["https://neu.example.ch/h?token=x"]
+    assert "token=x" not in (folder / "station.yaml").read_text(encoding="utf-8")
+    await undo(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+
+
+async def test_a_pull_keeps_a_new_webhook_that_was_not_pushed(client, folder):
+    _edit(folder, "  # webhooks: []", f"  webhooks: ['{HOOK}']\n  # webhooks: []")
+    await pull(client, folder, BASE)
+    await push(client, folder, BASE)
+    assert (await _config(client))["alarms"]["webhooks"] == [HOOK]
+
+
+async def test_a_folder_from_before_the_masking_is_no_change(client, folder, put_config):
+    await _change(client, put_config, "alarms", webhooks=[HOOK])
+    await pull(client, folder, BASE)
+    file = folder / "station.yaml"
+    file.write_text(file.read_text(encoding="utf-8").replace(mask_webhook(HOOK), HOOK), encoding="utf-8")
+    assert (await diff(client, folder))[0].empty
+
+    await _change(client, put_config, "alarms", webhooks=["https://neu.example.ch/h"])
+    assert (await diff(client, folder))[0].empty
+
+
+@pytest.mark.parametrize(
+    "features",
+    [7, ["x"], [{"geometry": "x"}], [{"geometry": {"type": "Point", "coordinates": ["7.5", 47.5]}}]],
+)
+async def test_a_broken_layer_is_a_problem_and_no_crash(features):
+    assert _geojson_problem({"type": "FeatureCollection", "features": features})
+
+
+async def test_a_masked_webhook_of_another_station_stops_the_push(client, folder):
+    _edit(folder, "  # webhooks: []", "  webhooks: ['https://fremd.example.ch/…#0a1b2c3d']\n  # webhooks: []")
+    with pytest.raises(StationError, match="whole address"):
+        await push(client, folder, BASE)
+
+
+async def test_an_old_plan_in_the_folder_never_replaces_what_sharepoint_delivers(client, folder, db_session):
+    from app.models import ReferenceDataset
+
+    [stored] = (await client.get("/api/objects")).json()
+    pdf = {"file": ("m.pdf", b"%PDF-1.4 neu", "application/pdf")}
+    r = await client.put(f"/api/objects/{stored['id']}/plans/modul1", files=pdf)
+    assert r.status_code == 200, r.text
+    row = await db_session.get(ReferenceDataset, r.json()["id"])
+    row.source_type = "sharepoint"
+    await db_session.commit()
+    await pull(client, folder, BASE)
+
+    for module in ("modul1", "modul9"):  # the delivered one, and one SharePoint does not have
+        old = folder / f"plans/{stored['id']}/{module}.pdf"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_bytes(b"%PDF-1.4 alt")
+    with pytest.raises(StationError) as stopped:
+        await push(client, folder, BASE)
+    assert "modul1.pdf: sharepoint delivers this file" in str(stopped.value)
+    assert "modul9.pdf: its object is not in objects.yaml" in str(stopped.value)
+    assert (await client.get(f"/api/reference/{row.id}")).content == b"%PDF-1.4 neu"
+
+
+async def test_the_folder_can_be_checked_without_a_station(folder):
+    assert check_folder(folder) == []
+    (folder / "layers/hydrant.geojson").unlink()
+    (folder / "checklists/fu.json").write_bytes(_checklist("FU", name="el"))
+    assert check_folder(folder) == [
+        "checklists/fu.json: its id is «el», the file name says «fu»",
+        "station.yaml: a layer needs layers/hydrant.geojson, which is not there",
+    ]
+    _edit(folder, "contactIntervalMin: 5", "contactInterval: 5")
+    assert check_folder(folder) == ["station.yaml:", "  doctrine.contactInterval: unknown setting"]

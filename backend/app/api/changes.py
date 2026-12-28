@@ -24,7 +24,7 @@ from ..deployment_config import config_row
 from ..i18n import set_locale
 from ..models import DeploymentConfig, DeploymentConfigHistory, IntegrationCredentialAudit, ReferenceHistory, User
 from ..schemas import DeploymentConfigIn, stored_config_for_write
-from ..station_file import change_list, comparable, merge
+from ..station_file import change_list, comparable, masked, merge
 
 router = APIRouter(prefix="/admin/changes", tags=["admin"])
 
@@ -112,7 +112,9 @@ async def list_changes(_admin: CurrentAdmin, db: AsyncSession = Depends(get_db),
     out: list[Change] = []
     for burst in bursts[:limit]:
         rows, after = burst
-        found = [SettingChange(**c) for c in change_list(_full(rows[-1].config_json or {}), _full(after))]
+        found = [
+            SettingChange(**c) for c in change_list(masked(_full(rows[-1].config_json or {})), masked(_full(after)))
+        ]
         if not found and rows[0].source == "branding":
             found = [SettingChange(path="identity.assets")]
         if not found:
