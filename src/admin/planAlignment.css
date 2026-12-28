@@ -66,9 +66,10 @@
    A tile is `.adm-tile-*`, never `.adm-card-*`: those names belong to the page card (admin.css ·
    section cards), whose padding, shadow, `+ .adm-card` margin and caption voice a tile picked up
    by name – an inset picture, the first tile 20px above its row, a clipped state chip. */
-/* ⚠️ `overflow: hidden` and the column reach the page card from here too: this sheet sits in the admin
-   chunk before admin.css, which overrides neither. */
-:is(.adm-card, .adm-tile) { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+/* ⚠️ The column reaches the page card from here too: this sheet sits in the admin chunk before
+   admin.css, which does not override it. Only a tile clips: a card holds the open list of a `Select`. */
+:is(.adm-card, .adm-tile) { display: flex; flex-direction: column; min-width: 0; }
+.adm-tile { overflow: hidden; }
 .adm-tile-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-grid-section { margin: 22px 0 6px; }
 .adm-grid-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
