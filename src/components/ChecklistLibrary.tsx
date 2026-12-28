@@ -5,7 +5,7 @@ import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
 import { useMediaQuery } from '../lib/useIsPhone'
 import type { ChecklistTemplate, DeviceGroup, HitReason, RefEntry } from '../lib/checklists'
-import { chapterOf, deviceOf, isTickable, manualGroups, readingPoints, searchLibrary, snippet, warmTemplates } from '../lib/checklists'
+import { chapterOf, deviceOf, isTickable, manualGroups, readingPoints, searchLibrary, snippet, onTemplates, warmTemplates } from '../lib/checklists'
 import { EmptyState } from './EmptyState'
 import { LoadingStatus } from './ShellLoader'
 import { ChecklistReader } from './ChecklistRunner'
@@ -93,7 +93,8 @@ export function ChecklistLibrary({ query }: { query: string }) {
     const { list, newer } = warmTemplates()
     void list.then(apply)
     void newer?.then(apply)
-    return () => { alive = false }
+    const stop = onTemplates(apply)
+    return () => { alive = false; stop() }
   }, [])
 
   const devices = useMemo(() => manualGroups(templates, ''), [templates])

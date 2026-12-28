@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TafelPagesProps } from '../components/Whiteboard'
 import { boardSeedFrom } from '../lib/boardSeed'
-import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { onTemplates, warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import type { TickWrite } from '../lib/problemLink'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import type { FahrzeugZeit } from '../lib/workspace'
@@ -57,7 +57,8 @@ export function useTafelPages(src: TafelPagesSources): TafelPagesProps | undefin
     if (!enabled) return
     let alive = true
     void warmTemplates().list.then((t) => { if (alive) setTemplates(t) })
-    return () => { alive = false }
+    const stop = onTemplates(setTemplates)
+    return () => { alive = false; stop() }
   }, [enabled])
   const problems = useMemo(() => ({
     source: { templates, checklists },

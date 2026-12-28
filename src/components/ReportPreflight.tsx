@@ -26,7 +26,7 @@ import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
 import { deviceName } from '../lib/deviceName'
 import type { SignSubmit } from './SignatureSheet'
-import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { onTemplates, warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
 import { downloadLageGeojson } from '../lib/lageGeojson'
 import { thumbUrl } from '../lib/mediaUrl'
@@ -432,7 +432,8 @@ export function ReportPreflight({
     if (!checklists) return
     let alive = true
     warmTemplates().list.then((l) => { if (alive) setChecklistTemplates(l) }, () => {})
-    return () => { alive = false }
+    const stop = onTemplates(setChecklistTemplates)
+    return () => { alive = false; stop() }
   }, [checklists])
   // the Tafel's pages, one tick per kind (lib/tafelPicks), and its Skizze when it carries ink
   // (reportPdfDirect · tafelPayload). Judged on the pages as drawn, checklist problems included.
