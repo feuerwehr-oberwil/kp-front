@@ -101,13 +101,31 @@ function Watch-Monitor {
   }
 }
 
+# Asks the station whether it knows this link, before a browser opens it. A refused link leaves only a
+# monitor that says it is not set up, and nothing on the PC says why.
+function Test-SetUpLink([string]$Link) {
+  $body = @{ token = ($Link -split '/l/')[-1] } | ConvertTo-Json
+  try {
+    Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$($Station.TrimEnd('/'))/api/incident-link/session" `
+      -ContentType 'application/json' -Body $body | Out-Null
+    return $true
+  } catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -in 401, 403) { return $false }
+    throw "The station cannot check the link: $($_.Exception.Message)"
+  }
+}
+
 # The set-up link leaves its cookie in our own browser profile. Asked for and not a parameter: it is a
 # secret, and a parameter stays in the shell's history.
 function Set-UpDevice {
-  $link = (Read-Host 'Set-up link of the Stations-Terminal (empty = this PC is set up already)').Trim()
-  if (-not $link) { return }
   $origin = [regex]::Escape($Station.TrimEnd('/'))
-  if ($link -notmatch "^$origin/l/t[A-Za-z0-9_-]+$") { throw "This is not a set-up link of $Station." }
+  while ($true) {
+    $link = (Read-Host 'Set-up link of the Stations-Terminal (empty = this PC is set up already)').Trim()
+    if (-not $link) { return }
+    if ($link -notmatch "^$origin/l/t[A-Za-z0-9_-]+$") { Write-Warning "This is not a set-up link of $Station."; continue }
+    if (Test-SetUpLink $link) { break }
+    Write-Warning 'The station refuses this link. Copy it again from the admin page with the copy button; do not type it.'
+  }
   $profile_ = Join-Path $env:LOCALAPPDATA 'kp-monitor\profile'
   Start-Monitor (Get-Browser) $profile_ $link
   Read-Host 'Wait until the window shows the station, then press Enter' | Out-Null
