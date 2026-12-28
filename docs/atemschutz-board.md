@@ -631,6 +631,18 @@ A LATER contact that is overdue again when it reaches a device (no network, so b
 ends the old line and opens its own, although the tier never left 2 (`overdueSince`). The ledger
 (`lib/atemschutzAlarmLedger`) owns all of these rules; `useAtemschutzAlarm` rings and notifies.
 
+A deadline that no device watched pass still gets its line. A session that finds a crew overdue waits
+one minute, so that the first sync can correct an old copy. Then it writes «Überfällig» if the record
+has no line of that turnus (`found`). An Alarmdruck hides «Überfällig». When ↶ takes that Druck back,
+the hidden line is written at once.
+
+↶ of the report that ended an alarm makes the same deadline overdue again. The record then gets a
+second line of that turnus, «Atemschutz-Alarm läuft wieder: Trupp … – Überfällig», and that line gets
+its own end. The row ids carry the run, `<turnus>~2` (`nextRun`). A device that only hears the end row
+before the report behind it writes nothing: it is still overdue on its old copy.
+
+A session that may not write opens no line, so it never ends one that nobody opened.
+
 A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
 – that fails safe and stays. But when the report that ended the line was made before the line's
 opening row, the alarm's device was missing it: the end row names that report at its own time,

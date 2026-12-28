@@ -15,7 +15,13 @@ import type { TimelineEvent, Trupp, TruppReading } from '../types'
 //   · the PLAIN line – its deadline passed outside a Notfall. It ends when the tier leaves 2;
 //   · the NOTFALL line – its deadline passed UNDER one, where `truppAlarm` answers `notfall` before
 //     any clock, so the tier never crosses. It ends when the contact clock is reset.
-// A line is open here (`plain`, `nf`), or OWED: seen while a replay holds the writers.
+// A line is open here (`plain`, `nf`), or OWED: seen while a replay holds the writers. A line that
+// ended and runs again, because what ended it was taken back (↶), is a new RUN of its turnus.
+
+/** How long this session must see a crew overdue before it writes a line for a deadline it did not
+ *  watch pass (`found`). A device that just started may still hold an old copy of the Trupps and the
+ *  Verlauf; the first sync corrects both within it. */
+const FOUND_HOLD_MS = 60_000
 
 /** Whether a SETTING ended the alarm of `turnus`, not the crew: the Trupp is still inside and its
  *  clock still runs from that same contact, so no report reset it — a longer Funkkontakt-Intervall
@@ -110,12 +116,13 @@ export interface AlarmLineWriter {
   /** ⚠️ `turnus` is the contact stamp the alarm belongs to, and it makes the row idempotent ACROSS
    *  DEVICES (useTruppActions · logTruppAlarm): every tablet on the Einsatz crosses within a second
    *  or two of the others. `notfall` marks the Notfall line, under row ids of its own. */
-  logAlarm?: (id: string, status: Trupp['status'], turnus: string, notfall?: boolean) => void
+  logAlarm?: (id: string, status: Trupp['status'], turnus: string, notfall?: boolean, run?: number) => void
   /** …and the line that says the alarm is over. Same turnus, same idempotency.
    *  `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included.
    *  `end`: 'setting' – a setting ended it, not the crew (endedBySetting); a reading – the report
-   *  made before the alarm was raised that ended it, delivered late (lateReport). */
-  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean, end?: 'setting' | TruppReading) => void
+   *  made before the alarm was raised that ended it, delivered late (lateReport).
+   *  `run` (both writers): given from the second run of the turnus on (atemschutzAlarmRows). */
+  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean, end?: 'setting' | TruppReading, run?: number) => void
   /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
    *  writes the Trupps: the lines it would write are owed and written once they are back */
   logHeld?: boolean
@@ -132,25 +139,29 @@ export interface AlarmView {
   deadlineMs: number
 }
 
+/** A line of the record, by what its row ids are built from. */
+interface Line { turnus: string; run: number }
+
 /** What this session remembers of one Trupp. */
 interface Lines {
-  /** the tier and the contact clock's tier at the last evaluation; undefined = never evaluated, so
-   *  whatever tier it is on is a state we found, not a crossing we watched */
-  sev?: number
-  clockSev?: number
+  /** evaluated before: only then is a change a crossing we watched, not a state we found */
+  met?: true
+  /** the clock start (ms) at the last evaluation — a later value than now is a report taken back */
+  since?: number
+  /** the clock start (ms) it is overdue from, and when this session first saw that (`found`) */
+  foundAt?: number
   /** the clock start (ms) it was last seen overdue from. A LATER one, overdue as well, is a crossing
    *  too: a device without network gets the Funkkontakt and the deadline after it in one sync, so
    *  the tier never leaves 2 in between. An earlier one is a ↶, not a crossing. */
   overdueSince?: number
-  /** the turnus the plain line was written for: ONE line per turnus, so a tier that dips and
-   *  recovers in it cannot write the same alarm twice */
-  plain?: string
+  /** the plain line this session holds open */
+  plain?: Line
   plainOwed?: string
   /** the turnus of an alarm a setting ended while the writer was held — the deferred end still names
    *  the setting, whatever report came after it */
   heldSetting?: string
   /** the Notfall line this session WROTE, with its clock start in ms (a legacy `''` contact included) */
-  nf?: { turnus: string; since: number }
+  nf?: Line & { since: number }
   nfOwed?: string
   /** the Trupp at the first evaluation that found the Notfall line ended while the writer was held —
    *  the deferred end is credited to THAT cause, not to a reading that came after it */
@@ -184,29 +195,42 @@ export class AlarmLedger {
       this.closePlain(t, m, record, w)
       this.settleNotfall(t, m, true, record, w)
       m.plainOwed = m.nfOwed = m.overdueSince = undefined
-      m.sev = m.clockSev = 0
+      m.met = true
       return
     }
     const turnus = turnusOf(t)
     const since = startOf(t, t.lastContactTime)
     const { clock } = view
     const overdue = clock.sev >= 2 && clock.reason === 'contact'
-    const crossedAgain = overdue && since > (m.overdueSince ?? Infinity)
+    // ⚠️ A crossing this session SAW: overdue by the contact now, and not at the last evaluation. An
+    // Alarmdruck hides «Überfällig», so one that is taken back uncovers a deadline that passed under it.
+    const crossed = overdue && !!m.met && (m.overdueSince === undefined || since > m.overdueSince)
+    // …under a Notfall it is the Notfall's only if the Notfall stood AT the deadline: a deadline
+    // passed before it is the plain line's
+    const inNotfall = view.alarm.reason === 'notfall'
+    const underNotfall = inNotfall && Date.parse(t.notfallAt ?? '') <= since + view.deadlineMs
+    // ⚠️ …or a deadline nobody watched pass (the only tablet was off, or could not write): overdue for
+    // a while in this session, and neither the record nor this session has a line of that turnus. A
+    // line that ENDED counts: a device that hears the end before the report that made it is still
+    // overdue on its old copy, and must not call that alarm running again.
+    if (!overdue) m.foundAt = undefined
+    else m.foundAt = m.overdueSince === since ? Math.min(m.foundAt ?? view.now, view.now) : view.now
+    const found = m.foundAt !== undefined && view.now - m.foundAt >= FOUND_HOLD_MS && !this.known(t.id, m, turnus, record)
+    // what ended this turnus was taken back: this session ended the line, or knew a later report
+    const back = since < (m.since ?? -Infinity)
     // …held for this clock, or for this device's own reopen time (lib/useReopenClocks) that the
     // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
     const owes = (held?: string) => overdue && held !== undefined && (held === turnus || t.contactRestartedAt === turnus)
-    // ⚠️ A crossing this session SAW (`m.sev`), and only the contact's: the pressure crossing is
-    // logged by recordPressure (logPressureAlarm), the Notfall by triggerNotfall. An owed one also
-    // under a Notfall raised since: its deadline passed before it.
-    const crossed = view.alarm.reason === 'contact' && sev >= 2 && ((m.sev !== undefined && m.sev < 2) || crossedAgain)
-    if ((crossed || owes(m.plainOwed)) && !this.openedHere(t.id, m.plain, turnus, false)) {
-      if (w.logAlarm || !w.logHeld) {
+    // Only the contact's: the pressure crossing is logged by recordPressure (logPressureAlarm), the
+    // Notfall by triggerNotfall. An owed one also under a Notfall raised since: its deadline passed
+    // before it. Open only what is WRITTEN: a session without a writer never ends a line nobody wrote.
+    if (((crossed && !inNotfall) || (found && !underNotfall) || owes(m.plainOwed)) && !this.openedHere(t.id, m.plain, turnus, false)) {
+      if (w.logAlarm) {
         m.plainOwed = undefined
-        if (w.logAlarmCleared && m.plain !== undefined && startOf(t, m.plain) < since) this.supersede(t, m, m.plain, record, w)
-        m.plain = turnus
-        this.noteOpened(t.id, turnus, false, view.now)
-        w.logAlarm?.(t.id, 'ueberfaellig', turnus)
-      } else m.plainOwed = turnus
+        if (w.logAlarmCleared && m.plain && startOf(t, m.plain.turnus) < since) this.supersede(t, m, m.plain, record, w)
+        m.plain = { turnus, run: this.nextRun(t.id, turnus, false, back, record) }
+        this.open(t, m.plain, false, view.now, w)
+      } else if (w.logHeld) m.plainOwed = turnus
     }
     // AFTER the crossing, so a tier that goes 2 → 2 in one pass cannot open and close in the same
     // evaluation
@@ -218,45 +242,61 @@ export class AlarmLedger {
     // at the Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
     this.settleNotfall(t, m, clock.sev < 2 || (m.nf !== undefined && since > m.nf.since), record, w)
     if (clock.sev < 2) m.nfOwed = undefined
-    // …and it is the Notfall's only if the Notfall stood AT the deadline: a device that slept
-    // through a deadline passed before the Notfall (or a ↶ back to one) leaves it to the plain line
-    const nfCrossed = overdue && view.alarm.reason === 'notfall' && Date.parse(t.notfallAt ?? '') <= since + view.deadlineMs
-      && ((m.clockSev !== undefined && m.clockSev < 2) || crossedAgain)
-    if ((nfCrossed || owes(m.nfOwed))
-      && !this.openedHere(t.id, m.nf?.turnus, turnus, true) && !this.openedHere(t.id, m.plain, turnus, false)) {
-      // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
+    if (((underNotfall && (crossed || found)) || owes(m.nfOwed))
+      && !this.openedHere(t.id, m.nf, turnus, true) && !this.openedHere(t.id, m.plain, turnus, false)) {
       if (w.logAlarm) {
         m.nfOwed = undefined
-        m.nf = { turnus, since }
-        this.noteOpened(t.id, turnus, true, view.now)
-        w.logAlarm(t.id, 'ueberfaellig', turnus, true)
+        m.nf = { turnus, run: this.nextRun(t.id, turnus, true, back, record), since }
+        this.open(t, m.nf, true, view.now, w)
       } else if (w.logHeld) m.nfOwed = turnus
     }
-    m.sev = sev
-    m.clockSev = clock.sev
+    m.met = true
+    m.since = since
     m.overdueSince = overdue ? since : undefined
   }
 
   /** Is the line of `turnus` one THIS session opened — what the opening guards ask. A line taken over
    *  from the record is not: it never stops a row the session would write. */
-  private openedHere(id: string, line: string | undefined, turnus: string, notfall: boolean): boolean {
-    return line === turnus && !this.adopted.has(alarmRowId('open', id, turnus, notfall))
+  private openedHere(id: string, line: Line | undefined, turnus: string, notfall: boolean): boolean {
+    return line?.turnus === turnus && !this.adopted.has(alarmRowId('open', id, turnus, notfall, line.run))
   }
 
-  /** this session opens the line, even when the record brought the same row this tick */
-  private noteOpened(id: string, turnus: string, notfall: boolean, now: number): void {
-    const row = alarmRowId('open', id, turnus, notfall)
+  /** Has the deadline of `turnus` a line, open or ended — in the record, or on its way there */
+  private known(id: string, m: Lines, turnus: string, record: AlarmRecord): boolean {
+    if (m.plain?.turnus === turnus || m.nf?.turnus === turnus) return true
+    return [false, true].some((notfall) => {
+      const row = alarmRowId('open', id, turnus, notfall)
+      return record.ids.has(row) || this.openedAt.has(row)
+    })
+  }
+
+  /** Which run of its turnus a line opened now is: the first that has not ended. An end this session
+   *  did not write counts only when the report behind it was taken back here (`back`). */
+  private nextRun(id: string, turnus: string, notfall: boolean, back: boolean, record: AlarmRecord): number {
+    let run = 1
+    while (this.ended.has(alarmRowId('open', id, turnus, notfall, run))
+      || (back && record.ids.has(alarmRowId('end', id, turnus, notfall, run)))) run++
+    return run
+  }
+
+  /** Write the opening row: this session's own, even when the record brought the same row this tick */
+  private open(t: Trupp, { turnus, run }: Line, notfall: boolean, now: number, w: AlarmLineWriter): void {
+    const row = alarmRowId('open', t.id, turnus, notfall, run)
     this.adopted.delete(row)
     this.openedAt.set(row, now)
+    if (run > 1) w.logAlarm?.(t.id, 'ueberfaellig', turnus, notfall, run)
+    else if (notfall) w.logAlarm?.(t.id, 'ueberfaellig', turnus, true)
+    else w.logAlarm?.(t.id, 'ueberfaellig', turnus)
   }
 
   /** Write the end of the line of `turnus`, saying how it ended when that was not a fresh report: a
    *  setting (`bySetting`), or a report made before the alarm and delivered late (lateReport) */
-  private endLine(t: Trupp, turnus: string, seen: Trupp, notfall: boolean, record: AlarmRecord, w: AlarmLineWriter, bySetting = false): void {
-    const id = alarmRowId('open', t.id, turnus, notfall)
+  private endLine(t: Trupp, { turnus, run }: Line, seen: Trupp, notfall: boolean, record: AlarmRecord, w: AlarmLineWriter, bySetting = false): void {
+    const id = alarmRowId('open', t.id, turnus, notfall, run)
     this.ended.add(id)
     const end = bySetting ? 'setting' : lateReport(t, turnus, notfall, record.openedAt.get(id) ?? this.openedAt.get(id))
-    if (end) w.logAlarmCleared?.(t.id, turnus, seen, notfall, end)
+    if (run > 1) w.logAlarmCleared?.(t.id, turnus, seen, notfall, end, run)
+    else if (end) w.logAlarmCleared?.(t.id, turnus, seen, notfall, end)
     else if (notfall) w.logAlarmCleared?.(t.id, turnus, seen, true)
     else w.logAlarmCleared?.(t.id, turnus, seen)
   }
@@ -264,14 +304,15 @@ export class AlarmLedger {
   /** ⚠️ THE ALARM IS ENDED BY ITS CAUSE GOING AWAY (Funkkontakt, Druckmeldung, Rückzug, Austritt), and
    *  the record says so. Nothing is quittiert by hand: an acknowledgement that is not the crew
    *  actually being reached would be a second, weaker kind of proof. While the writer is held the
-   *  end stays owed, off the Trupp as it stands once the writer is back. */
+   *  end stays owed, off the Trupp as it stands once the writer is back. A session that lost its
+   *  writer for good lets the line go: the record still holds it open for one that writes. */
   private closePlain(t: Trupp, m: Lines, record: AlarmRecord, w: AlarmLineWriter): void {
-    const turnus = m.plain
-    if (turnus === undefined) return
-    const bySetting = m.heldSetting === turnus || endedBySetting(t, turnus)
-    if (!w.logAlarmCleared && w.logHeld) { if (bySetting) m.heldSetting = turnus; return }
+    const line = m.plain
+    if (!line) return
+    const bySetting = m.heldSetting === line.turnus || endedBySetting(t, line.turnus)
+    if (!w.logAlarmCleared && w.logHeld) { if (bySetting) m.heldSetting = line.turnus; return }
     m.heldSetting = m.plain = undefined
-    this.endLine(t, turnus, t, false, record, w, bySetting)
+    if (w.logAlarmCleared) this.endLine(t, line, t, false, record, w, bySetting)
   }
 
   /** End the open Notfall line when `over` — or keep it while the writer is held (see nfEndSeen) */
@@ -279,18 +320,18 @@ export class AlarmLedger {
     if (!m.nf || !over) { m.nfEndSeen = undefined; return }
     m.nfEndSeen ??= t
     if (!w.logAlarmCleared && w.logHeld) return
-    const { turnus } = m.nf
+    const line = m.nf
     const seen = m.nfEndSeen
     m.nf = m.nfEndSeen = undefined
-    this.endLine(seen, turnus, seen, true, record, w, endedBySetting(seen, turnus))
+    if (w.logAlarmCleared) this.endLine(seen, line, seen, true, record, w, endedBySetting(seen, line.turnus))
   }
 
-  /** End the plain line held for `turnus`, an earlier one than the clock's: a later report reset the
+  /** End the plain line held here, of an earlier turnus than the clock's: a later report reset the
    *  clock, and the line is credited to that one */
-  private supersede(t: Trupp, m: Lines, turnus: string, record: AlarmRecord, w: AlarmLineWriter): void {
-    this.adopted.delete(alarmRowId('open', t.id, turnus, false))
+  private supersede(t: Trupp, m: Lines, line: Line, record: AlarmRecord, w: AlarmLineWriter): void {
+    this.adopted.delete(alarmRowId('open', t.id, line.turnus, false, line.run))
     m.plain = m.heldSetting = undefined
-    this.endLine(t, turnus, endedAfter(t, turnus), false, record, w)
+    this.endLine(t, line, endedAfter(t, line.turnus), false, record, w)
   }
 
   /** ⚠️ THE OPEN LINES OUTLIVE THE SESSION: after a reload or a remount the record knows them — an
@@ -314,9 +355,9 @@ export class AlarmLedger {
     // Otherwise it ends by the session's own rules — a Druckmeldung at the Alarmdruck that keeps
     // tier 2 leaves it open, as it leaves a line this session opened.
     for (const notfall of [false, true]) {
-      const mine = notfall ? m.nf?.turnus : m.plain
-      const id = mine === undefined ? '' : alarmRowId('open', t.id, mine, notfall)
-      if (mine === undefined || !this.adopted.has(id) || !record.ids.has(alarmRowId('end', t.id, mine, notfall))) continue
+      const mine = notfall ? m.nf : m.plain
+      const id = mine ? alarmRowId('open', t.id, mine.turnus, notfall, mine.run) : ''
+      if (!mine || !this.adopted.has(id) || !record.ids.has(alarmRowId('end', t.id, mine.turnus, notfall, mine.run))) continue
       this.adopted.delete(id)
       this.ended.add(id)
       if (notfall) m.nf = m.nfEndSeen = undefined
@@ -324,14 +365,14 @@ export class AlarmLedger {
     }
     // …and an earlier plain line held here (see below) is over once a later plain line reaches the
     // record: ended now, before the scan, so it never stands in the later line's way
-    if (w.logAlarmCleared && m.plain !== undefined && this.adopted.has(alarmRowId('open', t.id, m.plain, false))
-      && from(m.plain) < from(turnus) && crossedSince(m.plain)) this.supersede(t, m, m.plain, record, w)
+    if (w.logAlarmCleared && m.plain && this.adopted.has(alarmRowId('open', t.id, m.plain.turnus, false, m.plain.run))
+      && from(m.plain.turnus) < from(turnus) && crossedSince(m.plain.turnus)) this.supersede(t, m, m.plain, record, w)
     for (const line of lines) {
       if (this.ended.has(line.id)) continue
-      const mine = line.notfall ? m.nf?.turnus : m.plain
-      if (mine === line.turnus) continue
+      const mine = line.notfall ? m.nf : m.plain
+      if (mine?.turnus === line.turnus && mine.run === line.run) continue
       if (line.turnus === turnus) {
-        if (mine !== undefined) continue
+        if (mine) continue
         // ⚠️ only on evidence that it is this clock's alarm: the deadline has passed here too, or the
         // crew is out. Before that it waits: a row from a device whose clock ran ahead, or one that
         // heard a SHORTER interval first, would end at once as «Einstellung geändert» while the alarm
@@ -339,18 +380,18 @@ export class AlarmLedger {
         // line runs on and ends by its next cause.
         if (truppInField(t) && view.now < from(turnus) + view.deadlineMs) continue
         this.adopted.add(line.id)
-        if (line.notfall) m.nf = { turnus, since: from(turnus) }
-        else m.plain = turnus
+        if (line.notfall) m.nf = { turnus, run: line.run, since: from(turnus) }
+        else m.plain = { turnus, run: line.run }
       } else if (from(line.turnus) < from(turnus)) {
         // ⚠️ the plain alarm ends only when the tier leaves 2 (a Funkkontakt under a Notfall): held as
         // the session's alarm until then, unless `crossedSince` — during a replay too, so an end owed
         // by it is credited as the session's own (closePlain)
-        if (!line.notfall && view.alarm.sev >= 2 && mine === undefined && !crossedSince(line.turnus)) {
+        if (!line.notfall && view.alarm.sev >= 2 && !mine && !crossedSince(line.turnus)) {
           this.adopted.add(line.id)
-          m.plain = line.turnus
+          m.plain = { turnus: line.turnus, run: line.run }
           continue
         }
-        if (w.logAlarmCleared) this.endLine(t, line.turnus, endedAfter(t, line.turnus), line.notfall, record, w)
+        if (w.logAlarmCleared) this.endLine(t, line, endedAfter(t, line.turnus), line.notfall, record, w)
       }
     }
   }

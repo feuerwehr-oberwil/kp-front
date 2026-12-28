@@ -377,6 +377,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySubOne: '1 squadra dentro',
       noSafetyShort: '{n} dentro',
       logAlarm: 'Allarme autoprotezione (emergenza): squadra {name} – {status}',
+      logAlarmAgain: 'Allarme autoprotezione (emergenza) di nuovo attivo: squadra {name} – {status}',
       logAlarmCleared: 'Allarme autoprotezione (emergenza) terminato: squadra {name} – {reason}',
     },
     removeInsideTitle: 'La squadra {name} è dentro – annunciarla fuori prima?',
@@ -407,6 +408,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logDetailFunk: 'Canale {n}',
     logDetailNoAs: 'senza ARA',
     logAlarm: 'Allarme autoprotezione: squadra {name} – {status}',
+    logAlarmAgain: 'Allarme autoprotezione di nuovo attivo: squadra {name} – {status}',
     logAlarmCleared: 'Allarme autoprotezione terminato: squadra {name} – {reason}',
     alarmClearedBy: {
       exit: 'uscita',

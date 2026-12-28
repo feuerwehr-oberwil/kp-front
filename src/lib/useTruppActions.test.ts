@@ -1064,6 +1064,15 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     expect(rows[1].id).toBe(rows[0].id) // …so the server keeps exactly one of them
   })
 
+  it('an alarm that runs again after its end says so, under rows of its own', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa' }), rows)
+    actions.logTruppAlarm('T1', 'ueberfaellig', '2026-07-06T10:00:00Z', false, 2)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, undefined, 2)
+    expect(rows[0].text).toBe('Atemschutz-Alarm läuft wieder: Trupp Fabich Mischa – Überfällig')
+    expect(rows.map((r) => r.id)).toEqual(['azal-T1-2026-07-06T10:00:00Z~2', 'azcl-T1-2026-07-06T10:00:00Z~2'])
+  })
+
   // ⚠️ 23.09.2026 (post-mortem D5): the ROWS were single, the audit events beside them were not —
   // three tablets on one login, three `atemschutz.alarm` events. The emit now names the row it
   // belongs to, so every device derives the same client_id (lib/eventScope · observedEventId).

@@ -377,6 +377,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySubOne: '1 équipe à l’intérieur',
       noSafetyShort: '{n} à l’intérieur',
       logAlarm: 'Alarme PR (urgence) : équipe {name} – {status}',
+      logAlarmAgain: 'Alarme PR (urgence) de nouveau active : équipe {name} – {status}',
       logAlarmCleared: 'Alarme PR (urgence) terminée : équipe {name} – {reason}',
     },
     removeInsideTitle: 'L’équipe {name} est engagée – annoncer d’abord sa sortie ?',
@@ -407,6 +408,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logDetailFunk: 'Canal {n}',
     logDetailNoAs: 'sans ARI',
     logAlarm: 'Alarme PR : équipe {name} – {status}',
+    logAlarmAgain: 'Alarme PR de nouveau active : équipe {name} – {status}',
     logAlarmCleared: 'Alarme PR terminée : équipe {name} – {reason}',
     alarmClearedBy: {
       exit: 'sortie',
