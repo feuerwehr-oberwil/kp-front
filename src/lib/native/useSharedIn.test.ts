@@ -29,6 +29,7 @@ function later<T>() {
 const photo = () => new File(['x'], 'a.jpg', { type: 'image/jpeg' })
 beforeEach(() => {
   box.items = [FIRST]; box.removed.length = 0; minted.wait = Promise.resolve()
+  localStorage.clear()
   URL.createObjectURL = () => 'blob:p1'; URL.revokeObjectURL = vi.fn()
 })
 
@@ -147,4 +148,40 @@ it('waits for the Verlauf: a share whose row is in it is not offered again', asy
   rerender({ loaded: true })
   await waitFor(() => expect(box.removed).toEqual(['s1']))
   expect(openComposer).not.toHaveBeenCalled()
+})
+
+it('a share for this Einsatz that a person filed in another one is completed there only', async () => {
+  box.items = [{ ...FIRST, incident: 'i1' }]
+  const addJournal = vi.fn(async () => STORED), completeRow = vi.fn(async () => true), openComposer = vi.fn()
+  const enter = (incidentId: string, row?: TimelineEvent) => renderHook(() => useSharedIn({
+    incidentId, title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, rowOf: () => row, completeRow, openComposer,
+  }))
+  const other = enter('i2')
+  await waitFor(() => expect(other.result.current.draft?.id).toBe('s1'))
+  act(() => { other.result.current.filing('es1-j'); other.result.current.settle('unstored', 's1') })
+  other.unmount()
+
+  const named = enter('i1')
+  await act(() => new Promise((r) => setTimeout(r)))
+  expect(addJournal).not.toHaveBeenCalled()
+  expect(openComposer).toHaveBeenCalledOnce()
+  expect(box.removed).toEqual([])
+  named.unmount()
+
+  enter('i2', WRITTEN)
+  await waitFor(() => expect(box.removed).toEqual(['s1']))
+  expect(completeRow).toHaveBeenCalledOnce()
+})
+
+it('a share whose filing was given up is taken up again by the Einsatz it names', async () => {
+  box.items = [{ ...FIRST, incident: 'i1' }]
+  const addJournal = vi.fn(async () => STORED)
+  const enter = (incidentId: string) => renderHook(() => useSharedIn({ incidentId, title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+  const other = enter('i2')
+  await waitFor(() => expect(other.result.current.draft?.id).toBe('s1'))
+  act(() => { other.result.current.filing('es1-j'); other.result.current.settle(false) })
+  other.unmount()
+  enter('i1')
+  await waitFor(() => expect(box.removed).toEqual(['s1']))
+  expect(addJournal).toHaveBeenCalledOnce()
 })

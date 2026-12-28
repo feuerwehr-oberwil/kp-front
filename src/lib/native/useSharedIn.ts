@@ -18,6 +18,14 @@ import type { TimelineEvent } from '../../types'
 export type SharedWritten = boolean | 'unstored'
 export interface SharedDraft { id: string; note: string; files: File[] }
 
+/** The Einsatz a person filed the row `rowId` of a share in, while the share is still in the box: it
+ *  is completed there only, whatever Einsatz it names. */
+const filedKey = (rowId: string) => `kp-front-shared-filed-${rowId}`
+async function takeOut(id: string) {
+  await Inbox.remove({ ids: [id] })
+  localStorage.removeItem(filedKey(sharedRowId(id)))
+}
+
 export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, rowOf, completeRow, openComposer }: {
   incidentId: string; title: string
   /** this session writes the Verlauf */
@@ -58,7 +66,7 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
       }, new Date(share.at - deviceAheadMs()).toISOString(), photos)
       // the box is its only safe copy until then; the next start completes the row from it
       if (!await row.stored()) { toast(appConfig.copy.journal.sharedKept, { icon: 'clock' }); return true }
-      await Inbox.remove({ ids: [share.id] })
+      await takeOut(share.id)
       toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
       return true
     }
@@ -74,6 +82,7 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
         for (const share of items.filter((s) => !seen.current.has(s.id))) {
           if (gone) return
           seen.current.add(share.id)
+          if ((localStorage.getItem(filedKey(sharedRowId(share.id))) ?? incidentId) !== incidentId) continue
           try {
             const files = await Promise.all(share.files.map(nativeFile))
             if (gone) { missed.push(share.id); return }
@@ -83,7 +92,7 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
             if (written) {
               const stored = await latest.current.completeRow(written, files.filter((f) => classifyPick(f) === 'photo'),
                 files.filter((f) => classifyPick(f) === 'file' && validateFileImport(f).ok), share.incident !== incidentId || !fits)
-              if (stored) await Inbox.remove({ ids: [share.id] })
+              if (stored) await takeOut(share.id)
               continue
             }
             if (share.incident === incidentId && fits) { if (!await write(share, files)) { missed.push(share.id); return } }
@@ -120,13 +129,20 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
     const close = () => { if (open.current === id) { open.current = null; setDraft(null) } }
     const remove = () => {
       close()
-      void Inbox.remove({ ids: [id] }).catch(() => undefined)
+      void takeOut(id).catch(() => undefined)
     }
     if (written === 'unstored') { close(); toast(appConfig.copy.journal.sharedKept, { icon: 'clock' }) }
     else if (written) remove()
-    else toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
+    else {
+      localStorage.removeItem(filedKey(sharedRowId(id)))
+      toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
+    }
   }, [])
-  return { draft, settle }
+  /** A person files the row of a share here: called before the row is written. */
+  const filing = useCallback((rowId: string) => {
+    try { localStorage.setItem(filedKey(rowId), incidentId) } catch { /* no room: the row is filed all the same */ }
+  }, [incidentId])
+  return { draft, settle, filing }
 }
 
 /** Shared while no Einsatz is open here: it waits, and the app says so. */

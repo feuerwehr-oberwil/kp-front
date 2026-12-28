@@ -214,6 +214,7 @@ export function JournalLayer({
           // that are actually being used tonight (lib/startChips)
           timeline={timeline}
           onSubmit={async draft => {
+            if (draft.rowId) sharedIn.filing(draft.rowId)
             const written = await addJournal(draft)
             // only a share asks: its files leave the phone's box after this (lib/native/useSharedIn)
             return draft.rowId ? written.stored() : true
