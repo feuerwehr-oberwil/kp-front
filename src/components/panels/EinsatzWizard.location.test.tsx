@@ -202,7 +202,7 @@ describe('a point chosen on the coordinate the Einsatz already has', () => {
 })
 
 describe('saving dispatch corrections', () => {
-  afterEach(() => { vi.mocked(geocodeSearch).mockReset().mockResolvedValue([HIT]) })
+  afterEach(() => { vi.mocked(geocodeSearch).mockReset().mockResolvedValue([HIT]); vi.mocked(createIncident).mockReset() })
   const edit: IncidentMeta = { ...meta({}), type: 'Brand', alarm_update: {
     state: 'pending', at: BASE.started_at, title: null, lat: null, lng: null,
     fields: [{ field: 'address', alarm: 'New street 8', current: BASE.address, edited: false }],
@@ -214,15 +214,12 @@ describe('saving dispatch corrections', () => {
     await screen.findByDisplayValue('Initial alarm')
     return form
   }
-  it.each(['hit', 'miss', 'offline'])('resolves the accepted address before saving (%s)', async (outcome) => {
-    let resolve!: (value: GeoHit[]) => void
-    let reject!: () => void
-    vi.mocked(geocodeSearch).mockImplementationOnce(() => new Promise((yes, no) => { resolve = yes; reject = no }))
+  it.each(['hit', 'miss', 'offline'])('sends the accepted address with what its finished lookup found (%s)', async (outcome) => {
+    if (outcome === 'offline') vi.mocked(geocodeSearch).mockRejectedValueOnce(new Error('offline'))
+    else vi.mocked(geocodeSearch).mockResolvedValueOnce(outcome === 'hit' ? [HIT] : [])
     await open()
     fireEvent.click(screen.getByText(ix.alarmUpdate.take))
-    fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).not.toHaveBeenCalled()
-    await act(async () => { if (outcome === 'offline') reject(); else resolve(outcome === 'hit' ? [HIT] : []) })
+    await waitFor(() => expect(screen.queryByText(ix.addressSearching)).toBeNull())
     if (outcome !== 'hit') expect(warning()).toBeTruthy()
     fireEvent.click(screen.getByText(ix.save))
     // the form's own first hit is a guess (backend · Incident.address_pin), not the operator's point
@@ -230,7 +227,44 @@ describe('saving dispatch corrections', () => {
       ? { address: 'New street 8', lng: HIT.lng, lat: HIT.lat, address_pin: 'guess' }
       : { address: 'New street 8', lng: null, lat: null })
   })
-  it('resumes a dismissed dispatch lookup and waits for the new answer before saving', async () => {
+  it('saves an accepted address at once while its lookup runs, and drops the late hit', async () => {
+    let resolve!: (value: GeoHit[]) => void
+    vi.mocked(geocodeSearch).mockImplementationOnce(() => new Promise((yes) => { resolve = yes }))
+    await open()
+    fireEvent.click(screen.getByText(ix.alarmUpdate.take))
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledExactlyOnceWith(edit.id, { address: 'New street 8', lng: null, lat: null })
+    await act(async () => resolve([HIT]))
+    expect(warning()).toBeTruthy()
+    expect(patchIncident).toHaveBeenCalledOnce()
+  })
+  it('opens an Einsatz at once while the address of an object without a position is looked up', async () => {
+    const hall = { ...obj('o3', 'Turnhalle', 'Hallenweg 2', 90), lng: null, lat: null } as unknown as ObjectWithPlans
+    vi.mocked(listObjects).mockResolvedValueOnce([hall])
+    vi.mocked(createIncident).mockClear().mockImplementationOnce(() => new Promise(() => {}))
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Turnhalle' } })
+    const row = await screen.findByRole('button', { name: /Turnhalle/ })
+    vi.mocked(geocodeSearch).mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(row)
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.ip-btn.primary')!)
+    expect(createIncident).toHaveBeenCalledOnce()
+    const sent = vi.mocked(createIncident).mock.calls[0][0]
+    expect(sent).toMatchObject({ title: 'Turnhalle', address: 'Hallenweg 2' })
+    expect(sent.lng).toBeUndefined()
+  })
+  it('a save held back by an empty Stichwort leaves the running lookup its answer', async () => {
+    let resolve!: (value: GeoHit[]) => void
+    vi.mocked(geocodeSearch).mockImplementationOnce(() => new Promise((yes) => { resolve = yes }))
+    await open()
+    fireEvent.click(screen.getByText(ix.alarmUpdate.take))
+    fireEvent.change(screen.getByDisplayValue(BASE.title), { target: { value: '' } })
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).not.toHaveBeenCalled()
+    await act(async () => resolve([HIT]))
+    expect(warning()).toBeNull()
+  })
+  it('resumes a dismissed dispatch lookup and saves the new answer', async () => {
     let finishFirst!: (value: GeoHit[]) => void
     let finishSecond!: (value: GeoHit[]) => void
     vi.mocked(geocodeSearch)
@@ -242,8 +276,7 @@ describe('saving dispatch corrections', () => {
     await open()
     expect(screen.getByText(ix.addressSearching)).toBeTruthy()
     await act(async () => finishFirst([]))
-    fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).not.toHaveBeenCalled()
+    expect(screen.getByText(ix.addressSearching)).toBeTruthy()
     await act(async () => finishSecond([HIT]))
     fireEvent.click(screen.getByText(ix.save))
     expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', lat: HIT.lat, lng: HIT.lng, address_pin: 'guess' })
@@ -285,7 +318,7 @@ describe('saving dispatch corrections', () => {
     vi.mocked(geocodeSearch).mockResolvedValue(source === 'geocoder' ? [HIT] : [])
     await open({ ...edit, ...coords, alarm_update: update })
     fireEvent.click(screen.getByText(ix.alarmUpdate.take))
-    await waitFor(() => expect((screen.getByText(ix.save) as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect(screen.queryByText(ix.addressSearching)).toBeNull())
     fireEvent.click(screen.getByText(ix.save))
     expect(patchIncident).toHaveBeenCalledWith(edit.id, {
       address: 'New street 8', ...coords, ...(source === 'geocoder' ? { address_pin: 'guess' } : {}),
@@ -314,7 +347,7 @@ describe('saving dispatch corrections', () => {
     const row = await screen.findByRole('button', { name: /Turnhalle/ })
     vi.mocked(geocodeSearch).mockResolvedValue(outcome === 'hit' ? [HIT] : [])
     fireEvent.click(row)
-    await waitFor(() => expect((screen.getByText(ix.save) as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect(screen.queryByText(ix.addressSearching)).toBeNull())
     fireEvent.click(screen.getByText(ix.save))
     expect(patchIncident).toHaveBeenCalledWith(edit.id, outcome === 'hit'
       ? { address: 'Hallenweg 2', lng: HIT.lng, lat: HIT.lat, address_pin: 'guess' }

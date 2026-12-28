@@ -465,8 +465,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   /** `dismissing`: a close that saves (`dismiss`) – one that cannot save closes into the draft */
   const submit = async (dismissing = false) => {
     if (busy) return
-    if (lookupAddress) { if (dismissing) close(); return }
-    placeSeq.current++ // a «Hier» fix still on its way must not open the move confirm after the save
     // Blocked — the Stichwort (an edit with it emptied) or the demo: the button stays tappable
     // and points at what holds it back (lib/pointAtField); a grey «Speichern» with a «*» somewhere
     // above it said nothing. `busy` stays a native disabled: that press is in flight.
@@ -479,6 +477,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // rest written alone would drop the cleared time silently (lead's Sol check, #906). The sheet
     // stays and points at the field.
     if (edit && alarmiertAt !== openedAlarm && !asIso(alarmiertAt)) { pointAtField(alarmRef.current); return }
+    // The save waits for no position: an address still looked up goes out without a pin. What arrives
+    // from here on is dropped – that hit, and a «Hier» fix that would open the move confirm.
+    placeSeq.current++
     setBusy(true)
     // A correction writes the Alarmmeldung only when this operator actually changed it.
     const full = {
@@ -539,8 +540,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
    * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
    * discards; UX pattern sweep 29.11.2026). «Einsatzdaten bearbeiten» saves through «Speichern»'s
    * own door – nothing changed closes, as there. It used to close into a hidden draft while the
-   * Einsatz kept the old value. A close that cannot save (no Stichwort, a lookup still running,
-   * offline, an Alarmmeldung typed before the stored one could be read) closes into the draft.
+   * Einsatz kept the old value. A close that cannot save (no Stichwort, offline, an Alarmmeldung
+   * typed before the stored one could be read) closes into the draft.
    * Nothing changed – measured against what the FORM opened with, so a Kategorie the picker only
    * defaulted is no change – closes without a write. «Neuer Einsatz» is a create: its close keeps
    * the draft, as before – nothing is opened by a tap beside.
@@ -607,7 +608,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       {/* «Abbrechen» in both modes (29.09.2026): the wizard is ONE step, and closing it goes back
           to the landing without opening anything — a cancel, not a «Zurück» to a previous step */}
       <button className="ip-btn" onClick={cancel}>{ix.cancel}</button>
-      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={() => void submit()}>
+      <button className="ip-btn primary" disabled={busy} aria-disabled={busy || !effectiveTitle || demoBlocked} onClick={() => void submit()}>
         {/* one verb, title and button alike: «eröffnen» – and «Übung» once the kind says so */}
         {busy ? <><ShellLoader /> {edit ? ix.saving : ix.opening}</> : edit ? ix.save : isExercise ? ix.openExercise : ix.open}
       </button>
