@@ -9,7 +9,8 @@
 
 The order is what makes a refusal harmless: every file is decrypted and compared with its checksum
 in a private directory first, then the files move to their place, and the database is restored LAST, in
-ONE transaction that also compares the row counts. A refusal takes the files out again. A killed run
+ONE transaction that also compares the row counts. A refusal takes the files out again; they stay when
+the answer of the database was lost, because it may have committed. A killed run
 leaves files and an empty database: empty the directory and run it again. Needs ``age`` and the PostgreSQL
 client tools; the backend image has them. Shared with the sibling app by copy.
 """
@@ -39,6 +40,8 @@ INCOMPLETE = 3
 #: What a fresh volume can hold by itself.
 _VOLUME_METADATA = frozenset({"lost+found", ".snapshot", "System Volume Information"})
 _OWN_PREFIX = ".restore-"
+#: The restoring transaction holds it, so that asking for it waits until that transaction has ended.
+_LOCK = "SELECT pg_advisory_xact_lock(7340217)"
 _COUNT_TABLES = "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
 
 
@@ -147,6 +150,13 @@ def psql(database_url: str, command: str) -> str:
     return _run(arguments, "the target database does not answer", environment).strip()
 
 
+def _confirmed_empty(database_url: str) -> bool:
+    try:
+        return psql(database_url, f"SET lock_timeout = '60s'; {_LOCK}; {_COUNT_TABLES}") == "0"
+    except BackupError:
+        return False
+
+
 def restore_database(database_url: str, sql: Path, tables: dict[str, int], work: Path) -> None:
     if int(psql(database_url, "SHOW server_version_num")) < 170000:
         sql = _without_newer_setting(sql)
@@ -163,10 +173,10 @@ def restore_database(database_url: str, sql: Path, tables: dict[str, int], work:
     connection, environment = libpq_target(database_url)
     _run(
         [
-            *(tool("psql"), "--no-psqlrc", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction"),
+            *(tool("psql"), "--no-psqlrc", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-c", _LOCK),
             *("-o", os.devnull, "-f", str(sql), "-f", str(checks), "--dbname", connection),
         ],
-        "the database was not restored, nothing was changed",
+        "the database step failed",
         environment,
     )
 
@@ -179,16 +189,26 @@ def _private_directory(storage: Path) -> Iterator[Path]:
 
 
 @contextlib.contextmanager
-def _in_place(unpacked: Path, storage: Path) -> Iterator[None]:
-    """Move the files into the storage; back again when the block fails."""
+def _in_place(unpacked: Path, storage: Path, database_url: str) -> Iterator[None]:
+    """Move the files into the storage for the block that restores the database. When that fails, back
+    again – but only from a database that is confirmed to be empty."""
     moved: list[Path] = []
+    in_block = False
     try:
         for entry in sorted(unpacked.iterdir()):
             moved.append(entry.rename(storage / entry.name))
+        in_block = True
         yield
-    except BaseException:
+    except BaseException as error:
+        if in_block and not _confirmed_empty(database_url):
+            raise BackupError(
+                "the database may be restored although the step failed, so the files stay in place. "
+                f"Compare both with the backup, or empty both and run it again. The cause: {error}"
+            ) from error
         for entry in moved:
             entry.rename(unpacked / entry.name)
+        if isinstance(error, BackupError):
+            raise BackupError(f"nothing was changed: {error}") from error
         raise
 
 
@@ -209,7 +229,7 @@ def restore(
         tables = manifest["dump"]["tables"]
         if not check_only:
             check_empty(storage, database_url, own=work)  # unpacking can take minutes
-            with _in_place(unpacked, storage):
+            with _in_place(unpacked, storage, database_url):
                 restore_database(database_url, sql, tables, work)
     done = "Checked, nothing restored" if check_only else "Restored"
     size = sum(file["size"] for file in manifest["files"].values())

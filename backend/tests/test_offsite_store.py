@@ -394,13 +394,33 @@ async def test_the_files_are_in_place_before_the_database_and_leave_again_when_i
 
     def refused():
         assert (target / "media/a").exists() and (target / "b").exists()
-        raise BackupError("the database was not restored")
+        raise BackupError("the database refused")
 
-    with pytest.raises(BackupError, match="was not restored"):
+    with pytest.raises(BackupError, match="nothing was changed: the database refused"):
         restore(refused)
     assert list(target.iterdir()) == []
     restore()  # and it can be repeated
     assert (target / "media/a").exists()
+
+
+@pytest.mark.parametrize("answer", ["46", None], ids=["it committed", "no answer"])
+async def test_the_files_stay_when_the_database_may_have_committed(night, restore, tmp_path, monkeypatch, answer):
+    """The connection broke after the COMMIT was sent."""
+    await night({"b": b"B"})
+
+    def psql(url, query):
+        if answer is None:
+            raise BackupError("the target database does not answer")
+        return answer
+
+    def lost():
+        monkeypatch.setattr(offsite_restore, "psql", psql)
+        raise BackupError("the connection to the server was lost")
+
+    with pytest.raises(BackupError, match=r"may be restored.*was lost") as stopped:
+        restore(lost)
+    assert "nothing was changed" not in str(stopped.value)
+    assert (tmp_path / "target/b").read_bytes() == b"B"
 
 
 async def test_the_wrong_key_a_missing_a_cut_and_a_swapped_file_are_refused(night, folder, key, tmp_path):
