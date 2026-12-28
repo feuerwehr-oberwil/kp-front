@@ -5,7 +5,7 @@
 
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
-import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
+import { isOnline, noteAnswered, noteUnreached, offlineMark } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { withAuthLock } from './authLock'
 
@@ -354,7 +354,9 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
 type RefreshOutcome = 'ok' | 'other' | 'refused' | 'unreachable'
 let account: string | null = null
 /** Whose session this page shows (lib/auth is the only writer); `null` = nobody known, no check. */
-export function setRequestAccount(userId: string | null) { account = userId }
+export function setRequestAccount(userId: string | null) { account = userId; foreign = false }
+/** the cookie is another account's, and this page still shows the old one: it writes nothing */
+let foreign = false
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 function tryRefresh(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
@@ -363,7 +365,8 @@ function tryRefresh(): Promise<RefreshOutcome> {
       .then(async (r): Promise<RefreshOutcome> => {
         if (!r.ok) return r.status === 401 || r.status === 403 ? 'refused' : 'unreachable'
         const user = await r.json().catch(() => null) as { id?: string } | null
-        return account && user?.id && user.id !== account ? 'other' : 'ok'
+        foreign = !!account && !!user?.id && user.id !== account
+        return foreign ? 'other' : 'ok'
       })
       .catch((): RefreshOutcome => 'unreachable')
       .finally(() => { refreshInFlight = null })
@@ -378,6 +381,14 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
   // refresh cookie. Other auth/admin calls (failed login, refresh, wrong admin secret)
   // must not loop or get silently double-submitted.
   const isAuthPath = (path.startsWith('/api/auth/') && path !== '/api/auth/me') || path.startsWith('/api/admin/')
+  if (!isRead(init) && !isAuthPath && !linkPageOwnsSession()) {
+    // a renewal under way may bring another account's cookie; without a network it brings none
+    if (refreshInFlight && isOnline()) await refreshInFlight
+    if (foreign) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) // AuthProvider asks who is signed in
+      return new Response(null, { status: 401 })
+    }
+  }
   let res: Response
   try {
     res = await rawFetch(path, init, timeoutMs)
@@ -604,6 +615,7 @@ export async function apiUploadRaw(path: string, form: FormData): Promise<Respon
  * push can be dropped — the offline cache remains the same-device fallback either way.
  */
 export function apiBeacon(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): void {
+  if (foreign && !linkPageOwnsSession()) return
   try {
     void rawFetch(path, {
       method,

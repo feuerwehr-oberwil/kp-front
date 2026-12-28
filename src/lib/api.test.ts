@@ -3,6 +3,7 @@ import { getEventListeners } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable, setRequestAccount } from './api'
 import { listReference, readReferenceDocument } from './api/reference'
+import { resetConnectivityForTests } from './connectivity'
 import { resetServerClock, serverClockOffsetMs } from './serverClock'
 
 // api.ts is the fetch wrapper under EVERY backend call: typed errors, the transparent
@@ -329,6 +330,46 @@ describe('request — transparent 401 refresh + retry', () => {
       fetchMock.mockResolvedValueOnce(json({ id: 'user-b' })).mockResolvedValueOnce(json({ ok: 1 }))
       await expect(apiGet('/api/incidents')).resolves.toEqual({ ok: 1 })
       expect(events).toEqual([SESSION_EXPIRED_EVENT])
+    })
+
+    it.each(['user-b', 'user-a'])('holds a write while the renewal runs, and sends it only for the same account (%s)', async (id) => {
+      let renew!: (r: Response) => void
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { renew = resolve }))
+      fetchMock.mockImplementation(async () => json({ ok: 1 }))
+      const read = apiGet('/api/incidents')
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2)) // the read, the renewal
+      const write = apiPost('/api/incidents/x/journal', {}).then(() => 'sent', (e: ApiError) => e.status)
+      await new Promise((r) => setTimeout(r))
+      const early = fetchMock.mock.calls.length
+      renew(json({ id }))
+      await read
+      expect(early).toBe(2)
+      expect(await write).toBe(id === 'user-a' ? 'sent' : 401)
+      const posts = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/journal')).length
+      expect(posts()).toBe(id === 'user-a' ? 1 : 0)
+      if (id === 'user-a') return
+      // …and none later, until the app has taken that account over
+      apiBeacon('/api/incidents/x/journal', {})
+      await expect(apiPost('/api/incidents/x/journal', {})).rejects.toMatchObject({ status: 401 })
+      expect(posts()).toBe(0)
+      setRequestAccount('user-b')
+      await expect(apiPost('/api/incidents/x/journal', {})).resolves.toEqual({ ok: 1 })
+    })
+
+    it('does not hold a write when the network is gone', async () => {
+      let drop!: () => void
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((_, reject) => { drop = () => reject(new TypeError('Failed to fetch')) }))
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+      const read = apiGet('/api/incidents').catch(() => undefined)
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      resetConnectivityForTests(false)
+      try {
+        await expect(apiPost('/api/incidents/x/journal', {})).rejects.toMatchObject({ status: 0 })
+      } finally {
+        resetConnectivityForTests()
+        drop()
+        await read
+      }
     })
 
     it('sends a write again when it is still the same account', async () => {
