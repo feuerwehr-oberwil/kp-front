@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
+import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, setRequestAccount, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { onReachable } from './connectivity'
 import { idbGet, idbSet, idbDel } from './idb'
 import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig } from './deploymentConfig'
@@ -140,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const adoptUser = useCallback((u: AuthUser | null) => {
     setCreateOwner(u?.role === 'editor' && !u.link_scoped ? u.id : null)
     setWorkspaceCacheOwner(u?.id ?? null)
+    setRequestAccount(u?.id ?? null)
     noteSessionUntil(u?.session_until)
     setUser(u)
   }, [])

@@ -348,13 +348,23 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
 // refresh that never reached the server (lie-fi, a cellar, a 5xx from the proxy) says nothing
 // about the session, and counting it as a refusal announced «Anmeldung abgelaufen» to a device
 // whose login was fine.
-type RefreshOutcome = 'ok' | 'refused' | 'unreachable'
+//
+// The cookies belong to the browser, not to this page: another tab may have signed in as somebody
+// else since. The refresh answers with its user, so «other» is a renewed session that is not ours.
+type RefreshOutcome = 'ok' | 'other' | 'refused' | 'unreachable'
+let account: string | null = null
+/** Whose session this page shows (lib/auth is the only writer); `null` = nobody known, no check. */
+export function setRequestAccount(userId: string | null) { account = userId }
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 function tryRefresh(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     // under the cookie lock: the service worker refreshes on a delivered push (lib/authLock)
     refreshInFlight = withAuthLock(() => rawFetch('/api/auth/refresh', { method: 'POST' }))
-      .then((r): RefreshOutcome => r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'refused' : 'unreachable')
+      .then(async (r): Promise<RefreshOutcome> => {
+        if (!r.ok) return r.status === 401 || r.status === 403 ? 'refused' : 'unreachable'
+        const user = await r.json().catch(() => null) as { id?: string } | null
+        return account && user?.id && user.id !== account ? 'other' : 'ok'
+      })
       .catch((): RefreshOutcome => 'unreachable')
       .finally(() => { refreshInFlight = null })
   }
@@ -392,8 +402,10 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
 
   if (res.status === 401 && !isAuthPath && !linkPageOwnsSession()) {
     const outcome = await tryRefresh()
-    if (outcome === 'ok') {
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_RESTORED_EVENT))
+    // A write of this page's user must not go out in another account's name: it keeps its 401, its
+    // queue keeps the work, and the event below makes AuthProvider ask who is signed in now.
+    if (outcome === 'ok' || (outcome === 'other' && isRead(init))) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(outcome === 'ok' ? SESSION_RESTORED_EVENT : SESSION_EXPIRED_EVENT))
       try {
         res = await rawFetch(path, init, timeoutMs)
       } catch (e) {
@@ -404,7 +416,7 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
       // caller that reads a 401 as a denial would lock the offline cache (auth · denySession).
       throw networkError(null)
     } else if (typeof window !== 'undefined') {
-      // the refresh itself was refused: this session cannot be repaired from here (see
+      // the refresh was refused or is not ours: this session cannot be repaired from here (see
       // SESSION_EXPIRED_EVENT). The 401 still propagates to the caller below.
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }

@@ -57,6 +57,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Even with no remaining match, only the operator can publish a separate Einsatz.
   After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
   A failed read or a concurrent edit leaves the original on the device.
+- **A new Einsatz sent again after a restart stays one Einsatz.** The form keeps the id of its first
+  attempt with the draft (`EinsatzWizard · sentId`). The server answers a used id with 409, and
+  `createOrKeep` then opens the Einsatz that attempt made, if it says the same as the form.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
@@ -214,6 +217,10 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   blob out, moves or deletes one. The name comes from the roster the login screen last received
   (cached in IndexedDB); an account no longer on it is «einem früheren Konto». The orphan,
   refused and role slots name nobody here — no sign-in sends them.
+- **A renewed session is checked for its user before a write goes out again.** The cookies are the
+  browser's: after a 401 the refresh may answer for the account another tab signed in with
+  (`api · tryRefresh`). A write then keeps its 401 and stays in its queue, and `AuthProvider` asks
+  `/me` and takes over the account that is signed in; the first account's work waits as above.
 - **The live follow never hands a device back its own save** (18.10.2026). Every save wakes every
   parked follower, the saving device's own long poll too, which downloaded the whole blob it had
   just sent (~38 KB gzipped per Funkkontakt on the busiest Einsatz on record) and threw it away.

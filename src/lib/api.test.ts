@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getEventListeners } from 'node:events'
 import { execFileSync } from 'node:child_process'
-import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable } from './api'
+import { ApiError, LINK_REFUSED_EVENT, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT, apiBeacon, apiDelete, apiGet, apiGetRaw, apiPost, apiPut, eitherSignal, isUnverifiable, setRequestAccount } from './api'
 import { listReference, readReferenceDocument } from './api/reference'
 import { resetServerClock, serverClockOffsetMs } from './serverClock'
 
@@ -304,6 +304,38 @@ describe('request — transparent 401 refresh + retry', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh')
+  })
+
+  describe('when the renewed cookie belongs to another account', () => {
+    const events: string[] = []
+    const note = (e: Event) => { events.push(e.type) }
+    beforeEach(() => {
+      events.length = 0
+      setRequestAccount('user-a')
+      vi.stubGlobal('window', new EventTarget())
+      for (const t of [SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT]) window.addEventListener(t, note)
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
+    })
+    afterEach(() => setRequestAccount(null))
+
+    it('does not send a write again: it would be recorded in that name', async () => {
+      fetchMock.mockResolvedValueOnce(json({ id: 'user-b' })).mockResolvedValueOnce(json({ ok: 1 }))
+      await expect(apiPost('/api/incidents/x/journal', {})).rejects.toMatchObject({ status: 401 })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(events).toEqual([SESSION_EXPIRED_EVENT])
+    })
+
+    it('reads again, and has the app ask who is signed in', async () => {
+      fetchMock.mockResolvedValueOnce(json({ id: 'user-b' })).mockResolvedValueOnce(json({ ok: 1 }))
+      await expect(apiGet('/api/incidents')).resolves.toEqual({ ok: 1 })
+      expect(events).toEqual([SESSION_EXPIRED_EVENT])
+    })
+
+    it('sends a write again when it is still the same account', async () => {
+      fetchMock.mockResolvedValueOnce(json({ id: 'user-a' })).mockResolvedValueOnce(json({ ok: 1 }))
+      await expect(apiPost('/api/incidents/x/journal', {})).resolves.toEqual({ ok: 1 })
+      expect(events).toEqual([SESSION_RESTORED_EVENT])
+    })
   })
 
   it('does NOT refresh-loop on an auth-path 401 (failed login throws straight through)', async () => {
