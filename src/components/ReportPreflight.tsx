@@ -462,6 +462,8 @@ export function ReportPreflight({
     // …and LAST, so the operator's own picks beat every seed above them: what was chosen before
     // the hop to Anwesenheit/Mittel is what this Einsatz still prints (see rapportKept).
     ...(kept?.optionOverrides ?? {}),
+    // …but for a crop that followed the Lage: it follows on
+    ...(kept?.optionOverrides?.krokiView?.follow && { krokiView: null }),
   }))
   // The deviations from those seeds — the patch, not the result. Kept across the unmount so a
   // remount re-reads the live data (a Lage drawn in the meantime turns `kroki` back on) and then
@@ -942,7 +944,7 @@ export function ReportPreflight({
   }
   const krokiFns = useSteadyFns({
     onLandscapeChange: (v: boolean) => patchOpt({ krokiLandscape: v }),
-    onViewChange: (v: KrokiView) => patchOpt({ krokiView: v }),
+    onViewChange: (v: KrokiView | null) => patchOpt({ krokiView: v }),
   })
   // is there anything on the SERVER to archive? Journal photos/recordings and Rapport-Beilagen
   // are all Media rows; blob: URLs are uploads still in flight and not fetchable as a ZIP yet
@@ -987,10 +989,11 @@ export function ReportPreflight({
     // here rather than on every pan, because «the last print's framing» is what it claims to be —
     // and a persist per map frame would be a workspace write per frame. A closed Rapport's form
     // writes nothing (`persist`), but the framing of its paper is still kept until it is signed.
-    const framing: Partial<ReportMeta> = krokiPanel && options.krokiView
+    const framing: Partial<ReportMeta> = krokiPanel
       ? {
         krokiPrint: {
-          view: options.krokiView,
+          // a crop nobody framed is not remembered: the next print follows the Lage again
+          view: options.krokiView && !options.krokiView.follow ? options.krokiView : undefined,
           at: kroki.printedAt ?? undefined,
           landscape: options.krokiLandscape,
         },

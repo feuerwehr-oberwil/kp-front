@@ -30,6 +30,8 @@ export interface KrokiView {
   /** Exact north-up MapLibre viewport: [west, south, east, north]. The server uses this
    *  instead of translating camera zoom conventions, so the selected crop is literal. */
   bounds?: [number, number, number, number]
+  /** the crop follows the Lage: nobody framed it by hand, so it is never what a later look opens on */
+  follow?: true
 }
 
 export interface ReportOptions {
