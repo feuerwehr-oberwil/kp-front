@@ -280,26 +280,25 @@ it('keeps no note of a save that waited for the create, so the one whose answer 
 })
 
 // The page can restart while a create is on its way: the form's draft still has the id it was sent with.
-it.each([
-  ['the same content opens the Einsatz the first attempt made', 'Brand Dachstock', 1],
-  ['another content is another Einsatz', 'Wasser im Keller', 2],
-])('a create sent again under its first id: %s', async (_case, title, einsaetze) => {
+it.each<[string, Record<string, string>]>([
+  ['nothing', {}],
+  ['the address', { address: 'Teststrasse 9' }],
+])('a create sent again under its first id opens the server\'s Einsatz, and sends up what the person changed since: %s', async (_case, changed) => {
   const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c01'
-  const made = new Map<string, Record<string, unknown>>([[id, {
-    id, title: 'Brand Dachstock', type: null, address: null, text: null, is_exercise: false, started_at: '2026-12-28T01:00:00+00:00', lat: 47.5, lng: 7.6,
-  }]])
-  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
-    if (init?.method !== 'POST') return Response.json(made.get(path.split('/').pop()!))
-    const body = JSON.parse(String(init.body)) as { id: string }
-    if (made.has(body.id)) return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
-    made.set(body.id, body)
-    return Response.json(body, { status: 201 })
+  // another tablet corrected the title in between
+  let made: Record<string, unknown> = { id, title: 'Brand Dachstock, 2 Personen', address: 'Teststrasse 2', started_at: '2026-12-28T01:00:00+00:00' }
+  const writes: [string, unknown][] = []
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, init?: RequestInit) => {
+    if (init?.method && init.body) writes.push([init.method, JSON.parse(String(init.body))])
+    if (init?.method === 'POST') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    if (init?.method === 'PATCH') made = { ...made, ...JSON.parse(String(init.body)) as object }
+    return Response.json(made)
   }))
   setCreateOwner('restarted')
-  const inc = await createOrKeep({ id, title, started_at: '2026-12-28T01:00:00.000Z' })
-  expect(inc.title).toBe(title)
-  expect(inc.id === id).toBe(einsaetze === 1)
-  expect(made.size).toBe(einsaetze)
+  const inc = await createOrKeep({ id, title: 'Brand Dachstock', address: 'Teststrasse 2', ...changed, started_at: '2026-12-28T01:00:00.000Z' }, changed)
+  expect(inc).toMatchObject({ id, title: 'Brand Dachstock, 2 Personen', address: 'Teststrasse 2', ...changed })
+  expect(writes.map(([method]) => method)).toEqual(changed.address ? ['POST', 'PATCH'] : ['POST'])
+  if (changed.address) expect(writes[1][1]).toEqual(changed)
 })
 
 it('a create sent again under the id of a draft that waits for the network does not wait twice', async () => {

@@ -11,7 +11,7 @@
 // A second tab can hold an older list in memory. Each change tells the other tabs, and a publish
 // checks the shared receipt first.
 import { appConfig } from '../../config/appConfig'
-import { ApiError, apiGet, apiPost, isUnverifiable, setCreateQueue } from '../api'
+import { ApiError, apiGet, apiPatch, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { commitSnapshot, idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
 import { serverNowIso } from '../serverClock'
@@ -109,18 +109,14 @@ export async function localIncidentList() {
   return receipts.filter(r => !r.review?.attachingTo).map(r => r.meta)
 }
 
-/** Does Einsatz `inc` say what the form sends? Not its pin: a restart drops that from the form. */
-const saysSame = (inc: IncidentFull, body: IncidentCreate) =>
-  inc.title === body.title && inc.type === (body.type ?? null) && inc.address === (body.address ?? null)
-  && inc.text === (body.text ?? null) && inc.is_exercise === (body.is_exercise ?? false)
-  && (!body.started_at || Date.parse(inc.started_at) === Date.parse(body.started_at))
-
-/** `body.id`: the id the form gave its earlier attempt, whose answer the page did not live to see.
- *  When that attempt made an Einsatz with this content, it is the answer. A form that says something
- *  else by now is another Einsatz and gets an id of its own. */
-export async function createOrKeep(body: IncidentCreate): Promise<IncidentFull> {
+/** `body.id`: the id the form gave its first attempt, whose answer the page may not have seen. Only
+ *  that attempt can have made the Einsatz that stands under it, so it is the answer, with what other
+ *  devices changed since. `changed`: what the person changed in the form after that attempt; only
+ *  this goes up as an edit. */
+export async function createOrKeep(body: IncidentCreate, changed: Partial<IncidentCreate> = {}): Promise<IncidentFull> {
   const id = body.id ?? newId('incident')
-  const earlier = (inc: IncidentFull) => saysSame(inc, body) ? inc : createOrKeep({ ...body, id: undefined })
+  const earlier = async (inc: IncidentFull) =>
+    Object.keys(changed).length ? apiPatch<IncidentFull>(`/api/incidents/${id}`, changed) : inc
   if (body.id) await loaded
   const waiting = body.id && localIncident(id)
   if (waiting) return earlier(waiting)

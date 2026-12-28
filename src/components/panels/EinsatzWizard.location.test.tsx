@@ -251,7 +251,7 @@ describe('saving dispatch corrections', () => {
     expect(createIncident).toHaveBeenCalledOnce()
     const sent = vi.mocked(createIncident).mock.calls[0][0]
     expect(sent).toMatchObject({ title: 'Turnhalle', address: 'Hallenweg 2' })
-    expect(sent.lng).toBeUndefined()
+    expect(sent.lng ?? null).toBeNull()
   })
   it('a save held back by an empty Stichwort leaves the running lookup its answer', async () => {
     let resolve!: (value: GeoHit[]) => void

@@ -115,13 +115,16 @@ type WizardText = Omit<WizardFields, 'coord'> & {
   awaitingAddressPin?: true; tookDispatchAddress?: true
   /** the operator chose the point (`placedPin`) / the form geocoded a taken address (`guessedPin`) */
   placedPin?: true; guessedPin?: true
-  /** the id a new Einsatz was sent with (`sentId`) */
-  sentId?: string
+  /** what a new Einsatz was first sent with (`sent`) */
+  sent?: SentCreate
 }
+/** The first create a form sent. A picked pin is not in it (it may be the device's own position, and
+ *  a draft reaches the browser's storage): `keptCoord` holds that for this page. */
+type SentCreate = Omit<IncidentCreate, 'lng' | 'lat'> & { id: string; lng?: null; lat?: null }
 
 /** Only an explicitly changed pin accompanies this exact text draft in memory. A reload,
  * cancel or incident switch drops the association; a title-only correction uses the latest server pin. */
-const keptCoord = new WeakMap<WizardText, [number, number]>()
+const keptCoord = new WeakMap<WizardText | SentCreate, [number, number]>()
 
 /** Whether `now` differs from what the sheet opened with – then there is a draft to keep. */
 function wizardChanged(now: WizardFields, opened: WizardFields): boolean {
@@ -190,8 +193,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
   // back with a fresh «now» – the retry filed the wait as the alarm time.
   const sentAlarm = useRef(false)
-  // …and its id: a retry after a lost answer and a restart must not open a second Einsatz
-  const sentId = useRef(draft?.sentId)
+  // …and what it sent: a retry after a lost answer and a restart goes out under the same id, so it
+  // opens no second Einsatz, and says what the person changed since
+  const sent = useRef(draft?.sent)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
   // never empty; the list is the server's (`categoryLabels`), the option text translated per
   // locale. A correction opens on the stored one, none included: the default was written into an
@@ -239,7 +243,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     awaitingAddressPin: lookupAddress ? true : undefined,
     text: textTouched.current ? text : undefined,
     alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
-    sentId: sentId.current,
+    sent: sent.current,
   }), [title, address, kategorie, isExercise, tookDispatchAddress, placedPin, guessedPin, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
   const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),
@@ -491,8 +495,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         ? { text: text.trim() || null } : {}),
       ...(asIso(alarmiertAt) ? { started_at: asIso(alarmiertAt) } : {}),
       is_exercise: isExercise,
-      // An accepted dispatch address without a usable pin clears the old pair on edit.
-      ...(coord ? { lng: coord[0], lat: coord[1] } : edit && tookDispatchAddress ? { lng: null, lat: null } : {}),
+      // An accepted address without a usable pin clears the old pair.
+      ...(coord ? { lng: coord[0], lat: coord[1] } : tookDispatchAddress ? { lng: null, lat: null } : {}),
     } satisfies IncidentCreate
     // ⚠️ On EDIT, send only what actually changed. The full body re-wrote eight fields every
     // time, including three the operator may never have looked at — and `started_at` is the
@@ -513,18 +517,26 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }
+    let changed: Partial<IncidentCreate> = {}
     if (!edit) {
+      const first = sent.current, pin = first && keptCoord.get(first)
+      if (first) {
+        changed = changedOnly(full, { ...first, ...(pin && { lng: pin[0], lat: pin[1] }) })
+      } else {
+        const { lng: _lng, lat: _lat, ...said }: IncidentCreate = full
+        sent.current = { ...said, id: newId('incident'), ...(!coord && tookDispatchAddress && { lng: null, lat: null }) }
+        if (coord) keptCoord.set(sent.current, coord)
+      }
       // the draft holds the time this attempt sends (see `sentAlarm`) before it goes out: a
       // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
       // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
       sentAlarm.current = true
-      sentId.current ??= newId('incident')
       const kept = formNow()
       keepDraft(draftKey, kept)
       if (coord) keptCoord.set(kept, coord)
     }
     try {
-      const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident({ ...full, id: sentId.current })
+      const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident({ ...full, id: sent.current?.id }, changed)
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)

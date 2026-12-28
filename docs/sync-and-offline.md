@@ -58,8 +58,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
   A failed read or a concurrent edit leaves the original on the device.
 - **A new Einsatz sent again after a restart stays one Einsatz.** The form keeps the id of its first
-  attempt with the draft (`EinsatzWizard · sentId`). The server answers a used id with 409, and
-  `createOrKeep` then opens the Einsatz that attempt made, if it says the same as the form.
+  attempt with the draft (`EinsatzWizard · sent`). The server answers a used id with 409, and
+  `createOrKeep` then opens the Einsatz that attempt made, as other devices corrected it since. Only
+  what the person changed in the form after the first attempt goes up as an edit.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
