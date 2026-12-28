@@ -15,6 +15,7 @@ they are shared **by copy**. There is no package and no third repository:
 | `station-index` | one station's `index.json` could resolve to different files in the two products |
 | `alarm-intake` | one dispatch webhook could be accepted by one app and refused by the other |
 | `attendance-hours` | the same presence could count as different hours in the two reports |
+| `offsite-backup` | one app could write a backup that the documented restore does not read |
 | `snail` | the two apps would show a different loading mascot |
 | `landing-runtime` | the two sister landing pages would look, build or switch theme differently |
 | `release-notes` | a release's published notes could be cut differently from its CHANGELOG |
@@ -28,8 +29,9 @@ crash-report forwarder on 09.11.2026, so `envelope.py`, `outbox.py`, `forwarder.
 decides what a crash entry *contains* is shared.
 
 A shared module's own test file is shared with it (`test_station_index.py`,
-`test_roster_snapshot_ingest.py`, `test_roster_snapshot_from_csv.py`): otherwise one side could
-weaken the test of shared code and no check would notice.
+`test_roster_snapshot_ingest.py`, `test_roster_snapshot_from_csv.py`,
+`test_offsite_store.py`): otherwise one side could weaken the test of shared code and no check
+would notice.
 
 The landing pages share `site/landing.css`, `site/build.mjs` and `site/theme.js`. The lightbox
 script at the end of `site/index.template.html` is the same in both too, but the template

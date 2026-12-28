@@ -141,6 +141,38 @@
       ]
     },
     {
+      "id": "offsite-backup",
+      "title": "Encrypted off-site backup and restore",
+      "owner": "kp-front",
+      "question": "Could one app write a backup the documented restore does not read?",
+      "files": [
+        {
+          "path": "backend/app/offsite_store.py",
+          "sha256": "ba965e4f74299e86abc8f8eeaa07046be58a9bcdca3cbe4ee3c04655a8525000"
+        },
+        {
+          "path": "backend/app/offsite_restore.py",
+          "sha256": "948ee71cd34037d294bad94cde13c7b26da22a589c6e7bb961bd62e2ead4b7cd"
+        },
+        {
+          "path": "backend/tests/test_offsite_store.py",
+          "sha256": "958099ac01c515d301b8cac35ce64131e495259c8eb7be346eda99c20a759b49"
+        },
+        {
+          "path": "backend/tests/offsite_fake.py",
+          "sha256": "bbc2c429b8f0537df8a6c665ea1654368c698d62892b8879a5ecd12f4a982287"
+        },
+        {
+          "path": "backend/tests/offsite_drill.py",
+          "sha256": "6b377d53a8e6b11df990922fe5cf3d33f9b4281ffadffb8b75a5d4b8d3b7e973"
+        },
+        {
+          "path": "scripts/offsite-drill.sh",
+          "sha256": "261a5f9ee0bface1d0a045bf9eea7d6ad31a80f6f4a9e532121e0557069fd7ff"
+        }
+      ]
+    },
+    {
       "id": "snail",
       "title": "Loading snail",
       "owner": "kp-front",
@@ -197,7 +229,7 @@
         },
         {
           "path": "shared/README.md",
-          "sha256": "bb0da04a2f1ff02282f951d92dd156aee57b94ded1b9bd4bf3e2218e9e713127"
+          "sha256": "7edceb47a76228b5d93ef3f46ebc62fbdfb3e540eaf9c71f344a6a7cee24d233"
         },
         {
           "path": "backend/tests/test_shared_files.py",

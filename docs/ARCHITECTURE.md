@@ -315,7 +315,8 @@ also works inside the running container ([`DEPLOYMENT.md`](DEPLOYMENT.md) §4).
 | `admin_branding` | logo, report logo, favicon | – |
 
 Operations tools of the same family: `admin_postcheck` (the read-only post-Einsatz check, `just
-postcheck`), `backup` (a coherent SQL + blob pair), `gen_vapid`, `admin_visits`, and for test
+postcheck`), `backup` (a coherent SQL + blob pair), `offsite_restore` (the encrypted
+off-site backup back into an empty target; `offsite_backup` makes it every night), `gen_vapid`, `admin_visits`, and for test
 and demo data `fake_scenario` and `demo_reset`.
 
 ## Sync & audit flow
