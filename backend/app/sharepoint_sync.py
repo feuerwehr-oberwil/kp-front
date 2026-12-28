@@ -617,7 +617,9 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
         return
     if out.status != "ok":
         return
-    if out.imported or not out.reasons:
+    # a file that is known and unchanged is skipped without a reason (`AreaOutcome.skip`): one of them
+    # proves the folder is the right one, whatever else lies beside the plans
+    if out.imported or not out.reasons or out.skipped > sum(out.reasons.values()):
         return
     reason, count = out.reasons.most_common(1)[0]
     out.status = "needs_review"
