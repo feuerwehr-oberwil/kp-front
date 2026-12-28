@@ -1,11 +1,12 @@
 // «Karte & Objekte» — what the pointer is about to open (docs/karte-objekte.md · «Die Häuser»):
-// the mouse's hover and the finger's hold, one highlight with two ways in. Both listen on the
-// map's canvas container, added once when the map has settled (`watchHover`, `watchPress`), and
-// call the handler of the latest render.
+// the mouse's hover and the finger's hold, one highlight with two ways in – and whether a tap opens
+// it at all, or was half of a double tap. All listen on the map's canvas container, added once when
+// the map has settled (`watchHover`, `watchPress`), and call the handler of the latest render.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { LONG_PRESS_MOVE_TOL_PX, LONG_PRESS_MS } from '../../lib/useLongPress'
+import { useSingleTap } from '../../lib/useSingleTap'
 import { buzz } from '../../lib/haptics'
 import type { NamedPoint } from '../../lib/karte/places'
 import { sameHover, type Hover } from '../../lib/karte/selection'
@@ -104,6 +105,9 @@ export function useMapHover(p: {
   return { shownHover, tipRef, watchHover }
 }
 
+/** What a tap on the map is about: the spot, or an object's own dot or name tag */
+export type MapTap = { at: LngLat } | { objectId: string }
+
 /**
  * The finger's hold (owner, review round 7, points 7 + 11). A touch has no hover, so until the
  * finger lifted nothing on screen said WHAT it was about to open («highlight the building outlines
@@ -122,26 +126,37 @@ export function useMapHover(p: {
  * `swallowClick()` is the map's click handler's first question: maplibre still fires its `click`
  * on the release after a hold that dropped a pin, and that click — a tap on free map — would
  * deselect the pin the hold just set.
+ *
+ * `singleTap(tap)` hands a tap to `openTap` only when no second press follows (lib/useSingleTap):
+ * a double tap and tap-and-drag are the map's zoom and may not open, switch or close anything. Such
+ * a second press lights nothing and sets no pin.
  */
 export function useMapPress(p: {
   mapRef: RefObject<MapRef | null>
   takesTaps: boolean
   buildingAt: (c: LngLat) => Hover | null
   dropPin: (c: LngLat) => void
+  openTap: (tap: MapTap) => void
 }) {
-  const { mapRef, takesTaps, buildingAt, dropPin } = p
+  const { mapRef, takesTaps, buildingAt, dropPin, openTap } = p
   const [pressed, setPressed] = useState<Hover | null>(null)
   /** set while the hold has already answered this press */
   const heldClick = useRef(false)
+  const { down: tapDown, up: tapUp, tap: singleTap } = useSingleTap(openTap, () => mapRef.current?.getMap?.()?.getCanvasContainer?.())
+  const taps = useRef({ tapDown, tapUp })
   /** What this press means, decided the moment the finger lands. `null` = not ours (a mouse, a
    *  marker, an armed tool); `pin` = free map, so the hold is a gesture and gets the timer. */
   const onPressDown = (e: PointerEvent): { pin: (() => void) | null } | null => {
     const map = mapRef.current
     const canvas = map && typeof map.getCanvas === 'function' ? map.getCanvas() : null
-    // touch/pen only (a mouse has the hover), on the canvas itself (a marker, a handle and the
-    // measure nodes own their own press), and never under a tool that takes the map's taps
-    if (!map || !canvas || e.target !== canvas || takesTaps) return null
+    // touch/pen only (a mouse has the hover), and never under a tool that takes the map's taps
+    if (!map || !canvas || takesTaps) return null
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return null
+    // an object's dot or tag lights that object; it stays lit while the tap waits
+    const objectId = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-object]')?.dataset.object : undefined
+    if (objectId) { setPressed({ kind: 'object', id: objectId, ring: null }); return { pin: null } }
+    // else only the canvas itself (another marker, a handle and the measure nodes own their press)
+    if (e.target !== canvas) return null
     const r = canvas.getBoundingClientRect()
     const ll = map.unproject([e.clientX - r.left, e.clientY - r.top])
     const c: LngLat = [ll.lng, ll.lat]
@@ -158,33 +173,40 @@ export function useMapPress(p: {
     if (!map || typeof map.getCanvasContainer !== 'function' || watchingPress.current) return
     watchingPress.current = true
     const box = map.getCanvasContainer()
-    let live: { x: number; y: number; timer: number } | null = null
+    /** the press under way; `ours`: it lit a building or may set a pin */
+    let live: { x: number; y: number; timer: number; held: boolean; ours: boolean } | null = null
+    const unlight = () => setPressed((v) => (v ? null : v))
     const end = () => {
       if (live) { clearTimeout(live.timer); live = null }
-      setPressed((v) => (v ? null : v))
+      unlight()
     }
     box.addEventListener('pointerdown', (e) => {
       end()
-      const press = pressDown.current(e)
-      if (!press) return
-      const timer = press.pin ? window.setTimeout(() => { live = null; press.pin?.() }, LONG_PRESS_MS) : 0
-      live = { x: e.clientX, y: e.clientY, timer }
+      const press = taps.current.tapDown(e) ? null : pressDown.current(e)
+      const down = { x: e.clientX, y: e.clientY, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.pin?.() }, LONG_PRESS_MS) }
+      live = down
     })
     // past the tolerance the finger is panning, not pressing: the pin disarms and the lit
     // outline goes out, or the map would answer a drag with a selection
     box.addEventListener('pointermove', (e) => {
       if (live && Math.hypot(e.clientX - live.x, e.clientY - live.y) > LONG_PRESS_MOVE_TOL_PX) end()
     })
-    box.addEventListener('pointerup', end)
+    box.addEventListener('pointerup', (e) => {
+      if (!live || live.held) { end(); return }
+      clearTimeout(live.timer)
+      live = null
+      // the outline stands while the tap waits, so the wait does not read as a missed tap
+      taps.current.tapUp(e, unlight)
+    })
     box.addEventListener('pointercancel', end)
     // Android answers a long press with its own context menu — ours is the pin (lib/holdTooltip
     // does the same for the buttons it explains)
-    box.addEventListener('contextmenu', (e) => { if (live || heldClick.current) e.preventDefault() })
+    box.addEventListener('contextmenu', (e) => { if (live?.ours || heldClick.current) e.preventDefault() })
   }, [mapRef])
   const swallowClick = () => {
     if (!heldClick.current) return false
     heldClick.current = false
     return true
   }
-  return { pressed, watchPress, swallowClick }
+  return { pressed, watchPress, swallowClick, singleTap }
 }

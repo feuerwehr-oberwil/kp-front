@@ -116,7 +116,7 @@ import { useKarteSearch } from './useKarteSearch'
 import { useKarteKeys } from './useKarteKeys'
 import { useCompassViews, useFrameOnReturn, useKarteCamera } from './useKarteCamera'
 import { useFrameHydrant, useHitStreet, useHydrantShown, useHydrants, useNearby, useObjectVisits, usePinAddress, useRegister } from './useKartePlace'
-import { useMapHover, useMapPress } from './useKartePointer'
+import { useMapHover, useMapPress, type MapTap } from './useKartePointer'
 import { useKarteOverlays } from './useKarteOverlays'
 import { tagText, useTagPlacement } from './useKarteTags'
 import { NoBasemapMeldung } from '../NoBasemapMeldung'
@@ -361,18 +361,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const { shownHover, tipRef, watchHover } = useMapHover({ mapRef, rootRef, takesTaps, hydrants: hydrantLayer?.visible ? hydrants : NO_HYDRANTS, buildingAt })
   // ⚠️ A long press on the map drops a pin again (owner, review round 7, 20.10.2026) — but ONLY
   // on free map, and only while no tool is armed (useKartePointer · useMapPress).
-  const { pressed, watchPress, swallowClick } = useMapPress({ mapRef, takesTaps, buildingAt, dropPin })
-  const onMapClick = (c: LngLat) => {
-    if (swallowClick()) return
-    if (tool === 'measure') { measure.setPath((pts) => [...pts, c]); return }
-    if (tool === 'pin') { dropPin(c); return }
-    if (tool === 'erg' && erg.mode !== 'off') { setErg((e) => ({ ...e, center: c, at: new Date() })); return }
-    // the phone's search sheet stays until a pick or its ✕ (owner, review round 3): a tap on the
-    // map only lets the keyboard go; the tablet's list hung from the bar closes as before
-    if (searchOpen && phone) {
-      const a = document.activeElement
-      if (a instanceof HTMLElement && sheetFieldRef.current === a) { a.blur(); return }
-    } else if (searchOpen) { setSearchOpen(false); return }
+  /** what a single tap opens (never half of a double tap: useKartePointer · singleTap) */
+  const openTap = (tap: MapTap) => {
+    if ('objectId' in tap) { selectObject(tap.objectId, false); return }
+    const c = tap.at
     // any of an object's buildings opens the object (`objectAt`), and remembers the building when
     // the object has several — the switch's house (variant A). On house level the level sticks
     // while the taps stay on the same object; another object opens at object level.
@@ -386,6 +378,20 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     const ring = ringAt(ringsNear(c), c)
     if (ring) { selectBuilding(c, ring); return }
     if (sel) { giveCameraBack(); deselect() }
+  }
+  const { pressed, watchPress, swallowClick, singleTap } = useMapPress({ mapRef, takesTaps, buildingAt, dropPin, openTap })
+  const onMapClick = (c: LngLat) => {
+    if (swallowClick()) return
+    if (tool === 'measure') { measure.setPath((pts) => [...pts, c]); return }
+    if (tool === 'pin') { dropPin(c); return }
+    if (tool === 'erg' && erg.mode !== 'off') { setErg((e) => ({ ...e, center: c, at: new Date() })); return }
+    // the phone's search sheet stays until a pick or its ✕ (owner, review round 3): a tap on the
+    // map only lets the keyboard go; the tablet's list hung from the bar closes as before
+    if (searchOpen && phone) {
+      const a = document.activeElement
+      if (a instanceof HTMLElement && sheetFieldRef.current === a) { a.blur(); return }
+    } else if (searchOpen) { setSearchOpen(false); return }
+    singleTap({ at: c })
   }
   const onEntity = (e: Entity) => {
     if (tool === 'measure') measure.setPath((pts) => [...pts, e.coord])
@@ -666,8 +672,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             const at = coordOf(o)
             if (!at) return null
             // a tap tool armed: the marker lets taps through (`.through`); one that reaches it anyway
-            // (a keyboard) is the tool's, at the object's point — never a selection
-            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (takesTaps) onMapClick(at); else selectObject(o.id, false) }
+            // (a keyboard) is the tool's, at the object's point — never a selection. A key press
+            // (`detail` 0) has no second tap to wait for
+            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (takesTaps) onMapClick(at); else if (e.detail === 0) openTap({ objectId: o.id }); else singleTap({ objectId: o.id }) }
             const isSel = selObj?.id === o.id
             if (catOff(o.id) && !isSel) return null
             // the category's colour (lib/karte/categories); none = the default `--obj-plans`, untouched,
@@ -680,7 +687,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             if (!isSel && !(tagZoom && tagged?.has(o.id))) {
               return (
                 <Marker key={`dot:${o.id}`} longitude={at[0]} latitude={at[1]} anchor="center" style={{ zIndex: 1, pointerEvents: takesTaps ? 'none' : undefined }}>
-                  <button type="button" ref={arriveRef(o.id)} className={cx(s.dotMk, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={catStyle} aria-label={o.name} title={o.name} onClick={pick} />
+                  <button type="button" data-object={o.id} ref={arriveRef(o.id)} className={cx(s.dotMk, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={catStyle} aria-label={o.name} title={o.name} onClick={pick} />
                 </Marker>
               )
             }
@@ -690,7 +697,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             const fit = fits.get(o.name)
             return (
               <Marker key={`tag:${o.id}`} longitude={at[0]} latitude={at[1]} anchor="center" offset={[dx, 0]} style={{ zIndex: isSel ? 3 : 2, pointerEvents: takesTaps ? 'none' : undefined }}>
-                <button type="button" ref={arriveRef(o.id)} className={cx(s.tagMk, isSel && s.sel, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={fit ? { ...catStyle, width: fit } : catStyle} onClick={pick}>
+                <button type="button" data-object={o.id} ref={arriveRef(o.id)} className={cx(s.tagMk, isSel && s.sel, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={fit ? { ...catStyle, width: fit } : catStyle} onClick={pick}>
                   {tagText(o.name)}
                 </button>
               </Marker>
