@@ -112,7 +112,16 @@ const toolSearch = async (page: Page) => {
 const toolPlace = async (page: Page) => {
   await toolSearch(page)
   await page.getByText('Spreizer', { exact: true }).click()
-  await page.getByRole('dialog', { name: 'Spreizer' }).waitFor()
+  await page.getByRole('button', { name: 'Als Material erfassen' }).waitFor()
+}
+/** «Geräte» from the menu, a compartment open and its tool pointed at. */
+const toolSheet = async (page: Page) => {
+  await toolSearch(page)
+  await page.locator('.ip-switch-btn').first().click()
+  await page.getByText('Geräte', { exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Geräte' })
+  await sheet.getByRole('button', { name: /^Links, Rolladen Mitte/ }).first().click()
+  await sheet.getByText('Spreizer', { exact: true }).click()
 }
 
 const STATES: State[] = [
@@ -161,6 +170,8 @@ const STATES: State[] = [
   { name: 'geraete-suche-phone', device: PHONE, surface: 'mittel', then: toolSearch },
   { name: 'geraet-ort-phone', device: PHONE, surface: 'mittel', then: toolPlace },
   { name: 'geraet-ort-tablet', device: TABLET, surface: 'mittel', then: toolPlace },
+  { name: 'geraete-phone', device: PHONE, surface: 'mittel', then: toolSheet },
+  { name: 'geraete-tablet', device: TABLET, surface: 'mittel', then: toolSheet },
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },

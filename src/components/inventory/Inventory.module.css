@@ -1,18 +1,23 @@
-/* «Geräte»: the vehicle photo and what stands on it (VehiclePhoto), the hits and the sheet.
+/* «Geräte»: the vehicle photo and what stands on it (VehiclePhoto), the hits on Material and the sheet.
    The mark is one yellow with a dark edge, day and night: it lies on a photo of a red vehicle,
    not on the app's own ground. */
 .ground, .mini { --mark: #ffd60a; --mark-edge: #141a24; background: var(--mark-edge); }
 
-/* an upright photo gives way in its width: the sheet fits a phone without scrolling */
-.photo { position: relative; overflow: hidden; width: min(100%, 50vh * var(--shape)); aspect-ratio: var(--shape); margin-inline: auto; }
+/* an upright photo gives way in its width: rows stay in reach under it */
+.photo { position: relative; overflow: hidden; width: min(100%, var(--photo-h, 50vh) * var(--shape)); aspect-ratio: var(--shape); margin-inline: auto; }
 .photo img { width: 100%; height: 100%; display: block; }
 .photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dim { fill: var(--mark-edge); fill-opacity: .45; }
 /* lines as wide on a small picture as on a large one */
-.edge, .line { fill: none; vector-effect: non-scaling-stroke; }
+.edge, .line, .other { fill: none; vector-effect: non-scaling-stroke; }
 .edge { stroke: var(--mark-edge); stroke-width: 5.5px; }
 .line { stroke: var(--mark); stroke-width: 3px; }
+.other { stroke: #fff; stroke-width: 2px; }
 .arrow { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+/* a compartment to tap; a flat one (the roof) is as tall as a finger */
+.hot { position: absolute; transform: translate(-50%, -50%); min-width: var(--tap); min-height: var(--tap); margin: 0; padding: 0;
+  border: 0; border-radius: var(--r-xs); background: none; cursor: pointer; }
+.hot:active { background: var(--press); }
 
 .mini { display: grid; place-content: center; flex: none; width: 88px; height: 44px; overflow: hidden; border-radius: var(--r-xs); }
 .mini > span { position: relative; width: min(88px, 44px * var(--shape)); aspect-ratio: var(--shape); }
@@ -26,18 +31,60 @@
 .none:not(.mini) :global(.i) { width: 28px; height: 28px; }
 .none.mini { min-height: 0; padding: 0; background: repeating-linear-gradient(135deg, var(--ink-5) 0 6px, transparent 6px 12px); color: var(--ink-faint); }
 
-/* the photo runs to the sheet's edge, so no lane is kept free for a scroll bar beside it
-   (02-base.css keeps one on every other sheet) */
-.sheet :global(.ip-body) { padding-top: 0; scrollbar-gutter: auto; }
-.bleed { flex: none; margin: 0 -24px var(--sp-2); }
-/* a whole vehicle side fills the width of a tablet's sheet */
-@media (--not-phone) { .photo { width: min(100%, 60vh * var(--shape)); } }
-.where { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); }
-.also { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
-.vehicles { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-/* the sheet scrolls, not the card: its rows keep their height in the body's column */
-.places { flex: none; }
-.group { margin-top: var(--sp-4); }
+/* ── the sheet: search and vehicles stand, the photo stands, only the list scrolls ── */
+.finder:global(.ip-sheet) > :global(.ip-body) { padding: 0; gap: 0; overflow: hidden; scrollbar-gutter: auto; }
+.search { flex: none; margin: 0 var(--sp-5) var(--sp-3); }
+.vehicles { display: flex; flex: none; gap: var(--sp-2); padding: 0 var(--sp-5) var(--sp-3); overflow-x: auto; scrollbar-width: none; }
+.vehicles > button { flex: none; }
+.split { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.photos { flex: none; }
+.photos > .none { height: 190px; }
+.contents { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.head { display: flex; align-items: center; gap: var(--sp-3); flex: none; min-height: 56px; padding: var(--sp-1) var(--sp-5); box-shadow: inset 0 -1px 0 var(--border-soft); }
+.head h3 { margin: 0; min-width: 0; font: var(--fw-bold) var(--fs-2)/1.3 var(--body); overflow-wrap: break-word; }
+.head > :global(.useg) { flex: 1; }
+.head > .back { align-self: center; margin-left: calc(-1 * var(--sp-1)); padding: 0; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); }
+/* the rows run to the sheet's edge, on its own ground */
+.scroll > .flat { background: none; box-shadow: none; border-radius: 0; }
+.flat > :global(.list-row) { padding-inline: var(--sp-5); }
+.without { padding: var(--sp-4) var(--sp-5) var(--sp-1); }
+
+@media (--phone) {
+  /* one height whatever stands in it: the photo must not move between two taps */
+  .finder:global(.ip-sheet.ip-wide) { height: 92dvh; }
+  .finder:global(.ip-sheet.ui-dialog.is-kb) { height: 100dvh; }
+  .finder { --photo-h: 34dvh; }
+  /* the keyboard takes its share from the photo first: two hits stay readable above it */
+  .finder:global(.is-kb) { --photo-h: 20dvh; }
+  .finder:global(.is-kb) .photos > .none { height: 20dvh; min-height: 0; }
+}
+/* beside each other where the sheet is wide: all sides of the vehicle, and the list at full height */
+@media (--not-phone), (--phone-landscape) {
+  .split { flex-direction: row; box-shadow: inset 0 1px 0 var(--border-soft); }
+  .photos { display: flex; flex-direction: column; gap: 2px; flex: 0 0 55%; overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--border-soft); }
+  .photos > * { flex: none; }
+}
+@media (--not-phone) { .vehicles { flex-wrap: wrap; } }
+@media (--phone-landscape) { .finder { --photo-h: 50dvh; } }
+.photos > .ground { position: relative; }
+.caption { position: absolute; top: var(--sp-2); left: var(--sp-2); padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--mark-edge); color: #fff;
+  font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); pointer-events: none; }
+/* the vehicle's other sides step back while one compartment is meant */
+.off { filter: brightness(.5); }
+
+/* ── an opened hit on Material ── */
+.group { margin-top: var(--sp-4); container-type: inline-size; }
+/* scrolled into view, it brings the row it belongs to */
+.fold { display: flex; flex-direction: column; box-shadow: 0 1px 0 var(--border-soft); scroll-margin-top: 72px; }
+.fold p { margin: var(--sp-3) var(--sp-4) 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.fold > button { margin: var(--sp-3) var(--sp-4) var(--sp-4); }
+/* a wide card: the words beside the photo, so the other hits stay in view */
+@container (min-width: 600px) {
+  .fold { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: auto 1fr; --photo-h: 36vh; }
+  .fold > :first-child { grid-row: 1 / 3; }
+  .fold > button { align-self: start; justify-self: start; }
+}
 /* no name is cut after two lines here: «Linke Fahrzeugseite …» does not say which of the three
    shutters, and the word looked for may stand at the end of «Koffer mit Säbelsäge, Stichsäge, …» */
-.places :global(.list-row-title), .group :global(.list-row-title), .group :global(.list-row-sub) { display: block; -webkit-line-clamp: none; }
+.flat :global(.list-row-title), .flat :global(.list-row-sub), .group :global(.list-row-title), .group :global(.list-row-sub) { display: block; -webkit-line-clamp: none; }

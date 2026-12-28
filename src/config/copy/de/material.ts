@@ -15,6 +15,8 @@ export const materialCopy = {
     moreHits: '{n} weitere Treffer – genauer suchen',
     record: 'Als Material erfassen',
     noPhoto: 'Von diesem Fach fehlt noch ein Foto',
+    noVehiclePhoto: 'Von diesem Fahrzeug fehlt noch ein Foto',
+    withoutPhoto: 'Ohne Foto',
     noPlace: 'Ohne Fach',
     photoAlt: '{vehicle}, {side}',
   },
