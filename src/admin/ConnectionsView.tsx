@@ -130,7 +130,8 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
       source: 'SharePoint',
       tone: expired || (failing && areaTone(failing.status) === 'err') ? 'err' as const : failing ? 'warn' as const : 'ok' as const,
       state: expired ? C.plans.expired : failing ? appConfig.copy.admin.system.spStates[failing.status] ?? failing.status : C.fine,
-      detail: failing?.detail ?? fillTemplate(C.lastWorked, { when: fmtRelTime(areas.get('plans')?.lastSuccessAt ?? null) }),
+      // the server's own sentence is English and stands in the panel (SharePointCard)
+      detail: failing?.status === 'needs_review' ? C.plans.needsReview : failing?.detail ?? fillTemplate(C.lastWorked, { when: fmtRelTime(areas.get('plans')?.lastSuccessAt ?? null) }),
     }
 
   const incoming: Job[] = [

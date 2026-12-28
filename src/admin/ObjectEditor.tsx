@@ -363,7 +363,7 @@ export function ObjectEditor({ object, onChanged, plans }: {
         </SettingRow>
         <SettingRow label={C.latLabel} tip={C.coordsTip}>
           <input
-            className="adm-input adm-input-mono"
+            className="adm-input"
             inputMode="decimal"
             value={lat}
             readOnly={stationSet}
@@ -374,7 +374,7 @@ export function ObjectEditor({ object, onChanged, plans }: {
         </SettingRow>
         <SettingRow label={C.lngLabel} tip={C.coordsTip}>
           <input
-            className="adm-input adm-input-mono"
+            className="adm-input"
             inputMode="decimal"
             value={lng}
             readOnly={stationSet}

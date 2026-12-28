@@ -16,7 +16,7 @@ import { apiDelete, apiPut } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import {
   Card, ConfirmButton, CopyChip, NotLoaded, ResultChip, SettingRow, SettingsNote,
-  SettingsSheet, StatusBadge, fmtDateTime, useSecret,
+  SettingsSheet, StatusBadge, fmtDate, fmtDateTime, useSecret,
 } from './ui'
 import './credentials.css'
 import { apiErrorText } from './apiErrors'
@@ -36,11 +36,8 @@ export interface CredentialState {
   updatedByName: string | null
 }
 
-/** The credential's state as the row's VALUE — a write-only secret has no other one to show.
- *  Rendered LABEL-LESS (`StatusBadge label=""`): the Einstellung column already names the
- *  credential, and a badge repeating that name would say «Divera Accesskey — Divera Accesskey
- *  gesetzt». Same rule as the connector table on the System page. */
-function badgeFor(c: CredentialState): { tone: 'on' | 'off' | 'warn' | 'err'; state: string } {
+/** The credential's state as the row's value: a write-only secret has no other one to show. */
+function stateOf(c: CredentialState): { tone: 'on' | 'off' | 'err'; state: string } {
   const C = appConfig.copy.admin.zugaenge
   if (c.source === 'env') return { tone: 'on', state: C.stateEnv }
   if (c.source === 'stored') return { tone: 'on', state: C.stateStored }
@@ -62,17 +59,23 @@ function tipFor(cred: CredentialState): string | undefined {
 
 function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: () => void }) {
   const C = appConfig.copy.admin.zugaenge
-  const badge = badgeFor(cred)
+  const { tone, state } = stateOf(cred)
+  const isDate = cred.name === 'sharepoint_secret_expires'
+  const shown = !cred.secret && cred.value ? (isDate ? fmtDate(cred.value) : cred.value) : null
   const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+
+  /** back to reading: the typed value leaves the page with the box */
+  const close = () => { setDraft(''); setEditing(false) }
 
   const save = async () => {
     if (!draft.trim()) return
     setBusy(true)
     try {
       await apiPut(`/api/integrations/credentials/${cred.name}`, { value: draft.trim() })
-      setDraft('')
+      close()
       setResult({ tone: 'ok', text: C.saved })
       onChanged()
     } catch (e) {
@@ -89,6 +92,7 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
     setBusy(true)
     try {
       await apiDelete(`/api/integrations/credentials/${cred.name}`)
+      close()
       setResult({ tone: 'ok', text: C.removed })
       onChanged()
     } catch (e) {
@@ -103,61 +107,59 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
   // on the page (ui.tsx · the settings table).
   return (
     <Fragment>
-      {/* `span`: a key is long, and an input that scrolls to hide half of itself is an input
-          nobody can check. The control takes the Wert AND Standard columns — there is no
-          shipped default for a credential, so that column has nothing to say here anyway. */}
+      {/* The row READS until «Ersetzen»: the value (or its state) as text and one button, so every
+          row is one line high. The box, Speichern and Löschen stand in its place while it is edited. */}
       <SettingRow label={cred.label} tip={tipFor(cred)} span>
-        {/* State and – where the value is the server's – the variable it comes from, on ONE
-            line: «vom Server vorgegeben» and «VAPID_SUBJECT» are one statement about this row,
-            and as two stacked blocks of large mono they made it three lines tall. */}
-        <span className="adm-cred-state">
-          <StatusBadge tone={badge.tone} label="" state={badge.state} />
-          {cred.source === 'env' && <code className="adm-mono adm-cred-env">{cred.env}</code>}
-        </span>
-        {cred.source === 'env' ? (
-          // No input at all — an editable box that cannot take effect is a lie, and the
-          // variable name above is what an operator needs to go and change it where it lives.
-          // ⚠️ `adm-cred-val` on every shown VALUE, never a bare `adm-mono`: the one credential
-          // here that is not a secret is the VAPID public key, 87 characters of base64url with
-          // no break opportunity in them (credentials.css · «a value that is READ»).
-          !cred.secret && cred.value
-            ? <code className="adm-mono adm-cred-val">{cred.value}</code>
-            : null
+        {editing ? (
+          <form className="adm-cred-edit" onSubmit={(e) => { e.preventDefault(); void save() }}>
+            <input
+              className={`adm-input${isDate ? '' : ' adm-input-mono'}`}
+              type={isDate ? 'date' : cred.secret ? 'password' : 'text'}
+              value={draft}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={cred.configured ? C.placeholderReplace : C.placeholderSet}
+              aria-label={cred.label}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}
+              disabled={busy}
+            />
+            <button type="submit" className="btn adm-save-btn" disabled={busy || !draft.trim()}>{C.saveBtn}</button>
+            <button type="button" className="btn adm-int-btn adm-quiet-btn" disabled={busy} onClick={close}>
+              {appConfig.copy.admin.common.confirmNo}
+            </button>
+            {(cred.source === 'stored' || cred.source === 'unreadable') && (
+              <ConfirmButton
+                label={C.removeBtn}
+                question={C.removeMsg}
+                danger
+                className="btn adm-danger-btn adm-quiet-btn"
+                disabled={busy}
+                onConfirm={() => void remove()}
+              />
+            )}
+          </form>
         ) : (
           <>
-            {!cred.secret && cred.source === 'stored' && cred.value && (
-              <code className="adm-mono adm-cred-val">{cred.value}</code>
-            )}
-            <span className="adm-cred-edit">
-              <input
-                className="adm-input adm-mono"
-                type={cred.secret ? 'password' : 'text'}
-                value={draft}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={cred.configured ? C.placeholderReplace : C.placeholderSet}
-                aria-label={cred.label}
-                onChange={(e) => setDraft(e.target.value)}
-                disabled={busy}
-              />
-              <button
-                type="button"
-                className="btn adm-save-btn"
-                disabled={busy || !draft.trim()}
-                onClick={() => void save()}
-              >
-                {cred.configured ? C.replaceBtn : C.saveBtn}
-              </button>
-              {cred.source === 'stored' || cred.source === 'unreadable' ? (
-                <ConfirmButton
-                  label={C.removeBtn}
-                  question={C.removeMsg}
-                  danger
-                  disabled={busy}
-                  onConfirm={() => void remove()}
-                />
-              ) : null}
+            <span className={`adm-cred-state ${tone}`}>
+              <span className="adm-cred-dot" aria-hidden />
+              {/* a shown value says «gesetzt» by itself; the variable's name says where to change
+                  the server's */}
+              {/* ⚠️ `adm-cred-val` on every shown VALUE: the VAPID public key is 87 characters of
+                  base64url with no break opportunity in them (credentials.css). */}
+              {(!shown || cred.source === 'env') && <span>{state}</span>}
+              {shown && (isDate ? <span>{shown}</span> : <code className="adm-mono adm-cred-val">{shown}</code>)}
+              {cred.source === 'env' && <code className="adm-mono adm-cred-env">{cred.env}</code>}
             </span>
+            {/* `.env` wins: no way to edit a value that could not take effect */}
+            {cred.source !== 'env' && (
+              <button type="button" className="btn adm-int-btn adm-cred-open"
+                aria-label={`${cred.configured ? C.replaceBtn : C.enterBtn}: ${cred.label}`}
+                onClick={() => { setResult(null); setEditing(true) }}>
+                {cred.configured ? C.replaceBtn : C.enterBtn}
+              </button>
+            )}
           </>
         )}
       </SettingRow>

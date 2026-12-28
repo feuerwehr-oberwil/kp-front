@@ -5,11 +5,12 @@ import { DEFAULT_MODULES, OFFLINE_RADIUS_M } from '../lib/deploymentConfig'
 import { geoDatasetId, geoLayerUrl, inspectGeojson, listReference, uploadReference, type ReferenceDataset } from '../lib/incidents'
 import { apiGet } from '../lib/api'
 import { useConfig, getPath } from './ConfigContext'
+import { isHexColor } from './hexColor'
 import { ALARM_BAR_STATION_MIN, NUMBER_GUARDS, TEXT_MAX_LENGTH, type NumberField, type NumberGuard } from './configGuards'
 // No `Field` any more: every setting on these pages is a row of the settings table now, and
 // the list editors' records are a divider plus their fields as rows of the same grid.
 import {
-  Card, ConfirmButton, InlineRecord, InlineRecords, NameCombo, Offer, RecordRows, RecordTable, Select, SettingRow,
+  ColorField, Card, ConfirmButton, InlineRecord, InlineRecords, NameCombo, Offer, RecordRows, RecordTable, Select, SettingRow,
   SettingsGroup, SettingsNote, SettingsSheet, fmtDate, standardNote,
 } from './ui'
 import { AVAILABLE_LOCALES } from '../config/copy'
@@ -115,7 +116,7 @@ function useNumberField() {
       <Fragment key={key}>
         <SettingRow label={opts.label} tip={opts.tip} standard={standard}>
           <input
-            className="adm-input adm-input-mono adm-input-num"
+            className="adm-input adm-input-num"
             type="number"
             step={guard.kind === 'int' ? 1 : 'any'}
             min={guard.min} max={guard.max}
@@ -154,24 +155,11 @@ function resolveLocaleChoice(stored: string | null | undefined): string {
   return AVAILABLE_LOCALES.find((l) => l.id.split('-')[0]!.toLowerCase() === base)?.id ?? ''
 }
 
-/** Hex, the four CSS forms, `#` optional — the SAME rule the API enforces
- *  (backend/app/schemas.py · _ACCENT_HEX) and the narrowest consumer needs (the PWA manifest's
- *  `theme_color` is hex-only; webmanifest.py · _HEX_COLOR). Keep the three in step. */
-const HEX_COLOR = /^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 /** What `--accent` falls back to when the station has chosen nothing (styles/01-tokens.css). */
 const DEFAULT_ACCENT = '#e8392b'
 
 /** Normalised for storage: lowercase, always with the `#`. */
 const canonicalHex = (raw: string) => `#${raw.trim().replace(/^#/, '').toLowerCase()}`
-
-/** …and as `<input type="color">` needs it: exactly six digits, no alpha. A 3-digit hex is
- *  expanded and an 8-digit one loses its alpha — otherwise the picker silently shows BLACK for
- *  a colour that is perfectly valid everywhere else. */
-function pickerHex(raw: string): string {
-  const v = raw.trim().replace(/^#/, '').toLowerCase()
-  if (v.length === 3 || v.length === 4) return `#${v.slice(0, 3).split('').map((c) => c + c).join('')}`
-  return `#${v.slice(0, 6)}`
-}
 
 /**
  * Akzentfarbe — the swatch picker and the text field beside it, as ONE value.
@@ -195,14 +183,14 @@ export function AccentColorField() {
   const [editing, setEditing] = useState<string | null>(null)
   const text = editing ?? stored ?? ''
   const cleared = text.trim() === ''
-  const usable = HEX_COLOR.test(text.trim())
+  const usable = isHexColor(text)
   /** Why the colour on screen is not in the document, or null when it is. */
   const problem = cleared || usable ? null : C.accentColorInvalid
 
   const write = (next: string) => {
     setEditing(next)
     if (next.trim() === '') set(['identity', 'accentColor'], null)
-    else if (HEX_COLOR.test(next.trim())) set(['identity', 'accentColor'], canonicalHex(next))
+    else if (isHexColor(next)) set(['identity', 'accentColor'], canonicalHex(next))
     // else: the stored colour stays as it is, and `problem` says why
   }
 
@@ -212,25 +200,7 @@ export function AccentColorField() {
       label={C.accentColor} hint={C.accentColorHint} tip={C.accentColorTip}
       standard={standardNote(stored, DEFAULT_ACCENT)}
     >
-      <div className="adm-color-row">
-        <input
-          className="adm-color-swatch"
-          type="color"
-          // never the unusable text: a swatch that paints black for «nicht-eine-farbe» claims
-          // somebody chose black. Unset or unusable both show the fallback that is ACTUALLY live.
-          value={usable ? pickerHex(text) : DEFAULT_ACCENT}
-          onChange={(e) => write(e.target.value)}
-          aria-label={C.pickAccentColor}
-        />
-        <input
-          className="adm-input adm-input-mono"
-          type="text"
-          value={text}
-          onChange={(e) => write(e.target.value)}
-          placeholder={DEFAULT_ACCENT}
-          aria-invalid={problem ? true : undefined}
-        />
-      </div>
+      <ColorField value={text} onChange={write} fallback={DEFAULT_ACCENT} pickLabel={C.pickAccentColor} />
     </SettingRow>
     {problem && <SettingsNote tone="warn">{problem}</SettingsNote>}
     </>
@@ -489,7 +459,7 @@ export function MapSection() {
         tip={crs === 'lv95' ? C.centerETip : C.centerLonTip}
       >
         <input
-          className="adm-input adm-input-mono"
+          className="adm-input"
           type="number"
           step="any"
           value={pair.a}
@@ -501,7 +471,7 @@ export function MapSection() {
         tip={crs === 'lv95' ? C.centerNTip : C.centerLatTip}
       >
         <input
-          className="adm-input adm-input-mono"
+          className="adm-input"
           type="number"
           step="any"
           value={pair.b}
@@ -511,7 +481,7 @@ export function MapSection() {
       {problem && <SettingsNote tone="warn">{problem}</SettingsNote>}
       <SettingRow label={C.zoom} tip={C.zoomTip}>
         <input
-          className="adm-input adm-input-mono"
+          className="adm-input adm-input-num"
           type="number"
           step="any"
           value={numStr(getPath(draft, ['map', 'defaultView', 'zoom']))}
@@ -623,24 +593,19 @@ function GeocoderCard({ centre }: { centre: [number, number] | null }) {
       </SettingRow>
       <SettingRow label={C.bbox} tip={C.bboxTip}>
         <input
-          className="adm-input adm-input-mono"
+          className="adm-input"
           type="text"
           value={text}
           placeholder={C.bboxPlaceholder}
           aria-invalid={problem ? true : undefined}
           onChange={(e) => writeBbox(e.target.value)}
         />
+        <button type="button" className="btn adm-int-btn" disabled={!centre}
+          title={centre ? C.bboxFromCenter : C.bboxFromCenterHint} onClick={fromCentre}>
+          <Icon id="locate" />{C.bboxFromCenterShort}
+        </button>
       </SettingRow>
       {problem && <SettingsNote tone="warn">{problem}</SettingsNote>}
-      <SettingsNote>
-        <button
-          type="button" className="adm-formlink-add" disabled={!centre}
-          title={centre ? undefined : C.bboxFromCenterHint}
-          onClick={fromCentre}
-        >
-          <Icon id="locate" />{C.bboxFromCenter}
-        </button>
-      </SettingsNote>
     </SettingsSheet>
   )
 }
@@ -728,7 +693,7 @@ export function DoctrineSection() {
         })}
       {effectiveAlarmBar === 0 ? (
         <SettingRow label={C.alarmBarRueckzug} tip={C.alarmBarRueckzugDisabledTip}>
-          <input className="adm-input adm-input-mono adm-input-num" type="number" value="0" disabled />
+          <input className="adm-input adm-input-num" type="number" value="0" disabled />
         </SettingRow>
       ) : numberField({
           field: NUMBER_GUARDS['doctrine.alarmBarRueckzug'],
@@ -1121,7 +1086,7 @@ function ReferenceRasterEditor({ all, write }: {
                 several URLs, and `tiles` is a list on both sides (schemas.py). */}
             <SettingRow label={C.rasterTiles} tip={C.rasterTilesTip} span>
               <textarea
-                className="adm-input adm-input-mono adm-formlink-url" rows={2}
+                className="adm-input adm-formlink-url" rows={2}
                 value={(row.tiles ?? []).join('\n')} placeholder={C.rasterTilesPlaceholder}
                 onChange={(e) => patch(i, { tiles: e.target.value.split('\n').map((t) => t.trim()).filter(Boolean) })}
               />
@@ -1335,7 +1300,7 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
           <RecordRows
             key={row.id ?? i}
             name={row.label?.trim() || appConfig.copy.admin.common.newEntry}
-            swatch={HEX_COLOR.test(row.color ?? '') ? row.color : undefined}
+            swatch={isHexColor(row.color ?? '') ? row.color : undefined}
             meta={facts}
             action={(
               <ConfirmButton
@@ -1375,19 +1340,8 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
               />
             </SettingRow>
             <SettingRow label={C.colorDay}>
-              <div className="adm-color-row">
-                <input
-                  className="adm-color-swatch" type="color"
-                  value={HEX_COLOR.test(row.color ?? '') ? pickerHex(row.color!) : DEFAULT_LAYER_COLOR}
-                  onChange={(e) => patch(i, { color: e.target.value })}
-                  aria-label={C.colorDay}
-                />
-                <input
-                  className="adm-input adm-input-mono" type="text" value={row.color ?? ''}
-                  placeholder={DEFAULT_LAYER_COLOR}
-                  onChange={(e) => patch(i, { color: e.target.value || null })}
-                />
-              </div>
+              <ColorField value={row.color ?? ''} onChange={(v) => patch(i, { color: v || null })}
+                fallback={DEFAULT_LAYER_COLOR} pickLabel={C.colorDay} />
             </SettingRow>
             {datasetId && (
               <SettingRow label={C.geojsonFile}>
@@ -1425,7 +1379,7 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
         // relearn the page between adding a layer and correcting one
         <RecordRows
           name={label.trim() || appConfig.copy.admin.common.newEntry}
-          swatch={HEX_COLOR.test(color) ? color : undefined}
+          swatch={isHexColor(color) ? color : undefined}
         >
           <SettingRow label={C.geojsonFile} tip={C.geojsonFileTip} span>
             <div className="adm-brand-row">
@@ -1484,19 +1438,7 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
             />
           </SettingRow>
           <SettingRow label={C.colorDay}>
-            <div className="adm-color-row">
-              <input
-                className="adm-color-swatch" type="color"
-                value={HEX_COLOR.test(color) ? pickerHex(color) : DEFAULT_LAYER_COLOR}
-                onChange={(e) => setColor(e.target.value)}
-                aria-label={C.colorDay}
-              />
-              <input
-                className="adm-input adm-input-mono" type="text" value={color}
-                placeholder={DEFAULT_LAYER_COLOR}
-                onChange={(e) => setColor(e.target.value)}
-              />
-            </div>
+            <ColorField value={color} onChange={setColor} fallback={DEFAULT_LAYER_COLOR} pickLabel={C.colorDay} />
           </SettingRow>
           {/* Nothing here has touched the document yet — the row is written only once its file
               is in the store, which is also the only moment its URL exists. */}

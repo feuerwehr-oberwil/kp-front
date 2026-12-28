@@ -1124,6 +1124,23 @@ async def test_a_path_one_level_too_high_says_what_it_skipped(db_session, blank_
     assert (await db_session.execute(select(ObjectSite))).scalars().all() == []
 
 
+async def test_unchanged_plans_beside_other_files_are_no_reason_to_look(db_session, blank_env, storage_root):
+    """A plan that is known and unchanged proves the folder is the right one, however many other
+    files lie beside it."""
+    await configure(db_session, [source("plans")])
+    files = {f"{OBERWIL_FOLDER}/Modul 1.pdf": PDF, "Vorlagen/alt/Notiz.pdf": PDF, "Liste.docx": b"x"}
+    tenant = FakeTenant(files)
+    await sync_sharepoint(db_session, transport=tenant.transport)
+    state = (await db_session.execute(select(SharePointSyncState))).scalar_one()
+    state.status = "needs_review"  # the next run walks
+    await db_session.commit()
+
+    result = await sync_sharepoint(db_session, transport=tenant.transport)
+
+    plans = result["areas"]["plans"]
+    assert (plans["imported"], plans["skipped"], plans["status"]) == (0, 3, "ok")
+
+
 # --- several areas at once ---------------------------------------------------------------
 
 

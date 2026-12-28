@@ -99,10 +99,10 @@ describe('an attribute row is still a row of the settings table', () => {
     expect((screen.getByLabelText('Reserven · Kennung') as HTMLInputElement).value).toBe('reserven')
   })
 
-  it('keeps the ⓘ column: the row with a tip has a trigger, the one without has none', () => {
+  it('puts the ⓘ beside the label: the row with a tip has a trigger, the one without has none', () => {
     render(sheet(<Layer name="Hydranten" />))
     const rows = [...document.querySelectorAll('.adm-set-row')]
-    const tips = rows.map((r) => r.querySelectorAll('.adm-set-info button').length)
+    const tips = rows.map((r) => r.querySelectorAll('.adm-set-lbl button').length)
     expect(tips).toEqual([0, 1])
   })
 })

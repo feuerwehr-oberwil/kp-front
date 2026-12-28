@@ -130,25 +130,27 @@ describe('a credential that will not decrypt', () => {
     expect(await screen.findByText(C.stateUnreadable)).toBeTruthy()
     expect(screen.getByText(C.unreadableHint)).toBeTruthy()
     expect(screen.queryByText(C.stateUnset)).toBeNull()
-    // …and it still offers the box, because «set it again» is the whole instruction.
-    expect(document.querySelector('.adm-cred-edit')).not.toBeNull()
+    // …and it still offers to set one, because «set it again» is the whole instruction.
+    expect(screen.getByRole('button', { name: `${C.enterBtn}: STT-API-Key` })).toBeTruthy()
   })
 })
 
 describe('saving', () => {
-  it('sends the value to its own endpoint and clears the box afterwards', async () => {
+  it('sends the value to its own endpoint and closes the box afterwards', async () => {
     serve([cred({})])
     apiPut.mockResolvedValue({})
     render(<Host />)
 
-    const box = await screen.findByLabelText('STT-API-Key')
-    fireEvent.change(box, { target: { value: 'sk-live-abc' } })
+    fireEvent.click(await screen.findByRole('button', { name: `${C.enterBtn}: STT-API-Key` }))
+    fireEvent.change(screen.getByLabelText('STT-API-Key', { selector: 'input' }), { target: { value: 'sk-live-abc' } })
     fireEvent.click(screen.getByRole('button', { name: C.saveBtn }))
 
     await waitFor(() => expect(apiPut).toHaveBeenCalledWith(
       '/api/integrations/credentials/stt_api_key', { value: 'sk-live-abc' }))
-    // Cleared, so the one place the secret was visible stops being visible.
-    await waitFor(() => expect((box as HTMLInputElement).value).toBe(''))
+    // The box goes with what was typed, so the one place the secret was visible stops being visible.
+    await waitFor(() => expect(document.querySelector('.adm-cred-edit')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: `${C.enterBtn}: STT-API-Key` }))
+    expect((screen.getByLabelText('STT-API-Key', { selector: 'input' }) as HTMLInputElement).value).toBe('')
   })
 
   it('shows the server refusal verbatim — it is the useful sentence', async () => {
@@ -156,7 +158,8 @@ describe('saving', () => {
     apiPut.mockRejectedValue(new ApiError(422, 'Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.'))
     render(<Host />)
 
-    fireEvent.change(await screen.findByLabelText('Traccar-Server'), { target: { value: 'http://gps.example.org' } })
+    fireEvent.click(await screen.findByRole('button', { name: `${C.enterBtn}: Traccar-Server` }))
+    fireEvent.change(screen.getByLabelText('Traccar-Server', { selector: 'input' }), { target: { value: 'http://gps.example.org' } })
     fireEvent.click(screen.getByRole('button', { name: C.saveBtn }))
 
     expect(await screen.findByText(/muss mit https:\/\/ beginnen/)).toBeTruthy()
@@ -171,27 +174,25 @@ describe('the settings table', () => {
     serve([cred({}), cred({ name: 'traccar_url', group: 'traccar', label: 'Traccar-Server', secret: false })])
     render(<Host />)
 
-    await screen.findByLabelText('STT-API-Key')
+    await screen.findByText('STT-API-Key')
     // ⚠️ The FIRST grid: the minting key has a sheet of its own further down, and counting both
     // would say nothing about either.
     const sheet = document.querySelector('.adm-settings') as HTMLElement
     expect(sheet.querySelectorAll(':scope > .adm-set-row')).toHaveLength(2)
   })
 
-  // ⚠️ The state is the row's VALUE, drawn by the shared `StatusBadge` (a hand-rolled `StatePill`
-  // lived here until the house-style pass) — and LABEL-LESS: the Einstellung column already names
-  // the credential, so a labelled badge would read «Divera Accesskey — Divera Accesskey gesetzt».
-  it('draws the state as a label-less StatusBadge, not a badge repeating the row name', async () => {
+  it('reads as text with one button, and offers Löschen only while it is edited', async () => {
     serve([cred({ name: 'divera_access_key', group: 'divera', label: 'Divera Accesskey', source: 'stored', configured: true })])
     render(<Host />)
 
-    const badge = await waitFor(() => {
-      const el = document.querySelector('.adm-set-ctl .adm-badge')
-      if (!el) throw new Error('no badge')
-      return el
-    })
-    expect(badge.querySelector('.adm-badge-state')?.textContent).toBe(C.stateStored)
-    expect(badge.querySelector('.adm-badge-label')?.textContent).toBe('')
+    expect(await screen.findByText(C.stateStored)).toBeTruthy()
+    expect(document.querySelector('.adm-settings input')).toBeNull()
+    expect(screen.queryByRole('button', { name: C.removeBtn })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: `${C.replaceBtn}: Divera Accesskey` }))
+    expect(screen.getByRole('button', { name: C.removeBtn })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmNo }))
+    expect(document.querySelector('.adm-cred-edit')).toBeNull()
   })
 })
 
@@ -224,8 +225,8 @@ describe('the Einsatz-Link minting key', () => {
     // …and its head says so in words, so the difference does not rest on noticing a chip.
     expect(screen.getByText(C.minted.title)).toBeTruthy()
     expect(screen.getByText(C.minted.caption)).toBeTruthy()
-    // The write-only side keeps its own shape: a box to replace, no value to read.
-    expect(within(sheets[0]).getByLabelText('Divera Accesskey')).toBeTruthy()
+    // The write-only side keeps its own shape: a way to replace it, no value to read.
+    expect(within(sheets[0]).getByRole('button', { name: `${C.replaceBtn}: Divera Accesskey` })).toBeTruthy()
   })
 
   it('offers «Aktivieren» while it is off, and rotates and disables in two clicks', async () => {

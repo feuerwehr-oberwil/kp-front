@@ -76,7 +76,7 @@ describe('Suchbereich — das Angebot im richtigen Moment', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
     expect(apiPut).not.toHaveBeenCalled()
     // the button that does the same job stays where it was — dismissing hides the offer, not the way
-    expect(screen.getByRole('button', { name: C.bboxFromCenter })).toBeTruthy()
+    expect(screen.getByRole('button', { name: C.bboxFromCenterShort })).toBeTruthy()
   })
 
   it('never appears where there is nothing to derive from, or nothing left to offer', async () => {
