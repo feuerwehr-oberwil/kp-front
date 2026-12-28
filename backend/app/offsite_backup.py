@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from . import connector_state, storage
 from .backup import backup_run, pin_blobs
@@ -48,7 +48,7 @@ def _target() -> Target:
     )
 
 
-async def named_files(db: AsyncSession) -> set[str]:
+async def named_files(db: AsyncConnection) -> set[str]:
     """Every file a row names: each ``storage_key`` column of the schema."""
     tables = await db.execute(
         text(
@@ -76,9 +76,7 @@ async def run(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], c
     with backup_run() as work:
         files = work / "blobs"
         with storage.backup_guard():
-            dump = await dump_database(engine, target.recipient, work / "db.dump.age")
-            async with sessions() as db:
-                named = await named_files(db)
+            dump = await dump_database(engine, target.recipient, work / "db.dump.age", named_files)
             await asyncio.to_thread(pin_blobs, files)
         await asyncio.to_thread(storage.collect_deferred_deletes)
         return await upload_set(
@@ -89,7 +87,6 @@ async def run(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], c
             files=files,
             index=Path(storage.backup_directory()) / "offsite-index.json",
             work=work,
-            named=named,
             busy=busy,
         )
 

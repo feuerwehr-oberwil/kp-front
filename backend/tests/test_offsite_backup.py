@@ -1,16 +1,19 @@
 """KP Front's half of the off-site backup: who may run it, what a night contains, and what shows
 when it does not work. The engine: test_offsite_store.py. With real tools: scripts/offsite-drill.sh."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
-from app import attention, connector_state, offsite_backup, storage
+from app import attention, connector_state, offsite_backup, offsite_store, storage
 from app.config import Settings, settings
 from app.models import ConnectorState, ReferenceDataset
-from app.offsite_store import BackupError, Dump
+from app.offsite_store import BackupError
 
 PUBLIC = "age1" + "q" * 58
 COMPLETE = {
@@ -71,31 +74,43 @@ def test_the_public_demo_never_touches_the_folder(live, monkeypatch):
     assert not offsite_backup.enabled()
 
 
-async def test_a_night_holds_every_file_its_dump_names(live, session_factory, tmp_path, monkeypatch):
-    """While the dump runs a photo it names is deleted, and a new one arrives: both are in."""
+async def test_a_night_holds_every_file_its_dump_names(live, engine, session_factory, tmp_path, monkeypatch):
+    """While the dump runs another session replaces a file: the row moves to a new key and the old
+    file is deleted. The dump still names the old one, so the inventory names it and it is in."""
+    if engine.dialect.name != "postgresql":
+        pytest.skip("two sessions and an exported snapshot")
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path / "storage"))
-    storage.put_bytes("media/named.jpg", b"named by the dump")
-    taken: dict[str, bytes] = {}
+    storage.put_bytes("reference/old.pdf", b"old")
+    async with session_factory() as db:
+        db.add(ReferenceDataset(id="plan", kind="pdf", title="t", storage_key="reference/old.pdf"))
+        await db.commit()
+    dumped: list[str] = []
 
-    async def dump(engine, recipient, destination):
-        storage.delete("media/named.jpg")
-        storage.put_bytes("media/new.jpg", b"new")
+    async def replace_and_read(snapshot: str) -> None:
+        other = create_async_engine(engine.url, poolclass=NullPool)
+        async with other.begin() as db:
+            storage.put_bytes("reference/new.pdf", b"new")
+            await db.execute(text("UPDATE reference_datasets SET storage_key = 'reference/new.pdf'"))
+        storage.delete("reference/old.pdf")
+        async with other.connect() as db:  # what pg_dump reads
+            await db.execution_options(isolation_level="REPEATABLE READ")
+            await db.execute(text(f"SET TRANSACTION SNAPSHOT '{snapshot}'"))
+            dumped.extend((await db.execute(text("SELECT storage_key FROM reference_datasets"))).scalars())
+
+    def pg_dump(connection, environment, snapshot, recipient, destination):  # in its own thread
+        asyncio.run(replace_and_read(snapshot))
         destination.write_bytes(b"dump")
-        return Dump(destination, "0" * 64, {})
 
-    async def upload(client, *, files, **given):
-        assert not storage.exists("media/named.jpg")  # the app is not held up by the upload
-        taken.update({p.relative_to(files).as_posix(): p.read_bytes() for p in files.rglob("*") if p.is_file()})
-        return {}
+    async def upload(client, *, dump, files, **given):
+        assert not storage.exists("reference/old.pdf")  # the app is not held up by the upload
+        taken = {p.relative_to(files).as_posix(): p.read_bytes() for p in files.rglob("*") if p.is_file()}
+        return {"named": sorted(dump.named), "taken": taken}
 
-    async def named(db):
-        return set()
-
-    monkeypatch.setattr(offsite_backup, "dump_database", dump)
+    monkeypatch.setattr(offsite_store, "_pg_dump", pg_dump)
     monkeypatch.setattr(offsite_backup, "upload_set", upload)
-    monkeypatch.setattr(offsite_backup, "named_files", named)
-    await offsite_backup.run(None, session_factory, None)
-    assert taken == {"media/named.jpg": b"named by the dump", "media/new.jpg": b"new"}
+    night = await offsite_backup.run(engine, session_factory, None)
+    assert night["named"] == dumped == ["reference/old.pdf"]
+    assert night["taken"] == {"reference/old.pdf": b"old", "reference/new.pdf": b"new"}
 
 
 async def test_a_success_ends_the_night_and_a_failure_is_tried_again(live, session_factory, db_session, monkeypatch):
@@ -154,4 +169,4 @@ async def test_the_files_the_rows_name_are_read_from_every_table(db_session):
         pytest.skip("reads the PostgreSQL catalogue")
     db_session.add(ReferenceDataset(id="d", kind="geojson", title="t", storage_key="reference/d.json"))
     await db_session.commit()
-    assert await offsite_backup.named_files(db_session) == {"reference/d.json"}
+    assert await offsite_backup.named_files(await db_session.connection()) == {"reference/d.json"}

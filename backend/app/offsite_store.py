@@ -38,7 +38,7 @@ from urllib.parse import quote, urlencode
 import httpx
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +122,8 @@ class Dump:
     path: Path
     sha256: str
     tables: dict[str, int]
+    #: The files its rows name.
+    named: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -223,8 +225,14 @@ def _pg_dump(connection: str, environment: dict[str, str], snapshot: str, recipi
             raise BackupError(f"pg_dump failed: {errors.read(500).decode(errors='replace').strip()}")
 
 
-async def dump_database(engine: AsyncEngine, recipient: str, destination: Path) -> Dump:
-    """Dump the database, encrypted, and count the rows of every table in the SAME snapshot."""
+async def dump_database(
+    engine: AsyncEngine,
+    recipient: str,
+    destination: Path,
+    named_files: Callable[[AsyncConnection], Awaitable[set[str]]],
+) -> Dump:
+    """Dump the database, encrypted. The row count of every table and the files the rows name are
+    read in the SAME snapshot, so they describe the dump whatever is written meanwhile."""
     connection, environment = libpq_target(engine.url.render_as_string(hide_password=False))
     async with engine.connect() as db:
         await db.execution_options(isolation_level="REPEATABLE READ")
@@ -236,8 +244,9 @@ async def dump_database(engine: AsyncEngine, recipient: str, destination: Path) 
             # The name comes from the catalogue and is quoted; a table cannot be a bind parameter.
             count = await db.execute(text(f'SELECT count(*) FROM public."{quoted}"'))  # noqa: S608
             tables[name] = count.scalar_one()
+        named = frozenset(await named_files(db))
         await asyncio.to_thread(_pg_dump, connection, environment, snapshot, recipient, destination)
-    return Dump(destination, await asyncio.to_thread(sha256_of, destination), tables)
+    return Dump(destination, await asyncio.to_thread(sha256_of, destination), tables, named)
 
 
 # --- the SharePoint folder ----------------------------------------------------------------
@@ -459,22 +468,21 @@ async def upload_set(
     files: Path,
     index: Path,
     work: Path,
-    named: set[str],
     busy: Callable[[], Awaitable[bool]],
 ) -> dict[str, Any]:
     """Upload one night and expire the old ones. Returns the counts for the status row.
 
-    ``files``: a tree that does not change during the run and was pinned AFTER the dump. ``named``:
-    the paths the database refers to. One that is gone at the source is reported and does not stop
+    ``files``: a tree that does not change during the run and was pinned AFTER the dump. A
+    file the dump names that is gone at the source is reported and does not stop
     the backup of everything else; all of them gone means the storage is not there.
     """
     started = time.monotonic()
     now = datetime.datetime.now(datetime.UTC)
     prefix = f"{app}_{now:%Y-%m-%dT%H%M%SZ}"
     described = await asyncio.to_thread(describe_files, files, index, target.recipient)
-    missing = sorted(named - described.keys())
+    missing = sorted(dump.named - described.keys())
     if missing:
-        if len(missing) == len(named):
+        if len(missing) == len(dump.named):
             raise BackupError("not one of the files the database names is in the storage – is the volume mounted?")
         logger.error("Off-site backup: %d file(s) the database names are not in the storage", len(missing))
 

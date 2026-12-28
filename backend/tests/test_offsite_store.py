@@ -98,11 +98,12 @@ def night(tmp_path, folder):
                 client,
                 app=APP,
                 target=target,
-                dump=Dump(dump, offsite_store.sha256_of(dump), {"incident": 3}),
+                dump=Dump(
+                    dump, offsite_store.sha256_of(dump), {"incident": 3}, frozenset(files if named is None else named)
+                ),
                 files=source,
                 index=tmp_path / "index.json",
                 work=work,
-                named=set(files) if named is None else named,
                 busy=is_busy,
             )
 
