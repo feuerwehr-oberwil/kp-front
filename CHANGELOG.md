@@ -236,6 +236,8 @@ code. A browser shows none of it, and you have nothing to set up.
   In «Mittel erfassen» the amount no longer jumps back.
 - **Offline.** «Alles für offline laden» fetches the plan versions the Einsatz uses, names each missing plan
   and says how old the station data is. «Abmelden» without a network says that the server did not confirm it.
+- **Karte & Objekte.** A double tap on the map only zooms; it no longer opens the building under it. A single
+  tap opens the building after 0.3 seconds.
 - **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back one act.
   A symbol in a storey drawing stands on the building, not beside it.
 - **Plan floors.** A line over several floors, and a Trupp's trail, keep their floors when something is moved.
