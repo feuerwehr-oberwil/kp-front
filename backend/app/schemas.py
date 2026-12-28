@@ -759,15 +759,37 @@ class VehicleSampleOut(BaseModel):
     device_name: str | None = None
 
 
-class AlarmPosition(BaseModel):
-    """The position every alarm sender may give (Divera, `POST /api/alarms`, FireHub).
+def _storable(value: Any) -> Any:
+    """A text, or a list of texts, without zero bytes and half emojis (lone surrogates): PostgreSQL
+    stores neither, and one of them kept the whole alarm out."""
+    if isinstance(value, str):
+        return value.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+    if isinstance(value, list):
+        return [_storable(inner) for inner in value]
+    return value
 
-    One that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position: the alarm comes
-    in and its address sets the pin. Refused or passed on to the database, it kept the alarm out.
+
+# Taken as sent: a cleaned identity could be that of another alarm, a cleaned position another place.
+_NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
+
+
+class AlarmPayload(BaseModel):
+    """What every alarm sender's payload has in common (Divera, `POST /api/alarms`, FireHub): the alarm
+    comes in whatever stands in one field. Texts lose what no database stores (`_storable`).
+
+    A position that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position:
+    its address sets the pin. Refused or passed on to the database, it kept the alarm out.
     """
 
     lat: float | None = None
     lng: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _storable_texts(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod
@@ -788,7 +810,7 @@ class AlarmPosition(BaseModel):
 
 
 # --- Divera ------------------------------------------------------------------------
-class DiveraWebhookPayload(AlarmPosition):
+class DiveraWebhookPayload(AlarmPayload):
     id: int
     number: str | None = None
     title: str = ""
@@ -805,13 +827,6 @@ class DiveraWebhookPayload(AlarmPosition):
         # Island and the weather picked the nearest Swiss station to the Gulf of Guinea
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
-
-    @field_validator("number", "title", "text", "address")
-    @classmethod
-    def _drop_what_no_database_stores(cls, v: str | None) -> str | None:
-        """A zero byte or half an emoji (a lone surrogate) is dropped: PostgreSQL stores neither, and
-        one of them in any of these fields kept the whole alarm out."""
-        return v and v.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
 
     @field_validator("text")
     @classmethod
@@ -836,7 +851,7 @@ class DiveraEmergencyOut(BaseModel):
     taken_incident_id: uuid.UUID | None = None
 
 
-class DiveraTakeBody(AlarmPosition):
+class DiveraTakeBody(AlarmPayload):
     """Optional EL corrections applied when taking a pool alarm into an incident.
 
     All fields optional: an empty body takes the alarm verbatim (backwards-compatible),
@@ -866,7 +881,7 @@ class DiveraTakeBody(AlarmPosition):
 RESERVED_ALARM_SOURCES = {"divera", "feld", "intake", "manual", "migrated", "operator", "training"}
 
 
-class AlarmIn(AlarmPosition):
+class AlarmIn(AlarmPayload):
     """Generic alarm-intake payload (`POST /api/alarms`) for non-Divera alerting systems.
 
     `source` names the sender (a short slug, one per upstream system); `source_id` is the
@@ -945,7 +960,7 @@ class AlarmOut(BaseModel):
 # of 2026-08), mapped onto the provider-neutral AlarmIn above. See docs/ALARM-INTEGRATIONS.md.
 
 
-class FireHubOperation(AlarmPosition):
+class FireHubOperation(AlarmPayload):
     """The ``operation`` object of a FireHub webhook.
 
     Field names mirror FireHub's camelCase JSON via aliases. ``extra="ignore"`` so fields

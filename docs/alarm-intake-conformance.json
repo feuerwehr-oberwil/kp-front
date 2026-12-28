@@ -150,6 +150,12 @@
       "why": "An empty string or a text where a number belongs is ignored the same way.",
       "accept": true,
       "payload": { "title": "Test", "lat": "", "lng": "unbekannt" }
+    },
+    {
+      "name": "zero byte and half an emoji in the texts",
+      "why": "No database stores them. Both drop them and keep the alarm.",
+      "accept": true,
+      "payload": { "title": "Brand\u0000", "text": "Rauch \ud83d im Keller", "address": "Bachweg\u0000 17" }
     }
   ],
   "divergent": [
