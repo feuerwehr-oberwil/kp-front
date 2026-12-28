@@ -275,67 +275,197 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(peaks).toEqual([])
   })
 
-  /** one device and the Verlauf it writes into: the server keeps the first row of an id */
-  const device = (first: Trupp) => {
-    let rows: TimelineEvent[] = []
-    const add = (kind: 'open' | 'end', turnus: string, nf = false, run = 1) => {
-      const id = alarmRowId(kind, 't1', turnus, nf, run)
-      if (!rows.some((r) => r.id === id)) rows = [...rows, { id, t: '', at: new Date(Date.now()).toISOString(), icon: 'warn', text: '', kind: 'team', subjectId: 't1' }]
+  /** devices and the server's Verlauf, which keeps the first row of an id. A row reaches every device
+   *  within a second; the board of a device changes only when the test says so. */
+  const station = () => {
+    let server: TimelineEvent[] = []
+    const devices: (() => void)[] = []
+    const device = (first: Trupp) => {
+      let board = first, mine = server
+      const add = (kind: 'open' | 'end', turnus: string, nf = false, run = 1) => {
+        const id = alarmRowId(kind, 't1', turnus, nf, run)
+        const row: TimelineEvent = { id, t: '', at: new Date(Date.now()).toISOString(), icon: 'warn', text: '', kind: 'team', subjectId: 't1' }
+        if (!mine.some((r) => r.id === id)) mine = [...mine, row]
+        if (!server.some((r) => r.id === id)) server = [...server, row]
+      }
+      const el = () => (
+        <AtemschutzAlarmHost trupps={[board]} muted active journal={mine} intervalMin={5} graceSec={60} onState={() => {}}
+          logAlarm={(_i, _s, turnus, nf, run) => add('open', turnus, nf, run)} logAlarmCleared={(_i, turnus, _t, nf, _e, run) => add('end', turnus, nf, run)} />
+      )
+      let r = render(el())
+      devices.push(() => { mine = server; r.rerender(el()) })
+      return {
+        show: (t: Trupp) => { board = t; r.rerender(el()) },
+        /** a fresh start, on the board as it is then */
+        reload: (t = board) => { r.unmount(); board = t; mine = server; r = render(el()) },
+      }
     }
-    const el = (t: Trupp) => (
-      <AtemschutzAlarmHost trupps={[t]} muted active journal={rows} intervalMin={5} graceSec={60} onState={() => {}}
-        logAlarm={(_i, _s, turnus, nf, run) => add('open', turnus, nf, run)} logAlarmCleared={(_i, turnus, _t, nf, _e, run) => add('end', turnus, nf, run)} />
-    )
-    let r = render(el(first))
     return {
-      show: (t: Trupp, sec = 2) => { for (let i = 0; i < sec; i++) { r.rerender(el(t)); look(1) } },
-      reload: (t: Trupp) => { cleanup(); r = render(el(t)) },
-      ids: () => rows.map((x) => x.id),
-      open: () => [...openAlarmLines(rows).values()].flat().map((l) => l.id),
+      device,
+      run: (sec: number) => { for (let i = 0; i < sec; i++) { look(1); devices.forEach((pull) => pull()) } },
+      ids: () => server.map((x) => x.id.replace('-t1-', ' ').replace(new Date(T0).toISOString(), 'A')),
+      open: () => [...openAlarmLines(server).values()].flat().map((l) => l.id.replace('-t1-', ' ').replace(new Date(T0).toISOString(), 'A')),
     }
   }
+  const nowIso = () => new Date(Date.now()).toISOString()
+  const contact = () => { const t = nowIso(); return trupp({ lastContactTime: t, readings: [{ t, bar: 300, kind: 'contact' }] }) }
+  const gone = () => { const t = nowIso(); return trupp({ status: 'raus', exitTime: t, readings: [{ t, bar: 200, kind: 'exit' }] }) }
 
-  it('a line without any contact to count from gets its end, also after a reload', () => {
-    const ahead = new Date(T0 + 60 * 60_000).toISOString()
-    const lost = trupp({ entryTime: ahead, lastContactTime: ahead })
-    const reached = () => { const at = new Date(Date.now()).toISOString(); return trupp({ entryTime: ahead, lastContactTime: at, readings: [{ t: at, bar: 300, kind: 'contact' }] }) }
-    const d = device(trupp({ status: 'angemeldet', entryTime: '', lastContactTime: '' }))
-    d.show(lost)
-    expect(d.open()).toEqual([`azal-t1-${ahead}`])
-    d.reload(lost)
-    d.show(lost)
-    d.show(reached())
-    expect(d.open()).toEqual([])
-    // …and when the device starts only after the crew was reached
-    cleanup()
-    const e = device(trupp({ status: 'angemeldet', entryTime: '', lastContactTime: '' }))
-    e.show(lost)
-    const after = reached()
-    e.reload(after)
-    e.show(after)
-    expect(e.open()).toEqual([])
+  // A Verlauf row travels faster than the board: the other tablet hears that the alarm runs again
+  // while its board still shows the report that was taken back
+  it.each([['a Funkkontakt', contact], ['an Austritt', gone]])('two devices, ↶ of %s: the second line gets no end before its board arrives', (_, end) => {
+    const s = station()
+    const one = s.device(trupp()), two = s.device(trupp())
+    s.run(370)
+    const ended = end()
+    one.show(ended); two.show(ended)
+    s.run(20)
+    one.show(trupp())
+    s.run(10)
+    two.show(trupp())
+    s.run(10)
+    expect(s.ids()).toEqual(['azal A', 'azcl A', 'azal A~2'])
+    const real = end()
+    one.show(real); two.show(real)
+    s.run(3)
+    expect(s.ids()).toEqual(['azal A', 'azcl A', 'azal A~2', 'azcl A~2'])
   })
 
-  it('↶ of a contact whose own alarm is open leaves that one line running, and the Austritt ends it', () => {
-    const d = device(trupp())
-    d.show(trupp(), 4 * 60)
-    const at = new Date(Date.now()).toISOString()
-    d.show(trupp({ lastContactTime: at }), 7 * 60)
-    d.show(trupp(), 90)
-    expect(d.ids()).toEqual([`azal-t1-${at}`])
-    d.show(trupp({ status: 'raus', exitTime: new Date(Date.now()).toISOString() }))
-    expect(d.open()).toEqual([])
+  it('…the same for «Raus» under a Notfall', () => {
+    const s = station()
+    const one = s.device(trupp()), two = s.device(trupp())
+    s.run(370)
+    const at = nowIso()
+    const notfall = trupp({ notfallAt: at, readings: [{ t: at, bar: 250, kind: 'notfall' }] })
+    one.show(notfall); two.show(notfall)
+    s.run(5)
+    const t = nowIso()
+    const out = trupp({ status: 'raus', exitTime: t, readings: [...notfall.readings!, { t, bar: 200, kind: 'exit' }, { t, bar: 200, kind: 'notfallEnde' }] })
+    one.show(out); two.show(out)
+    s.run(20)
+    one.show(notfall)
+    s.run(10)
+    two.show(notfall)
+    s.run(10)
+    expect(s.ids()).toEqual(['azal A', 'azcl A', 'azal A~2'])
+  })
+
+  // …and a report that really came late ends the line of a device that is gone, after that minute
+  it.each([['a Funkkontakt', contact], ['an Austritt', gone]])('%s delivered late ends the line another device opened', (_, end) => {
+    const s = station()
+    const one = s.device(trupp())
+    s.run(4 * 60)
+    const late = end()
+    s.run(3 * 60) // the line opens on the old copy
+    one.reload(late)
+    s.run(30)
+    expect(s.open()).not.toEqual([])
+    s.run(40)
+    expect(s.open()).toEqual([])
+  })
+
+  it('«Raus» under a Notfall taken back: the alarm from before the Notfall runs again', () => {
+    const s = station()
+    const d = s.device(trupp())
+    s.run(370)
+    const notfall = trupp({ notfallAt: nowIso() })
+    d.show(notfall)
+    s.run(5)
+    d.show(gone())
+    s.run(5)
+    d.show(notfall)
+    s.run(5)
+    expect(s.open()).toEqual(['azal A~2'])
+  })
+
+  it('a line without any contact to count from ends with a report, not when the time reaches its stamp', () => {
+    const waiting = trupp({ status: 'angemeldet', entryTime: '', lastContactTime: '' })
+    const ahead = new Date(T0 + 20 * 60_000).toISOString()
+    const lost = trupp({ entryTime: ahead, lastContactTime: ahead })
+    const s = station()
+    const d = s.device(waiting)
+    d.show(lost)
+    s.run(3)
+    expect(s.ids()).toEqual([`azal ${ahead}`])
+    d.reload()
+    s.run(20 * 60) // the stamp is reached: nobody reached the crew
+    expect(s.ids()).toEqual([`azal ${ahead}`])
+    d.show({ ...contact(), entryTime: ahead })
+    s.run(3)
+    expect(s.open()).toEqual([])
+  })
+
+  it('…also on a device that starts only after the crew was reached, or was reached and is overdue again', () => {
+    const ahead = new Date(T0 + 60 * 60_000).toISOString()
+    const lost = trupp({ entryTime: ahead, lastContactTime: ahead })
+    const s = station()
+    const d = s.device(trupp({ status: 'angemeldet', entryTime: '', lastContactTime: '' }))
+    d.show(lost)
+    s.run(3)
+    d.show({ ...contact(), entryTime: ahead })
+    d.reload()
+    s.run(3)
+    expect(s.open()).toEqual([])
+    cleanup()
+    const r = station()
+    const e = r.device(trupp({ status: 'angemeldet', entryTime: '', lastContactTime: '' }))
+    e.show(lost)
+    r.run(3)
+    const reached = { ...contact(), entryTime: ahead }
+    r.run(8 * 60)
+    e.show(reached) // both in one sync
+    r.run(90)
+    expect(r.open()).toEqual([`azal ${reached.lastContactTime}`])
+  })
+
+  it('↶ of a contact whose own alarm is open leaves that one line running, and the Austritt ends it, also after a reload', () => {
+    for (const reload of [false, true]) {
+      cleanup()
+      vi.setSystemTime(T0)
+      const s = station()
+      const d = s.device(trupp())
+      s.run(4 * 60)
+      const b = contact()
+      d.show(b)
+      s.run(7 * 60)
+      d.show(trupp())
+      s.run(90)
+      expect(s.ids()).toEqual([`azal ${b.lastContactTime}`])
+      if (reload) { d.reload(); s.run(5) }
+      d.show(gone())
+      s.run(3)
+      expect(s.open()).toEqual([])
+    }
+  })
+
+  it('…the same for its Notfall line', () => {
+    const s = station()
+    const notfallAt = new Date(T0 + 7 * 60_000).toISOString()
+    const d = s.device(trupp({ lastContactTime: new Date(T0 - 60_000).toISOString() }))
+    s.run(4 * 60)
+    const b = contact()
+    d.show(b)
+    s.run(3 * 60)
+    d.show({ ...b, notfallAt })
+    s.run(5 * 60)
+    const line = `azal ${b.lastContactTime}-nf`
+    expect(s.ids()).toEqual([line])
+    d.show(trupp({ lastContactTime: new Date(T0 - 60_000).toISOString(), notfallAt }))
+    s.run(90)
+    expect(s.ids()).toEqual([line])
   })
 
   it('an Austritt taken back after a reload runs the alarm again as its second line', () => {
-    const d = device(trupp())
-    d.show(trupp(), 7 * 60)
-    const out = trupp({ status: 'raus', exitTime: new Date(Date.now()).toISOString() })
-    d.show(out)
-    d.reload(out)
-    d.show(out)
+    const s = station()
+    const d = s.device(trupp())
+    s.run(7 * 60)
+    d.show(gone())
+    s.run(3)
+    d.reload()
+    s.run(3)
     d.show(trupp())
-    expect(d.open()).toEqual([`azal-t1-${new Date(T0).toISOString()}~2`])
+    s.run(3)
+    expect(s.open()).toEqual(['azal A~2'])
   })
 
   // The end row can arrive before the report behind it: this device reaches the deadline on its old
@@ -677,7 +807,7 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
       const logAlarmCleared = vi.fn()
       render(<AtemschutzAlarmHost trupps={[batch]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
         journal={[opened]} intervalMin={5} graceSec={60} onState={() => {}} />)
-      act(() => { vi.advanceTimersByTime(1000) })
+      look(65) // it waits: the report could have been taken back on the device that opened the line
       expect(logAlarmCleared).toHaveBeenCalledTimes(1)
       expect(logAlarmCleared.mock.calls[0][4]).toEqual(contact(T0 + 4 * 60_000))
     })

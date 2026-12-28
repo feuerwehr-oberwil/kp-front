@@ -513,7 +513,8 @@ export function truppClockActions(deps: ClockDeps) {
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
-    const restarted = !!tr?.contactRestartedAt && tr.contactRestartedAt === tr.lastContactTime
+    // (An alarm that ran FROM the restart is ended by a report like any other.)
+    const restarted = !!tr?.contactRestartedAt && tr.contactRestartedAt === tr.lastContactTime && tr.contactRestartedAt !== turnus
     // ⚠️ …and only the alarm that was STILL RUNNING at the reopen is ended by it (N4, 26.09.2026).
     // The alarm is keyed on the contact it ran from (`turnus`); if a later contact had come in
     // before the reopen — a Kontakt delivered late from an offline phone — THAT contact ended the

@@ -641,6 +641,14 @@ second line of that turnus, «Atemschutz-Alarm läuft wieder: Trupp … – Übe
 its own end. The row ids carry the run, `<turnus>~2` (`nextRun`). A device that only hears the end row
 before the report behind it writes nothing: it is still overdue on its old copy.
 
+A Verlauf row travels faster than the board. After ↶ another device can hear that the alarm runs again
+while its board still shows the report that was taken back. So a session that finds an open line and
+a report made BEFORE that line waits one minute before it ends the line (`early`). A report that was
+only delivered late still ends it, after that minute.
+
+A line opened before its own contact stamp had no contact to count from. It stays open until a report
+or the Austritt, also when the station's time reaches the stamp (`unreached`).
+
 A session that may not write opens no line, so it never ends one that nobody opened.
 
 ## A contact stamped in the future
@@ -651,7 +659,7 @@ The clock then counts from the latest earlier report. Without one, the crew coun
 alarm rings too early rather than too late, and the next Funkkontakt ends it. The board, the alarm,
 the record, the phone's own alarm and the server's push (`push.py · _contact_ms`) use the same rule.
 ⚠️ Once the station's time passes such a stamp, it counts as a normal contact. An alarm that nobody
-answered then stops for one interval, and the record says it ended.
+answered then stops for one interval.
 ⚠️ The `now` handed to `contactStamp` must be read after the board it judges. A stale one turns a
 fresh entry into a future stamp (`useAtemschutzAlarm · judged`).
 
