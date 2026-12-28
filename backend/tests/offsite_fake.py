@@ -26,6 +26,8 @@ class FakeSharePoint(httpx.AsyncBaseTransport):
         root.mkdir(parents=True, exist_ok=True)
         self.page_size = page_size
         self.seen: list[tuple[str, str]] = []
+        #: What an injected failure answers.
+        self.error_body: dict | None = None
         self.largest_body = 0
         #: The largest body a finished request still holds: one given as bytes, not streamed.
         self.largest_held = 0
@@ -77,7 +79,9 @@ class FakeSharePoint(httpx.AsyncBaseTransport):
             method, fragment, status, headers = failure
             if method == request.method and fragment in url:
                 self._failures.remove(failure)
-                return httpx.Response(status, headers=headers, json={"error": {"code": "x", "message": "injected"}})
+                return httpx.Response(
+                    status, headers=headers, json=self.error_body or {"error": {"code": "accessDenied"}}
+                )
         response = self._apply(request, body, url)
         for loss in self._losses:
             if loss[0] == request.method and loss[1] in url:

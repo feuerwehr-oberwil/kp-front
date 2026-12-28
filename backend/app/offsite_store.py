@@ -62,6 +62,40 @@ MAX_ATTEMPTS = 6
 BUSY_UPLOAD_LIMIT = 200 * 1024 * 1024
 
 _TRANSIENT = frozenset({429, 500, 502, 503, 504, 509})
+#: https://learn.microsoft.com/graph/errors and the sign-in service's own.
+_ERROR_CODES = frozenset(
+    [
+        "accessDenied",
+        "activityLimitReached",
+        "Authorization_RequestDenied",
+        "badRequest",
+        "BadRequest",
+        "extensionError",
+        "fragmentLengthRequired",
+        "generalException",
+        "InvalidAuthenticationToken",
+        "invalidRange",
+        "invalidRequest",
+        "itemNotFound",
+        "lockMismatch",
+        "malwareDetected",
+        "nameAlreadyExists",
+        "notAllowed",
+        "notSupported",
+        "quotaLimitReached",
+        "resourceModified",
+        "resyncRequired",
+        "serviceNotAvailable",
+        "TooManyRequests",
+        "unauthenticated",
+        "uploadSessionNotFound",
+        "invalid_client",
+        "invalid_request",
+        "invalid_scope",
+        "unauthorized_client",
+        "temporarily_unavailable",
+    ]
+)
 PARTS = ("dump.age", "manifest.age", "objects.txt")
 _OBJECT = re.compile(r"[0-9a-f]{64}\.age")
 PUBLIC_KEY = re.compile(r"age1[02-9ac-hj-np-z]{58}")
@@ -371,15 +405,17 @@ class Folder:
 
 
 def _graph_error(response: httpx.Response) -> str:
-    """Microsoft's own code and message (AADSTS…, accessDenied); they name ids, never a secret."""
+    """The error code, if it is one Microsoft documents, or the AADSTS number of a refused sign-in.
+    Never any other text of the answer: it can repeat the request, and an upload URL is a permission."""
     try:
         body = response.json()
         error = body.get("error")
-        if isinstance(error, dict):
-            return f"{error.get('code')}: {error.get('message')}"[:300]
-        return f"{error}: {body.get('error_description')}"[:300]
+        code = error.get("code") if isinstance(error, dict) else error
+        sign_in = re.search(r"AADSTS\d+", str(body.get("error_description")))
     except (ValueError, AttributeError):
         return "no readable answer"
+    known = [code] if isinstance(code, str) and code in _ERROR_CODES else []
+    return " ".join([*known, *([sign_in[0]] if sign_in else [])]) or "unknown error"
 
 
 # --- one night ----------------------------------------------------------------------------

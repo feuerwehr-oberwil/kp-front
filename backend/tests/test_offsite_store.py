@@ -256,6 +256,24 @@ async def test_no_secret_reaches_the_log_or_an_error(night, folder, caplog, wait
         assert secret not in said
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"code": "https://upload.example/up?secret=1", "message": "https://upload.example/up?secret=1"}},
+        {"error": "https://upload.example/up?secret=1", "error_description": f"AADSTS50011 sent {SECRET}"},
+        {"error": ["?secret=1"]},
+    ],
+)
+async def test_an_answer_that_repeats_the_request_does_not_reach_the_log(night, folder, caplog, waits, body):
+    folder.error_body = body
+    folder.fail("PUT", "objects.txt", 503)
+    folder.fail("PUT", "objects.txt", 400)
+    with pytest.raises(BackupError, match="answered 400") as refused:
+        await night({"a": b"A"})
+    said = str(refused.value) + "".join(r.getMessage() for r in caplog.records if r.name.startswith("app"))
+    assert "secret=" not in said and SECRET not in said
+
+
 # --- the way back, up to the database (the drill restores one) -----------------------------
 
 
