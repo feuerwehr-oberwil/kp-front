@@ -49,7 +49,9 @@ class TestDueTrupps:
         reached = [{"t": "2026-07-02T14:06:00Z", "kind": "contact"}, {"t": ahead, "kind": "contact"}]
         ws = {
             "trupps": [
-                trupp("entry", ahead),
+                trupp(
+                    "entry", ahead, readings=[{"t": "2026-07-02T14:09:00Z", "kind": ["contact"]}]
+                ),  # malformed: skipped
                 trupp("reached", ahead, readings=reached),
                 trupp("nothing", ahead, entryTime="2026-07-02T15:00:00Z"),
                 trupp("near", "2026-07-02T14:11:30Z"),

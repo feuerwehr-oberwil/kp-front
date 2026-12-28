@@ -66,6 +66,9 @@ function ms(iso?: string): number {
 /** How far ahead of this clock a stamp may be and still count: two devices are never exactly alike */
 const STAMP_AHEAD_MAX_MS = 120_000
 
+/** Whether a stamp lies in the future of `now`, further than two clocks may differ */
+export const stampAhead = (iso: string | undefined, now: number): boolean => ms(iso) > now + STAMP_AHEAD_MAX_MS
+
 /**
  * The stamp the contact clock counts from at `now`: the last contact, else the entry.
  *
@@ -73,14 +76,14 @@ const STAMP_AHEAD_MAX_MS = 120_000
  * runs an hour ahead writes one, and every other device would count 0:00, silent, for that hour.
  * The clock then counts from the latest earlier report. Null: there is none, and the crew counts as
  * overdue. Both ring too early rather than too late, and the next Funkkontakt ends it.
+ * ⚠️ `now` must be read AFTER the board it judges: a stale one makes a fresh entry a future stamp.
  * The server's push counts the same way (backend/app/push.py · _contact_ms).
  */
 export function contactStamp(t: Pick<Trupp, 'entryTime' | 'lastContactTime' | 'contactRestartedAt' | 'readings'>, now: number): string | null {
-  const known = (iso?: string) => ms(iso) <= now + STAMP_AHEAD_MAX_MS
   const last = ms(t.lastContactTime) ? t.lastContactTime : t.entryTime
-  if (known(last)) return last
+  if (!stampAhead(last, now)) return last
   return [t.entryTime, t.contactRestartedAt, ...(t.readings ?? []).filter((r) => CONTACT_KINDS.has(r.kind)).map((r) => r.t)]
-    .reduce<string | null>((best, iso) => (iso && ms(iso) && known(iso) && ms(iso) > ms(best ?? undefined) ? iso : best), null)
+    .reduce<string | null>((best, iso) => (iso && !stampAhead(iso, now) && ms(iso) > ms(best ?? undefined) ? iso : best), null)
 }
 
 /**
