@@ -30,19 +30,20 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ## [Unreleased]
 
-About 370 changes since 2026-11-19, half of them fixes. The biggest one: **KP Front now works without a
+More than 420 updates since 2026-11-19, half of them fixes. The biggest one: **KP Front now works without a
 network**, from opening an Einsatz to the address search. Also new: a persons overview, the signed handover of
-the site, «Geräte» (where a tool lies on which vehicle), the scan of Atemschutz tags and a photo as a Tafel
-page.
+the site, «Geräte» (where a tool lies on which vehicle), a wall monitor for the Magazin, views for large
+monitors, and a simpler Verwaltung. **Some settings have no form in the Verwaltung any more: read point 5
+below.**
 
 ### Upgrade notes
 
 **The usual Compose update is enough** (`docker compose pull && docker compose up -d`). If `.env` names a
-fixed version, set `KP_FRONT_TAG=0.14.0` first, without a `v`. `docker-compose.yml` needs no change. Four
-things to know:
+fixed version, set `KP_FRONT_TAG=0.14.0` first, without a `v`. `docker-compose.yml` needs no change, except
+for two options of the new wall monitor (see below). Five things to know:
 
 1. **Take a backup** (docs/DEPLOYMENT.md §6), with `scripts/backup.sh` and `scripts/restore.sh` from this
-   version: the old ones can refuse a good backup of a larger database. It is the only way back: six
+   version: the old ones can refuse a good backup of a larger database. It is the only way back: seven
    migrations run at the first start, and 0.13.0 does not start on the new database. [Going
    back](docs/DEPLOYMENT.md#rolling-back-across-a-schema-upgrade) restores that backup, so everything entered
    after it is then missing in the app. One migration corrects the Einsatzende of an Einsatz that was closed
@@ -51,12 +52,19 @@ things to know:
    version. A device that still runs 0.13.0 can read it but not change it, until it has loaded the new
    version. It tries that by itself; if it shows a message about a new version, follow it.
 3. **Half an hour later, open the app once on every device, with a network** – also on phones that only
-   receive alarms. This loads the new version, and the addresses and buildings for use without a network. *If
-   the app says «Neue Version bereit», tap «Jetzt aktualisieren», or close it and open it again.* Look at
-   «Einstellungen › Dieses Gerät» before you rely on it: it shows what the device holds.
+   receive alarms. This loads the new version, and the addresses and buildings for use without a network if
+   the server has them by then. *If the app says «Neue Version bereit», tap «Jetzt aktualisieren», or close it
+   and open it again.* Look at «Einstellungen › Dieses Gerät» before you rely on it: it shows what the device
+   holds. If the addresses are missing, open the app again after an hour.
 4. **The lock screen now says only «Neuer Einsatz».** It used to show Stichwort and address to anybody who
    held the phone. Both are in the app, behind the login. Atemschutz alarms and Wiedervorlagen keep their
    text.
+5. **The Verwaltung is new, and some settings moved into a file.** Your values stay as they are. These have no
+   form any more: the rounding and the links of the Rapport, text snippets, webhooks, the days until an
+   Einsatz goes to the archive, Trupp colours, hoses, the lists of the symbol fields, the fields of an
+   Objektbesuch, and some rare ones. «Alle Einstellungen» shows them. You change them in the station folder
+   ([docs/station-folder.md](docs/station-folder.md)); the lists of the symbol fields are also in the
+   Arbeitsmappe. Old addresses of `/admin` lead to the new pages, and the `admin_*` commands still work.
 
 **What behaves differently** – nothing to do unless you disagree:
 
@@ -93,6 +101,9 @@ things to know:
   Einsatz that holds that alarm. A `status` on `PATCH /api/incidents/{id}` now closes and reopens like the
   button. An upload whose content does not match its type gets 415. `GET /api/system` has a list `attention`.
   New: `GET /api/media/{id}/page`.
+- **Wall monitor.** The route to the Einsatzort (`ROUTING_URL`) and the warning that alarms may not get
+  through (`ALARM_STATUS_URL`) are off. To use one, take `docker-compose.yml` from this version and set it in
+  `.env`. *The routing server then gets the coordinates of every alarm.*
 
 **Apps for iPhone and Android** are in preparation and not in the stores yet. This version already holds their
 code. A browser shows none of it, and you have nothing to set up.
@@ -112,6 +123,15 @@ code. A browser shows none of it, and you have nothing to set up.
 - **«Geräte»: where a tool lies.** The search on Material and «Geräte» in the menu name the vehicle and the
   compartment, with a photo and an arrow. It needs your inventory Excel, and photos of the vehicles for the
   picture (/admin › «Fahrzeugfotos», docs/CONFIGURATION.md §9i). A station without the Excel sees nothing new.
+- **A wall monitor for the Magazin** (`/monitor`). During an alarm it shows the Einsatz, the map and how many
+  people are coming, as numbers and never by name. In between it shows the clock, Mitteilungen, the next
+  Termine and, if you want, the weather. The set-up link is the one of the Stations-Terminal, and a script
+  keeps the browser running on a Windows PC
+  ([docs/roles-and-access.md](docs/roles-and-access.md#the-wall-monitor-monitor)). Who is coming, Mitteilungen
+  and Termine need Divera.
+- **One folder for the whole setup of a station,** for a person or an agent: `station pull`, `diff`, `push`,
+  `undo`. Each tool gets its own key under «Verbindungen › Agenten», to read or to change. It never reaches
+  logins, people or Einsätze.
 - **Messages can be put aside.** A swipe up or the arrow puts the messages of this device into one sign in the
   top bar; a tap brings them back. An Atemschutz alarm keeps its tone and its red, and a new alarm stands in
   full again.
@@ -132,12 +152,15 @@ code. A browser shows none of it, and you have nothing to set up.
 - **«Dieses Gerät» is one page.** It opens with one answer – ready, or what is missing – and the button that
   fixes it, then lists what works without a network and whether alarms reach this device. The browser opens it
   from «Einstellungen». The head of the Karte shows a sign only while something is wrong, for example «Keine
-  Verbindung» or «Alarm fehlt»; no sign means that the alarms are fine.
+  Verbindung» or «Alarm fehlt». *Before you rely on the alarms, look at the page itself, not only for the
+  sign.*
 - **The empty Erfassungsblatt** is now in the Rapport, in the ▾ beside the PDF. It was in «Einstellungen».
-- **The iPhone app: swipe from the left edge to go back.** Only the content moves with the finger; the bars stand
-  still.
-- **«Braucht Aufmerksamkeit»** is the first card of the admin's System tab: what was not filed, not printed or
-  not delivered, and which connector is silent.
+- **«Zu tun»** stands at the top of the Verwaltung, under «Status»: what was not filed, not printed or not
+  delivered, and which connector is silent.
+- **Large monitors.** From about 2200 px wide a page stands beside the live Karte, and you drag the edge
+  between them freely. The floors of a building stand side by side. Short notices stand in the top bar row, so
+  they cover less of the Karte. On an ultra-wide screen the Einsatzrapport has four columns.
+- **Where the hydrant data ends.** A thin line around your hydrants. Beyond it, «no hydrant» means «no data».
 - **Smaller things.** A line end snaps to a hydrant of the Hydranten Ebene. The symbol search knows your
   vehicles («TLF»). KP Rück's Einsatz number stands on the card. After the close, a receipt offers «Rapport
   öffnen».
@@ -146,6 +169,14 @@ code. A browser shows none of it, and you have nothing to set up.
 
 - **Without a connection the whole top bar is amber,** with «Offline» under the Einsatz's name. A screen
   reader says it too.
+- **The Verwaltung has five areas** instead of 22 pages: Status, Leute, Verbindungen, Objekte & Vorlagen,
+  Station. «Status» lists the last changes to the setup, each with an undo.
+- **The Stations-Terminal** shows the screen of the wall monitor while no Einsatz runs. It stays lit and
+  installs new versions by itself.
+- **«Wieder in den Einsatz» on the phone is one list** with the answers of the last time. «Trupp anmelden»
+  there asks who, Auftrag and Ziel first.
+- **Hydrants are quieter,** without the white plate.
+- **An old wind reading says from when it is,** and the wind of another place is not shown.
 - **The «Testalarm» waits 10 seconds,** so that you can lock the phone first.
 - **The crew's QR page goes in steps** – Anwesenheit, Material, Rapport, Abschluss – and names what is
   missing. It opens the running Einsatz and asks when two run.
@@ -155,6 +186,11 @@ code. A browser shows none of it, and you have nothing to set up.
   one question comes at a time.
 - **Most sheets keep what was typed** when they close; «Abbrechen» discards it.
 - **An open Pendenz counts as «Noch offen»** when an Einsatz is closed.
+- **Less behind a tap.** The top bar names the number of persons and of open points in the Rapport, and says
+  from when the data is when a device is cut off. The start map shows the running Einsatz. A set point names
+  its dangers, and the Zeitplan always shows its count.
+- **Trupps on the phone** open and close each on its own. The list no longer jumps, and the open Trupp you
+  last used stays fully in view.
 - **Faster:** the login, and a pan or a drag on the Karte.
 
 ### Fixed
@@ -162,7 +198,8 @@ code. A browser shows none of it, and you have nothing to set up.
 - **Atemschutz.** Two tablets that merge, a late offline «Raus» or a late «Notfall beendet» no longer end the
   watch of a crew that is inside. The alarm stays live while somebody watches a Wiedergabe. In the open app,
   the tone also sounds on an iPhone on silent (iOS 16.4 or later, after one tap on the app). *A notification
-  on the lock screen still makes no sound then.*
+  on the lock screen still makes no sound then.* The record gets every «Überfällig», also when the only tablet
+  was off at that moment. A device whose clock is ahead no longer silences the alarm of the others.
 - **Alarms.** One faulty Divera alarm no longer holds up the others, and one with a broken character or a very
   long text comes in too. A KP Rück hand-over that names its Divera alarm shares one Einsatz with it,
   whichever comes first. A real alarm during an Übung no longer joins the drill by default. A phone that only
@@ -176,16 +213,19 @@ code. A browser shows none of it, and you have nothing to set up.
 - **iPhone and iPad.** With iOS 27.3 the keyboard no longer covers the text field. On an iPad the top bar no
   longer covers the head of a page, and «Erste Führung» keeps its words and times whole.
 - **Photos and voice memos** are no longer lost during the upload, and the app asks before a recording is
-  dropped.
+  dropped. On iPhone, iPad and Mac, a picture that waited for the network could be lost for good. A voice memo
+  from Chrome or Android did not reach the server.
 - **Offline.** «Alles für offline laden» fetches the plan versions the Einsatz uses, names each missing plan
   and says how old the station data is. «Abmelden» without a network says that the server did not confirm it.
 - **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back one act.
   A symbol in a storey drawing stands on the building, not beside it.
+- **Plan floors.** A line over several floors, and a Trupp's trail, keep their floors when something is moved.
 - **Einsatz-Ablage.** A filed Rapport is never overwritten by a newer one, also after a lost connection, and a
   photo that arrives late is filed too. `scripts/backup.sh` accepts large dumps.
 - **«Alle Einsätze»** reads every Einsatz, not only the newest 100.
 - **/admin.** A key that could not be read says so; it used to look «deaktiviert». SharePoint plans over the
-  upload limit are named with their size. «Link erneuern» replaces «Token rotieren».
+  upload limit are named with their size, and a busy SharePoint no longer looks like a wrong password. «Link
+  erneuern» replaces «Token rotieren».
 
 ### Security
 
