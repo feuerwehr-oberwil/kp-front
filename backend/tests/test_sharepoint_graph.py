@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.sharepoint_graph import (
+    MAX_RETRIES,
     GraphAuthError,
     GraphClient,
     GraphDeltaExpiredError,
@@ -23,9 +24,10 @@ from app.sharepoint_graph import (
 TENANT = "11111111-1111-4111-8111-111111111111"
 
 
-def build(handler) -> tuple[GraphClient, httpx.AsyncClient]:
+def build(handler, *, wait_budget: float = 0) -> tuple[GraphClient, httpx.AsyncClient]:
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    return GraphClient(http, tenant_id=TENANT, client_id="client", client_secret="secret"), http
+    graph = GraphClient(http, tenant_id=TENANT, client_id="client", client_secret="secret", wait_budget=wait_budget)
+    return graph, http
 
 
 def token_ok(request: httpx.Request) -> httpx.Response:
@@ -173,6 +175,53 @@ async def test_the_walk_returns_paths_relative_to_the_configured_folder():
         files = await graph.walk("drive", "root")
 
     assert [(f.path, f.etag) for f in files] == [("dorfmatt/modul1.pdf", "e1")]
+
+
+@pytest.mark.parametrize(
+    ("wait_budget", "retry_after", "requests"),
+    [
+        pytest.param(60, "0", 1 + MAX_RETRIES, id="a wait of 0 every time ends"),
+        pytest.param(60, "61", 1, id="a wait past the budget is not started"),
+        pytest.param(60, None, 1, id="no stated wait"),
+        pytest.param(0, "0", 1, id="a session without a budget"),
+    ],
+)
+async def test_a_throttle_that_does_not_end_fails_as_a_throttle(wait_budget, retry_after, requests):
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return token_ok(request)
+        seen.append(str(request.url))
+        return httpx.Response(429, headers={"Retry-After": retry_after} if retry_after else {})
+
+    graph, http = build(handler, wait_budget=wait_budget)
+    with pytest.raises(GraphError) as failed:
+        async with http:
+            await graph.get_json("https://graph.microsoft.com/v1.0/sites/x")
+    assert failed.value.status == 429 and len(seen) == requests
+
+
+@pytest.mark.parametrize("status", [429, 503])
+async def test_a_busy_token_endpoint_is_not_a_refused_login(status):
+    """«auth failed» sends an operator to renew a secret that is fine."""
+    graph, http = build(lambda _request: httpx.Response(status))
+    with pytest.raises(GraphError) as failed:
+        async with http:
+            await graph.token()
+    assert not isinstance(failed.value, GraphAuthError) and failed.value.status == status
+
+
+async def test_a_listing_that_never_ends_is_an_error_not_a_short_folder():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return token_ok(request)
+        return httpx.Response(200, json={"value": [], "@odata.nextLink": str(request.url)})
+
+    graph, http = build(handler)
+    with pytest.raises(GraphError, match="pages"):
+        async with http:
+            await graph.walk("drive", "root")
 
 
 @pytest.mark.parametrize(
