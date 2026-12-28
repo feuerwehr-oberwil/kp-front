@@ -21,9 +21,16 @@ export interface SharedDraft { id: string; note: string; files: File[] }
 /** The Einsatz a person filed the row `rowId` of a share in, while the share is still in the box: it
  *  is completed there only, whatever Einsatz it names. */
 const filedKey = (rowId: string) => `kp-front-shared-filed-${rowId}`
+/** Without localStorage nothing is noted, and the share is filed like one nobody touched. */
+function filedIn(id: string) {
+  try { return localStorage.getItem(filedKey(sharedRowId(id))) } catch { return null }
+}
+function forgetFiled(id: string) {
+  try { localStorage.removeItem(filedKey(sharedRowId(id))) } catch { /* nothing was noted either */ }
+}
 async function takeOut(id: string) {
   await Inbox.remove({ ids: [id] })
-  localStorage.removeItem(filedKey(sharedRowId(id)))
+  forgetFiled(id)
 }
 
 export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, rowOf, completeRow, openComposer }: {
@@ -82,7 +89,7 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
         for (const share of items.filter((s) => !seen.current.has(s.id))) {
           if (gone) return
           seen.current.add(share.id)
-          if ((localStorage.getItem(filedKey(sharedRowId(share.id))) ?? incidentId) !== incidentId) continue
+          if ((filedIn(share.id) ?? incidentId) !== incidentId) continue
           try {
             const files = await Promise.all(share.files.map(nativeFile))
             if (gone) { missed.push(share.id); return }
@@ -134,7 +141,7 @@ export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, r
     if (written === 'unstored') { close(); toast(appConfig.copy.journal.sharedKept, { icon: 'clock' }) }
     else if (written) remove()
     else {
-      localStorage.removeItem(filedKey(sharedRowId(id)))
+      forgetFiled(id)
       toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
     }
   }, [])

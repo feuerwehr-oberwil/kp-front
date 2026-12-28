@@ -173,6 +173,21 @@ it('a share for this Einsatz that a person filed in another one is completed the
   expect(completeRow).toHaveBeenCalledOnce()
 })
 
+it('a share is filed also where localStorage cannot be read', async () => {
+  box.items = [{ ...FIRST, incident: 'i1' }]
+  const refused = () => { throw new DOMException('denied', 'SecurityError') }
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refused)
+  const drop = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(refused)
+  try {
+    const addJournal = vi.fn(async () => STORED)
+    renderHook(() => useSharedIn({
+      incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, rowOf: () => undefined, completeRow: vi.fn(async () => true), openComposer: vi.fn(),
+    }))
+    await waitFor(() => expect(box.removed).toEqual(['s1']))
+    expect(addJournal).toHaveBeenCalledOnce()
+  } finally { read.mockRestore(); drop.mockRestore() }
+})
+
 it('a share whose filing was given up is taken up again by the Einsatz it names', async () => {
   box.items = [{ ...FIRST, incident: 'i1' }]
   const addJournal = vi.fn(async () => STORED)
