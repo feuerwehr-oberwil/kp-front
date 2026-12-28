@@ -306,6 +306,20 @@ describe('saving dispatch corrections', () => {
     fireEvent.click(screen.getByText(ix.save))
     expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'Typed street 3' })
   })
+  it.each(['hit', 'miss'])('an object without a position takes its address and not the old pin (%s)', async (outcome) => {
+    const hall = { ...obj('o3', 'Turnhalle', 'Hallenweg 2', 90), lng: null, lat: null } as unknown as ObjectWithPlans
+    vi.mocked(listObjects).mockResolvedValueOnce([hall])
+    await open()
+    fireEvent.change(field(), { target: { value: 'Turnhalle' } })
+    const row = await screen.findByRole('button', { name: /Turnhalle/ })
+    vi.mocked(geocodeSearch).mockResolvedValue(outcome === 'hit' ? [HIT] : [])
+    fireEvent.click(row)
+    await waitFor(() => expect((screen.getByText(ix.save) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, outcome === 'hit'
+      ? { address: 'Hallenweg 2', lng: HIT.lng, lat: HIT.lat, address_pin: 'guess' }
+      : { address: 'Hallenweg 2', lng: null, lat: null })
+  })
   it('a later explicit pick outranks a pending lookup', async () => {
     let resolve!: (value: GeoHit[]) => void
     vi.mocked(geocodeSearch).mockImplementationOnce(() => new Promise((yes) => { resolve = yes }))

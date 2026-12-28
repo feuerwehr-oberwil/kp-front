@@ -103,7 +103,7 @@ type WizardFields = {
   address: string
   kategorie: string | null
   coord: [number, number] | null
-  /** An accepted dispatch address was explicitly left without a pin. */
+  /** A taken address (`tookDispatchAddress`) was left without a pin. */
   clearPin?: boolean
   isExercise: boolean
   text?: string
@@ -113,7 +113,7 @@ type WizardFields = {
  *  the browser's storage so it survives a reload (owner call C2, 17.11.2026) */
 type WizardText = Omit<WizardFields, 'coord'> & {
   awaitingAddressPin?: true; tookDispatchAddress?: true
-  /** the operator chose the point (`placedPin`) / the form geocoded a taken dispatch address (`guessedPin`) */
+  /** the operator chose the point (`placedPin`) / the form geocoded a taken address (`guessedPin`) */
   placedPin?: true; guessedPin?: true
   /** the id a new Einsatz was sent with (`sentId`) */
   sentId?: string
@@ -207,6 +207,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // below never reports a change), and a manual create sends none, which the backend derives.
   const priority = edit ? (edit.priority === 'HIGH' ? 'HIGH' : 'LOW') : null
   // [lng, lat] resolved location (object / address hit / map-pick / the alarm's own coord)
+  // `tookDispatchAddress`: the address was taken over whole, off the dispatch or off an object without
+  // a position, so an edit saves its pin with it, «none» included.
   // A dismissed lookup restarts from its address text. A settled miss keeps only clearPin.
   const [lookupAddress, setLookupAddress] = useState<string | null>(draft?.awaitingAddressPin ? draft.address : null)
   const [tookDispatchAddress, setTookDispatchAddress] = useState(!!(draft?.tookDispatchAddress || draft?.clearPin || draft?.awaitingAddressPin))
@@ -424,12 +426,21 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     newPlace()
     setLookupAddress(null); setAddress(fmtLV95(c[0], c[1])); setCoord(c); setPlacedPin(true); setGuessedPin(false); closeMenu()
   }
+  /** The form takes over an address whole: its own point, or the address is looked up for one. */
+  const locateAddress = (taken: string, c: [number, number] | null) => {
+    setCoord(c)
+    setPlacedPin(false); setGuessedPin(false) // not the operator's point – the lookup may make it a guess
+    setTookDispatchAddress(true)
+    setLookupAddress(c ? null : taken)
+  }
   const pickObject = (o: ObjectWithPlans) => {
     newPlace()
     setLookupAddress(null)
     if (!title.trim()) setTitle(o.name)
     if (o.address) setAddress(o.address)
     if (o.lng != null && o.lat != null) { setCoord([o.lng, o.lat]); setPlacedPin(true); setGuessedPin(false) }
+    // no position on the object: the pin of the place before must not stand beside its address
+    else if (o.address) locateAddress(o.address, null)
     closeMenu()
   }
 
@@ -622,10 +633,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           // the pin comes along: the alarm's own coordinate, else the first hit for the address
           const u = edit?.alarm_update
           const c = realCoord(u?.lng, u?.lat)
-          setCoord(c)
-          setPlacedPin(false); setGuessedPin(false) // the dispatch's point now – the lookup may make it a guess
-          setTookDispatchAddress(true)
-          setLookupAddress(c ? null : v)
+          locateAddress(v, c)
         }} />
         {/* The location methods ride the field's own right edge (owner pick 1A, 15.11.2026):
             «Auf Karte» | «Hier». They used to be a row of two buttons under the field plus «Hier»
