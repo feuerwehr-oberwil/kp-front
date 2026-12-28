@@ -431,9 +431,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const [locating, setLocating] = useState(false)
   // «Erfassen» while the recording runs ends it first and waits for its clip (`withClip`)
   const [ending, setEnding] = useState(false)
-  // the documents go into the phone's own queue first (`fileDraft`)
-  const [savingFiles, setSavingFiles] = useState(false)
-  const saving = uploading || locating || ending || savingFiles
+  // from the press until the row, with its files, is stored (`fileDraft`): a second press writes no second row
+  const [savingRow, setSavingRow] = useState(false)
+  const saving = uploading || locating || ending || savingRow
   const [clipPlaying, setClipPlaying] = useState(false)
   const clipAudio = useRef<HTMLAudioElement | null>(null)
   // recorded clip and imported memo are exclusive, so one preview player serves both
@@ -748,12 +748,12 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
 
   const fileDraft = async (draft: JournalDraft) => {
+    setSavingRow(true)
     if (draft.files?.length) {
-      setSavingFiles(true)
       // one that does not fit is off the sheet by then, with the reason (attachFile)
       const fit = (await Promise.all(files.map((f) => f.fits))).every(Boolean)
       // …and one taken off or added meanwhile is another entry than the one this press meant
-      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingFiles(false); setUploading(false); return }
+      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingRow(false); setUploading(false); return }
     }
     try {
       // one row per share, also when the app ended before the share was taken out of the phone's box
@@ -769,7 +769,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       sayAttach(appConfig.copy.capture.saveFailed)
       setUploading(false)
     } finally {
-      setSavingFiles(false)
+      setSavingRow(false)
     }
   }
 
@@ -938,7 +938,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={() => { if (!savingFiles) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!savingRow) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -976,7 +976,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            disabled={savingFiles} onClick={close}><Icon id="close" /></button>
+            disabled={savingRow} onClick={close}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the

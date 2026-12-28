@@ -1434,6 +1434,20 @@ describe('JournalComposer · something shared into the phone app', () => {
     expect(onSharedSettled.mock.calls).toEqual([['unstored', 's1']])
   })
 
+  it('is written once, however often «Erfassen» is pressed while its photo is stored', async () => {
+    let written!: (stored: boolean) => void
+    const stored = new Promise<boolean>((resolve) => { written = resolve })
+    const onSubmit = vi.fn(() => stored), onClose = vi.fn()
+    render(<JournalComposer onSubmit={onSubmit} onClose={onClose} shared={{ ...shared, files: [] }} onSharedSettled={vi.fn()} />)
+    send()
+    await act(async () => undefined)
+    send()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true })
+    await act(async () => written(true))
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('settles the share it wrote, not one that came in during the save', async () => {
     const onSharedSettled = vi.fn()
     let written!: () => void
