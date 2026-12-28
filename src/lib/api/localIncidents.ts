@@ -28,9 +28,12 @@ export type HeldCreate = { incident: IncidentFull; uploading: boolean } & Review
 /** How a publish ended. `held`: the server named matches. `unreached`: no answer, try again. */
 type PublishOutcome = 'published' | 'held' | 'unreached' | 'refused'
 
-type Receipt = { body: IncidentCreate; meta: IncidentFull; review?: Review }
+/** `changed`: the form had sent this id before, and this is what the person changed since (createOrKeep) */
+type Receipt = { body: IncidentCreate; meta: IncidentFull; review?: Review; changed?: Partial<IncidentCreate> }
 export type AttachOutcome = 'attached' | 'retry' | 'refused' | 'locked' | 'storage' | 'offline'
 const attaching = new Set<string>()
+/** Einsätze the server holds while their receipt still sends its edit: requests need not wait for it */
+const made = new Set<string>()
 const isReceiptList = (v: unknown): v is Receipt[] => Array.isArray(v)
 const key = (owner: string) => `kp-front-create-${owner}`
 let owner: string | null = null
@@ -141,7 +144,7 @@ export async function createOrKeep(body: IncidentCreate, changed: Partial<Incide
     divera_id: null, auto_opened: false, closed_at: null, report_done_at: null, workspace_rev: 0,
     created_by: author, created_at: at, updated_at: at, details_json: body.details_json ?? null, map_workspace_json: null,
   }
-  const receipt = { meta, body: withId }
+  const receipt: Receipt = { meta, body: withId, ...(body.id && { changed }) }
   if (!await idbUpdate<Receipt[]>(key(author), rows => [...(rows ?? []), receipt])) {
     throw new ApiError(507, appConfig.copy.incidentSwitcher.badgeStorage)
   }
@@ -178,6 +181,12 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
       // the server holds an Einsatz opened offline while a running one may be the same event
       'X-Create-Offline': '1',
       ...(reviewed?.length ? { 'X-Create-Reviewed': reviewed.join(',') } : {}),
+    }).catch(async (err: unknown) => {
+      // the form's first attempt had made it: only what changed since is owed
+      if (!receipt.changed || owner !== author || !(err instanceof ApiError) || err.status !== 409 || err.code) throw err
+      if (!Object.keys(receipt.changed).length) return
+      made.add(id)
+      try { await apiPatch(`/api/incidents/${id}`, receipt.changed) } finally { made.delete(id) }
     })
     if (author !== owner) return 'refused'
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
@@ -286,6 +295,6 @@ export async function attachOriginal(id: string, target: string): Promise<Attach
 /** Keep child requests in their native retry paths until creation has committed. */
 function pendingCreate(path: string) {
   const id = /^\/api\/incidents\/([^/?]+)/.exec(path)?.[1]
-  const receipt = receipts.find(r => r.meta.id === id)
+  const receipt = receipts.find(r => r.meta.id === id && !made.has(r.meta.id))
   return receipt && (async () => !receipt.review && await send(receipt) === 'published')
 }

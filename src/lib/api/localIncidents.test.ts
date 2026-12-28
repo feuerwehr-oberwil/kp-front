@@ -307,3 +307,28 @@ it('a create sent again under the id of a draft that waits for the network does 
   expect((await createOrKeep({ id: inc.id, title: 'Brand Dachstock', address: 'Teststrasse 2' })).id).toBe(inc.id)
   expect(await localIncidentList()).toHaveLength(1)
 })
+
+it('an offline retry of a create that had reached the server publishes only what the person changed', async () => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c02', journal = `/api/incidents/${id}/journal`
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const writes: [string, string, unknown][] = []
+  let edits = false
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    writes.push([init?.method ?? 'GET', path, JSON.parse(String(init?.body))])
+    if (path === '/api/incidents') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    if (init?.method === 'PATCH' && !edits) throw new TypeError('Failed to fetch')
+    return Response.json({})
+  }))
+  setCreateOwner('retry-offline')
+  await createOrKeep({ id, title: 'Brand Dachstock', address: 'Teststrasse 9' }, { address: 'Teststrasse 9' })
+  link.mockReturnValue(true)
+  await flushCreates() // the edit does not get through: the Einsatz keeps waiting
+  expect(await localIncidentList()).toHaveLength(1)
+  edits = true
+  await apiPost(journal, {})
+  expect(await localIncidentList()).toEqual([])
+  expect(writes.map(([method, path]) => `${method} ${path}`)).toEqual([
+    'POST /api/incidents', `PATCH /api/incidents/${id}`, 'POST /api/incidents', `PATCH /api/incidents/${id}`, `POST ${journal}`,
+  ])
+  expect(writes[3][2]).toEqual({ address: 'Teststrasse 9' })
+})
