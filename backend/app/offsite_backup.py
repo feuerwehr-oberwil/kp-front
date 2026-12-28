@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, a
 from . import connector_state, storage
 from .backup import backup_run, pin_blobs
 from .config import offsite_backup_allowed, settings
-from .offsite_store import BackupError, Target, dump_database, upload_set
+from .offsite_store import BackupError, Target, dump_database, refuse_first_copy_while_busy, upload_set
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,8 @@ async def run(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], c
         async with sessions() as db:
             return await running_incident_exists(db, datetime.now(UTC))
 
+    index = Path(storage.backup_directory()) / "offsite-index.json"
+    await refuse_first_copy_while_busy(index, busy)
     with backup_run() as work:
         files = work / "blobs"
         with storage.backup_guard():
@@ -85,7 +87,7 @@ async def run(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], c
             target=target,
             dump=dump,
             files=files,
-            index=Path(storage.backup_directory()) / "offsite-index.json",
+            index=index,
             work=work,
             busy=busy,
         )

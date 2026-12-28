@@ -3,6 +3,7 @@ when it does not work. The engine: test_offsite_store.py. With real tools: scrip
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -111,6 +112,31 @@ async def test_a_night_holds_every_file_its_dump_names(live, engine, session_fac
     night = await offsite_backup.run(engine, session_factory, None)
     assert night["named"] == dumped == ["reference/old.pdf"]
     assert night["taken"] == {"reference/old.pdf": b"old", "reference/new.pdf": b"new"}
+
+
+async def test_the_first_copy_does_not_even_start_while_an_einsatz_runs(live, session_factory, tmp_path, monkeypatch):
+    """Later nights do: their dump and new files are small."""
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path / "storage"))
+    done: list[str] = []
+
+    async def running(db, now):
+        return True
+
+    async def dump(*given):
+        done.append("dump")
+
+    async def upload(client, **given):
+        return {}
+
+    monkeypatch.setattr("app.vehicle_presence.running_incident_exists", running)
+    monkeypatch.setattr(offsite_backup, "dump_database", dump)
+    monkeypatch.setattr(offsite_backup, "upload_set", upload)
+    with pytest.raises(BackupError, match="the first copy waits for a running Einsatz"):
+        await offsite_backup.run(None, session_factory, None)
+    assert done == []
+    (Path(storage.backup_directory()) / "offsite-index.complete").touch()
+    await offsite_backup.run(None, session_factory, None)
+    assert done == ["dump"]
 
 
 async def test_a_success_ends_the_night_and_a_failure_is_tried_again(live, session_factory, db_session, monkeypatch):

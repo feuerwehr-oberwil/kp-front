@@ -58,7 +58,7 @@ RUN_LIMIT_SECONDS = 4 * 3600
 #: What a run may spend, in total, on waits SharePoint asks for.
 WAIT_LIMIT_SECONDS = 1800
 MAX_ATTEMPTS = 6
-#: While the station is busy only this much is uploaded: a day's photos, never the first full copy.
+#: While the station is busy only this much is read and uploaded: a day's photos, never the first copy.
 BUSY_UPLOAD_LIMIT = 200 * 1024 * 1024
 
 _TRANSIENT = frozenset({429, 500, 502, 503, 504, 509})
@@ -436,27 +436,56 @@ def object_name(recipient: str, sha256: str) -> str:
     return hashlib.sha256(f"{recipient}:{sha256}".encode()).hexdigest() + ".age"
 
 
-def describe_files(files: Path, index: Path, recipient: str) -> dict[str, StoredFile]:
+def _done_once(index: Path) -> Path:
+    return index.with_suffix(".complete")
+
+
+async def refuse_first_copy_while_busy(index: Path, busy: Callable[[], Awaitable[bool]]) -> None:
+    """Call it before anything else. The first copy reads every file; a later night is small."""
+    if not _done_once(index).exists() and await busy():
+        raise BackupError("the first copy waits for a running Einsatz")
+
+
+async def describe_files(
+    files: Path, index: Path, recipient: str, busy: Callable[[], Awaitable[bool]]
+) -> dict[str, StoredFile]:
     """Path → checksum of every file. ``index`` remembers the checksums of unchanged files (same
-    size, time and inode), so an ordinary night reads only what is new."""
+    size, time and inode), so an ordinary night reads only what is new, and a paused one goes on."""
+
+    def survey() -> tuple[dict[str, list[Any]], dict[str, list[Any]]]:
+        try:
+            known = json.loads(index.read_text())
+        except (OSError, ValueError):
+            known = {}
+        read, unread = {}, {}
+        for path in sorted(p for p in files.rglob("*") if p.is_file()):
+            name, status = path.relative_to(files).as_posix(), path.stat()
+            mark = [status.st_size, status.st_mtime_ns, status.st_ino]
+            if name in known and known[name][:3] == mark:
+                read[name] = known[name]
+            else:
+                unread[name] = mark
+        return read, unread
+
+    def remember() -> None:
+        partial = index.with_suffix(".part")
+        partial.write_text(json.dumps(read))
+        partial.replace(index)
+
+    read, unread = await asyncio.to_thread(survey)
+    remaining = sum(mark[0] for mark in unread.values())
     try:
-        known = json.loads(index.read_text())
-    except (OSError, ValueError):
-        known = {}
-    seen: dict[str, list[Any]] = {}
-    described: dict[str, StoredFile] = {}
-    for path in sorted(p for p in files.rglob("*") if p.is_file()):
-        name = path.relative_to(files).as_posix()
-        status = path.stat()
-        mark = [status.st_size, status.st_mtime_ns, status.st_ino]
-        entry = known.get(name)
-        sha256 = entry[3] if entry and entry[:3] == mark else sha256_of(path)
-        seen[name] = [*mark, sha256]
-        described[name] = StoredFile(sha256, status.st_size, object_name(recipient, sha256))
-    partial = index.with_suffix(".part")
-    partial.write_text(json.dumps(seen))
-    partial.replace(index)
-    return described
+        for done, (name, mark) in enumerate(unread.items()):
+            if remaining > BUSY_UPLOAD_LIMIT and await busy():
+                raise BackupError(f"paused for a running Einsatz, {len(unread) - done} files are not read yet")
+            read[name] = [*mark, await asyncio.to_thread(sha256_of, files / name)]
+            remaining -= mark[0]
+    finally:
+        await asyncio.to_thread(remember)
+    return {
+        name: StoredFile(sha256, size, object_name(recipient, sha256))
+        for name, (size, _, _, sha256) in sorted(read.items())
+    }
 
 
 async def upload_set(
@@ -480,7 +509,7 @@ async def upload_set(
     started = time.monotonic()
     now = datetime.datetime.now(datetime.UTC)
     prefix = f"{app}_{now:%Y-%m-%dT%H%M%SZ}"
-    described = await asyncio.to_thread(describe_files, files, index, target.recipient)
+    described = await describe_files(files, index, target.recipient, busy)
     missing = sorted(dump.named - described.keys())
     if missing:
         shown = ", ".join(missing[:20]) + (" …" if len(missing) > 20 else "")
@@ -528,6 +557,7 @@ async def upload_set(
     await folder.upload(f"{prefix}.dump.age", dump.path)
     if missing and not described:
         raise BackupError("only the database was saved, the storage is empty – is the volume mounted?")
+    _done_once(index).touch()
     cleanup_error = None
     try:
         await expire(folder, app, store, now.date())

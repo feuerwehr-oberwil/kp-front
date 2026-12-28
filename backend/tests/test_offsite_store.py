@@ -77,7 +77,7 @@ def night(tmp_path, folder):
     work = tmp_path / "work"
     work.mkdir()
 
-    async def run(files: dict[str, bytes], *, named: set[str] | None = None, busy: bool = False, target=TARGET) -> dict:
+    async def run(files: dict[str, bytes], *, named: set[str] | None = None, busy=False, target=TARGET) -> dict:
         for old in [p for p in source.rglob("*") if p.is_file()]:
             if old.relative_to(source).as_posix() not in files:
                 old.unlink()
@@ -91,7 +91,7 @@ def night(tmp_path, folder):
         dump.write_bytes(b"encrypted dump")
 
         async def is_busy() -> bool:
-            return busy
+            return busy() if callable(busy) else busy
 
         async with folder.client as client:
             return await upload_set(
@@ -223,11 +223,27 @@ async def test_a_new_key_uploads_every_file_again(night, folder):
     assert (await night({"a": b"A"}, target=other))["uploadedFiles"] == 1
 
 
-async def test_a_running_einsatz_pauses_a_large_first_copy_but_not_a_days_photos(night, monkeypatch):
+async def test_a_running_einsatz_pauses_a_large_upload_but_not_a_days_photos(night, tmp_path, monkeypatch):
     monkeypatch.setattr(offsite_store, "BUSY_UPLOAD_LIMIT", 10)
     with pytest.raises(BackupError, match="paused for a running Einsatz after 0 of 2"):
-        await night({"old": b"x" * 20, "small": b"y"}, busy=True)
+        await night({"old": b"x" * 20, "small": b"y"}, busy=(tmp_path / "index.json").exists)  # once all is read
     assert (await night({"small": b"y", "photo": b"z" * 9}, busy=True))["uploadedFiles"] == 2
+
+
+async def test_a_running_einsatz_pauses_the_reading_between_two_files(night, monkeypatch):
+    monkeypatch.setattr(offsite_store, "BUSY_UPLOAD_LIMIT", 4)
+    read: list[str] = []
+    real = offsite_store.sha256_of
+    monkeypatch.setattr(offsite_store, "sha256_of", lambda path: read.append(path.name) or real(path))
+    files = {"1": b"x" * 20, "2": b"y" * 20, "3": b"z" * 5}
+    with pytest.raises(BackupError, match="paused for a running Einsatz, 3 files are not read yet"):
+        await night(files, busy=True)
+    assert "1" not in read
+    with pytest.raises(BackupError, match="1 files are not read yet"):
+        await night({**files, "0": b"0" * 20}, busy=lambda: "2" in read)
+    read.clear()
+    await night({**files, "0": b"0" * 20})
+    assert "3" in read and not {"1", "2"} & set(read)  # what was read stays known
 
 
 async def test_a_file_missing_at_the_source_is_named_and_the_backup_is_made(night, folder, caplog):
