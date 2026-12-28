@@ -233,7 +233,7 @@ export class AlarmLedger {
     // what ended this turnus was taken back: this session ended the line, or knew a later report or
     // the Austritt
     const back = !!m.out || since < (m.since ?? -Infinity)
-    // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
+    // …held for this clock, or for this device's own reopen time (lib/useReopenClocks) that the
     // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
     const owes = (held?: string) => overdue && held !== undefined && (held === turnus || t.contactRestartedAt === turnus)
     // Only the contact's: the pressure crossing is logged by recordPressure (logPressureAlarm), the

@@ -7,6 +7,7 @@ import { rosterFieldsToRefile } from '../lib/entityEdit'
 import { fillTemplate } from '../lib/format'
 import { rosterFieldRole } from '../lib/roleAssignment'
 import { createUndoTimeline, type UndoTimeline } from '../lib/undoTimeline'
+import { useEntityTyping } from '../lib/useEntityTyping'
 import { useUndoableDoc, type UndoableDoc } from '../lib/useUndoableDoc'
 import type { Doc } from '../lib/workspace'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -49,7 +50,7 @@ const onLage = (entity: Entity) => {
   const given: Partial<MapDetailPanelsProps> = {
     detailSlotFree: true, tacticalLocked: false, readOnly: false, tool: 'select', selected: entity, noteEntity: null,
     selectedDrawing: null, selectedDrawingId: null, drawings: [], entities: [entity], effTrupps: [], rosterNames: [],
-    pickablePersonnel: [], objects: [], timeline: [], titleLiveRef: { current: false }, entityTypedAt: { current: new Map() },
+    pickablePersonnel: [], objects: [], timeline: [], nameTextLive: () => {}, nameTextEnd: () => false,
     sym: { byName: {}, symbols: [] } as unknown as MapDetailPanelsProps['sym'], doc: { entities: [entity], drawings: [] },
     rosterFieldHints: () => undefined, personStatus: () => undefined, rosterRank: {}, isVisible: () => true,
     linkRosterFields, commitEntityFields: vi.fn(), patchEntity: vi.fn(), undoGroup: () => () => {}, vehicleOverrides: {}, layers: [],
@@ -136,15 +137,14 @@ function LageRig({ entity, timeline, file, karte }: Rig & { entity: Entity; kart
     timeline.push({ domain: 'karte', label: 'Karte', undo: () => karte.current?.undo(step), redo: () => karte.current?.redo(step) })
   })
   useImperativeHandle(karte, () => kd)
-  const titleLiveRef = useRef(false)
+  const { nameTextLive, nameTextEnd } = useEntityTyping({ ...kd, locked: false, inEditorField: () => false, emit: () => {}, log: () => {} })
   const given: Partial<MapDetailPanelsProps> = {
     detailSlotFree: true, tacticalLocked: false, readOnly: false, tool: 'select', selected: kd.doc.entities[0], noteEntity: null,
     selectedDrawing: null, selectedDrawingId: null, drawings: [], entities: kd.doc.entities, effTrupps: [], rosterNames: [],
-    pickablePersonnel: [], objects: [], timeline: [], titleLiveRef, entityTypedAt: { current: new Map() },
+    pickablePersonnel: [], objects: [], timeline: [], nameTextLive, nameTextEnd,
     sym: { byName: {}, symbols: [] } as unknown as MapDetailPanelsProps['sym'], doc: kd.doc,
     rosterFieldHints: () => undefined, personStatus: () => undefined, rosterRank: {}, isVisible: () => true,
-    vehicleOverrides: {}, layers: [], emit: () => {}, commitEntityFields: vi.fn(),
-    beginDrag: kd.beginDrag, endDrag: kd.endDrag, setDocRaw: kd.setDocRaw,
+    vehicleOverrides: {}, layers: [], commitEntityFields: vi.fn(),
     patchEntity: (id, p) => kd.commit((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, ...p } : e)) })),
     linkRosterFields: (prev, _fields, opts) => { if (opts?.force) file(prev) },
     undoGroup: () => timeline.group(),

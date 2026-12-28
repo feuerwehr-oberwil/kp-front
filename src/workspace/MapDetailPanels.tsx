@@ -3,7 +3,7 @@
 // IncidentWorkspace (E1, 09.10.2026) verbatim. Which one shows is decided by the workspace's
 // selection and `detailSlotFree` (the slot holds exactly ONE thing — see its note there).
 
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import { ContextPanel, type PatchPhase, type SymbolPatch } from '../components/ContextPanel'
 import { DrawEditor } from '../components/DrawEditor'
 import { ShapeEditor } from '../components/ShapeEditor'
@@ -32,7 +32,7 @@ import { useMinuteTick } from '../lib/minuteClock'
 import { personSubtitle } from '../lib/usePersonPositions'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import type { Doc, FahrzeugZeit } from '../lib/workspace'
-import { gpsTwin, relabel } from '../lib/gpsTwin'
+import { gpsTwin } from '../lib/gpsTwin'
 import { gpsDeviceOf, vehicleTimeRows } from '../lib/vehicleTimes'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useLiveDrawing, useLiveEntity } from '../lib/liveGeometry'
@@ -53,12 +53,9 @@ export interface MapDetailPanelsProps {
   deleteEntity: (id: string) => Promise<boolean>
   timeline: TimelineEvent[]
   sym: ReturnType<typeof useSymbols>
-  entityTypedAt: RefObject<Map<string, number>>
-  titleLiveRef: RefObject<boolean>
-  beginDrag: () => void
-  setDocRaw: (update: SetStateAction<Doc>, opts?: { gesture?: boolean; movedIds?: readonly string[] }) => void
-  endDrag: () => void
-  emit: (op_type: string, payload?: Record<string, unknown>, opts?: { observed?: string }) => void
+  /** a symbol's name while it is typed, and its end – false when nothing was (lib/useEntityTyping) */
+  nameTextLive: (id: string, v: string) => void
+  nameTextEnd: (id: string, label: string) => boolean
   patchEntity: (id: string, patch: Partial<Entity>) => void
   linkRosterFields: (prev: Entity, fields: Record<string, string>, opts?: { force?: boolean }) => void
   /** ONE ↶ step over writes into several domains, each part keeping its own (lib/undoTimeline ·
@@ -102,7 +99,7 @@ export interface MapDetailPanelsProps {
   noteTextLive: (id: string, v: string) => void
   /** a Notiz's typed text is done: one ↶ step and its rows, none for a Notiz a ↶ took away;
    *  `row: false` – the Notiz is being removed, and the removal's row says the text
-   *  (IncidentWorkspace) */
+   *  (lib/useEntityTyping) */
   noteTextEnd: (id: string, v: string, opts?: { row?: boolean }) => void
   setNoteDefaults: Dispatch<SetStateAction<{ size: NoteSize; plain: boolean; color: string }>>
   selectedDrawing: Drawing | null
@@ -142,8 +139,7 @@ export interface MapDetailPanelsProps {
 
 export function MapDetailPanels({
   detailSlotFree, tacticalLocked, tool, selected: writtenSelected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
-  timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
-  setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
+  timeline, sym, nameTextLive, nameTextEnd, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
   symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
   vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, fahrzeuge, log,
   assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
@@ -186,20 +182,13 @@ export function MapDetailPanels({
    * named roster field files its person (useRosterRoles · linkRosterFields).
    */
   const patchSelected = (ent: Entity, patch: SymbolPatch, phase: PatchPhase) => {
-    if (phase === 'typing') {
-      entityTypedAt.current.set(ent.id, Date.now())
-      if (!titleLiveRef.current) { titleLiveRef.current = true; beginDrag() }
-      // (relabel: a rename takes back «Sind zwei», lib/gpsTwin)
-      setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === ent.id ? relabel(e, patch.label ?? '') : e)) }))
-      return
-    }
+    if (phase === 'typing') { nameTextLive(ent.id, patch.label ?? ''); return }
     const { label, fields, ...rest } = patch
     const end = undoGroup()
     try {
       if (label !== undefined) {
         // blur: fold the whole live edit into one undo step + a single audit event
-        if (titleLiveRef.current) { titleLiveRef.current = false; endDrag(); emit('entity.edit', { id: ent.id, patch: { label } }) }
-        else patchEntity(ent.id, { label })
+        if (!nameTextEnd(ent.id, label)) patchEntity(ent.id, { label })
         // ⚠️ …and the Fahrer's Bemerkung is «Fahrer {Label}», so naming the vehicle AFTER
         // naming its driver has to reach that person. A generic Fahrzeug is placed unlabelled
         // and gets its Bezeichnung typed later, which makes «Fahrer» with nothing after it

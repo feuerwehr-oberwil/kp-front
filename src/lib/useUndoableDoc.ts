@@ -21,7 +21,7 @@ export interface UndoableDoc<D> {
    *  With its `token` it ends only THAT gesture – a newer one that took the slot is left alone –
    *  and lays NO step when a ↶ / ↷ ran while it was open: the history already holds the truth,
    *  and a step from the old snapshot would undo the ↶'s work on ↶ and clear ↷ (a Notiz typed
-   *  through a ↶, IncidentWorkspace · noteTextEnd). */
+   *  through a ↶, useEntityTyping · noteTextEnd). */
   endDrag: (token?: number) => boolean
   /** end gesture `token` with NO step, if it is still the open one – a Notiz a ↶ or another
    *  device took away while it was typed */

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
-import { saveHiddenFloors } from '../lib/floorPrefs'
+import { loadHiddenFloors, saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -2066,6 +2066,26 @@ describe('ein Geschoss ausblenden', () => {
     const seen = { sideways: adds({ planHead: true }), replay: adds({ planHead: true, replay: true }) }
     vi.unstubAllGlobals()
     expect(seen).toEqual({ sideways: [true, true], replay: [false, false] })
+  })
+
+  it('comes back when a Trupp is set onto the folded storey, not for one that stood there, nor in the Wiedergabe', () => {
+    const chip = (id: string): BoardAnno => ({ id, kind: 'resource', text: id, x: 0.5, y: 0.5, floor: 0 })
+    const board = (annos: BoardAnno[], replay = false) => (
+      <Whiteboard plans={[gebaeudeDoc]} activeId="gebaeude" annos={annos} onChange={() => {}} building={{ ...aBuilding, floors: [0, 1] }}
+        onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}} sym={sym} onRecent={() => {}} log={() => {}}
+        hist={{}} setHist={() => {}} focus={null} replay={replay} incidentId="unfold" />
+    )
+    saveHiddenFloors('unfold', [0])
+    const { rerender } = render(board([chip('a')], true))
+    expect(tiles()).toHaveLength(1)
+    rerender(board([chip('a'), chip('b')], true))
+    expect(tiles()).toHaveLength(1)
+    // leaving the Wiedergabe only takes the first look
+    rerender(board([chip('a'), chip('b')]))
+    expect(tiles()).toHaveLength(1)
+    rerender(board([chip('a'), chip('b'), chip('c')]))
+    expect(tiles()).toHaveLength(2)
+    expect(loadHiddenFloors('unfold')).toEqual([])
   })
 
   // ⚠️ the guard: a stack with no tile has nothing left to tap, and the way back would be gone

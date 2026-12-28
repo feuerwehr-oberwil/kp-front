@@ -31,7 +31,7 @@ import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
-import { namedSurface, navStops } from './lib/navRail'
+import { navStops } from './lib/navRail'
 import { incident as demoIncident, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
@@ -134,7 +134,8 @@ import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib
 import { leitungOptions } from './lib/truppLines'
 import { useIncidentSync } from './lib/useIncidentSync'
 import { useTruppActions, LAGE_TARGET } from './lib/useTruppActions'
-import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { useObjectPlans, isSelectOnlySurface } from './lib/useObjectPlans'
+import { useOpenPlan } from './workspace/useOpenPlan'
 import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
@@ -157,7 +158,7 @@ import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
 import { useNextRapport } from './lib/nextRapport'
-import { isPhotoSheet, photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
+import { photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
 import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
 import { primeKeyboard } from './lib/keyboardPrime'
@@ -166,8 +167,7 @@ import type { NoteSize } from './types'
 import { TruppFinder } from './components/TruppFinder'
 import { chipSheet, counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
-import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
-import { useReopenBoundary } from './lib/useReopenBoundary'
+import { useReopenClocks } from './lib/useReopenClocks'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
@@ -175,10 +175,9 @@ import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normali
 import { useAbschluss } from './lib/useAbschluss'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
-import { createEditSettle, entityEditChanges, entityLogName, noteTextRow, type EditSettle } from './lib/entityEdit'
+import { useEntityTyping } from './lib/useEntityTyping'
 import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
-import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
@@ -225,15 +224,13 @@ import { BesideMap, PageWidth } from './lib/pageWidth'
 import { MapRings, PresentationPill } from './components/Presentation'
 import { joinRefs, readsStrip } from './lib/laneVars'
 
-/** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
- *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
- *  it. Shared by the Rapportangaben logger and the Kroki symbol-edit logger — both write on
- *  every keystroke, and both would otherwise produce one row per character. */
 /** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
  *  (08-toasts · .as-link-shell, lib/laneVars) */
 const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
 /** the alarm a replayed picture draws its hose tags with: none (see `pictureAlarm`) */
 const NO_AZ_ALARM: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
+/** How long an edit of the Rapportangaben rests before its Verlauf row: a sentence being typed is ONE
+ *  edit, and the row is there when somebody reads the Verlauf a moment later. */
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
@@ -863,42 +860,12 @@ function IncidentWorkspaceView({
   // always-fresh keydown dispatcher — assigned every render (below, once all handlers exist) so
   // the single window listener never re-subscribes yet never closes over stale state.
   const hotkeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  /**
-   * The Verlauf row for EDITING a symbol on the Kroki, written once the editing stops.
-   *
-   * Same shape and the same reason as the Rapportangaben logger further down: the inspector
-   * writes on every keystroke, so a row per `patchEntity` would be a row per character typed
-   * into a name field. The base is the entity as it stood when the editing STARTED, and the
-   * line names what actually moved between those two points — per entity, so editing two
-   * symbols in the same four seconds stays two rows about two symbols.
-   *
-   * ⚠️ …and the window RE-ARMS while the sentence is still being written (04.09.) — see
-   * `createEditSettle` and `isTypingSymbolField`. A plain settle read every pause as «done» and
-   * put a half-typed Notiz on the Rapport three times.
-   */
-  // ⚠️ Built ONCE per mount, so the open windows survive a re-render. Its callbacks close over
-  // `log` from the render that first opened one — which is safe, and only because `log` writes
-  // through the ref-held journal store (useJournal · append is stable per mount).
-  const entityLogSettle = useRef<EditSettle<Entity> | null>(null)
-  /** Streamed keystrokes, per entity — the on-canvas note editor has no panel to read focus off
-   *  (`noteTextLive` is its only signal), so it says so here instead. */
-  const entityTypedAt = useRef(new Map<string, number>())
-  const noteEntityEdit = (before: Entity, after: Entity) => {
-    entityLogSettle.current ??= createEditSettle<Entity>({
-      ms: META_LOG_SETTLE_MS,
-      stillEditing: (id) => isTypingSymbolField()
-        || Date.now() - (entityTypedAt.current.get(id) ?? 0) < META_LOG_SETTLE_MS,
-      onSettled: (id, base, latest) => {
-        entityTypedAt.current.delete(id)
-        const changes = entityEditChanges(base, latest)
-        if (!changes.length) return
-        log('pen', fillTemplate(appConfig.copy.log.entityEdited, {
-          name: entityLogName(latest), changes: changes.join(', '),
-        }), 'symbol', undefined, id)
-      },
-    })
-    entityLogSettle.current.push(before.id, before, after)
-  }
+  // text typed into an object of the Karte, and the Verlauf row of every edit of one (lib/useEntityTyping)
+  const { entityEdited, nameTextLive, nameTextEnd, noteTextLive, noteTextEnd } = useEntityTyping({
+    current: () => liveViews().doc, setDocRaw, beginDrag, endDrag, dropDrag, steppedOver, locked: tacticalLocked, inEditorField: isTypingSymbolField,
+    emit: (op, payload) => emit(op, payload),
+    log: (text, id) => log('pen', text, 'symbol', undefined, id),
+  })
 
   // one place that edits a single map entity: a discrete undo step + the audit
   // emit, so every field edit (label/fields/notes/floor/count/rotation) is recorded
@@ -911,7 +878,7 @@ function IncidentWorkspaceView({
     const patched = (e: Entity): Entity => ({ ...(patch.label === undefined ? e : relabel(e, patch.label)), ...patch })
     commit((d) => {
       const before = d.entities.find((e) => e.id === id)
-      if (before) noteEntityEdit(before, patched(before))
+      if (before) entityEdited(before, patched(before))
       return { ...d, entities: d.entities.map((e) => (e.id === id ? patched(e) : e)) }
     })
     emit('entity.edit', { id, patch })
@@ -1205,9 +1172,6 @@ function IncidentWorkspaceView({
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
     incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, planDocs: resolvedPlanDocs, packBinding: offlinePack,
   })
-  // the Gebäude (floor-stack) document only exists once a building is picked; it sits
-  // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —
-  // the rail shows the two as one morphing tile (railPlanDocs below).
   // during replay the floor-stack tab follows the RECONSTRUCTED building, so the past
   // plan list matches the past state (Gebäude appears iff a building existed back then)
   const effBuilding = replayActive ? replayBuilding : building
@@ -1222,25 +1186,19 @@ function IncidentWorkspaceView({
   const effBands = replayActive ? (replayWs?.bands ?? []) : bands
   // during replay the Mittel log is reconstructed from the scrubbed-instant workspace blob
   const effMittel = replayActive ? ((replayWs?.mittel as MittelEntry[] | undefined) ?? []) : mittel
-  // The plan CATALOG — every document this incident can address by id. Everything that looks a
-  // plan up (the board, the Verlauf's row labels, the Rapport's page list, placedTrupps, the
-  // Whiteboard itself) reads this one, so `osm` keeps resolving even once a Gebäude exists.
-  // …and the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
+  // the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
-  // …and another building's sheets that carry marks (lib/sheetHome), a Wiedergabe's too: by id, so
-  // an edit is no new list
-  const markedSheets = [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})]
-  const otherSheets = [...new Set(markedSheets.filter(isOtherBuildingSheet))].sort().join('|')
-  const planDocs = useMemo(() => {
-    const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
-    if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
-    const out = [...resolvedPlanDocs]
-    const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
-    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
-    return [...out, ...photoDocs, ...others]
-  }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
+  // every plan by id, and the one on screen: shown, lit in the rail, saved (workspace/useOpenPlan)
+  const { planDocs, sheetOf, openPlanId, keptPlanId, railPlanDocs, railPlanId, openRailPlan } = useOpenPlan({
+    activePlanId, setActivePlanId, onPlans: mode === 'plans', objectDocs: resolvedPlanDocs, photoDocs,
+    // a Wiedergabe's marks too
+    marked: [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})],
+    bindings: planBindings, incidentId: incidentMeta.id, storeys: !!effBuilding, storedStoreys: !!storedBuilding,
+    buildingKnown: plansSettled && !!activeObjectId,
+  })
+  activePlanIdRef.current = openPlanId
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const placeNames = useMemo(() => ({
@@ -1252,27 +1210,6 @@ function IncidentWorkspaceView({
   // …and the «Personen» chip (components/PersonsChip): the «Rettung» symbols by Status and the
   // counted collection points, read off the same store with the same place names
   const persons = useMemo(() => personsOverview(objects, placeNames), [objects, placeNames])
-  // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
-  // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
-  // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
-  const sheetOf = (id: string) => (id === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : id)
-  const openPlanId = sheetOf(activePlanId)
-  activePlanIdRef.current = openPlanId
-  /** …as it is saved, on this device and with the Einsatz: a build from before 24.12.2026 shows the
-   *  first module under «Gebäude» without storeys and files what is drawn on it there. Read back as
-   *  the Gebäude (useWorkspaceDoc). */
-  const keptPlanId = activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId
-  /** A tile of the rail opens its plan. Without storeys «Gebäude» wears the Umrisse's id, but it is
-   *  opened as the Gebäude: its storeys then show the moment they are there. The Umrisse themselves
-   *  are the step back from storeys (PlansSurface · onBuildingFace). */
-  const openRailPlan = (id: string) => setActivePlanId(id === BUILDING_PICK_ID && !effBuilding ? gebaeudeDoc.id : id)
-  // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
-  // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
-  // first and worked on the second, and the first stayed in the rail forever afterwards doing
-  // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
-  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, openPlanId), [planDocs, openPlanId])
-  // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
-  const railPlanId = isPhotoSheet(openPlanId) ? TAFEL_ID : openPlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1333,17 +1270,6 @@ function IncidentWorkspaceView({
     leaveMapFor(next.mode)
     if (next.mode === 'plans') { setPage('plans'); openRailPlan(next.planId) }
     else setPage(next.mode)
-  }
-  // if the open plan vanished, fall back to the first available plan: the Plan surface shows
-  // that one, and what is drawn on it must be filed under it. BUT a module only goes once its
-  // building is known: until then (still loading, or the server not reached) a restored 'modul6'
-  // may still come, and the Umrisse shown meanwhile take no ink. A building without that module
-  // = the Einsatzort was corrected, or another device picked another object.
-  // Set while rendering, not in an effect: no commit ever shows a sheet under another one's id.
-  if (mode === 'plans' && planDocs.length && activePlanId !== gebaeudeDoc.id && !planDocs.some((p) => p.id === activePlanId)
-    && (isPhotoSheet(activePlanId) || (plansSettled && activeObjectId))) {
-    // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
-    setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
   }
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
@@ -1447,65 +1373,6 @@ function IncidentWorkspaceView({
   // the note being edited inline with raw text directly on the map — exactly like the Plan
   // whiteboard's text notes (placement auto-edits; double-click re-enters; single tap just selects)
   const [editNoteId, setEditNoteId] = useState<string | null>(null)
-  // true once a live title edit has snapshotted for undo, so we beginDrag once per edit
-  // session and fold the whole keystroke stream into a single undo step on blur
-  const titleLiveRef = useRef(false)
-  // …and the Karte gesture a Notiz's typing opened (useUndoableDoc · beginDrag), so its end folds
-  // THAT gesture and never one begun after it (a vehicle dragged while the Notiz has the caret) –
-  // with the Notiz it is typed into and its text when it began, for its Verlauf row (noteTextEnd)
-  const noteTyping = useRef<{ token: number; id: string; from: string } | null>(null)
-  /** The end of a Notiz's typing (noteTextLive below), from the editor on the map and from the
-   *  Notiz panel alike: ONE ↶ step, one audit row and – for a text that changed from the one the
-   *  typing began with – one Verlauf row (lib/entityEdit · noteTextRow), all at this moment; a ↶
-   *  after it is after the session. None at all when the history moved under it – a ↶ / ↷ while it
-   *  was open (endDrag with the typing's token), or the Notiz gone (a ↶ took back placing it,
-   *  another device removed it, the Delete key): a step from the old snapshot would bring back what
-   *  the ↶ took and clear ↷, which already holds the typed text. A gesture begun while it was typed
-   *  (a vehicle drag) took the one slot and keeps its own step: the typing then lays none, but
-   *  still writes its rows while the Notiz holds its text – a ↶ that took the text back leaves an
-   *  older one there, and no row. `row: false` is the end a removal gives it (the panel's
-   *  «Entfernen», MapDetailPanels): step and audit row as ever, no Verlauf row – the removal's own
-   *  row says the text. Nothing typed: nothing changed here, so nothing is written – a field that
-   *  only held the focus must not write its text back over another device's, and a ✓ on an
-   *  unchanged Notiz leaves ↷ standing. */
-  const noteTextEnd = (id: string, v: string, { row = true }: { row?: boolean } = {}) => {
-    const live = titleLiveRef.current
-    const typing = noteTyping.current
-    // …only this Notiz's own: removing Notiz B (its panel) while A's editor still has the typing
-    // leaves A's session to A's field
-    if (!live || typing?.id !== id) return
-    titleLiveRef.current = false
-    noteTyping.current = null
-    const note = liveViews().doc.entities.find((e) => e.id === id)
-    if (!note) { dropDrag(typing.token); return }
-    const laid = endDrag(typing.token)
-    const kept = !laid && (note.label ?? '') === v && v !== typing.from
-    if (!laid && !kept) return
-    emit('entity.edit', { id, patch: { label: v } })
-    const line = row ? noteTextRow(typing.from, v) : null
-    if (line) log('pen', line, 'symbol', undefined, id)
-  }
-  // stream a note's raw text live (silent — snapshot once for undo), then fold the whole
-  // edit into one undo step + a single audit event on blur. Mirrors the title editor.
-  const noteTextLive = (id: string, v: string) => {
-    if (tacticalLocked) return // setDocRaw bypasses commit's readOnly gate — a viewer must not type here
-    // …and the Verlauf's settle window learns that this note is still being written: the canvas
-    // editor is not inside a panel, so focus alone cannot tell (see noteEntityEdit)
-    entityTypedAt.current.set(id, Date.now())
-    // …and once a ↶ / ↷ stepped over the open typing, what is typed next is an edit of its own:
-    // a fresh gesture from the state the ↶ left (its end would lay nothing for the stale one)
-    const stale = noteTyping.current !== null && steppedOver(noteTyping.current.token)
-    if (!titleLiveRef.current || stale) {
-      titleLiveRef.current = true
-      const from = liveViews().doc.entities.find((e) => e.id === id)?.label ?? ''
-      noteTyping.current = { token: beginDrag(), id, from }
-    }
-    // a note that has never been resized by hand follows what is typed (lib/notes) — it grows
-    // out of the minimum and stops at the maximum, where it wraps as it always did
-    setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id
-      ? { ...e, label: v, ...(e.noteAutoW ? { noteW: autoNoteWPx(v, e.noteSize) } : null) }
-      : e)) }))
-  }
   /** The map editor's commit. It also runs when the editor goes because ANOTHER Notiz opened
    *  (EntityMarker · NoteField), so it closes the editor only while it is still this one's – and
    *  when the tactical lock took the editor away: a typing begun before the lock ends as any other
@@ -1908,12 +1775,15 @@ function IncidentWorkspaceView({
     abschlussRef.current = canCloseHere ? () => { setMenuCloseKey((n) => n + 1); return confirmAndComplete() } : null
     return () => { abschlussRef.current = null }
   }, [abschlussRef, canCloseHere, confirmAndComplete])
-  // --- the Atemschutz clocks across «Wieder öffnen» (staging r3, F4; lib/reopenClocks) ----------
-  // Every crew still inside is counted from the newest reopen — never across the closed interval,
-  // which rang «Überfällig» the instant it ran again. Until the Verlauf has the reopen row, from the
-  // moment this device saw the Einsatz run (useReopenBoundary).
-  const reopened = useReopenBoundary(running, lifecycleBoundary)
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
+  // the Atemschutz clocks across «Wieder öffnen»: what the alarm counts by, and the restart written
+  // into the record (lib/useReopenClocks)
+  const { alarmTrupps, ownClock: ownReopenClock } = useReopenClocks({
+    running, boundary: lifecycleBoundary, trupps, canWrite: !replayActive && canEditTrupps, allTrupps, setTrupps, rows: journal.rows,
+    logRestart: (t, rowId) => {
+      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
+      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
+    },
+  })
   // the phone apps: the clock on the lock screen, and the alarm of the phone that monitors
   const truppWatch = useTruppWatch({
     incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
@@ -2240,26 +2110,6 @@ function IncidentWorkspaceView({
   // app/vehicle_presence). This device used to run the same rings and stamp the moment IT
   // noticed — all five vehicles «vor Ort» at 19:43 in the Übung, when a tablet woke up; GPS said
   // 19:23–19:28. The server observes; devices never write observations.
-
-  // …and the write that makes the reopen's restart part of the record: every crew still inside
-  // gets its contact clock set to the reopen, and ONE Verlauf row per crew under a derived id
-  // (three tablets, one row). Only where the Tafel may be written; idempotent, so it settles
-  // once the Trupps carry the new time (lib/reopenClocks · clocksAfterReopen).
-  useEffect(() => {
-    if (!running || replayActive || !canEditTrupps || lifecycleBoundary?.kind !== 'reopened') return
-    const next = clocksAfterReopen(allTrupps, lifecycleBoundary)
-    if (next === allTrupps) return
-    const moved = next.filter((t, i) => t !== allTrupps[i])
-    setTrupps((ts) => clocksAfterReopen(ts, lifecycleBoundary))
-    const logged = new Set(journal.rows.map((r) => r.id))
-    for (const t of moved) {
-      const rowId = clockRestartRowId(lifecycleBoundary.id, t.id)
-      if (logged.has(rowId)) continue
-      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
-      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, replayActive, canEditTrupps, lifecycleBoundary, allTrupps])
 
   // The GPS ends the Meldeleiste speaks about (lib/gpsReturn · gpsNotices) — ONE row per vehicle
   // and question: drove off, following stopped, back on site while its Leitungen still follow.
@@ -2686,9 +2536,7 @@ function IncidentWorkspaceView({
   // owed until it ends (atemschutzAlarmLedger · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
   // (atemschutzAlarmLedger · recover)
-  // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
-  // a row's id names its clock, and every device must write the one of the server's reopen row
-  const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
+  // …and the same hold while the clocks run from this device's own reopen time (useReopenClocks · ownClock)
   const alarmLog = canEditTrupps && !ownReopenClock ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
     : canEditTrupps || (replayActive && canEndAzAlarm) ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
@@ -3785,8 +3633,7 @@ function IncidentWorkspaceView({
 
       <MapDetailPanels {...{
         detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
-        timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
-        setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
+        timeline, sym, nameTextLive, nameTextEnd, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
         symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
         vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, log,
         fahrzeuge: reportMeta.fahrzeuge,

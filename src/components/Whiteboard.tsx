@@ -8,8 +8,9 @@
 // This file wires the board; its parts live beside it: the document and view (useBoardDoc,
 // useBoardView, useBoardGestures), drawing (usePlanDraft, usePlanCreate, usePlanMeasure), select
 // and drag (useWbChipDrag, useWbBodyDrag, useWbVertexEdit, useWbRotor, useWbSelectionBar),
-// removal (usePlanRemoval), «Karte verknüpfen» (usePlanGeoref), the Tafel's pages
-// (usePlanTafelPages), and the render pieces PlanAnno / PlanLineDecor / WbControls.
+// removal (usePlanRemoval), the storeys drawn and folded (lib/useFoldedStoreys), «Karte verknüpfen»
+// (usePlanGeoref), the Tafel's pages (usePlanTafelPages), and the render pieces PlanAnno /
+// PlanLineDecor / WbControls.
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
@@ -55,14 +56,14 @@ import { planEndTagSpots } from '../lib/endTagSpots'
 import { SelectionTurn } from './SelectionTurn'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { hasLineDecor, lineLabel } from '../lib/lineDecor'
-import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, truppLineTone, truppMarkerTone, type LinkableLine } from '../lib/truppLines'
+import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, truppLineTone, type LinkableLine } from '../lib/truppLines'
 import { DUP_PREFIX, duplicateAnno } from '../lib/duplicate'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
 import { usePlanTool } from './usePlanTool'
 import { useOnResume } from '../lib/useOnResume'
 import { endingWireFlags, personChange, wirePerson, type LineEnding } from '../lib/drawingEdit'
-import { noteTextRow } from '../lib/entityEdit'
+import { useNoteTyping } from '../lib/useNoteTyping'
 import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
 import { connectedLineLabel } from '../lib/connectedLines'
 import { OpenPill } from './OpenPill'
@@ -92,9 +93,8 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, restView, STRIP_GAP, TOP_INSET, TOP_INSET_SIDEWAYS, besideInsets, chipsBeside, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, restView, FOLDED_H, sheetLanes, laneTopUnder, STACK_READINGS_LANE, STACK_LABEL_LANE, containFit, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
-import { foldedStoreyTeams, loadHiddenFloors, saveHiddenFloors, shownFloors, storeysToReveal, type StoreyTeam } from '../lib/floorPrefs'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { packFrameRing, packPagePlacement, pagePlacement, regionCorners, stackGroundFit } from '../lib/stackFit'
 import { circleRing, enclosesSection, inSection, rectPoly, storeySections, visibleCentre } from '../lib/storeyClip'
@@ -110,6 +110,7 @@ import { boardGeometry, floorGrid, GRID_SIDE, VERLAUF_LANE } from '../lib/floorA
 import { useArrangedView } from '../lib/useArrangedView'
 import { useLatest } from '../lib/useLatest'
 import { useHeldWhilePressed } from '../lib/useHeldWhilePressed'
+import { useFoldedStoreys } from '../lib/useFoldedStoreys'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
@@ -175,8 +176,6 @@ import { useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
-/** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
-const FOLDED_H = 28
 /** the air over a folded storey's strip in the grid */
 const FOLDED_GAP = 8
 /** `trupps` when the caller passes none – one identity, so the memo'd annos hold (annoBoard) */
@@ -638,12 +637,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const georef = useGeorefMode()
   const georefArmed = georef.planId === activeId
   const oneLineHead = useMediaQuery(PHONE_LANDSCAPE_QUERY) && planHead && !georefArmed
-  /** the top lane the fit keeps clear: the floating bar, and on the Tafel its page strip too */
-  // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
-  // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
-  // …the plan's own head is one line on a phone held sideways, except while «Karte verknüpfen» is armed
-  // …and the bar hangs under the phone's own status bar (the iPhone app runs up behind it)
-  const headRes = useSafeTop() + (oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET)
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -778,14 +771,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const planEndpointDrag = useRef<PlanEndpointDrag | null>(null)
   const planDwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const setPlanEndpointDrag = (next: PlanEndpointDrag | null) => { planEndpointDrag.current = next; setPlanEndpointDragState(next) }
-  // which text note is mid-edit in its field on the sheet (so we checkpoint undo once per edit
-  // session, then stream each keystroke live into the anno — like the Lage note title), the
-  // sheet it is typed on, its text when the session began and its text so far (typeText … endTextEdit)
-  const textEdit = useRef<{ id: string; planId: string; from: string; text: string } | null>(null)
-  // …a field that went without a blur, settled after the commit (settleTextEdit), and the
-  // leave-document end of an open session, re-pointed every commit like releaseRef
-  const textFieldGone = useRef<string | null>(null)
-  const leaveTextRef = useRef(() => {})
   // zoom/pan view state (layout-based zoom + focal wheel-zoom) lives in a hook, which also
   // remembers it per plan across a surface switch — `signature` says when a remembered view has
   // gone stale (the plan's image / floor stack / calibration changed under it).
@@ -795,43 +780,29 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // floor-stack: a vertical stack of footprint sheets (top = highest storey). Read before the
   // view hook because the stack zooms one step deeper than a sheet does (see MAX_SCALE_STACK).
   const stack = !!(active.floorStack && building && building.floors.length)
-  // the Gebäude also keeps its «+ UG» off the bottom-left chip row (lib/whiteboard ·
-  // STACK_CHIP_ROW), and an ordinary sheet keeps its foot off it and off the view bar
-  // (bottomInset, sweep B8 + staging review 06.11.2026);
-  // `vShift` is where the centre of the lane between bar and row lies — the board transform,
-  // the zoom focus (useBoardView) and «centre on» all read it
-  /** every storey the building HAS, top-to-bottom – what the eye toggles list, what the document
-   *  keeps ink for, and what the Rapport prints, whatever this device has folded away */
-  const allFloorsTTB = useMemo(() => (stack ? [...building!.floors].sort((a, b) => b - a) : []), [stack, building])
-  // …and which of them THIS DEVICE is looking at (lib/floorPrefs, 16.09.2026). Device-local on
-  // purpose: folding a Geschoss away is a way of reading the stack, so it never reaches the synced
-  // workspace – the Karte, the other tablets and the Rapport keep the whole building.
-  const [hiddenFloors, setHiddenFloors] = useState<number[]>(() => (incidentId ? loadHiddenFloors(incidentId) : []))
-  useEffect(() => { setHiddenFloors(incidentId ? loadHiddenFloors(incidentId) : []) }, [incidentId])
+  // which storeys are drawn and which this device has folded away (lib/useFoldedStoreys)
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
-  // where the storeys may stand side by side, a gesture keeps the ones it started among
-  const floorsTTB = useHeldWhilePressed(useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors]), () => stack && veryWide && !isPhone)
+  const { all: allFloorsTTB, shown: floorsTTB, hidden: hiddenFloors, folded, foldedTeams, toggle: toggleFloor, reveal: revealFloor } = useFoldedStoreys({
+    building: stack ? building : null, incidentId, annos, trupps, severities: truppSeverities, sheet: activeId, replay, hold: stack && veryWide && !isPhone,
+  })
   const N = floorsTTB.length || 1
-  /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
-   *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe… */
-  const beside = oneLineHead && !replay && (stack || chipsBeside(aspect))
-  /** …whose scrubber stands LEFT of the plan there (ReplayBar.module.css): the canvas is the room
-   *  beside it, and with no chip row and no «+ UG» a sheet runs down to the nav bar. The Tafel keeps
-   *  its row of pages, the building picker its way back */
-  const besideReplay = oneLineHead && replay && !onTafel && !active.osm
-  /** In both, the stack keeps room above and below only for its folded storeys (two strips an end),
-   *  and at the top at least for the stair mark, which straddles the edge of the top storey */
-  const lowStack = stack && (beside || besideReplay)
-  const foldedRoom = (strips: number) => (lowStack ? Math.min(strips, 2) * FOLDED_H : 0)
-  const foldedBelow = allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])
-  const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), lowStack ? 12 : 0)
-  // (+ 8: a strip's touch area is 44px, 8px more than the strip on each side – the canvas ends here)
-  const botRes = beside || besideReplay ? foldedRoom(foldedBelow) + (lowStack && foldedBelow > 0 ? 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
-  const vShift = (topRes - botRes) / 2
+  // the Gebäude's Messungen beside the storeys (ReadingParts · StackReadings): every Messpunkt on a
+  // shown storey, once per storey it spans. Not on a phone – there is no lane beside the stack.
+  const stackReadings = useMemo(
+    () => (stack && !isPhone ? annos.filter((a) => a.kind === 'symbol' && isMeasuredSymbol(a)).flatMap((a) => stackInstances(a, floorsTTB)) : []),
+    [stack, isPhone, annos, floorsTTB],
+  )
+  // the room the head, the rails, the chips and the folded storeys take around the sheet
+  // (lib/whiteboard · sheetLanes)
+  const safeTop = useSafeTop()
+  const lanes = useMemo(() => sheetLanes({
+    width: vp.w, phone: isPhone, oneLineHead, replay, keepsRow: onTafel || !!active.osm, aspect,
+    stack: stack ? { above: allFloorsTTB.indexOf(floorsTTB[0]), below: allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1]) } : null,
+    readings: stackReadings.length > 0, safeTop,
+  }), [vp.w, isPhone, oneLineHead, replay, onTafel, active.osm, aspect, stack, allFloorsTTB, floorsTTB, N, stackReadings.length, safeTop])
+  const { bottom: botRes, shift: vShift, beside, pad } = lanes
   /** …and where the free lane starts NOW, under the message strip while one stands (Meldeleiste) */
-  const stripAt = useSyncExternalStore(stripFoot.subscribe, stripFoot.get, () => null)
-  // (+ topRes − headRes: the folded storeys of a sideways stack stand under the strip as well)
-  const laneTop = stripAt == null ? topRes : Math.max(headRes, stripAt + STRIP_GAP) + topRes - headRes
+  const laneTop = laneTopUnder(lanes, useSyncExternalStore(stripFoot.subscribe, stripFoot.get, () => null))
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
   // reads it through a ref.
@@ -846,61 +817,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { scale, pos, scaleRef, posRef, restRef, applyView, fitView, zoomTo, zoom, clamp: clampScale } = view
 
   const osm = active.osm
-  // the Gebäude's Messungen beside the storeys (ReadingParts · StackReadings): every Messpunkt on a
-  // shown storey, once per storey it spans. Not on a phone – there is no lane beside the stack.
-  const stackReadings = useMemo(
-    () => (stack && !isPhone ? annos.filter((a) => a.kind === 'symbol' && isMeasuredSymbol(a)).flatMap((a) => stackInstances(a, floorsTTB)) : []),
-    [stack, isPhone, annos, floorsTTB],
-  )
-  const putHidden = useCallback((next: number[]) => {
-    setHiddenFloors(next)
-    if (incidentId) saveHiddenFloors(incidentId, next)
-  }, [incidentId])
-  /** Fold a storey away, or bring it back. ⚠️ The LAST visible one cannot be folded: a stack with
-   *  no tile has nothing left to tap, and the way back would be gone with it. */
-  const toggleFloor = (f: number) => {
-    if (hiddenFloors.includes(f)) { putHidden(hiddenFloors.filter((x) => x !== f)); return }
-    if (floorsTTB.length <= 1) return
-    putHidden([...hiddenFloors, f])
-  }
-  /** Bring a storey back because something is SENDING us there – a stair mark tapped on the tile
-   *  below, a Leitung climbing into it. Being sent to a storey that is not on the board would
-   *  otherwise pan the view into empty space (or, for the climb, do nothing at all). */
-  const revealFloor = (f: number) => { if (hiddenFloors.includes(f)) putHidden(hiddenFloors.filter((x) => x !== f)) }
-  /** Every Trupp chip on the stack that is still IN (an out one no longer stands anywhere), with
-   *  its alarm tier – what the folded strip names (M7) and what unfolds a storey (F4). */
-  const storeyTeams = useMemo<StoreyTeam[]>(() => (stack ? annos.flatMap((a) => {
-    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))) return []
-    const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
-    return [{ id: a.id, floor: a.floor ?? 0, name: a.text ?? '', color: a.color, tone: tone === 'warn' || tone === 'crit' ? tone : null }]
-  }) : []), [stack, annos, trupps, truppSeverities])
-  const teamsOnFolded = useMemo(() => foldedStoreyTeams(storeyTeams, hiddenFloors), [storeyTeams, hiddenFloors])
-  // F4 (rare-user round 17.11.2026): a Trupp SET onto a folded storey – here or on another device –
-  // or one there whose alarm goes critical brings the storey back; a fold over a Trupp that was
-  // already standing there stays. The last look is per incident and sheet, and the first look
-  // after a mount, a sheet switch or the Wiedergabe only seeds.
-  const lastTeams = useRef<{ key: string; teams: Map<string, Pick<StoreyTeam, 'floor' | 'tone'>> } | null>(null)
-  useEffect(() => {
-    const key = `${incidentId ?? ''}|${activeId}|${replay}`
-    const before = lastTeams.current?.key === key && !replay ? lastTeams.current.teams : null
-    const reveal = storeysToReveal(before, storeyTeams, hiddenFloors)
-    if (reveal.length) putHidden(hiddenFloors.filter((f) => !reveal.includes(f)))
-    lastTeams.current = { key, teams: new Map(storeyTeams.map((t) => [t.id, { floor: t.floor, tone: t.tone }])) }
-  }, [storeyTeams, hiddenFloors, incidentId, activeId, replay, putHidden])
-  /** The folded-away storeys as strips: where each one belongs between the drawn tiles (`seam` =
-   *  how many drawn tiles are above it) and how many folded storeys share that seam. */
-  const folded = useMemo(() => {
-    let seam = 0, order = 0
-    const rows = allFloorsTTB.flatMap((f) => {
-      if (floorsTTB.includes(f)) { seam += 1; order = 0; return [] }
-      return [{ floor: f, seam, order: order++ }]
-    })
-    // how many share each seam – the group ABOVE the top tile grows upwards, so it needs to know
-    // its own size to keep the storeys in order (the highest one furthest from the board)
-    const sizes = new Map<number, number>()
-    for (const r of rows) sizes.set(r.seam, (sizes.get(r.seam) ?? 0) + 1)
-    return rows.map((r) => ({ ...r, count: sizes.get(r.seam)! }))
-  }, [allFloorsTTB, floorsTTB])
   /** how many PDF regions the stack bakes, which is what shares the device's pixel budget – a
    *  storey drawn as two wings is two rasters, not one (lib/pdfRenderBudget · pageCanvasBudget) */
   const drawings = Math.max(N, floorPack ? floorsTTB.reduce((n, f) => n + (floorPack.tiles[f]?.length ?? 0), 0) : 0)
@@ -1022,33 +938,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const previewing = previewAnnos != null
   /** what the board DRAWS: the live preview while the slider is held, else the sheet */
   const shownAnnos = previewAnnos ?? annos
-  // "contain" the plan in the area below the top bar: full width, but the usable
-  // height excludes the top reserve so the fitted plan never sits behind the bar. In the
-  // floor-stack we also reserve STACK_VPAD top & bottom so the +OG / −UG pills (which
-  // straddle the stack edges) stay fully visible at the default fit.
-  // …and the rails: the WINDOW decides whether they are floating side rails or bottom bars, not
-  // the canvas width — during the «Karte verknüpfen» split the canvas is half a screen wide with
-  // both rails still in place (lib/whiteboard · sideInsets).
-  const stackSide = useMemo(() => {
-    const base = sideInsets(vp.w, isPhone)
-    if (!stack) return base
-    // the stack keeps its storey-label gutter free on the left (STACK_LABEL_LANE), and with
-    // Messpunkte it moves over for their list too (StackReadings)
-    return { ...base, l: base.l + STACK_LABEL_LANE + (stackReadings.length ? STACK_READINGS_LANE : 0) }
-  }, [vp.w, isPhone, stack, stackReadings.length])
-  const pad = !beside && stack && !lowStack ? STACK_VPAD : 0
-  const stackInset = useMemo(() => ({
-    ...(beside ? besideInsets(vp.w, stack) : { l: stackSide.l, r: stackSide.r }), top: topRes + pad, bottom: botRes + pad,
-  }), [vp.w, stack, stackSide, botRes, topRes, beside, pad])
   // From VERY_WIDE_QUERY up the storeys may stand side by side (lib/floorArrangement, the one owner of
   // where each stands). There the names stand above their storeys, so the label gutter is free.
   const gridSide = useMemo(() => ({ l: GRID_SIDE + (stackReadings.length ? STACK_READINGS_LANE : 0), r: GRID_SIDE + (verlaufBeside ? VERLAUF_LANE : 0) }), [stackReadings.length, verlaufBeside])
   const laidOut = useMemo(() => {
-    const w = vp.w - gridSide.l - gridSide.r, h = vp.h - stackInset.top - stackInset.bottom
+    const w = vp.w - gridSide.l - gridSide.r, h = vp.h - lanes.inset.top - lanes.inset.bottom
     const grid = !stack || !veryWide || isPhone ? null
-      : floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, stackInset).w, folded: folded.length })
-    return { grid, room: vp, inset: grid ? { ...stackInset, ...gridSide } : stackInset, side: grid ? gridSide : stackSide }
-  }, [stack, veryWide, isPhone, vp, stackInset, stackSide, gridSide, N, tileAR, effAspect, folded.length])
+      : floorGrid({ count: N, tileAR, room: { w, h }, stackW: containFit(vp, effAspect, lanes.inset).w, folded: folded.length })
+    return { grid, room: vp, inset: grid ? { ...lanes.inset, ...gridSide } : lanes.inset, side: grid ? gridSide : lanes.side }
+  }, [stack, veryWide, isPhone, vp, lanes, gridSide, N, tileAR, effAspect, folded.length])
   // a gesture measures by the storeys' places and size: they change with its release, not under it
   const { grid, room, inset, side } = useHeldWhilePressed(laidOut, (was, next) => !!(was.grid || next.grid))
   // one identity per layout, so the memo'd PlanAnno (annoBoard below) holds across renders
@@ -1248,22 +1146,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // and the global-TopBar history wiring) live in useBoardDoc; the gesture handlers and render
   // below call the returned mutators exactly as before. The keyed history MAP itself is passed
   // through from the caller — it has to outlive this component's unmount (see Props · hist).
-  // which drawing's label is being typed right now (one undo step per edit, not per keystroke)
+  // which drawing's label is being typed right now (one undo step per edit, not per keystroke) – a
+  // Notiz's text is lib/useNoteTyping's, a symbol's name a draft (`titleDraft`)
   const labelLive = useRef<string | null>(null)
-  // …and the same for a note's TEXT in the detail panel: the panel streams every keystroke
-  // (ContextPanel · onPatch 'typing') so the note updates under the finger, exactly as it does on
-  // the Lage. Checkpoint once when typing starts, emit once on blur — otherwise «Sicherung» is
-  // nine undo steps and nine audit rows. (A symbol's name is a draft instead: `titleDraft`.)
-  // `from` is the Notiz's text when the typing began and `planId` the sheet it began on, for its
-  // Verlauf row; `steppedOver` once a ↶ / ↷ on the board ran while it was open (onRestore)
-  const titleLive = useRef<{ id: string; planId: string; from: string; steppedOver?: boolean } | null>(null)
   /** ↶ / ↷ on the Tafel lands where the step was: the page it changed, else the Skizze. Any ↶ / ↷
-   *  also closes the Notiz editor on the sheet (useBoardDoc · undo) and takes its typing session
-   *  with it, so the field's end (endTextEdit) writes no row with the text the step took back. */
+   *  also closes the Notiz editor on the sheet (useBoardDoc · undo) and ends the typing of one. */
   const onRestore = (from: BoardAnno[], to: BoardAnno[]) => {
-    textEdit.current = null
-    // …and the panel's typing session writes no row with a text the step may have taken back
-    if (titleLive.current) titleLive.current = { ...titleLive.current, steppedOver: true }
+    noteTyping.steppedOver()
     if (!onTafel) return
     const was = new Map(from.filter((a) => a.kind === 'form').map((a) => [a.id, JSON.stringify(a)]))
     const changed = to.find((a) => a.kind === 'form' && was.get(a.id) !== JSON.stringify(a))
@@ -1279,6 +1168,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
+  const noteTyping = useNoteTyping({ annos, sheet: activeId, checkpoint: pushPast, emit, log })
+  const { leaveSheet: endTypingHere } = noteTyping
   /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
    *  arrives after it – the armed ✥ / ⟳ closes its gesture in a PASSIVE cleanup, after this layout
    *  one (lib/useArmedTransform) – finds the gesture written and writes nothing: it wrote twice,
@@ -1681,73 +1572,20 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // commit and read before any new effect runs, still holds the old document's closure, so
     // the auto-commit lands on the sheet the shape was actually drawn on.
     // …and a Notiz being typed in its field ends its session here, on the sheet it was typed on,
-    // before the field could read the next sheet (leaveTextEdit)
+    // before the field could read the next sheet (useNoteTyping · leaveSheet)
     // ⚠️ …and the release is THIS cleanup's alone: `prevTool` goes to rest with it, so the tool-change
     // effect below cannot release the same draft again. On the selection-only Umrisse the tool reads
     // `pan` in the very render of the switch, and that effect asked about the draft just saved –
     // «Speichern» wrote it a second time, onto the Umrisse (Sol review of #14).
-    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; leaveTextRef.current() }
+    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; endTypingHere() }
   }, [activeId, activeSheet, active?.imageUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** A keystroke in a Notiz's field on the sheet (PlanAnno): the session's first lays its ↶ step. */
-  const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => {
-    const open = textEdit.current
-    if (open?.id === id) open.text = p.text
-    else {
-      const from = annos.find((a) => a.id === id)?.text ?? ''
-      textEdit.current = { id, planId: activeId, from, text: p.text }
-      pushPast()
-    }
-    patch(id, p)
-  }
-  /** The session's one audit edit, on the sheet it was typed on. It keeps the note even if empty
-   *  (a placed note must persist, mirroring the Lage map). */
-  const writeTextEdit = (open: { id: string; planId: string; from: string }, value: string) => {
-    emit('board.edit', { id: open.id, patch: { text: value }, planId: open.planId })
-    // …and the Verlauf gets what it SAYS, not that a note exists (the Lage's row, lib/entityEdit ·
-    // noteTextRow). Once per editing session, on the way out, against the text the session began
-    // with — a row per keystroke would be a wall.
-    // On the sheet it was typed on: the session can end after another sheet is shown (leaveTextEdit).
-    const row = noteTextRow(open.from, value)
-    if (row) log('type', row, { planId: open.planId, annoId: open.id })
-  }
-  /** The blur ends the session now. Once per session: a later end finds the marker cleared. */
-  const endTextEdit = (a: BoardAnno, value: string) => {
-    const open = textEdit.current
-    if (open?.id !== a.id) return
-    textEdit.current = null
-    writeTextEdit(open, value)
-  }
-  /** The field went without a blur (PlanAnno · NoteField). Its closure is the last render's, which
-   *  cannot tell whether the Notiz left the sheet (another device removed it), so the end is
-   *  settled after the commit (settleTextEdit). */
-  const textFieldEnded = (id: string) => { if (textEdit.current?.id === id) textFieldGone.current = id }
-  /** After every commit, against the sheet as it now stands. A session whose Notiz no longer holds
-   *  the text it typed ends with NO row: the history moved under it – a ↶ / ↷ of either history (a
-   *  Notiz the Karte lends to the sheet steps on the Karte's, which never calls onRestore), another
-   *  device's write, the Notiz removed. Otherwise a field that went ends its session with its row. */
-  const settleTextEdit = () => {
-    const gone = textFieldGone.current
-    textFieldGone.current = null
-    const open = textEdit.current
-    if (!open) return
-    if (annos.find((a) => a.id === open.id)?.text !== open.text) { textEdit.current = null; return }
-    if (gone !== open.id) return
-    textEdit.current = null
-    writeTextEdit(open, open.text)
-  }
-  /** Leaving the sheet or closing the board (the document effect's cleanup): the open session
-   *  ends on the sheet it was typed on. */
-  const leaveTextEdit = () => {
-    const open = textEdit.current
-    textEdit.current = null
-    textFieldGone.current = null
-    if (open) writeTextEdit(open, open.text)
-  }
+  // a Notiz's field on the sheet (PlanAnno)
+  const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => { noteTyping.typeInField(id, p.text); patch(id, p) }
+  const endTextEdit = (a: BoardAnno, value: string) => noteTyping.endField(a.id, value)
   // re-point the leave-document release every commit (see releaseRef above for why a ref), and
   // release on a TOOL change — below usePlanDraft, whose commit machinery the release is.
-  // …and settle a Notiz field that went in this commit, against the sheet as it now stands
-  useEffect(() => { releaseRef.current = releaseDraft; leaveTextRef.current = leaveTextEdit; settleTextEdit() })
+  useEffect(() => { releaseRef.current = releaseDraft })
   useEffect(() => {
     const from = prevTool.current
     prevTool.current = tool
@@ -1931,28 +1769,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       if (Object.keys(edit).length) patchCommit(a.id, edit)
     } finally { end() }
   }
-  /** The panel's typing session ends (its blur, the panel or field going, «Entfernen»): its audit
-   *  row and, for a text that changed from the one it began with, its one Verlauf row
-   *  (lib/entityEdit · noteTextRow), on the sheet the typing began on – the panel of a Notiz the
-   *  Karte lends to two sheets stays open across a sheet switch. No row when a ↶ / ↷ stepped over
-   *  the session or the Notiz no longer holds the text (the Karte's ↶ of a Notiz it lends the
-   *  sheet), nor with `row: false` – the Notiz is being removed, and the removal's row says the
-   *  text. Answers whether a session was open. */
-  const endNoteTyping = (n: BoardAnno, label: string, { row = true }: { row?: boolean } = {}) => {
-    const live = titleLive.current?.id === n.id ? titleLive.current : null
-    if (!live) return false
-    titleLive.current = null
-    // …with the width the typing fitted (patchNote · autoFit), so the record and the Wiedergabe lay
-    // the note out as the sheet does
-    emit('board.edit', { id: n.id, patch: { text: label, ...(n.noteAutoW && n.wN != null ? { wN: n.wN } : null) }, planId: activeId })
-    const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
-    if (line) log('type', line, { planId: live.planId, annoId: n.id })
-    return true
-  }
-  /** …and a note's: its TEXT is the panel's title. One checkpoint when typing starts, one audit
-   *  row on blur — the live `patch` writes without a checkpoint, so committing again on blur used
-   *  to snapshot the ALREADY typed text and «Rückgängig» after renaming a note did nothing at all.
-   *  The session's end (endNoteTyping) also writes its one Verlauf row.
+  /** …and a note's: its TEXT is the panel's title. The typing is one ↶ step, one
+   *  audit row and one Verlauf row (lib/useNoteTyping).
    *  Each style edit is remembered as the NEXT note's default too («D pur», 09.09.: the Notiz dock
    *  carries no style controls any more — this is the stickiness).
    *  While the note follows its text (`noteAutoW`), the panel's typing re-measures its width as the
@@ -1961,14 +1779,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const patchNote = (n: BoardAnno, p: SymbolPatch, phase: PatchPhase) => {
     const autoFit = (text: string, size = n.noteSize) => n.noteAutoW ? { wN: autoNoteWN(text, txtBase * scale * noteScale(size), sW) } : null
     if (phase === 'typing') {
-      // …a fresh session once a ↶ / ↷ stepped over the open one: what is typed next is its own edit
-      const open = titleLive.current
-      if (open?.id !== n.id || open.steppedOver) { titleLive.current = { id: n.id, planId: activeId, from: n.text ?? '' }; pushPast() }
+      noteTyping.typeInPanel(n)
       patch(n.id, { text: p.label, ...autoFit(p.label ?? '') })
       return
     }
     const { label, noteSize, ...rest } = p
-    if (label !== undefined && !endNoteTyping(n, label)) patchCommit(n.id, { text: label, ...autoFit(label) })
+    if (label !== undefined && !noteTyping.endPanel(n, label)) patchCommit(n.id, { text: label, ...autoFit(label) })
     // a width set by hand ends the auto-fit; the size-slider step keeps it and re-measures
     if ('noteSize' in p) {
       patchCommit(n.id, { noteSize, ...autoFit(n.text ?? '', noteSize) })
@@ -2906,7 +2722,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the sheet's geometry, the tool, the annos and the hazard tables' version. Nothing here reads
   // the pan offset.
   const annoFns = useSteadyFns({
-    chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded,
+    chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded: noteTyping.fieldWent,
     teamNameTaken, onTeamTrupp, onTeamNewTrupp, onShowTrupp, markPosition, clearTrail, removeWithConnections, removeWithTrail,
     toggleTrail, rotDown, rotMove, rotUp,
   })
@@ -3015,7 +2831,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                   : seam >= N ? sH + order * FOLDED_H                      // below it
                   : (seam / N) * sH - FOLDED_H / 2 + order * FOLDED_H      // straddling the seam
                 const name = storeyName(f)
-                const teams = teamsOnFolded.get(f) ?? []
+                const teams = foldedTeams.get(f) ?? []
                 const lead = teams[0]
                 const label = `${name}${teams.length ? ` · ${teams.map((t) => t.name).join(', ')}` : ''} ${appConfig.copy.whiteboard.floorShow}`
                 // ⚠️ the WHOLE strip is the button, and it says so by name: on a narrow tile the
@@ -3783,7 +3599,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           subject="note"
           onPatch={(patch, phase) => patchNote(selNote, patch, phase)}
           // «Entfernen» ends the open typing here, as its own ↶ step without a Verlauf row, then removes
-          onDelete={() => { setNotePanelId(null); endNoteTyping(selNote, selNote.text ?? '', { row: false }); void removeWithConnections(selNote) }}
+          onDelete={() => { setNotePanelId(null); noteTyping.endPanel(selNote, selNote.text ?? '', { row: false }); void removeWithConnections(selNote) }}
         />
       )}
 
