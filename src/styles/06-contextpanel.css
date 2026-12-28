@@ -56,11 +56,24 @@
     max-width: calc(100vw - var(--vrail-w, 60px) - var(--plan-ctx-w) - 52px);
   }
 }
+/* Beside its object on a very wide screen: lib/besideObject sets the place and `--near-h`, the
+   panel's height; its foot stays where the lane's ends, above the view bar and the keyboard,
+   its head under a message strip it would cross (`--near-lid`, below the lane's top).
+   While an object is dragged the editor lets the hand through and shows what is under it. */
+@media (min-width: 2200px) {
+  :root .ctx[data-near] { right: auto; left: var(--near-x);
+    --near-top: calc(var(--rail-top) + var(--near-lid, 0px));
+    --near-foot: calc(100dvh - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px)));
+    top: max(var(--near-top), min(var(--near-y), calc(var(--near-foot) - var(--near-h, 0px))));
+    max-height: calc(var(--near-foot) - var(--near-top)); }
+  body.geom-dragging .ctx[data-near] { opacity: .3; pointer-events: none; }
+}
 /* Pin the header (with its close button) + photo + caption + footer actions; scroll ONLY the
    body. So a long panel (e.g. a Gefahrentafel with the full UN-hazard block) stays a sane height,
    never overflows the viewport, and the ✕ / Löschen buttons are always reachable. The draw editor
    already relied on this; it's now the default for every symbol panel too. */
-.ctx-head, .ctx-photo, .ctx-caprow, .ctx-actions { flex: none; }
+.ctx-head, .ctx-caprow, .ctx-actions { flex: none; }
+.ctx-photo { flex: 0 3 auto; }
 /* ⚠️ overflow-x: hidden is NOT redundant. With `overflow-y: auto` the x-axis computes to `auto`
    too, so any row a shade too wide turns this panel into a sideways scroller — the same trap
    already documented on .history-list. On a phone, where this IS the detail sheet, that means
@@ -126,7 +139,9 @@
 }
 :is(.field, .draw-editor .de-row) { display: flex; align-items: center; gap: var(--ctx-col-gap); min-height: 52px; padding: 4px 0; font-size: var(--fs-2); }
 :is(.field, .draw-editor .de-row) > :first-child { flex: 0 0 var(--ctx-lbl); min-width: 0; overflow-wrap: break-word; }
-:is(.field, .draw-editor .de-row) > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+/* the parent INSIDE the `:is()`, so it is what the browser tests first: `… > :nth-child(2)` is asked of
+   every element of the page and marks every parent as position-dependent (styles/selectorCost.test.ts) */
+:is(.field > *, .draw-editor .de-row > *):nth-child(2) { flex: 1 1 auto; min-width: 0; }
 /* THE panel label – a property's name in the label column: 14/500 in --ink-dim («Von Geschoss»,
    «Horizontal», «Zustand», a custom field's key). `.ctx-lbl` in markup; the read-only key and
    the Entwicklung label join the list. A `.field`'s own label span gets the same look from
@@ -147,6 +162,16 @@
    input's place and size – grown from the field's own width, not from `.ci`'s 100%, which as the
    flex basis pushed the field onto a line of its own in a row that wraps (a hint under it) */
 :is(.field, .kv-row, .draw-editor .de-row) > .ci { flex: 1 1 auto; width: auto; }
+/* …and the one whose long text wraps (components/WrapField): the input and its text at rest share one
+   grid cell, so the text sizes the box and the input fills it. The text may use the ✕'s empty edge */
+:is(.field, .kv-row, .draw-editor .de-row) > .wf { flex: 1 1 auto; min-width: 0; display: grid; }
+.wf > * { grid-area: 1 / 1; }
+:is(.field, .kv-row, .draw-editor .de-row) > .wf .ci-input { height: 100%; }
+.draw-editor .wf .wf-text, .field .wf .wf-text, .kv-row .wf .wf-text { height: auto; min-height: var(--tap); padding-block: var(--sp-2);
+  padding-right: calc(var(--tap) - var(--sp-4)); background: none; border-color: transparent; color: var(--ink); pointer-events: none;
+  display: flex; align-items: center; line-height: normal; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.wf:focus-within .wf-text { visibility: hidden; }
+.wf-filled:not(:focus-within) .ci-input { color: transparent; }
 .field span { color: var(--ink-dim); font-weight: var(--fw-medium); min-width: 0; }
 /* a field's read-out VALUE is free text («Müller Hans», «Keller Nord», «Hydrant»): the body face,
    its digits in tabular nums (T1) – mono only where the value IS a figure (`.kv-figure`, below) */
@@ -180,7 +205,7 @@
 .useg-btn { appearance: none; border: 0; background: transparent; border-radius: var(--useg-in, var(--r-sm)); padding: 8px 12px;
   min-height: calc(var(--tap) - 6px);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; }
+  font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); cursor: pointer; white-space: nowrap; transition: background-color .12s, color .12s; }
 .useg-btn .i { width: 15px; height: 15px; }
 @media (hover: hover) {
   .useg-btn:hover:not(.on):not(:disabled) { color: var(--ink); }
@@ -422,7 +447,7 @@
 /* nothing typed yet: the zones stay as a faint guide, so the first digit does not move the row */
 .reading-bar.empty { opacity: .35; }
 .reading-bar i { position: absolute; top: 0; height: 4px; border-radius: 2px; background: var(--hover-strong); }
-.reading-bar i + i { margin-left: 2px; }
+.reading-bar i:where(:not(:first-child)) { margin-left: 2px; }
 .reading-bar i.a1 { background: var(--amber); }
 .reading-bar i.a2 { background: var(--red-fill); }
 .reading-bar b { position: absolute; top: -3px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px;
@@ -535,7 +560,7 @@
    so the thin stroke still reads as «stopped». The pad reaches over the capsule's 1px border, top
    and bottom: on a fractional row offset the bare 44 measured 43 (hill climb r34). */
 .spread-btn { position: relative; width: 44px; height: 44px; padding: 0; border: none; background: transparent; color: var(--ink);
-  cursor: pointer; display: grid; place-items: center; transition: background .14s var(--ease), color .14s var(--ease); }
+  cursor: pointer; display: grid; place-items: center; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .spread-btn::after { content: ''; position: absolute; inset: -1px 0; }
 .spread-btn .i { width: 22px; height: 22px; stroke-width: 2.4; }
 .spread-btn.grenze .i { stroke-width: 3; }

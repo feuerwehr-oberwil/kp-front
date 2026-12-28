@@ -27,7 +27,8 @@
  * `.headTile` (Atemschutz.module.css) / `.head-tile` (13-incident.css).
  */
 
-import type { RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { WIDE_QUERY } from './breakpoints'
 import { climbLadder, useHeadFit } from './useHeadFit'
 
 /**
@@ -58,6 +59,11 @@ import { climbLadder, useHeadFit } from './useHeadFit'
  *   6. only then — ≤ 359px, or a locale that cannot fit — the tiles take a second row (and open up
  *      again: that row has the room; the rare tiles come back out of «Mehr»).
  *
+ * Before step 1, on a wide monitor only (breakpoints · WIDE_QUERY): the page's SEARCH and its filters
+ * stand in the head, left of the view switch or the tiles, while the field keeps SEARCH_MIN there with
+ * every word unfolded. It is the first thing to leave: without that room the search takes its own row
+ * under the head, as on every smaller screen, and the ladder starts. See `usePageHeadFit`.
+ *
  * The contract is markup, so every head states its own ladder where its tiles are drawn:
  *   - `data-fold="<rank>"` on each part that can give (the quiet line, a tile). Lower ranks give
  *     first; parts sharing a rank give together — every tile of a head shares ONE rank, the primary too.
@@ -74,9 +80,12 @@ import { climbLadder, useHeadFit } from './useHeadFit'
  *   - `data-fit-check` on text that must not be cut (a sync line, the Rapport's chip label); every
  *     <h2> in the head is checked anyway, except one marked `data-fit-free` (a title that is
  *     SUPPOSED to truncate, like the handed-over phone board's Einsatz name).
+ *   - `data-search-slot` on an empty box in the head where the search may stand, and
+ *     `data-search-line` on whichever box holds the search now (the slot or the row).
  * The head gets `data-folded="<level>"` on each folded part (how many of its ranks have come),
  * `data-fit="<step>"` on itself, `data-fit-tight` from step 4, `data-fit-more` at step 5 and
- * `data-fit-wrap` at the last (Surface.module.css · the wrap).
+ * `data-fit-wrap` at the last (Surface.module.css · the wrap); `data-fit-search` while the search
+ * stands in it (Surface.module.css · the search on a wide screen).
  */
 
 /** The fold ranks present, ascending and distinct: one ladder step each, then the second row. */
@@ -113,6 +122,15 @@ export function pageHeadCrowded(head: HTMLElement): boolean {
   return false
 }
 
+/** The gap between the search field and its filters, SurfaceControls · `.controls`. */
+const SEARCH_GAP = 8
+
+/** The width the filters beside the search field take, wherever the line stands now. */
+function filtersWidth(head: HTMLElement): number {
+  const filters = head.parentElement?.querySelectorAll<HTMLElement>('[data-search-line] > button') ?? []
+  return [...filters].reduce((sum, el) => sum + el.offsetWidth + SEARCH_GAP, 0)
+}
+
 /** Fold step by step until the head fits; returns the step it stopped at (0 = nothing folded). */
 export function fitPageHead(head: HTMLElement, crowded: (head: HTMLElement) => boolean = pageHeadCrowded): number {
   const parts = [...head.querySelectorAll<HTMLElement>('[data-fold]')].map((el) => ({ el, own: partRanks(el.dataset.fold) }))
@@ -121,7 +139,7 @@ export function fitPageHead(head: HTMLElement, crowded: (head: HTMLElement) => b
   // the «Mehr» step stands between closing up and the second row, only where a head has the tile
   const more = head.querySelector('[data-more-tile]') ? tight + 1 : null
   const wrap = (more ?? tight) + 1
-  return climbLadder(wrap, (step) => {
+  const apply = (step: number) => {
     for (const { el, own } of parts) {
       const level = foldLevel(ranks, step, own)
       if (level) el.dataset.folded = String(level)
@@ -131,10 +149,46 @@ export function fitPageHead(head: HTMLElement, crowded: (head: HTMLElement) => b
     head.toggleAttribute('data-fit-more', step === more)
     head.toggleAttribute('data-fit-wrap', step === wrap)
     head.dataset.fit = String(step)
-  }, () => crowded(head))
+  }
+  const slot = head.querySelector<HTMLElement>('[data-search-slot]')
+  if (slot && window.matchMedia?.(WIDE_QUERY).matches) {
+    apply(0)
+    slot.style.setProperty('--search-filters', `${filtersWidth(head)}px`)
+    head.toggleAttribute('data-fit-search', true)
+    if (!crowded(head)) return 0
+  }
+  head.removeAttribute('data-fit-search')
+  return climbLadder(wrap, apply, () => crowded(head))
 }
 
-/** Keep a page head fitted — on `key`, on a resize, and whenever its own width changes. */
-export function usePageHeadFit(ref: RefObject<HTMLElement | null>, key: string) {
-  useHeadFit(ref, key, fitPageHead, true)
+/** Keep a page head fitted — on `key`, on a resize, and whenever its own width changes.
+ *  Returns whether the search belongs in the head's `data-search-slot`: the page draws it there or in
+ *  its own row. A field that had the focus gets it back in its new place, the caret where it was. */
+export function usePageHeadFit(ref: RefObject<HTMLElement | null>, key: string): boolean {
+  const [searchInHead, setSearchInHead] = useState(false)
+  const placed = useRef(false)
+  const caret = useRef<{ from: number | null; to: number | null } | null>(null)
+  const searchField = (head: HTMLElement | null) =>
+    head?.parentElement?.querySelector<HTMLInputElement>('[data-search-line] input') ?? null
+  const fit = useCallback((head: HTMLElement) => {
+    // read before the fit: it hides the slot, and a hidden field has lost the focus
+    const field = searchField(head)
+    const focused = !!field && field === document.activeElement
+    fitPageHead(head)
+    const inHead = head.hasAttribute('data-fit-search')
+    if (inHead === placed.current) return
+    placed.current = inHead
+    if (focused) caret.current = { from: field.selectionStart, to: field.selectionEnd }
+    setSearchInHead(inHead)
+  }, [])
+  useHeadFit(ref, key, fit, true)
+  useLayoutEffect(() => {
+    const kept = caret.current
+    caret.current = null
+    const field = searchField(ref.current)
+    if (!kept || !field || document.activeElement !== document.body) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(kept.from, kept.to)
+  }, [ref, searchInHead])
+  return searchInHead
 }

@@ -33,17 +33,19 @@ export interface UnsentJournal {
  * the login screen, which must say whose work is waiting on this device (sweep 09.11.2026, UX.2;
  * the workspace half is `workspaceCacheOwner · unsentWorkspaces`). Who and when, never the rows. A link
  * page's slot and the shared pre-owner slot name no account and are not listed; rejected and
- * refused rows are not either (no sign-in sends them). An unreadable store lists nothing.
+ * refused rows are not either (no sign-in sends them). An unreadable store lists nothing and
+ * calls `unreadable`.
  */
-export async function unsentJournals(): Promise<UnsentJournal[]> {
+export async function unsentJournals(unreadable?: () => void): Promise<UnsentJournal[]> {
   const prefix = legacyJournalSlot('')
   const keys = await idbKeys(prefix)
-  if (!keys.ok) return []
+  if (!keys.ok) { unreadable?.(); return [] }
   const found = await Promise.all((keys.value ?? []).map(async (key): Promise<UnsentJournal | null> => {
     // `<incident>:<user id>:<link kind | login>` (IncidentWorkspace · the journal's owner key)
     const [incidentId, owner, kind, ...rest] = key.slice(prefix.length).split(':')
     if (!incidentId || !owner || kind !== 'login' || rest.length) return null
     const read = await idbRead<{ outbox?: { id: string; patchOf?: string; at?: string }[] }>(key)
+    if (!read.ok) unreadable?.()
     const outbox = read.ok ? (read.value?.outbox ?? []) : []
     if (!outbox.length) return null
     const at = Math.max(0, ...outbox.map((r) => Date.parse(r.at ?? '')).filter(Number.isFinite))

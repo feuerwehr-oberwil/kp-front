@@ -86,6 +86,7 @@ vi.mock('../../lib/ui', async (importOriginal) => ({ ...(await importOriginal<ty
 // subscription, the way swUpdate · onNeedRefresh does; `landed` is the boot-time «update landed» stamp
 const sw = vi.hoisted(() => ({ announce: null as null | ((a: boolean) => void), landed: false, apply: vi.fn(), platform: 'android' }))
 vi.mock('../../lib/swUpdate', () => ({
+  updateIsInStore: () => false,
   applyUpdateNow: () => sw.apply(),
   onUpdateAvailable: (cb: (a: boolean) => void) => { sw.announce = cb; return () => { if (sw.announce === cb) sw.announce = null } },
   consumeJustUpdated: () => { const v = sw.landed; sw.landed = false; return v },
@@ -698,9 +699,9 @@ describe('KarteApp', () => {
       fireEvent.click(await screen.findByRole('button', { name: door === 'chip' ? appConfig.copy.karte.offlineChipTitle : appConfig.copy.karte.basemapAction }))
       if (native) {
         expect(open).toHaveBeenCalledOnce()
-        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeNull()
+        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.deviceGroup })).toBeNull()
       } else {
-        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeTruthy()
+        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.deviceGroup })).toBeTruthy()
         expect(open).not.toHaveBeenCalled()
       }
     } finally {
@@ -716,8 +717,10 @@ describe('KarteApp', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Menü' })).getByRole('button', { name: 'Gerät' }))
     expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull()
     const sheet = await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })
-    // the Offline part is the viewer's (KarteDeviceRows), under the sheet's «Bereit?»
-    expect(within(sheet).getByText(appConfig.copy.karte.device.leadOnline)).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${appConfig.copy.settings.deviceGroup}`) }))
+    // the list is the viewer's own (KarteDeviceRows)
+    const page = await screen.findByRole('dialog', { name: appConfig.copy.settings.deviceGroup })
+    expect(await within(page).findByText(appConfig.copy.karte.device.catalogue)).toBeTruthy()
   })
 
   // owner's pick 6A (sweep F.2): the chip names the first REAL Einsatz, not `running[0]`; one «+N»
@@ -789,6 +792,34 @@ describe('KarteApp', () => {
     expect(document.querySelectorAll('[data-karte-running-chip]')).toHaveLength(1)
     fireEvent.click(chip)
     expect(onOpenAlarm).toHaveBeenCalledWith(expect.objectContaining({ id: 'Zimmerbrand' }), 'c')
+  })
+
+  it('turns «+N» red and says so when another real Einsatz has an alarm, never for an Übung', () => {
+    type Meta = KarteAppProps['running'][number]
+    const due = [{ id: 't', name: 'Weber', reason: 'contact' }]
+    const inc = (id: string, is_exercise: boolean, alarm: boolean) =>
+      ({ id, title: id, status: 'offen', is_archived: false, started_at: '2026-11-13T02:00:00Z', is_exercise, atemschutz_due: alarm ? due : [] }) as unknown as Meta
+    const more = () => document.querySelector('[data-karte-running-more]')!
+    mount({ running: [inc('Brand', false, true), inc('Übung', true, true), inc('Ölspur', false, false)] })
+    expect(more().getAttribute('aria-label')).toBe('Weitere offen: 2 – Menü öffnen')
+    expect(more().className).not.toContain('Alarm')
+    cleanup()
+    mount({ running: [inc('Brand', false, true), inc('Ölspur', false, true), inc('Übung', true, true)] })
+    expect(more().getAttribute('aria-label')).toBe('Weitere offen: 2, mit Atemschutz-Alarm: 1 – Menü öffnen')
+    expect(more().className).toContain('Alarm')
+  })
+
+  it('on a phone the name has its own line, the alarms and the address stand under it', () => {
+    rec.phone = true
+    mount({ running: [{ id: 'e1', title: 'Zimmerbrand', address: 'Schlossgasse 9, 9999 Musterdorf', status: 'offen', is_archived: false, started_at: '2026-11-13T02:00:00Z', is_exercise: false,
+      atemschutz_due: [{ id: 't', name: 'Weber', reason: 'contact' }] } as unknown as KarteAppProps['running'][number]] })
+    const chip = document.querySelector('[data-karte-running-chip]')!
+    expect(chip.querySelector('b')!.parentElement!.textContent).toBe('Zimmerbrand')
+    // the count is a part of its own beside the address: only the address is ever cut
+    const count = chip.querySelector('[class*=alarmCount]')!
+    expect(count.textContent).toBe('1 Alarm')
+    expect(count.nextElementSibling!.tagName).toBe('SMALL')
+    expect(count.nextElementSibling!.textContent).toMatch(/^· Schlossgasse 9/)
   })
 
   it('keeps no dot with nothing running and no alarm to take', async () => {

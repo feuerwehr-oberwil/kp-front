@@ -193,7 +193,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
                   ))}
                 </>
         ) : (
-          <>
+          <div className="sym-all">
             {sheetTools.length > 0 && (
               <section>
                 <div className="sym-ghead">{appConfig.copy.addSheet.tools}</div>
@@ -223,7 +223,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
                 )}
               </Fragment>
             ))}
-          </>
+          </div>
         )}
       </div>
     </Overlay>

@@ -1,7 +1,7 @@
 /**
  * The Karte's runtime images — the ones no sprite carries, because we draw them ourselves: the
  * SDF arrowheads of annotated polylines (`draw-arrow`, `draw-arrow-stop`) and the tinted point
- * symbols of the Leitungskataster layers (`icon-<layerId>` and its `-night` variant).
+ * symbols of the Leitungskataster layers (`icon-<layerId>` and its `-night` and `-sat` variants).
  *
  * ⚠️ WHEN they are registered is the whole problem this module exists for (3am test on staging,
  * 25.09.2026: «Image "icon-lk-hydrant" / "icon-lk-pv" / "draw-arrow" could not be loaded» on
@@ -34,53 +34,69 @@ export const ARROW_IDS = ['draw-arrow', 'draw-arrow-stop'] as const
 
 /** The point icons are rasterised at this size, pixelRatio 2 (MapLayers' layout scales them). */
 export const POINT_ICON_PX = 64
-/** the white plate's radius, as a share of the icon's box (the rest is the outline's room) */
-const PLATE_R = 0.47
-/** The plate's diameter on screen (CSS px) as [zoom, px] stops: ≈ 14 px from z16 on, ≈ 9 px at
- *  z15 and below. Owner, 30.11.2026 (pick B): at ≈ 24 px the hydrants covered the streets at z16;
- *  the plate itself stays (UX journeys, 25.11.2026 · B2·52). */
-const PLATE_PX_STOPS = [15, 9, 16, 14] as const
-/** `icon-size` that draws the plate `px` wide: at size 1 the pixelRatio-2 picture is
- *  POINT_ICON_PX / 2 CSS px, and the plate 2 · PLATE_R of that */
-const sizeFor = (px: number) => px / (POINT_ICON_PX * PLATE_R)
-/** MapLayers' `icon-size` of a point symbol, as [zoom, scale] stops – PLATE_PX_STOPS in scale. */
-export const POINT_ICON_SIZE_STOPS = [
-  PLATE_PX_STOPS[0], sizeFor(PLATE_PX_STOPS[1]), PLATE_PX_STOPS[2], sizeFor(PLATE_PX_STOPS[3]),
-] as const
-/** The plate's radius on screen (CSS px) at `zoom` – where a line end on an Ebene's point stops
+/** How far the sign reaches from its centre, as a share of the icon's box: the FKS hydrant's ring */
+const SIGN_R = 25 / 64
+/** MapLayers' `icon-size` of a point symbol, as [zoom, scale] stops: the hydrant's ring is ≈ 5 px
+ *  wide at z15.5, 10 px at z16.5 and 14 px from z18 on. Small on purpose – a district's hydrants
+ *  must not cover the streets. */
+export const POINT_ICON_SIZE_STOPS = [14, 0.12, 15.5, 0.2, 16.5, 0.4, 18, 0.56] as const
+/** The sign's radius on screen (CSS px) at `zoom` – where a line end on an Ebene's point stops
  *  and how far the magnet reaches for it (components/mapMagnetTargets, MapView · layerPoint).
- *  Linear between the stops and clamped outside them, as MapLibre interpolates. */
-export function pointPlateRadiusPx(zoom: number): number {
-  const [z0, px0, z1, px1] = PLATE_PX_STOPS
-  return (px0 + (px1 - px0) * Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)))) / 2
+ *  Linear between the stops and clamped outside them, as MapLibre interpolates; at size 1 the
+ *  pixelRatio-2 picture is POINT_ICON_PX / 2 CSS px. */
+export function pointSignRadiusPx(zoom: number): number {
+  const stops = POINT_ICON_SIZE_STOPS
+  let scale: number = stops[1]
+  for (let i = 2; i < stops.length; i += 2) {
+    const z0 = stops[i - 2], s0 = stops[i - 1], z1 = stops[i], s1 = stops[i + 1]
+    if (zoom > z0) scale = s0 + (s1 - s0) * Math.min(1, (zoom - z0) / (z1 - z0))
+  }
+  return (POINT_ICON_PX / 2) * SIGN_R * scale
 }
 
 /** One registered variant of a Leitungskataster point symbol. */
 export interface PointIconVariant { id: string; svg: string }
 
+/** the line width of an outlined shape (a hydrant's ring), in a box of 64: the pack's own ≈ 2
+ *  vanishes at ≈ 12 px on screen */
+const SIGN_LINE = 6
+/** the white border around every shape on the satellite, in the same box: ≈ 0.7 px on screen */
+const SIGN_BORDER = 3.5
+const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b[^>]*>/g
+
 /**
- * The point symbol ON A WHITE PLATE, so it reads as a hydrant and not as a dot (owner pick UX
- * journeys, 25.11.2026 · B2·52: «hydrants are tiny blue dots» – four walks did not read them as
- * hydrants). The station's own symbol in the layer's colour fills 3/4 of a white disc. A thin dark
- * outline (≈ 0.6 px on screen from z16 on) keeps the disc off a light street in day mode; there is
- * no drop shadow since the plate shrank to ≈ 14 px (owner, 30.11.2026: the hydrants dominated the
- * map). Day and night alike – the pack's art keeps its white ground at night, like every placed
- * symbol. MapLayers sizes the picture through POINT_ICON_SIZE_STOPS. `tinted` is the symbol's own
- * <svg>, already in its colour.
+ * The station's own symbol, bare in the layer's colour. Nothing stands behind it: a white plate
+ * is louder than the Einsatz, above all at night. Outlined shapes get a heavier line so the sign
+ * reads at map size. `bordered` puts a thin white border around every shape, for
+ * the satellite, where blue on trees and roofs is lost.
  */
-function onPlate(tinted: string): string {
+function mapSign(raw: string, color: string, bordered = false): string {
   const S = POINT_ICON_PX
-  const r = S * PLATE_R        // the plate: ~94 % of the box, the rest is the outline's room
-  const inner = r * 1.5        // the symbol's own box inside it (its ring fills ~2/3 of that)
-  const at = (S - inner) / 2
-  // the outline: 2.5 of the 64 box ≈ 0.6 CSS px at the z16 size, and thinner zoomed out
+  const box = raw.match(/viewBox="([^"]+)"/)?.[1].split(/[\s,]+/).map(Number)
+  const unit = (box ? Math.max(box[2], box[3]) : S) / 64
+  const attr = (el: string, name: string) => el.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1]
+  const set = (el: string, name: string, value: string | number) => attr(el, name) === undefined
+    ? el.replace(/\s*\/?>$/, (end) => ` ${name}="${value}"${end.trim()}`)
+    : el.replace(new RegExp(`(\\s${name}=)"[^"]*"`), `$1"${value}"`)
+  const outlined = (el: string) => attr(el, 'fill') === 'none'
+  const sign = raw.replace(/#000000/gi, color)
+    .replace(SHAPE, (el) => outlined(el) ? set(el, 'stroke-width', SIGN_LINE * unit) : el)
+  const border = bordered && sign.replace(SHAPE, (el) => {
+    const own = attr(el, 'stroke') ? Number(attr(el, 'stroke-width') ?? 1) : 0
+    const wide = set(set(el, 'stroke', '#fff'), 'stroke-width', own + 2 * SIGN_BORDER * unit)
+    return outlined(el) ? wide : set(wide, 'fill', '#fff')
+  })
+  const nest = (svg: string) => svg.replace('<svg ', `<svg x="0" y="0" width="${S}" height="${S}" `)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">`
-    + `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="#fff" stroke="rgba(0,0,0,.25)" stroke-width="2.5"/>`
-    + tinted.replace('<svg ', `<svg x="${at}" y="${at}" width="${inner}" height="${inner}" `)
-    + '</svg>'
+    + (border ? nest(border) : '') + nest(sign) + '</svg>'
 }
 
-/** Every point-symbol image the given layers will ask for, day and night — pure, so the list the
+/** The image id a point layer draws with: the bordered day colour over the satellite (which has
+ *  no night version), else its night colour in night mode, else the day colour. */
+export const pointIconId = (l: { id: string; nightColor?: string }, night: boolean, satellite: boolean) =>
+  `icon-${l.id}${satellite ? '-sat' : night && l.nightColor ? '-night' : ''}`
+
+/** Every point-symbol image the given layers will ask for, day, night and satellite — pure, so the list the
  *  pre-registration walks and the list the missing-image resolver answers from can never disagree. A
  *  layer whose symbol the pack does not (yet) know yields nothing: its image is answered with the
  *  placeholder until the pack arrives. */
@@ -93,9 +109,10 @@ export function pointIconVariants(
     if (l.vectorKind !== 'point' || !l.symbol) continue
     const raw = byName[l.symbol]
     if (!raw) continue
-    const tint = (color: string) => onPlate(raw.replace(/#000000/gi, color))
-    out.push({ id: `icon-${l.id}`, svg: tint(l.color ?? '#000') })
-    if (l.nightColor) out.push({ id: `icon-${l.id}-night`, svg: tint(l.nightColor) })
+    const day = l.color ?? '#000'
+    out.push({ id: pointIconId(l, false, false), svg: mapSign(raw, day) })
+    if (l.nightColor) out.push({ id: pointIconId(l, true, false), svg: mapSign(raw, l.nightColor) })
+    out.push({ id: pointIconId(l, false, true), svg: mapSign(raw, day, true) })
   }
   return out
 }

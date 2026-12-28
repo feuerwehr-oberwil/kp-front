@@ -233,8 +233,9 @@ def http_lines() -> list[dict]:
         *[http_line(at(49.75) + timedelta(seconds=5 * i), "PUT", f"{base}/workspace", 409, ANDROID) for i in range(6)],
         http_line(at(50) + timedelta(seconds=40), "PUT", f"{base}/workspace", 200, ANDROID),
         # one 409 on the iPad, resolved at once: normal
-        http_line(at(55), "PUT", f"{base}/workspace", 409, IPAD),
-        http_line(at(55) + timedelta(seconds=1), "PUT", f"{base}/workspace", 200, IPAD),
+        # the same save, sent as what it changes
+        http_line(at(55), "PUT", f"{base}/workspace/changes", 409, IPAD),
+        http_line(at(55) + timedelta(seconds=1), "PUT", f"{base}/workspace/changes", 200, IPAD),
         # a long-poll the app itself cancelled: not an error
         http_line(at(56), "GET", f"{base}/journal", 499, IPAD),
         # a crash report that never reached the log

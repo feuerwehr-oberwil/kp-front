@@ -223,6 +223,20 @@ it('fills Ziel with the hydrant tapped inside a drawn area', async () => {
   }
 })
 
+it('a row of «Personen» switches the layer of its symbol back on', async () => {
+  const m = meta()
+  const rescue = { id: 'r1', kind: 'symbol', symbol: appConfig.symbols.rescueName, layer: appConfig.defaults.operationalLayerId, coord: [7.6, 47.5], label: 'Kind 2. OG' }
+  render(workspaceTree(m, { workspace: { entities: [rescue], layerState: [{ id: rescue.layer, visible: false, opacity: 1 }] } as unknown as Saved }).tree)
+  await settle()
+  const shown = () => (lastMap() as unknown as { isVisible: (id: string) => boolean }).isVisible(rescue.layer)
+  expect(shown()).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: /^Personen/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Kind 2\. OG/ }))
+  await settle()
+  expect(shown()).toBe(true)
+  expect((lastMap() as unknown as { selectedId: string }).selectedId).toBe('r1')
+})
+
 describe('(k) Koordinaten is a tool like any other', () => {
   const picking = () => (lastMap() as unknown as { picking: boolean }).picking
   const placing = () => (lastMap() as unknown as { placing: boolean }).placing

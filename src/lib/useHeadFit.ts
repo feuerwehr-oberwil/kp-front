@@ -28,7 +28,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
  * the priority, lowest first — the next Rapport's time (below), the weather, the Einsatzdauer, ↷
  * (grey and rarely wanted), the gaps, the actions' words, the word of the messages put aside, the
  * alarm's name, the Einsatz title (the pill
- * stays, as its glyph and marker, a closed Einsatz's lock among them), and last the «1?» count
+ * stays, as its glyph, its marker and its state word), and last the «1?» count
  * (the «?» stays). The pill is never the thing that gives: a pill squeezed below a readable width
  * counts as «does not fit» (`headCrowded`).
  * ⚠️ The actions' words fold TOGETHER and never leave (button sweep audit, owner pick 24a,
@@ -175,7 +175,9 @@ export function useHeadFit(
     const on = () => { if (ref.current) fitNow(ref.current) }
     window.addEventListener('resize', on)
     // fonts arriving late change every width in the bar
-    void document.fonts?.ready.then(() => { if (!last.current?.fonts) on() })
+    // ⚠️ asked only while they load: reading `ready` lays the page out there and then, and the
+    // surface that just mounted had dirtied it again (644 elements per Checkliste)
+    if (!last.current?.fonts) void document.fonts?.ready.then(() => { if (!last.current?.fonts) on() })
     // …and so does a chip coming or going inside the pill (a sync chip, the ÜBUNG marker): the
     // bar's own renders do not see those. Child lists only — the clock's text ticks every second.
     const mo = typeof MutationObserver === 'undefined' || !ref.current ? null : new MutationObserver(on)

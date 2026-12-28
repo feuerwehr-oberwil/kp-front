@@ -56,7 +56,9 @@ is a genuine minimum. What grows is **uploaded plans and incident media** in the
 volume – size the disk from that, not from the application. The Replay's snapshots live there
 too. Every save keeps one gzipped copy of the incident: about 100 MB for a 24-hour Einsatz of
 normal size, and a few GB for a Grossereignis
-([`testing/fat-incident.md`](testing/fat-incident.md)).
+([`testing/fat-incident.md`](testing/fat-incident.md)). The app files of the last 20 builds are there too
+(`app-files/`, 5–30 MB): updates reach the devices as patches of them. That folder is never in a backup,
+and you can delete it at any time – the next update then loads whole files.
 
 **Use an SSD, and do not run this from a microSD card or a USB stick.** Postgres writes
 continuously even when nobody is using the app, and cheap flash fails by silent corruption
@@ -293,7 +295,7 @@ Do it in this order. Steps 3 and 4 are the ones people discover afterwards.
    per-source login throttle keys every request on the proxy's address instead of the real
    client (the backend warns at startup about that shape). **Integration
    credentials do not belong here** – Divera, Traccar, Web Push, STT, CARTO, the webhook secrets
-   and the monitor ping go into `/admin` → Anbindungen, encrypted in the deployment's own
+   and the monitor ping go into `/admin` → Verbindungen, encrypted in the deployment's own
    database and changeable without a redeploy (§4).
 
 6. **Deploy, then verify two URLs, not one.**
@@ -384,7 +386,7 @@ the refresh above and overwrites whatever was tested there.
   green. `SEED_PIN` only lets the empty first boot come up; after the copy the accounts exist.
 - **What the refresh cuts**, in the same transaction as the restore: prod's push subscriptions
   (every Divera alarm staging polls would otherwise reach the crew's phones a second time),
-  `alarms.webhooks`, and the stored copies of the credentials listed above. It also renames the
+  `alarms.webhooks`, the agent keys, and the stored copies of the credentials listed above. It also renames the
   app to «KP Staging». And it empties the Einsatz-Ablage and Objektbesuche destinations and
   deletes the `sharepoint_export_*` write registration: staging's own scheduler would otherwise
   file into prod's SharePoint and could replace a Rapport version there. The cuts live in
@@ -412,7 +414,7 @@ the refresh above and overwrites whatever was tested there.
 | What | Where | Who |
 |------|-------|-----|
 | Host + boot secrets | `.env` (env vars) | operator, at deploy time |
-| Integration credentials | `/admin` → Anbindungen, encrypted in the DB – **or** `.env`, which wins | operator or technical deployment owner, any time |
+| Integration credentials | `/admin` → Verbindungen, encrypted in the DB – **or** `.env`, which wins | operator or technical deployment owner, any time |
 | Station config + assets | forms at `/admin`, writing the DB/reference store directly; or a private config/data repo → CLI, for config as code | technical deployment owner |
 | Per-incident settings | in-app | any user, during an incident |
 
@@ -429,7 +431,7 @@ automatically. For a managed Postgres, set `DATABASE_URL` directly instead. Set 
 Seventeen of the optional variables in `.env.example` – every Divera, Traccar, Web Push,
 speech-to-text and webhook setting, plus `CARTO_API_KEY`, `PRINT_AGENT_SECRET` and
 `HEALTHCHECK_PING_URL` – can
-instead be set at `/admin` → **Anbindungen**, stored encrypted in this deployment's own database
+instead be set at `/admin` → **Verbindungen**, stored encrypted in this deployment's own database
 and applied **without a restart**. `SETUP.md` §5 is the operator's version, including which
 variables deliberately stay env-only and why; `API.md` has the endpoints.
 
@@ -582,7 +584,7 @@ to one that is merely broken – an app answering 503 because its disk is full s
 wrong, and the compose healthcheck has no consumer that alerts anybody.
 
 The app has a **dead-man's switch** built in and switched off. Point `HEALTHCHECK_PING_URL` at a
-ping URL (healthchecks.io is free and enough) – at `/admin` → **Anbindungen**, where it takes
+ping URL (healthchecks.io is free and enough) – at `/admin` → **Verbindungen**, where it takes
 effect immediately, or in `.env`, which wins and locks the field (§4) – and it pings **every 60 s**
 after its database and storage readiness checks succeed (`backend/app/scheduler.py` – the
 heartbeat job is registered with `seconds=60`). Failed or timed-out checks withhold the ping.
@@ -794,7 +796,7 @@ what makes the data usable:
   account is locked out, with no way to tell that from "wrong PIN".
 - It **derives the key every stored integration credential is encrypted under** (§4). Under a
   different `SECRET_KEY` those rows cannot be opened at all: Divera, Traccar, Web Push, STT, both
-  webhook intakes and the monitor ping report themselves in «Anbindungen» as
+  webhook intakes and the monitor ping report themselves in «Verbindungen» as
   «unlesbar, bitte neu setzen» and stay off until somebody types each one in again. That is
   deliberately loud rather than silent – an undecryptable value is never shown as merely
   "not configured" – but it is still every integration down at once.
@@ -865,7 +867,7 @@ producing files. It prints the command that fixes what it finds. It is the same 
   and deactivates everyone not in it, so run it with the *target* deployment's `SECRET_KEY` and
   `DATABASE_URL` (`CONFIGURATION.md` §9g has the exact invocation and the caveats). On a
   Docker-only host it needs no toolchain either:
-  `docker compose exec app uv run python -m app.reset_roster`. Check `/admin` → Anbindungen in
+  `docker compose exec app uv run python -m app.reset_roster`. Check `/admin` → Verbindungen in
   the same pass: the stored credentials are encrypted under a key derived from that same value,
   and they will be showing «unlesbar» (§6).
 - **`ADMIN_SECRET` is lost – nobody can open `/admin`:** this one is **not** a

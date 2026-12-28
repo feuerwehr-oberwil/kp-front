@@ -120,8 +120,8 @@ async def test_the_copys_date_never_confirms_another_coding(client: httpx.AsyncC
     assert "last-modified" not in first.headers
     # a date a client could only have from the copy (later than the file) confirms no coding
     later = "Fri, 01 Jan 2100 00:00:00 GMT"
-    br = await client.get("/assets/App.js", headers={"Accept-Encoding": "br", "If-Modified-Since": later})
-    assert br.status_code == 200
+    br, body = await _wire(client, "/assets/App.js", {"Accept-Encoding": "br", "If-Modified-Since": later})
+    assert (br.status_code, body) == (200, BR)
 
 
 @pytest.mark.parametrize("accept_encoding", ["br", "identity"])

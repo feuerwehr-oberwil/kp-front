@@ -160,6 +160,12 @@ def _matches_declared_type(content_type: str, head: bytes) -> bool:
     return prefix is None or head.startswith(prefix)
 
 
+def declared_type(label: str | None) -> str:
+    """The upload's media type without its parameters: Chrome labels a recording
+    `audio/webm;codecs=opus`, and the type rules (and get_media) know the bare `audio/webm`."""
+    return (label or "").split(";")[0].strip().lower() or "application/octet-stream"
+
+
 def stored_extension(kind: str, content_type: str, head: bytes) -> str:
     """The extension an upload is stored under, after the type rules (415 otherwise):
     `content_type` is on the allowlist of its `kind`, and `head` – the first bytes of the body –
@@ -206,7 +212,7 @@ async def upload_media(
     if upload_id and (stored := await _uploaded(db, incident_id, upload_id)):
         return _media_body(stored)
 
-    content_type = file.content_type or "application/octet-stream"
+    content_type = declared_type(file.content_type)
     # Peek the first chunk before allocating storage: the type rules read it.
     first = await file.read(_CHUNK)
     key = storage.new_key(f"media/{incident_id}", stored_extension(kind, content_type, first))

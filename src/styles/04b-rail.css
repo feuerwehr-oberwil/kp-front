@@ -76,7 +76,7 @@
    so «Einklappen» reads the same on both sidebars. */
 .rail-exp { display: flex; align-items: center; gap: 8px; height: 46px; flex: none; border: 0; background: transparent;
   border-radius: var(--r-sm); color: var(--ink-faint); cursor: pointer; font: inherit; font-size: var(--fs-2); font-weight: var(--fw-bold);
-  padding: 0; width: 100%; margin-bottom: 2px; transition: background .14s var(--ease), color .14s var(--ease); }
+  padding: 0; width: 100%; margin-bottom: 2px; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .rail:not(.expanded) .rail-exp, .rail.dragging .rail-exp { justify-content: center; }
 @media (hover: hover) {
   .rail-exp:hover { background: var(--hover); color: var(--ink); }
@@ -111,7 +111,7 @@
    longer, darker pill under the finger (`:active`) and for the whole drag (`.drag`), so the hand
    can see it has the handle. */
 .rail-grip::after { content: ""; width: 4px; height: 20px; border-radius: var(--r-pill); background: var(--border);
-  transition: background .14s var(--ease), opacity .14s var(--ease), height .14s var(--ease); }
+  transition: background-color .14s var(--ease), opacity .14s var(--ease), height .14s var(--ease); }
 :is(.rail-grip:active, .rail-grip.drag)::after { height: 48px; }
 /* …and with a mouse it is not drawn until the pointer is on the rail (or the grip has focus): a
    handle that shows where the hand is, the way a desktop split view's does. Touch has no hover, so

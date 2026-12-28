@@ -37,6 +37,7 @@ jobs:
       ADMIN_SECRET: 'ci-only-admin-secret-not-a-credential'
       ALARM_WEBHOOK_SECRET: 'ci-only-fleet-secret-not-a-credential'
       COMPOSE_FILE: docker-compose.yml
+      OPEN_METEO_URL: '' # no real wind in a picture – see ci.yml · «Performance walk»
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

@@ -245,6 +245,7 @@ def test_only_complete_blobs_are_pinned(backup_root, tmp_path):
     (backup_root / ".readycheck-partial").write_bytes(b"probe")
     (backup_root / "backups").mkdir()
     (backup_root / "backups" / "pre-migrate.sql.gz").write_bytes(b"prior dump")
+    storage.put_bytes("app-files/files/App-aaaaaaaa.js.gz", b"the app's own code", durable=False)
     destination = tmp_path / "pinned"
     with storage.backup_guard():
         backup.pin_blobs(destination)

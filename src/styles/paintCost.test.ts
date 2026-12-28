@@ -4,7 +4,9 @@
 //     picks 27.11.2026 by day and 30.11.2026 at night – no map ghosting through the bars), and no sheet, dialog or card
 //     on that glass spells out a blur of its own (only the see-through scrims and heads may);
 //   · the Plan's open-drawing dashes step at the Karte's cadence (lib/draftAnts), not at 60 Hz;
-//   · the Karte's «Einsatz läuft» dot pulses a few times, never forever, inside the blurred bar.
+//   · the Karte's «Einsatz läuft» dot pulses a few times, never forever, inside the blurred bar;
+//   · a tile that turns its colour does not move an invisible background as well;
+//   · the ring a ↶ puts on a Karte marker fades on the compositor.
 import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DRAFT_ANTS, DRAFT_ANTS_STEP, DRAFT_ANTS_TICK_MS } from '../lib/draftAnts'
@@ -114,5 +116,31 @@ describe('the «Einsatz läuft» dot', () => {
     const frames = /@keyframes koPulse\s*\{([\s\S]*?\})\s*\}/.exec(css)?.[1] ?? ''
     expect(frames).toMatch(/opacity/)
     expect(frames).not.toMatch(/(?:^|[\s,])(?:from|to|0%|100%)\s*[{,]/)
+  })
+})
+
+// `transition: background` animates the shorthand's position too: the minifier writes `background:
+// transparent` as `0 0`, a `var()` fill stands at `0% 0%`, and between the two the browser ran a
+// transition nobody can see – in the Chromium trace of a surface switch the only one that could not
+// go to the compositor, 8–9 frames of style, paint and commit for each tile tapped.
+// Nothing else of the shorthand fades here: a pressed tile's gradient comes at once either way.
+describe('a transition names the fill it fades', () => {
+  it('says background-color, not the shorthand', () => {
+    const shorthand = sheets.filter((f) => !f.startsWith('src/admin/')).flatMap((f) =>
+      [...read(f).matchAll(/transition(?:-property)?\s*:[^;}]*/g)].filter((m) => /\bbackground\b(?!-)/.test(m[0])).map((m) => `${f}: ${m[0]}`))
+    expect(shorthand).toEqual([])
+  })
+})
+
+describe('the ring of a ↶ on the Karte', () => {
+  const css = read('src/styles/03-map.css')
+
+  it('fades by opacity alone, at the beats of the shared ring', () => {
+    const [, name] = /animation:\s*([\w-]+)\s+1\.9s\s+ease-out\s+1;/.exec(ruleBody(css, '.marker.step-flash::after')) ?? []
+    const frames = (sheet: string, n: string) => new RegExp(`@keyframes ${n}\\s*\\{((?:[^{}]*\\{[^{}]*\\})*)`).exec(sheet)?.[1] ?? ''
+    const own = frames(css, name)
+    expect([...own.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1].trim())).toEqual(['opacity: 1;', 'opacity: 0;'])
+    const beats = (f: string) => [...f.matchAll(/([\d%, ]+)\{/g)].map((m) => m[1].trim())
+    expect(beats(own)).toEqual(beats(frames(read('src/styles/02-base.css'), 'ui-flash-ring')))
   })
 })

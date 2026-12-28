@@ -32,18 +32,26 @@ overrides:
   # cancellation bypass, fixed in 14.0.2 (31.10.2026). workbox-build still asks for ^11.
   glob@11: "^14.0.3"
   # Mutation tooling only (Stryker pins ~10.2): GHSA-g3hv-75wg-m249 (pattern DoS, fixed in 11.0.1)
-  # and GHSA-c859-jr93-m5j4 (escape, fixed in 11.0.8), added 22.12.2026. Stryker calls `minimatch`
-  # and `Minimatch` only, and 11 has both.
-  "@stryker-mutator/core>minimatch": "^11.0.8"
+  # and GHSA-c859-jr93-m5j4 (escape, fixed in 11.0.8), added 22.12.2026; GHSA-3924-r96c-gp9w (low,
+  # fixed in 11.0.10), 25.12.2026. Stryker calls `minimatch` and `Minimatch` only, and 11 has both.
+  "@stryker-mutator/core>minimatch": "^11.0.10"
   # Build tooling (vite › terser): GHSA-6jpm-p5cq-9q44, input sourcemap sourcesContent leak,
   # fixed in 5.51.3 (01.12.2026).
   terser: ">=5.51.3"
+  # Build tooling only (@capacitor/cli pins ^7.5): 18 advisories of 24.12.2026 for extracting a
+  # hostile archive, fixed in 8.0.2. The CLI calls `extract` only, on its own templates.
+  "@capacitor/cli>tar": "^8.0.2"
 
 # ── Audit exceptions ────────────────────────────────────────────────────────────
 # None since 22.12.2026. One advisory, one reason, one expiry:
 #   auditConfig:
 #     ignoreGhsas:
 #       - GHSA-xxxx-xxxx-xxxx   # why this repo is not exposed; until <date>
+
+# Two TypeScript versions, on purpose (25.12.2026). `typescript-native` is TypeScript 7: it gives the
+# `tsc` command, about 10x faster. `typescript` is Microsoft's side package of version 6 (`tsc6`):
+# ESLint, openapi-typescript and our tests import its API, and typescript-eslint takes no 7 yet
+# (it declares <6.1). When all of them take 7, go back to one `typescript` entry.
 
 # openapi-typescript 7 declares typescript ^5. It only writes src/lib/api/schema.d.ts (`just
 # openapi`) and runs fine on 6 (checked 23.10.2026); drop this once it declares 6.

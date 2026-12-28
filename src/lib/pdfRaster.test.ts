@@ -14,7 +14,7 @@ const cleanup = vi.fn()
 const getViewport = vi.fn(({ scale }: { scale: number }) => ({ width: A1_W * scale, height: A1_H * scale }))
 const getPage = vi.fn(() => Promise.resolve({ getViewport, render, cleanup }))
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage }), destroy: () => Promise.resolve() }),
 }))

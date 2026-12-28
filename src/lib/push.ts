@@ -84,6 +84,33 @@ function stampRegistered(): boolean {
   return true
 }
 
+/** How this page's web registration stands (`ensurePushSubscription`), for the Karte's sign to read:
+ *  `failed`: the browser gave no subscription, or its new one never reached the server. `unsure`: the
+ *  subscription it already held was not renewed, or there was nothing to try. */
+export type Registration = 'pending' | 'ok' | 'failed' | 'unsure'
+let registration: Registration | null = null
+/** the newest attempt: an older one that ends later says nothing any more */
+let registrationTry = 0
+const registrationListeners = new Set<() => void>()
+function setRegistration(next: Registration | null) {
+  registration = next
+  // called in the middle of a registration and of a clean-up: a listener's error must stop neither
+  for (const fn of registrationListeners) { try { fn() } catch (e) { console.error(e) } }
+}
+/** null: none was tried since the page started or since «Abmelden» */
+export const pushRegistration = () => registration
+export const onPushRegistration = (fn: () => void) => { registrationListeners.add(fn); return () => { registrationListeners.delete(fn) } }
+
+/** Does this browser hold a subscription right now? Only looks, never subscribes. null: it cannot say
+ *  (no service worker yet). */
+export async function pushSubscribed(): Promise<boolean | null> {
+  try {
+    // getRegistration, not `.ready`, which waits forever without a worker
+    const reg = await navigator.serviceWorker.getRegistration()
+    return reg?.pushManager ? !!(await reg.pushManager.getSubscription()) : null
+  } catch { return null }
+}
+
 /** Idempotent per session; call after login and again after a permission grant. */
 export async function ensurePushSubscription(force = false, account?: string): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the
@@ -95,14 +122,21 @@ export async function ensurePushSubscription(force = false, account?: string): P
   if (attempted && !force) return false
   attempted = true
   if (readReadinessStore().optedOut) return false
+  const mine = ++registrationTry
+  // `failed` stands until a try goes through: a new one is no better before that
+  let result: Registration = registration === 'failed' ? 'failed' : 'unsure'
+  if (result !== 'failed') setRegistration('pending')
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false
     const key = await pushKey()
     if (!key) return false // deployment has no VAPID keys — push disabled
     const reg = await navigator.serviceWorker.ready
+    const held = await reg.pushManager.getSubscription()
+    // a new subscription counts for nothing until the POST below is through
+    if (!held) result = 'failed'
     const sub =
-      (await reg.pushManager.getSubscription()) ??
+      held ??
       (await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: b64ToUint8(key).buffer as ArrayBuffer,
@@ -111,12 +145,14 @@ export async function ensurePushSubscription(force = false, account?: string): P
     const json = sub.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false
     await apiPost('/api/push/subscriptions', { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
+    result = 'ok'
     return stampRegistered()
   } catch {
     return false // never let push plumbing break the app
   } finally {
     // «Mitteilungen ausschalten» tapped while this ran found nothing to drop yet: what was registered since goes too
     if (readReadinessStore().optedOut) await disablePush()
+    if (mine === registrationTry) setRegistration(result)
   }
 }
 
@@ -127,9 +163,12 @@ export async function renewPushSubscription(): Promise<boolean> {
   if (isNativeApp()) return false // native renewal requires the signed-in POST already attempted by the row
   const sub = await currentSubscription()
   if (!sub) return false
+  const mine = registrationTry
   try {
     const r = await fetch('/api/push/subscriptions/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) })
-    return r.ok && stampRegistered()
+    if (!r.ok) return false
+    if (mine === registrationTry) setRegistration('ok')
+    return stampRegistered()
   } catch { return false }
 }
 
@@ -163,6 +202,8 @@ let optingOut: Promise<unknown> = Promise.resolve()
  *  token instead: the logout carries it to the server. */
 export async function forgetPushRegistration(timeoutMs: number): Promise<string | undefined> {
   attempted = false
+  registrationTry++
+  setRegistration(null)
   try {
     if (isNativeApp()) {
       setPushSession(null)

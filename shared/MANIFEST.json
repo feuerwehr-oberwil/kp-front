@@ -197,11 +197,27 @@
         },
         {
           "path": "shared/README.md",
-          "sha256": "67423a5d33bec3ecfcc95a6b055224b81882252d1a9ed7514ea6180fb0853a1c"
+          "sha256": "bb0da04a2f1ff02282f951d92dd156aee57b94ded1b9bd4bf3e2218e9e713127"
         },
         {
           "path": "backend/tests/test_shared_files.py",
           "sha256": "fe684e104dbf665224c219695d4c6543f1b3a2786ecc1777510465d58c539bdf"
+        }
+      ]
+    },
+    {
+      "id": "comment-check",
+      "title": "The check on new code comments",
+      "owner": "kp-front",
+      "question": "Do both repositories hold new comments to the same rule?",
+      "files": [
+        {
+          "path": "scripts/check_comments.py",
+          "sha256": "1d4e62970bd3e133fd04ae1a61e6857731ec3d84fefffa427fe5ebdc91225103"
+        },
+        {
+          "path": "backend/tests/test_check_comments.py",
+          "sha256": "d16e20bd1f25818b5219c9248772afa586ebb755a5e108689861a3da124c55c0"
         }
       ]
     }

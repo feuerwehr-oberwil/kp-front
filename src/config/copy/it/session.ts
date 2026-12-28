@@ -75,6 +75,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     available: 'Nuova versione pronta',
     hint: 'Attivo al prossimo avvio – chiudere completamente l’app e riaprirla.',
     hintApply: 'Basta un tocco – l’app si ricarica brevemente.',
+    hintStore: 'Scaricala dallo store.',
     apply: 'Aggiorna ora',
     applying: 'Aggiornamento …',
     dismiss: 'Nascondi',

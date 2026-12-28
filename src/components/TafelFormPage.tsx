@@ -24,6 +24,7 @@ import { Button, IconButton } from './Button'
 import { TickRow } from './TickRow'
 import { WheelPopover } from './WheelPicker'
 import { Menu } from '../lib/overlays'
+import { markEscapeUsed } from '../lib/overlays/layer'
 import { BoardSignature } from './BoardSignature'
 import { ShellLoader } from './ShellLoader'
 import MiniKarte, { type MiniKarteProps } from './MiniKarte'
@@ -728,7 +729,7 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
       if (moved !== latest) onChange(moved)
     }
     const up = end(true), cancel = end(false)
-    const esc = (ev: globalThis.KeyboardEvent) => { if (ev.key === 'Escape') cancel() }
+    const esc = (ev: globalThis.KeyboardEvent) => { if (ev.key === 'Escape') { markEscapeUsed(ev); cancel() } }
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)

@@ -11,7 +11,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app import houses, storage
+from app import compact_reference, houses, storage
 from tests.test_building_facts import _login
 from tests.test_underground import _object, square
 
@@ -66,6 +66,14 @@ async def test_every_house_of_a_terraced_row_is_kept_apart_and_served(client, db
     assert body["geometry"]["type"] == "MultiPolygon" and len(body["geometry"]["coordinates"]) == 3
     again = (await client.get("/api/reference/houses", params={"have": body["fetchedAt"]})).json()
     assert again == {"enabled": True, "fetchedAt": body["fetchedAt"], "count": 3, "unchanged": True}
+
+    columns = (await client.get("/api/reference/houses", params={"form": "c1"})).json()
+    assert columns == {**body, "geometry": compact_reference.compact_geometry(body["geometry"])}
+    held = {"form": "c1", "have": body["fetchedAt"]}
+    assert (await client.get("/api/reference/houses", params=held)).json() == again
+    for accept in ("br", "gzip", "identity"):
+        r = await client.get("/api/reference/houses", headers={"Accept-Encoding": accept})
+        assert r.json() == body and r.headers["cache-control"] == "no-store"
 
 
 async def test_off_when_the_setting_is_empty(client, db_session, editor, monkeypatch):

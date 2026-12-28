@@ -91,6 +91,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .agent_context import current_agent
 from .config import Settings, settings
 
 logger = logging.getLogger(__name__)
@@ -708,7 +709,11 @@ async def set_value(
         row.value_encrypted = blob
         row.updated_by = actor_id
         row.updated_at = datetime.now(UTC)
-    db.add(IntegrationCredentialAudit(name=name, action=action, source=source, actor_id=actor_id))
+    db.add(
+        IntegrationCredentialAudit(
+            name=name, action=action, source=source, actor_id=actor_id, agent=current_agent.get()
+        )
+    )
     await db.flush()
     invalidate()
     await load(db, force=True)
@@ -731,7 +736,11 @@ async def clear(db: AsyncSession, name: str, *, actor_id: uuid.UUID | None, sour
             f"«{f.label}» wird von der Server-Umgebung vorgegeben ({f.env} in .env) und lässt sich hier nicht ändern."
         )
     await execute_dml(db, delete(IntegrationCredential).where(IntegrationCredential.name == name))
-    db.add(IntegrationCredentialAudit(name=name, action="cleared", source=source, actor_id=actor_id))
+    db.add(
+        IntegrationCredentialAudit(
+            name=name, action="cleared", source=source, actor_id=actor_id, agent=current_agent.get()
+        )
+    )
     await db.flush()
     invalidate()
     await load(db, force=True)

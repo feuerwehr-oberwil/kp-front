@@ -15,3 +15,7 @@ export function publishHeight(name: string): (el: HTMLElement | null) => (() => 
     return () => { ro?.disconnect(); root.removeProperty(name) }
   }
 }
+
+/** The card under the Karte home's bar: the toasts stand under it, not on its head (08-toasts /
+ *  15-mobile · `--nudge-reserve`). */
+export const nudgeHeight = publishHeight('--nudge-h')

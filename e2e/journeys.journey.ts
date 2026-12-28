@@ -54,7 +54,7 @@ async function open(page: Page, baseURL: string, name: string, { viaKiosk = fals
 /** a workspace save, whichever route it takes: the whole document, or the trupp / record slice
  *  (an editor's Trupp-only save goes the slice since 18.10.2026 — counting `/workspace` alone
  *  would read that as «no saves») */
-const isSave = (x: { method: string; path: string }) => x.method === 'PUT' && /\/workspace(\/(trupps|record))?$/.test(x.path)
+const isSave = (x: { method: string; path: string }) => x.method === 'PUT' && /\/workspace(\/(trupps|record|changes))?$/.test(x.path)
 
 /** what the live follow DOWNLOADED: the workspace reads that carried the blob. On a walk with one
  *  device every one of them is this device's own save coming back — which the follow no longer
@@ -65,14 +65,15 @@ function recordFollowPulls(r: Results, reqs: { method: string; path: string; byt
   r.set('workspace_pull_kb', pulls.reduce((a, x) => a + x.bytes, 0) / 1024, 'kb')
 }
 
-const railButton = (page: Page, label: string) => page.locator('nav.navrail').getByRole('button', { name: label, exact: true })
+// (the Rapport's name carries its open count: «Rapport · 4 noch offen»)
+const railButton = (page: Page, label: string) => page.locator('nav.navrail').getByRole('button', { name: new RegExp(`^${label}(?: ·|$)`) })
 
 /** the surface is on: the app is in its mode and its rail button is the pressed one (Gebäude and
  *  Tafel share the mode `plans`) */
 const surfaceOn = async (page: Page, label: string, mode: string) => {
   const on = await page.waitForFunction(([l, m]) => {
     if (!document.querySelector('.app')?.classList.contains(`mode-${m}`)) return false
-    return [...document.querySelectorAll('nav.navrail button[aria-pressed="true"]')].some((b) => (b.getAttribute('aria-label') || b.textContent || '').trim() === l)
+    return [...document.querySelectorAll('nav.navrail button[aria-pressed="true"]')].some((b) => (b.getAttribute('aria-label') || b.textContent || '').split(' ·')[0].trim() === l)
   }, [label, mode] as const, { polling: POLL_MS, timeout: 30_000 }).then(() => true, () => false)
   if (on) return
   const seen = await page.evaluate(() => ({

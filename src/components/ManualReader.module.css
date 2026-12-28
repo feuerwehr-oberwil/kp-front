@@ -113,5 +113,5 @@
 @media (--phone) { .dv-head h2 { font-size: var(--fs-3); } }
 .dv-head p { margin: var(--sp-1) 0 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
 .dv-chapters { list-style: none; margin: 0; padding: 0; }
-.dv-chapters li + li { border-top: 1px solid var(--border-soft); }
+.dv-chapters li:where(:not(:first-child)) { border-top: 1px solid var(--border-soft); }
 /* (the chapter's number is the reader's step number, `.mn-num` above – a place in a list) */

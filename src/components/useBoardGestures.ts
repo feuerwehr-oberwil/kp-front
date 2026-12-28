@@ -3,6 +3,7 @@ import type { BoardAnno, BoardTool } from '../types'
 import { isMarqueeTap, marqueeContains } from '../lib/marquee'
 import { createTapDragZoom, type OneFingerZoom, type TapSample, type TapZoomAction } from '../lib/tapDragZoom'
 import { TAP_TOL_PX } from '../lib/useHoldToDrag'
+import { surfaceSettled } from '../lib/besideObject'
 import type { BoardRest } from '../lib/useBoardRest'
 
 interface BoardGesturesDeps {
@@ -19,12 +20,14 @@ interface BoardGesturesDeps {
   /** where «eingepasst» stands now (useBoardView) */
   restRef: RefObject<BoardRest>
   canvasRef: RefObject<HTMLDivElement | null>
-  boardRef: RefObject<HTMLDivElement | null>
-  mapY: (floor: number | undefined, y: number) => number
+  /** a stored point → client px */
+  toClient: (floor: number | undefined, x: number, y: number) => { x: number; y: number } | null
   /** dispatch a pointer-move to the active object-manipulation drag (chip/draw/vertex), if any */
   manipMove: (e: ReactPointerEvent) => void
   /** end every object-manipulation drag (chip/draw/vertex up — each no-ops if inactive) */
   manipUp: () => void
+  /** the storeys an object that is no line is shown on, as the Rahmen reads them */
+  shownOn: (a: BoardAnno) => (number | undefined)[]
 }
 
 /** Presses that never count toward the board's one-finger zoom: a control (a second tap on
@@ -52,11 +55,12 @@ const NOT_A_ZOOM_PRESS = 'button:not(.handle), input, textarea, select, a[href],
  * drag only after a still hold, lib/useHoldToDrag), and a pan never deselects – only a stationary
  * tap on empty board does (`panUp`).
  */
-export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp }: BoardGesturesDeps) {
+export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, toClient, manipMove, manipUp, shownOn }: BoardGesturesDeps) {
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
   const pan = useRef<{ x: number; y: number; px: number; py: number; obj: boolean; far: boolean } | null>(null)
+  /** what is down on the board now */
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map())
   const pinchDist = useRef<number | null>(null)
   const pinchMid = useRef<{ x: number; y: number } | null>(null)
@@ -127,17 +131,18 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
     // the lasso is ONE-SHOT, whatever the box caught (GESTURES.8, the Lage's onMarquee): back in
     // Auswahl, so a stray next finger pans the board instead of drawing another box
     setTool('pan')
-    const rect = boardRef.current?.getBoundingClientRect(); if (!rect || !rect.width) return
-    // project a normalized board point (x, y, floor) into client px; shared bounds test does the rest
-    const inBox = marqueeContains(r, ({ x, y, floor }: { x: number; y: number; floor: number | undefined }) => ({
-      cx: rect.left + x * rect.width, cy: rect.top + mapY(floor, y) * rect.height,
-    }))
+    if (!toClient(undefined, 0, 0)) return
+    // project a stored point (x, y, floor) into client px; shared bounds test does the rest
+    const inBox = marqueeContains(r, ({ x, y, floor }: { x: number; y: number; floor: number | undefined }) => {
+      const at = toClient(floor, x, y)
+      return { cx: at?.x ?? NaN, cy: at?.y ?? NaN }
+    })
     // anything LOCKED is click-through (its LockChip is the only door) — the lasso may neither
     // move, delete nor select it, exactly as on the Lage map (IncidentWorkspace · onMarquee)
     const ids = annos.filter((a) =>
       !a.locked && (a.kind === 'draw'
-        ? (a.pts ?? []).some(([x, y]) => inBox({ x, y, floor: a.floor }))
-        : inBox({ x: a.x ?? 0, y: a.y ?? 0, floor: a.floor })),
+        ? (a.pts ?? []).some(([x, y, floor]) => inBox({ x, y, floor: floor ?? a.floor }))
+        : shownOn(a).some((floor) => inBox({ x: a.x ?? 0, y: a.y ?? 0, floor }))),
     ).map((a) => a.id)
     // Exactly one caught → drop into the normal single-edit selection, so the object gets its
     // editor, its grips and its Löschen; a group of one has none of that (groupCentroid needs
@@ -206,6 +211,7 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   }
   const trackUp = (e: ReactPointerEvent) => {
     pointers.current.delete(e.pointerId)
+    if (!pointers.current.size) surfaceSettled()
     // here, not in stageUp: capture sees every release, also of a press the zoom never counted
     // (a create tool's, or one under a tap-to-place tool) — and that still breaks the pair
     applyTapZoom(e.type === 'pointercancel' ? tapZoom.cancel() : tapZoom.up(sample(e)))
@@ -266,5 +272,5 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
   const tapZoomPress = (e: ReactPointerEvent, allow: OneFingerZoom) =>
     applyTapZoom(allow.step || allow.drag ? tapZoom.down(sample(e), allow) : tapZoom.cancel())
 
-  return { marquee, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
+  return { marquee, pointers, stageDown, stageMove, stageUp, trackDown, trackUp, tapZoomPress, tapZoomOwns: tapZoom.owns, panFrom, stopPan }
 }

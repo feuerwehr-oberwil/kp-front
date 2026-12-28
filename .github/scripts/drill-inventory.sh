@@ -16,5 +16,5 @@ SQL
 
 docker compose run --rm --no-deps -T app sh -c '
   cd /data/storage
-  find . -mindepth 1 \( -name ".*" -o -path ./backups -o -path ./plan-tiles \) -prune -o -type f -exec sha256sum {} +
+  find . -mindepth 1 \( -name ".*" -o -path ./backups -o -path ./plan-tiles -o -path ./app-files \) -prune -o -type f -exec sha256sum {} +
 ' </dev/null | awk '{ print "file", $2, $1 }' | LC_ALL=C sort

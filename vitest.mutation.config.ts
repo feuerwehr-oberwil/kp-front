@@ -2,12 +2,14 @@
 // in beforeAll, after module constants were initialized, and reports false survivors. The
 // serverClock cache-prefix canary (docs/testing/ci.md) must kill all three static mutations.
 import { defineConfig } from 'vitest/config'
-import baseConfig from './vite.config.ts'
+import baseConfig from './vitest.config.ts'
 
 export default defineConfig((env) => {
   const base = baseConfig(env)
+  // Stryker brings its own pool and activates its mutants per process: no warm workers here
+  const { pool: _pool, isolate: _isolate, sequence: _sequence, maxWorkers: _maxWorkers, ...test } = base.test ?? {}
   return { ...base, test: {
-    ...base.test,
+    ...test,
     include: [
       'src/lib/atemschutz.test.ts',
       'src/lib/auditEventStore.test.ts',

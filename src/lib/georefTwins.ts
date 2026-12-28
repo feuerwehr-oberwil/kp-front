@@ -538,6 +538,8 @@ const BOARD_PLAN_ONLY = [
   // the Gebäude Grundriss (27.10.2026): a Wand's role and a Durchgang's wall link are
   // layout of the floor stack and mean nothing on the map
   'role', 'onWall',
+  // a freehand line's mark for the vertices added at the storey edges
+  'storeyEdges',
   // a Leitung's hose and Wassertransport assumptions, and the plain person on it — line
   // vocabulary, no symbol has them
   'hose', 'relay', 'person',

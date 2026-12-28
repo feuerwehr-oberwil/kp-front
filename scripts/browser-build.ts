@@ -4,7 +4,7 @@
 import type { Plugin } from 'vite'
 
 /** Loaded with `import()` behind `isNativeApp()` or `PHONE_APP` only, never in a browser. */
-const APPS_ONLY = /\/src\/(?:lib\/)?native\/|\/(?:NativePlanPill|NativeLoginUpdate|OfflineScreen)\.tsx$|\/node_modules\/@capacitor\//
+const APPS_ONLY = /\/src\/(?:lib\/)?native\/|\/(?:NativePlanPill|NativeLoginUpdate|OfflineScreen|DeviceSetupCard)\.tsx$|\/node_modules\/@capacitor\//
 const NOTHING = '\0kp-apps-only'
 
 /** In the browser's build every `import()` of such a file answers with one empty module. */

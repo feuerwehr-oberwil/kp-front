@@ -463,15 +463,18 @@ export function truppClockActions(deps: ClockDeps) {
    * payload carries nothing device-local, so the copies are byte-identical and the server keeps
    * one. Only `occurred_at` differs between observers, and the server keeps the first.
    *
-   * `notfall`: the deadline passed UNDER a Notfall (useAtemschutzAlarm · prevClock) — the same line,
+   * `notfall`: the deadline passed UNDER a Notfall (atemschutzAlarmLedger) — the same line,
    * as an alarm of its own under ids and words of its own (`…-nf`, «Atemschutz-Alarm (Notfall)»), so it
    * never dedupes against the rows above, nor folds into one of them in the Verlauf (repeatRuns).
+   * `run` from 2 on: the alarm of this turnus had ended, and what ended it was taken back — rows of
+   * their own, saying the alarm runs again.
    */
-  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
+  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false, run = 1) => {
     const tr = trupps.find((t) => t.id === id)
-    const rowId = alarmRowId('open', id, turnus, notfall)
+    const rowId = alarmRowId('open', id, turnus, notfall, run)
     const az = appConfig.copy.atemschutz
-    log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
+    const words = notfall ? az.notfall : az
+    log('warn', fillTemplate(run > 1 ? words.logAlarmAgain : words.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm', { id, status }, { observed: rowId })
   }
@@ -481,11 +484,11 @@ export function truppClockActions(deps: ClockDeps) {
    *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
    *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
    *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
-   *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
+   *  knows that, atemschutzAlarmLedger · endedBySetting), and the row says so instead of naming a reading.
    *  `end` a reading: the report that ended the line, made BEFORE the alarm was raised and
-   *  delivered after it (useAtemschutzAlarm · lateReport) — the row names that report with its own
+   *  delivered after it (atemschutzAlarmLedger · lateReport) — the row names that report with its own
    *  time (hunt 11.12.2026, kp-front-2). */
-  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading) => {
+  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading, run = 1) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
     // `alarmTrupps`, derived from the reopen ROW), while the restart is written into `trupps` by
@@ -510,7 +513,8 @@ export function truppClockActions(deps: ClockDeps) {
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
-    const restarted = !!tr?.contactRestartedAt && tr.contactRestartedAt === tr.lastContactTime
+    // (An alarm that ran FROM the restart is ended by a report like any other.)
+    const restarted = !!tr?.contactRestartedAt && tr.contactRestartedAt === tr.lastContactTime && tr.contactRestartedAt !== turnus
     // ⚠️ …and only the alarm that was STILL RUNNING at the reopen is ended by it (N4, 26.09.2026).
     // The alarm is keyed on the contact it ran from (`turnus`); if a later contact had come in
     // before the reopen — a Kontakt delivered late from an offline phone — THAT contact ended the
@@ -526,7 +530,7 @@ export function truppClockActions(deps: ClockDeps) {
       : end === 'setting' ? az.alarmClearedBySetting
       : late ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(late.t)) })
       : named
-    const rowId = alarmRowId('end', id, turnus, notfall)
+    const rowId = alarmRowId('end', id, turnus, notfall, run)
     log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })

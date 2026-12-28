@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the page's own colours before its styles arrive (index.html · theme-color) -->
+    <color name="page">#EEF3F7</color>
+    <color name="kp_red">#C62F22</color>
+    <color name="kp_amber">#B26A00</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="door_back">#1B2330</color>
+    <color name="door_button">#33415A</color>
+    <color name="door_text">#FFFFFF</color>
+</resources>

@@ -1186,7 +1186,7 @@ function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, min
  * activePlanId, activeModule, layerState, recent, weather, schemaVersion).
  * ⚠️ A key this build does not know is LOST: only mine's keys are carried, and mine is this build's
  * own payload, which never holds one. So a new key bumps WORKSPACE_SCHEMA_VERSION
- * (lib/workspaceManifest.json), and the server refuses the older build's save instead.
+ * (backend app/data/workspace_manifest.json), and the server refuses the older build's save instead.
  * (Same-object field-level edits remain LWW-mine for every collection except trupps, attendance,
  * shifts and the tactical objects — see mergeTrupp, mergeFields and mergeTacticalBodies.)
  *

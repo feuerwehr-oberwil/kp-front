@@ -36,6 +36,14 @@ const truppAnmelden = async (page: Page) => {
   await page.getByRole('dialog', { name: 'Trupp anmelden' }).waitFor()
 }
 
+/** the same sheet for a Trupp that is out: the last sortie as a list (TruppAnswers) */
+const truppWieder = async (page: Page) => {
+  const reenter = page.getByRole('button', { name: 'Wieder in den Einsatz', exact: true })
+  if (!await reenter.first().isVisible()) await page.getByRole('button', { name: /Draussen/ }).first().click()
+  await reenter.first().click()
+  await page.getByRole('dialog', { name: /: wieder in den Einsatz$/ }).waitFor()
+}
+
 /** Ten minutes past SHOT: the fat incident's Trupps inside are überfällig (5 min + 60 s Nachfrist),
  *  so the Atemschutz alarm row stands. The wall clock only moves forward, as it does in the field. */
 const overdue = async (page: Page) => {
@@ -104,7 +112,16 @@ const toolSearch = async (page: Page) => {
 const toolPlace = async (page: Page) => {
   await toolSearch(page)
   await page.getByText('Spreizer', { exact: true }).click()
-  await page.getByRole('dialog', { name: 'Spreizer' }).waitFor()
+  await page.getByRole('button', { name: 'Als Material erfassen' }).waitFor()
+}
+/** «Geräte» from the menu, a compartment open and its tool pointed at. */
+const toolSheet = async (page: Page) => {
+  await toolSearch(page)
+  await page.locator('.ip-switch-btn').first().click()
+  await page.getByText('Geräte', { exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Geräte' })
+  await sheet.getByRole('button', { name: /^Links, Rolladen Mitte/ }).first().click()
+  await sheet.getByText('Spreizer', { exact: true }).click()
 }
 
 const STATES: State[] = [
@@ -142,6 +159,7 @@ const STATES: State[] = [
   } },
   { name: 'trupp-anmelden-phone', device: PHONE, surface: 'atemschutz', then: truppAnmelden },
   { name: 'trupp-anmelden-phone-night', device: PHONE, surface: 'atemschutz', theme: 'night', then: truppAnmelden },
+  { name: 'trupp-wieder-phone', device: PHONE, surface: 'atemschutz', then: truppWieder },
   { name: 'symbol-editor-tablet', device: TABLET, surface: 'map', then: async (page) => {
     await mapDrawn(page)
     // the first symbol the fat incident places; a tap on it opens its editor
@@ -152,6 +170,8 @@ const STATES: State[] = [
   { name: 'geraete-suche-phone', device: PHONE, surface: 'mittel', then: toolSearch },
   { name: 'geraet-ort-phone', device: PHONE, surface: 'mittel', then: toolPlace },
   { name: 'geraet-ort-tablet', device: TABLET, surface: 'mittel', then: toolPlace },
+  { name: 'geraete-phone', device: PHONE, surface: 'mittel', then: toolSheet },
+  { name: 'geraete-tablet', device: TABLET, surface: 'mittel', then: toolSheet },
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
@@ -195,7 +215,7 @@ const STATES: State[] = [
   // outside world stays out of the shot, as in openKarte.
   { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
     const context = page.context()
-    await context.route('**/api/reference/objects', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
+    await context.route('**/api/reference/objects*', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
     for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
     await mapDrawn(page)
     await page.locator('.ip-switch-btn').click()

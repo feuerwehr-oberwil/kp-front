@@ -8,7 +8,7 @@
 
 import { useScreenBack } from './lib/useScreenBack'
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
 import { useLiveGeometryScope } from './lib/liveGeometry'
@@ -31,7 +31,7 @@ import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
-import { namedSurface, navStops } from './lib/navRail'
+import { navStops } from './lib/navRail'
 import { incident as demoIncident, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
@@ -51,7 +51,7 @@ import { isPresent } from './lib/attendanceIntervals'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
-import { isBottomSheet, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
+import { isBottomSheet, lanePanel, rectCenter, visibleWorkRect, type NudgeBox } from './lib/panelNudge'
 import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
@@ -88,7 +88,8 @@ import { useIncidentPlanBindings } from './lib/useIncidentPlanBindings'
 import { buildLabel } from './lib/buildInfo'
 import { consumeJustUpdated } from './lib/swUpdate'
 import { useIsPhone, useMediaQuery } from './lib/useIsPhone'
-import { PHONE_LANDSCAPE_QUERY } from './lib/breakpoints'
+import { useMeldungOpen } from './lib/useMeldung'
+import { PHONE_LANDSCAPE_QUERY, WIDE_QUERY } from './lib/breakpoints'
 import { onReachable } from './lib/connectivity'
 import { Splash } from './components/Splash'
 import { NavRail } from './components/NavRail'
@@ -133,7 +134,8 @@ import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib
 import { leitungOptions } from './lib/truppLines'
 import { useIncidentSync } from './lib/useIncidentSync'
 import { useTruppActions, LAGE_TARGET } from './lib/useTruppActions'
-import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { useObjectPlans, isSelectOnlySurface } from './lib/useObjectPlans'
+import { useOpenPlan } from './workspace/useOpenPlan'
 import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
@@ -156,7 +158,7 @@ import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
 import { useNextRapport } from './lib/nextRapport'
-import { isPhotoSheet, photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
+import { photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
 import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
 import { primeKeyboard } from './lib/keyboardPrime'
@@ -165,8 +167,7 @@ import type { NoteSize } from './types'
 import { TruppFinder } from './components/TruppFinder'
 import { chipSheet, counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
-import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
-import { useReopenBoundary } from './lib/useReopenBoundary'
+import { useReopenClocks } from './lib/useReopenClocks'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
@@ -174,10 +175,9 @@ import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normali
 import { useAbschluss } from './lib/useAbschluss'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
-import { createEditSettle, entityEditChanges, entityLogName, noteTextRow, type EditSettle } from './lib/entityEdit'
+import { useEntityTyping } from './lib/useEntityTyping'
 import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
-import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
@@ -216,18 +216,21 @@ import { useMediaOutbox } from './workspace/useMediaOutbox'
 import { useLifecycleElsewhere } from './workspace/useLifecycleElsewhere'
 import { usePresentation } from './workspace/usePresentation'
 import { isFollower } from './lib/presentation'
+import { useSplit } from './lib/useSplit'
+import { useOnHide } from './lib/useOnHide'
+import { SplitEdge } from './components/SplitEdge'
+import { keyMode, keysFor, moveToSide } from './lib/splitView'
+import { BesideMap, PageWidth } from './lib/pageWidth'
 import { MapRings, PresentationPill } from './components/Presentation'
 import { joinRefs, readsStrip } from './lib/laneVars'
 
-/** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
- *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
- *  it. Shared by the Rapportangaben logger and the Kroki symbol-edit logger — both write on
- *  every keystroke, and both would otherwise produce one row per character. */
 /** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
  *  (08-toasts · .as-link-shell, lib/laneVars) */
 const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
 /** the alarm a replayed picture draws its hose tags with: none (see `pictureAlarm`) */
 const NO_AZ_ALARM: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
+/** How long an edit of the Rapportangaben rests before its Verlauf row: a sentence being typed is ONE
+ *  edit, and the row is there when somebody reads the Verlauf a moment later. */
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
@@ -857,42 +860,12 @@ function IncidentWorkspaceView({
   // always-fresh keydown dispatcher — assigned every render (below, once all handlers exist) so
   // the single window listener never re-subscribes yet never closes over stale state.
   const hotkeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  /**
-   * The Verlauf row for EDITING a symbol on the Kroki, written once the editing stops.
-   *
-   * Same shape and the same reason as the Rapportangaben logger further down: the inspector
-   * writes on every keystroke, so a row per `patchEntity` would be a row per character typed
-   * into a name field. The base is the entity as it stood when the editing STARTED, and the
-   * line names what actually moved between those two points — per entity, so editing two
-   * symbols in the same four seconds stays two rows about two symbols.
-   *
-   * ⚠️ …and the window RE-ARMS while the sentence is still being written (04.09.) — see
-   * `createEditSettle` and `isTypingSymbolField`. A plain settle read every pause as «done» and
-   * put a half-typed Notiz on the Rapport three times.
-   */
-  // ⚠️ Built ONCE per mount, so the open windows survive a re-render. Its callbacks close over
-  // `log` from the render that first opened one — which is safe, and only because `log` writes
-  // through the ref-held journal store (useJournal · append is stable per mount).
-  const entityLogSettle = useRef<EditSettle<Entity> | null>(null)
-  /** Streamed keystrokes, per entity — the on-canvas note editor has no panel to read focus off
-   *  (`noteTextLive` is its only signal), so it says so here instead. */
-  const entityTypedAt = useRef(new Map<string, number>())
-  const noteEntityEdit = (before: Entity, after: Entity) => {
-    entityLogSettle.current ??= createEditSettle<Entity>({
-      ms: META_LOG_SETTLE_MS,
-      stillEditing: (id) => isTypingSymbolField()
-        || Date.now() - (entityTypedAt.current.get(id) ?? 0) < META_LOG_SETTLE_MS,
-      onSettled: (id, base, latest) => {
-        entityTypedAt.current.delete(id)
-        const changes = entityEditChanges(base, latest)
-        if (!changes.length) return
-        log('pen', fillTemplate(appConfig.copy.log.entityEdited, {
-          name: entityLogName(latest), changes: changes.join(', '),
-        }), 'symbol', undefined, id)
-      },
-    })
-    entityLogSettle.current.push(before.id, before, after)
-  }
+  // text typed into an object of the Karte, and the Verlauf row of every edit of one (lib/useEntityTyping)
+  const { entityEdited, nameTextLive, nameTextEnd, noteTextLive, noteTextEnd } = useEntityTyping({
+    current: () => liveViews().doc, setDocRaw, beginDrag, endDrag, dropDrag, steppedOver, locked: tacticalLocked, inEditorField: isTypingSymbolField,
+    emit: (op, payload) => emit(op, payload),
+    log: (text, id) => log('pen', text, 'symbol', undefined, id),
+  })
 
   // one place that edits a single map entity: a discrete undo step + the audit
   // emit, so every field edit (label/fields/notes/floor/count/rotation) is recorded
@@ -905,7 +878,7 @@ function IncidentWorkspaceView({
     const patched = (e: Entity): Entity => ({ ...(patch.label === undefined ? e : relabel(e, patch.label)), ...patch })
     commit((d) => {
       const before = d.entities.find((e) => e.id === id)
-      if (before) noteEntityEdit(before, patched(before))
+      if (before) entityEdited(before, patched(before))
       return { ...d, entities: d.entities.map((e) => (e.id === id ? patched(e) : e)) }
     })
     emit('entity.edit', { id, patch })
@@ -998,14 +971,21 @@ function IncidentWorkspaceView({
   // so the remembered one is ignored there: the lite shell renders whatever `mode` says and
   // has no rail to steer back with. Fresh loadPrefs(), not the module-level boot snapshot —
   // an in-session incident switch must see the mode the LAST workspace saved.
-  const [mode, setMode] = useState<WorkspaceMode>(() => initialMode(loadPrefs(), incidentMeta.id, asLink))
+  // `setPage` goes there as told; `setMode` is every jump («auf der Karte zeigen», a Verlauf row): to a
+  // Karte that stands beside the open page (useSplit, below) it only hands over the keyboard. The
+  // rail, the keys and Back use `setPage`, so «Karte» closes the page.
+  const [mode, setPage] = useState<WorkspaceMode>(() => initialMode(loadPrefs(), incidentMeta.id, asLink))
+  const setMode = useCallback((next: SetStateAction<WorkspaceMode>) => {
+    const beside = moveToSide(next === 'map' ? 'map' : 'page')
+    if (next !== 'map' || !beside) setPage(next)
+  }, [setPage])
   /** The Rapport is a surface now, so «open it» is «go there». Kept as a named helper because
    *  half a dozen entry points say it (Abschluss-Assistent, the print action, the return chip). */
   const openRapport = () => setMode('rapport')
   // «Karte verknüpfen» on a PHONE hops between the plan and the map — there is no room for the
   // two-pane split, so the app follows the mode instead of asking anyone to find the other
   // surface. This one line is the whole bridge; the mode itself lives in lib/georefMode.
-  useGeorefSurfaceBridge(setMode)
+  useGeorefSurfaceBridge(setPage)
   // «Ziel auf der Karte wählen» (lib/zielPick, owner pick M5a A, 18.11.2026): the «Karte» beside
   // the Ziel (the Trupp form, the card's Auftrag sheet) opens the surface the operator last stood on
   // – the Karte, or the Plan they came from – and an answer or «Abbrechen» brings the Trupps surface
@@ -1014,7 +994,7 @@ function IncidentWorkspaceView({
   const zielPick = useZielPick()
   const [zielSurface, setZielSurface] = useState<'map' | 'plans'>(mode === 'plans' ? 'plans' : 'map')
   if ((mode === 'map' || mode === 'plans') && mode !== zielSurface) setZielSurface(mode)
-  if (zielPick === 'back' && mode !== 'atemschutz') setMode('atemschutz')
+  if (zielPick === 'back' && mode !== 'atemschutz') setPage('atemschutz')
   useEffect(() => { if (mode !== 'map' && mode !== 'plans') endZielPick() }, [mode])
   // «Fertig»/«Schliessen»/Esc drop reference halves that never found their counterpart, and
   // the toast saying so must fire on WHICHEVER surface the exit happened — on a phone the
@@ -1192,9 +1172,6 @@ function IncidentWorkspaceView({
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
     incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, planDocs: resolvedPlanDocs, packBinding: offlinePack,
   })
-  // the Gebäude (floor-stack) document only exists once a building is picked; it sits
-  // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —
-  // the rail shows the two as one morphing tile (railPlanDocs below).
   // during replay the floor-stack tab follows the RECONSTRUCTED building, so the past
   // plan list matches the past state (Gebäude appears iff a building existed back then)
   const effBuilding = replayActive ? replayBuilding : building
@@ -1209,25 +1186,19 @@ function IncidentWorkspaceView({
   const effBands = replayActive ? (replayWs?.bands ?? []) : bands
   // during replay the Mittel log is reconstructed from the scrubbed-instant workspace blob
   const effMittel = replayActive ? ((replayWs?.mittel as MittelEntry[] | undefined) ?? []) : mittel
-  // The plan CATALOG — every document this incident can address by id. Everything that looks a
-  // plan up (the board, the Verlauf's row labels, the Rapport's page list, placedTrupps, the
-  // Whiteboard itself) reads this one, so `osm` keeps resolving even once a Gebäude exists.
-  // …and the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
+  // the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
-  // …and another building's sheets that carry marks (lib/sheetHome), a Wiedergabe's too: by id, so
-  // an edit is no new list
-  const markedSheets = [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})]
-  const otherSheets = [...new Set(markedSheets.filter(isOtherBuildingSheet))].sort().join('|')
-  const planDocs = useMemo(() => {
-    const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
-    if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
-    const out = [...resolvedPlanDocs]
-    const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
-    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
-    return [...out, ...photoDocs, ...others]
-  }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
+  // every plan by id, and the one on screen: shown, lit in the rail, saved (workspace/useOpenPlan)
+  const { planDocs, sheetOf, openPlanId, keptPlanId, railPlanDocs, railPlanId, openRailPlan } = useOpenPlan({
+    activePlanId, setActivePlanId, onPlans: mode === 'plans', objectDocs: resolvedPlanDocs, photoDocs,
+    // a Wiedergabe's marks too
+    marked: [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})],
+    bindings: planBindings, incidentId: incidentMeta.id, storeys: !!effBuilding, storedStoreys: !!storedBuilding,
+    buildingKnown: plansSettled && !!activeObjectId,
+  })
+  activePlanIdRef.current = openPlanId
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const placeNames = useMemo(() => ({
@@ -1239,27 +1210,6 @@ function IncidentWorkspaceView({
   // …and the «Personen» chip (components/PersonsChip): the «Rettung» symbols by Status and the
   // counted collection points, read off the same store with the same place names
   const persons = useMemo(() => personsOverview(objects, placeNames), [objects, placeNames])
-  // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
-  // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
-  // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
-  const sheetOf = (id: string) => (id === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : id)
-  const openPlanId = sheetOf(activePlanId)
-  activePlanIdRef.current = openPlanId
-  /** …as it is saved, on this device and with the Einsatz: a build from before 24.12.2026 shows the
-   *  first module under «Gebäude» without storeys and files what is drawn on it there. Read back as
-   *  the Gebäude (useWorkspaceDoc). */
-  const keptPlanId = activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId
-  /** A tile of the rail opens its plan. Without storeys «Gebäude» wears the Umrisse's id, but it is
-   *  opened as the Gebäude: its storeys then show the moment they are there. The Umrisse themselves
-   *  are the step back from storeys (PlansSurface · onBuildingFace). */
-  const openRailPlan = (id: string) => setActivePlanId(id === BUILDING_PICK_ID && !effBuilding ? gebaeudeDoc.id : id)
-  // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
-  // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
-  // first and worked on the second, and the first stayed in the rail forever afterwards doing
-  // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
-  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, openPlanId), [planDocs, openPlanId])
-  // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
-  const railPlanId = isPhotoSheet(openPlanId) ? TAFEL_ID : openPlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1317,30 +1267,26 @@ function IncidentWorkspaceView({
     // stepping to the next section leaves the map exactly as the nav rail does — see clearMapUi.
     // (Defined further down; this only ever runs from a key, never at render time, same as
     // enterReplay.)
-    if (next.mode !== mode) clearMapUi()
-    if (next.mode === 'plans') { setMode('plans'); openRailPlan(next.planId) }
-    else setMode(next.mode)
-  }
-  // if the open plan vanished, fall back to the first available plan: the Plan surface shows
-  // that one, and what is drawn on it must be filed under it. BUT a module only goes once its
-  // building is known: until then (still loading, or the server not reached) a restored 'modul6'
-  // may still come, and the Umrisse shown meanwhile take no ink. A building without that module
-  // = the Einsatzort was corrected, or another device picked another object.
-  // Set while rendering, not in an effect: no commit ever shows a sheet under another one's id.
-  if (mode === 'plans' && planDocs.length && activePlanId !== gebaeudeDoc.id && !planDocs.some((p) => p.id === activePlanId)
-    && (isPhotoSheet(activePlanId) || (plansSettled && activeObjectId))) {
-    // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
-    setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
+    leaveMapFor(next.mode)
+    if (next.mode === 'plans') { setPage('plans'); openRailPlan(next.planId) }
+    else setPage(next.mode)
   }
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
   const [journalOpen, setJournalOpen] = useState(false)
+  // …which stands BESIDE the work on a wide screen: nothing hides, closes or locks for it there
+  const journalBeside = useMediaQuery(WIDE_QUERY)
+  const journalCovers = journalOpen && !journalBeside
+  /** the way off the Verlauf to a place it points at – only a drawer that covers the place goes */
+  const uncoverFromJournal = () => { if (!journalBeside) setJournalOpen(false) }
+  const journalClose = useRef<(() => void) | null>(null)
+  const toggleJournal = () => { if (journalClose.current) journalClose.current(); else setJournalOpen((v) => !v) }
   // …and the row it lands on (a nonce, so the same row twice points again): a Wiedergabe caption,
   // a Tafel Pendenz, an open Pendenz on the close's «Noch offen» (useAbschluss)
   const [journalLandOn, setJournalLandOn] = useState<{ id: string; nonce: number } | null>(null)
   // «Nur ansehen» in the head pill, true for the surface on screen (workspace/access · viewOnlyReason)
   const viewOnly = viewOnlyReason({
-    flags: { running, elView, canEditRecord, canEditTrupps, tacticalLocked }, roleReadOnly, linkScoped, isEl, mode, journalOpen,
+    flags: { running, elView, canEditRecord, canEditTrupps, tacticalLocked }, roleReadOnly, linkScoped, isEl, mode, journalOpen: journalCovers,
   })
   /** «Show me that card»: alarm and attendance routes carry a nonce so tapping the same Trupp
    *  twice points again. Pointing is a gesture, not durable state; AtemschutzView clears its
@@ -1388,7 +1334,7 @@ function IncidentWorkspaceView({
       window.removeEventListener('kp-notify-target', claim)
       sw?.removeEventListener('message', onMsg)
     }
-  }, [exitReplay, atTap])
+  }, [exitReplay, atTap, setMode])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
   // beside a short tool dock, not a row above it (lib/floatRow, sweep 27.10.2026 #9)
@@ -1401,13 +1347,22 @@ function IncidentWorkspaceView({
   const composerOpenedAt = useRef<string | null>(null)
   useEffect(() => { if (composerOpen) composerOpenedAt.current = new Date().toISOString() }, [composerOpen])
   // a Verlauf row can ask the plan to revisit a point; nonce makes each request distinct
-  const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
+  const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
+  const onPlanUnfolded = useCallback(() => setPlanFocus((f) => f && { ...f, unfold: false }), [])
   // the Präsentationsmodus (workspace/usePresentation): follow / present / point, never stored
   const presentation = usePresentation({
     incidentId: incidentMeta.id, enabled: running && !replayActive && !asLink, canPresent: canShareLink, isLink: linkScoped,
-    mode, setMode, activePlanId, openPlanId, setActivePlanId, mapRef, setPlanFocus,
+    mode, setMode: setPage, activePlanId, openPlanId, setActivePlanId, mapRef, setPlanFocus,
     hasPlan: (id) => planDocs.some((d) => d.id === sheetOf(id)), selectedId, setSelectedId, journalOpen, setJournalOpen,
   })
+  // ── the split view (lib/splitView): a page beside the Karte on a very wide screen ──
+  /** the Zeitplan is on screen: it takes the whole width (AnwesenheitView · onZeitplan) */
+  const [onZeitplan, setOnZeitplan] = useState(false)
+  const closePage = useCallback(() => setPage('map'), [setPage])
+  const split = useSplit(mode, asLink || replayActive || georefActive || onZeitplan || zielPick === 'picking'
+    || presentation.follow.kind === 'presenting' || isFollower(presentation.follow), journalOpen, closePage)
+  /** the Karte is on screen, alone or beside a page – NOT «no page is open», which is `mode` */
+  const mapShown = mode === 'map' || split.beside
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
     if (!flashDrawingId) return
@@ -1418,65 +1373,6 @@ function IncidentWorkspaceView({
   // the note being edited inline with raw text directly on the map — exactly like the Plan
   // whiteboard's text notes (placement auto-edits; double-click re-enters; single tap just selects)
   const [editNoteId, setEditNoteId] = useState<string | null>(null)
-  // true once a live title edit has snapshotted for undo, so we beginDrag once per edit
-  // session and fold the whole keystroke stream into a single undo step on blur
-  const titleLiveRef = useRef(false)
-  // …and the Karte gesture a Notiz's typing opened (useUndoableDoc · beginDrag), so its end folds
-  // THAT gesture and never one begun after it (a vehicle dragged while the Notiz has the caret) –
-  // with the Notiz it is typed into and its text when it began, for its Verlauf row (noteTextEnd)
-  const noteTyping = useRef<{ token: number; id: string; from: string } | null>(null)
-  /** The end of a Notiz's typing (noteTextLive below), from the editor on the map and from the
-   *  Notiz panel alike: ONE ↶ step, one audit row and – for a text that changed from the one the
-   *  typing began with – one Verlauf row (lib/entityEdit · noteTextRow), all at this moment; a ↶
-   *  after it is after the session. None at all when the history moved under it – a ↶ / ↷ while it
-   *  was open (endDrag with the typing's token), or the Notiz gone (a ↶ took back placing it,
-   *  another device removed it, the Delete key): a step from the old snapshot would bring back what
-   *  the ↶ took and clear ↷, which already holds the typed text. A gesture begun while it was typed
-   *  (a vehicle drag) took the one slot and keeps its own step: the typing then lays none, but
-   *  still writes its rows while the Notiz holds its text – a ↶ that took the text back leaves an
-   *  older one there, and no row. `row: false` is the end a removal gives it (the panel's
-   *  «Entfernen», MapDetailPanels): step and audit row as ever, no Verlauf row – the removal's own
-   *  row says the text. Nothing typed: nothing changed here, so nothing is written – a field that
-   *  only held the focus must not write its text back over another device's, and a ✓ on an
-   *  unchanged Notiz leaves ↷ standing. */
-  const noteTextEnd = (id: string, v: string, { row = true }: { row?: boolean } = {}) => {
-    const live = titleLiveRef.current
-    const typing = noteTyping.current
-    // …only this Notiz's own: removing Notiz B (its panel) while A's editor still has the typing
-    // leaves A's session to A's field
-    if (!live || typing?.id !== id) return
-    titleLiveRef.current = false
-    noteTyping.current = null
-    const note = liveViews().doc.entities.find((e) => e.id === id)
-    if (!note) { dropDrag(typing.token); return }
-    const laid = endDrag(typing.token)
-    const kept = !laid && (note.label ?? '') === v && v !== typing.from
-    if (!laid && !kept) return
-    emit('entity.edit', { id, patch: { label: v } })
-    const line = row ? noteTextRow(typing.from, v) : null
-    if (line) log('pen', line, 'symbol', undefined, id)
-  }
-  // stream a note's raw text live (silent — snapshot once for undo), then fold the whole
-  // edit into one undo step + a single audit event on blur. Mirrors the title editor.
-  const noteTextLive = (id: string, v: string) => {
-    if (tacticalLocked) return // setDocRaw bypasses commit's readOnly gate — a viewer must not type here
-    // …and the Verlauf's settle window learns that this note is still being written: the canvas
-    // editor is not inside a panel, so focus alone cannot tell (see noteEntityEdit)
-    entityTypedAt.current.set(id, Date.now())
-    // …and once a ↶ / ↷ stepped over the open typing, what is typed next is an edit of its own:
-    // a fresh gesture from the state the ↶ left (its end would lay nothing for the stale one)
-    const stale = noteTyping.current !== null && steppedOver(noteTyping.current.token)
-    if (!titleLiveRef.current || stale) {
-      titleLiveRef.current = true
-      const from = liveViews().doc.entities.find((e) => e.id === id)?.label ?? ''
-      noteTyping.current = { token: beginDrag(), id, from }
-    }
-    // a note that has never been resized by hand follows what is typed (lib/notes) — it grows
-    // out of the minimum and stops at the maximum, where it wraps as it always did
-    setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id
-      ? { ...e, label: v, ...(e.noteAutoW ? { noteW: autoNoteWPx(v, e.noteSize) } : null) }
-      : e)) }))
-  }
   /** The map editor's commit. It also runs when the editor goes because ANOTHER Notiz opened
    *  (EntityMarker · NoteField), so it closes the editor only while it is still this one's – and
    *  when the tactical lock took the editor away: a typing begun before the lock ends as any other
@@ -1540,8 +1436,9 @@ function IncidentWorkspaceView({
   // During replay the badge reads the folded reading.
   const liveWeather = useWeather(incidentView.center, liveFeeds)
   const displayWeather = replayActive ? (replayWs?.weather ?? null) : liveWeather.data
+  const weatherStale = !replayActive && !!liveWeather.error
   // …and the Karte's weather LAYER: the MeteoSwiss radar (live only)
-  const weather = useKarteWeather(mode === 'map' && !replayActive && liveFeeds, einsatzRadarStore(incidentMeta.id))
+  const weather = useKarteWeather(mapShown && !replayActive && liveFeeds, einsatzRadarStore(incidentMeta.id))
 
   // The opening cover (lib/bootCover): the boot Splash's snail stays over the whole workspace
   // until its first screen is whole — the symbol pack, the Karte framed with its first view drawn
@@ -1549,6 +1446,11 @@ function IncidentWorkspaceView({
   // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
+  // Is it the KARTE the cover waits for? (Opened on another surface, the map comes into view while it
+  // still loads.) Asked once: `openCover` drops when the cover lifts – no render of the map for that.
+  const [openedUnderCover, setOpenedUnderCover] = useState(!!openCover && mode === 'map')
+  // …and only of the map it opened with: another surface in front takes that one down, and the next is in view
+  if (covered && openedUnderCover) setOpenedUnderCover(false)
   const coverPhase = useBootCover(!!openCover, {
     sym: sym.ready || !!sym.error,
     map: mode !== 'map' || mapSettled,
@@ -1570,8 +1472,12 @@ function IncidentWorkspaceView({
   // pinTakenBackAfterReview) – the same row, for whoever may answer it (the stamp effect below)
   const reviewShown = !readOnly && ((needsReview && !intakeReviewedAt) ||
     (isEditor && !isEl && pinTakenBackAfterReview(incidentMeta, intakeReviewedAt)))
-  const buildingFirst = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
-    coverPhase === 'off' && mode === 'map' && running && !replayActive && !asLink && !tabLockLost && !reviewShown)
+  // ⚠️ …and on a phone not while an alarm or the ringing question stands open on the strip: the two
+  // covered the whole Karte. The chip's count says that Sofortmassnahmen wait.
+  const urgentOpen = useMeldungOpen('notfall', 'atemschutz', 'alarm', 'watch') && isPhone
+  const firstOpen = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
+    coverPhase === 'off' && mapShown && running && !replayActive && !asLink && !tabLockLost && !reviewShown && !urgentOpen)
+  const buildingFirst = { ...firstOpen, waits: urgentOpen }
   const openWeatherDetails = useCallback(() => {
     const [lng, lat] = incidentView.center
     const url = appConfig.copy.weather.detailsUrl.replace('{lat}', String(lat)).replace('{lng}', String(lng))
@@ -1664,7 +1570,7 @@ function IncidentWorkspaceView({
     && (lifecycleElsewhere.event === 'closed') === !running
     && lifecycleHiddenAt !== lifecycleElsewhere.at && (
     <IncidentClosedMeldung
-      withheld={mode === 'rapport'}
+      withheld={mode === 'rapport' && !split.beside}
       // the Link holder cannot reopen anything: its row says what the board still does
       forLink={asLink}
       // …and says only what this session can still do (RBAC audit 22.10.2026)
@@ -1869,12 +1775,15 @@ function IncidentWorkspaceView({
     abschlussRef.current = canCloseHere ? () => { setMenuCloseKey((n) => n + 1); return confirmAndComplete() } : null
     return () => { abschlussRef.current = null }
   }, [abschlussRef, canCloseHere, confirmAndComplete])
-  // --- the Atemschutz clocks across «Wieder öffnen» (staging r3, F4; lib/reopenClocks) ----------
-  // Every crew still inside is counted from the newest reopen — never across the closed interval,
-  // which rang «Überfällig» the instant it ran again. Until the Verlauf has the reopen row, from the
-  // moment this device saw the Einsatz run (useReopenBoundary).
-  const reopened = useReopenBoundary(running, lifecycleBoundary)
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
+  // the Atemschutz clocks across «Wieder öffnen»: what the alarm counts by, and the restart written
+  // into the record (lib/useReopenClocks)
+  const { alarmTrupps, ownClock: ownReopenClock } = useReopenClocks({
+    running, boundary: lifecycleBoundary, trupps, canWrite: !replayActive && canEditTrupps, allTrupps, setTrupps, rows: journal.rows,
+    logRestart: (t, rowId) => {
+      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
+      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
+    },
+  })
   // the phone apps: the clock on the lock screen, and the alarm of the phone that monitors
   const truppWatch = useTruppWatch({
     incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
@@ -1951,8 +1860,8 @@ function IncidentWorkspaceView({
     if (changedToSelection) { setPanel(null); setViewsOpen(false); setTool('select'); setPending(null); setPendingShape(null); settleDraft() }
   }, [selKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen || journalOpen || teamPick) setPanel(null)
-  }, [settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen, shareLink, composerOpen, journalOpen, teamPick])
+    if (settingsOpen || paletteOpen || pickerOpen || helpOpen || installGuideOpen || offlineReadyOpen || shareLink || composerOpen || journalCovers || teamPick) setPanel(null)
+  }, [settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen, shareLink, composerOpen, journalCovers, teamPick])
 
   // Delete / Backspace removes the current selection (drawing first, then entity) — but
   // never while typing in a field or behind a dialog. `doc` is a dep so the delete closes over fresh state.
@@ -1961,7 +1870,7 @@ function IncidentWorkspaceView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
-      if (mode !== 'map') return
+      if (!mapShown || !keysFor('map')) return
       // a field, a dialog or a menu with the focus owns the key – the same guard as Escape
       // (lib/hotkeys · keyOwnedElsewhere, GESTURES.12): ⌫ to «go back» in Einstellungen, a confirm
       // or the Trupp picker used to delete the selection behind it
@@ -1978,7 +1887,7 @@ function IncidentWorkspaceView({
     if (covered) return
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [covered, mode, selectedId, selectedDrawingId, selectedDrawIds, selectedEntityIds, doc, tacticalLocked])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [covered, mapShown, selectedId, selectedDrawingId, selectedDrawIds, selectedEntityIds, doc, tacticalLocked])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard shortcuts (see lib/hotkeys + the "Tastaturkürzel" help section) and Escape's
   // bail-out (lib/hotkeyRoute · routeEscape). One mount-once listener delegates to hotkeyRef,
@@ -2202,26 +2111,6 @@ function IncidentWorkspaceView({
   // noticed — all five vehicles «vor Ort» at 19:43 in the Übung, when a tablet woke up; GPS said
   // 19:23–19:28. The server observes; devices never write observations.
 
-  // …and the write that makes the reopen's restart part of the record: every crew still inside
-  // gets its contact clock set to the reopen, and ONE Verlauf row per crew under a derived id
-  // (three tablets, one row). Only where the Tafel may be written; idempotent, so it settles
-  // once the Trupps carry the new time (lib/reopenClocks · clocksAfterReopen).
-  useEffect(() => {
-    if (!running || replayActive || !canEditTrupps || lifecycleBoundary?.kind !== 'reopened') return
-    const next = clocksAfterReopen(allTrupps, lifecycleBoundary)
-    if (next === allTrupps) return
-    const moved = next.filter((t, i) => t !== allTrupps[i])
-    setTrupps((ts) => clocksAfterReopen(ts, lifecycleBoundary))
-    const logged = new Set(journal.rows.map((r) => r.id))
-    for (const t of moved) {
-      const rowId = clockRestartRowId(lifecycleBoundary.id, t.id)
-      if (logged.has(rowId)) continue
-      log('radio', fillTemplate(appConfig.copy.atemschutz.logClockRestart, { name: truppLogName(t) }), 'team', undefined, undefined, { rowId, subjectId: t.id })
-      emit('atemschutz.clock.restart', { id: t.id }, { observed: rowId })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, replayActive, canEditTrupps, lifecycleBoundary, allTrupps])
-
   // The GPS ends the Meldeleiste speaks about (lib/gpsReturn · gpsNotices) — ONE row per vehicle
   // and question: drove off, following stopped, back on site while its Leitungen still follow.
   const gpsMeld = useGpsNotices(drawings, entities)
@@ -2394,6 +2283,11 @@ function IncidentWorkspaceView({
     setNotePanelId(null); setEditNoteId(null)
   }
 
+  /** A page change: what was under way on the Karte ends only when the Karte goes out of sight. */
+  const leaveMapFor = (next: WorkspaceMode) => { if (next !== mode && !(mapShown && split.keepsMap(next))) clearMapUi() }
+  // …and so it does when the edge or a Zeitplan covers the Karte without a page change
+  useOnHide(mapShown, () => { if (split.wide) clearMapUi() })
+
   // Back from the background (C3, rare-user round 17.11.2026 · lib/useOnResume): the armed tool or
   // symbol is put down – a committable draft asks, exactly as leaving it any other way –
   // «Mehrere platzieren» goes off and so does «Zeigen». The Wiedergabe stays where it was.
@@ -2466,7 +2360,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = lanePanel('map')
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = panelEl ? mapWorkRect(cont, panelEl) : visibleWorkRect(surface, null, false)
       const target = rectCenter(work ?? visibleWorkRect(surface, null, false))
@@ -2481,7 +2375,7 @@ function IncidentWorkspaceView({
       const m = mapRef.current?.getMap()
       if (!m) return
       const cont = m.getContainer().getBoundingClientRect()
-      const panelEl = document.querySelector('.ctx')
+      const panelEl = lanePanel('map')
       const surface = { minX: 0, maxX: cont.width, minY: 0, maxY: cont.height }
       const work = (panelEl ? mapWorkRect(cont, panelEl) : null) ?? visibleWorkRect(surface, null, false)
       const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])
@@ -2501,12 +2395,17 @@ function IncidentWorkspaceView({
   // which Verlauf rows are still a way somewhere: the same objects focusEntity / focusEvent land on
   const journalLive = useMemo(() => liveTargets([...entities, ...doc.drawings], planDocs, board), [entities, doc.drawings, planDocs, board])
   // a «Messungen» or «Personen» row: to its symbol, on the surface it was placed on (the Verlauf's
-  // focusEvent recipe)
+  // focusEvent recipe). A layer switched off or a storey folded away on this device comes back, or the
+  // tap would show nothing
   const goToReading = (p: Pick<MeasuredPoint, 'id' | 'at'>) => {
-    if (p.at.surface === 'map') { setMode('map'); focusEntity(p.id); return }
-    if (mode !== 'plans') clearMapUi()
+    if (p.at.surface === 'map') {
+      const layer = entities.find((e) => e.id === p.id)?.layer
+      if (layer) revealLayer(layer)
+      setMode('map'); focusEntity(p.id); return
+    }
+    leaveMapFor('plans')
     setMode('plans'); setPanel(null); setActivePlanId(p.at.planId)
-    setPlanFocus({ x: p.at.x, y: p.at.y, floor: p.at.floor, annoId: p.id, nonce: Date.now() })
+    setPlanFocus({ x: p.at.x, y: p.at.y, floor: p.at.floor, annoId: p.id, unfold: true, nonce: Date.now() })
   }
   // Durchhören player: replay a long recording and
   // append ordinary journal rows at the paused position — Nachdokumentation. The row's `at`
@@ -2519,7 +2418,7 @@ function IncidentWorkspaceView({
     reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos,
     showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto,
   } = useJournalWriters({
-    building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
+    building, uncoverFromJournal, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId: openPlanId,
     queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
@@ -2535,7 +2434,7 @@ function IncidentWorkspaceView({
   const tafelPendenzen = useTafelPendenzen({
     tafel, timeline, reminders, pushEvent, emit, canWrite: !readOnly, author: user?.display_name,
     setJournalOpen, setJournalLandOn, undoHist, incidentId: incidentMeta.id, board,
-    showPlan: (planId) => { setJournalOpen(false); if (mode !== 'plans') clearMapUi(); setMode('plans'); setPanel(null); setActivePlanId(planId) },
+    showPlan: (planId) => { uncoverFromJournal(); leaveMapFor('plans'); setMode('plans'); setPanel(null); setActivePlanId(planId) },
   })
   // …and the Tafel's PHOTO pages (lib/tafelPhoto): what a page shows – its rendition, or why not,
   // read off the Verlauf and the media queue – and where its picture comes from. Their renditions
@@ -2634,12 +2533,10 @@ function IncidentWorkspaceView({
   // session that writes the Trupps records the crossing in the Verlauf (RBAC audit V1, 22.10.2026).
   // The FU or the Atemschutz-Link writes that row, once per turnus, for everybody.
   // …and a replay holds this device's writers back only for now: what the alarm would write is
-  // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway.
+  // owed until it ends (atemschutzAlarmLedger · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
-  // (useAtemschutzAlarm · recoverLines)
-  // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
-  // a row's id names its clock, and every device must write the one of the server's reopen row
-  const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
+  // (atemschutzAlarmLedger · recover)
+  // …and the same hold while the clocks run from this device's own reopen time (useReopenClocks · ownClock)
   const alarmLog = canEditTrupps && !ownReopenClock ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
     : canEditTrupps || (replayActive && canEndAzAlarm) ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
@@ -2656,10 +2553,10 @@ function IncidentWorkspaceView({
     incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
     viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
-    planDocs, mode, setMode, setActivePlanId,
+    planDocs, setMode, setPage, mapShown, keyMode: keyMode(mode, split.layout, split.side), leaveMapFor, setActivePlanId,
     hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
     shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
-    planFit, stepHistory: pressHistory, planKeys, setJournalOpen, setComposerOpen, togglePanel, setSettingsOpen,
+    planFit, stepHistory: pressHistory, planKeys, toggleJournal, setComposerOpen, togglePanel, setSettingsOpen,
     setHelpOpen, coord, notePanelId, notePlacedId, mapWorkRect, drawings, drawTap, beginDrag, setDocRaw,
     endDrag, flyToMapVisible, setVehicleOverrides, vehicleOverrides, trupps, linkTruppLine, patchEntity, objectsRef, liveObjects, objects,
     setPlanFocus, focusEntity, editNoteId, user, stepLabelRef: stepLabel, historyGroup: compound.open,
@@ -3154,7 +3051,7 @@ function IncidentWorkspaceView({
     else if (a === 'draw') { setMode('map'); coordPicker.setMode('off'); setTool('line') }
   }
 
-  const mapUI = mode === 'map'
+  const mapUI = mapShown
   // an armed map tool, the aiming crosshair or the Passung takes the taps: the toasts give way to
   // the top lane (lib/toastLane)
   usePlacementLane((mapUI && (tool !== 'select' || coord.mode === 'aim')) || georefActive)
@@ -3167,8 +3064,8 @@ function IncidentWorkspaceView({
    * stays OUTSIDE every one of them (both layouts), and the per-incident ErrorBoundary in App
    * remains the last line. `toMap` false = no such button (the map itself, the handed-over board). */
   // Android Back on another tab (Pläne, Checkliste, Trupps, Rapport) returns to the Karte, as the bar does
-  useScreenBack(mode !== 'map' && !replayActive ? () => { clearMapUi(); setMode('map') } : undefined, { root: true })
-  const crashToMap = () => { if (mode !== 'map') clearMapUi(); setJournalOpen(false); setPanel(null); setMode('map') }
+  useScreenBack(mode !== 'map' && !replayActive ? () => { leaveMapFor('map'); setPage('map') } : undefined, { root: true })
+  const crashToMap = () => { if (mode !== 'map') clearMapUi(); setJournalOpen(false); setPanel(null); setPage('map') }
   const guarded = (surface: string, node: ReactNode, toMap = true) => (
     <SurfaceBoundary surface={surface} onToMap={toMap ? crashToMap : undefined}>{node}</SurfaceBoundary>
   )
@@ -3188,7 +3085,7 @@ function IncidentWorkspaceView({
    * the moment Ebenen closes. That is the half of its reasoning which was always right; the half
    * that claimed «nothing becomes unreachable» was not, and this is what makes it true.
    */
-  const detailSlotFree = mapUI && !journalOpen && panel === null && !viewsOpen
+  const detailSlotFree = mapUI && !journalCovers && panel === null && !viewsOpen
 
   const annotatedPlanCount = useMemo(() => annotatedPlans(planDocs, board, false).length, [planDocs, board])
 
@@ -3268,7 +3165,7 @@ function IncidentWorkspaceView({
       createRequest={truppCreate}
       // «Karte» beside the Ziel – form and Auftrag sheet (lib/zielPick): never on the Tafel pur, which has no surface
       zielPickOn={asLink ? undefined : zielSurface}
-      onPickZiel={asLink ? undefined : () => { clearMapUi(); setJournalOpen(false); setMode(zielSurface) }}
+      onPickZiel={asLink ? undefined : () => { clearMapUi(); setJournalOpen(false); setPage(zielSurface) }}
       // «Trupps teilen» — the QR beside the bell, on the page the FU is standing on when
       // they decide to hand the Tafel over. Same sheet as the Einsatz-Karte's «Teilen», opened
       // on its «Nur Atemschutz» half.
@@ -3445,6 +3342,7 @@ function IncidentWorkspaceView({
   const anwesenheitSurface = (
       <AnwesenheitView
         people={personnel}
+        onZeitplan={setOnZeitplan}
         attendance={effAttendance}
         canEdit={canEditRecord}
         loading={personnelLoading}
@@ -3545,13 +3443,13 @@ function IncidentWorkspaceView({
       {closedMeldung}
 
       <MapStage {...{
-        sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
+        sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge: !linkScoped,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
         symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
-        onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
+        onBasemapUnavailable, onMapSettled, underCover: openedUnderCover, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm: pictureAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
-        deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode,
+        deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mapShown,
         planTwins: mode === 'plans' && georefFits.planLive.length > 0,
       }} />
 
@@ -3559,7 +3457,7 @@ function IncidentWorkspaceView({
         incidentView, incidentMeta, reportMeta, running, journalOpen, setJournalOpen,
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-        canEditRecord, displayWeather, camera, azAlarm, mode, azRowsShown, setMode,
+        canEditRecord, displayWeather, weatherStale, camera, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale,
         isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
@@ -3584,7 +3482,7 @@ function IncidentWorkspaceView({
       <TruppWatchMeldung watch={truppWatch} canEdit={canEditTrupps} />
       <WorkspaceMeldungen {...{
         reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
-        setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
+        setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode, pageBeside: split.beside,
         setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
@@ -3600,7 +3498,8 @@ function IncidentWorkspaceView({
         // leaving the map ends whatever was in progress on it. Without this the whole tactical
         // state was merely hidden and restored verbatim — you came back to an armed tool, a
         // half-drawn line and a re-opening symbol palette from minutes ago.
-        onMode={(m) => { if (m !== mode) clearMapUi(); setMode(m) }}
+        onMode={(m) => { leaveMapFor(m); setPage(m) }}
+        mapBeside={split.beside}
         // the RAIL list: «Umrisse» + «Gebäude» are one morphing tile here, two documents everywhere
         // else (see railPlanDocs)
         planDocs={railPlanDocs}
@@ -3620,7 +3519,7 @@ function IncidentWorkspaceView({
         openCount={canEditRapport ? abschlussMissing.length : 0}
         mittelCount={mittelLineCount(mittel)}
         activePlanId={railPlanId}
-        onSelectPlan={(id) => { if (mode !== 'plans') clearMapUi(); setMode('plans'); openRailPlan(id) }}
+        onSelectPlan={(id) => { leaveMapFor('plans'); setPage('plans'); openRailPlan(id) }}
         azSeverity={azAlarm.peak}
       />
 
@@ -3628,49 +3527,16 @@ function IncidentWorkspaceView({
         <TruppFinder trupps={placed} onPick={goToTrupp} onClose={() => setFindTruppOpen(false)} />
       )}
 
-      <MapControls {...{
-        mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
-        layersPreset, layersHidden, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
-        railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen,
-        // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
-        layers: linkScoped ? layers.filter((l) => l.id !== UNDERGROUND_LAYER_ID) : layers,
-        toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
-        weather, incidentType: incidentMeta.type,
-        readings: replayActive ? null : { points: readingPoints, go: goToReading },
-        persons: replayActive ? null : { overview: persons, go: goToReading },
-      }} />
-
-      <MapDetailPanels {...{
-        detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
-        timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
-        setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
-        symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
-        vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, log,
-        fahrzeuge: reportMeta.fahrzeuge,
-        assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
-        noteTextLive, noteTextEnd, setNoteDefaults, selectedDrawing, patchDrawing,
-        selectedDrawingId, patchDrawingLabelLive, commitDrawingLabel,
-        changeMapEnding, reverseDrawing, setDrawingWallRole, objects, syncLineNoToTrupp, pickablePersonnel, linkTruppLine,
-        unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
-        releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
-      }} />
-
-      <MapToolDocks {...{
-        mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
-        setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
-        measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
-        createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-        readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
-        sym, setPaletteOpen, pickShape, teamPick, trupps, placeTruppOnMap, placeGenericTeam,
-        truppColors: truppColors(),
-      }} />
-
+      {/* the two sides of a very wide screen (lib/splitView, styles/21-split.css): without a split
+          neither wrapper has a box, and one of the two is empty */}
+      <PageWidth.Provider value={split.px}><BesideMap.Provider value={split.beside}>
+      <div className="page-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes[mode] } : null)}>
       <PlansSurface {...{
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
-        roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
+        roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
         readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,
@@ -3749,8 +3615,48 @@ function IncidentWorkspaceView({
         // the same sessions take the receiver's signature of the handover, by the same rule
         signHandover: canEditRapport || canSignRapport ? signHandover : undefined,
       }} />
+      </div>
+      </BesideMap.Provider></PageWidth.Provider>
+      {split.layout && <SplitEdge key={mode} split={split} page={appConfig.copy.modes[mode]} />}
+      <div className="map-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes.map } : null)}>
+      <MapControls {...{
+        mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
+        layersPreset, layersHidden, togglePanel, isPhone, displayWeather, weatherStale, openWeatherDetails, replayActive,
+        railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen: journalCovers, offlineReadyOpen,
+        // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
+        layers: linkScoped ? layers.filter((l) => l.id !== UNDERGROUND_LAYER_ID) : layers,
+        toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
+        weather, incidentType: incidentMeta.type,
+        readings: replayActive ? null : { points: readingPoints, go: goToReading },
+        persons: replayActive ? null : { overview: persons, go: goToReading },
+      }} />
+
+      <MapDetailPanels {...{
+        detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
+        timeline, sym, nameTextLive, nameTextEnd, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
+        symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
+        vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, log,
+        fahrzeuge: reportMeta.fahrzeuge,
+        assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
+        noteTextLive, noteTextEnd, setNoteDefaults, selectedDrawing, patchDrawing,
+        selectedDrawingId, patchDrawingLabelLive, commitDrawingLabel,
+        changeMapEnding, reverseDrawing, setDrawingWallRole, objects, syncLineNoToTrupp, pickablePersonnel, linkTruppLine,
+        unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
+        releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
+      }} />
+
+      <MapToolDocks {...{
+        mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
+        setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
+        measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
+        createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
+        readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+        sym, setPaletteOpen, pickShape, teamPick, trupps, placeTruppOnMap, placeGenericTeam,
+        truppColors: truppColors(),
+      }} />
+      </div>
       <JournalLayer {...{
-        journalOpen, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
+        journalOpen, journalBeside, journalClose, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
         timeline, incidentMeta, planDocs, journalLive, focusEvent, replayActive, replayAtMs, seekToEvent, journalLandOn,
         setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
         enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,

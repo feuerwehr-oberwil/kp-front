@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app import plan_tiles
+from app import compact_reference, object_footprints, plan_tiles
 from app.auth.incident_link import LINK_COOKIE, create_link_session_token
 from app.models import (
     Incident,
@@ -233,6 +233,35 @@ async def test_the_object_shapes(client, db_session, editor):
     assert objs["Kindergarten Blauen"]["kind"] == "objekt"
     # no coordinates is still an object — the viewer finds it by search and marks it «ungefähr»
     assert objs["Pumpwerk Burggarten"]["lat"] is None and objs["Pumpwerk Burggarten"]["lng"] is None
+
+
+async def test_a_device_that_holds_the_catalogue_gets_no_objects(client, db_session, editor):
+    sites = await _station(db_session)
+    await _login(client, editor)
+    first = (await client.get("/api/reference/objects")).json()
+    held = {"have": first["digest"]}
+    again = (await client.get("/api/reference/objects", params=held)).json()
+    assert again == {"generatedAt": again["generatedAt"], "digest": first["digest"], "unchanged": True}
+    # «Stand» is the time of asking, also when nothing changed
+    assert again["generatedAt"] > first["generatedAt"]
+
+    next(iter(sites.values())).name = "Neuer Name"
+    await db_session.commit()
+    changed = (await client.get("/api/reference/objects", params=held)).json()
+    assert "unchanged" not in changed and "Neuer Name" in _by_name(changed)
+    assert changed["digest"] != first["digest"]
+
+
+async def test_the_outlines_in_columns(client, db_session, editor, monkeypatch):
+    shape = {"type": "Polygon", "coordinates": [[[7.57, 47.52], [7.58, 47.52], [7.58, 47.53], [7.57, 47.52]]]}
+    monkeypatch.setattr(object_footprints, "footprint_for", lambda *_: shape)
+    await _station(db_session)
+    await _login(client, editor)
+    plain = (await client.get("/api/reference/objects")).json()
+    columns = (await client.get("/api/reference/objects", params={"form": "c1"})).json()
+    assert plain["objects"][0]["footprint"] == shape
+    assert columns["objects"][0]["footprint"] == compact_reference.compact_geometry(shape)
+    assert columns["digest"] == plain["digest"]  # what they say is the same
 
 
 async def test_last_visit_is_left_out_while_the_module_is_off(client, db_session, viewer):

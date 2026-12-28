@@ -101,7 +101,9 @@
   overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--glass-line); border-radius: var(--r-sm);
   box-shadow: var(--e4); animation: ml-in .16s var(--ease); }
-@keyframes ml-in { from { opacity: 0; transform: translateY(-8px); } }
+/* out of the bar: down from under it, or to the right beside it (a variable, so that a new place does
+   not start the animation again) */
+@keyframes ml-in { from { opacity: 0; transform: var(--ml-from, translateY(-8px)); } }
 /* NO tone edge on any row (29.09.2026, follow-ups; the alarm lost its red bar in sweep 3 T13):
    a row's tone is its leading glyph's colour and nothing else (docs/ui-conventions.md · «Messages – ONE surface» –
    «never an edge»). Every Meldung carries an `icon` (lib/meldungen · required), so no row is left
@@ -454,6 +456,52 @@
     --toast-r: max(var(--lane-r), calc(100vw - var(--lane-c) - 430px), min(var(--dock-at), calc(100vw - var(--lane-l) - var(--lane-floor))));
     right: var(--toast-r); left: max(var(--lane-l), calc(100vw - var(--toast-r) - var(--lane-max))); }
 }
+/* ── A WIDE screen: beside the bar ──────────────────────────────────────────────────────────
+   lib/stripPlace measures whether the strip fits between the top bar and the right edge and says so
+   on the strip (`data-beside`). `row` = as high as the bar: it ends at the lane's plain right edge,
+   whatever panel is open below it. `hang` = further rows hang under the first: it then ends where the
+   lane ends, clear of a panel or a tool's column. */
+@media (--wide) {
+  .ml[data-beside] { top: calc(16px + env(safe-area-inset-top)); left: var(--ml-x); margin: 0;
+    right: calc(max(16px, env(safe-area-inset-right)) + var(--rail-w) + 24px);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  /* beside the bar a message is a piece of the bar's row: its material, its corner and its --bar-pad
+     round the buttons at the right end, which keep THE corner */
+  .ml[data-beside] { --ml-from: translateX(-8px); background: var(--glass); border-radius: var(--r-bar); }
+  .ml[data-beside] > .ml-row { padding-right: var(--bar-pad); }
+  .ml[data-beside] .ml-fold .i { transform: rotate(-90deg); }
+  .ml[data-beside='hang'] { right: max(var(--lane-r), var(--dock-at, 0px)); }
+  /* the first row is as high as the bar: their two feet are one line (the strip's border is 1px) */
+  .ml[data-beside] > .ml-row:first-child { min-height: calc(var(--rail-top) - env(safe-area-inset-top) - 34px); }
+  /* the free lane as a box, for the measuring: its width changes with the window, a rail or a panel */
+  .ml-lane { position: absolute; top: 0; left: 0; height: 0; visibility: hidden; pointer-events: none;
+    width: calc(100vw - var(--lane-l) - max(var(--lane-r), var(--dock-at, 0px)) - var(--nudge-reserve, 0px)); }
+  /* nothing hangs (`--ml-h` is then −8px, Meldeleiste): a page starts where it starts without a message */
+  :root:has(.ml):has([data-beside='row']) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 8px); }
+  /* the toasts (lib/stripPlace · useToastPlace): in the top row while no strip stands there, else right
+     under the strip, on its left edge – the Karte home's alarm card stands left of both. Not over the
+     full-screen picture (lib/ui · openPhoto), whose ✕ is up there: then under the bar as everywhere */
+  :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] { --nudge-reserve: 0px;
+    left: var(--ml-x); right: max(var(--lane-r), var(--dock-at, 0px), calc(100vw - var(--ml-x) - 860px));
+    /* room for three pills, wrapped ones too: what does not fit goes up, over the strip */
+    max-height: max(60dvh, 320px); }
+  :root:not(:has(.ml, .photo-view)) .toaster[data-beside] { top: calc(16px + env(safe-area-inset-top)); }
+  /* under a strip of one row the same 8px as under one whose rows hang */
+  :root:has(.ml[data-beside='row']):not(:has(.photo-view)) .toaster[data-beside] { top: calc(var(--rail-top) - 8px); }
+  /* …and look like the strip there: the bar's height, corner, edge and shadow */
+  :root:not(:has(.photo-view)):is(:not(:has(.ml)), :has(.ml:is([data-beside='row'], [data-beside='hang']))) .toaster[data-beside] > .toast {
+    min-height: calc(var(--rail-top) - env(safe-area-inset-top) - 32px); border-color: var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4);
+    --r-msg-in: var(--r-ctl); --toast-end: var(--bar-pad); --toast-inset: var(--r-bar); }
+  .toaster[data-beside] > .toast:has(> .toast-x, > .toast-actions) { padding-right: var(--toast-end, var(--sp-2)); }
+  /* the Verlauf stands beside the work (10-journal · --jr-lane): the lane ends left of it, too */
+  :root:has(.journal-drawer) :is(.ml, .toaster) {
+    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 24px); }
+  /* …and an armed tool's column stands left of it (10-journal), so it is that much further in */
+  :root:has(.journal-drawer):has(.wb-dock-map) :is(.ml, .toaster, .wb-nearby-banner) {
+    --dock-at: calc(var(--vrail-w, 60px) + 26px + var(--jr-lane) + var(--dock-w, 0px) + 24px); }
+  :root:has(.journal-drawer):has(.app .ctx) :is(.ml, .toaster) {
+    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 0px) + var(--jr-lane) + 26px + 360px + 16px); }
+}
 /* ── ONE message surface (25.09.2026) ──────────────────────────────────────────────────────
    Every line of text the app lays over the Karte or a Plan — a toast, an instruction while a mode
    is on (Gebäude wählen, Leitung wählen …), a tool's tip, the hold-tip — wears THIS: the floating
@@ -495,7 +543,7 @@
 /* the running-out line: full at the start, empty when the pill leaves (duration inline, per toast).
    Inset by the corner on both sides, so it stays a straight line and never bends round the corner
    into something that reads as a border. */
-.toast-life { position: absolute; left: var(--r-sm); right: var(--r-sm); bottom: 0; height: 2px; pointer-events: none;
+.toast-life { position: absolute; left: var(--toast-inset, var(--r-sm)); right: var(--toast-inset, var(--r-sm)); bottom: 0; height: 2px; pointer-events: none;
   border-radius: 1px; background: var(--ink-22); transform-origin: left center;
   animation: toastLife linear forwards; }
 @keyframes toastLife { to { transform: scaleX(0); } }
@@ -856,8 +904,12 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   box-shadow: var(--e2); }
 .note-done .i { width: 16px; height: 16px; stroke-width: 2.4; }
 .ph img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-ctl); }
-.ctx-photo { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; width: 100%; cursor: pointer; }
-.ctx-photo img { width: 100%; border-radius: var(--r-ctl); display: block; }
+/* The whole picture, never the whole panel: it gives way before the Notizen below it do. Its smallest
+   height is what a phone sheet at half height has left, so the buttons are never pushed out; none on a
+   phone held sideways. A tap opens it large. */
+.ctx-photo { padding: 0 var(--sp-4) var(--sp-2); border: 0; background: none; width: 100%; cursor: pointer;
+  display: flex; justify-content: center; min-height: clamp(0px, 40dvh - 180px, 64px); max-height: 40dvh; }
+.ctx-photo img { min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-ctl); display: block; }
 
 /* Full-size picture viewer (lib/ui · openPhoto + PhotoZoom). A document photo is worth the whole
    screen, and nothing else on it competes.

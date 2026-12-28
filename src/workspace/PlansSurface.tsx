@@ -43,6 +43,7 @@ import type { useRosterRoles } from './useRosterRoles'
 import { useLatest } from '../lib/useLatest'
 import { useZielPick } from '../lib/zielPick'
 import { useMapSuppressedCaptions } from '../lib/mapCaptions'
+import { useBesideMap } from '../lib/pageWidth'
 
 export interface PlansSurfaceProps {
   mode: WorkspaceMode
@@ -96,7 +97,8 @@ export interface PlansSurfaceProps {
   emit: (op_type: string, payload?: Record<string, unknown>, opts?: { observed?: string }) => void
   /** the Plan's per-document undo stacks and the handles the Whiteboard reports up (workspace/usePlanStacks) */
   planStacks: ReturnType<typeof usePlanStacks>
-  planFocus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
+  planFocus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
+  onPlanUnfolded: () => void
   /** the Präsentationsmodus on the Plan (workspace/usePresentation · board) */
   presentation?: BoardPresentation
   effTrupps: Trupp[]
@@ -127,10 +129,12 @@ export function PlansSurface({
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
-  roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
+  roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
+  // beside the Karte the Verlauf stands on the Karte's side
+  const besideKarte = useBesideMap()
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
   // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
   const mapSuppressedCaptions = useMapSuppressedCaptions()
@@ -156,6 +160,7 @@ export function PlansSurface({
            the paper frame with the shared loading state */
         <Suspense fallback={<div className="whiteboard"><div className="workspace-loading"><LoadingStatus size="surface">{appConfig.copy.loading}</LoadingStatus></div></div>}><Whiteboard
           railLabels={railLabels}
+          verlaufBeside={journalOpen && !besideKarte}
           planHead
           plans={planDocs}
           // on desktop the Verlauf drawer docks beside the plan's tool rail (same as the
@@ -264,6 +269,7 @@ export function PlansSurface({
           fitRef={planStacks.planFit}
           keysRef={planStacks.planKeys}
           focus={planFocus}
+          onUnfolded={onPlanUnfolded}
           presentation={presentation}
           trupps={effTrupps}
           truppColors={truppActions.truppColors()}

@@ -53,6 +53,7 @@ without the other two, and KP Front tells you which one is missing.
 | **Alarm intake – the fallback** | KP Front polls Divera's `/alarms` every **30 s** while no Einsatz runs and every **120 s** while one does (30 s again for the first 10 min after an alarm), and picks up anything it has not seen | the unit accesskey (Step 1) |
 | **Mannschaft** | KP Front reads the members out of Divera nightly and on demand, and derives each person's **Dienstgrad** from their Qualifikationen | the personnel accesskey + `roster.autoSync` (Step 5) |
 | **Rückmeldungen** | the same `/alarms` poll carries who answered «komme» / «komme nicht»; the Anwesenheit shows them as «Anrückend», yes / no only | nothing extra – the unit accesskey, plus the Mannschaft sync for the names ([Rückmeldungen](#rückmeldungen--anrückend-in-the-anwesenheit)) |
+| **Termine, Mitteilungen** | the wall monitor shows them; the server reads `/events` and `/news` at most every 5 min, only while a monitor asks | nothing extra – the unit accesskey ([The wall monitor](roles-and-access.md#the-wall-monitor-monitor)) |
 
 The webhook is the one that matters: it arrives in seconds, the poll within half a minute while
 no Einsatz runs (up to two minutes during one). Run both – the poll is what covers the delivery
@@ -214,8 +215,7 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   Older payloads identify the intake by tag. Divera, FireHub and generic handovers use the same options.
   The worker requests a badge while the field app is out of view (`public/sw-notify.js`).
   A dispatch tap focuses the field app or opens it if only a QR board, terminal, capture poster or admin page is open.
-- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
-  diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
+- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarme», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
   per minute) and the opt-out «Mitteilungen ausschalten». The server sends the test 10 seconds after

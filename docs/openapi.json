@@ -803,6 +803,300 @@
         }
       }
     },
+    "/api/admin/agent-keys": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Agent Keys",
+        "operationId": "list_agent_keys_api_admin_agent_keys_get",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentKeyOut"
+                  },
+                  "title": "Response List Agent Keys Api Admin Agent Keys Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Agent Key",
+        "operationId": "create_agent_key_api_admin_agent_keys_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentKeyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentKeyCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/agent-keys/{key_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke Agent Key",
+        "description": "Ends the key and its open sessions. The row stays: the change history names it.",
+        "operationId": "revoke_agent_key_api_admin_agent_keys__key_id__delete",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/changes": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Changes",
+        "operationId": "list_changes_api_admin_changes_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Change"
+                  },
+                  "title": "Response List Changes Api Admin Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/changes/{change_id}/undo": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Undo Change",
+        "description": "Take one change back. 409 when something newer changed the same setting or file.",
+        "operationId": "undo_change_api_admin_changes__change_id__undo_post",
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/config": {
       "get": {
         "tags": [
@@ -1020,6 +1314,60 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Get Config Meta Api Config Meta Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/station-file": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Station File",
+        "description": "The whole configuration as ``station.yaml`` (app/station_file), for «Alle Einstellungen».",
+        "operationId": "get_station_file_api_config_station_file_get",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Station File Api Config Station File Get"
                 }
               }
             }
@@ -1999,7 +2347,7 @@
           "incidents"
         ],
         "summary": "Get Workspace",
-        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.\n\n`after` is the revision a device built a save on that got no answer. The blob then comes\nwith `next_save`: the id of the save that made revision `after + 1`, or null. The device\ncompares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them\nlanded (24.12.2026 — before, it compared the values of the blob, which do not say whose save\nwrote them). Absent → no `next_save` in the answer.",
+        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.\n\n`after` is the revision a device built a save on that got no answer. The blob then comes\nwith `next_save`: the id of the save that made revision `after + 1`, or null. The device\ncompares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them\nlanded (24.12.2026 — before, it compared the values of the blob, which do not say whose save\nwrote them). Absent → no `next_save` in the answer.\n\n`have` is the revision of the copy the caller holds (-1: none). When what every revision since\nthen changed is on record here, the answer is those `changes` and the `check` of the whole blob\ninstead of the blob – ~38 KB per follower and save on the busiest Einsatz on record\n(app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of\nwhat the record says: a record that is wrong, or of a revision number that was given twice (the\ndemo reset), leads the caller to another blob, and it asks again without `have`. Absent (an\nolder client) → the blob.",
         "operationId": "get_workspace_api_incidents__incident_id__workspace_get",
         "parameters": [
           {
@@ -2042,6 +2390,22 @@
                 }
               ],
               "title": "After"
+            }
+          },
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Have"
             }
           },
           {
@@ -2209,6 +2573,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/WorkspacePut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/workspace/changes": {
+      "put": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Put Workspace Changes",
+        "description": "The full save, sent as what it changes: one edit is a few hundred bytes of a blob of\n~38 KB gzipped.\n\n⚠️ Not another kind of save. The blob is rebuilt from the stored one at `base_rev`, under the\nrow lock, and `check` proves that it IS the blob the device holds. From there it is the full\nPUT: the same function, with the same body. Any doubt is a 422 and nothing is stored; the\ndevice then sends the whole blob. So this route never has to say why a save is wrong.",
+        "operationId": "put_workspace_changes_api_incidents__incident_id__workspace_changes_put",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "X-Workspace-Writer",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Writer"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceChangesPut"
               }
             }
           }
@@ -6642,7 +7092,7 @@
           "incident-link"
         ],
         "summary": "Open Terminal Session",
-        "description": "The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC\nevery few seconds, so its answers are the terminal's whole world — «ok» (mount the\nEinsatz), «idle» (kein Einsatz), «choose» (more than one running).\n\nOne 401 for a missing, expired, mistyped or ROTATED-AWAY cookie: they all mean the same\nthing to the person at the PC («Terminal neu einrichten»), and telling them apart helps\nonly a probe. Fail-closed on a deleted key like every other link door: 403, feature off.",
+        "description": "The enrolled terminal's poll: no token, just the device cookie. Runs idle on the PC\nevery few seconds, so its answers are the terminal's whole world — «ok» (mount the\nEinsatz), «idle» (kein Einsatz), «choose» (more than one running). Its refusals are\n`enrolled_terminal`'s.",
         "operationId": "open_terminal_session_api_incident_link_terminal_session_post",
         "requestBody": {
           "content": {
@@ -8371,9 +8821,47 @@
           "reference"
         ],
         "summary": "List Reference Objects",
-        "description": "Every station object for «Karte & Objekte» — including the plan-less ones an organizer\ncreated (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).\n``lastVisit`` only where the station runs Objektbesuche (or for the admin session).",
+        "description": "Every station object for «Karte & Objekte» — including the plan-less ones an organizer\ncreated (its Kontrollgang's stops), which the Einsatz pickers leave out (api/objects · list_objects).\n``lastVisit`` only where the station runs Objektbesuche (or for the admin session).\n\nEvery open of the Karte asks. A device that names the catalogue it holds (``?have=<digest>``)\ngets ``unchanged: true`` and no objects.",
         "operationId": "list_reference_objects_api_reference_objects_get",
         "parameters": [
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `digest` this device already holds",
+              "title": "Have"
+            },
+            "description": "The `digest` this device already holds"
+          },
           {
             "name": "access_token",
             "in": "cookie",
@@ -8460,6 +8948,25 @@
             "description": "The `fetchedAt` this device already holds"
           },
           {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -8541,6 +9048,25 @@
             "description": "The `fetchedAt` this device already holds"
           },
           {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -8576,6 +9102,106 @@
         "responses": {
           "200": {
             "description": "The stored set (app/houses)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reference/hydrant-edge": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Reference Hydrant Edge",
+        "description": "Where the station's hydrant data ends: the area with data as ONE GeoJSON MultiPolygon\n(app/hydrant_edge). Same answers as ``/houses``; ``enabled: false`` = no hydrant layer, or its\nline is not made yet for today's file.",
+        "operationId": "reference_hydrant_edge_api_reference_hydrant_edge_get",
+        "parameters": [
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `fetchedAt` this device already holds",
+              "title": "Have"
+            },
+            "description": "The `fetchedAt` this device already holds"
+          },
+          {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = outlines in columns (app/compact_reference)",
+              "title": "Form"
+            },
+            "description": "`c1` = outlines in columns (app/compact_reference)"
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored line (app/hydrant_edge)",
             "content": {
               "application/json": {}
             }
@@ -8716,7 +9342,7 @@
           "reference"
         ],
         "summary": "List Reference",
-        "description": "Global datasets only (symbols + geodata); per-object plans live under /objects.",
+        "description": "Global datasets only (symbols + geodata); per-object plans live under /objects. Every start of\nthe app asks for it and it changes a few times a month, so an unchanged list is a 304.",
         "operationId": "list_reference_api_reference_get",
         "parameters": [
           {
@@ -8882,6 +9508,25 @@
             "description": "Crop geo: GeoJSON to west,south,east,north"
           },
           {
+            "name": "form",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`c1` = geo:/addresses/gwr in columns where that is exact",
+              "title": "Form"
+            },
+            "description": "`c1` = geo:/addresses/gwr in columns where that is exact"
+          },
+          {
             "name": "v",
             "in": "query",
             "required": false,
@@ -9024,6 +9669,56 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Delete Reference",
+        "description": "Delete ONE map layer file, checklist (or its picture) or board template – `station push\n--remove`. Plans and vehicle photos have rules of their own (devices keep them), and what a\nconnector delivers would be back with its next run.",
+        "operationId": "delete_reference_api_reference__dataset_id__delete",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -13263,6 +13958,49 @@
         }
       }
     },
+    "/api/system/backup": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Report Backup",
+        "description": "A backup that ``scripts/backup.sh`` did not make reports itself here once it is verified.",
+        "operationId": "report_backup_api_system_backup_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/integrations/credentials": {
       "get": {
         "tags": [
@@ -13936,6 +14674,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor": {
+      "get": {
+        "tags": [
+          "monitor"
+        ],
+        "summary": "Monitor",
+        "description": "What the wall shows now. 401 = this device is not set up as a terminal, 403 = the station\nhas switched the terminal off.",
+        "operationId": "monitor_api_monitor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorOut"
                 }
               }
             }
@@ -16550,6 +17310,7 @@
             "maximum": 3650.0,
             "minimum": 0.0,
             "title": "Viewerhistorydays",
+            "description": "Days a read-only login still sees a closed Einsatz. 0 = running ones only.",
             "default": 7
           }
         },
@@ -16594,17 +17355,140 @@
         ],
         "title": "AgentJobStatus"
       },
+      "AgentKeyCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "change"
+            ],
+            "title": "Scope"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "created_at",
+          "key"
+        ],
+        "title": "AgentKeyCreated"
+      },
+      "AgentKeyIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "change"
+            ],
+            "title": "Scope",
+            "default": "read"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AgentKeyIn"
+      },
+      "AgentKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "change"
+            ],
+            "title": "Scope"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "created_at"
+        ],
+        "title": "AgentKeyOut"
+      },
       "AlarmGroup": {
         "properties": {
           "id": {
             "type": "string",
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the group. Recorded Einsätze refer to it: do not change it."
           },
           "label": {
             "type": "string",
             "minLength": 1,
-            "title": "Label"
+            "title": "Label",
+            "description": "Name of the group."
           },
           "color": {
             "anyOf": [
@@ -16615,7 +17499,8 @@
                 "type": "null"
               }
             ],
-            "title": "Color"
+            "title": "Color",
+            "description": "Addition in brackets on the Rapport (Rot). It is a word, not a colour."
           },
           "winfapAlias": {
             "anyOf": [
@@ -16626,11 +17511,13 @@
                 "type": "null"
               }
             ],
-            "title": "Winfapalias"
+            "title": "Winfapalias",
+            "description": "Name of the group in WinFAP, when it differs."
           },
           "tagespikett": {
             "type": "boolean",
             "title": "Tagespikett",
+            "description": "Marks the day-duty group.",
             "default": false
           }
         },
@@ -16649,7 +17536,8 @@
               "$ref": "#/components/schemas/AlarmKeywordGroup"
             },
             "type": "array",
-            "title": "Groups"
+            "title": "Groups",
+            "description": "Urgent words, in groups."
           }
         },
         "type": "object",
@@ -16832,7 +17720,8 @@
               "minItems": 2
             },
             "type": "array",
-            "title": "Pairs"
+            "title": "Pairs",
+            "description": "Pairs of [word, category]. The first match wins."
           }
         },
         "type": "object",
@@ -16850,7 +17739,8 @@
                 "type": "null"
               }
             ],
-            "title": "Group"
+            "title": "Group",
+            "description": "Name of the group, for people."
           },
           "note": {
             "anyOf": [
@@ -16861,14 +17751,16 @@
                 "type": "null"
               }
             ],
-            "title": "Note"
+            "title": "Note",
+            "description": "Remark, for people."
           },
           "keywords": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Keywords"
+            "title": "Keywords",
+            "description": "Words that make an alarm urgent."
           }
         },
         "type": "object",
@@ -16879,20 +17771,25 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "title": "Schema Version"
+            "title": "Schema Version",
+            "description": "Version of this block's format."
           },
           "keyword_to_category": {
-            "$ref": "#/components/schemas/AlarmKeywordCategories"
+            "$ref": "#/components/schemas/AlarmKeywordCategories",
+            "description": "Which word means which category."
           },
           "fallback_category": {
             "type": "string",
-            "title": "Fallback Category"
+            "title": "Fallback Category",
+            "description": "Category when no word matches."
           },
           "high_priority_keywords": {
-            "$ref": "#/components/schemas/AlarmHighPriorityKeywords"
+            "$ref": "#/components/schemas/AlarmHighPriorityKeywords",
+            "description": "Words that make an alarm urgent."
           },
           "known_matcher_divergence": {
-            "$ref": "#/components/schemas/AlarmMatcherDivergence"
+            "$ref": "#/components/schemas/AlarmMatcherDivergence",
+            "description": "Known differences to KP Rück."
           }
         },
         "type": "object",
@@ -16911,7 +17808,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Kp Rueck Word Bounded"
+            "title": "Kp Rueck Word Bounded",
+            "description": "Words KP Rück matches as whole words only."
           }
         },
         "type": "object",
@@ -17115,6 +18013,7 @@
           "autoOpen": {
             "type": "boolean",
             "title": "Autoopen",
+            "description": "Retired and ignored: every alarm opens an Einsatz.",
             "default": false
           },
           "autoOpenPriorities": {
@@ -17133,7 +18032,8 @@
                 "type": "null"
               }
             ],
-            "title": "Autoopenpriorities"
+            "title": "Autoopenpriorities",
+            "description": "Retired and ignored."
           },
           "autoOpenKeywords": {
             "anyOf": [
@@ -17147,24 +18047,28 @@
                 "type": "null"
               }
             ],
-            "title": "Autoopenkeywords"
+            "title": "Autoopenkeywords",
+            "description": "Retired and ignored."
           },
           "autoArchiveDays": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Autoarchivedays",
+            "description": "Days until an Einsatz nobody touched goes to the archive. 0 = never.",
             "default": 7
           },
           "staleIncidentDays": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Staleincidentdays",
+            "description": "Days until an Einsatz nobody closed goes to the archive. 0 = never.",
             "default": 30
           },
           "exerciseAutoCloseHours": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Exerciseautoclosehours",
+            "description": "Hours without a change until an Übung closes. 0 = never.",
             "default": 12
           },
           "captureWindowHours": {
@@ -17172,6 +18076,7 @@
             "maximum": 168.0,
             "minimum": 1.0,
             "title": "Capturewindowhours",
+            "description": "Hours the capture poster still reaches an Einsatz whose Rapport is done.",
             "default": 12
           },
           "webhooks": {
@@ -17179,14 +18084,16 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Webhooks"
+            "title": "Webhooks",
+            "description": "Addresses that get a message for every new Einsatz. A stored one shows as host and fingerprint; write a new one in full."
           },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/AlarmGroup"
             },
             "type": "array",
-            "title": "Groups"
+            "title": "Groups",
+            "description": "Alarm groups on the Rapport and the paper form. Empty = hidden."
           }
         },
         "type": "object",
@@ -17204,7 +18111,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/GeorefPair"
+                  "$ref": "#/components/schemas/GeorefPair-Input"
                 },
                 "type": "array",
                 "maxItems": 16,
@@ -17355,6 +18262,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -17382,6 +18290,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -17407,6 +18316,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -17421,6 +18331,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -17446,6 +18357,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -17460,6 +18372,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -17474,6 +18387,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -17515,6 +18429,7 @@
           "figures": {
             "items": {
               "type": "string",
+              "format": "binary",
               "contentMediaType": "application/octet-stream"
             },
             "type": "array",
@@ -17571,6 +18486,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -17585,6 +18501,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -17617,6 +18534,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -18334,6 +19252,107 @@
         "title": "CaptureWorkspaceOut",
         "description": "Only a poster checking its own operation receives a receipt. No history is exposed."
       },
+      "Change": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "file",
+              "key"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "agent": {
+            "type": "boolean",
+            "title": "Agent",
+            "default": false
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array",
+            "title": "Settings"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "undoable": {
+            "type": "boolean",
+            "title": "Undoable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "at"
+        ],
+        "title": "Change"
+      },
       "ClientError": {
         "properties": {
           "message": {
@@ -18482,6 +19501,17 @@
               }
             ],
             "title": "Replacedby"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
           },
           "sections": {
             "items": {
@@ -18765,42 +19795,52 @@
       "DeploymentConfigIn": {
         "properties": {
           "identity": {
-            "$ref": "#/components/schemas/IdentityConfig"
+            "$ref": "#/components/schemas/IdentityConfig",
+            "description": "Name, language and look of the station."
           },
           "map": {
-            "$ref": "#/components/schemas/MapConfig"
+            "$ref": "#/components/schemas/MapConfig",
+            "description": "Start view and search area of the map."
           },
           "referenceLayers": {
             "items": {
               "$ref": "#/components/schemas/ReferenceLayerConfig"
             },
             "type": "array",
-            "title": "Referencelayers"
+            "title": "Referencelayers",
+            "description": "Own map layers: hydrants, pipes, cantonal services."
           },
           "modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleConfig"
             },
             "type": "array",
-            "title": "Modules"
+            "title": "Modules",
+            "description": "Kinds of object plans. Empty = the usual Module 1 to 6."
           },
           "fleet": {
-            "$ref": "#/components/schemas/FleetConfig"
+            "$ref": "#/components/schemas/FleetConfig",
+            "description": "Vehicles and the suggestions behind symbol fields."
           },
           "doctrine": {
-            "$ref": "#/components/schemas/DoctrineConfig"
+            "$ref": "#/components/schemas/DoctrineConfig",
+            "description": "Radio channels, Atemschutz limits and other rules of the brigade."
           },
           "roster": {
-            "$ref": "#/components/schemas/RosterConfig"
+            "$ref": "#/components/schemas/RosterConfig",
+            "description": "Where the people come from, and their ranks."
           },
           "mittel": {
-            "$ref": "#/components/schemas/MittelConfig"
+            "$ref": "#/components/schemas/MittelConfig",
+            "description": "Material and devices. The Excel workbook edits the same lists."
           },
           "journal": {
-            "$ref": "#/components/schemas/JournalConfig"
+            "$ref": "#/components/schemas/JournalConfig",
+            "description": "Phrases for the Verlauf."
           },
           "alarms": {
-            "$ref": "#/components/schemas/AlarmsConfig"
+            "$ref": "#/components/schemas/AlarmsConfig",
+            "description": "Alarm groups, archiving and outgoing messages."
           },
           "alarmKeywords": {
             "anyOf": [
@@ -18810,25 +19850,36 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it."
           },
           "report": {
-            "$ref": "#/components/schemas/ReportConfig"
+            "$ref": "#/components/schemas/ReportConfig",
+            "description": "Rapport: rounding, partners and own forms."
           },
           "sharepoint": {
-            "$ref": "#/components/schemas/SharePointConfig"
+            "$ref": "#/components/schemas/SharePointConfig",
+            "description": "Folders the station data is pulled from."
           },
           "setup": {
-            "$ref": "#/components/schemas/SetupConfig"
+            "$ref": "#/components/schemas/SetupConfig",
+            "description": "State of the setup list. Not a setting."
           },
           "objectVisits": {
-            "$ref": "#/components/schemas/ObjectVisitsConfig"
+            "$ref": "#/components/schemas/ObjectVisitsConfig",
+            "description": "Optional module: visits at objects."
           },
           "access": {
-            "$ref": "#/components/schemas/AccessConfig"
+            "$ref": "#/components/schemas/AccessConfig",
+            "description": "How far back read-only logins see."
           },
           "incidentArchive": {
-            "$ref": "#/components/schemas/IncidentArchiveConfig"
+            "$ref": "#/components/schemas/IncidentArchiveConfig",
+            "description": "Optional: file closed Einsätze in SharePoint."
+          },
+          "monitor": {
+            "$ref": "#/components/schemas/MonitorConfig",
+            "description": "Wall monitor in the fire station."
           }
         },
         "type": "object",
@@ -18838,42 +19889,52 @@
       "DeploymentConfigOut": {
         "properties": {
           "identity": {
-            "$ref": "#/components/schemas/IdentityConfig"
+            "$ref": "#/components/schemas/IdentityConfig",
+            "description": "Name, language and look of the station."
           },
           "map": {
-            "$ref": "#/components/schemas/MapConfig"
+            "$ref": "#/components/schemas/MapConfig",
+            "description": "Start view and search area of the map."
           },
           "referenceLayers": {
             "items": {
               "$ref": "#/components/schemas/ReferenceLayerConfig"
             },
             "type": "array",
-            "title": "Referencelayers"
+            "title": "Referencelayers",
+            "description": "Own map layers: hydrants, pipes, cantonal services."
           },
           "modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleConfig"
             },
             "type": "array",
-            "title": "Modules"
+            "title": "Modules",
+            "description": "Kinds of object plans. Empty = the usual Module 1 to 6."
           },
           "fleet": {
-            "$ref": "#/components/schemas/FleetConfig"
+            "$ref": "#/components/schemas/FleetConfig",
+            "description": "Vehicles and the suggestions behind symbol fields."
           },
           "doctrine": {
-            "$ref": "#/components/schemas/DoctrineConfig"
+            "$ref": "#/components/schemas/DoctrineConfig",
+            "description": "Radio channels, Atemschutz limits and other rules of the brigade."
           },
           "roster": {
-            "$ref": "#/components/schemas/RosterConfig"
+            "$ref": "#/components/schemas/RosterConfig",
+            "description": "Where the people come from, and their ranks."
           },
           "mittel": {
-            "$ref": "#/components/schemas/MittelConfig"
+            "$ref": "#/components/schemas/MittelConfig",
+            "description": "Material and devices. The Excel workbook edits the same lists."
           },
           "journal": {
-            "$ref": "#/components/schemas/JournalConfig"
+            "$ref": "#/components/schemas/JournalConfig",
+            "description": "Phrases for the Verlauf."
           },
           "alarms": {
-            "$ref": "#/components/schemas/AlarmsConfig"
+            "$ref": "#/components/schemas/AlarmsConfig",
+            "description": "Alarm groups, archiving and outgoing messages."
           },
           "alarmKeywords": {
             "anyOf": [
@@ -18883,25 +19944,36 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Own alarm vocabulary. Unset = the shipped one; set = it replaces all of it."
           },
           "report": {
-            "$ref": "#/components/schemas/ReportConfig"
+            "$ref": "#/components/schemas/ReportConfig",
+            "description": "Rapport: rounding, partners and own forms."
           },
           "sharepoint": {
-            "$ref": "#/components/schemas/SharePointConfig"
+            "$ref": "#/components/schemas/SharePointConfig",
+            "description": "Folders the station data is pulled from."
           },
           "setup": {
-            "$ref": "#/components/schemas/SetupConfig"
+            "$ref": "#/components/schemas/SetupConfig",
+            "description": "State of the setup list. Not a setting."
           },
           "objectVisits": {
-            "$ref": "#/components/schemas/ObjectVisitsConfig"
+            "$ref": "#/components/schemas/ObjectVisitsConfig",
+            "description": "Optional module: visits at objects."
           },
           "access": {
-            "$ref": "#/components/schemas/AccessConfig"
+            "$ref": "#/components/schemas/AccessConfig",
+            "description": "How far back read-only logins see."
           },
           "incidentArchive": {
-            "$ref": "#/components/schemas/IncidentArchiveConfig"
+            "$ref": "#/components/schemas/IncidentArchiveConfig",
+            "description": "Optional: file closed Einsätze in SharePoint."
+          },
+          "monitor": {
+            "$ref": "#/components/schemas/MonitorConfig",
+            "description": "Wall monitor in the fire station."
           },
           "integrations": {
             "$ref": "#/components/schemas/ConfigIntegrations"
@@ -18926,6 +19998,31 @@
               }
             ],
             "title": "Version"
+          },
+          "appsMin": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appsmin"
+          },
+          "dataVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataversion"
           },
           "warnings": {
             "items": {
@@ -19231,7 +20328,9 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultfunkkanal"
+            "title": "Defaultfunkkanal",
+            "description": "Radio channel a new Atemschutz Trupp starts on.",
+            "x-shipped": 11
           },
           "defaultFunkkanalEinfach": {
             "anyOf": [
@@ -19242,7 +20341,8 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultfunkkanaleinfach"
+            "title": "Defaultfunkkanaleinfach",
+            "description": "Radio channel of a Trupp without Atemschutz. Unset = same as defaultFunkkanal."
           },
           "funkkanalMin": {
             "anyOf": [
@@ -19253,7 +20353,9 @@
                 "type": "null"
               }
             ],
-            "title": "Funkkanalmin"
+            "title": "Funkkanalmin",
+            "description": "Lowest channel that can be picked.",
+            "x-shipped": 1
           },
           "funkkanalMax": {
             "anyOf": [
@@ -19264,7 +20366,9 @@
                 "type": "null"
               }
             ],
-            "title": "Funkkanalmax"
+            "title": "Funkkanalmax",
+            "description": "Highest channel that can be picked.",
+            "x-shipped": 9999
           },
           "alarmBar": {
             "anyOf": [
@@ -19275,7 +20379,9 @@
                 "type": "null"
               }
             ],
-            "title": "Alarmbar"
+            "title": "Alarmbar",
+            "description": "Alarmdruck in bar: at or below it the Trupp turns back.",
+            "x-shipped": 100
           },
           "alarmBarRueckzug": {
             "anyOf": [
@@ -19286,7 +20392,9 @@
                 "type": "null"
               }
             ],
-            "title": "Alarmbarrueckzug"
+            "title": "Alarmbarrueckzug",
+            "description": "Lower Alarmdruck in bar for a Trupp already on its way out.",
+            "x-shipped": 50
           },
           "contactIntervalMin": {
             "anyOf": [
@@ -19297,7 +20405,9 @@
                 "type": "null"
               }
             ],
-            "title": "Contactintervalmin"
+            "title": "Contactintervalmin",
+            "description": "Minutes between two radio contacts with an Atemschutz Trupp.",
+            "x-shipped": 5
           },
           "contactGraceSec": {
             "anyOf": [
@@ -19308,7 +20418,9 @@
                 "type": "null"
               }
             ],
-            "title": "Contactgracesec"
+            "title": "Contactgracesec",
+            "description": "Seconds after a missed contact until the alarm sounds.",
+            "x-shipped": 60
           },
           "defaultPressureBar": {
             "anyOf": [
@@ -19319,7 +20431,9 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultpressurebar"
+            "title": "Defaultpressurebar",
+            "description": "Eingangsdruck in bar the form starts on.",
+            "x-shipped": 300
           },
           "entryPressureMin": {
             "anyOf": [
@@ -19330,7 +20444,9 @@
                 "type": "null"
               }
             ],
-            "title": "Entrypressuremin"
+            "title": "Entrypressuremin",
+            "description": "Below this Eingangsdruck (bar) the form asks once. 0 = never.",
+            "x-shipped": 270
           },
           "pressureStep": {
             "anyOf": [
@@ -19341,7 +20457,9 @@
                 "type": "null"
               }
             ],
-            "title": "Pressurestep"
+            "title": "Pressurestep",
+            "description": "Step of the pressure buttons in bar.",
+            "x-shipped": 10
           },
           "pressureMax": {
             "anyOf": [
@@ -19352,7 +20470,9 @@
                 "type": "null"
               }
             ],
-            "title": "Pressuremax"
+            "title": "Pressuremax",
+            "description": "Highest pressure in bar that can be entered.",
+            "x-shipped": 320
           },
           "cylinderLiters": {
             "anyOf": [
@@ -19365,7 +20485,9 @@
                 "type": "null"
               }
             ],
-            "title": "Cylinderliters"
+            "title": "Cylinderliters",
+            "description": "Cylinder volume in litres, for the estimate of the air left.",
+            "x-shipped": 7
           },
           "estConsumptionLPerMin": {
             "anyOf": [
@@ -19378,7 +20500,9 @@
                 "type": "null"
               }
             ],
-            "title": "Estconsumptionlpermin"
+            "title": "Estconsumptionlpermin",
+            "description": "Assumed air consumption in litres per minute, for the same estimate.",
+            "x-shipped": 50
           },
           "auftragColors": {
             "anyOf": [
@@ -19392,7 +20516,8 @@
                 "type": "null"
               }
             ],
-            "title": "Auftragcolors"
+            "title": "Auftragcolors",
+            "description": "Colour a Trupp starts in, per Auftrag: {loeschen: \"#1f6feb\"}."
           },
           "equipment": {
             "anyOf": [
@@ -19406,13 +20531,15 @@
                 "type": "null"
               }
             ],
-            "title": "Equipment"
+            "title": "Equipment",
+            "description": "Equipment a Trupp can take along. Unset = Retthaube, WBK, Multiwarn."
           },
           "nearbyObjectWarnM": {
             "type": "integer",
             "maximum": 500.0,
             "minimum": 0.0,
             "title": "Nearbyobjectwarnm",
+            "description": "The plans warn \"nicht die Einsatzadresse\" when the object is farther than this, in metres.",
             "default": 25
           },
           "defaultLineHose": {
@@ -19431,7 +20558,8 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultlinehose"
+            "title": "Defaultlinehose",
+            "description": "Hose diameter a plain Leitung starts with. Unset = none."
           },
           "defaultRelayHose": {
             "anyOf": [
@@ -19448,7 +20576,9 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultrelayhose"
+            "title": "Defaultrelayhose",
+            "description": "Hose diameter a Wassertransport starts with.",
+            "x-shipped": "75"
           }
         },
         "type": "object",
@@ -19460,13 +20590,15 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the item."
           },
           "label": {
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
-            "title": "Label"
+            "title": "Label",
+            "description": "Short label on the Trupp card and the Rapport."
           }
         },
         "type": "object",
@@ -19874,18 +21006,21 @@
         "properties": {
           "symbol": {
             "type": "string",
-            "title": "Symbol"
+            "title": "Symbol",
+            "description": "Name of the tactical symbol."
           },
           "field": {
             "type": "string",
-            "title": "Field"
+            "title": "Field",
+            "description": "Field of the symbol: title, or a detail such as Typ or Einheit."
           },
           "options": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Options"
+            "title": "Options",
+            "description": "Suggestions for that field. Free typing always stays possible."
           }
         },
         "type": "object",
@@ -19903,45 +21038,52 @@
               "$ref": "#/components/schemas/FleetVehicle"
             },
             "type": "array",
-            "title": "Vehicles"
+            "title": "Vehicles",
+            "description": "Own vehicles: the rows of the Ausrückzeiten on the Rapport."
           },
           "attributeLists": {
             "items": {
               "$ref": "#/components/schemas/FleetAttributeList"
             },
             "type": "array",
-            "title": "Attributelists"
+            "title": "Attributelists",
+            "description": "Suggestions behind the fields of the symbols."
           },
           "origins": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Origins"
+            "title": "Origins",
+            "description": "Suggestions for where a vehicle of another organisation comes from."
           },
           "vehicleTypes": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Vehicletypes"
+            "title": "Vehicletypes",
+            "description": "Retired: use attributeLists."
           },
           "luefterTypes": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Lueftertypes"
+            "title": "Lueftertypes",
+            "description": "Retired: use attributeLists."
           },
           "kleinloeschTypes": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Kleinloeschtypes"
+            "title": "Kleinloeschtypes",
+            "description": "Retired: use attributeLists."
           },
           "partner": {
-            "$ref": "#/components/schemas/FleetPartner"
+            "$ref": "#/components/schemas/FleetPartner",
+            "description": "Retired: use attributeLists."
           }
         },
         "type": "object",
@@ -19954,35 +21096,40 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Feuerwehr"
+            "title": "Feuerwehr",
+            "description": "Retired: use attributeLists."
           },
           "sanitaet": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Sanitaet"
+            "title": "Sanitaet",
+            "description": "Retired: use attributeLists."
           },
           "polizei": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Polizei"
+            "title": "Polizei",
+            "description": "Retired: use attributeLists."
           },
           "chemiewehr": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Chemiewehr"
+            "title": "Chemiewehr",
+            "description": "Retired: use attributeLists."
           },
           "zivilschutz": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Zivilschutz"
+            "title": "Zivilschutz",
+            "description": "Retired: use attributeLists."
           }
         },
         "type": "object",
@@ -19993,12 +21140,14 @@
           "id": {
             "type": "string",
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key, e.g. tlf. Recorded Einsätze refer to it: do not change it."
           },
           "label": {
             "type": "string",
             "minLength": 1,
-            "title": "Label"
+            "title": "Label",
+            "description": "Name the crew uses."
           },
           "winfapAlias": {
             "anyOf": [
@@ -20009,7 +21158,8 @@
                 "type": "null"
               }
             ],
-            "title": "Winfapalias"
+            "title": "Winfapalias",
+            "description": "Name of the vehicle in WinFAP, when it differs."
           }
         },
         "type": "object",
@@ -20190,11 +21340,11 @@
         ],
         "title": "GeoHit"
       },
-      "Georef": {
+      "Georef-Input": {
         "properties": {
           "pairs": {
             "items": {
-              "$ref": "#/components/schemas/GeorefPair"
+              "$ref": "#/components/schemas/GeorefPair-Input"
             },
             "type": "array",
             "title": "Pairs"
@@ -20204,13 +21354,60 @@
         "title": "Georef",
         "description": "A plan's georeference: the landmark pairs, nothing else. The transform itself is DERIVED\n(client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator\nplaced and can correct, and a stored matrix could only ever disagree with them."
       },
-      "GeorefPair": {
+      "Georef-Output": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/GeorefPair-Output"
+            },
+            "type": "array",
+            "title": "Pairs"
+          }
+        },
+        "type": "object",
+        "title": "Georef",
+        "description": "A plan's georeference: the landmark pairs, nothing else. The transform itself is DERIVED\n(client-side, `fitSimilarity`) and deliberately not stored — the pairs are what the operator\nplaced and can correct, and a stored matrix could only ever disagree with them."
+      },
+      "GeorefPair-Input": {
         "properties": {
           "plan": {
             "$ref": "#/components/schemas/PlanPoint"
           },
           "lngLat": {
-            "$ref": "#/components/schemas/LngLat"
+            "$ref": "#/components/schemas/LngLat-Input"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gesetzt",
+                  "korrigiert",
+                  "auto"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "lngLat"
+        ],
+        "title": "GeorefPair",
+        "description": "One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly\nplaced, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted\nautomatic alignment suggestion); it carries no weight in the fit."
+      },
+      "GeorefPair-Output": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanPoint"
+          },
+          "lngLat": {
+            "$ref": "#/components/schemas/app__api__plan_scales__LngLat"
           },
           "kind": {
             "anyOf": [
@@ -20257,6 +21454,7 @@
             "maximum": 480.0,
             "minimum": 1.0,
             "title": "Stepmin",
+            "description": "Block size in minutes (30 = half hours).",
             "default": 30
           },
           "graceMin": {
@@ -20264,6 +21462,7 @@
             "maximum": 479.0,
             "minimum": 0.0,
             "title": "Gracemin",
+            "description": "Minutes past a block that still count as that block.",
             "default": 5
           }
         },
@@ -20282,7 +21481,8 @@
                 "type": "null"
               }
             ],
-            "title": "Logo"
+            "title": "Logo",
+            "description": "Logo on the login screen and in the app."
           },
           "reportLogo": {
             "anyOf": [
@@ -20293,7 +21493,8 @@
                 "type": "null"
               }
             ],
-            "title": "Reportlogo"
+            "title": "Reportlogo",
+            "description": "Letterhead logo of the printed Rapport."
           },
           "iconPng192": {
             "anyOf": [
@@ -20304,7 +21505,8 @@
                 "type": "null"
               }
             ],
-            "title": "Iconpng192"
+            "title": "Iconpng192",
+            "description": "Install icon, 192 x 192 px PNG."
           },
           "iconPng512": {
             "anyOf": [
@@ -20315,7 +21517,8 @@
                 "type": "null"
               }
             ],
-            "title": "Iconpng512"
+            "title": "Iconpng512",
+            "description": "Install icon, 512 x 512 px PNG."
           },
           "favicon": {
             "anyOf": [
@@ -20326,7 +21529,8 @@
                 "type": "null"
               }
             ],
-            "title": "Favicon"
+            "title": "Favicon",
+            "description": "Browser-tab icon."
           }
         },
         "type": "object",
@@ -20343,7 +21547,8 @@
                 "type": "null"
               }
             ],
-            "title": "Appname"
+            "title": "Appname",
+            "description": "Name of the brigade, shown on the login screen and the Rapport."
           },
           "shortName": {
             "anyOf": [
@@ -20355,7 +21560,8 @@
                 "type": "null"
               }
             ],
-            "title": "Shortname"
+            "title": "Shortname",
+            "description": "Short label on the menu button, at most 8 characters (FWO)."
           },
           "locale": {
             "anyOf": [
@@ -20366,7 +21572,8 @@
                 "type": "null"
               }
             ],
-            "title": "Locale"
+            "title": "Locale",
+            "description": "Language and region: de-CH, fr-CH, it-CH or en."
           },
           "accentColor": {
             "anyOf": [
@@ -20377,10 +21584,12 @@
                 "type": "null"
               }
             ],
-            "title": "Accentcolor"
+            "title": "Accentcolor",
+            "description": "Brand colour as hex. State colours (alarm, danger) do not follow it."
           },
           "assets": {
-            "$ref": "#/components/schemas/IdentityAssets"
+            "$ref": "#/components/schemas/IdentityAssets",
+            "description": "Logos and icons. They are files in branding/, not settings."
           },
           "helpIntro": {
             "anyOf": [
@@ -20391,7 +21600,8 @@
                 "type": "null"
               }
             ],
-            "title": "Helpintro"
+            "title": "Helpintro",
+            "description": "First sentence of the in-app help."
           },
           "kommandant": {
             "anyOf": [
@@ -20402,7 +21612,8 @@
                 "type": "null"
               }
             ],
-            "title": "Kommandant"
+            "title": "Kommandant",
+            "description": "Name printed on the Kommandant's signature line. Grants no rights."
           },
           "demoMode": {
             "anyOf": [
@@ -20413,7 +21624,8 @@
                 "type": "null"
               }
             ],
-            "title": "Demomode"
+            "title": "Demomode",
+            "description": "Public demo only: shows the DEMO ribbon and blocks new Einsätze."
           },
           "demoNote": {
             "anyOf": [
@@ -20424,7 +21636,8 @@
                 "type": "null"
               }
             ],
-            "title": "Demonote"
+            "title": "Demonote",
+            "description": "Public demo only: note on the login screen."
           },
           "clipsUrl": {
             "anyOf": [
@@ -20435,7 +21648,8 @@
                 "type": "null"
               }
             ],
-            "title": "Clipsurl"
+            "title": "Clipsurl",
+            "description": "Address of the video clips linked in the help. \"off\" hides the links."
           }
         },
         "type": "object",
@@ -20446,6 +21660,7 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
+            "description": "Files closed Einsätze in SharePoint.",
             "default": false
           },
           "destinations": {
@@ -20454,7 +21669,8 @@
             },
             "type": "array",
             "maxItems": 5,
-            "title": "Destinations"
+            "title": "Destinations",
+            "description": "Where they are filed."
           }
         },
         "type": "object",
@@ -20467,24 +21683,28 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the destination."
           },
           "kind": {
             "type": "string",
             "const": "sharepoint",
             "title": "Kind",
+            "description": "Always sharepoint.",
             "default": "sharepoint"
           },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
+            "description": "Whether Einsätze are filed here.",
             "default": true
           },
           "siteUrl": {
             "type": "string",
             "maxLength": 400,
             "minLength": 1,
-            "title": "Siteurl"
+            "title": "Siteurl",
+            "description": "Address of the SharePoint site."
           },
           "library": {
             "anyOf": [
@@ -20496,13 +21716,15 @@
                 "type": "null"
               }
             ],
-            "title": "Library"
+            "title": "Library",
+            "description": "Name of the library, when it is not the default one."
           },
           "photoFolder": {
             "type": "string",
             "maxLength": 300,
             "minLength": 1,
             "title": "Photofolder",
+            "description": "Folder for the photos. {year}, {date} and {stichwort} are filled in.",
             "default": "Fotoarchiv/{year}/{date} {stichwort}"
           },
           "reportFolder": {
@@ -20510,6 +21732,7 @@
             "maxLength": 300,
             "minLength": 1,
             "title": "Reportfolder",
+            "description": "Folder for the Rapport, with the same placeholders.",
             "default": "Einsätze/{year}/{date} {stichwort}"
           }
         },
@@ -21656,7 +22879,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Quickphrases"
+            "title": "Quickphrases",
+            "description": "Phrases the Verlauf offers while typing. Empty = the shipped list."
           }
         },
         "type": "object",
@@ -21727,7 +22951,7 @@
         ],
         "title": "LinkTokenIn"
       },
-      "LngLat": {
+      "LngLat-Input": {
         "properties": {
           "lng": {
             "type": "number",
@@ -21863,10 +23087,12 @@
       "MapConfig": {
         "properties": {
           "defaultView": {
-            "$ref": "#/components/schemas/MapDefaultView"
+            "$ref": "#/components/schemas/MapDefaultView",
+            "description": "Start view of the map."
           },
           "geocoder": {
-            "$ref": "#/components/schemas/MapGeocoder"
+            "$ref": "#/components/schemas/MapGeocoder",
+            "description": "What the address search prefers."
           },
           "objectCategories": {
             "items": {
@@ -21874,7 +23100,8 @@
             },
             "type": "array",
             "maxItems": 20,
-            "title": "Objectcategories"
+            "title": "Objectcategories",
+            "description": "Own colours for groups of objects. Empty = all objects look the same."
           },
           "buildingRegister": {
             "anyOf": [
@@ -21885,10 +23112,12 @@
                 "type": "null"
               }
             ],
-            "title": "Buildingregister"
+            "title": "Buildingregister",
+            "description": "Building facts from the federal registers. Unset = on in Switzerland."
           },
           "serviceArea": {
-            "$ref": "#/components/schemas/MapServiceArea"
+            "$ref": "#/components/schemas/MapServiceArea",
+            "description": "Area the station is responsible for."
           },
           "offlineRadiusM": {
             "anyOf": [
@@ -21901,7 +23130,8 @@
             ],
             "maximum": 3000.0,
             "minimum": 500.0,
-            "title": "Offlineradiusm"
+            "title": "Offlineradiusm",
+            "description": "Half-width in metres of the map stored for offline use around an Einsatz."
           }
         },
         "type": "object",
@@ -21921,7 +23151,8 @@
                 "type": "null"
               }
             ],
-            "title": "Center"
+            "title": "Center",
+            "description": "Map centre before an Einsatz is open, [lng, lat] in WGS84."
           },
           "centerLv95": {
             "anyOf": [
@@ -21935,7 +23166,8 @@
                 "type": "null"
               }
             ],
-            "title": "Centerlv95"
+            "title": "Centerlv95",
+            "description": "The same centre in Swiss coordinates, [E, N]. Set one of the two."
           },
           "zoom": {
             "anyOf": [
@@ -21946,7 +23178,8 @@
                 "type": "null"
               }
             ],
-            "title": "Zoom"
+            "title": "Zoom",
+            "description": "Zoom of the start view, about 13 (town) to 18 (house)."
           }
         },
         "type": "object",
@@ -21963,7 +23196,8 @@
                 "type": "null"
               }
             ],
-            "title": "Defaultlocality"
+            "title": "Defaultlocality",
+            "description": "Town the address search prefers, with postcode (4104 Oberwil BL)."
           },
           "bboxLv95": {
             "anyOf": [
@@ -21974,7 +23208,8 @@
                 "type": "null"
               }
             ],
-            "title": "Bboxlv95"
+            "title": "Bboxlv95",
+            "description": "Box the address search prefers, LV95: \"west,south,east,north\"."
           }
         },
         "type": "object",
@@ -21988,7 +23223,8 @@
             },
             "type": "array",
             "maxItems": 50,
-            "title": "Municipalities"
+            "title": "Municipalities",
+            "description": "BFS numbers of the municipalities whose underground buildings the map draws."
           }
         },
         "type": "object",
@@ -22191,21 +23427,24 @@
               "$ref": "#/components/schemas/MittelItem"
             },
             "type": "array",
-            "title": "Catalogue"
+            "title": "Catalogue",
+            "description": "Material and devices that can be logged."
           },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/MittelSource"
             },
             "type": "array",
-            "title": "Sources"
+            "title": "Sources",
+            "description": "Vehicles and depots material comes from."
           },
           "units": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Units"
+            "title": "Units",
+            "description": "Units offered for free entries. Empty = the shipped list."
           }
         },
         "type": "object",
@@ -22216,11 +23455,13 @@
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key. Recorded Einsätze refer to it: do not change it."
           },
           "label": {
             "type": "string",
-            "title": "Label"
+            "title": "Label",
+            "description": "Name of the material."
           },
           "unit": {
             "anyOf": [
@@ -22231,7 +23472,8 @@
                 "type": "null"
               }
             ],
-            "title": "Unit"
+            "title": "Unit",
+            "description": "Unit it is counted in."
           },
           "category": {
             "anyOf": [
@@ -22242,14 +23484,16 @@
                 "type": "null"
               }
             ],
-            "title": "Category"
+            "title": "Category",
+            "description": "Heading in the picker."
           },
           "stock": {
             "items": {
               "$ref": "#/components/schemas/MittelStockEntry"
             },
             "type": "array",
-            "title": "Stock"
+            "title": "Stock",
+            "description": "Nominal amount per vehicle or depot."
           },
           "symbol": {
             "anyOf": [
@@ -22260,7 +23504,8 @@
                 "type": "null"
               }
             ],
-            "title": "Symbol"
+            "title": "Symbol",
+            "description": "Placing this symbol offers to log the material."
           },
           "when": {
             "anyOf": [
@@ -22283,7 +23528,8 @@
                 "type": "null"
               }
             ],
-            "title": "When"
+            "title": "When",
+            "description": "Only for this variant of the symbol, e.g. {Typ: Exhauster}."
           },
           "perAtemschutz": {
             "anyOf": [
@@ -22298,7 +23544,8 @@
                 "type": "null"
               }
             ],
-            "title": "Peratemschutz"
+            "title": "Peratemschutz",
+            "description": "Counted by itself: one per person or per trupp under Atemschutz."
           },
           "equipment": {
             "anyOf": [
@@ -22309,11 +23556,13 @@
                 "type": "null"
               }
             ],
-            "title": "Equipment"
+            "title": "Equipment",
+            "description": "Counted by itself: one per Trupp that carries this equipment."
           },
           "verbrauchbar": {
             "type": "boolean",
             "title": "Verbrauchbar",
+            "description": "true = used up, false = comes back.",
             "default": false
           }
         },
@@ -22329,11 +23578,13 @@
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the vehicle or depot."
           },
           "label": {
             "type": "string",
-            "title": "Label"
+            "title": "Label",
+            "description": "Its name."
           }
         },
         "type": "object",
@@ -22348,11 +23599,13 @@
         "properties": {
           "source": {
             "type": "string",
-            "title": "Source"
+            "title": "Source",
+            "description": "Key of the vehicle or depot."
           },
           "qty": {
             "type": "integer",
-            "title": "Qty"
+            "title": "Qty",
+            "description": "Nominal amount there."
           }
         },
         "type": "object",
@@ -22367,7 +23620,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key (modul1). Stored plans refer to it: do not change it."
           },
           "code": {
             "anyOf": [
@@ -22378,7 +23632,8 @@
                 "type": "null"
               }
             ],
-            "title": "Code"
+            "title": "Code",
+            "description": "Short label on the tile (M1)."
           },
           "title": {
             "anyOf": [
@@ -22389,7 +23644,8 @@
                 "type": "null"
               }
             ],
-            "title": "Title"
+            "title": "Title",
+            "description": "Name of the plan."
           },
           "subtitle": {
             "anyOf": [
@@ -22400,7 +23656,8 @@
                 "type": "null"
               }
             ],
-            "title": "Subtitle"
+            "title": "Subtitle",
+            "description": "Second line on the tile."
           },
           "orientation": {
             "type": "string",
@@ -22409,11 +23666,13 @@
               "landscape"
             ],
             "title": "Orientation",
+            "description": "portrait or landscape.",
             "default": "landscape"
           },
           "order": {
             "type": "integer",
             "title": "Order",
+            "description": "Position among the tiles.",
             "default": 0
           },
           "icon": {
@@ -22425,7 +23684,8 @@
                 "type": "null"
               }
             ],
-            "title": "Icon"
+            "title": "Icon",
+            "description": "Icon on the tile."
           },
           "match": {
             "anyOf": [
@@ -22436,7 +23696,8 @@
                 "type": "null"
               }
             ],
-            "title": "Match"
+            "title": "Match",
+            "description": "Pattern that recognises the module in a file name."
           },
           "combinedWith": {
             "anyOf": [
@@ -22450,16 +23711,19 @@
                 "type": "null"
               }
             ],
-            "title": "Combinedwith"
+            "title": "Combinedwith",
+            "description": "Modules this one sheet also fills."
           },
           "family": {
             "type": "boolean",
             "title": "Family",
+            "description": "One module per file name part (Modul 5 - Wasser).",
             "default": false
           },
           "viewer": {
             "type": "boolean",
             "title": "Viewer",
+            "description": "Only read and scroll, no drawing.",
             "default": false
           },
           "alignment": {
@@ -22476,11 +23740,13 @@
                 "type": "null"
               }
             ],
-            "title": "Alignment"
+            "title": "Alignment",
+            "description": "How the plan gets onto the map: auto, manual or none."
           },
           "hideWhenGebaeude": {
             "type": "boolean",
             "title": "Hidewhengebaeude",
+            "description": "Hide the tile when the object has floor plans.",
             "default": false
           }
         },
@@ -22490,6 +23756,488 @@
         ],
         "title": "ModuleConfig",
         "description": "One Objektplan module — drives BOTH the app's plan tile and the import parsing, so a\nstation configures its module set / labels / parsing in one place.\n\nDisplay: ``code`` is the short tile label ('M1', '2/3', 'Wasser'), plus title/subtitle/\norientation/order/icon. Parsing: ``match`` is a regex tested (case-insensitive) against a\nsource PDF's filename stem — the first module whose ``match`` hits claims the file.\n``combinedWith`` marks a combined sheet that also fills other slots (modul2-3 → modul2 +\nmodul3). ``family`` marks a generative module whose ``match`` has a capture group for a\nsub-slot — \"Modul 5 - Wasser\" → ``modul5-wasser`` labelled \"Wasser\".\n\n``alignment`` says how this module's sheets get onto the Karte: ``auto`` — the server\nproposes a fit for the admin to approve on Objektpläne (the field sets points by hand until\nthen); ``manual`` — reference points by hand only (admin wall or field); ``none`` — the sheet is\nnever laid on the map. Unset = ``auto`` for modul1/modul2/modul2-3, ``none`` otherwise\n(``module_alignment`` in plan_alignment_compute is the one resolver)."
+      },
+      "MonitorAlarm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "alarmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Alarmed At"
+          },
+          "is_exercise": {
+            "type": "boolean",
+            "title": "Is Exercise"
+          },
+          "coming": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coming"
+          },
+          "not_coming": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Coming"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorRoute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "address",
+          "text",
+          "lat",
+          "lng",
+          "alarmed_at",
+          "is_exercise",
+          "coming",
+          "not_coming",
+          "categories",
+          "route"
+        ],
+        "title": "MonitorAlarm"
+      },
+      "MonitorAlarmPath": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "reason"
+        ],
+        "title": "MonitorAlarmPath"
+      },
+      "MonitorCategory": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "short",
+          "count"
+        ],
+        "title": "MonitorCategory"
+      },
+      "MonitorConfig": {
+        "properties": {
+          "station": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station",
+            "description": "Where the fire station stands, [lng, lat]: the start of the route."
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories",
+            "description": "Qualifications the wall monitor counts, in this order."
+          },
+          "embed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed",
+            "description": "https page shown while no alarm runs."
+          },
+          "weather": {
+            "type": "boolean",
+            "title": "Weather",
+            "description": "Show the weather while no alarm runs.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "MonitorConfig",
+        "description": "The wall monitor in the Magazin (api/monitor)."
+      },
+      "MonitorEvent": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "place",
+          "start",
+          "end",
+          "all_day"
+        ],
+        "title": "MonitorEvent"
+      },
+      "MonitorFeed": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "ok",
+          "last_success"
+        ],
+        "title": "MonitorFeed",
+        "description": "The connection to the alerting system."
+      },
+      "MonitorNews": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "at"
+        ],
+        "title": "MonitorNews"
+      },
+      "MonitorOut": {
+        "properties": {
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorAlarm"
+            },
+            "type": "array",
+            "title": "Alarms"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "news": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorNews"
+            },
+            "type": "array",
+            "title": "News"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorFeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorWeather"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alarm_path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorAlarmPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "map_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarms",
+          "events",
+          "news",
+          "feed",
+          "embed",
+          "weather",
+          "alarm_path",
+          "map_key"
+        ],
+        "title": "MonitorOut"
+      },
+      "MonitorRoute": {
+        "properties": {
+          "line": {
+            "items": {
+              "$ref": "#/components/schemas/app__routing__LngLat"
+            },
+            "type": "array",
+            "title": "Line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line"
+        ],
+        "title": "MonitorRoute"
+      },
+      "MonitorWeather": {
+        "properties": {
+          "now": {
+            "$ref": "#/components/schemas/WeatherNow"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherHour"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "now",
+          "hours",
+          "days"
+        ],
+        "title": "MonitorWeather"
       },
       "NativeTokenIn": {
         "properties": {
@@ -22531,7 +24279,8 @@
             "maxLength": 40,
             "minLength": 1,
             "pattern": "^[a-z0-9][a-z0-9_-]*$",
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the category, a-z 0-9 - _."
           },
           "label": {
             "anyOf": [
@@ -22553,15 +24302,18 @@
                 "type": "object"
               }
             ],
-            "title": "Label"
+            "title": "Label",
+            "description": "Name of the category, one text or one per language."
           },
           "color": {
             "type": "string",
             "pattern": "^(#[0-9a-fA-F]{6}|ink)$",
-            "title": "Color"
+            "title": "Color",
+            "description": "Colour as #rrggbb, or ink for the default look."
           },
           "match": {
-            "$ref": "#/components/schemas/ObjectCategoryMatch"
+            "$ref": "#/components/schemas/ObjectCategoryMatch",
+            "description": "Which objects belong to the category."
           }
         },
         "type": "object",
@@ -22592,7 +24344,8 @@
                 "type": "null"
               }
             ],
-            "title": "Kinds"
+            "title": "Kinds",
+            "description": "Matches objects of this kind."
           },
           "modules": {
             "anyOf": [
@@ -22609,7 +24362,8 @@
                 "type": "null"
               }
             ],
-            "title": "Modules"
+            "title": "Modules",
+            "description": "Matches objects with one of these plan modules. * is a wildcard (modul5-pv*)."
           }
         },
         "type": "object",
@@ -23606,17 +25360,20 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the destination."
           },
           "kind": {
             "type": "string",
             "const": "sharepoint",
             "title": "Kind",
+            "description": "Always sharepoint.",
             "default": "sharepoint"
           },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
+            "description": "Whether visits are filed here.",
             "default": true
           },
           "timing": {
@@ -23626,13 +25383,15 @@
               "completed"
             ],
             "title": "Timing",
+            "description": "every-sync, or completed for finished visits only.",
             "default": "every-sync"
           },
           "siteUrl": {
             "type": "string",
             "maxLength": 400,
             "minLength": 1,
-            "title": "Siteurl"
+            "title": "Siteurl",
+            "description": "Address of the SharePoint site."
           },
           "library": {
             "anyOf": [
@@ -23644,12 +25403,14 @@
                 "type": "null"
               }
             ],
-            "title": "Library"
+            "title": "Library",
+            "description": "Name of the library, when it is not the default one."
           },
           "root": {
             "type": "string",
             "maxLength": 400,
             "title": "Root",
+            "description": "Folder that holds the object folders.",
             "default": ""
           },
           "objectFolder": {
@@ -23657,6 +25418,7 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Objectfolder",
+            "description": "Folder name per object.",
             "default": "{object.folder}"
           },
           "visitFolder": {
@@ -23664,6 +25426,7 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Visitfolder",
+            "description": "Folder name per visit.",
             "default": "Objektbesuche/{date} {checklist} ({short})"
           },
           "locationFolder": {
@@ -23671,6 +25434,7 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Locationfolder",
+            "description": "Folder name for a visit without an object.",
             "default": "Allgemeine Meldungen/{date} {checklist} ({short})"
           }
         },
@@ -24240,13 +26004,15 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the field."
           },
           "label": {
             "type": "string",
             "maxLength": 120,
             "minLength": 1,
-            "title": "Label"
+            "title": "Label",
+            "description": "Name of the field."
           }
         },
         "type": "object",
@@ -24528,6 +26294,7 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
+            "description": "Switches the Objektbesuche on.",
             "default": false
           },
           "captureRoles": {
@@ -24540,7 +26307,8 @@
               ]
             },
             "type": "array",
-            "title": "Captureroles"
+            "title": "Captureroles",
+            "description": "Who may record a visit: editor, el, viewer."
           },
           "lockAfterHours": {
             "anyOf": [
@@ -24554,6 +26322,7 @@
               }
             ],
             "title": "Lockafterhours",
+            "description": "Hours a finished visit can still be corrected.",
             "default": 24
           },
           "proposalFields": {
@@ -24562,7 +26331,8 @@
             },
             "type": "array",
             "maxItems": 50,
-            "title": "Proposalfields"
+            "title": "Proposalfields",
+            "description": "Facts of an object a visitor can propose to change."
           },
           "destinations": {
             "items": {
@@ -24570,7 +26340,8 @@
             },
             "type": "array",
             "maxItems": 5,
-            "title": "Destinations"
+            "title": "Destinations",
+            "description": "Where visits are filed."
           }
         },
         "type": "object",
@@ -25759,7 +27530,7 @@
           },
           "georefByPlan": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/Georef"
+              "$ref": "#/components/schemas/Georef-Input"
             },
             "type": "object",
             "title": "Georefbyplan"
@@ -25799,7 +27570,7 @@
           },
           "georefByPlan": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/Georef"
+              "$ref": "#/components/schemas/Georef-Output"
             },
             "type": "object",
             "title": "Georefbyplan"
@@ -27110,11 +28881,13 @@
         "properties": {
           "key": {
             "type": "string",
-            "title": "Key"
+            "title": "Key",
+            "description": "Stable key of the rank."
           },
           "label": {
             "type": "string",
-            "title": "Label"
+            "title": "Label",
+            "description": "Full name of the rank."
           },
           "abbr": {
             "anyOf": [
@@ -27125,7 +28898,8 @@
                 "type": "null"
               }
             ],
-            "title": "Abbr"
+            "title": "Abbr",
+            "description": "Short form."
           },
           "tier": {
             "type": "string",
@@ -27135,6 +28909,7 @@
               "crew"
             ],
             "title": "Tier",
+            "description": "officer, nco or crew.",
             "default": "crew"
           }
         },
@@ -27347,7 +29122,8 @@
                 "type": "null"
               }
             ],
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the layer."
           },
           "group": {
             "anyOf": [
@@ -27358,7 +29134,8 @@
                 "type": "null"
               }
             ],
-            "title": "Group"
+            "title": "Group",
+            "description": "Heading the layer stands under in the layer menu."
           },
           "label": {
             "anyOf": [
@@ -27369,7 +29146,8 @@
                 "type": "null"
               }
             ],
-            "title": "Label"
+            "title": "Label",
+            "description": "Name of the layer."
           },
           "icon": {
             "anyOf": [
@@ -27380,7 +29158,8 @@
                 "type": "null"
               }
             ],
-            "title": "Icon"
+            "title": "Icon",
+            "description": "Icon in the layer menu."
           },
           "kind": {
             "anyOf": [
@@ -27396,7 +29175,8 @@
                 "type": "null"
               }
             ],
-            "title": "Kind"
+            "title": "Kind",
+            "description": "geojson for own points and lines, wms or wmts for map services."
           },
           "tiles": {
             "anyOf": [
@@ -27410,7 +29190,8 @@
                 "type": "null"
               }
             ],
-            "title": "Tiles"
+            "title": "Tiles",
+            "description": "Address templates of a wms or wmts service."
           },
           "geojson": {
             "anyOf": [
@@ -27421,7 +29202,8 @@
                 "type": "null"
               }
             ],
-            "title": "Geojson"
+            "title": "Geojson",
+            "description": "File in layers/, or an address, with the points and lines."
           },
           "vectorKind": {
             "anyOf": [
@@ -27432,7 +29214,8 @@
                 "type": "null"
               }
             ],
-            "title": "Vectorkind"
+            "title": "Vectorkind",
+            "description": "point, line or fill."
           },
           "symbol": {
             "anyOf": [
@@ -27443,7 +29226,8 @@
                 "type": "null"
               }
             ],
-            "title": "Symbol"
+            "title": "Symbol",
+            "description": "Tactical symbol drawn at each point."
           },
           "color": {
             "anyOf": [
@@ -27454,7 +29238,8 @@
                 "type": "null"
               }
             ],
-            "title": "Color"
+            "title": "Color",
+            "description": "Colour by day."
           },
           "nightColor": {
             "anyOf": [
@@ -27465,7 +29250,8 @@
                 "type": "null"
               }
             ],
-            "title": "Nightcolor"
+            "title": "Nightcolor",
+            "description": "Colour by night."
           },
           "opacity": {
             "anyOf": [
@@ -27476,7 +29262,8 @@
                 "type": "null"
               }
             ],
-            "title": "Opacity"
+            "title": "Opacity",
+            "description": "Opacity in percent, 0 to 100."
           },
           "maxzoom": {
             "anyOf": [
@@ -27487,7 +29274,8 @@
                 "type": "null"
               }
             ],
-            "title": "Maxzoom"
+            "title": "Maxzoom",
+            "description": "Highest zoom the map service delivers."
           },
           "attribution": {
             "anyOf": [
@@ -27498,7 +29286,8 @@
                 "type": "null"
               }
             ],
-            "title": "Attribution"
+            "title": "Attribution",
+            "description": "Source line on the map. Often required by the licence."
           },
           "autoActivate": {
             "anyOf": [
@@ -27512,7 +29301,8 @@
                 "type": "null"
               }
             ],
-            "title": "Autoactivate"
+            "title": "Autoactivate",
+            "description": "Einsatz categories that switch this layer on by themselves."
           }
         },
         "type": "object",
@@ -27726,6 +29516,28 @@
             "type": "string",
             "format": "date-time",
             "title": "Generatedat"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "unchanged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unchanged"
           }
         },
         "type": "object",
@@ -27810,21 +29622,25 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Partnerorgs"
+            "title": "Partnerorgs",
+            "description": "Partner organisations offered on the Rapport."
           },
           "reversePrintOrder": {
             "type": "boolean",
             "title": "Reverseprintorder",
+            "description": "Send the pages to the station printer in reverse order.",
             "default": true
           },
           "hoursRounding": {
-            "$ref": "#/components/schemas/HoursRoundingConfig"
+            "$ref": "#/components/schemas/HoursRoundingConfig",
+            "description": "Rounding of the Einsatzstunden in brackets."
           },
           "attendanceMergeGapMin": {
             "type": "integer",
             "maximum": 240.0,
             "minimum": 0.0,
             "title": "Attendancemergegapmin",
+            "description": "Breaks up to this many minutes count as one stretch of attendance.",
             "default": 15
           },
           "links": {
@@ -27833,7 +29649,8 @@
             },
             "type": "array",
             "maxItems": 30,
-            "title": "Links"
+            "title": "Links",
+            "description": "Own forms and links shown at the end of the Rapport."
           }
         },
         "type": "object",
@@ -27846,19 +29663,22 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Id"
+            "title": "Id",
+            "description": "Stable key of the link."
           },
           "title": {
             "type": "string",
             "maxLength": 120,
             "minLength": 1,
-            "title": "Title"
+            "title": "Title",
+            "description": "Text of the link."
           },
           "url": {
             "type": "string",
             "maxLength": 2048,
             "minLength": 1,
-            "title": "Url"
+            "title": "Url",
+            "description": "Address. Placeholders such as {ort} and {datum} send Einsatz data to that host."
           },
           "note": {
             "anyOf": [
@@ -27870,7 +29690,8 @@
                 "type": "null"
               }
             ],
-            "title": "Note"
+            "title": "Note",
+            "description": "When the form is needed (nur bei Gebäudeschaden)."
           }
         },
         "type": "object",
@@ -27916,14 +29737,16 @@
                 "type": "null"
               }
             ],
-            "title": "Source"
+            "title": "Source",
+            "description": "Where the people come from: manual, divera or snapshot."
           },
           "ranks": {
             "items": {
               "$ref": "#/components/schemas/RankConfig"
             },
             "type": "array",
-            "title": "Ranks"
+            "title": "Ranks",
+            "description": "Ranks, most senior first. Empty = the Swiss ranks."
           },
           "nameOrder": {
             "type": "string",
@@ -27932,6 +29755,7 @@
               "first-last"
             ],
             "title": "Nameorder",
+            "description": "last-first (Müller Hans) or first-last.",
             "default": "last-first"
           },
           "autoSync": {
@@ -27942,6 +29766,7 @@
               "full"
             ],
             "title": "Autosync",
+            "description": "Nightly Divera sync: off, safe (never deactivates anybody) or full.",
             "default": "safe"
           },
           "diveraResponses": {
@@ -27954,13 +29779,15 @@
               ]
             },
             "type": "object",
-            "title": "Diveraresponses"
+            "title": "Diveraresponses",
+            "description": "What a Divera answer means: coming, not_coming or other, by status id."
           },
           "snapshotIntervalMin": {
             "type": "integer",
             "maximum": 1440.0,
             "minimum": 5.0,
             "title": "Snapshotintervalmin",
+            "description": "Minutes between two reads of the roster file.",
             "default": 60
           },
           "snapshotMaxDeactivatePct": {
@@ -27968,6 +29795,7 @@
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Snapshotmaxdeactivatepct",
+            "description": "A roster file that would deactivate more than this percentage waits for a person.",
             "default": 20
           }
         },
@@ -28287,6 +30115,68 @@
         ],
         "title": "SegmentPatch"
       },
+      "SettingChange": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "was": {
+            "title": "Was"
+          },
+          "now": {
+            "title": "Now"
+          },
+          "added": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added"
+          },
+          "removed": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed"
+          },
+          "edited": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SettingChange",
+        "description": "One setting: ``was``/``now``, or for a list what came, went and was edited."
+      },
       "SetupConfig": {
         "properties": {
           "acknowledged": {
@@ -28294,7 +30184,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Acknowledged"
+            "title": "Acknowledged",
+            "description": "Setup steps somebody ticked by hand."
           }
         },
         "type": "object",
@@ -28308,6 +30199,7 @@
             "maximum": 10080.0,
             "minimum": 1.0,
             "title": "Intervalminutes",
+            "description": "Minutes between two pulls.",
             "default": 60
           },
           "sources": {
@@ -28315,7 +30207,8 @@
               "$ref": "#/components/schemas/SharePointSource"
             },
             "type": "array",
-            "title": "Sources"
+            "title": "Sources",
+            "description": "Folders KP Front reads from. Empty = no pull."
           }
         },
         "type": "object",
@@ -28332,7 +30225,8 @@
               "checklists",
               "workbook"
             ],
-            "title": "Area"
+            "title": "Area",
+            "description": "What the folder holds: plans, geodata, checklists or workbook."
           },
           "siteUrl": {
             "anyOf": [
@@ -28343,7 +30237,8 @@
                 "type": "null"
               }
             ],
-            "title": "Siteurl"
+            "title": "Siteurl",
+            "description": "Address of the SharePoint site."
           },
           "driveId": {
             "anyOf": [
@@ -28354,7 +30249,8 @@
                 "type": "null"
               }
             ],
-            "title": "Driveid"
+            "title": "Driveid",
+            "description": "Id of the library, instead of site and name."
           },
           "library": {
             "anyOf": [
@@ -28365,11 +30261,13 @@
                 "type": "null"
               }
             ],
-            "title": "Library"
+            "title": "Library",
+            "description": "Name of the library, when it is not the default one."
           },
           "path": {
             "type": "string",
             "title": "Path",
+            "description": "Folder in the library. Empty = its root.",
             "default": ""
           },
           "ignore": {
@@ -28377,7 +30275,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Ignore"
+            "title": "Ignore",
+            "description": "Names of subfolders to skip."
           }
         },
         "type": "object",
@@ -29336,6 +31235,89 @@
         "type": "object",
         "title": "WeatherData"
       },
+      "WeatherDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "rain": {
+            "type": "number",
+            "title": "Rain"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "high",
+          "low",
+          "rain",
+          "gust",
+          "code"
+        ],
+        "title": "WeatherDay"
+      },
+      "WeatherHour": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "temp": {
+            "type": "number",
+            "title": "Temp"
+          },
+          "rain": {
+            "type": "number",
+            "title": "Rain"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "wind_dir": {
+            "type": "number",
+            "title": "Wind Dir"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "is_day": {
+            "type": "boolean",
+            "title": "Is Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "temp",
+          "rain",
+          "gust",
+          "wind_dir",
+          "code",
+          "is_day"
+        ],
+        "title": "WeatherHour"
+      },
       "WeatherLayerOut": {
         "properties": {
           "enabled": {
@@ -29369,6 +31351,44 @@
           "enabled"
         ],
         "title": "WeatherLayerOut"
+      },
+      "WeatherNow": {
+        "properties": {
+          "temp": {
+            "type": "number",
+            "title": "Temp"
+          },
+          "wind": {
+            "type": "number",
+            "title": "Wind"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          },
+          "wind_dir": {
+            "type": "number",
+            "title": "Wind Dir"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "is_day": {
+            "type": "boolean",
+            "title": "Is Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temp",
+          "wind",
+          "gust",
+          "wind_dir",
+          "code",
+          "is_day"
+        ],
+        "title": "WeatherNow"
       },
       "WeatherSourceStatus": {
         "properties": {
@@ -29514,6 +31534,59 @@
         "title": "WorkbookPreview",
         "description": "The whole confirmation screen's payload. Nothing is written to produce it."
       },
+      "WorkspaceChangesPut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Changes"
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Check"
+          },
+          "base_rev": {
+            "type": "integer",
+            "title": "Base Rev"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "save": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes",
+          "check",
+          "base_rev"
+        ],
+        "title": "WorkspaceChangesPut",
+        "description": "A full save that carries only what it changes (api/incidents · put_workspace_changes)."
+      },
       "WorkspaceOut": {
         "properties": {
           "workspace": {
@@ -29609,6 +31682,35 @@
               }
             ],
             "title": "Next Save"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "items": {},
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
           }
         },
         "type": "object",
@@ -29617,6 +31719,42 @@
         ],
         "title": "WorkspaceRead",
         "description": "What the plain workspace read answers (api/incidents · get_workspace).\n\n`next_save` is in the answer only when the caller asked with `after`: the id of the save that\nmade revision `after + 1` (WorkspacePut.save), or null when that revision came from a save\nwith no id. A device whose save got no answer reads from it whether that save is in the\nhistory of this blob (incident_service · save_that_made)."
+      },
+      "app__api__plan_scales__LngLat": {
+        "properties": {
+          "lng": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lng"
+          },
+          "lat": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lng",
+          "lat"
+        ],
+        "title": "LngLat",
+        "description": "WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would\nmake a swapped lng/lat indistinguishable from a valid one."
+      },
+      "app__routing__LngLat": {
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array",
+        "maxItems": 2,
+        "minItems": 2
       }
     }
   }

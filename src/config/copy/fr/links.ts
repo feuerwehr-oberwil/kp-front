@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -32,6 +32,41 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     unavailable: 'Cette intervention n’est pas accessible pour le moment. Recharge la page dès que tu as de nouveau du réseau.',
     invalidHintShared: 'Demander un nouveau lien au PC.',
   },
+  monitor: {
+    coming: 'viennent',
+    notComing: 'ne viennent pas',
+    noAnswers: 'Pas encore de réponses',
+    justNow: 'Alarme reçue à l’instant',
+    minutesAgo: 'Alarme il y a {n} min',
+    since: 'Alarme à {time}',
+    exercise: 'Exercice',
+    order: 'Ordre de départ',
+    others: 'Autres alarmes',
+    noPlace: 'Pas de lieu sur la carte',
+    station: 'Caserne',
+    routeSource: 'Itinéraire : OpenStreetMap, sans les fermetures',
+    noMap: 'Carte non disponible',
+    restarting: 'L’affichage redémarre …',
+    idle: 'Aucune intervention en cours',
+    stillOpen: 'Encore ouvert dans KP Front : {names}',
+    feedLost: 'Pas de connexion à {source} depuis {time}',
+    feedNever: 'Pas de connexion à {source}',
+    news: 'Messages',
+    newsOf: 'Message {n} sur {total}',
+    pathDown: 'Alarme perturbée : les alarmes n’arrivent peut-être pas ici',
+    pathDownHint: 'Surveiller le pager',
+    pathDegraded: 'Alarme limitée',
+    pathUnknown: 'État de l’alarme inconnu',
+    now: 'Maintenant',
+    wind: 'km/h vent',
+    gusts: 'Rafales {n}',
+    weatherSource: 'Météo : Open-Meteo',
+    events: 'Prochains rendez-vous',
+    today: 'Aujourd’hui',
+    tomorrow: 'Demain',
+    stale: 'Pas de connexion depuis {time} – cet affichage n’est pas à jour',
+    notEnrolledHint: 'Dans l’administration, sous «Connexions», ouvrir le lien d’installation du terminal de caserne sur cet appareil. Ouvrir ensuite l’adresse /monitor.',
+  },
   standingLink: {
     idleTitle: 'Aucune intervention en cours',
     // une phrase par surface (09.09., voir de/links.ts)
@@ -42,11 +77,11 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     chooseTitle: 'Plusieurs interventions en cours',
     chooseHint: 'Choisis quelle intervention cet écran doit afficher.',
     notEnrolledTitle: 'Cet appareil n’est pas configuré comme terminal de caserne.',
-    notEnrolledHint: 'Dans l’administration, sous « Liens et accès », générer le lien de configuration et l’ouvrir sur cet appareil.',
+    notEnrolledHint: 'Dans l’administration, sous « Connexions », générer le lien de configuration et l’ouvrir sur cet appareil.',
     asInvalidTitle: 'Ce code de protection respiratoire n’est plus valable.',
     asInvalidHint: 'Le code a été renouvelé. Imprimer le code QR actuel dans l’administration et l’afficher.',
     disabledTitle: 'Cette fonction n’est pas activée.',
-    disabledHint: 'L’administration peut l’activer sous « Liens et accès ».',
+    disabledHint: 'L’administration peut l’activer sous « Connexions ».',
   },
   sharePosition: {
     askTitle: 'Partager ta position ?',

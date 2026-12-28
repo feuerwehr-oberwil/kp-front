@@ -85,6 +85,7 @@ install_log_redaction()
 
 logger = logging.getLogger(__name__)
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -98,6 +99,8 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import visits
+from .app_patches import keep_running_build
+from .auth.agent_keys import enforce_agent_scope
 from .auth.cookies import ACCESS_COOKIE, ADMIN_COOKIE, REFRESH_COOKIE
 from .auth.incident_link import LINK_COOKIE, enforce_link_scope
 from .auth.microsoft import router as microsoft_login_router
@@ -187,6 +190,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception:
         logger.exception("Sweeping stale upload temp files failed (continuing)")
 
+    # This build's app files, kept so that the next deploy reaches the devices as a patch. Beside the
+    # start, not in it: half a second for a new build, and it only ever costs traffic when it fails.
+    keep_build = asyncio.create_task(keep_running_build(Path(spa_index_path()).parent))
+
     # The public demo starts fresh on every boot, i.e. on every wake (app/demo_sleep). Before
     # the scheduler and before the port opens, so nobody is served a half-reset demo.
     from .demo_sleep import reset_on_boot
@@ -205,6 +212,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
+    await keep_build
     await token_blocklist.stop_cleanup_task()
     try:
         from .scheduler import stop_scheduler
@@ -223,7 +231,7 @@ app = FastAPI(
     # including ones added long after auth/incident_link.py was written. A per-router
     # opt-in would make the safe case the one someone has to remember. No-ops unless the
     # caller holds a link session. See auth/incident_link.py for why it is default-deny.
-    dependencies=[Depends(enforce_link_scope)],
+    dependencies=[Depends(enforce_link_scope), Depends(enforce_agent_scope)],
     docs_url="/docs" if settings.api_docs_enabled else None,
     redoc_url="/redoc" if settings.api_docs_enabled else None,
     openapi_url="/openapi.json" if settings.api_docs_enabled else None,
@@ -710,6 +718,8 @@ def _register_optional_routers() -> None:
     """Routers added by later phases; imported defensively so Phase 1 runs alone."""
     for module_name, attr in [
         ("app.api.admin", "router"),
+        ("app.api.agent_keys", "router"),
+        ("app.api.changes", "router"),
         ("app.api.config", "router"),
         ("app.api.plan_scales", "router"),
         ("app.api.branding", "router"),
@@ -749,6 +759,7 @@ def _register_optional_routers() -> None:
         ("app.api.diag", "router"),
         ("app.api.visits", "router"),
         ("app.api.demo", "router"),
+        ("app.api.monitor", "router"),
         ("app.api.object_visits", "router"),
         ("app.api.integrations", "router"),
         ("app.api.object_visits_admin", "router"),

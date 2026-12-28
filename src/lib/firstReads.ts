@@ -29,3 +29,9 @@ export function useFirstReads() {
   }, [])
   return { ready, register }
 }
+
+/** Read on mount, as one of the page's first reads; `load` again whenever its identity changes. */
+export function useReadOnMount(load: () => Promise<unknown>) {
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(load()) }, [firstRead, load])
+}

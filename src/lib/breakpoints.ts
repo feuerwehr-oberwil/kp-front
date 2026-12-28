@@ -13,7 +13,8 @@
 
 /*
  * **Breakpoints have one source** (07.10.2026): `src/lib/breakpoints.ts`. Stylesheets write
- * `@media (--phone)` (also `--phone-landscape`, `--not-phone`, `--tablet`, `--narrow-phone`), and
+ * `@media (--phone)` (also `--phone-landscape`, `--not-phone`, `--tablet`, `--narrow-phone`,
+ * `--wide`, `--extra-wide`), and
  * `vite.config · customMedia` writes the query in; `useIsPhone` re-exports the same
  * `PHONE_QUERY`. Never hand-copy a query (`breakpoints.test.ts` fails). A name must stand alone
  * in its query (`(--phone) and (hover: none)` stops the build). ⚠️ A file another module
@@ -44,6 +45,22 @@ export const TABLET_QUERY = '(min-width: 601px) and (min-height: 521px) and (max
  *  column (06-contextpanel · `--ctx-lbl`). */
 export const NARROW_PHONE_QUERY = '(max-width: 359px)'
 
+/** A wide desk monitor, from Full HD: lists take balanced columns, the crew list its three groups, and
+ *  the search may stand in the page head (lib/pageHeadFit). Below it nothing of that applies. */
+export const WIDE_QUERY = '(min-width: 1920px)'
+
+/** A 27-inch monitor and up: the fourth column on Material. */
+export const EXTRA_WIDE_QUERY = '(min-width: 2400px)'
+
+/** A VERY WIDE screen, where the way from an object to the edge lane is long: the editor stands
+ *  beside its mark (lib/besideObject), a page opens beside the Karte (lib/splitView), and Hilfe
+ *  names the browser zoom. */
+export const VERY_WIDE_QUERY = '(min-width: 2200px)'
+
+/** Wide enough for a page, the Karte and the Verlauf side by side (lib/splitView): below it the
+ *  Verlauf lies on the Karte while a page stands beside that. */
+export const THIRD_COLUMN_QUERY = '(min-width: 3000px)'
+
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */
 export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--phone': PHONE_QUERY,
@@ -51,6 +68,9 @@ export const CUSTOM_MEDIA: Readonly<Record<string, string>> = {
   '--not-phone': NOT_PHONE_QUERY,
   '--tablet': TABLET_QUERY,
   '--narrow-phone': NARROW_PHONE_QUERY,
+  '--wide': WIDE_QUERY,
+  '--extra-wide': EXTRA_WIDE_QUERY,
+  '--third-column': THIRD_COLUMN_QUERY,
 }
 
 /** Split a media query list on its top-level commas (none of ours nest, but a `(…)` may). */

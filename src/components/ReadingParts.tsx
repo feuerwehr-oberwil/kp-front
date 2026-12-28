@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cx } from '../lib/cx'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, formatLocale, formatTime } from '../lib/format'
 import { useMinuteClock } from '../lib/minuteClock'
@@ -174,12 +175,14 @@ export function ReadingHistory({ entity }: { entity: SymbolProps }) {
  * rows in the one Messpunkt order (compareReadings), worst first, an «erledigt» point below the live
  * ones (readingsList · doneLast); a tap selects the point.
  */
-export function StackReadings({ points, floorsTTB, storeyName, boardH, onPick }: {
+export function StackReadings({ points, floorsTTB, storeyName, boardH, listed = false, onPick }: {
   /** the measured annos, one per storey they are on (stackFloors · stackInstances) */
   points: (SymbolProps & { id: string; floor?: number })[]
   floorsTTB: number[]
   storeyName: (f: number) => string
   boardH: number
+  /** the storeys stand side by side (lib/floorArrangement): their cards run down as one list */
+  listed?: boolean
   onPick: (id: string) => void
 }) {
   const N = floorsTTB.length || 1
@@ -187,14 +190,14 @@ export function StackReadings({ points, floorsTTB, storeyName, boardH, onPick }:
   // the minute clock the pills age by: a reading turning stale re-sorts its storey
   const now = useMinuteClock()
   return (
-    <div className="wb-readings" onPointerDown={(e) => e.stopPropagation()}>
+    <div className={cx('wb-readings', listed && 'wb-readings-list')} onPointerDown={(e) => e.stopPropagation()}>
       {floorsTTB.map((f, idx) => {
         const here = points.filter((p) => (p.floor ?? 0) === f)
         if (!here.length) return null
         const alarmFirst = here.map((p) => ({ p, r: symbolReading(p, now) }))
           .sort((a, b) => doneLast(a.p, b.p) || compareReadings(a.r, b.r)).map(({ p }) => p)
         return (
-          <section key={f} style={{ top: (idx / N) * boardH, maxHeight: boardH / N }}>
+          <section key={f} style={listed ? undefined : { top: (idx / N) * boardH, maxHeight: boardH / N }}>
             <h4>{storeyName(f)}</h4>
             {/* the Messungen chip's row (ReadingsChip, LISTS.8): the pill leads, then the Raum, › */}
             <ListCard look="rail">

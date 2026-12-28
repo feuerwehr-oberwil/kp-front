@@ -231,9 +231,8 @@ describe('the Notfall banner names a Sicherungstrupp from the whole board', () =
     mount({ trupps: board(), designateSafety })
     fireEvent.click(within(await openDefine()).getByRole('menuitem', { name: 'Out Olga' }))
     expect(designateSafety).not.toHaveBeenCalled()
-    const sichern = within(await screen.findByRole('group', { name: az.auftragLabel })).getByRole('button', { name: 'Sichern' })
-    expect(sichern.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText(az.formRedeployTitle)).toBeTruthy()
+    const form = await screen.findByRole('dialog', { name: fillTemplate(az.formRedeployTitle, { name: 'Out Olga' }) })
+    expect(within(form).getByRole('button', { name: `${az.auftragLabel} Sichern` })).toBeTruthy()
   })
 })
 

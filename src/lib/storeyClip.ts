@@ -301,23 +301,22 @@ export function edgeMarkSvg(color: string, deg: number): string {
  * stack without a pack — is its whole tile, which is exactly where its ink could always go.
  */
 export function storeySections(opts: {
-  floorsTTB: readonly number[]
-  sW: number
-  sH: number
+  /** each drawn storey's tile, its top left corner on the board (lib/floorArrangement) */
+  tiles: readonly { floor: number; x: number; y: number }[]
+  /** a tile's size */
+  w: number
+  h: number
   box: { w: number; h: number } | null
   drawings: (floor: number) => readonly (readonly [Pt, Pt, Pt])[]
 }): Map<number, Section> {
-  const { floorsTTB, sW, sH, box } = opts
+  const { tiles, w, h, box } = opts
   const out = new Map<number, Section>()
-  const N = floorsTTB.length
-  if (!N || !(sW > 0) || !(sH > 0)) return out
-  const tileH = sH / N
-  floorsTTB.forEach((f, idx) => {
-    const top = idx * tileH
-    const tile = rectPoly(0, top, sW, top + tileH)
+  if (!(w > 0) || !(h > 0)) return out
+  tiles.forEach(({ floor: f, x: left, y: top }) => {
+    const tile = rectPoly(left, top, left + w, top + h)
     const parts = box && box.w > 0 && box.h > 0 ? opts.drawings(f) : []
     if (!box || !parts.length) { out.set(f, [tile]); return }
-    const bx = (sW - box.w) / 2, by = top + (tileH - box.h) / 2
+    const bx = left + (w - box.w) / 2, by = top + (h - box.h) / 2
     const px = ([u, v]: Pt): Pt => [bx + u * box.w, by + v * box.h]
     const boxPoly = rectPoly(bx, by, bx + box.w, by + box.h)
     const polys = parts.flatMap(([o, x, y]) => {

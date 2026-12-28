@@ -359,7 +359,8 @@ export const normalizeBoard = (board?: BoardDoc): BoardDoc => {
 /** Version stamped into every saved blob (useWorkspaceBlob · buildPayload). Bump on a breaking
  *  shape change and add a stepwise migration in `sanitizeWorkspace` for the older versions.
  *  ⚠️ Bump on every new synced key or EntityKind too: a build at the same version deletes what it
- *  does not know, and the server only refuses OLDER builds (lib/workspaceManifest.json). */
+ *  does not know, and the server only refuses OLDER builds (backend app/data/workspace_manifest.json).
+ *  What writes such data waits behind lib/dataVersion · dataOn until the phone apps know it. */
 // v2 (09.09.): the unified `objects` collection joins the blob.
 // The legacy collections are still written as views, so a v1 reader renders — see Saved.objects.
 // v3 (10.10.2026): Tafel pages (board kind `form`). A v2 build cannot keep what it cannot read in
@@ -418,9 +419,9 @@ const storedRow = <T, AsStored extends RequiredKeys<T> = never>() => (v: unknown
  *  without a row here fails `tsc` instead of being silently dropped from every incident. */
 type Complete<T extends string, U extends readonly string[]> = Exclude<T, U[number]> extends never ? unknown : never
 const kindSet = <T extends string>() => <const U extends readonly T[]>(u: U & Complete<T, U>): ReadonlySet<string> => new Set<string>(u)
-/** every map entity kind this build draws (and src/lib/workspaceManifest.json lists) */
+/** every map entity kind this build draws (and workspace_manifest.json lists) */
 export const ENTITY_KINDS = kindSet<EntityKind>()(['symbol', 'vehicle', 'note', 'photo', 'shape', 'team', 'person'])
-/** every drawing kind this build draws (and src/lib/workspaceManifest.json lists) */
+/** every drawing kind this build draws (and workspace_manifest.json lists) */
 export const DRAW_KINDS = kindSet<DrawKind>()(['line', 'area', 'circle'])
 /** every board kind this build draws (and the server's version table lists – lib/boardKinds.test) */
 export const BOARD_KINDS = kindSet<BoardKind>()(['draw', 'area', 'circle', 'text', 'symbol', 'shape', 'resource', 'form'])

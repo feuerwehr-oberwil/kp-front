@@ -1,5 +1,6 @@
 // Keep the full station GeoJSON used by both native maps in the authenticated worker cache.
 import { useEffect } from 'react'
+import { layerFileUrl } from './compactReference'
 import { isNativeApp } from './nativePlatform'
 import { referenceLayersFromConfig, subscribeDeploymentConfig } from './deploymentConfig'
 
@@ -20,7 +21,7 @@ export function startNativeMapWarmup() {
         if (!url) break
         attempted.add(url)
         try {
-          const response = await fetch(url, { signal: abort.signal })
+          const response = await fetch(layerFileUrl(url), { signal: abort.signal })
           if (response.ok) {
             await response.blob()
             warmed.add(url)

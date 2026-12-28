@@ -409,4 +409,17 @@ describe('KartePanel · a copied pin', () => {
     panel({ sel: pin })
     expect(screen.getByRole('button', { name: /Koordinaten kopieren/ })).toBeTruthy()
   })
+
+  it('names the dangers on a point\'s building row, and only the row\'s own words without an answer', () => {
+    const sel = { kind: 'pin' as const, at: [7.57175, 47.52015] as [number, number], near: null, nearState: 'none' as const, onBuilding: true }
+    const row = () => screen.getByRole('button', { name: /Gebäude an diesem Punkt/ }).textContent
+    panel({ sel })
+    expect(row()).toContain('Heizung Gas')
+    expect(row()).not.toContain('Geschosse')
+    for (const state of ['loading', 'offline', 'error'] as const) {
+      cleanup()
+      panel({ sel, register: { state, info: null, cached: false } })
+      expect(row()).toBe('Gebäude an diesem PunktRegisterangaben ansehen')
+    }
+  })
 })

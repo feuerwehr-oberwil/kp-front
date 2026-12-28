@@ -1,4 +1,5 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
+import { JOURNEY_PARTS, SUITES } from './e2e/suites'
 
 // End-to-end smoke configuration.
 //
@@ -8,7 +9,7 @@ import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 // Übung on 23.09.2026, and under every test the client-error guard — see e2e/README.md.
 //
 // It runs against an ALREADY-RUNNING stack (this config starts no servers):
-//   • CI: the `image` job's docker-compose container, served same-origin on :8000.
+//   • CI: the browser jobs' docker-compose containers, served same-origin from :8000 up.
 //   • Local: `pnpm dev` (:5188) proxying /api to a running backend (:8000).
 // Point it at the stack with E2E_BASE_URL.
 //
@@ -19,12 +20,23 @@ import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 // to use it instead of downloading.
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8000'
 const executablePath = process.env.PW_EXECUTABLE_PATH || undefined
-// CI uses three independently booted stacks. Keep the long field/offline drills out of the
-// general workspace group, and route any new ordinary spec to that group by default.
+// CI splits the ordinary specs over isolated stacks: E2E_SUITE picks one suite of e2e/suites.ts.
 const suite = process.env.E2E_SUITE
-if (suite && !['field', 'recovery', 'workspace'].includes(suite)) throw new Error(`Unknown E2E_SUITE: ${suite}`)
-const fieldSpec = '**/field-scenario.spec.ts'
-const visitSpec = '**/object-visits.spec.ts'
+if (suite && !SUITES[suite]) throw new Error(`Unknown E2E_SUITE: ${suite}`)
+// …and the journeys over three runners (PERF_PART). Without it all of them run: `just perf`.
+const journeys = process.env.PERF_PART
+if (journeys && !JOURNEY_PARTS[journeys]) throw new Error(`Unknown PERF_PART: ${journeys}`)
+// Several stacks of one runner write side by side (.github/scripts/stacks.sh sets STACK), and
+// Playwright empties its output folder at the start: each stack gets folders of its own.
+const own = process.env.STACK ? `/${process.env.STACK}` : ''
+
+type Projects = NonNullable<PlaywrightTestConfig['projects']>
+/** every project; with E2E_SUITE, that suite's part of the projects it names */
+const ofSuite = (projects: Projects): Projects => projects.flatMap((project) => {
+  if (!suite) return [project]
+  const part = SUITES[suite][project.name as keyof (typeof SUITES)[string]]
+  return part ? [{ ...project, ...part }] : []
+})
 
 export default defineConfig({
   testDir: './e2e',
@@ -39,7 +51,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   // json: the browser jobs read it for the tests that only passed on a retry
   // (.github/scripts/flaky-summary.mjs) – a retry must not hide a flake
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/report.json' }]] : 'list',
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: `playwright-report${own}` }], ['json', { outputFile: `test-results${own}/report.json` }]] : 'list',
+  outputDir: `test-results${own}`,
   use: {
     baseURL,
     trace: 'retain-on-failure',
@@ -47,11 +60,10 @@ export default defineConfig({
     // tablet-first app — a roomy landscape viewport mirrors the field device
     viewport: { width: 1280, height: 900 },
   },
-  projects: ([
+  projects: ofSuite([
     {
       name: 'chromium',
-      testMatch: suite === 'field' ? fieldSpec : suite === 'recovery' ? visitSpec : undefined,
-      testIgnore: ['**/touch.spec.ts', ...(suite === 'workspace' ? [fieldSpec, visitSpec] : [])],
+      testIgnore: '**/touch.spec.ts',
       use: { browserName: 'chromium', launchOptions: executablePath ? { executablePath } : {} },
     },
     ...[
@@ -68,7 +80,7 @@ export default defineConfig({
     // `just perf` and CI's «Performance» job — the performance journeys, compared against a baseline
     // (e2e/journeys.journey.ts, docs/testing/perf-journeys.md). Skipped unless PERF_JOURNEYS is set.
     // No trace and no screenshots: both cost main-thread time inside the very numbers it measures.
-    { name: 'journeys', testMatch: '**/*.journey.ts', use: { browserName: 'chromium', trace: 'off', screenshot: 'off', launchOptions: executablePath ? { executablePath } : {} } },
+    { name: 'journeys', testMatch: '**/*.journey.ts', ...(journeys ? JOURNEY_PARTS[journeys] : {}), use: { browserName: 'chromium', trace: 'off', screenshot: 'off', launchOptions: executablePath ? { executablePath } : {} } },
     // `just visual` and CI's «Visual» job — screenshot regression tests on frozen states, compared
     // against e2e/visual/baseline/ (e2e/screens.visual.ts, docs/testing/visual-regression.md).
     // Skipped unless VISUAL is set. Each state builds its own context (visual/harness · frozenContext).
@@ -76,6 +88,7 @@ export default defineConfig({
     // run elsewhere compares against them too, and is a look, not a verdict.
     {
       name: 'visual', testMatch: '**/*.visual.ts',
+      fullyParallel: true, // still one worker: it lets CI's two stacks take half of the states each (--shard)
       snapshotPathTemplate: '{testDir}/visual/baseline/{arg}{ext}',
       expect: { toHaveScreenshot: {
         animations: 'disabled', caret: 'hide', scale: 'css',
@@ -86,6 +99,5 @@ export default defineConfig({
       } },
       use: { browserName: 'chromium', trace: 'retain-on-failure', screenshot: 'off', launchOptions: executablePath ? { executablePath } : {} },
     },
-  ] satisfies NonNullable<PlaywrightTestConfig['projects']>).filter(({ name }) => !suite || name === 'chromium'
-    || (suite === 'recovery' && ['webkit', 'touch-tablet', 'touch-phone'].includes(name))),
+  ]),
 })

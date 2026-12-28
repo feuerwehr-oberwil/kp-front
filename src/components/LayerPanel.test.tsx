@@ -24,9 +24,10 @@ it('shows the cached Carto base and its credits in flight mode, then returns to 
     render(<LayerPanel layers={bases} onToggle={onToggle} onOpacity={noop} />)
     expect(screen.getByRole('radio', { checked: true }).textContent).toContain('Carto')
     expect(screen.getByText(/© Carto/)).toBeTruthy()
+    expect(screen.getByRole('radio', { checked: false }).textContent).toContain(appConfig.copy.offline.onlineOnly)
     link.mockReturnValue(true)
     fireEvent(window, new Event('online'))
-    expect(screen.getByRole('radio', { checked: true }).textContent).toContain('OSM')
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('OSM')
     expect(onToggle).not.toHaveBeenCalled()
   } finally { link.mockRestore() }
 })

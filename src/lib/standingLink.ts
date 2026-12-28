@@ -52,12 +52,14 @@ function parseAnswer(res: WireAnswer | null): StandingExchange {
   return { ok: false, reason: 'error' }
 }
 
-function parseFailure(e: unknown): StandingExchange {
-  if (!(e instanceof ApiError)) return { ok: false, reason: 'error' }
-  if (e.status === 0) return { ok: false, reason: 'offline' }
-  if (e.status === 401) return { ok: false, reason: 'invalid' }
-  if (e.status === 403) return { ok: false, reason: 'disabled' }
-  return { ok: false, reason: 'error' }
+/** What a failed exchange means, for every kind of link (lib/incidentLink adds its own two). Status 0
+ *  is api.ts's «no connection, timed out, captive portal». */
+export function exchangeFailure(e: unknown): StandingFailure {
+  if (!(e instanceof ApiError)) return 'error'
+  if (e.status === 0) return 'offline'
+  if (e.status === 401) return 'invalid'
+  if (e.status === 403) return 'disabled'
+  return 'error'
 }
 
 /** Trade a standing token (`t…`/`s…`) for a session — the same door every link uses.
@@ -70,7 +72,7 @@ export async function exchangeStandingToken(token: string, incidentId?: string |
     if (incidentId) body.incident_id = incidentId
     return parseAnswer(await apiPost<WireAnswer>('/api/incident-link/session', body))
   } catch (e) {
-    return parseFailure(e)
+    return { ok: false, reason: exchangeFailure(e) }
   }
 }
 
@@ -82,7 +84,7 @@ export async function exchangeTerminalSession(incidentId?: string | null): Promi
     if (incidentId) body.incident_id = incidentId
     return parseAnswer(await apiPost<WireAnswer>('/api/incident-link/terminal-session', body))
   } catch (e) {
-    return parseFailure(e)
+    return { ok: false, reason: exchangeFailure(e) }
   }
 }
 

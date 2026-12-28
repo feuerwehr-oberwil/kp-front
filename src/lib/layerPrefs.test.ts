@@ -5,7 +5,7 @@ import { deriveInitial, type Saved } from './workspace'
 // The per-incident round trip is lib/incidentPrefStore's (incidentPrefStore.test); here: what a
 // layer row is, and how the device value meets the blob.
 //
-// The suite runs in the node environment (vite.config), which has no Web Storage — and jsdom's
+// The suite runs in the node environment (vitest.config), which has no Web Storage — and jsdom's
 // is shadowed by Node's own experimental global. A three-method stand-in is all this module
 // touches, and it keeps the test honest about the ONE thing that matters: what is stored is a
 // string under a per-incident key.

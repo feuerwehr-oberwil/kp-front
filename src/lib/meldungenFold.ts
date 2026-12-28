@@ -1,5 +1,5 @@
 // What THIS device has put aside from the Meldeleiste (owner's picks and note, 24.12.2026): an arrow
-// or a swipe up makes every row small, a sign in the top bar (components/MeldungenSign) counts them,
+// or a swipe into the bar makes every row small, a sign in the top bar (components/MeldungenSign) counts them,
 // and a tap on it opens them again. EVERY row can go, the Atemschutz alarm too: whoever works on the
 // Karte is not always the one who watches the crews. The tone, the OS notification and every other
 // device go on as before – this is the picture on one screen, never synced, gone with the page.

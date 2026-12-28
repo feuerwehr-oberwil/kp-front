@@ -59,6 +59,10 @@ def report_keep_name(incident_id: uuid.UUID) -> str:
     return REPORT_KEEP_PREFIX + incident_id.hex[:24]
 
 
+#: The last backup, reported by ``scripts/backup.sh`` (``python -m app.backup --done``) or by a
+#: station that backs up its own way (``POST /api/system/backup``). Not in ``NAMES``: it is no connector.
+BACKUP = "backup"
+
 #: Every connector this table knows about, in the order a status surface reads best.
 NAMES = (DIVERA_ALARMS, TRACCAR, DIVERA_PERSONNEL, ROSTER_SNAPSHOT)
 

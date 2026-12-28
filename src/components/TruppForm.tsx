@@ -3,6 +3,7 @@
 // in front of it. Rules for this area: docs/atemschutz-board.md.
 
 import { useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
@@ -11,7 +12,7 @@ import { cx } from '../lib/cx'
 import { Segmented } from './Segmented'
 import { Chip } from './Chip'
 import { Overlay, SheetFoot, SheetGrab } from '../lib/overlays'
-import { entryPressureAsks, truppFieldGroupsChanged, type TruppFieldGroup, isAtemschutzTrupp, type TruppTransferState } from '../lib/atemschutz'
+import { entryPressureAsks, truppFieldGroupsChanged, truppNeverDeployed, type TruppFieldGroup, isAtemschutzTrupp, type TruppTransferState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
 import type { Person, Trupp, TruppAuftrag, TruppFields, TruppKind } from '../types'
 import { personIdForName, rosterFromList, rosterIdByName, truppSlots } from '../lib/personnel'
@@ -23,6 +24,7 @@ import { UnitVal } from './TruppCard'
 import { atemschutzDoctrine, atemschutzEquipment } from '../lib/deploymentConfig'
 import { keepDraft, useKeptState } from '../lib/draftKeep'
 import s from './Atemschutz.module.css'
+import { AnswerList, AnswerRow } from './TruppAnswers'
 import { EquipmentField, KanalPickSheet, LeitungField, PressureSheet, TeamConflictRow, ZielField } from './TruppSheets'
 import { fileGuestSlots, teamConflict, truppSheetSub } from '../lib/truppQuickEdit'
 import { crewAfterChange, type CrewChange } from '../lib/truppLeader'
@@ -30,12 +32,18 @@ import { rankOrder } from '../lib/rank'
 import { pointAtField } from '../lib/pointAtField'
 import { truppOut } from '../lib/truppPhase'
 
+/** «12 min», «4 h 25 min» – how long the crew has been out, in the re-entry's head */
+const fmtMinutes = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`)
+
 const cfg = appConfig.atemschutz // static, non-doctrine parts only (the two auftrag lists)
 // `az` (appConfig.copy.atemschutz) and the doctrine numbers (`atemschutzDoctrine()`) are read
 // at the top of each component/helper below rather than captured here at module-load, so the
 // locale AND the deployment config resolved at boot apply.
 
 export type FormMode = TruppFormOpen['mode']
+
+/** the fields the phone form can fold into a line (TruppAnswers) */
+type AnswerKey = 'team' | 'auftrag' | 'ziel' | 'line' | 'equipment'
 
 /** re-entry within this many minutes of the Austritt asks «gleiche oder neue Flasche?» */
 const BOTTLE_ASK_MIN = 10
@@ -193,7 +201,7 @@ export function TruppForm({
   const rosterByName = useMemo(() => rosterIdByName(personnel), [personnel])
   const rosterById = useMemo(() => rosterFromList(personnel), [personnel])
 
-  const [auftrag, setAuftrag, clearAuftrag] = useKeptState<Trupp['auftrag'] | null>(`${draftKey}:auftrag`, initial?.auftrag ?? presetAuftrag ?? null)
+  const [auftragKept, setAuftrag, clearAuftrag] = useKeptState<Trupp['auftrag'] | null>(`${draftKey}:auftrag`, initial?.auftrag ?? presetAuftrag ?? null)
   const [ziel, setZiel, clearZiel] = useKeptState(`${draftKey}:ziel`, initial?.ziel ?? '')
   // Ausrüstung (types · Trupp.equipment): the ids ticked, kept as a draft like the Auftrag. Only
   // a Trupp under Atemschutz is asked (see `equipmentField`); the list is the station's.
@@ -289,6 +297,9 @@ export function TruppForm({
   // atemschutz.auftrag / .auftragEinfach). Only the OFFER is narrowed — an already-stored value
   // from the other list keeps rendering everywhere (lib/report · truppAuftragLabel).
   const auftragTypes: { id: TruppAuftrag; label: string }[] = isPa ? cfg.auftrag : cfg.auftragEinfach
+  // A Trupp that goes in under the other Art does not take an Auftrag along that this Art does not
+  // have: no tile shows it, so the save must not write it. Kept, so switching back brings it back.
+  const auftrag = mode !== 'edit' && !auftragTypes.some((a) => a.id === auftragKept) ? null : auftragKept
   // a fresh cylinder for create / re-deploy; edit never touches pressure. A Trupp without
   // Atemschutz has no cylinder at all — 0, and the field is not shown (see `showPressure`).
   // ⚠️ `||`, not `??`: a Trupp without Atemschutz carries 0 and has no number to correct, so
@@ -303,10 +314,16 @@ export function TruppForm({
    * pre-selected, and «Im Einsatz» waits for an answer (or a touched stepper). */
   const lastExit = mode === 'redeploy' ? [...(initial?.readings ?? [])].reverse().find((r) => r.kind === 'exit') : undefined
   const outMin = lastExit ? Math.floor((serverNow() - Date.parse(lastExit.t)) / 60_000) : null
+  // the head's «Draussen seit 12 min» – a work squad has no log row for its Austritt, only the time
+  const outSince = mode === 'redeploy' && initial?.exitTime && !truppNeverDeployed(initial)
+    ? Math.max(0, Math.floor((serverNow() - Date.parse(initial.exitTime)) / 60_000)) : null
   const bottleAsk = isPa && lastExit != null && outMin != null && outMin < BOTTLE_ASK_MIN && lastExit.bar > 0
   // ⚠️ NOT kept (review 25.09.2026): the answer is about THIS break, and a kept «Gleiche Flasche»
   // skipped both questions on a later sortie with the old Restdruck
   const [bottle, setBottle] = useState<'same' | 'new' | null>(null)
+  /** The phone's one open answer line (TruppAnswers): opening one closes the other. */
+  const [answer, setAnswer] = useState<AnswerKey | null>(focusSection === 'auftrag' ? 'auftrag' : null)
+  const toggleAnswer = (key: AnswerKey) => () => setAnswer((v) => (v === key ? null : key))
   // No autofocus on a TABLET: the on-screen keyboard would immediately cover the form's other
   // fields, and the Mannschaft is a list that can simply be ticked. The EL taps the field they
   // want first. ⚠️ A PHONE creating a Trupp is the exception (20.09.2026): there the roster
@@ -340,6 +357,9 @@ export function TruppForm({
   // «Speichern» blocked on `pressure > 0` for a number that does not exist would be a dead button.
   const showPressure = isPa
   const isEdit = mode === 'edit'
+  /** the phone's re-entry: every answer stands as a line (`phoneFields`) */
+  const listed = stack && mode === 'redeploy'
+  const auftragWord = (id: TruppAuftrag) => az.auftragLabels[id] ?? auftragTypes.find((a) => a.id === id)?.label ?? id
   /* ⚠️ …except once the Trupp is OUT (24.09.2026, item 2). On 23.09. the Restdruck had nowhere to
    * go, so it was typed into «Eingangsdruck korrigieren» after the Austritt three times, and the
    * Rapport shows crews going in with 60, 170 and 180 bar. The exit has its own Restdruck now
@@ -555,6 +575,9 @@ export function TruppForm({
     return false
   }
 
+  /** the field a blocked save points at stands folded on a re-entry: open its line first */
+  const unfold = (key: AnswerKey) => { if (listed) flushSync(() => setAnswer(key)) }
+
   const attemptSubmit = (standby = false) => {
     if (canSubmit) {
       setBlockedShown(false)
@@ -565,6 +588,7 @@ export function TruppForm({
     }
     if (!leaderOk) {
       setBlockedShown(true)
+      unfold('team')
       pointAt(() => teamRef.current)
       return
     }
@@ -573,6 +597,7 @@ export function TruppForm({
     // the Mannschaft, where taking the named person out of this Trupp actually happens.
     if (assignedConflict) {
       setBlockedShown(false)
+      unfold('team')
       pointAt(() => teamRef.current)
       flashSection(conflictRef.current)
       return
@@ -584,6 +609,7 @@ export function TruppForm({
     // «No autofocus» above).
     if (!auftragOk) {
       setBlockedShown(true)
+      unfold('ziel')
       pointAt(() => auftragRef.current)
       flashSection(zielRef.current)
       auftragRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
@@ -609,7 +635,10 @@ export function TruppForm({
     else onCancel()
   }
 
-  const title = mode === 'edit' ? az.formEditTitle : mode === 'redeploy' ? az.formRedeployTitle : az.formCreateTitle
+  const cancel = () => { dropDraft(); onCancel() }
+
+  const title = mode === 'edit' ? az.formEditTitle
+    : mode === 'redeploy' ? fillTemplate(az.formRedeployTitle, { name: initial?.name || az.truppFallbackName }) : az.formCreateTitle
   const submitLabel = mode === 'edit' ? az.save : mode === 'redeploy' ? az.reenterSubmit : az.start
 
   /* ── The three groups of fields ───────────────────────────────────────────────────────────
@@ -670,58 +699,60 @@ export function TruppForm({
     if (bottleAsk && !bottle) setBottle('new')
     setPicker(null)
   }
-  /* Eingangsdruck and Funkkanal: ONE row each, in every mode — «Eingangsdruck 300 bar ›»,
-   * «Funkkanal 11 ›» (30.09.2026) — and the row opens the sheet that asks it everywhere else: the
-   * Druck sheet's 20-bar grid, the Kanal sheet's pad (`picker`, the sheets are rendered by the form
-   * body). The rows always read the ACTUAL values, so nothing true is hidden behind a fold. */
+  const lockedPressure = pressureLocked && (
+    // «300 bar 🔒» and ONE line why – the number, the lock, the Restdruck
+    <div ref={pressureRef} className={s.field}>
+      <span className="field-label">{az.pressureLockedLabelPlain}</span>
+      <div className={s.pressureLocked}>
+        <b><UnitVal val={`${initial!.entryPressureBar} bar`} /></b>
+        <Icon id="lock" className={s.pressureLockedIcon} />
+      </div>
+      <p className="ip-hint">{lockedExit
+        ? fillTemplate(az.pressureLockedWhyExit, { bar: lockedExit.bar })
+        : az.pressureLocked}</p>
+    </div>
+  )
+  const bottleQuestion = bottleAsk && (
+    <div className={s.bottleAsk}>
+      <p>{fillTemplate(outMin! < 1 ? az.bottleAskNow : az.bottleAsk, { min: String(outMin), bar: String(lastExit!.bar) })}</p>
+      <div className={s.bottleBtns}>
+        <button type="button" className={cx(s.bottleBtn, bottle === 'same' && s.bottleOn)}
+          onClick={() => { setBottle('same'); setPressure(lastExit!.bar); setPressureSet(true) }}>
+          {az.bottleSame}<b><UnitVal val={`${lastExit!.bar} bar`} /></b>
+        </button>
+        <button type="button" className={cx(s.bottleBtn, bottle === 'new' && s.bottleOn)}
+          onClick={() => { setBottle('new'); setPressure(atemschutzDoctrine().defaultPressureBar); setPressureSet(true) }}>
+          {az.bottleNew}<b><UnitVal val={`${atemschutzDoctrine().defaultPressureBar} bar`} /></b>
+        </button>
+      </div>
+    </div>
+  )
+  const pressureVal = <UnitVal val={fillTemplate(az.stackPressure, { n: pressure })} />
+  const showPressureRow = showPressure && !pressureLocked
+  // said out loud, because the same grid on the CARD does the opposite: there it is a Druckmeldung
+  // and resets the contact clock. Here it corrects the record.
+  const pressureHint = showPressureRow && isEdit && !upgrading && <p className="ip-hint">{az.editPressureHint}</p>
+  /* Eingangsdruck and Funkkanal: ONE row each, in every mode, and the row opens the sheet that asks
+   * it everywhere else: the Druck sheet's 20-bar grid, the Kanal sheet's pad (`picker`). The rows
+   * always read the ACTUAL values. This is the one-screen form; the phone has them as lines of its
+   * answer list (`answers`). */
   const luftFields = (
     <>
-      {pressureLocked && (
-        // «300 bar 🔒» and ONE line why (owner review 26.09.2026) — the number, the lock, the Restdruck
+      {lockedPressure}
+      {showPressureRow && (
         <div ref={pressureRef} className={s.field}>
-          <span className="field-label">{az.pressureLockedLabelPlain}</span>
-          <div className={s.pressureLocked}>
-            <b><UnitVal val={`${initial!.entryPressureBar} bar`} /></b>
-            <Icon id="lock" className={s.pressureLockedIcon} />
-          </div>
-          <p className="ip-hint">{lockedExit
-            ? fillTemplate(az.pressureLockedWhyExit, { bar: lockedExit.bar })
-            : az.pressureLocked}</p>
-        </div>
-      )}
-      {showPressure && !pressureLocked && (
-        <div ref={pressureRef} className={s.field}>
-          {bottleAsk && (
-            <div className={s.bottleAsk}>
-              <p>{fillTemplate(outMin! < 1 ? az.bottleAskNow : az.bottleAsk, { min: String(outMin), bar: String(lastExit!.bar) })}</p>
-              <div className={s.bottleBtns}>
-                <button type="button" className={cx(s.bottleBtn, bottle === 'same' && s.bottleOn)}
-                  onClick={() => { setBottle('same'); setPressure(lastExit!.bar); setPressureSet(true) }}>
-                  {az.bottleSame}<b><UnitVal val={`${lastExit!.bar} bar`} /></b>
-                </button>
-                <button type="button" className={cx(s.bottleBtn, bottle === 'new' && s.bottleOn)}
-                  onClick={() => { setBottle('new'); setPressure(atemschutzDoctrine().defaultPressureBar); setPressureSet(true) }}>
-                  {az.bottleNew}<b><UnitVal val={`${atemschutzDoctrine().defaultPressureBar} bar`} /></b>
-                </button>
-              </div>
-            </div>
-          )}
+          {bottleQuestion}
           <div className={s.pickRow}>
             <button type="button" className="row-go" aria-haspopup="dialog" onClick={() => setPicker('pressure')}
               aria-label={`${pressureFieldLabel} ${fillTemplate(az.stackPressure, { n: pressure })}`}>
               <span className="row-go-text">{pressureFieldLabel}</span>
-              <span className={s.pickRowValue}><UnitVal val={fillTemplate(az.stackPressure, { n: pressure })} /></span>
+              <span className={s.pickRowValue}>{pressureVal}</span>
               <span className="row-go-word"><Icon id="chevron" /></span>
             </button>
           </div>
-          {/* said out loud, because the same grid on the CARD does the opposite: there it is a
-              Druckmeldung and resets the contact clock. Here it corrects the record. */}
-          {isEdit && !upgrading && <p className="ip-hint">{az.editPressureHint}</p>}
+          {pressureHint}
         </div>
       )}
-      {/* Kanal rides with the Druck: the pair you set on every single Trupp.
-          ⚠️ No section headings in here. Uppercase labels over rules cut the form into boxes and
-          each rule cost a row; every field already says what it is. */}
       <div className={s.pickRow}>
         <button type="button" className="row-go" aria-haspopup="dialog" onClick={() => setPicker('kanal')}
           aria-label={`${az.funkkanalSection} ${funkkanal}`}>
@@ -740,7 +771,7 @@ export function TruppForm({
   const pickers = picker && (
     <span className={s.pickHost} onPointerDown={(e) => e.stopPropagation()}>
       {picker === 'pressure' ? (
-        <PressureSheet sub={pickSub} title={pressureFieldLabel} hint={az.kanalSheetHint} last={pressure} chosen
+        <PressureSheet sub={pickSub} title={pressureFieldLabel} hint={az.kanalSheetHint} last={pressure} chosen={bottleOk}
           alarmBar={atemschutzDoctrine().alarmBar} onPick={pickPressure} onClose={() => setPicker(null)} />
       ) : (
         <KanalPickSheet value={funkkanal} sub={pickSub} takeLabel={az.formPickTake}
@@ -749,50 +780,96 @@ export function TruppForm({
     </span>
   )
 
-  const auftragFields = (
+  /* «Auftrag offen» flashes BOTH halves of the answer — «Auftrag» AND «Ziel»: the gap on the card
+   * is the pair, not one field. */
+  const auftragField = (
+    <div ref={auftragRef} className={cx(s.field, focusSection === 'auftrag' && s.formFlash)}>
+      <span className="field-label">{az.auftragLabel}</span>
+      {/* The list that matches the Trupp's KIND. Both lists are six tiles, so the form keeps its
+          shape; `sichern`/`anderes` are the same id on both sides, so switching the Art cannot
+          invalidate those. On a re-entry the pick closes its line, and «Anderes» opens the Ziel it
+          needs. */}
+      <Segmented
+        ariaLabel={az.auftragLabel}
+        value={auftrag ?? undefined}
+        onChange={(v) => { setAuftrag(v); if (listed) setAnswer(v === 'anderes' ? 'ziel' : null) }}
+        options={auftragTypes.map((a) => ({ value: a.id, label: auftragWord(a.id) }))}
+      />
+    </div>
+  )
+  // the Ziel and its «Karte» – the same field the card's Auftrag sheet has (TruppSheets · ZielField)
+  const zielField = (
+    <ZielField fieldRef={zielRef} className={cx(focusSection === 'auftrag' && s.formFlash)}
+      label={az.zielLabel} value={ziel} onChange={setZiel}
+      pickOn={lite ? undefined : zielPickOn} onPick={onPickZiel && (() => onPickZiel(`${draftKey}:ziel`))} />
+  )
+  // the one field the Trupp sheet draws too; only under Atemschutz: a work squad takes no Retthaube in
+  const equipmentPick = isPa && <EquipmentField value={equipment} onToggle={toggleEquipment} />
+  /* The SAME 1–99 number the DrawEditor stamps on a hose (lib/truppLines), ONE field with the Auftrag
+   * sheet. A Trupp recorded with free text keeps its text below; it is never rewritten.
+   * ⚠️ NOT on the lite form: a link holder has no picture to read a hose number off and no surface to
+   * draw one on; one Leitung, one Trupp is enforced against what is drawn (submitForm's takeover
+   * confirm). The FU sets it on the KP tablet. */
+  const lineField = !lite && (
+    <LeitungField label={az.lineNoLabel} value={lineNo} options={leitungOptions} onChange={setLineNo}>
+      {legacyLine && <p className="ip-hint">{fillTemplate(az.lineLegacyNote, { value: legacyLine })}</p>}
+    </LeitungField>
+  )
+
+  /* ── The phone's answer list (TruppAnswers) ──────────────────────────────────────────────────
+   * A re-entry is the last sortie read out, every field a line. A new Trupp and an edit keep who and
+   * what open and list only what has a default. */
+  const equipmentWords = atemschutzEquipment().filter((e) => equipment.includes(e.id))
+    .map((e) => az.equipmentLabels[e.id] ?? e.label).join(', ')
+  const defaultRows = (
     <>
-      {/* «Auftrag offen» flashes BOTH halves of the answer — «Art» AND «Auftrag / Ziel»
-          (field decision 30.08.): the gap on the card is the pair, not one field. */}
-      <div ref={auftragRef} className={cx(s.field, focusSection === 'auftrag' && s.formFlash)}>
-        <span className="field-label">{az.auftragLabel}</span>
-        {/* The list that matches the Trupp's KIND — a Verkehrstrupp was being offered «Löschen»
-            (field report 03.09.). Both lists are six tiles, so the form keeps its shape; and
-            `sichern`/`anderes` are literally the same id on both sides, so switching the tiles
-            above cannot invalidate a value that is already picked. */}
-        <Segmented
-          ariaLabel={az.auftragLabel}
-          value={auftrag ?? undefined}
-          onChange={(v) => setAuftrag(v)}
-          options={auftragTypes.map((a) => ({ value: a.id, label: az.auftragLabels[a.id] ?? a.label }))}
-        />
-      </div>
-      {/* the Ziel and its «Karte» – the same field the card's Auftrag sheet has (TruppSheets · ZielField) */}
-      <ZielField fieldRef={zielRef} className={cx(focusSection === 'auftrag' && s.formFlash)}
-        label={az.zielLabel} value={ziel} onChange={setZiel}
-        pickOn={lite ? undefined : zielPickOn} onPick={onPickZiel && (() => onPickZiel(`${draftKey}:ziel`))} />
-      {/* Ausrüstung – the one field the Trupp sheet draws too (TruppSheets · EquipmentField); only
-          under Atemschutz: a work squad takes no Retthaube in */}
-      {isPa && <EquipmentField value={equipment} onToggle={toggleEquipment} />}
-      {/* The SAME 1–99 number the DrawEditor stamps on a hose — one type on both sides is what
-          lets a Trupp and a drawn Leitung find each other without anyone re-typing anything
-          (lib/truppLines). A Trupp recorded before this was free text keeps its text below; it
-          is never rewritten.
-          ⚠️ NOT on the lite form (reverted, round 2 review — briefly shown 02.09.): a link
-          holder has no picture to read a hose number off and no surface to draw one on, so the
-          field could only ever be a number typed blind — and one Leitung, one Trupp is enforced
-          against what is actually drawn regardless (see submitForm's takeover confirm). The FU
-          sets it on the KP tablet.
-          ⚠️ Since 04.09. the Leitung belongs to THIS group rather than to a section of its own:
-          it is part of what the Trupp is doing, and the Farbe it used to share a block with is
-          gone (see `color` in submit). */}
-      {!lite && (
-        /* ONE field with the Auftrag sheet (TruppSheets · LeitungField, 29.09.2026): «keine», the
-           Leitungen actually DRAWN («Ltg 1 · Müller H.»), and «Nr. …» for a number nobody has drawn
-           yet — typing a number blind is how the two sides end up disagreeing */
-        <LeitungField label={az.lineNoLabel} value={lineNo} options={leitungOptions} onChange={setLineNo}>
-          {legacyLine && <p className="ip-hint">{fillTemplate(az.lineLegacyNote, { value: legacyLine })}</p>}
-        </LeitungField>
+      {lineField && (
+        <AnswerRow name={az.lineNoLabel} className={s.searchHides}
+          value={lineNo != null ? fillTemplate(az.lineChip, { n: lineNo }) : legacyLine || az.lineNone}
+          open={answer === 'line'} onToggle={toggleAnswer('line')}>{lineField}</AnswerRow>
       )}
+      {/* With the bottle question still open nobody has answered the Druck yet; its sheet answers both.
+          A default on a re-entry names the new bottle: it is not the last sortie's number. */}
+      {showPressureRow && (
+        <AnswerRow dialog name={az.answerPressure} className={s.searchHides}
+          value={(bottleOk || pressureSet) && <><b className={s.answerNum}>{pressureVal}</b>
+            {!bottleOk ? <small className={cx(s.answerNote, s.answerOpen)}>{az.bottlePick}</small>
+              : mode === 'redeploy' && !pressureSet && <small className={s.answerNote}>{az.bottleNew}</small>}</>}
+          label={`${pressureFieldLabel} ${bottleOk || pressureSet ? fillTemplate(az.stackPressure, { n: pressure }) : az.answerPick}`}
+          rowRef={bottleAsk ? undefined : pressureRef} onToggle={() => setPicker('pressure')} />
+      )}
+      {equipmentPick && atemschutzEquipment().length > 0 && (
+        <AnswerRow name={az.equipmentLabel} value={equipmentWords || az.lineNone} className={s.searchHides}
+          open={answer === 'equipment'} onToggle={toggleAnswer('equipment')}>{equipmentPick}</AnswerRow>
+      )}
+      <AnswerRow dialog name={az.funkkanalSection} value={<b className={s.answerNum}>{funkkanal}</b>} className={s.searchHides}
+        label={`${az.funkkanalSection} ${funkkanal}`}
+        onToggle={() => setPicker('kanal')} />
+    </>
+  )
+  const phoneFields = listed ? (
+    <>
+      {bottleQuestion && <div ref={pressureRef} className={cx(s.field, s.searchHides)}>{bottleQuestion}</div>}
+      <AnswerList label={az.answersLast}>
+        <AnswerRow name={az.sectionTeam} value={team.map((sl) => sl.name.trim()).filter(Boolean).join(', ')}
+          open={answer === 'team'} onToggle={toggleAnswer('team')}>{teamFields}</AnswerRow>
+        <AnswerRow name={az.auftragLabel} value={auftrag && auftragWord(auftrag)} className={s.searchHides}
+          open={answer === 'auftrag'} onToggle={toggleAnswer('auftrag')}>{auftragField}</AnswerRow>
+        <AnswerRow name={az.zielLabel} value={ziel.trim() || '–'} className={s.searchHides}
+          open={answer === 'ziel'} onToggle={toggleAnswer('ziel')}>{zielField}</AnswerRow>
+        {defaultRows}
+      </AnswerList>
+    </>
+  ) : (
+    <>
+      {teamFields}
+      <div className={cx(s.stackRest, s.searchHides)}>
+        {auftragField}
+        {zielField}
+        {lockedPressure}
+        <AnswerList label={isEdit ? az.answersEdit : az.answersPreset}>{defaultRows}</AnswerList>
+        {pressureHint}
+      </div>
     </>
   )
 
@@ -801,10 +878,10 @@ export function TruppForm({
   const formBody = (
     <>
       <div className={s.modalHead}>
-        <h3>{title}</h3>
+        <h3>{title}{outSince != null && outSince > 0 && <small className={s.headSub}>{az.outFor} {fmtMinutes(outSince)}</small>}</h3>
         {/* with the keys up (a name half-typed) the first tap here only puts them away — the
             Overlay catches its frame's first `.ip-x` (overlays/fieldFirst, sweep 30.10.2026) */}
-        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={dismiss}><Icon id="close" /></button>
+        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={listed ? cancel : dismiss}><Icon id="close" /></button>
       </div>
       <div className={s.modalBody}>
         {stack ? (
@@ -818,11 +895,7 @@ export function TruppForm({
              `searchHides`: what goes while the person search has the keys (Atemschutz.module.css). */
           <div className={s.stack}>
             {kindChooser && <div className={cx(s.field, s.kindField, s.searchHides)}>{kindChooser}</div>}
-            {teamFields}
-            <div className={cx(s.stackRest, s.searchHides)}>
-              {auftragFields}
-              {luftFields}
-            </div>
+            {phoneFields}
           </div>
         ) : (<>
           {/* ── ONE SCREEN (tablet, desktop): nothing has to be walked to, and the whole Trupp
@@ -835,7 +908,10 @@ export function TruppForm({
           <div className={s.formCol}>{teamFields}</div>
           <div className={s.formCol}>
             {kindChooser && <div className={cx(s.field, s.kindField)}>{kindChooser}</div>}
-            {auftragFields}
+            {auftragField}
+            {zielField}
+            {equipmentPick}
+            {lineField}
             {luftFields}
           </div>
         </>)}
@@ -853,7 +929,7 @@ export function TruppForm({
           <div ref={conflictRef} className={s.formColWide}>
             {/* one row for the form and the Trupp sheet (TruppSheets · TeamConflictRow, 26.09.2026) */}
             <TeamConflictRow conflict={assignedConflict} toName={team[0]?.name.trim() ?? ''}
-              onPoint={() => pointAt(() => teamRef.current)} onTransfer={onTransfer} />
+              onPoint={() => { unfold('team'); pointAt(() => teamRef.current) }} onTransfer={onTransfer} />
           </div>
         )}
       </div>
@@ -879,8 +955,10 @@ export function TruppForm({
       <SheetFoot className={s.modalFoot}>
         {/* the house button family — three private classes here were the last of this modal's
             own design system (see Atemschutz.module.css · .modal) */}
-        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it (an edit: save it) */}
-        <button className={cx('ip-btn', s.footCancel)} onClick={() => { dropDraft(); onCancel() }}>{az.cancel}</button>
+        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it (an edit: save it).
+            The phone's re-entry has no room for a third word: there the ✕ is «Abbrechen», so the list
+            always opens on the last sortie again. */}
+        {!listed && <button className={cx('ip-btn', s.footCancel)} onClick={cancel}>{az.cancel}</button>}
         {/* Re-deploy forks here: a re-equipped Trupp is just as often held back as
             Sicherungstrupp as it is sent straight in. Both buttons take the same filled-in form,
             so the choice costs nothing — and «Bereitstellen» is the one that must NOT start a
@@ -923,7 +1001,7 @@ export function TruppForm({
    * and leaves headroom, so it measures as a bottom sheet; the pinned block opts out of starting
    * the gesture (`data-swipe-ignore`). */
   return (
-    <Overlay open onClose={dismiss} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
+    <Overlay open onClose={dismiss} className={cx(s.modal, !lite && s.modalTall, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
       initialFocus={focusTeamFirst ? teamSearchRef : undefined} swipeToClose={sheet}>
       {sheet ? (
         <>

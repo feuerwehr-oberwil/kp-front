@@ -176,7 +176,7 @@ async def _read_files(original: OfflineOriginal, uploads: list[UploadFile]) -> l
         data = await upload.read()
         if not data:
             raise HTTPException(status_code=422, detail=f"Datei {number} ist leer")
-        content_type = upload.content_type or "application/octet-stream"
+        content_type = media.declared_type(upload.content_type)
         # ⚠️ The name in the ZIP is the number, never the device's filename: no path can leave it.
         files.append(
             _File(f"dateien/{number:03d}{media.stored_extension(item.kind, content_type, data)}", content_type, data)

@@ -127,4 +127,8 @@ while IFS= read -r db; do
   fi
 done < <(find "$DIR" -maxdepth 1 -name 'db-*.sql.gz' -type f | sort -r)
 
+# For the Status page of the Verwaltung. The backup is good either way.
+compose run --rm --no-deps -T app uv run python -m app.backup --done </dev/null >/dev/null \
+  || echo "WARN: the backup is complete, but the Status page could not be told." >&2
+
 echo "✓ Backup complete: $DIR/db-$STAMP.sql.gz + $DIR/storage-$STAMP.tar.gz (keeping $KEEP pairs)"

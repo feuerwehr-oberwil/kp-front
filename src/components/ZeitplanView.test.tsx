@@ -309,9 +309,9 @@ describe('ZeitplanView', () => {
     expect(screen.getAllByTitle(new RegExp(`^${Z.actual}:`))).toHaveLength(1)
   })
 
-  // the curve says WHERE the hole is and never how many — the row folds out to the numbers, and
-  // it stays folded until asked, because three rows of digits cost a phone two people of Mannschaft
-  it('keeps the Deckung numbers folded away until the row is pressed', () => {
+  // the table along the axis stays folded until asked: three rows of digits cost a phone two people
+  // of Mannschaft; the counts at «jetzt» stand in the key
+  it('says the three counts at «jetzt» always, and folds out the ones along the axis', () => {
     const shifts: Shift[] = [{ id: 'sh1', personId: 'p1', from: T(14), to: T(18), confirmed: true }]
     const attendance: AttendanceState = {
       p1: { status: 'present', displayNameSnapshot: 'Meier Anna', intervals: [{ from: T(14) }] },
@@ -324,19 +324,21 @@ describe('ZeitplanView', () => {
     // the colour key moved into this row from its own legend line under the grid, and it STAYS —
     // only the counts fold away
     for (const label of [Z.available, Z.confirmed, Z.actual]) expect(screen.getByText(label)).toBeTruthy()
-    expect(screen.queryAllByTitle(Z.now)).toHaveLength(0)
+    // nobody merely available, one assigned, one here
+    const now = () => screen.getAllByTitle(Z.now).map((n) => n.textContent)
+    expect(now()).toEqual(['0', '1', '1'])
+    expect(screen.getByRole('button', { name: new RegExp(`${Z.actual} 1`) })).toBeTruthy()
+    expect(document.querySelector('[class*="covNum"]')).toBeNull()
 
     fireEvent.click(row)
     const open = screen.getByTitle(Z.coverageCollapse)
     expect(open.getAttribute('aria-expanded')).toBe('true')
-    // each state carries its own count at «jetzt»: nobody merely available, one assigned — and
-    // anwesend is 0 because the slot «jetzt» falls into runs past now, and this surface never
-    // claims to know the future
-    expect(screen.getAllByTitle(Z.now).map((n) => n.textContent)).toEqual(['0', '1', '0'])
+    expect(now()).toEqual(['0', '1', '1'])
+    expect(document.querySelector('[class*="covNum"]')).toBeTruthy()
 
     fireEvent.click(open)
     expect(screen.getByTitle(Z.coverageExpand).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryAllByTitle(Z.now)).toHaveLength(0)
+    expect(document.querySelector('[class*="covNum"]')).toBeNull()
   })
 
   // UX sweep F6: what the three lines MEAN was a `title` on the track; the key now explains it

@@ -355,8 +355,9 @@ export interface Entity extends SymbolProps {
   t?: string
 }
 
-/** One breadcrumb of a team marker's movement trail on the Lage map (WGS84). */
-export interface GeoTrailPoint { coord: LngLat; t: string }
+/** One breadcrumb of a team marker's movement trail on the Lage map (WGS84). `floor` = the storey the
+ *  team was on, as in TrailPoint; absent = not recorded. */
+export interface GeoTrailPoint { coord: LngLat; t: string; floor?: number }
 
 /** One vehicle position (GET /api/traccar/positions, backend app/traccar · VehiclePosition):
  *  `speed` km/h, `course` heading in degrees, `last_update` ISO. `status` is Traccar's own word
@@ -1021,6 +1022,9 @@ export interface BoardAnno extends SymbolProps {
   radiusN?: number
   width?: number             // draw stroke width
   dashed?: boolean           // draw: render dashed instead of solid (mirrors Drawing.dashed). Absent = solid.
+  /** draw: a freehand stroke over several storeys – its vertices at the storey edges were added by the
+   *  app (floorArrangement · thinAcross) and stay on the plan (whiteboard · atStoreyChange) */
+  storeyEdges?: boolean
   arrow?: boolean            // draw: an arrowhead at the last vertex (Messpfeil / Rettungsachse line presets)
   arrowStop?: boolean        // draw: the Entwicklungsgrenze bar across the arrowhead (Drawing.arrowStop)
   marker?: string            // draw: a letter repeated along the line (e.g. 'R' for Rettungsachse)

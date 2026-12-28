@@ -1,0 +1,81 @@
+{
+  "about": [
+    "Every synced workspace key (src/lib/mergeWorkspace.ts · MERGE_POLICY, the rows that are not",
+    "'local'), every map entity kind (src/types.ts · EntityKind) and every drawing kind",
+    "(src/types.ts · DrawKind), with the WORKSPACE_SCHEMA_VERSION (src/lib/workspace.ts) its builds",
+    "first carried it at.",
+    "A build rebuilds the blob from the keys and kinds it knows, so its next save deletes the rest.",
+    "The server refuses a save from a build OLDER than the blob (backend app/workspace_kinds.py ·",
+    "refuse_older_build), but not one at the same version. So a new key or kind gets the NEXT",
+    "version here AND bumps WORKSPACE_SCHEMA_VERSION to it.",
+    "`shipped` is the fingerprint of each version's keys and entity kinds, the baseline from",
+    "25.11.2026 on (earlier releases at one version did not all carry the same set);",
+    "`shippedDrawKinds` is the same for the drawing kinds, from 26.11.2026 on (its own line, so the",
+    "shipped key lines stay as they are), and `shippedBoardKinds` for the kinds on the sheets",
+    "(board_kinds.json), from 24.12.2026 on. Never edit a shipped line: a new version adds its line to",
+    "all three. src/lib/workspaceManifest.test.ts checks all of it.",
+    "`on`: the newest version whose data may be written. The phone apps bring their own build, so data",
+    "they do not know would make them read-only. A function that writes newer data asks",
+    "src/lib/dataVersion.ts · dataOn and stays hidden until this number is raised: when both apps",
+    "in the stores know the version (docs/native-release.md · «A new kind of data»)."
+  ],
+  "on": 4,
+  "keys": {
+    "entities": 1,
+    "drawings": 1,
+    "timeline": 1,
+    "board": 1,
+    "pickedObjectId": 1,
+    "planScale": 1,
+    "building": 1,
+    "vehicleOverrides": 1,
+    "checklists": 1,
+    "trupps": 1,
+    "attendance": 1,
+    "mittel": 1,
+    "shifts": 1,
+    "bands": 1,
+    "cameraViews": 1,
+    "reportMeta": 1,
+    "attachments": 1,
+    "settings": 1,
+    "intakeReviewedAt": 1,
+    "objects": 2,
+    "planBindings": 2,
+    "trails": 2,
+    "reportSignatures": 3,
+    "handoverSignatures": 4
+  },
+  "entityKinds": {
+    "symbol": 1,
+    "vehicle": 1,
+    "note": 1,
+    "photo": 1,
+    "shape": 1,
+    "team": 1,
+    "person": 1
+  },
+  "drawKinds": {
+    "line": 1,
+    "area": 1,
+    "circle": 1
+  },
+  "shipped": {
+    "1": "a80d358e068e897e",
+    "2": "803973fab9a2afba",
+    "3": "4c352986c95e2c9b",
+    "4": "c20c7f5e531ef590"
+  },
+  "shippedDrawKinds": {
+    "1": "ddbbf428bda2fee0",
+    "2": "ddbbf428bda2fee0",
+    "3": "ddbbf428bda2fee0",
+    "4": "ddbbf428bda2fee0"
+  },
+  "shippedBoardKinds": {
+    "1": "26115ed481d418b7",
+    "2": "26115ed481d418b7",
+    "3": "195bf2b67d70cfaa",
+    "4": "195bf2b67d70cfaa"
+  }
+}

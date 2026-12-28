@@ -1,9 +1,10 @@
 name: Install Playwright browsers (cached)
 description: >-
-  Install the named Playwright browsers with ~/.cache/ms-playwright restored from the Actions
-  cache, keyed on the lockfile's Playwright version. The CDN download is what stalled browser
-  jobs into their timeout (sweep D.1, 23.10.2026: 647 s instead of 49 s); on a hit only the apt
-  dependencies are installed. Needs `pnpm install` first.
+  The named Playwright browsers with what they need from apt. Both come from the Actions cache:
+  ~/.cache/ms-playwright keyed on the lockfile's Playwright version, the .deb files on the runner
+  image too. The CDN download is what stalled browser jobs into their timeout (sweep D.1,
+  23.10.2026: 647 s instead of 49 s), and apt took 20–45 s of every job for fonts it had fetched
+  the run before. Needs node-deps first.
 inputs:
   browsers:
     description: Space-separated Playwright browser names, e.g. "chromium webkit"
@@ -27,6 +28,7 @@ runs:
       run: |
         source /etc/os-release
         echo "image=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+        echo "runner=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
         echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
     - name: Restore the browser cache
@@ -38,26 +40,48 @@ runs:
         # does not start on the next (12.11.2026: libicudata.so.74 missing on 26.04)
         key: playwright-${{ runner.os }}-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}-${{ inputs.browsers }}
 
-    # Both steps run apt. Three tries, 30 s apart: security.ubuntu.com was unreachable from the
-    # runners for ~30 min on 19.11.2026 and failed every browser job of #704 three times (exit 100).
+    - name: Restore the system packages
+      id: debs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-debs
+        # What is missing depends on what the runner image brings, so each image has its own set.
+        key: playwright-debs-${{ steps.pw.outputs.runner }}-${{ steps.pw.outputs.version }}-${{ inputs.browsers }}
+
     - name: Download the browsers (cache miss)
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         for try in 1 2 3; do
-          pnpm exec playwright install --with-deps ${{ inputs.browsers }} && exit 0
+          pnpm exec playwright install ${{ inputs.browsers }} && exit 0
           echo "::warning::playwright install failed (try $try of 3)"
           [ "$try" -lt 3 ] && sleep 30
         done
         exit 1
 
-    - name: System dependencies only (cache hit)
-      if: steps.cache.outputs.cache-hit == 'true'
+    # Three tries, 30 s apart: security.ubuntu.com was unreachable from the runners for ~30 min on
+    # 19.11.2026 and failed every browser job of #704 three times (exit 100).
+    - name: System packages from apt (cache miss)
+      if: steps.debs.outputs.cache-hit != 'true'
       shell: bash
       run: |
+        sudo rm -f /var/cache/apt/archives/*.deb
         for try in 1 2 3; do
-          pnpm exec playwright install-deps ${{ inputs.browsers }} && exit 0
+          pnpm exec playwright install-deps ${{ inputs.browsers }} && break
           echo "::warning::playwright install-deps failed (try $try of 3)"
-          [ "$try" -lt 3 ] && sleep 30
+          [ "$try" -lt 3 ] || exit 1
+          sleep 30
         done
-        exit 1
+        mkdir -p ~/.cache/playwright-debs
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-debs {} +
+
+    # The packages apt installed when the entry was made, fonts included: the screenshots are drawn
+    # with them. --auto-deconfigure lets an upgrade replace half of a pair that must match, as apt does.
+    - name: System packages from the cache (cache hit)
+      if: steps.debs.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        sudo rm -f /var/lib/man-db/auto-update # its index is rebuilt after every install, for nobody
+        sudo dpkg --force-unsafe-io --auto-deconfigure --install ~/.cache/playwright-debs/*.deb > /tmp/dpkg.log 2>&1 \
+          || { cat /tmp/dpkg.log; exit 1; }
+        fc-cache --force

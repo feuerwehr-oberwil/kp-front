@@ -126,6 +126,7 @@ export const sessionCopy = {
     available: 'Neue Version bereit',
     hint: 'Wird beim Neustart aktiv – App schliessen & neu öffnen.',
     hintApply: 'Ein Tipp genügt – die App lädt kurz neu.',
+    hintStore: 'Lade sie im Store.', // the phone apps
     apply: 'Jetzt aktualisieren',
     applying: 'Wird aktualisiert …',
     dismiss: 'Ausblenden',

@@ -18,6 +18,7 @@ import type { BoardTool } from '../types'
 import type { PlanScales } from '../lib/workspace'
 import type { PlanLogExtra } from './Whiteboard'
 import type { PlanMeasureMemory, PlanMeasures, SheetMeasure } from './planMeasureMemory'
+import type { BoardGeometry } from '../lib/floorArrangement'
 
 export type { PlanMeasureMemory } from './planMeasureMemory'
 
@@ -64,9 +65,8 @@ interface Args {
    *  space is one tile, so this is the number a calibration is stored against */
   tileAR: number
   planScale: PlanScales
-  /** whole-board normalized y → tile-local y, and which floor a y falls on */
-  localY: (y: number, floor: number) => number
-  floorAt: (y: number) => number
+  /** where each storey stands, and the way between a pointer, stack space and a stored point */
+  geo: BoardGeometry
   tool: BoardTool
   setTool: (t: BoardTool) => void
   /** client point → normalized 0..1 in plan space */
@@ -100,7 +100,8 @@ interface Args {
  * on 02.09.: in the field the quick throwaway question — «wie weit ist das?» — kept reaching
  * for a tool that was gone, and a drawn Linie is a journal-logged act, not a glance.)
  */
-export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate, memory, autoScale }: Args) {
+export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planScale, geo, tool, setTool, toNorm, log, onCalibrate, canCalibrate, memory, autoScale }: Args) {
+  const { localY, floorAt, held } = geo
   // Plan-Maßstab calibration: the reference is captured by tapping its TWO endpoints (nodes), then
   // a popover asks for its real length. The length THIS session last typed is pre-filled (plans
   // share similar bars) – never a stock 10 m: on a plan nobody has calibrated, a number already in
@@ -223,7 +224,9 @@ export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planSca
     const st = measDrag.current; if (!st) return
     const n = toNorm(e.clientX, e.clientY); if (!n) return
     st.moved = true
-    setMeasPath((p) => p.map((q, i) => (i === st.idx ? n : q)))
+    // a Fläche stays on its first point's storey (usePlanCreate · placeNode)
+    const to: Pt = measMode === 'area' && measPath.length ? held(n, floorAt(measPath[0][1])) : n
+    setMeasPath((p) => p.map((q, i) => (i === st.idx ? to : q)))
   }
   const measUp = () => { measDrag.current = null }
   /** is a measure vertex mid-drag? The board's shared pointermove asks before routing to measMove. */

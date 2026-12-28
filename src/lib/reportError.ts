@@ -1,5 +1,5 @@
 import { apiBeacon } from './api'
-import { APP_VERSION, GIT_SHA } from './buildInfo'
+import { LOGGED_BUILD } from './buildInfo'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
 
@@ -91,7 +91,7 @@ let timer: ReturnType<typeof setTimeout> | null = null
 // with <redacted> can increase its length beyond the client-error API's field limit.
 const diagnosticField = (value: string, limit: number): string =>
   value.slice(0, limit).replace(/(\/(?:e|l)\/)[^/?#\s'"]+/g, '$1<redacted>').slice(0, limit)
-const build = (): string => diagnosticField(`v${APP_VERSION}+${GIT_SHA}`, 120)
+const build = (): string => diagnosticField(LOGGED_BUILD, 120)
 const currentPath = (): string => (typeof location === 'undefined' ? '' : diagnosticField(location.pathname, 400))
 
 function refill(now: number): void {

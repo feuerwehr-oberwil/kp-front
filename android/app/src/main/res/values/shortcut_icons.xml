@@ -1,0 +1,5 @@
+<resources>
+    <item type="drawable" name="shortcut_karte">@drawable/shortcut_karte_glyph</item>
+    <item type="drawable" name="shortcut_offline">@drawable/shortcut_offline_glyph</item>
+    <item type="drawable" name="shortcut_einsatz">@drawable/shortcut_einsatz_glyph</item>
+</resources>

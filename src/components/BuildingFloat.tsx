@@ -54,24 +54,30 @@ import { readsStrip } from '../lib/laneVars'
  * the card opens by itself (`autoOpen`, lib/buildingFirstOpen —
  * the workspace decides when); closing it marks it read (`onRead`). The plan's row never passes it.
  */
-export function BuildingFloat({ info, autoOpen = false, onRead }: {
+export function BuildingFloat({ info, autoOpen = false, waits = false, onRead }: {
   info: BuildingInfo | null
   /** the card's FIRST open on this device (lib/buildingFirstOpen): it opens by itself while this
    *  is true — still non-modal, the map stays live — and stays as the operator leaves it */
   autoOpen?: boolean
+  /** something more urgent stands on a phone's screen: `autoOpen` is off for it */
+  waits?: boolean
   /** the card was closed (✕, Esc, the chip): it has been read */
   onRead?: () => void
 }) {
   const [open, setOpen] = useState(autoOpen)
+  const [byHand, setByHand] = useState(false)
   // React's «adjust state while rendering»: the moment `autoOpen` turns on, the card opens
   const [auto, setAuto] = useState(autoOpen)
   if (autoOpen !== auto) { setAuto(autoOpen); if (autoOpen) setOpen(true) }
+  // …and one that opened by itself steps aside unread when an alarm comes; `autoOpen` brings it back
+  const [waited, setWaited] = useState(waits)
+  if (waits !== waited) { setWaited(waits); if (waits && !byHand) setOpen(false) }
   const summary = buildingChipSummary(info)
   const phone = useIsPhone()
   const worded = useRailLabels() === 'short'
   const read = useRef(onRead)
   useEffect(() => { read.current = onRead })
-  const close = useCallback(() => { setOpen(false); read.current?.() }, [])
+  const close = useCallback(() => { setOpen(false); setByHand(false); read.current?.() }, [])
   // one card of the chip row at a time: another opening closes this one (lib/floatCards)
   useOnlyOpenCard(open, close)
   // the way out is every layer's (lib/overlays/layer, 17.11.2026): a tap beside the card only
@@ -96,7 +102,7 @@ export function BuildingFloat({ info, autoOpen = false, onRead }: {
         aria-expanded={open}
         // bare (words off, no hazard), a hold names it and opens nothing (lib/holdTooltip · data-holdname)
         data-holdname={(!worded && !summary.hazard) || undefined}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => { if (open) close(); else { setByHand(true); setOpen(true) } }}
       >
         <Icon id={summary.hazard ? 'warn' : 'info'} />
         {/* a KNOWN hazard is the words after the dot, in the hazard tone (hill climb r15, Opus 5):

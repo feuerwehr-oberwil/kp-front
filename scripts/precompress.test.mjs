@@ -16,6 +16,7 @@ function build() {
     'assets/tiny-abc.js': Buffer.from('x=1'),
     'icons/icon.png': SCRIPT,
     'fonts/a.woff2': SCRIPT,
+    'fonts/NotoSans-Bold/0-255.pbf': SCRIPT,
     'index.html': Buffer.from(`<html>${'<p>x</p>'.repeat(300)}</html>`),
     'sw.js': SCRIPT,
   }
@@ -27,10 +28,10 @@ function build() {
 }
 
 describe('precompressDir', () => {
-  it('writes a .br and a .gz beside each text file of 1 KiB or more, and nothing else', async () => {
+  it('writes a .br and a .gz beside each text and glyph file of 1 KiB or more, and nothing else', async () => {
     const dir = build()
-    expect(await precompressDir(dir)).toBe(4)
-    for (const name of ['assets/App-abc.js', 'sw.js']) {
+    expect(await precompressDir(dir)).toBe(6)
+    for (const name of ['assets/App-abc.js', 'fonts/NotoSans-Bold/0-255.pbf', 'sw.js']) {
       expect(brotliDecompressSync(readFileSync(join(dir, `${name}.br`)))).toEqual(SCRIPT)
       expect(gunzipSync(readFileSync(join(dir, `${name}.gz`)))).toEqual(SCRIPT)
     }
@@ -44,7 +45,7 @@ describe('precompressDir', () => {
     await precompressDir(dir)
     writeFileSync(join(dir, 'sw.js'), 'x=1') // the file shrank under 1 KiB
     for (const suffix of ['.br', '.gz']) writeFileSync(join(dir, `index.html${suffix}`), 'old')
-    expect(await precompressDir(dir)).toBe(2)
+    expect(await precompressDir(dir)).toBe(4)
     for (const name of ['sw.js', 'index.html']) {
       expect([existsSync(join(dir, `${name}.br`)), existsSync(join(dir, `${name}.gz`))]).toEqual([false, false])
     }

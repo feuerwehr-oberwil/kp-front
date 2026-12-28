@@ -538,7 +538,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       </div>
 
       {editable && (
-        <div className={s.foot}>
+        <div className={s.foot} data-bar="">
           <div className={s.footRow}>
             {lifecycle === 'draft'
               ? <Button variant="primary" size="lg" onClick={() => { void complete() }}>{C.complete}</Button>

@@ -559,6 +559,12 @@ describe('sanitizeWorkspace — per-object shape gate', () => {
     expect(g.dropped).toBe(4)
   })
 
+  it('a freehand line keeps its mark for the added storey edges', () => {
+    const anno = { id: 'l', kind: 'draw', floor: 1, storeyEdges: true, pts: [[0.5, 0.5, 1], [0.5, 1, 1], [0.5, 0, 0], [0.5, 0.5, 0]] }
+    const g = sanitizeWorkspace({ objects: [{ id: 'l', sheet: { planId: 'gebaeude', anno } }] })
+    expect(g.ws?.objects?.[0].sheet?.anno).toEqual(anno)
+  })
+
   it('board annos: a resource trail keeps only its valid points', () => {
     const g = sanitizeWorkspace({ board: { modul1: [
       { id: 'r', kind: 'resource', x: 0.5, y: 0.5, trail: [{ x: 0.4, y: 0.4, t: '10:00' }, { x: 'a', y: 0.4, t: '10:05' }] },

@@ -40,8 +40,8 @@ describe('classifyPdfError', () => {
   })
 
   it('blames the browser first — a missing API fails every document the same way', () => {
-    expect(classifyPdfError(new TypeError('x'), ctx({ capability: 'no-withResolvers', workerStatus: 404 })))
-      .toEqual({ reason: 'unsupported', code: 'no-withResolvers' })
+    expect(classifyPdfError(new TypeError('x'), ctx({ capability: 'no-worker', workerStatus: 404 })))
+      .toEqual({ reason: 'unsupported', code: 'no-worker' })
   })
 
   // Regression (Feldtest 07.09.): a phone showed «typeerror · db9d2e3» for every PDF and the

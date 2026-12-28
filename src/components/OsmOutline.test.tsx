@@ -3,7 +3,7 @@
 // could hang or stick, and «Erneut versuchen» actually starting over.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 
@@ -63,13 +63,17 @@ describe('Gebäude picker · loading never sticks', () => {
     const p = place()
     io.idbGet.mockImplementation(never)
     io.apiPost.mockImplementation(never)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { container } = render(<OsmOutline {...p} />)
-    const retry = await screen.findByRole('button', { name: copy.osmRetry }, { timeout: 6_000 })
+    expect(screen.queryByRole('button', { name: copy.osmRetry })).toBeNull()
+    act(() => { vi.advanceTimersByTime(5_000) }) // OsmOutline · RETRY_AFTER_MS
+    vi.useRealTimers()
+    const retry = screen.getByRole('button', { name: copy.osmRetry })
     io.apiPost.mockResolvedValue(answer(...p.center))
     fireEvent.click(retry)
     await waitFor(() => expect(container.querySelectorAll('polygon')).toHaveLength(1))
     expect(io.idbDel).toHaveBeenCalledWith(expect.stringMatching(/^kp\.osm\.bld2\./))
-  }, 10_000)
+  })
 
   it('an Overpass «runtime error» remark is a failure – shown with a retry, never cached', async () => {
     io.apiPost.mockResolvedValue({ remark: 'runtime error: Query timed out in "query" at line 1 after 26 seconds.', elements: [] })

@@ -19,6 +19,7 @@ import { fillTemplate, fmtDuration } from '../lib/format'
 import { ApiError, apiGet, apiPatch, apiPost, timeoutSignal } from '../lib/api'
 import { linkSessionHeaders } from '../lib/linkMode'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { PHONE_APP } from '../lib/appOrigin'
 import { acceptPhrase, suggestPhrases, type PhraseMatch } from '../lib/quickPhrases'
 import { acceptName, suggestLinks } from '../lib/journalEntry'
 import { linkParts, type JournalLink } from '../lib/journalLinks'
@@ -174,7 +175,9 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
   const peaks = usePeaks(row.audioUrl, serverPeaks)
 
   // STT: fail-closed — the whole surface exists only with a configured engine + editor
-  const sttAvailable = !!getDeploymentConfig().integrations?.sttConfigured && !readOnly && canTranscribe && !!onAddEntry
+  // Not in the phone apps: the station's engine can be an outside AI service, and both stores want the
+  // person asked before a recording goes there. The browser on the same Einsatz has it.
+  const sttAvailable = !PHONE_APP && !!getDeploymentConfig().integrations?.sttConfigured && !readOnly && canTranscribe && !!onAddEntry
   const { stt, setStt, start: startStt } = useStt(row.audioUrl, sttAvailable)
   // local text corrections to drafts before confirming (keyed by segment index)
   const [drafts, setDrafts] = useState<Record<number, string>>({})

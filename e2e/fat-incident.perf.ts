@@ -210,7 +210,7 @@ test('browser: open it on a throttled tablet', async ({ page, browserName }) => 
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE })
 
-  // every full-blob PUT the app sends by itself — opening an incident should not have to write it
+  // every full save the app sends by itself (whole or as changes) — opening an incident should not have to write it
   const appSaves: number[] = []
   // …and WHAT each one changed, top-level key by key against the blob before it
   let before = handover
@@ -218,7 +218,7 @@ test('browser: open it on a throttled tablet', async ({ page, browserName }) => 
   // (the body itself is a gzip STREAM, which Playwright cannot read — so diff what the server stored)
   let diffs = Promise.resolve()
   page.on('requestfinished', (r) => {
-    if (r.method() !== 'PUT' || !/\/workspace(\?|$)/.test(r.url())) return
+    if (r.method() !== 'PUT' || !/\/workspace(\/changes)?(\?|$)/.test(r.url())) return
     appSaves.push(performance.now())
     diffs = diffs.then(async () => {
       const ws = (await (await page.request.get(`/api/incidents/${incidentId}/workspace`)).json()).workspace as Record<string, unknown>

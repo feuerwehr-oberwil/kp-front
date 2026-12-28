@@ -1,0 +1,7 @@
+.sf-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.sf-head > :first-child { flex: 1 1 260px; }
+.sf-text {
+  margin: 0; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--fill-soft); color: var(--ink);
+  font: var(--fw-medium) var(--fs-1)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.sf-dim { color: var(--ink-faint); }

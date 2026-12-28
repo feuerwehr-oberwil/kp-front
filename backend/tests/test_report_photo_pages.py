@@ -108,6 +108,8 @@ def test_more_than_the_maximum_prints_the_maximum_and_one_line(monkeypatch):
 
 
 def test_the_omitted_line_is_a_label(monkeypatch):
+    # it reads one line: 20 pictures at their real size (the test above) took 12 s here again
+    monkeypatch.setattr(kroki, "PHOTO_PAGE_BOX", tuple(side // 10 for side in kroki.PHOTO_PAGE_BOX))
     # sweep 03.12.2026, sign-off 8 block 14: the line is one of the Rapport's labels, not compose's own
     monkeypatch.setitem(L, "photoPagesOmitted", "Ohne {n} von mehr als {max} Foto-Seiten.")
     n = MAX_PHOTO_PAGES + 1

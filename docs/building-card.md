@@ -52,6 +52,10 @@ too, on every new Einsatz. A building with nothing at all has no chip and no car
   that arrives later (an offline open, then online) opens it when it first arrives with content.
   Not in a replay (Wiedergabe), a closed Einsatz, a tab that lost the one-tab lock, or the
   Atemschutz-Link, whose Tafel has no Karte. The Plan's chip row never opens it by itself.
+- **On a phone, one thing at a time.** While a Notfall, an Atemschutz alarm, a new alarm or the ringing
+  question stands open in the Meldeleiste, the card waits, and one that opened by itself steps aside
+  unread. It opens when the row ends or is put aside; until then the chip's count says that
+  Sofortmassnahmen wait. The ringing question waits for the three alarms in the same way.
 - **What must be read stands first**, so it is in view without scrolling (on a phone the card is
   at most 56 % of the screen high), in two steps under one heading style (owner, 27.10.2026: «a
   clear two-step thing: first "Sofortmassnahmen" then "Gebäude"»): **Sofortmassnahmen** and

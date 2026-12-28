@@ -1,6 +1,17 @@
 // Shared Lage/Plan viewport math. Selection never changes object coordinates: it only pans the
 // camera/board enough to keep the useful part inside the padded space left by panels and sheets.
 
+import { besideKarte, type SplitSide } from './splitView'
+
+/** The detail panel in its lane at the edge – what a camera move keeps clear of. A panel standing
+ *  beside its object (lib/besideObject) is none: it gives way itself. */
+export const LANE_PANEL = '.ctx:not([data-near])'
+
+/** …of one side of the split view (lib/splitView): the other side's covers nothing here. Without a
+ *  split there is one, wherever it stands. */
+export const lanePanel = (side: SplitSide) =>
+  document.querySelector(besideKarte() ? `.${side}-pane ${LANE_PANEL}` : LANE_PANEL)
+
 /** margin ≈ selection halo + rotate-handle ring + breathing room */
 export const NUDGE_MARGIN = 56
 

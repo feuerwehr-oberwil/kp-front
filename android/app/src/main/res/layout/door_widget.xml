@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/door_back" android:gravity="center_vertical"
+    android:orientation="horizontal" android:padding="6dp">
+    <ImageView android:id="@+id/door_app" android:layout_width="48dp" android:layout_height="match_parent"
+        android:contentDescription="@string/app_name" android:scaleType="centerCrop" android:src="@drawable/ic_kp_mark" />
+    <TextView android:id="@+id/door_einsatz" style="@style/DoorButton" android:layout_weight="3" android:text="@string/shortcut_einsatz_short" />
+    <TextView android:id="@+id/door_karte" style="@style/DoorButton" android:layout_weight="2" android:text="@string/shortcut_karte_short" />
+</LinearLayout>

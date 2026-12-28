@@ -119,6 +119,67 @@ export const besideInsets = (viewportW: number, stack = false) => {
 export const chipsBeside = (aspect: number): boolean => aspect >= 0.4
 /** The fit's bottom reserve: the chip row on a phone, the taller of row and view bar elsewhere. */
 export const bottomInset = (phone: boolean): number => (phone ? CHIP_ROW_INSET_PHONE : Math.max(CHIP_ROW_INSET, VIEW_BAR_INSET))
+/** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
+export const FOLDED_H = 28
+/** What the app keeps clear around a sheet at fit (`sheetLanes`). */
+export interface SheetLanes {
+  /** the plan's head alone, under the phone's own status bar */
+  head: number
+  /** the free lane between the head and the bottom row; `shift` is where its centre lies against the
+   *  canvas's – the board transform, the zoom focus and «centre on» all read it */
+  top: number
+  bottom: number
+  shift: number
+  /** the chip row and the Gebäude's «+ OG» / «+ UG» stand BESIDE the sheet, not under it */
+  beside: boolean
+  /** the stack's own air inside the lane, for «+ OG» and «+ UG» on its edges */
+  pad: number
+  /** the side lanes the board is centred between; `inset` is the fit's box (containFit), wider at the
+   *  sides where the chips stand beside the sheet */
+  side: { l: number; r: number }
+  inset: { top: number; bottom: number; l: number; r: number }
+}
+/**
+ * The lanes around the sheet, for every screen and sheet kind – the one place that decides them.
+ * `oneLineHead`: a phone held sideways, where height is what is short. The chips stand beside the
+ * sheet there; in the Wiedergabe the scrubber stands LEFT of the plan (ReplayBar.module.css) and the
+ * canvas is the room beside it, so a sheet runs down to the nav bar – unless its row stays
+ * (`keepsRow`: the Tafel's pages, the building picker's way back).
+ * The message strip is not in here: it comes and goes, and must not move the fit (`laneTopUnder`).
+ */
+export function sheetLanes({ width, phone, oneLineHead, replay, keepsRow, aspect, stack, readings, safeTop }: {
+  /** the canvas */
+  width: number
+  phone: boolean
+  oneLineHead: boolean
+  replay: boolean
+  keepsRow: boolean
+  aspect: number
+  /** the Gebäude: how many storeys are folded away above the top one drawn, and below the last */
+  stack: { above: number; below: number } | null
+  /** Messpunkte are listed left of the stack (StackReadings) */
+  readings: boolean
+  safeTop: number
+}): SheetLanes {
+  const head = safeTop + (oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET)
+  const beside = oneLineHead && !replay && (!!stack || chipsBeside(aspect))
+  const low = beside || (oneLineHead && replay && !keepsRow)
+  // Sideways the stack keeps room only for its folded storeys (two strips an end). At the top at
+  // least for the stair mark, which straddles the edge of the top storey; below 8 more, as a strip's
+  // touch area is 44px and the canvas ends here.
+  const strips = (n: number) => Math.min(n, 2) * FOLDED_H
+  const top = head + (low && stack ? Math.max(strips(stack.above), 12) : 0)
+  const bottom = low ? (stack?.below ? strips(stack.below) + 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(phone)
+  const rails = sideInsets(width, phone)
+  const side = stack ? { ...rails, l: rails.l + STACK_LABEL_LANE + (readings ? STACK_READINGS_LANE : 0) } : rails
+  const pad = stack && !low ? STACK_VPAD : 0
+  const { l, r } = beside ? besideInsets(width, !!stack) : side
+  return { head, top, bottom, shift: (top - bottom) / 2, beside, pad, side, inset: { l, r, top: top + pad, bottom: bottom + pad } }
+}
+/** Where the free lane starts under a message strip that ends at `stripAt` (null = none stands). The
+ *  folded storeys of a sideways stack stand under the strip as well. */
+export const laneTopUnder = ({ head, top }: Pick<SheetLanes, 'head' | 'top'>, stripAt: number | null): number =>
+  (stripAt == null ? top : Math.max(head, stripAt + STRIP_GAP) + top - head)
 /**
  * THE fitted board: the plan's sheet contained in the free area — the canvas less the top bar,
  * the side rails and the bottom reserve. Every «eingepasst» (the opening view, «Einpassen», a
@@ -181,6 +242,22 @@ export function floorSections(pts: BoardPoint[], floor: number | undefined): Boa
   }
   if (cur.length) out.push(cur)
   return out
+}
+
+/** A vertex that only says where a freehand line leaves a storey or comes onto one (floorArrangement ·
+ *  thinAcross): on the tile's edge, next to another storey's vertex on its edge. It serves the storeys
+ *  drawn apart; on the ground all storeys lie on one spot, and it would send the line to the wall and back.
+ *  Ask it only of a line marked `storeyEdges`: on any other a vertex there is a bend a hand set. */
+export function atStoreyChange(pts: BoardPoint[], i: number, floor: number | undefined): boolean {
+  const storey = (p: BoardPoint) => p[2] ?? floor ?? 0
+  const onEdge = ([x, y]: BoardPoint) => Math.min(x, 1 - x, y, 1 - y) < 1e-6
+  return i > 0 && i < pts.length - 1 && onEdge(pts[i])
+    && [pts[i - 1], pts[i + 1]].some((p) => storey(p) !== storey(pts[i]) && onEdge(p))
+}
+
+/** …and such a vertex moved with its line: along its edge, never off it */
+export function alongEdge([x, y]: BoardPoint, dx: number, dy: number, floor: number): BoardPoint {
+  return Math.min(x, 1 - x) < Math.min(y, 1 - y) ? [x, clamp01(y + dy), floor] : [clamp01(x + dx), y, floor]
 }
 
 /** the storey changes along a Leitung: index i where vertex i and i+1 lie on different storeys */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { applyUpdateNow, onUpdateAvailable } from '../lib/swUpdate'
+import { applyUpdateNow, onUpdateAvailable, updateIsInStore } from '../lib/swUpdate'
 import { isNativeApp } from '../lib/nativePlatform'
 import { canApplyInPlace } from '../lib/updatePolicy'
 import { getInstallPlatform } from '../lib/installPrompt'
@@ -47,7 +47,7 @@ export function UpdateBanner() {
     tone: 'calm',
     icon: 'info',
     title: C.available,
-    sub: inPlace ? C.hintApply : C.hint,
+    sub: updateIsInStore() ? C.hintStore : inPlace ? C.hintApply : C.hint,
     // the sub-line IS the instruction — cut at 390px the iPhone read «Wird beim Neustart aktiv – App
     // schliess…», losing exactly what to do (owner, review round 7). Two lines at 390 in every language.
     wrap: true,

@@ -6,8 +6,9 @@ inside the app, so the app starts without a server and an app store can review i
 that the app shows the station's own login. The server needs no change for the app.
 
 A web release reaches the browser at once and the app with its next store version. An Einsatz that
-a newer web build saved opens read-only in an older app («Neuere App-Version nötig»,
-`src/lib/swUpdate.ts`). A release that changes the saved format needs an app release first.
+a newer web build saved opens read-only in an older app («Neuere App-Version nötig», with the way to the
+store, `src/lib/swUpdate.ts`). So a new kind of data goes into the apps first
+([`native-release.md`](native-release.md)).
 
 ## How the web code differs in the app
 
@@ -122,6 +123,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
 | Entries that are not sent, as a silent notification a minute after the app is left | the page says the number while it still runs (`lib/native/useUnsentNotice`); a tap opens the Einsatz | the sync sign in the open app |
 | The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
+| Swipe from the left edge: one step back | The app's own gesture over the page's back steps (`SwipeBack.swift`, `lib/native/swipeBack`): only the content follows the finger, over a picture of the page before (`lib/swipePicture`). The bars stand still and fade into the bars of the page before. A sheet or a menu closes without a slide; with nothing open it does nothing. A new page with a head or a foot of its own marks it with `data-bar` | the installed web app has iOS's own swipe, which moves the whole screen |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
 | Paper as PDF | «Anhang» → «Dokument scannen» | photo |
 | Dictation on the device | microphone in the text field | the keyboard's own |
@@ -142,39 +144,24 @@ the Android SDK Platform 36 with `ANDROID_HOME` set; iOS needs macOS with Xcode 
 - `just native-sync` builds the web code for both apps and runs Capacitor sync.
 - `just native-open-ios` does the same for iOS and opens the Xcode project. Debug builds are
   «KP Vorschau» (`ch.kpfront.vorschau`) and can stand beside the store app (`ch.kpfront.app`).
-- The **Native tablet builds** workflow builds an unsigned iOS simulator target and uploads the
-  Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
+- The **Native tablet builds** workflow builds the iPhone app as for the App Store but unsigned, checks it, and
+  uploads the Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
   key, so such a build does not install over another one.
 
 The apps use PIN sign-in. Microsoft sign-in needs a hand-over from the system browser and is not
 built.
 
-## Release (Android)
+## Release
 
-`just native-release` runs the unit tests and Android's lint, builds the bundle for Google Play and
-the same build as an APK, and ends with `scripts/check-android-release.py`. That script reads the
-built files: not debuggable, no HTTP, no server address or source maps inside, only the permissions
-above, no native libraries, not signed with the debug key.
-
-- **Version.** Raise `versionCode` in `android/app/build.gradle` for every upload. Google Play
-  accepts each number once.
-- **Upload key.** Gradle reads `~/.config/kp-front-android/keystore.properties` (`storeFile`,
-  `storePassword`, `keyAlias`, `keyPassword`), or the file that `KP_ANDROID_KEYSTORE` names. Without
-  it the release comes out unsigned. The key never belongs in the repository. Google Play holds the
-  app signing key and replaces a lost upload key on request.
-- **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
-  Google Play and a debug build therefore do not install over each other: uninstall first.
-- **R8** is off. A comparison build made the APK 5.7 MB instead of 8.2 MB. It needs one rule for a
-  class that the app leaves out (`-dontwarn com.google.android.gms.cloudmessaging.**`). It also
-  dropped the alarm sound `raw/kp_alarm`, which the app names only as text (add a `tools:keep`). R8
-  renames classes that Capacitor finds by name, so test every phone part on a phone before you turn it on.
+One command per app, the way through the stores, a bad version, an urgent repair:
+[`native-release.md`](native-release.md).
 
 ## Push
 
 1. In the trial Firebase project, register the Android app `ch.kpfront.app` and enable the Firebase Cloud Messaging API (HTTP v1).
-2. Put the downloaded client configuration in `android/app/google-services.json` and build again. A build without it has no push plugin, and the app says so in «Gerät bereit machen» and in «Offline & Abgleich».
+2. Put the downloaded client configuration in `android/app/google-services.json` and build again. A build without it has no push plugin, and the app says so in «Dieses Gerät».
 3. Give the backend service account the Firebase Cloud Messaging API Admin role on this project. Mount its JSON as a read-only secret and set `FCM_SERVICE_ACCOUNT_FILE` to its path. Restart the backend with the database migration applied. An unset path disables native delivery.
-4. Sign in on the device and allow notifications under **Gerät bereit machen → Alarm auf diesem Gerät**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
+4. Sign in on the device and allow notifications on the first start's card, or under **Dieses Gerät → Alarme**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
 
 For new dispatches, the Android notification shows only **Neuer Einsatz**.
 The sender omits the incident title and address from the Firebase message.
@@ -216,9 +203,9 @@ A plan whose destination still belongs to another plan waits for a later run. A 
 `_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
 file manager with the app closed and the tablet offline.
 
-Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
-in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
-local register counts and the available WebView storage quota. Its verdict and the Karte sheet
+Open **Dieses Gerät** from the home or Einsatz menu, the device settings, or the sign in the Karte head,
+which stands there only while something is not ready. The page shows verified PDF progress, station tile coverage,
+local register counts and the available WebView storage quota. The page and the sign
 check the alarm connection first, then device alarm readiness, then the offline data. Plan readiness counts the distinct
 dataset IDs from the last valid manifest with a journalled PDF present in the folder, including
 during a routine sync. The progress bar measures bytes of changed PDFs or the number of pending tiles. Each completed
@@ -226,10 +213,11 @@ check records its time, updated items and downloaded payload bytes. Removed plan
 A manual refresh checks plans, map and registers in parallel. Address and building registers compare
 publication dates. The object catalogue compares its object list because every response gets a fresh timestamp.
 The home map can show the last dated weather reading for its current area offline.
-New readings need a connection. **Speicher & Abgleich** lists the space used by plan files,
+New readings need a connection. **Speicher** lists the space used by plan files,
 tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
-The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
-machen** in **Speicher & Abgleich** opens them again. **Bereit – offline und für Alarme** requires
+The first native launch opens on the Karte with one card: the offline data that loads by itself, the
+folder to choose on Android, and the alarm's one tap. It goes for good once data and alarm are ready, or with
+**Später**. While an Einsatz runs the app opens that Einsatz, and the card waits. An alarm that is still off then comes back as the Karte's alarm card after 30 days. **Bereit** requires
 a healthy alarm, a complete plan copy, full station raster coverage and the configured registers.
 
 ## Release checklist

@@ -2,6 +2,7 @@ node_modules
 dist
 dist-app
 dist-android
+ios/build
 *.local
 .DS_Store
 *.log
@@ -14,6 +15,8 @@ __pycache__/
 
 # vitest coverage output (`pnpm test:coverage`)
 /coverage/
+# results of the unit shards (`just ci-unit-shard`)
+/.vitest-reports/
 
 # Local mutation reports and incremental results (pnpm test:mutation).
 /reports/

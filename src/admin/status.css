@@ -1,0 +1,6 @@
+/* Status (StatusView): to do and running on the left, the changes on the right. */
+.st-head { margin: 0 0 var(--sp-4); }
+.st-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.st-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+.st-dot.err { background: var(--red); }
+@media (max-width: 1100px) { .st-cols { grid-template-columns: minmax(0, 1fr); } }

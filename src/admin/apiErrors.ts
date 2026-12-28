@@ -30,14 +30,14 @@ export function rejectedFieldLabel(path: string): string {
     // on `…defaultView` itself
     'map.defaultView.center': { field: A.map.centerField, page: P.karte.title },
     'map.defaultView': { field: A.map.centerField, page: P.karte.title },
-    'journal.quickPhrases': { field: A.journal.quickPhrases, page: P.journal.title },
-    'report.hoursRounding': { field: A.report.groupRounding, page: P.rapport.title },
-    'report.attendanceMergeGapMin': { field: A.report.mergeGapMin, page: P.rapport.title },
-    'report.partnerOrgs': { field: A.report.groupPartners, page: P.rapport.title },
-    'report.links': { field: A.report.groupLinks, page: P.rapport.title },
+    'journal.quickPhrases': { field: A.journal.quickPhrases, page: P.einstellungen.title },
+    'report.hoursRounding': { field: A.report.groupRounding, page: P.einstellungen.title },
+    'report.attendanceMergeGapMin': { field: A.report.mergeGapMin, page: P.einstellungen.title },
+    'report.partnerOrgs': { field: A.report.groupPartners, page: P.einstellungen.title },
+    'report.links': { field: A.report.groupLinks, page: P.einstellungen.title },
     'fleet.vehicles': { field: A.fleet.groupVehicles, page: P.fahrzeuge.title },
     'alarms.groups': { field: A.alarms.groupGroups, page: P.alarme.title },
-    'alarms.webhooks': { field: A.alarms.groupWebhooks, page: P.alarme.title },
+    'alarms.webhooks': { field: A.alarms.groupWebhooks, page: P.einstellungen.title },
     'doctrine': { field: P.doktrin.title, page: P.doktrin.title },
     // the Objektbesuche page, by the words of its cards (ObjectVisitsView); a row's field
     // resolves to the card that owns the row, as `report.links` does
@@ -58,12 +58,8 @@ export function rejectedFieldLabel(path: string): string {
     'map': { field: P.karte.title, page: P.karte.title },
     'fleet': { field: P.fahrzeuge.title, page: P.fahrzeuge.title },
     'roster': { field: P.mannschaft.title, page: P.mannschaft.title },
-    'report': { field: P.rapport.title, page: P.rapport.title },
-    'journal': { field: P.journal.title, page: P.journal.title },
-    // ⚠️ «Alarme & Einsätze», NOT «Alarmierung»: the `alarms` SECTION of the config document is
-    // edited on the Station page of that name (Alarmgruppen, the archive clocks, the capture
-    // window, the webhooks). `nav.divera` is the Divera intake status page and edits none of it —
-    // naming it here sent a reader with a refused import to a page with nothing to fix on it.
+    'report': { field: A.report.title, page: P.einstellungen.title },
+    'journal': { field: P.journal.title, page: P.einstellungen.title },
     'alarms': { field: P.alarme.title, page: P.alarme.title },
     'referenceLayers': { field: P.ebenen.title, page: P.ebenen.title },
     'modules': { field: P.objektplaene.title, page: P.objektplaene.title },
@@ -73,12 +69,13 @@ export function rejectedFieldLabel(path: string): string {
     // by the column that shows it, on the page that column is on.
     'incidentArchive': { field: A.incidentHistory.archive.column, page: P.einsaetze.title },
     // File-only sections (docs/CONFIGURATION.md · «Where each path is edited»): named, no page.
-    // The SharePoint folders are shown on System & Wartung, never edited there.
+    // The SharePoint folders are shown on Technik, never edited there.
     'alarmKeywords': { field: A.backup.fieldAlarmKeywords, page: A.backup.fieldAlarmKeywords },
-    'sharepoint': { field: A.system.sharepoint, page: A.system.sharepoint },
+    'sharepoint': { field: A.system.sharepoint, page: P.verbindungen.title },
     'access': { field: A.backup.fieldAccess, page: A.backup.fieldAccess },
-    // the «Einrichtung» card's hand ticks («Abhaken», SetupChecklist) – the one of the four a page writes
-    'setup': { field: A.backup.fieldSetup, page: P.system.title },
+    'monitor': { field: A.backup.fieldMonitor, page: A.backup.fieldMonitor },
+    // the «Einrichtung» card's hand ticks («Abhaken», setupSteps) – the one of the four a page writes
+    'setup': { field: A.backup.fieldSetup, page: P.status.title },
   }
   // Longest matching prefix wins, so a row path (`report.links.0.title`) resolves to the
   // editor that owns the row instead of falling through to the raw path.

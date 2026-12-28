@@ -86,8 +86,8 @@ describe('projection ⇄ bake are inverse', () => {
     expect(shape.sizeM).toBeCloseTo(30, 3)
     const reach = roundTrip(geo(ent({ id: 'hr', symbol: 'Feuer', coord: coordEast(50), reachM: 18 }))).entity!
     expect(reach.reachM).toBeCloseTo(18, 3)
-    const team = roundTrip(geo(ent({ id: 'tm', kind: 'team', coord: coordEast(50), label: 'Trupp 1', t: '10:15', trail: [{ coord: coordEast(20), t: '10:00' }] }))).entity!
-    expect(team.trail).toHaveLength(1)
+    const team = roundTrip(geo(ent({ id: 'tm', kind: 'team', coord: coordEast(50), label: 'Trupp 1', t: '10:15', trail: [{ coord: coordEast(20), t: '10:00', floor: 1 }, { coord: coordEast(30), t: '10:05' }] }))).entity!
+    expect(team.trail!.map((p) => ('floor' in p ? p.floor : 'none'))).toEqual([1, 'none'])
     expect(team.trail![0].coord[0]).toBeCloseTo(mEast(20).lng, 8)
   })
 

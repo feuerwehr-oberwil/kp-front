@@ -18,8 +18,7 @@ import type { VehiclePosition } from '../types'
 import { providerLabel } from '../lib/deploymentConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
-import { Icon } from '../lib/icons'
-import { Card, Offer, StatusBadge, Table, EmptyState, ResultChip, fmtDate, fmtRelTime } from './ui'
+import { Card, StatusBadge, Table, EmptyState, ResultChip, fmtDate, fmtRelTime } from './ui'
 import { apiErrorText } from './apiErrors'
 
 // The three read-only "Daten" pages — Integrationen, Objekte & Pläne, Geodaten. Each is
@@ -152,108 +151,9 @@ function IntStatus({ badge, children }: { badge: ReactNode; children: ReactNode 
   )
 }
 
-/** Where an unconfigured integration is actually fixed. Both provider pages used to offer
- *  «Verbindung testen» instead, which on a fresh instance fails by construction and says nothing
- *  about where the key goes. Lives inside an `Offer`, hence the primary button styling. */
-function OpenCredentials({ onNavigate }: { onNavigate?: (id: string) => void }) {
-  if (!onNavigate) return null
-  return (
-    <button type="button" className="btn adm-save-btn" onClick={() => onNavigate('zugaenge')}>
-      {appConfig.copy.admin.data.openCredentials}
-    </button>
-  )
-}
-
-/** The two ways an alarm can reach this installation. Not persisted anywhere: which one a
- *  station ends up on is decided by WHICH credential it sets, so this is a reading choice — it
- *  only switches which half of the instructions is on screen. */
-type AlarmPath = 'divera' | 'webhook'
-
-/**
- * «Anbindung einrichten» — the setup surface on the page that reports «nicht konfiguriert».
- *
- * That page used to be a dead end: a status badge saying nothing is configured plus a
- * «Verbindung testen» that, on a fresh instance, can only confirm it. Where a fresh station
- * actually lands is HERE — so this is where the two paths belong, side by side, rather than
- * leaving somebody to guess whether Divera is compulsory. Manual incident creation is already
- * a complete setup; this card therefore presents both integrations as optional automation.
- *
- * ⚠️ Only rendered while NO alarm source is configured. After the first alarm this card is in
- * the way of a working page, and the status view below is the whole answer.
- *
- * ⚠️ The two webhook ADDRESSES are no longer here. They were the third place the same URL was
- * printed, and since 2026-09-10 every address this Wehr hands out is one row of «Links &
- * Zugänge» (admin/LinksView). What stays is what is genuinely this page's: which of the two
- * paths a station is on, and where the key that opens the intake is entered.
- */
-function AlarmSetupCard({ onNavigate }: { onNavigate?: (id: string) => void }) {
-  const C = appConfig.copy.admin.data
-  const D = appConfig.copy.admin.docs
-  const [path, setPath] = useState<AlarmPath>('webhook')
-  const paths: { id: AlarmPath; title: string; means: string }[] = [
-    { id: 'divera', title: C.pathDivera, means: C.pathDiveraMeans },
-    { id: 'webhook', title: C.pathWebhook, means: C.pathWebhookMeans },
-  ]
-
-  return (
-    <Card title={C.setupTitle} caption={C.setupCaption}>
-      <div className="adm-pick" role="radiogroup" aria-label={C.setupPick}>
-        {paths.map((p) => {
-          const on = p.id === path
-          return (
-            <button
-              key={p.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={`adm-pick-opt${on ? ' on' : ''}`}
-              onClick={() => setPath(p.id)}
-            >
-              <span className="adm-pick-head">
-                <span className="adm-pick-mark" aria-hidden>{on && <Icon id="check" />}</span>
-                {p.title}
-              </span>
-              <span className="adm-pick-sub">{p.means}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      {path === 'webhook' ? (
-        <>
-          <Offer icon="warn" title={C.secretTitle} body={C.secretBody}>
-            {onNavigate && (
-              <button type="button" className="btn adm-save-btn" onClick={() => onNavigate('zugaenge')}>
-                {C.secretGo}
-              </button>
-            )}
-          </Offer>
-        </>
-      ) : (
-        <Offer tone="blue" icon="info" title={C.pathDivera} body={C.diveraNote}>
-          {onNavigate && (
-            <button type="button" className="btn adm-save-btn" onClick={() => onNavigate('zugaenge')}>
-              {C.diveraGo}
-            </button>
-          )}
-        </Offer>
-      )}
-
-      {/* The sentence is caption text, the DOCUMENT is the link — same two-word chip shape as
-          «Doku» / «Integrations-Doku» everywhere else in /admin (LinksView, AdminShell). It used
-          to be one class-less anchor carrying the whole sentence, which inherited the global
-          anchor styling instead of `.adm-link`. */}
-      <p className="adm-card-cap">
-        {C.setupDocsNote}{' '}
-        <a className="adm-link" href={`${D.repo}${D.alarmIntegrations}`} target="_blank" rel="noreferrer">
-          {C.setupDocs}
-        </a>
-      </p>
-    </Card>
-  )
-}
-
-export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+/** The alarm source at work: what waits in the pool, a refresh and a test. Renders nothing while no
+ *  source is set – the keys stand right above it (ConnectionsView). */
+export function AlarmProviderView() {
   // The generic capability identifies the provider. The current pool adapter is Divera.
   const [cfg, setCfg] = useState<Async<ConfigShape>>({ kind: 'loading' })
   const [pool, setPool] = useState<Async<DiveraAlarm[]>>({ kind: 'loading' })
@@ -321,19 +221,10 @@ export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) =>
   // The pool is ordered received_at desc, so the first row is the most recent alarm.
   const newest = pool.kind === 'ok' ? pool.data[0] : undefined
 
-  // Not a half page with a «…» badge: whether the tall setup card stands above this one is part
-  // of the answer, and it would push the badge and its buttons down.
-  if (setup === 'loading') return <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>
+  if (setup === 'loading' || setup === 'unconfigured') return null
 
   return (
-    <div className="adm-editor">
-      {/* Not when /api/config itself failed: an unreachable server has not told us this Wehr
-          skipped the setup. */}
-      {setup === 'unconfigured' && <AlarmSetupCard onNavigate={onNavigate} />}
-      {/* Titled only while the setup card stands above it: a page showing two cards titles both,
-          a page showing this one alone leans on its own head (ui · Card). The word is «Verbindung»
-          rather than «Status», because the badge beside it is the status. */}
-      <Card title={setup === 'unconfigured' ? C.statusTitle : undefined}>
+    <div className="job-live">
         <IntStatus badge={badge}>
           {setup === 'configured' && hasPool ? (
             <>
@@ -356,11 +247,9 @@ export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) =>
             <span className="adm-int-stat">{C.webhookActive}</span>
           ) : offersProbe(setup) ? (
             // Status unreachable — the probe is the retry, and the only thing this page can still
-            // do. No «Anbindungen öffnen» beside it: nothing says the credentials are the problem.
+            // do. No «Verbindungen öffnen» beside it: nothing says the credentials are the problem.
             <TestButton run={() => apiPost('/api/divera/pool/refresh')} />
           ) : null}
-          {/* «nicht konfiguriert»: no probe at all, rather than a greyed one. The setup card above
-              IS the way out, so a dead button here would only compete with it. */}
         </IntStatus>
 
         {setup === 'configured' && (
@@ -394,8 +283,7 @@ export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) =>
             )}
           </dl>
         )}
-      </Card>
-    </div>
+          </div>
   )
 }
 
@@ -403,7 +291,7 @@ export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) =>
 
 interface TraccarStatus { configured: boolean; host?: string | null }
 
-export function VehicleProviderView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+export function VehicleProviderView() {
   const [traccar, setTraccar] = useState<Async<TraccarStatus>>({ kind: 'loading' })
   const [positions, setPositions] = useState<Async<VehiclePosition[]>>({ kind: 'loading' })
 
@@ -463,9 +351,10 @@ export function VehicleProviderView({ onNavigate }: { onNavigate?: (id: string) 
       }, null)
     : null
 
+  if (setup === 'loading' || setup === 'unconfigured') return null
+
   return (
-    <div className="adm-editor">
-      <Card>
+    <div className="job-live">
         <IntStatus badge={badge}>
           {setup === 'configured' && (
             <span className="adm-int-stat">
@@ -484,14 +373,6 @@ export function VehicleProviderView({ onNavigate }: { onNavigate?: (id: string) 
               Offer below, which says why and where instead of failing on demand. */}
           {offersProbe(setup) && <TestButton run={() => apiGet('/api/traccar/positions')} />}
         </IntStatus>
-
-        {/* The "you have not set this up yet" moment, same primitive as AlarmSetupCard: what is
-            missing, what it costs, and the one page that can fix it. */}
-        {setup === 'unconfigured' && (
-          <Offer icon="warn" title={C.trackingSetupTitle} body={C.trackingSetupBody}>
-            <OpenCredentials onNavigate={onNavigate} />
-          </Offer>
-        )}
 
         {setup === 'configured' && (host || freshest) && (
           <dl className="adm-int-facts">
@@ -536,7 +417,6 @@ export function VehicleProviderView({ onNavigate }: { onNavigate?: (id: string) 
             </Table>
           </div>
         )}
-      </Card>
     </div>
   )
 }

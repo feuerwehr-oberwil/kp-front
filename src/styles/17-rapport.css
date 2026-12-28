@@ -39,8 +39,10 @@
 @media (hover: hover) {
   .report-meta-dispatch-click:hover { border-color: var(--ink-faint); }
 }
-@media (hover: hover) and (max-width: 1079px) {
-  .report-preflight-body .report-meta-dispatch-click:hover { border-color: var(--glass-edge); }
+@media (hover: hover) {
+  @container page (max-width: 1079px) {
+    .report-preflight-body .report-meta-dispatch-click:hover { border-color: var(--glass-edge); }
+  }
 }
 .report-meta-dispatch-click:active { background-image: linear-gradient(var(--press), var(--press)); }
 /* …and its keyboard target is the eyebrow (`.report-meta-dispatch-go`): focused, the RING is the
@@ -438,7 +440,7 @@
 .kf-scale-nums i { font-style: normal; }
 .kf-scale-bar { position: absolute; display: flex; outline: .5px solid #1c1c1c; }
 .kf-scale-bar i { flex: 1; }
-.kf-scale-bar i:nth-child(odd) { background: #1c1c1c; }
+:is(.kf-scale-bar i):nth-child(odd) { background: #1c1c1c; }
 .kf-attrib { display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
   overflow: hidden; background: rgba(255, 255, 255, .78); color: #5b6573;
   font-family: var(--body); line-height: 1; }

@@ -25,6 +25,7 @@ import type { TafelAct } from './TafelFormPage'
 import { isTypingTarget } from '../lib/hotkeys'
 import { newPlanStep, pushBoardPast, type BoardHistory, type useBoardDoc } from './useBoardDoc'
 import type { PlanLogExtra, TafelPagesProps, TafelPhotoPort } from './Whiteboard'
+import { keysFor } from '../lib/splitView'
 import type { TafelPhotoRef } from '../types'
 
 /** printing a Tafel page found no server (or could not even load its print module): offline */
@@ -223,7 +224,7 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     const order = [SKIZZE, ...pages.map((p) => p.id)]
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== 'PageUp' && e.key !== 'PageDown') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (isTypingTarget(document.activeElement)) return
+      if (!keysFor('page') || isTypingTarget(document.activeElement)) return
       e.preventDefault()
       setPageSel(stepPage(order, page, e.key === 'PageDown' ? 1 : -1))
     }

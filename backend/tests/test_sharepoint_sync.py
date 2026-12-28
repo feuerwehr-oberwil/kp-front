@@ -313,6 +313,17 @@ async def test_only_the_changed_plan_is_fetched_again(db_session, blank_env, sto
     assert downloads == ["https://storage.example/download/dorfmatt/modul2.pdf"]
 
 
+async def test_a_short_throttle_costs_a_run_nothing(db_session, blank_env, storage_root):
+    """The token, a listing, a download: whichever request is told to wait asks again."""
+    tenant = FakeTenant({"dorfmatt/modul1.pdf": PDF})
+    await configure(db_session, [source("plans")])
+    tenant.throttle(3, retry_after=0)
+
+    result = await sync_sharepoint(db_session, transport=tenant.transport)
+
+    assert (result["areas"]["plans"]["status"], result["areas"]["plans"]["imported"]) == ("ok", 1)
+
+
 async def test_a_file_no_module_rule_claims_is_skipped(db_session, blank_env, storage_root):
     """A PDF beside the plans that no `modules[].match` recognises. Skipped and logged — the
     object still exists, because one of its files did resolve. (The 16-character column limit
@@ -1111,6 +1122,23 @@ async def test_a_path_one_level_too_high_says_what_it_skipped(db_session, blank_
     assert result["areas"]["plans"]["status"] == "needs_review"
     assert "not a <Objektordner>/<Modul>.pdf" in (result["areas"]["plans"]["detail"] or "")
     assert (await db_session.execute(select(ObjectSite))).scalars().all() == []
+
+
+async def test_unchanged_plans_beside_other_files_are_no_reason_to_look(db_session, blank_env, storage_root):
+    """A plan that is known and unchanged proves the folder is the right one, however many other
+    files lie beside it."""
+    await configure(db_session, [source("plans")])
+    files = {f"{OBERWIL_FOLDER}/Modul 1.pdf": PDF, "Vorlagen/alt/Notiz.pdf": PDF, "Liste.docx": b"x"}
+    tenant = FakeTenant(files)
+    await sync_sharepoint(db_session, transport=tenant.transport)
+    state = (await db_session.execute(select(SharePointSyncState))).scalar_one()
+    state.status = "needs_review"  # the next run walks
+    await db_session.commit()
+
+    result = await sync_sharepoint(db_session, transport=tenant.transport)
+
+    plans = result["areas"]["plans"]
+    assert (plans["imported"], plans["skipped"], plans["status"]) == (0, 3, "ok")
 
 
 # --- several areas at once ---------------------------------------------------------------

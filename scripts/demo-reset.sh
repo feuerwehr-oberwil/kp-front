@@ -94,23 +94,23 @@ retry() {
 # stood two days without its Einsatzobjekt — no Modul 1, no Modul 2/3. A refusal up here leaves
 # the demo exactly as it was. (The seed in step 2 writes only plan_scales_json, which this does
 # not touch, so the order is otherwise free.)
-echo "→ 1/7  reload deployment config"
+echo "→ 1/8  reload deployment config"
 uv run python -m app.admin_config load "$ROOT/examples/demo-data/config.json"
 
-echo "→ 2/7  wipe incidents + roster, re-ensure demo accounts"
+echo "→ 2/8  wipe incidents + roster, re-ensure demo accounts"
 KP_DEMO_RESET=1 uv run python -m app.demo_reset
 
-echo "→ 3/7  reload reference geodata (hydrants) via API push"
+echo "→ 3/8  reload reference geodata (hydrants) via API push"
 retry uv run python -m app.admin_geodata push "$ROOT/examples/demo-data/geodata.manifest.json"
 
-echo "→ 4/7  reload Einsatzobjekte via API push"
+echo "→ 4/8  reload Einsatzobjekte via API push"
 retry uv run python -m app.admin_objects push "$ROOT/examples/demo-data/objects.manifest.json"
 
 # ⚠️ AFTER the object push, never in step 2 alone: the Objektbesuche hang off the Schloss, and
 # step 2 has just deleted it — a visit seeded there loses its object (ON DELETE SET NULL) and
 # the round reads 0/2. Step 2's own seed therefore skips; the in-process cron, which keeps the
 # Schloss, seeds inside reset(). Direct DB like step 2, so no retry: it does not touch the app.
-echo "→ 4b/7 seed the Objektbesuche (needs the Schloss from 4/7)"
+echo "→ 4b/8 seed the Objektbesuche (needs the Schloss from 4/8)"
 KP_DEMO_RESET=1 uv run python -m app.demo_object_visits
 
 # AFTER admin_config load, never before: that step rewrites identity.assets wholesale, so a
@@ -120,7 +120,7 @@ KP_DEMO_RESET=1 uv run python -m app.demo_object_visits
 # `logo` is the mark on the login screen and in the header. Only reportLogo was pushed here, so
 # the demo has been running without a brandmark on screen — and config.json deliberately names
 # NO asset URLs, because these two pushes are the only thing that creates the blobs behind them.
-echo "→ 5/7  reload the Brandmark (Login-Screen + Rapport-Briefkopf)"
+echo "→ 5/8  reload the Brandmark (Login-Screen + Rapport-Briefkopf)"
 retry uv run python -m app.admin_branding push logo "$ROOT/examples/demo-data/report-logo.png"
 retry uv run python -m app.admin_branding push reportLogo "$ROOT/examples/demo-data/report-logo.png"
 
@@ -128,10 +128,13 @@ retry uv run python -m app.admin_branding push reportLogo "$ROOT/examples/demo-d
 # load.sh had them — so the live demo was still on the two checklists it was given on 02.07.:
 # no Stromerzeuger, no Hebekissen. Both pushes PRUNE what the manifest no longer names, which is
 # what the demo wants: the manifest is the whole list.
-echo "→ 6/7  reload Checklisten + Anleitungen via API push"
+echo "→ 6/8  reload Checklisten + Anleitungen via API push"
 retry uv run python -m app.admin_checklists push "$ROOT/examples/demo-data/checklists.manifest.json"
 
-echo "→ 7/7  reload the Tafel-Vorlagen via API push"
+echo "→ 7/8  reload the Tafel-Vorlagen via API push"
 retry uv run python -m app.admin_board_templates push "$ROOT/examples/demo-data/tafel.manifest.json"
+
+echo "→ 8/8  reload the TLF's tools (Geräte) via API push"
+retry uv run python -m app.admin_inventory push "$ROOT/examples/demo-data/vehicles"
 
 echo "✓ Demo reset complete."

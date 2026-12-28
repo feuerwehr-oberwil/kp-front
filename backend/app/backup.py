@@ -6,6 +6,7 @@ surviving blob. Extra unreferenced files are harmless; missing referenced files 
 The private hardlinks survive subsequent replacement/deletion during compression.
 """
 
+import asyncio
 import contextlib
 import fcntl
 import gzip
@@ -98,8 +99,9 @@ def pin_blobs(destination: Path) -> None:
             name
             for name in subdirs
             # `plan-tiles` is DERIVED (app/plan_tiles): thousands of small files per sheet, every
-            # one re-rendered from the plan PDF this backup does carry
-            if not name.startswith(".") and not (parent == root and name in ("backups", "plan-tiles"))
+            # one re-rendered from the plan PDF this backup does carry. `app-files` is the app's own
+            # last builds (app/app_patches)
+            if not name.startswith(".") and not (parent == root and name in ("backups", "plan-tiles", "app-files"))
         ]
         for name in [*subdirs, *files]:
             if (parent / name).is_symlink():
@@ -132,7 +134,20 @@ def write_pair(output: BinaryIO) -> None:
             transport.add(assets, arcname="storage.tar.gz")
 
 
+async def report_done() -> None:
+    """Note that a verified backup pair exists, for the Status page (connector_state · BACKUP)."""
+    from . import connector_state
+    from .database import async_session_maker
+
+    async with async_session_maker() as db:
+        await connector_state.record(db, connector_state.BACKUP, ok=True)
+        await db.commit()
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--done"]:
+        asyncio.run(report_done())
+        sys.exit(0)
     try:
         write_pair(sys.stdout.buffer)
     except (OSError, RuntimeError, ValueError) as exc:

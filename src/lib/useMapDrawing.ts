@@ -262,7 +262,7 @@ export function useMapDrawing(deps: MapDrawingDeps) {
    * ⚠️ Every keystroke used to go through `patchDrawing`, so naming a Fläche «Sicherung» wrote
    * eleven Verlauf rows: «Zeichnung «S»», «Zeichnung «Si»», «Zeichnung «Sic»» … The record is read
    * afterwards by somebody looking for what happened, and a name being typed is not something that
-   * happened. Same shape as the Notiz and the Einsatz title (IncidentWorkspace · noteTextLive):
+   * happened. Same shape as the Notiz and the Einsatz title (useEntityTyping · noteTextLive):
    * stream into the doc, snapshot once for undo, and let `commitDrawingLabel` write the one row.
    */
   const labelLive = useRef<{ id: string; before: string } | null>(null)

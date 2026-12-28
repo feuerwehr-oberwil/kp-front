@@ -18,7 +18,7 @@ import { RankBadge } from './RankBadge'
 import { intervalsOf } from '../lib/attendanceIntervals'
 import { useLaneGesture } from '../lib/useLaneGesture'
 import {
-  SLOT_MS, barGeometry, conflictingShiftIds, coverage, fitScrollLeft, intervalSpan, shiftSpan, shiftsFor, timelineSpan,
+  SLOT_MS, barGeometry, conflictingShiftIds, coverage, coverageNow, fitScrollLeft, intervalSpan, shiftSpan, shiftsFor, timelineSpan,
 } from '../lib/shifts'
 import type { AttendanceState, Person, PresenceInterval, Shift } from '../types'
 import type { CoverageSlot } from '../lib/shifts'
@@ -325,9 +325,9 @@ export function ZeitplanView({
   const conflicts = useMemo(() => conflictingShiftIds(shifts), [shifts])
   const slots = useMemo(() => coverage(shifts, attendance, span, nowMs), [shifts, attendance, span, nowMs])
   const peakCover = Math.max(1, ...slots.map((c) => Math.max(c.available, c.planned, c.actual)))
-  /* the slot «jetzt» falls into — the count the folded-out row leads with, because «wie viele
-     sind gerade da» is asked far more often than «wie viele waren um 04:00 da» */
-  const nowSlot = slots.find((c) => nowMs >= c.at && nowMs < c.at + SLOT_MS)
+  /* the counts at «jetzt», always in the key: «wie viele sind gerade da» is asked far more often
+     than «wie viele waren um 04:00 da». Not read off the slots – a zoomed axis need not reach now. */
+  const nowCounts = useMemo(() => coverageNow(shifts, attendance, nowMs), [shifts, attendance, nowMs])
   /* one row of the read-out per state, in the order a shift lives through them. Line, dot and
      number share a colour per state so the folded-out digits belong to a curve you can see. */
   const covStates: { key: CoverageKey; label: string; line: string; dot: string; num: string }[] = [
@@ -455,8 +455,8 @@ export function ZeitplanView({
             />
           ))}
 
-          {/* coverage: the three lines answer WHERE the hole is; the label folds out to say how
-              MANY — at «jetzt» beside each state, and on the axis wherever the count steps. The
+          {/* coverage: the three lines answer WHERE the hole is, the key beside them how MANY at
+              «jetzt»; the label folds out the counts on the axis, wherever one steps. The
               future half of the anwesend line stays on the baseline on purpose, nobody knows yet
               who will turn up. */}
           <div className={cx(s.row, s.coverageRow)}>
@@ -467,8 +467,8 @@ export function ZeitplanView({
             </button>
             <div className={cx(s.track, s.coverage)}>
               {/* The colour key, which used to be a legend line of its own under the grid: the same
-                  three colours, now directly above the three lines that use them — and folding the
-                  row out drops each state's count at «jetzt» straight into it.
+                  three colours, now directly above the three lines that use them — each with its
+                  count at «jetzt», folded or not.
                   It lives in the TRACK, not in the «Deckung» cell: a 132px name column on a phone
                   puts «verfügbar/geplant/anwesend» on three separate lines, and the key alone was
                   then taller than the chart. It sticks to the right edge of the name column, so
@@ -478,13 +478,14 @@ export function ZeitplanView({
                   is now a button: hold it (touch) or hover it (mouse) and lib/holdTooltip answers
                   with that sentence (`data-holdexplain`, no `title`); a tap folds the numbers out,
                   as the «Deckung» head beside it does. */}
-              <button type="button" className={s.covKeys} data-holdexplain aria-label={`${Z.coverage}: ${Z.coverageHint}`}
+              <button type="button" className={s.covKeys} data-holdexplain
+                aria-label={`${Z.coverage} ${Z.now}: ${covStates.map((st) => `${st.label} ${nowCounts[st.key]}`).join(', ')}. ${Z.coverageHint}`}
                 aria-expanded={covOpen} onClick={() => setCovOpen((v) => !v)}>
                 {covStates.map((st) => (
                   <span key={st.key} className={s.covKey}>
                     <span className={cx(s.covDot, st.dot)} aria-hidden />
                     {st.label}
-                    {covOpen && nowSlot && <b className={s.covNow} title={Z.now}>{nowSlot[st.key]}</b>}
+                    <b className={s.covNow} title={Z.now}>{nowCounts[st.key]}</b>
                   </span>
                 ))}
               </button>

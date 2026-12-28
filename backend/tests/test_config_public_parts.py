@@ -67,6 +67,7 @@ async def test_the_list_is_the_seven_parts_the_owner_picked():
         "identity.demoMode",  # one part with the note below: the demo switch
         "identity.demoNote",
         "integrations.microsoftLoginConfigured",
+        "appsMin",  # two version numbers, no station data (24.12.2026)
     }
 
 
@@ -112,7 +113,7 @@ async def test_every_part_of_the_schema_that_is_not_listed_is_absent(client, sta
     """The same rule read off the MODELS: whatever a section or field is called, an unlisted one
     is not in the answer. A field added to these models is covered without an edit here."""
     body = (await client.get("/api/config")).json()
-    assert set(body) - {"partial"} <= {"identity", "integrations"} < set(DeploymentConfigOut.model_fields)
+    assert set(body) - {"partial", "appsMin"} <= {"identity", "integrations"} < set(DeploymentConfigOut.model_fields)
     for section, model in (("identity", IdentityConfig), ("integrations", ConfigIntegrations)):
         listed = {p.split(".")[1] for p in PUBLIC_PARTS if p.startswith(f"{section}.")}
         assert set(body[section]) == listed

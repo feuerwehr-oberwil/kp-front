@@ -76,9 +76,11 @@
 .mp-readout b { color: var(--ink); }
 .mp-chart-line { fill: none; stroke: var(--blue); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .mp-prof-stats .mp-v { font-size: var(--fs-2); }
-/* the descent arrow points down, the ascent arrow up (the base glyph points right) */
-.mp-prof-stats .mp-stat:nth-child(1) .mp-k :global(.i) { transform: rotate(-90deg); }
-.mp-prof-stats .mp-stat:nth-child(2) .mp-k :global(.i) { transform: rotate(90deg); }
+/* the descent arrow points down, the ascent arrow up (the base glyph points right); the third
+   figure has no glyph. Not `:nth-child(2)`: with `.i` behind it, an insertion elsewhere restyled
+   every icon that followed (styles/selectorCost.test.ts) */
+.mp-prof-stats .mp-stat:first-child .mp-k :global(.i) { transform: rotate(-90deg); }
+.mp-prof-stats .mp-stat:not(:first-child) .mp-k :global(.i) { transform: rotate(90deg); }
 /* «Als Linie übernehmen» — keep the measured Strecke as a drawn line: the row's middle column,
    over the toggle that spans it (z-index) */
 .mp-adopt-btn { grid-column: 2; grid-row: 1; position: relative; z-index: 1; }

@@ -68,10 +68,10 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     login: 'Sign in',
     otherEinsatzDot: 'Another incident is running',
     lageStale: 'Situation as of {time} – server not answering',
+    lageShort: 'As of {time}',
   },
   archived: {
     title: 'Incident closed',
-    hint: 'Reopen to edit.',
     hintViewOnly: 'View only.',
     back: 'Back',
     reactivate: 'Reopen',
@@ -93,6 +93,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Editable again – later entries appear as addenda.',
     reopenedParkedOne: 'Editable again. 1 entry from this device that was not accepted after the close is being synced now – as an addendum.',
     reopenedParked: 'Editable again. {n} entries from this device that were not accepted after the close are being synced now – as addenda.',
+    closedShort: 'Closed',
   },
   duplicateReview: {
     kicker: 'Sync',

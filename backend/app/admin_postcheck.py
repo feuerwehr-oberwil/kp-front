@@ -971,6 +971,9 @@ _HTTP_HINTS = {
         " — an el record save (Anwesenheit, Mittel, Rapport …) met a concurrent save"
     ),
     (413, "PUT", "/api/incidents/{incident}/workspace"): " — the workspace outgrew the request limit",
+    (422, "PUT", "/api/incidents/{incident}/workspace/changes"): (
+        " — a save as changes did not lead to the device's blob, and the device sent all of it: no loss, but look why"
+    ),
 }
 
 
@@ -991,7 +994,8 @@ def section_http(book: DeviceBook | None, opts: Options) -> Section:
         sec.skipped = "no --http"
         return sec
     inc = book.incident_id
-    workspace_put = f"/api/incidents/{inc}/workspace"
+    # the full save, whole or as what it changes (api/incidents · put_workspace_changes)
+    full_saves = (f"/api/incidents/{inc}/workspace", f"/api/incidents/{inc}/workspace/changes")
     groups: dict[tuple[str, int, str, str], list[HttpLine]] = defaultdict(list)
     aborted: Counter[str] = Counter()
     conflicts: dict[str, list[HttpLine]] = defaultdict(list)
@@ -1005,7 +1009,7 @@ def section_http(book: DeviceBook | None, opts: Options) -> Section:
             continue
         if h.status == 401:
             continue  # the auth section reads these
-        if h.status == 409 and h.method == "PUT" and h.path.split("?")[0] == workspace_put:
+        if h.status == 409 and h.method == "PUT" and h.path.split("?")[0] in full_saves:
             conflicts[tag].append(h)
             continue
         groups[(tag, h.status, h.method, path_template(h.path, inc))].append(h)
@@ -1037,7 +1041,7 @@ def section_http(book: DeviceBook | None, opts: Options) -> Section:
         ok_puts = sorted(
             h.ts.timestamp()
             for h in book.http
-            if dev is not None and book.of(h.ua) is dev and h.method == "PUT" and h.path.split("?")[0] == workspace_put
+            if dev is not None and book.of(h.ua) is dev and h.method == "PUT" and h.path.split("?")[0] in full_saves
             if 200 <= h.status < 300
         )
         unresolved = 0

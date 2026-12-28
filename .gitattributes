@@ -1,1 +1,2 @@
 *.pdf binary
+android/gradlew.bat text eol=crlf

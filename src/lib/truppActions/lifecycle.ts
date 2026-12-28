@@ -284,8 +284,10 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
    *  slots it between its neighbour and the next one along), so a concurrent edit on another
    *  device touches nothing this move wrote. Not logged: where a card sits is a way of looking at
    *  the board, not something that happened at the Einsatz — and the Verlauf is thin enough to
-   *  keep for what did. */
-  const moveTrupp = (id: string, dir: -1 | 1) => setTrupps((ts) => {
+   *  keep for what did.
+   *  `among`: the cards of the zone it stands in, where the board draws zones (a wall screen,
+   *  AtemschutzView · `cards`) – the step then passes the next card of that zone. */
+  const moveTrupp = (id: string, dir: -1 | 1, among?: readonly string[]) => setTrupps((ts) => {
     // ⚠️ over the VISIBLE Trupps only. A soft-deleted one (types · Trupp.removedAt) still sits in
     // the array, so «nach oben» swapped places with a card nobody can see: the board did not move,
     // and the second tap was the one that appeared to work. At 3am that reads as a dead button.
@@ -300,7 +302,7 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     const self = ts.find((t) => t.id === id)
     if (!self) return ts
     const ordered = handOrder(ts.filter((t) => !t.removedAt))
-      .filter((e) => isAtemschutzTrupp(e.t) === isAtemschutzTrupp(self))
+      .filter((e) => isAtemschutzTrupp(e.t) === isAtemschutzTrupp(self) && (!among || among.includes(e.t.id)))
     const next = nextMoveOrder(ordered, ordered.findIndex((e) => e.t.id === id), dir)
     if (next === null) return ts
     return ts.map((t) => (t.id === id ? { ...t, order: next } : t))

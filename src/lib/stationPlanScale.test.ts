@@ -407,6 +407,32 @@ describe('refreshStationPlanScales — a second device picks up the change', () 
     expect(m.georefForPlan('m1')?.pairs).toHaveLength(2)
   })
 
+  it.each(['refreshStationPlanScales', 'loadStationPlanScales'] as const)(
+    'keeps a local save when %s reads the older document during its PUT', async (read) => {
+      const m = await booted({ default: scale(100) })
+      let landPut = (_: unknown) => {}
+      apiPut.mockImplementationOnce(() => new Promise((r) => { landPut = r }))
+      const saving = m.saveGeoref(KEY, georef(2))
+      await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+
+      await m[read]() // answers before the server has stored the PUT
+      expect(m.georefForPlan(KEY)?.pairs).toHaveLength(2)
+
+      let answerRead = (_: unknown) => {}
+      apiGet.mockImplementationOnce(() => new Promise((r) => { answerRead = r }))
+      const reading = m[read]() // …and one that is still in the air when the PUT lands
+      landPut({ version: 'v2' })
+      await saving
+      answerRead(served({ default: scale(100) }))
+      await reading
+      expect(m.georefForPlan(KEY)?.pairs).toHaveLength(2)
+
+      // the next save of another sheet still carries it to the station
+      await m.saveStationPlanOverride('p1', scale(50))
+      expect((apiPut.mock.calls[1][1] as StationPlanScales).georefByPlan).toHaveProperty(KEY)
+      expect(sentToken(1)).toBe('v2')
+    })
+
   it('keeps a local save that landed while a load was still in the air', async () => {
     const m = await booted({})
     let answerLoad = (_: unknown) => {}

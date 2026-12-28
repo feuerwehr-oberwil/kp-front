@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
-import type { WorkspaceMode } from './types'
 import type { ComponentProps } from 'react'
 import { MapStage, type MapStageProps } from './MapStage'
 import { useMapActions, type UseMapActionsInputs } from './useMapActions'
@@ -59,7 +58,7 @@ describe('MapStage — the marker pill\'s «Lösen»', () => {
     function Stage() {
       const mapActions = useMapActions(withInert<UseMapActionsInputs>({
         doc: doc as unknown as UseMapActionsInputs['doc'], entities: doc.entities, drawings: [], patchEntity, log, objectsRef,
-        tacticalLocked: false, liveIds: new Set(), planDocs: [], trupps: [], objects: [], mode: 'map', selectedDrawIds: [], selectedEntityIds: [],
+        tacticalLocked: false, liveIds: new Set(), planDocs: [], trupps: [], objects: [], mapShown: true, keyMode: 'map', selectedDrawIds: [], selectedEntityIds: [],
       }))
       // called, not mounted: JSX would copy only the named props; its hooks run as Stage's
       return MapStage(withInert<MapStageProps>({
@@ -85,30 +84,30 @@ describe('MapStage — the frozen map', () => {
   it('renders on the Karte and behind a plan with twins; sits out every other commit', () => {
     // the workspace's ref is one object for its life – a new ref would render a memo anyway
     const mapRef = { current: null }
-    function Stage({ mode, planTwins }: { mode: WorkspaceMode; planTwins: boolean; n: number }) {
+    function Stage({ mapShown, planTwins }: { mapShown: boolean; planTwins: boolean; n: number }) {
       return MapStage(withInert<MapStageProps>({
         sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
-        store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode, planTwins, mapRef,
+        store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mapShown, planTwins, mapRef,
       }))
     }
     seen.renders = 0
-    const r = render(<Stage mode="map" planTwins={false} n={0} />)
-    r.rerender(<Stage mode="map" planTwins={false} n={1} />)
+    const r = render(<Stage mapShown planTwins={false} n={0} />)
+    r.rerender(<Stage mapShown planTwins={false} n={1} />)
     expect(seen.renders).toBe(2)
     // the commit that freezes it still renders: the map sees what the switch put down (an armed
     // tool, Messen) and ends a node hold on it (UX sweep 29.11.2026 #10, lib/nodeHold · scope)
-    r.rerender(<Stage mode="atemschutz" planTwins={false} n={2} />)
+    r.rerender(<Stage mapShown={false} planTwins={false} n={2} />)
     expect(seen.renders).toBe(3)
     expect(seen.props?.offScreen).toBe(true) // …and learns it is covered, armed tool or not
-    r.rerender(<Stage mode="atemschutz" planTwins={false} n={3} />)
-    r.rerender(<Stage mode="plans" planTwins={false} n={4} />)
+    r.rerender(<Stage mapShown={false} planTwins={false} n={3} />)
+    r.rerender(<Stage mapShown={false} planTwins={false} n={4} />)
     expect(seen.renders).toBe(3)
-    r.rerender(<Stage mode="plans" planTwins n={5} />)
+    r.rerender(<Stage mapShown={false} planTwins n={5} />)
     // rendering for the twins, but hidden behind the plan: still off screen (a hold ends)
     expect(seen.props?.offScreen).toBe(true)
-    r.rerender(<Stage mode="plans" planTwins n={6} />)
+    r.rerender(<Stage mapShown={false} planTwins n={6} />)
     expect(seen.renders).toBe(5)
-    r.rerender(<Stage mode="map" planTwins={false} n={7} />)
+    r.rerender(<Stage mapShown planTwins={false} n={7} />)
     expect(seen.renders).toBe(6)
     expect(seen.props?.offScreen).toBe(false)
   })
@@ -120,7 +119,7 @@ describe('MapStage — the live map', () => {
   const mapRef = { current: null }
   const stage = (tacticalLocked: boolean) => withSteadyInert<MapStageProps>({
     sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
-    store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked,
+    store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mapShown: true, planTwins: false, mapRef, tacticalLocked,
   })
 
   it('a commit that changes nothing on it renders nothing; a handler that comes or goes does', () => {
@@ -141,7 +140,7 @@ describe('MapStage — the live map', () => {
     const setNotePanelId = vi.fn()
     const props = withSteadyInert<MapStageProps>({
       sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
-      store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked: false,
+      store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mapShown: true, planTwins: false, mapRef, tacticalLocked: false,
       setNotePanelId,
     })
     function Stage() { return MapStage(props) }

@@ -90,7 +90,7 @@ describe('a baseline from several walks (baselineOf)', () => {
   })
 
   it('one walk is its own baseline', () => {
-    expect(baselineOf([SLOW[0]])).toEqual({ metrics: { 'verlauf.submit_ms': { value: 130.9, unit: 'ms' }, 'edit.saves': { value: 12, unit: 'count' } }, calibration: 46.7, kept: [0], dropped: [] })
+    expect(baselineOf([SLOW[0]])).toEqual({ metrics: { 'verlauf.submit_ms': { value: 130.9, unit: 'ms' }, 'edit.saves': { value: 12, unit: 'count' } }, calibration: 46.7, kept: [0], dropped: [], lost: [] })
   })
 
   it('an ordinary walk no longer drifts against it, and a real regression still fails', () => {
@@ -98,6 +98,25 @@ describe('a baseline from several walks (baselineOf)', () => {
     const submit = (now) => judge({ key: 'verlauf.submit_ms', unit: 'ms', base: metrics['verlauf.submit_ms'].value, now, speed: speedFactor(46.2, calibration) }).status
     expect(SLOW.map((w) => submit(w['verlauf.submit_ms'].value))).toEqual(['ok', 'ok', 'ok', 'ok', 'ok'])
     expect(submit(2 * 150.9)).toBe('regressed')
+  })
+})
+
+// CI walks the journeys in parts, each on a runner of its own (e2e/suites.ts · JOURNEY_PARTS).
+const VERLAUF_SLOW = { 'env.calibration': { value: 46.4, unit: 'ms' }, 'verlauf.submit_ms': { value: 176.8, unit: 'ms' } }
+const EDIT_FAST = { 'env.calibration': { value: 28.6, unit: 'ms' }, 'edit.saves': { value: 11, unit: 'count' }, 'edit.karte_script_ms': { value: 1275.4, unit: 'ms' } }
+
+describe('walks in parts', () => {
+  it('judges each number by the runner that walked it', () => {
+    const { metrics } = bestOf([VERLAUF_SLOW, EDIT_FAST])
+    expect(metrics['verlauf.submit_ms'].calibration).toBe(46.4)
+    expect(metrics['edit.karte_script_ms'].calibration).toBe(28.6)
+  })
+
+  it('names what a baseline would lose with the parts of another kind of runner', () => {
+    const { lost, dropped } = baselineOf([VERLAUF_SLOW, VERLAUF_SLOW, EDIT_FAST])
+    expect(dropped).toEqual([2])
+    expect(lost).toEqual(['edit.saves', 'edit.karte_script_ms'])
+    expect(baselineOf([VERLAUF_SLOW, VERLAUF_SLOW, EDIT_FAST, walk(46.7, 130.9, 12)]).lost).toEqual(['edit.karte_script_ms'])
   })
 })
 
@@ -115,7 +134,8 @@ describe('perf-report.mjs on the logged runs', () => {
   let dir
   afterEach(() => dir && rmSync(dir, { recursive: true, force: true }))
 
-  const report = (walks) => {
+  /** exit code of the report over walks of [calibration, Karte ms]; without a time the walk is another part */
+  const report = (walks, ...flags) => {
     dir = mkdtempSync(join(tmpdir(), 'perf-gate-'))
     const baseline = join(dir, 'baseline.json')
     writeFileSync(baseline, JSON.stringify({ calibration: BASE.calibration, tolerance: {}, metrics: { 'edit.karte_script_ms': { value: BASE.value, unit: 'ms' } } }))
@@ -123,11 +143,12 @@ describe('perf-report.mjs on the logged runs', () => {
       const run = join(dir, `run${i + 1}`)
       mkdirSync(run)
       writeFileSync(join(run, 'env.json'), JSON.stringify({ journey: 'env', metrics: { 'env.calibration': { value: calibration, unit: 'ms' } } }))
-      writeFileSync(join(run, 'edit.json'), JSON.stringify({ journey: 'edit', metrics: { 'edit.karte_script_ms': { value: karteMs, unit: 'ms' } } }))
+      const metrics = karteMs ? { 'edit.karte_script_ms': { value: karteMs, unit: 'ms' } } : { 'idle.saves': { value: 0, unit: 'count' } }
+      writeFileSync(join(run, 'edit.json'), JSON.stringify({ journey: 'edit', metrics }))
       return run
     })
     try {
-      execFileSync(process.execPath, ['scripts/perf-report.mjs', '--baseline', baseline, '--summary', join(dir, 'report.md'), ...runs], { stdio: 'pipe' })
+      execFileSync(process.execPath, ['scripts/perf-report.mjs', ...flags, '--baseline', baseline, '--summary', join(dir, 'report.md'), ...runs], { stdio: 'pipe' })
       return 0
     } catch (e) {
       return e.status
@@ -145,5 +166,21 @@ describe('perf-report.mjs on the logged runs', () => {
   })
   it('a Karte twice as slow on the same runners fails', () => {
     expect(report([[28.6, 2 * 1275.4], [28.5, 2 * 1288.4]])).toBe(1)
+  })
+  it('a slow runner beside it, walking other journeys, does not widen its budget', () => {
+    // 1,800 ms: past the limit of a baseline-speed runner (1,715), inside the one of a ×1.24 runner
+    expect(report([[47.6, 1800]])).toBe(0)
+    expect(report([[38.4, 1800], [47.6, undefined]])).toBe(1)
+  })
+  it('writes no baseline that has lost a journey', () => {
+    expect(report([[46.4, undefined], [46.2, undefined], [28.6, 1275.4]], '--update')).toBe(1)
+    expect(report([[28.5, undefined], [46.2, undefined], [28.6, 1275.4]], '--update')).toBe(0)
+    // the part that holds it never walked, so no walk says that a number is missing
+    expect(report([[46.4, undefined], [46.2, undefined]], '--update')).toBe(1)
+  })
+  it('fails for a number nobody measured when every part should have walked', () => {
+    expect(report([[46.4, undefined]])).toBe(0) // `just perf -g …` walks only some
+    expect(report([[46.4, undefined]], '--complete')).toBe(1)
+    expect(report([[46.4, undefined], [28.6, 1275.4]], '--complete')).toBe(0)
   })
 })

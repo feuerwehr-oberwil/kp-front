@@ -294,6 +294,11 @@ def secret_expiry_days() -> int | None:
 # --- the run ----------------------------------------------------------------------------
 
 
+#: What one run may wait, in total, for a throttled SharePoint. Bounded because the run holds the
+#: plan lock and its transaction meanwhile; what is still missing then comes with the next run.
+THROTTLE_WAIT_SECONDS = 60
+
+
 async def sync_sharepoint(
     db: AsyncSession, *, full: bool = False, transport: httpx.AsyncBaseTransport | None = None
 ) -> dict[str, Any]:
@@ -329,7 +334,13 @@ async def sync_sharepoint(
     # One client and therefore one token for the whole run, closed here rather than per area.
     try:
         async with httpx.AsyncClient(timeout=120.0, transport=transport) as http:
-            graph = GraphClient(http, tenant_id=tenant, client_id=client_id, client_secret=client_secret)
+            graph = GraphClient(
+                http,
+                tenant_id=tenant,
+                client_id=client_id,
+                client_secret=client_secret,
+                wait_budget=THROTTLE_WAIT_SECONDS,
+            )
             for source in config.sources:
                 progress.area(source.area)
                 state = await _state_row(db, source.area)
@@ -606,7 +617,9 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
         return
     if out.status != "ok":
         return
-    if out.imported or not out.reasons:
+    # a file that is known and unchanged is skipped without a reason (`AreaOutcome.skip`): one of them
+    # proves the folder is the right one, whatever else lies beside the plans
+    if out.imported or not out.reasons or out.skipped > sum(out.reasons.values()):
         return
     reason, count = out.reasons.most_common(1)[0]
     out.status = "needs_review"

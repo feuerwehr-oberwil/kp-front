@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { Entity, MittelEntry, ReportAttachment } from './types'
 import type { ReportSignature } from './lib/reportSignature'
 import type { MittelDraft } from './components/MittelView'
-import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, lastBtn, key, openPlan, type BoardProps, type WsProps } from './IncidentWorkspace.harness.setup'
+import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, fakeSettleWindow, mount, lastBtn, key, openPlan, type BoardProps, type WsProps } from './IncidentWorkspace.harness.setup'
 import { Meldeleiste } from './components/Meldeleiste'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import { AuditEventStore } from './lib/auditEventStore'
@@ -765,7 +765,7 @@ describe('(n) ↶ takes back a Notiz while it is being typed', () => {
 
 /* A Notiz TYPED on the Lage – in the editor on the map or in its panel – wrote only its audit row,
    never the Verlauf (sweep 25.11.2026, Notiz Verlauf round): one row per typing session, the bare
-   «Notiz «…»» the Plan writes, at the moment the session ends (IncidentWorkspace · noteTextEnd). */
+   «Notiz «…»» the Plan writes, at the moment the session ends (useEntityTyping · noteTextEnd). */
 describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
   const N = appConfig.copy
   const written = (value: string) => fillTemplate(N.log.noteWritten, { value })
@@ -970,9 +970,10 @@ describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
     })
 
     // the edit row's settle window (patchEntity) spans the typing: it must not say the text again
-    it('a style edit before and after the typing: one row', { timeout: 15_000 }, async () => {
+    it('a style edit before and after the typing: one row', async () => {
       const { rows } = await start()
       await open()
+      fakeSettleWindow()
       size(N.notes.sizeL)
       typeInPanel('Wasser ab 14:20')
       // a real blur: the caret leaves the field, so the settle window may close
@@ -984,9 +985,10 @@ describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
     })
 
     // …nor say a text back that a ↶ restored after the typing's own row
-    it('a style edit, typed, ↶, a style edit: no row for the text the ↶ gave back', { timeout: 15_000 }, async () => {
+    it('a style edit, typed, ↶, a style edit: no row for the text the ↶ gave back', async () => {
       const { noteRows } = await start()
       await open()
+      fakeSettleWindow()
       size(N.notes.sizeL)
       typeInPanel('Neu')
       act(() => { field().blur() })
@@ -1138,5 +1140,52 @@ describe('(f) a pull keeps a selected GPS vehicle', () => {
       expect(lastMap().entities.find((e) => e.id === truck.id)?.coord).toEqual([7.7, 47.6])
       expect(lastMap().selectedId).toBe('gps-tlf')
     } finally { gps.vehicles = [] }
+  })
+})
+
+/* (n) a half-typed correction of a Verlauf row is saved when something else than the drawer shuts it –
+ * as its own ✕ saves it. */
+describe('(n) an open correction and a drawer shut from outside', () => {
+  const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const correcting = async () => {
+    // two rows an hour apart: the time strip, where «Wiedergabe» stands, needs a span
+    const entries = [65, 5].map((min, i) => ({ seq: i + 1, row: { id: `r${i}`, t: '', at: at(min), icon: 'type', text: `Eintrag ${i}`, kind: 'journal' } }))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input).includes('/journal') && (init?.method ?? 'GET') === 'GET'
+      ? new Response(JSON.stringify({ entries, latest_seq: entries.length }), { status: 200, headers: { 'content-type': 'application/json' } })
+      : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }))))
+    const patch = vi.spyOn(JournalStore.prototype, 'appendPatch')
+    const view = render(workspaceTree(meta(), {}).tree)
+    await settle(60)
+    key('j')
+    fireEvent.click(await screen.findByText('Eintrag 1'))
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.journal.editEntry }))
+    fireEvent.change(document.querySelector('.journal-drawer textarea')!, { target: { value: 'Eintrag 1, korrigiert' } })
+    return { patch, view }
+  }
+  const drawer = () => document.querySelector('.journal-drawer')
+
+  it('J saves it', async () => {
+    const { patch } = await correcting()
+    act(() => document.querySelector<HTMLElement>('.journal-drawer textarea')!.blur()) // in the field J is a letter
+    key('j')
+    expect(drawer()).toBeNull()
+    expect(patch).toHaveBeenCalledExactlyOnceWith('r1', { textEdit: 'Eintrag 1, korrigiert' })
+  })
+
+  it('«Wiedergabe» saves it', async () => {
+    const { patch } = await correcting()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.journal.replay }))
+    expect(drawer()).toBeNull()
+    expect(patch).toHaveBeenCalledExactlyOnceWith('r1', { textEdit: 'Eintrag 1, korrigiert' })
+  })
+
+  it('the drawer’s own ✕ still saves it once, and leaving the Einsatz writes nothing', async () => {
+    const own = await correcting()
+    fireEvent.click(document.querySelector('.journal-x')!)
+    expect(own.patch).toHaveBeenCalledOnce()
+    own.view.unmount(); own.patch.mockRestore()
+    const { patch, view } = await correcting()
+    view.unmount()
+    expect(patch).not.toHaveBeenCalled()
   })
 })

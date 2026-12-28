@@ -1,6 +1,6 @@
 // Rules for this area that span modules: docs/tactical-objects.md.
 
-import type { BoardAnno, BoardPoint, Entity, LngLat } from '../types'
+import type { BoardAnno, BoardPoint, Entity, GeoTrailPoint, LngLat, TrailPoint } from '../types'
 import type { GeorefFit, PlanPt } from './georef'
 import { ROTATABLE } from './symbols'
 import { SHAPE_DEFS } from './shapes'
@@ -98,6 +98,14 @@ export const directionalGlyph = (o: { kind?: string; symbol?: string }): boolean
 export const directionalGlyph2 = (o: { kind?: string; rotation2?: number }): boolean =>
   o.rotation2 != null
 
+/** A Karte trail with the storeys its sheet's own trail knows: a map body stored without them stays so
+ *  until its trail is edited (tacticalObjects · bakeGeoBody), and every reader takes them from here. */
+export const withStoreys = (trail: GeoTrailPoint[] | undefined, own: TrailPoint[] | undefined): GeoTrailPoint[] | undefined =>
+  trail?.map((p, i) => {
+    const floor = (own?.[i]?.t === p.t ? own[i].floor : undefined) ?? p.floor
+    return floor == null ? p : { ...p, floor }
+  })
+
 const pt = (fit: GeorefFit, c: LngLat): PlanPt => fit.toPlan({ lng: c[0], lat: c[1] })
 
 /**
@@ -178,7 +186,7 @@ function projectOntoSheet(o: TacticalObject, plan: PlanFit, margin: number): Boa
       return {
         id: o.id, kind: 'resource', x: p.x, y: p.y, text: e.label, color: e.color,
         truppId: e.truppId, t: e.t,
-        trail: e.trail?.map(({ coord, t }) => { const q = pt(fit, coord); return { x: q.x, y: q.y, t } }),
+        trail: withStoreys(e.trail, o.sheet?.anno.trail)?.map(({ coord, ...rest }) => { const q = pt(fit, coord); return { ...rest, x: q.x, y: q.y } }),
       }
     }
     return null // photo: media, not a place on the paper

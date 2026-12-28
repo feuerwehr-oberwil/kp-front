@@ -17,9 +17,13 @@ const AGAIN_MS = 2000
 
 /** What `userId` has not sent from this phone, over all its Einsätze. A Verlauf row counts once, also
  *  when its photos wait as well; `other`: Einsätze whose map, plans or lists wait, or that the server
- *  does not know yet. `incident`: the one with the newest work. */
+ *  does not know yet. `incident`: the one with the newest work. Null = the store did not answer, so
+ *  nobody knows. */
 export async function unsentHere(userId: string) {
-  const [workspaces, journals, captures, created] = await Promise.all([unsentWorkspaces(), unsentJournals(), waitingCaptures(`${userId}:login`), localIncidentList()])
+  let unknown = false
+  const unreadable = () => { unknown = true }
+  const [workspaces, journals, captures, created] = await Promise.all([unsentWorkspaces(unreadable), unsentJournals(unreadable), waitingCaptures(`${userId}:login`, unreadable), localIncidentList()])
+  if (unknown) return null
   const maps = workspaces.filter((w) => w.owner === userId)
   const lists = journals.filter((j) => j.owner === userId)
   const rows = new Set([...lists.flatMap((j) => j.rows), ...captures.map((c) => c.rowId)])
@@ -44,10 +48,14 @@ export function useUnsentNotice(userId: string | null, ready: boolean, onOpen: (
     /** one per time the app is left: a read that comes back later belongs to none */
     let away = 0
     const look = async (mine: number) => {
-      const { rows, other, incident } = await unsentHere(userId)
+      const unsent = await unsentHere(userId)
       if (mine !== away) return
-      const count = rows + other
-      await Unsent.set({ count, sending: count > 0 && isOnline(), incident, notice: { title: title(rows), text: appConfig.copy.incidentSwitcher.unsentText } }).catch(() => undefined)
+      // The phone closes the store when it puts the app to sleep. Read as «nothing is unsent», that took
+      // back the notice that already waited: the last number stands instead.
+      if (unsent) {
+        const { rows, other, incident } = unsent, count = rows + other
+        await Unsent.set({ count, sending: count > 0 && isOnline(), incident, notice: { title: title(rows), text: appConfig.copy.incidentSwitcher.unsentText } }).catch(() => undefined)
+      }
       if (mine === away) timer = setTimeout(() => void look(mine), AGAIN_MS)
     }
     const changed = () => { clearTimeout(timer); away++; if (document.hidden) void look(away) }

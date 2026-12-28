@@ -1,8 +1,8 @@
 # Sync, offline and the closed Einsatz
 
 Rules for the sync engine, the outboxes and the record that span modules: the model
-(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), what a
-merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
+(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), the difference
+that travels instead of the blob, what a merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
 The per-module rules sit at the top of
 the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 `lib/mergeWorkspace`, `lib/api/workspaceSync`, `lib/serverClock`, …). Moved here from AGENTS.md on
@@ -64,6 +64,19 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   A surrendered update clears the stamp too. Ordinary opens and deliberate reloads still show
   the entrance; unavailable storage never blocks the update. The actual install/activation/reload path is covered by
   `e2e/snail-update.spec.ts` with service workers enabled.
+- **An app update arrives as a patch** (25.12.2026). A deploy renames most chunks and changes a few lines
+  of some, and a device used to load every such file whole: 9.8 MB over ten merges, 0.7 MB now. The
+  server keeps the app files of its last 20 builds (`app/app_patches.py`, `app-files/` in the storage
+  volume). While a new worker installs, `public/sw-app-patch.js` asks `/app-patch/<installed build>` once
+  and rebuilds the changed files from the installed ones. Workbox decides as before what a build needs,
+  and nothing activates until all of it is stored.
+  ⚠️ A rebuilt file must match its SHA-256. In every doubt – unknown build, older server, missing file,
+  other checksum, no answer within 30 s – the device loads the whole file. A deploy in the middle of an
+  install fails that install (`X-App-Build` on `index.html` and on the patch must be the worker's own `self.kpBuild`) and it is tried
+  again. With less than 500 MB free on the volume the server
+  adds no build; the ones it has stay. `index.html` always comes whole, because its answer
+  carries the CSP for its inline script. The script leans on Workbox's cache name, key format and global
+  `fetch`: `e2e/app-patch.spec.ts` turns red when an upgrade changes one of them.
 - **Operational browser state lives in IndexedDB, not localStorage.** `src/lib/idb.ts` is the
   storage layer (localStorage only as its degradation fallback), `src/lib/storageMigration.ts`
   moved legacy operational keys over once. IndexedDB holds incident workspaces, pending sync,
@@ -206,6 +219,12 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Only the engine whose state holds a save may send its id (never a save made around it, never a
   beacon). Guarded on the real stack by `e2e/live-follow.spec.ts`, with two real engines in
   `lib/liveFollow.twoDevice.test.ts`, and the rule in `backend/tests/test_long_poll.py`.
+- **An own Verlauf row is read once** (25.12.2026). The row wakes the pull the server holds for
+  this device, and that pull brings it. The store also asked by itself after every drain of the
+  outbox: two reads per row. Now it asks only when no pull is held (a hidden tab, a loop that eases
+  off, a pull that failed; `journalStore · heldPulls`), or when the answer to a send leaves
+  something open that wakes no held pull (`missesRows`): a row the answer did not carry, or a gap
+  before its newest row (while two servers overlap, a row wakes only the pulls of its own server).
 - **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
   Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
   `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores
@@ -252,9 +271,16 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `updatedAt` because it's pulled from Divera, not merged.) Both ends of the blob name every
   `Saved` key (`workspace · EverySavedKey`: the load gate and `buildPayload` fail `tsc` without
   it). ⚠️ A new synced field, `EntityKind` or `DrawKind` (26.11.2026) also gets a row in
-  `src/lib/workspaceManifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
+  `backend/app/data/workspace_manifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
   (25.11.2026): a build at the SAME version deletes a key it does not know, and the server
   refuses only older builds. `workspaceManifest.test.ts` fails on a set that changed without a bump.
+  ⚠️ **The web is newer than the phone apps** for days or weeks after every release (24.12.2026). So
+  the function that writes such data asks `dataOn(<version>)` (`src/lib/dataVersion.ts`) and stays hidden
+  until `on` in the same table is raised – the server hands it out as `dataVersion` – and the same test
+  fails without the question. Until then a newer web build shuts no app out: the server stamps a save
+  with the version its DATA needs, not with the build's own (`workspace_kinds · settle_stamp`; never
+  below the stored stamp). When to raise `on`:
+  [`native-release.md`](native-release.md#a-new-kind-of-data-first-the-apps-then-the-switch).
 - ⚠️ **An object kind a build does not understand is a passenger, never dropped** (review of
   #338, 10.10.2026). An older build that opened a Tafel with pages on it filtered the unknown
   `form` objects out at the load gate and its next full save deleted every page. So: (1) the
@@ -332,6 +358,68 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## The difference instead of the blob (25.12.2026)
+
+One edit changes a few hundred bytes. The blob it changes is ~100 KB (~38 KB gzipped) on the
+busiest Einsatz on record. It travelled whole with every save, and every device that follows
+downloaded all of it again. Now both directions carry what changed, when they can.
+
+**The rule: a difference is only another spelling of the same blob, and nobody trusts it.** It
+travels with a check of the WHOLE blob it must lead to. On any doubt the whole blob travels, as
+before. So the merge, the cache, «gespeichert», the revisions and the conflict know nothing of
+it: the transport (`lib/api/workspace`) hands the engine the blob a download gives, to the letter.
+
+| | Holds | On a doubt |
+|---|---|---|
+| **The device** | the last blob the server had, with its revision: in the memory of the transport for one Einsatz (`lastCopy`), and after a reload the ancestor of the cache entry (`entry.base` at `baseRev`) | the changes do not fit, or do not lead to the check → it asks once more, without `have`, and gets the blob. A save that is refused in this form → the same save again, whole |
+| **The server** | the blob in the database, and in memory what each of the last 32 revisions changed (`app/workspace_changes`, at most 64 KB per answer, 8 Einsätze) | one revision not on record → the blob. A save whose changes do not lead to its check → 422 `workspace_changes_mismatch`, nothing stored |
+
+- **The read.** `GET …/workspace` takes `have=<rev>`, the revision of the copy the device holds
+  (`-1`: none), on the follow, on opening and on the read before a merge. When everything since is
+  on record the answer has `changes` (one list of steps per revision) and `check`, and no
+  `workspace`. Else it has the `workspace`, and `changes: null`. `have` is not `since`: it says
+  what the device can start from, not what it has shown, and it changes nothing about the 304, the
+  wait or `writer`.
+- **The save.** An editor's full save goes `PUT …/workspace/changes`: the steps from the blob at
+  `base_rev`, the check of the blob the device holds, and `edited_at`, `save` and the writer id as
+  before. The server rebuilds the blob from the stored one, under the row lock, and compares. From
+  there it is the full PUT: one function (`api/incidents · _save_whole`) with the same body, so
+  the conditional UPDATE, the 409, the closed Einsatz, the older build, the validation and the
+  audit are the same. The slices and the teardown beacons are as they were.
+- **When a save goes whole:** the server did not answer `have` in this page (an older server); the
+  copy at `base_rev` is not known; the changes are more than half of the blob or more than 300
+  steps (`MAX_STEPS`: every step copies a list under the row lock); or the changes were refused
+  with 400, 404, 405, 422 or 500 – then at once, and for the saves that follow until the next read
+  says that the server takes changes. ⚠️ Every other refusal (401, 403, 409, 503, no answer)
+  is the answer to the SAVE and goes to the engine. Sent again whole, it would be a second save.
+  ⚠️ And the second request is made only while the engine's own session lives: after a change of
+  person it would go out in the next person's name.
+- **The save id covers both forms.** When the changes landed and their answer was lost, `next_save`
+  names that save. The whole blob sent after a refusal carries the same id, and at most one of the
+  two can land: both are conditional on `base_rev`.
+- ⚠️ **The check comes from the blob that this very read loaded**, never from the record. A record
+  can be wrong without harm: after a restore or the demo reset a revision number comes a second
+  time with other content; an in-place change in the page's memory spoils the copy. Both end in
+  another check, and the device downloads the blob.
+- **The check** is CRC-32 and length of the blob's text, with the keys in JSONB's order (shorter
+  first, then bytewise). Both sides must write that text alike: `workspace_changes · text_of` and
+  `lib/api/workspaceChanges · storedText`, held together by
+  `backend/tests/fixtures/workspace_changes.json`. What they would write differently (a key order
+  outside the BMP, a number from 1e21 up) costs a download, never an entry.
+- **A path that writes the blob** calls `workspace_changes.record_after_commit` beside the wake. A
+  path that does not (the admin import, the demo reset) is correct, and its followers download.
+- **After a restart of the server** its record is empty: a device that is behind downloads once,
+  and a device that is not behind downloads nothing (`changes: []` needs no record).
+- **An older build** on either side is not affected: an older app does not send `have` and gets the
+  answer it knows; an older server ignores `have`, sends the blob, and is never sent changes.
+
+Guarded by `lib/api/workspaceChanges.twoDevice.test.ts` (two devices, offline and back, a reload, a
+lost answer, a restart, a restore, a switch of the Einsatz, an older server, a rollback),
+`lib/api/workspaceChanges.test.ts` (any edit of any blob) and
+`backend/tests/test_workspace_changes.py` (the same on Postgres, over any run of saves; the same
+saves in both forms give the same blob and the same audit). By hand, after a change of the
+transport: the simulator with `SIM_CHANGES=1` ([`sim/README.md`](../sim/README.md)).
 
 ## What a merge decides, case by case
 
@@ -565,8 +653,12 @@ beendet». The rules: [`presentation.md`](presentation.md).
   download the queued file while offline. The journal records its server URL once upload succeeds.
   New captures carry the journal account key. After a session refusal they wait for that
   account to sign in again. A regular login can recover older captures without an owner.
-- An upload that landed leaves a stored **receipt** in the media queue (server URL, bytes
-  dropped) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
+- **A capture's bytes are stored once, under their own key** (`mediaQueue · bytesKey`); the queue array
+  holds only what is known of them. Never write a Blob that was read from IndexedDB back into it: WebKit
+  keeps stored Blobs as numbered files and renumbers them with every write, so the older reference then
+  gives nothing, or another capture's picture (iPhone, iPad and Mac, web app too).
+- An upload that landed leaves a stored **receipt** in the media queue (server URL instead of the
+  bytes) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
   already carrying the URL is not patched twice (`mediaQueue` / `useMediaQueue` headers, audit
   F06 25.10.2026). A receipt keeps the badge amber; it is not counted as a pending capture.
   A Rapport-Beilage's receipt waits for the workspace save instead (`sync.hasUnsynced`), and a
@@ -642,8 +734,8 @@ and remount, serially (3.2 s against 0.5 s for the PATCH at 300 ms latency and a
 contract above), and the crews' restart rows derive their ids from it — so an Einsatz reopened
 offline would count its crews from another moment on every device. (A device that hears «running»
 before that row, or loses its network in between, counts from the moment it saw the reopen:
-`useReopenBoundary`; the alarm never pauses for the row.) Offline the doors stay
-(useOnline is a hint) but say so: «Braucht Verbindung zum Server» in the Einsatz card's closed fold, one
+`useReopenClocks`; the alarm never pauses for the row.) Offline the doors stay
+(useOnline is a hint) but say so: «Braucht Netz» over the closed Einsatz's buttons in its card, one
 line over «Alle Einsätze», and an unreachable server answers with `reactivateNeedsServer`, not
 a raw network error. An offline reopen would need a client-stamped reopen time and a
 precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), the reopen sent BEFORE any outbox on reconnect, and closed
@@ -662,7 +754,7 @@ honoured up to 120 s past the close, `verlauf · isNachtrag`). A reopen clears
 Einsatzende, which marks the Nachträge — so the Einsatzuhr ignores it while the Einsatz runs),
 and writes its boundary row with `lifecycle: 'reopened'`; every crew still inside restarts its
 contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm never
-waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenBoundary`); the alarm that restart ends names the reopen
+waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenClocks`); the alarm that restart ends names the reopen
 (`contactRestartedAt`), never a Funkkontakt — read off the Trupp the alarm engine EVALUATED
 (`logAlarmCleared(id, turnus, seen)`), not the parent's state, which gets the restart one effect
 later, so every tablet writes the same reason under the one derived id — and the pressure estimate skips the closed

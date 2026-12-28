@@ -552,7 +552,7 @@ The rules that are easy to break:
   `/api/geocode/search` online. Offline, the map and incident wizard match the station's address
   register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
   for the configured municipalities, otherwise for the station object and reference layer bounds
-  with a 350 m margin. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
+  with a 350 m margin. The device asks for it in columns (`?form=c1`) and keeps the plain rows. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
   **Typed coordinates** (`lib/coordParse`:
   LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
   seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
@@ -984,6 +984,22 @@ plans. No rules = that default map.
 - Pick colours that stay apart for the colour-blind (no red against green) and that read on the
   light, dark and aerial base maps.
 
+## Where the hydrant data ends
+
+While the Hydranten Ebene is on, both maps draw a thin line with «Ende der Hydranten-Daten» around the
+area the station has data for (`components/HydrantEdge`, `MapView · hydrantEdge`): beyond it «no
+hydrant» means «no data». It is not in the Tafel's «Lagekarte», the Kroki or an incident link.
+
+- **Inside** are 120 m around the hydrants of the station's GeoJSON layers and the whole
+  Einsatzgebiet (`map.serviceArea.municipalities`, else the municipality at the map centre).
+  ⚠️ The file is taken as complete for the Einsatzgebiet: a wood there without a hydrant is «none».
+  Gaps up to 1.2 km between villages close; a far or lone hydrant gets a line of its own.
+- `app/hydrant_edge` makes it with the footprint job, again when the hydrant file or the
+  Einsatzgebiet changes (`reference/hydrant-edge.json`). `GET /api/reference/hydrant-edge` answers
+  like `/houses`, and with nothing while the line for today's file is not made; the device keeps a
+  copy. `count` is the number of hydrants inside: the app draws the line only around that many. With
+  an older file, one of two Ebenen or an offline Einsatz's crop on the map there is no line.
+
 ## «Unterirdische Bauten» (owner, review round 4)
 
 «can we show all subterraneous objects through our firegis database?» — FireGIS's
@@ -1031,9 +1047,10 @@ as lines. Not `Unterstand`.
   stored set and waits an hour. FWO (Oberwil 2771 + the objects' surroundings, 18.10.2026): 1 058
   structures (392 of them outside Oberwil, 99 around the ARA), 243 KB, 58 KB gzipped, 3 s. No
   device ever asks the WFS.
-- **`GET /api/reference/underground[?have=<fetchedAt>]`** (same readers as the catalogue):
+- **`GET /api/reference/underground[?form=c1&have=<fetchedAt>]`** (same readers as the catalogue):
   `{enabled, fetchedAt, count, geometry}`; `enabled: false` when off, `fetchedAt: null` before the
-  first ask, `unchanged: true` without geometry when the device already holds that set. The
+  first ask, `unchanged: true` without geometry when the device already holds that set. `form=c1` =
+  the geometry in columns, about half the bytes ([`geodata-architecture.md`](geodata-architecture.md)). The
   device keeps it in IndexedDB (`lib/api/stationReference` · `loadUnderground`), asks the first
   time the row is on per visit (`lib/underground` · `useUnderground`, the Karte and the Einsatz
   alike), and draws its copy offline; the service worker leaves the route alone (`NetworkOnly`,
@@ -1055,7 +1072,7 @@ for that layer:
 - **Stored** as one GeoJSON MultiPolygon in `reference/houses.json`, no properties (the register
   is asked at the tap's point, as before). FWO (Oberwil 2771 + 160 objects' surroundings,
   19.10.2026): 6 657 houses, 1.46 MB, 319 KB gzipped, 9 s.
-- **`GET /api/reference/houses[?have=<fetchedAt>]`** answers like `/underground`. The Karte asks it
+- **`GET /api/reference/houses[?form=c1&have=<fetchedAt>]`** answers like `/underground`. The Karte asks it
   once per page load (`lib/karte/outlines · useHouses`, `lib/api/stationReference · loadHouses`),
   keeps it in IndexedDB for offline and indexes it by the OSM cell grid (a house under every cell
   its box touches).
@@ -1085,7 +1102,7 @@ The viewer leaves the choice of plan and map downloads to the operator.
 |---|---|---|
 | station addresses | IndexedDB `kp-front-station-addresses` | account sign-in and reconnect |
 | area building register | IndexedDB `kp-front-station-gwr` | account sign-in and reconnect if the station enables building data |
-| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte` |
+| object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte`: asked with `?have=<digest>` of the copy, so an unchanged catalogue is one line and only its `generatedAt` is new |
 | register facts of a building | IndexedDB `kp-front-station-building:<where>`, the last 300 kept (index `kp-front-station-building-index`) | every building / object looked at online |
 | plan PDF | the service worker's `reference-plans` cache, per revision URL | opening an untiled plan once online |
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |
@@ -1096,39 +1113,42 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
-link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+In the native field app, the sign in the Karte head, both app menus and the device settings open the page
+**Dieses Gerät**: the state with one button, then offline data, alarms and storage.
 See [the native device guide](native-app.md) for storage measurements and first-start setup.
 
 What the browser and installed PWA show offline:
 
-- **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
-  one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since
-  round 2b a FOLDED section after the prefs: one summary row «Alarm ✓ · Offline ✓ · App
-  installiert», opening by itself for an offline door or a part that needs the operator): the
+- **«Einstellungen» › «Dieses Gerät»** (`karte/WebDevicePage`), on home and inside an Einsatz: one row with the
+  state of this device; a tap opens the page of the same name. The answer card comes first – connection, alarm,
+  browser tab, then offline data – with the one fix. Under «Alarme» stand the
   four readiness rows (installed · Benachrichtigung · Alarm-Abo · Anmeldung) with their one-tap
   fixes – plus an amber fifth, «Konto · Einsatzleiter · nur Atemschutz-Alarme, kein «Neuer
   Einsatz»», for an account «Neuer Einsatz» does not wake (`NEW_ALARM_ROLES`, editor only; M2,
   17.11.2026), and a denied «Benachrichtigung» names where its switch is on this device
-  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. The summary shows «Mitteilungen eingerichtet» or «Mitteilungen fehlen».
+  (`lib/permissionPath`) – the Testalarm and the opt-out. The summary shows «Mitteilungen» or «Mitteilungen fehlen».
   Its date says when the provider accepted a test. The operator checks receipt on the device.
   The arrow reveals the green rows and «Mitteilungen ausschalten». Amber and red rows stay visible
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
-  never under the menu or the search; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
-- **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
-  The lamp stays green for 60 seconds after the incident list or Divera pool answers.
-  A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
-  A phone shows only the lamp. A tap shows connection details and notification setup.
-  The lamp stays hidden until the first poll finishes.
+  never under the menu or the search, and never before the native app's first-start card is done; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
+- **The bar's sign for this device** (`AlarmReadyPill`) stands there only while something is the matter; a tap
+  opens «Dieses Gerät». «Keine Verbindung»: the network is there, but the incident list and the Divera pool gave no answer for
+  60 seconds (`lib/alarmPollHealth`); without a network the «Offline» chip stands there instead. In a browser «Alarm fehlt» appears while the poll works but push is known to be
+  missing (refused, never allowed, not registered, or the browser lost its subscription). It stays away
+  after «Mitteilungen ausschalten», where the station sends no push, and while the push state is
+  unknown – a registration under way counts as unknown (`lib/alarmPollHealth · pushMissing`).
+  The «Alarm-Abo» row on the page (also on the nudge card) says the same and offers «Erneuern» (`liveRows`).
+  In the phone apps it also says how far the download is, and what is missing offline (`deviceVerdict`).
+  Nothing shows until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
-  **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
+  **«Dieses Gerät»** (`KarteDeviceRows`;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
-  plans that open here, by the rule above), each with ● on
-  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister shows ● with the count and source date of the area register.
-  Without it, ◐ counts previously viewed buildings.
+  plans that open here, by the rule above), each with a tick
+  when it is on this device, else in words. The Gebäuderegister shows the tick with the count and source date of the area register.
+  Without it, the row counts previously viewed buildings.
 - **A plan is held when the reader that will open it has what it needs** (`availability ·
   planLamp`): ● its PDF, or every tile of its pyramid; ◐ no PDF but the underlay tiles of every
   page — the whole sheet opens, a deeper zoom says «Schärfere Ansicht nur mit Netz»; ○ neither.
@@ -1230,8 +1250,9 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
 - **The running chip** (owner's pick 6A, 23.10.2026, sweep F.2) names the first REAL Einsatz —
   an Übung only when nothing but Übungen runs — with its short address, and ONE «+N» for every other
   open one, Einsätze and Übungen together (no separate Übung count). The name opens that Einsatz;
-  «+N» opens the menu, which lists them all. It stands in the bar on both devices — on a phone
-  between the menu button and the search (owner: «there is enough space in the peacetime mode»; it
+  «+N» opens the menu, which lists them all, and is red on white while another REAL Einsatz has an
+  Atemschutz alarm (its spoken name says so). It stands in the bar on both devices — on a phone
+  between the menu button and the search, the name on a line of its own (owner: «there is enough space in the peacetime mode»; it
   was a strip under the bar), where it takes what the two leave: the title and the address end in
   «…», «+N» never gives way. Only the phone's Checkliste, whose bar holds the library's field, keeps
   it as a strip under the bar. The Einsatz's own bar (IncidentSwitcher, the title ▾) is not this button.

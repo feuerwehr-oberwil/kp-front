@@ -19,13 +19,13 @@ from sqlalchemy import String, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from . import audit, live_wait, push
+from . import audit, live_wait, push, workspace_changes
 from .alarm_validation import ALARM_VALIDATED_KEYS, validate_alarm_workspace
 from .database import execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES, Incident, lifecycle_open
 from .schemas import WorkspaceOut, WorkspacePut, _scrub_drawing_props
 from .vehicle_presence import keep_server_gps
-from .workspace_kinds import keep_newer_board_kinds, refuse_older_build
+from .workspace_kinds import keep_newer_board_kinds, refuse_older_build, settle_stamp
 
 #: What every surface says when the incident behind an id is not there. One string, because
 #: it is also the answer a caller must not be able to tell apart from «not yours» — every
@@ -286,6 +286,7 @@ async def apply_workspace_put(
     # …and a board object of a kind newer than the saving build is the server's to keep: that
     # build dropped it at load, so its absence here is not a deletion (app/workspace_kinds)
     keep_newer_board_kinds(body.workspace, stored)
+    settle_stamp(body.workspace, stored)
     try:
         validate_alarm_workspace(body.workspace, previous)
     except ValueError as exc:
@@ -313,6 +314,8 @@ async def apply_workspace_put(
     # so they re-read the blob they are being woken for (see app/live_wait). Whose save it was
     # goes on record first, so the saving device's own poll is not handed back its own blob.
     live_wait.record_write_after_commit(db, incident_id, new_rev, live_wait.writer_id(writer))
+    # …and what it changed, so they need not download all of it (app/workspace_changes)
+    workspace_changes.record_after_commit(db, incident_id, new_rev, stored, body.workspace)
     live_wait.notify_after_commit(db, live_wait.workspace_topic(incident_id))
     await audit.snapshot_workspace(db, incident_id=incident_id, workspace=body.workspace)
     # A later check-in can look identical to the first. Record affected keys on every

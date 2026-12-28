@@ -252,7 +252,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                 >
                   <span className="lbase-ic"><Icon id={b.icon} /></span>
                   <span className="lbase-t">{b.shortLabel ?? b.label}</span>
-                  {b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
+                  {!online && b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
                 </button>
               ))}
             </div>
@@ -271,7 +271,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
               // the download's state outranks the reason: it is the line that is changing
               const liveRaster = isNativeApp() && !!l.tiles?.length
               const visible = l.visible && (!liveRaster || online)
-              const sub = liveRaster ? appConfig.copy.offline.onlineOnly : note?.sub ?? standardWhy(l)
+              const sub = liveRaster && !online ? appConfig.copy.offline.onlineOnly : note?.sub ?? standardWhy(l)
               return (
               <Fragment key={l.id}>
                 {/* a real <button> so the toggle is keyboard-operable + focusable; the inline

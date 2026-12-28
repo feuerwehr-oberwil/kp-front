@@ -176,7 +176,7 @@ const CATALOGUE: StationObjects = {
  *  must have no open Einsatz (every state retires its own) or the bar would show it running. */
 export async function openKarte(page: Page, theme: 'day' | 'night' = 'day', more: Partial<Prefs> = {}) {
   const context = page.context()
-  await context.route('**/api/reference/objects', (route) => route.fulfill({ json: CATALOGUE }))
+  await context.route('**/api/reference/objects*', (route) => route.fulfill({ json: CATALOGUE }))
   for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
   // what the device remembers, written before any app code runs: its theme and its name (lib/prefs,
   // the prefs cookie – a device without a name gets «Name dieses Geräts» over the home,

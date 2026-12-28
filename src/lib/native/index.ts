@@ -4,3 +4,4 @@ void startNativePush()?.catch(() => {})
 import './downloadLinks'
 import './registerPlanSync'
 import './backButton'
+import './swipeBack'

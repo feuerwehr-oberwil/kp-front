@@ -220,6 +220,27 @@ describe('WeatherBadge · without a wind direction to show', () => {
   })
 })
 
+describe('WeatherBadge · a reading that could not be refreshed', () => {
+  const show = (weather: WeatherData, stale: boolean) =>
+    render(<WeatherBadge weather={weather} stale={stale} camera={liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })} />)
+  const dated = { ...WIND, temp_c: 4, observed_at: new Date(new Date().setHours(8, 30, 0, 0)).toISOString() }
+
+  it('says from when it is, in place of the temperature', () => {
+    show(dated, true)
+    expect(screen.getByRole('button').textContent).toContain('Stand 08:30')
+    expect(screen.getByRole('button').textContent).not.toContain('4°')
+  })
+  it('carries no time while it is current', () => {
+    show(dated, false)
+    expect(screen.getByRole('button').textContent).toContain('4°')
+    expect(screen.getByRole('button').textContent).not.toContain('Stand')
+  })
+  it('is not shown without a time', () => {
+    show(WIND, true)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
 // the Karte lays «Offline» over the chip: details nobody can place any more must not stay up
 describe('WeatherBadge · covered', () => {
   it('closes its open details, and does not open them again by itself', () => {

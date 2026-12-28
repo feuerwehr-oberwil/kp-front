@@ -26,16 +26,16 @@ mount, a wedged session, a render loop on the Karte.
 | `blink-force-dark.spec.ts` | day mode stays LIGHT under Blink's force-dark (Samsung Internet's «Dark mode» / Chrome's Auto Dark Theme), and night stays dark – the `color-scheme: only light/dark` opt-out ([docs/ui-conventions.md](../docs/ui-conventions.md)); red at 59 vs > 150 mean luminance with a bare `light` | CI, chromium |
 | `karte-tag-fit.spec.ts` | a folded map name tag is as wide as its longest line plus its chrome, not its 280 px cap ([docs/karte-objekte.md](../docs/karte-objekte.md)); on an object of its own with a three-address name | CI, chromium (needs `E2E_ADMIN_SECRET`: adds an object) |
 
-CI builds one production image and shares its archive within that workflow run. The required
-*Image* check waits for three isolated browser suites: `field` (GPS/multi-device), `recovery`
-(object visits, WebKit and touch), and `workspace` (remaining Chromium specs). Each has its own
-database, app, fake fleet and one browser worker; they share no mutable state. New ordinary specs
-go to `workspace` by default. `node scripts/check-e2e-suites.mjs` verifies that every ordinary
-case appears exactly once, and an unknown `E2E_SUITE` fails configuration. See
+CI's browser jobs build this commit's production image themselves. The required *Image* check
+waits for twelve isolated browser suites, three to a runner. [`suites.ts`](suites.ts) says which specs
+are in which suite, split by measured time. Each suite has its own database, app, fake fleet and one
+browser worker; they share no mutable state. New ordinary specs go to `core` by default.
+`node scripts/check-e2e-suites.mjs` verifies that every ordinary case appears exactly once and that
+`ci.yml` runs every suite, and an unknown `E2E_SUITE` fails configuration. See
 [`docs/testing/ci.md`](../docs/testing/ci.md).
 
-The journeys run in their own job, «Performance», and the screenshots in «Visual», each against
-a container of their own loaded from the same image. Only the rows marked CI actually run in «Image»: the demo spec skips
+The journeys run in three jobs of their own, «Performance walk», each alone on a runner, and the
+screenshots in «Visual», against containers of their own. Only the rows marked CI actually run in «Image»: the demo spec skips
 on a station image. CI sets `E2E_WORKFLOWS=1` for its disposable stack; local workflow and touch tests skip without that flag. `playwright.config.ts`
 starts no servers.
 
@@ -181,7 +181,9 @@ answers API requests anonymously and changes that origin's worker bytes between 
 ordinary reload gets one entrance; an update reload resumes past it; the next deliberate reload
 gets a fresh entrance again. The proxy pins outgoing URLs to the configured stack origin and
 rejects redirects; a network-path-reference regression checks that requests cannot replace the
-upstream host. No station data or upstream worker is changed.
+upstream host. No station data or upstream worker is changed. `app-patch.spec.ts` uses the same kind of
+proxy as the older build of an update: one chunk has another name and other bytes there, and the new
+one must be rebuilt from it without being downloaded.
 
 ```bash
 # a throwaway database on the dev compose db (just db), migrated, and the built SPA served by

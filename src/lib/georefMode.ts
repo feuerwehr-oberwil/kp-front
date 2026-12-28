@@ -54,6 +54,7 @@ import { toast } from './ui'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
 import { keyOwnedElsewhere } from './hotkeys'
+import { markEscapeUsed } from './overlays/layer'
 
 /** Which surface a half (or the operator's attention) belongs to. */
 export type GeorefSide = 'plan' | 'map'
@@ -1078,6 +1079,7 @@ export function useGeorefEscape(active: boolean, checking = false, picked = fals
       // those first (lib/hotkeys · keyOwnedElsewhere, the one guard every surface key asks)
       if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
       e.stopPropagation()
+      markEscapeUsed(e)
       // Escape peels ONE layer at a time: an armed «Verschieben» or an open popover first
       // (`unpick` — the cross goes back down untouched), then coverage, then the mode. Esc is
       // never the ONLY exit: «Behalten» in the popover and the visible bar buttons do the same.

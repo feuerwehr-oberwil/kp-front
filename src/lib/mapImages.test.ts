@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { POINT_ICON_PX, POINT_ICON_SIZE_STOPS, pointIconRegistry, pointPlateRadiusPx, pointIconVariants, type ImageDataLike, type MapImageHost } from './mapImages'
+import { POINT_ICON_PX, pointIconId, pointIconRegistry, pointSignRadiusPx, pointIconVariants, type ImageDataLike, type MapImageHost } from './mapImages'
 
 /** A map that records what happened to its images — enough of MapLibre for the registry. */
 function fakeMap() {
@@ -26,30 +26,41 @@ const LAYERS = [
 ]
 
 describe('pointIconVariants — the images the Leitungskataster layers will ask for', () => {
-  it('one tinted variant per point layer with a known symbol, plus its night twin', () => {
+  it('one tinted variant per point layer with a known symbol, plus its night and satellite twins', () => {
     const v = pointIconVariants(LAYERS, { Hydrant: SVG })
-    expect(v.map((x) => x.id)).toEqual(['icon-lk-hydrant', 'icon-lk-hydrant-night'])
+    expect(v.map((x) => x.id)).toEqual(['icon-lk-hydrant', 'icon-lk-hydrant-night', 'icon-lk-hydrant-sat'])
     expect(v[0].svg).toContain('#0055ff')
     expect(v[1].svg).toContain('#66aaff')
     expect(v[0].svg).toContain(`width="${POINT_ICON_PX}"`)
   })
 
-  // owner pick B2·52 (25.11.2026): the symbol stands on a white plate, inside the same
-  // POINT_ICON_PX square (updateImage needs the stand-in's size). Since 30.11.2026 the plate has a
-  // thin outline and no shadow (owner: the hydrants dominated the map).
-  it('puts the symbol on an outlined white plate, the symbol nested inside the square', () => {
-    const [day] = pointIconVariants(LAYERS, { Hydrant: SVG })
-    const doc = new DOMParser().parseFromString(day.svg, 'image/svg+xml')
-    expect(doc.querySelector('parsererror')).toBeNull()
-    const outer = doc.documentElement
+  const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml')
+  // the FKS Überflurhydrant as the pack draws it: an outlined ring and a filled dot
+  const FKS = '<svg viewBox="-0.9 -0.9 1.8 1.8" xmlns="http://www.w3.org/2000/svg"><circle r="0.6" fill="none" stroke="#000000" stroke-width="0.06"/><circle r="0.2" fill="#000000" stroke="#000000" stroke-width="0.06"/></svg>'
+
+  it('draws the sign bare, its ring heavier than the pack\'s, inside the stand-in\'s square', () => {
+    const outer = parse(pointIconVariants(LAYERS, { Hydrant: FKS })[0].svg).documentElement
     expect([outer.getAttribute('width'), outer.getAttribute('height')]).toEqual([`${POINT_ICON_PX}`, `${POINT_ICON_PX}`])
-    const plate = outer.querySelector(':scope > circle')!
-    expect(plate.getAttribute('fill')).toBe('#fff')
-    expect(plate.getAttribute('stroke')).toBeTruthy()
-    expect(outer.querySelector('feDropShadow')).toBeNull()
-    const symbol = outer.querySelector(':scope > svg')!
-    expect(Number(symbol.getAttribute('width'))).toBeLessThan(POINT_ICON_PX)
-    expect(symbol.querySelector('circle')?.getAttribute('fill')).toBe('#0055ff')
+    expect(outer.innerHTML).not.toMatch(/#fff/i)
+    const [ring, dot] = outer.querySelectorAll('circle')
+    expect(Number(ring.getAttribute('stroke-width'))).toBeCloseTo((6 / 64) * 1.8)
+    expect(dot.getAttribute('stroke-width')).toBe('0.06')
+  })
+
+  it('over the satellite every shape gets a white border under the day colour', () => {
+    const outer = parse(pointIconVariants(LAYERS, { Hydrant: FKS })[2].svg).documentElement
+    const [border, sign] = outer.children
+    expect([...border.querySelectorAll('circle')].map((c) => [c.getAttribute('fill'), c.getAttribute('stroke')])).toEqual([['none', '#fff'], ['#fff', '#fff']])
+    expect(sign.querySelector('circle')!.getAttribute('stroke')).toBe('#0055ff')
+    for (const [i, c] of [...border.querySelectorAll('circle')].entries()) {
+      expect(Number(c.getAttribute('stroke-width'))).toBeGreaterThan(Number(sign.querySelectorAll('circle')[i].getAttribute('stroke-width')))
+    }
+  })
+
+  it('MapLayers asks for exactly the ids that are registered', () => {
+    const l = LAYERS[0]
+    expect([pointIconId(l, false, false), pointIconId(l, true, false), pointIconId(l, true, true)]).toEqual(pointIconVariants(LAYERS, { Hydrant: SVG }).map((v) => v.id))
+    expect(pointIconId({ id: 'x' }, true, false)).toBe('icon-x')
   })
 
   it('nothing for a symbol the pack does not know yet', () => {
@@ -57,20 +68,9 @@ describe('pointIconVariants — the images the Leitungskataster layers will ask 
   })
 })
 
-// owner pick B (30.11.2026): ≈ 14 px from z16 on, ≈ 9 px at z15 – at ≈ 24 px they covered the
-// streets. The line magnet's plate (pointPlateRadiusPx) must be the plate MapLibre draws.
-describe('the plate on screen', () => {
-  const [day] = pointIconVariants(LAYERS, { Hydrant: SVG })
-  const plate = new DOMParser().parseFromString(day.svg, 'image/svg+xml').querySelector('svg > circle')!
-  // pixelRatio 2: the picture's 2r image px are r CSS px wide at icon-size 1
-  const drawnPx = (zoom: number) => {
-    const [z0, s0, z1, s1] = POINT_ICON_SIZE_STOPS
-    return Number(plate.getAttribute('r')) * (s0 + (s1 - s0) * Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0))))
-  }
-
-  it.each([[14, 9], [15, 9], [16, 14], [17, 14]])('z%i: the plate is ≈ %i px, and the magnet uses that plate', (zoom, px) => {
-    expect(drawnPx(zoom)).toBeCloseTo(px, 1)
-    expect(pointPlateRadiusPx(zoom) * 2).toBeCloseTo(drawnPx(zoom), 1)
+describe('the sign on screen', () => {
+  it.each([[12, 3], [15.5, 5], [16.5, 10], [17.25, 12], [18, 14], [20, 14]])('z%d: the magnet uses the ring as it is drawn, ≈ %d px wide', (zoom, px) => {
+    expect(pointSignRadiusPx(zoom) * 2).toBeCloseTo(px, 1)
   })
 })
 
@@ -153,7 +153,7 @@ describe('pointIconRegistry — no icon is ever asked for in vain', () => {
     reg.sync(v)
     reg.sync([...v])
     await new Promise((r) => setTimeout(r, 0))
-    expect(decodes).toBe(2) // day + night, once each
+    expect(decodes).toBe(3) // day, night, satellite, once each
   })
 
   it('does nothing after dispose — the map may be gone when a decode lands', async () => {

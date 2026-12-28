@@ -33,7 +33,7 @@
 
 import { readExif, type ExifPhotoMeta } from './exif'
 import { haversineM } from './geo'
-import { takenRecently } from './devicePosition'
+import { localIso, takenRecently } from './devicePosition'
 import { rowPhotos } from './verlauf'
 import type { Entity, LayerId, LngLat, PhotoGeo, TimelineEvent } from '../types'
 
@@ -85,7 +85,7 @@ export function setDevicePositionSource(fn: DeviceSource | null) { deviceSource 
 export function givePhotoGeo(url: string, p: { at: number; lat?: number; lon?: number; accuracy?: number; heading?: number }): boolean {
   if (p.lat == null || p.lon == null) return false
   known.set(url, {
-    lat: round(p.lat, 7), lng: round(p.lon, 7), source: 'device', takenAt: new Date(p.at).toISOString(),
+    lat: round(p.lat, 7), lng: round(p.lon, 7), source: 'device', takenAt: localIso(p.at),
     ...(p.accuracy != null && { acc: Math.round(p.accuracy) }), ...(p.heading != null && { heading: round(p.heading, 1) }),
   })
   return true

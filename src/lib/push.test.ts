@@ -7,7 +7,7 @@ vi.mock('./api', async () => {
 })
 import { ApiError, apiGet, apiPost } from './api'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
-import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration, pushAvailable, sendTestPush } from './push'
+import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration, onPushRegistration, pushAvailable, pushRegistration, pushSubscribed, sendTestPush, renewPushSubscription } from './push'
 
 // A page whose own link session answers is refused the push routes – asking was a 403 on
 // every Trupp-Formular of the Atemschutz-Link (RBAC audit §3, 22.10.2026).
@@ -88,6 +88,58 @@ describe('this browser’s registration', () => {
 
     expect(await ensurePushSubscription(true)).toBe(true) // the row's fix, a tap
     expect(readReadinessStore().subscribedAt).not.toBeNull()
+  })
+
+  it('says how the registration went: pending, then ok, and failed when a new subscription never reached the server', async () => {
+    const { pushManager, unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    const seen: unknown[] = []
+    const stop = onPushRegistration(() => seen.push(pushRegistration()))
+    await ensurePushSubscription(true)
+    expect(seen).toEqual(['pending', 'ok'])
+    expect(await pushSubscribed()).toBe(true)
+
+    // the one it holds is known to the server: a renewal that does not get through proves nothing
+    vi.mocked(apiPost).mockRejectedValue(new Error('offline'))
+    await ensurePushSubscription(true)
+    expect(pushRegistration()).toBe('unsure')
+
+    await unsubscribe()
+    expect(await pushSubscribed()).toBe(false)
+    await ensurePushSubscription(true)
+    expect(pushManager.subscribe).toHaveBeenCalledOnce()
+    expect(pushRegistration()).toBe('failed')
+    vi.mocked(apiGet).mockRejectedValueOnce(new Error('offline'))
+    await ensurePushSubscription(true)
+    expect(pushRegistration()).toBe('failed')
+    stop()
+  })
+
+  it('a renewal without a session clears a failed registration', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    await unsubscribe()
+    vi.mocked(apiPost).mockRejectedValue(new Error('answer lost'))
+    await ensurePushSubscription(true)
+    expect(pushRegistration()).toBe('failed')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })))
+    expect(await renewPushSubscription()).toBe(true)
+    expect(pushRegistration()).toBe('ok')
+  })
+
+  it('registers and cleans up all the same when a listener throws, and the other listeners still hear it', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: unknown[] = []
+    const stops = [onPushRegistration(() => { throw new Error('a broken sign') }), onPushRegistration(() => heard.push(pushRegistration()))]
+    expect(await ensurePushSubscription(true)).toBe(true)
+    expect(apiPost).toHaveBeenCalledOnce()
+    await forgetPushRegistration(3_000)
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(heard.slice(-2)).toEqual(['ok', null])
+    stops.forEach((stop) => stop())
   })
 
   it('unsubscribes the browser even when the DELETE does not get through, and never rejects', async () => {

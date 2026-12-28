@@ -90,7 +90,7 @@ export function useMapCoverage({ enabled, mapRef, viewKey, templates, maxzoom }:
   viewKey: string
   templates: readonly string[] | null
   maxzoom?: number
-}): MapCoverage {
+}): MapCoverage | undefined {
   const [cov, setCov] = useState<{ key: string; value: MapCoverage } | null>(null)
   const tplKey = templates?.join('|') ?? ''
   const key = `${viewKey}|${tplKey}|${maxzoom ?? ''}`
@@ -115,7 +115,7 @@ export function useMapCoverage({ enabled, mapRef, viewKey, templates, maxzoom }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, key])
   // a stale answer for another view is still the best picture until the new one arrives
-  return enabled && cov ? cov.value : null
+  return enabled && cov ? cov.value : undefined
 }
 
 const NO_TILES: TileXY[] = []

@@ -599,6 +599,8 @@ export const reportCopy = {
     uebergabeZustandLabel: 'Zustand und offene Gefahren',
     // the receiver's copy of the handover, in the PDF menu (lib/reportPdfDirect · downloadHandoverSheetPdf)
     handoverSheetPdf: 'Übergabeprotokoll (PDF)',
+    // the empty paper form, last in the PDF menu (lib/blankSheet)
+    blankSheet: 'Leeres Erfassungsblatt (PDF)',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

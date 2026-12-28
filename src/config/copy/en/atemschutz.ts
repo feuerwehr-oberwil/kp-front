@@ -46,7 +46,14 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     clockSkewChip: 'Device clock is off ({d} min)',
     formCreateTitle: 'Register team',
     formEditTitle: 'Edit team',
-    formRedeployTitle: 'Re-deploy',
+    formRedeployTitle: '{name}: re-deploy',
+    // the phone form's answer lines (components/TruppAnswers): a re-entry reads the last sortie out,
+    // a new Trupp its defaults, an edit what is recorded; `answerPick` = nobody has answered yet
+    answersLast: 'Same as last time – tap to change',
+    answersPreset: 'Already filled in – tap to change',
+    answersEdit: 'Tap to change',
+    answerPressure: 'Pressure', // short: the lines' name column is narrow, the spoken name says which one
+    answerPick: 'choose',
     sectionTeam: 'Team',
     auftragLabel: 'Task',
     // DISPLAY labels for the Auftrag types, keyed by the auftrag id (stored value stays the id).
@@ -153,7 +160,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     cancel: 'Cancel',
     save: 'Save',
     start: 'Register',
-    reenterSubmit: 'Deploy',
+    reenterSubmit: 'Deploy now',
     reenterStandby: 'Put on standby',
     reenterStandbyHint: 'Register the team as reserve – the contact clock only starts on «Deploy».',
     sinceContact: 'Since contact',
@@ -382,6 +389,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySubOne: '1 team inside',
       noSafetyShort: '{n} inside',
       logAlarm: 'SCBA alarm (emergency): team {name} – {status}',
+      logAlarmAgain: 'SCBA alarm (emergency) running again: team {name} – {status}',
       logAlarmCleared: 'SCBA alarm (emergency) ended: team {name} – {reason}',
     },
     removeInsideTitle: 'Team {name} is inside – report it out first?',
@@ -400,6 +408,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     bottleAskNow: 'Just out, last {bar} bar. Which cylinder?',
     bottleSame: 'Same cylinder',
     bottleNew: 'New cylinder',
+    bottlePick: 'Choose the cylinder',
     saveBlockedBottle: 'Choose same or new cylinder',
     logReenter: 'Team {name} re-deployed – entry pressure {bar} bar',
     logReenterPlain: 'Team {name} re-deployed',
@@ -411,6 +420,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logDetailFunk: 'Channel {n}',
     logDetailNoAs: 'without SCBA',
     logAlarm: 'SCBA alarm: team {name} – {status}',
+    logAlarmAgain: 'SCBA alarm running again: team {name} – {status}',
     logAlarmCleared: 'SCBA alarm ended: team {name} – {reason}',
     alarmClearedBy: {
       exit: 'exit',

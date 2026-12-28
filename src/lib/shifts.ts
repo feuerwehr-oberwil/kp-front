@@ -11,7 +11,7 @@
  * width, and the JETZT flag reads into the larger side of the axis.
  */
 
-import type { AttendanceState, PresenceInterval, Shift, ShiftBand } from '../types'
+import type { AttendanceEntry, AttendanceState, PresenceInterval, Shift, ShiftBand } from '../types'
 import { intervalsOf } from './attendanceIntervals'
 import { newId } from './ids'
 
@@ -242,30 +242,53 @@ export interface CoverageSlot {
   actual: number
 }
 
+/** The three counts AT `nowMs`: whose shift covers this moment, and who is on site. An open block
+ *  has no end yet, so it counts here as long as it has begun; each person counts once. */
+export function coverageNow(shifts: Shift[], attendance: AttendanceState, nowMs: number): Omit<CoverageSlot, 'at'> {
+  const covers = (sh: Shift) => { const s = shiftSpan(sh); return !!s && s.from <= nowMs && nowMs < s.to }
+  const here = (iv: PresenceInterval) => {
+    const from = ms(iv.from)
+    const to = ms(iv.to)
+    return from != null && from <= nowMs && (to == null || nowMs < to)
+  }
+  // an old entry that left without a time projects as an open block (intervalsOf): its status decides
+  const left = (e: AttendanceEntry) => !e.intervals?.length && e.status === 'left' && !e.leftAt
+  const people = (confirmed: boolean) => new Set(shifts.filter((x) => !!x.confirmed === confirmed && covers(x)).map((x) => x.personId)).size
+  return {
+    available: people(false),
+    planned: people(true),
+    actual: Object.values(attendance).filter((e) => !left(e) && intervalsOf(e).some(here)).length,
+  }
+}
+
 /**
  * How many people are planned — and how many are actually there — in each slot of the window.
  *
  * This is the point of the whole surface: a wall of bars does not show the hole at 02:00, a
- * coverage row does. `actual` counts open blocks up to `nowMs` only, so the future never pretends
- * to know who will be there.
+ * coverage row does. A slot is counted at its middle; the RUNNING one at `nowMs` (`coverageNow`),
+ * so the line and the «now» numbers agree. `actual` is 0 after it: the future never pretends to
+ * know who will be there.
  */
 export function coverage(shifts: Shift[], attendance: AttendanceState, span: Span, nowMs: number): CoverageSlot[] {
   const slots: CoverageSlot[] = []
-  const spanOf = (list: Shift[]) => list.map(shiftSpan).filter((s): s is Span => !!s)
+  // a person counts once per state, however many of their blocks cover the moment
+  type Block = Span & { who: string }
+  const blocksOf = (list: Shift[]) => list.flatMap((x): Block[] => { const s = shiftSpan(x); return s ? [{ ...s, who: x.personId }] : [] })
   // the three states counted apart: «wie viele sind eingeteilt» and «wie viele haben sich
   // gemeldet» are different questions, and a strip that merged them answered neither
-  const planned = spanOf(shifts.filter((x) => x.confirmed))
-  const available = spanOf(shifts.filter((x) => !x.confirmed))
-  const actual: Span[] = []
-  for (const e of Object.values(attendance)) {
+  const planned = blocksOf(shifts.filter((x) => x.confirmed))
+  const available = blocksOf(shifts.filter((x) => !x.confirmed))
+  const actual: Block[] = []
+  for (const [who, e] of Object.entries(attendance)) {
     for (const iv of intervalsOf(e)) {
       const s = intervalSpan(iv, nowMs)
-      if (s) actual.push(s)
+      if (s) actual.push({ ...s, who })
     }
   }
   for (let at = span.from; at < span.to; at += SLOT_MS) {
+    if (at <= nowMs && nowMs < at + SLOT_MS) { slots.push({ at, ...coverageNow(shifts, attendance, nowMs) }); continue }
     const mid = at + SLOT_MS / 2
-    const covering = (list: Span[]) => list.filter((s) => s.from <= mid && mid < s.to).length
+    const covering = (list: Block[]) => new Set(list.filter((s) => s.from <= mid && mid < s.to).map((s) => s.who)).size
     slots.push({
       at,
       available: covering(available),

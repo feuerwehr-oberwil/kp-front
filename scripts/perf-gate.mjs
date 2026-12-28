@@ -105,10 +105,15 @@ function calibrationOf(walks) {
 /**
  * What a build is JUDGED by: every metric's BEST value across its walks. All of them are
  * lower-is-better and the build is the same in each, so the smallest is the nearest to its true
- * cost. That is how CI confirms a regression with a second walk before it fails (ci.yml · perf).
+ * cost. That is how CI confirms a regression with a second walk before it fails (ci.yml · perf-walk).
+ *
+ * CI walks the journeys in parts, each on a runner of its own (e2e/suites.ts · JOURNEY_PARTS), so a
+ * metric carries the `calibration` of the walks that hold IT: a slow runner widens the time budgets
+ * of its own journeys and nobody else's.
  */
 export function bestOf(walks) {
-  const metrics = Object.fromEntries(Object.entries(valuesByMetric(walks)).map(([key, { unit, values }]) => [key, { value: Math.min(...values), unit }]))
+  const metrics = Object.fromEntries(Object.entries(valuesByMetric(walks)).map(([key, { unit, values }]) =>
+    [key, { value: Math.min(...values), unit, calibration: calibrationOf(walks.filter((walk) => key in walk)) }]))
   return { metrics, calibration: calibrationOf(walks) }
 }
 
@@ -138,7 +143,9 @@ export const RUNNER_CLASS_BAND = 0.1
  *   the calibration stored is the median of the walks that stay. A fast walk in the mix would
  *   pull the medians down with nothing in the calibration to answer for it.
  *
- * `kept` and `dropped` are indexes into `walks`.
+ * `kept` and `dropped` are indexes into `walks`; `lost` names the metrics that only a dropped walk
+ * holds. CI's walks are parts of the journeys, so one run can be short of a journey once the parts
+ * of another kind of runner are out, and a baseline without it would stop defending its numbers.
  */
 export function baselineOf(walks) {
   const centre = calibrationOf(walks)
@@ -152,5 +159,6 @@ export function baselineOf(walks) {
   const metrics = Object.fromEntries(
     Object.entries(valuesByMetric(used)).map(([key, { unit, values }]) => [key, { value: unit === 'ms' ? round(median(values), 1) : Math.min(...values), unit }]),
   )
-  return { metrics, calibration: calibrationOf(used), kept, dropped: indexes.filter((i) => !kept.includes(i)) }
+  const lost = Object.keys(valuesByMetric(walks)).filter((key) => !(key in metrics))
+  return { metrics, calibration: calibrationOf(used), kept, dropped: indexes.filter((i) => !kept.includes(i)), lost }
 }

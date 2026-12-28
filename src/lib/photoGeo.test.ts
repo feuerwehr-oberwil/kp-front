@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  cardinalIndex, fmtDistance, forgetPhotoGeo, nearIncident, photoGeoLate, photoGeoOf, photoGeoSettled, setDevicePositionSource, photoMarker, photoMarkerId, photoPlacement,
+  cardinalIndex, fmtDistance, forgetPhotoGeo, givePhotoGeo, nearIncident, photoGeoLate, photoGeoOf, photoGeoSettled, setDevicePositionSource, photoMarker, photoMarkerId, photoPlacement,
   PHOTO_NEAR_FALLBACK_M, PHOTO_NEAR_M, photoUrlKey, rememberPhotoGeo, resolvePhotoUrl, rowGeoFor, rowPhotoGeo, takenClock, toPhotoGeo,
   validGeo, withPhotoUrls, withResolvedPhotos,
 } from './photoGeo'
@@ -39,6 +39,15 @@ describe('the session cache', () => {
     expect(photoGeoOf('blob:b')).toBeNull()
     forgetPhotoGeo('blob:a')
     expect(photoGeoOf('blob:a')).toBeNull()
+  })
+
+  it('keeps the local clock of a picture from the phone apps\' camera', () => {
+    const at = new Date(2026, 11, 25, 14, 35).getTime()
+    expect(givePhotoGeo('blob:cam', { at, lat: 47.5, lon: 7.5 })).toBe(true)
+    const takenAt = photoGeoOf('blob:cam')?.takenAt ?? ''
+    expect(takenAt).toMatch(/^2026-12-25T14:35:00[+-]\d{2}:\d{2}$/)
+    expect(Date.parse(takenAt)).toBe(at)
+    forgetPhotoGeo('blob:cam')
   })
 
   it('never rejects on a file that is not an image', async () => {

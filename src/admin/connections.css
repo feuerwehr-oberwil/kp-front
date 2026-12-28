@@ -1,0 +1,34 @@
+/* Verbindungen (ConnectionsView): one row per job, its panel under it. */
+.job-list { display: flex; flex-direction: column; }
+.job-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border-soft); }
+.job-list > .job-row:first-child { border-top: 0; }
+.job-title { flex: none; width: 170px; margin: 0; font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); }
+.job-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.job-what b { font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); }
+.job-what .adm-card-cap { margin: var(--sp-1) 0 0; }
+.job-state { flex: none; min-width: 120px; font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.job-state.ok { color: var(--green-strong); }
+.job-state.warn { color: var(--amber-strong); }
+.job-state.err { color: var(--red-strong); }
+.job-row > .btn { flex: none; min-width: 104px; }
+
+.job-panel {
+  display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3);
+  margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--blue-5);
+}
+.job-panel > .btn { align-self: flex-start; }
+.job-live:empty { display: none; }
+.adm-card-body > .btn, .job-list > .btn { align-self: flex-start; }
+
+.job-created { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-sm); background: var(--green-12); }
+.job-created .adm-card-cap { margin: 0; }
+.job-new { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.job-new > .adm-input { flex: 1 1 220px; }
+.job-new > .adm-select { flex: none; width: 200px; } /* its options in full, beside the tick */
+
+@media (max-width: 760px) {
+  .job-row { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+  .job-title { width: 100%; }
+  .job-what { flex-basis: 100%; }
+  .job-state { flex: 1; }
+}

@@ -89,6 +89,9 @@ export function pendingUploads(rec: LocalVisit): string[] {
   return [...new Set(ids)].filter((id) => !done.has(id) && !(id in refused))
 }
 
+/** Nothing of this visit is still owed to the server: no edit, no write in flight, no photo. */
+const isSettled = (rec: LocalVisit): boolean => !rec.dirty && !rec.op && pendingUploads(rec).length === 0
+
 /** Which account owes this visit's pending send: the one that asked for the save point, else
  *  the one that started it. The background sender sends only its own account's work. */
 export const responsible = (rec: LocalVisit): string | null => rec.saveBy ?? rec.owner ?? null
@@ -196,31 +199,35 @@ const waitsOnNetwork = (o: FlushOutcome) => o === 'offline' || o === 'server' ||
  *     thumbnail here; the full picture comes from `/attachments/{id}` when online. A photo
  *     without a thumbnail keeps its bytes;
  *   · a photo REMOVED from the visit, which the acknowledged revision no longer carries, leaves
- *     the device entirely;
+ *     the device entirely – once the server has had its bytes. One it never had stays: a photo is
+ *     stored before the visit names it, so «not in the visit» can also mean «just taken»;
  *   · a DISCARDED visit whose discarded revision the server holds keeps no photo here at all.
- * Once per revision (`releasedAt`). Returns how many photos were released or removed.
+ * The device copy is read again after the server answered: an edit made meanwhile stops the
+ * release. Once per revision (`releasedAt`). Returns how many photos were released or removed.
  */
 export async function releaseSettled(id: string, deps: OutboxDeps = defaultDeps): Promise<number> {
   const r = await readVisit(id)
   if (!r.ok || !r.value) return 0
-  const rec = r.value
-  if (!rec.base || rec.dirty || rec.op || pendingUploads(rec).length > 0) return 0
-  if (rec.releasedAt === rec.base.revision) return 0
+  const before = r.value
+  if (!before.base || !isSettled(before)) return 0
+  if (before.releasedAt === before.base.revision) return 0
   let v: ServerVisit
   try { v = await deps.get(id) } catch { return 0 }
-  if (v.revision !== rec.base.revision || !v.ready) return 0
+  const atts = await attachmentsOf(id)
+  const now = await readVisit(id)
+  if (!now.ok || !now.value) return 0
+  const rec = now.value
+  if (!isSettled(rec) || v.revision !== rec.base?.revision || !v.ready) return 0
   const stored = new Set(storedOnServer(v))
   let n = 0
   if (v.lifecycle === 'discarded') {
-    const atts = await attachmentsOf(id)
     if (!atts.ok) return 0
     for (const a of atts.ids) { await deleteAttachment(a); n++ }
   } else {
     const acked = new Set(rec.uploaded ?? [])
     for (const p of rec.doc.photos) if (acked.has(p.id) && stored.has(p.id) && await releaseBlob(p.id)) n++
     const inVisit = new Set([...rec.doc.photos.map((p) => p.id), ...(Array.isArray(v.photos) ? v.photos.map((p) => p.id) : [])])
-    const atts = await attachmentsOf(id)
-    if (atts.ok) for (const a of atts.ids) if (!inVisit.has(a)) { await deleteAttachment(a); n++ }
+    if (atts.ok) for (const a of atts.ids) if (acked.has(a) && !inVisit.has(a)) { await deleteAttachment(a); n++ }
   }
   await updateVisit(id, (cur) => (cur && !cur.dirty && !cur.op && cur.base?.revision === v.revision
     ? { ...cur, releasedAt: v.revision, server: serverMeta(v) } : null))

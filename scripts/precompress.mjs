@@ -15,8 +15,10 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 const brotli = promisify(brotliCompress)
 const gz = promisify(gzip)
 
-/** Text types only. index.html stays out: the public demo rewrites it per request (spa.py). */
-const COMPRESSIBLE = /\.(m?js|css|svg|json|webmanifest|wasm|html)$/
+/** Text types, and the map's glyph ranges (public/fonts): a device fetches two to four of those, and
+ *  brotli makes 33 kB of the 44 kB the gzip sent. index.html stays out: the public demo rewrites it
+ *  per request (spa.py). */
+const COMPRESSIBLE = /\.(m?js|css|svg|json|webmanifest|wasm|html|pbf)$/
 /** The gzip middleware's own minimum (backend/app/main.py): smaller answers go out as they are. */
 const MIN_BYTES = 1024
 

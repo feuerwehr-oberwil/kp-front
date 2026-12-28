@@ -8,6 +8,7 @@ import { geocodeReverse, type GeoHit } from '../../lib/incidents'
 import { loadStationBuilding, type StationObject } from '../../lib/api/stationReference'
 import { isHydrantLayer, nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint, type NearRow } from '../../lib/karte/places'
 import type { Sel } from '../../lib/karte/selection'
+import { fetchLayerFile, plainReference } from '../../lib/compactReference'
 import { withTimeout } from '../../lib/withTimeout'
 import { listVisits } from '../../objectVisits/api'
 import type { LayerDef, LngLat } from '../../types'
@@ -17,9 +18,10 @@ import { CAMERA_MS } from './useKarteCamera'
 /** The building register at the selected building or object (`point`), asked again by
  *  `retryRegister`. A building whose register address IS a catalogue object's opens that object
  *  instead (`setSel`) — never a house reached as one of an object's buildings (`of`: its level was
- *  chosen). */
+ *  chosen). A dropped point on a house (`pinOnBuilding`) asks too, once, and stays a point. */
 export function useRegister(p: {
   sel: Sel | null
+  pinOnBuilding: boolean
   selObj: StationObject | null
   point: LngLat | null
   lang: string
@@ -27,14 +29,18 @@ export function useRegister(p: {
   byId: ReadonlyMap<string, StationObject>
   setSel: (fn: (cur: Sel | null) => Sel | null) => void
 }) {
-  const { sel, selObj, point, lang, objects, byId, setSel } = p
-  const regKey = sel && sel.kind !== 'pin' && point ? `${point[0].toFixed(6)},${point[1].toFixed(6)}|${sel.kind === 'object' ? selObj?.address ?? '' : sel.address ?? ''}` : null
+  const { sel, pinOnBuilding, selObj, point, lang, objects, byId, setSel } = p
+  // latched per point: the outlines under it come and go with the map's view
+  const pinKey = sel?.kind === 'pin' ? `pin|${sel.at.join()}` : null
+  const [pinAsked, setPinAsked] = useState<string | null>(null)
+  if (pinKey && pinOnBuilding && pinAsked !== pinKey) setPinAsked(pinKey)
+  const regKey = !sel || !point ? null : sel.kind === 'pin' ? (pinAsked === pinKey ? pinKey : null) : `${point[0].toFixed(6)},${point[1].toFixed(6)}|${sel.kind === 'object' ? selObj?.address ?? '' : sel.address ?? ''}`
   const [reg, setReg] = useState<{ key: string; state: RegisterState } | null>(null)
   const [regTry, setRegTry] = useState(0)
   useEffect(() => {
-    if (!regKey || !point || !sel || sel.kind === 'pin') return
+    if (!regKey || !point || !sel) return
     let alive = true
-    const address = sel.kind === 'object' ? selObj?.address ?? null : sel.address
+    const address = sel.kind === 'object' ? selObj?.address ?? null : sel.kind === 'building' ? sel.address : null
     void loadStationBuilding(point[1], point[0], address, lang).then((r) => {
       if (!alive) return
       setReg({ key: regKey, state: r ? { state: 'ok', info: r.value, cached: r.source !== 'network' } : { state: navigator.onLine ? 'error' : 'offline', info: null, cached: false } })
@@ -116,9 +122,9 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
   useEffect(() => {
     if (!wantHydrants || !hydrantLayer?.geojson || hydrants.length) return
     let alive = true
-    const read = fetch(hydrantLayer.geojson, { credentials: 'same-origin' })
+    const read = fetchLayerFile(hydrantLayer.geojson, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(fc, 'h')) })
+      .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(plainReference(fc), 'h')) })
     withTimeout(read, HYDRANTS_HOLD_MS).catch(() => {}).finally(() => { if (alive) setAnswered(true) })
     return () => { alive = false }
   }, [wantHydrants, hydrantLayer, hydrants.length])

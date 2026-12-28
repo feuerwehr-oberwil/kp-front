@@ -13,18 +13,19 @@
 // backend leaves the long-lived device cookie behind), then rewrites the address to /terminal
 // and lives on the cookie — the secret leaves the address bar, the bookmark, the history.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { FieldApp } from './FieldApp'
 import { appConfig } from '../config/appConfig'
-import { deploymentName } from '../lib/deploymentConfig'
-import { fmtWhen, formatTime, formatLocale } from '../lib/format'
+import { fmtWhen, formatTime } from '../lib/format'
 import { EinsatzRow } from '../components/EinsatzRow'
 import { ListCard } from '../components/ListRow'
 import { Icon, IconSprite } from '../lib/icons'
-import { Button } from '../components/Button'
+import { NoticePage } from '../components/NoticePage'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { TERMINAL_PATH } from '../lib/linkMode'
+import { useUnattendedUpdates } from '../lib/unattended'
+import { useWakeLock } from '../lib/useWakeLock'
 import {
   STANDING_POLL_MS,
   exchangeStandingToken,
@@ -33,6 +34,9 @@ import {
   type StandingExchange,
   type StandingFailure,
 } from '../lib/standingLink'
+
+// its own chunk: the phone with the laminated code needs neither the wall nor its map
+const TerminalScreen = lazy(() => import('../monitor/TerminalScreen'))
 
 type State =
   | { phase: 'opening' }
@@ -63,80 +67,30 @@ function StandingSession({ terminal, onRetry }: { terminal: boolean; onRetry: ()
   return <FieldApp />
 }
 
-function Shell({ children, role = 'status' }: { children: React.ReactNode; role?: 'status' | 'alert' }) {
-  return (
-    <div className="cv-shell">
-      <IconSprite />
-      <div className="cv-card cv-center" role={role}>{children}</div>
-    </div>
-  )
-}
-
-/* ══ THE WAITING SCREEN ═══════════════════════════════════════════════════════════════════════
- * «Bereitschaft» (Entwurf B, maintainer pick 09.09.). Both standing surfaces spend most of
- * their life in this state — a depot screen that is on all night, a laminated card that hangs
- * on the Überwachungstafel between Einsätze — so it is the state the design has to be good in,
- * not a placeholder between the interesting ones.
- *
- * Wortarm und bildhaft: one huge hairline glyph at ~5% opacity behind everything (the app's
- * OWN `station` / `gauge` symbols, not new artwork), and in front of it exactly one statement.
- * The resting state differs per surface, because the two devices are asked different things:
- *   · the TERMINAL is the Stationsuhr while it waits. A depot screen showing nothing all night
- *     is a screen wasted, and a clock is the one readout that is useful from across the room
- *     and needs no server.
- *   · the ATEMSCHUTZ card breathes — a slow 6s ring, never a blink. It is read from arm's
- *     length by somebody who has just scanned, and the one question they have is «lebt das?».
- * Both close with «Zuletzt geprüft HH:MM:SS», which is the honest answer to that question: the
- * timestamp of the last standing poll (STANDING_POLL_MS), handed down from the loop below.
- *
- * ⚠️ The clock ticks only on the terminal, and only to the next MINUTE — a station clock that
- * lags a whole 10s poll at the minute change is wrong in the one way a clock must not be, and
- * a second-by-second re-render on an appliance that runs for weeks buys nothing to show for it.
+/**
+ * The laminated Atemschutz code while nothing runs. It breathes – a slow 6 s ring, never a blink: it is
+ * read from arm's length by somebody who has just scanned, and their one question is «lebt das?».
+ * «Zuletzt geprüft HH:MM:SS» answers it with the time of the last poll (STANDING_POLL_MS).
+ * The waiting terminal shows the wall monitor's screen instead (monitor/TerminalScreen).
  */
-function IdleScreen({ terminal, checkedAt }: { terminal: boolean; checkedAt: number | null }) {
+function IdleScreen({ checkedAt }: { checkedAt: number | null }) {
   const C = appConfig.copy.standingLink
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!terminal) return
-    // re-armed off `now`, so it lands ON the minute rather than drifting by the render's cost
-    const id = window.setTimeout(() => setNow(Date.now()), 60_000 - (now % 60_000))
-    return () => clearTimeout(id)
-  }, [terminal, now])
-
-  const clock = new Date(now)
   return (
-    <div className={`sl-idle${terminal ? ' sl-terminal' : ' sl-as'}`} role="status">
+    <div className="sl-idle" role="status">
       <IconSprite />
-      {/* the quiet sign. `aria-hidden`: it is the same thing the kicker beside it already says
-          in words, and a screen reader announcing a decorative watermark says it twice. */}
-      <span className="sl-glyph" aria-hidden="true"><Icon id={terminal ? 'station' : 'gauge'} /></span>
-
-      <span className="sl-kicker">
-        <Icon id={terminal ? 'station' : 'gauge'} />
-        {terminal ? `${deploymentName()} · ${C.terminalKicker}` : appConfig.copy.atemschutz.title}
-      </span>
-
+      <span className="sl-glyph" aria-hidden="true"><Icon id="gauge" /></span>
+      <span className="sl-kicker"><Icon id="gauge" />{appConfig.copy.atemschutz.title}</span>
       <div className="sl-middle">
-        {terminal ? (
-          <>
-            <div className="sl-clock">{formatTime(clock)}</div>
-            <div className="sl-date">{clock.toLocaleDateString(formatLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          </>
-        ) : (
-          /* three rings on one 6s cycle, 2s apart — a breath, not a pulse. The glyph in the
-             middle is the same `gauge` standing behind the screen, at readable size. */
-          <span className="sl-ring" aria-hidden="true">
-            <i /><i /><i />
-            <Icon id="gauge" />
-          </span>
-        )}
+        {/* three rings on one 6s cycle, 2s apart */}
+        <span className="sl-ring" aria-hidden="true">
+          <i /><i /><i />
+          <Icon id="gauge" />
+        </span>
         <h2 className="sl-state">
           {C.idleTitle}
-          <small>{terminal ? C.idleHintTerminal : C.idleHintAs}</small>
+          <small>{C.idleHintAs}</small>
         </h2>
       </div>
-
-      {/* the proof that a calm screen is not a frozen one */}
       {checkedAt != null && (
         <span className="sl-checked">
           <span className="sl-blip" />
@@ -153,15 +107,13 @@ function IdleScreen({ terminal, checkedAt }: { terminal: boolean; checkedAt: num
 function Chooser({ candidates, onPick }: { candidates: StandingCandidate[]; onPick: (id: string) => void }) {
   const C = appConfig.copy.standingLink
   return (
-    <Shell>
-      <p>{C.chooseTitle}</p>
-      <p className="cv-hint">{C.chooseHint}</p>
+    <NoticePage role="status" lead={null} title={C.chooseTitle} hint={C.chooseHint}>
       <ListCard className="sl-choose">
         {candidates.map((c) => (
           <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })} onClick={() => onPick(c.id)} />
         ))}
       </ListCard>
-    </Shell>
+    </NoticePage>
   )
 }
 
@@ -181,14 +133,7 @@ function FailedCard({ reason, terminal, onRetry }: { reason: StandingFailure; te
     error: { title: CL.errorTitle, hint: CL.errorHint, canRetry: true },
   }
   const { title, hint, canRetry } = said[reason]
-  return (
-    <Shell role="alert">
-      <Icon id="warn" />
-      <p>{title}</p>
-      <p className="cv-hint">{hint}</p>
-      {canRetry && <Button onClick={onRetry}>{CL.retry}</Button>}
-    </Shell>
-  )
+  return <NoticePage title={title} hint={hint} onRetry={canRetry ? onRetry : undefined} />
 }
 
 export default function StandingApp({ token }: { token: string | null }) {
@@ -202,6 +147,7 @@ export default function StandingApp({ token }: { token: string | null }) {
   // poll loop reads it between renders and a stale closure would un-make a made choice.
   const boundRef = useRef<string | null>(null)
   const [tick, setTick] = useState(0) // manual retry / chooser pick → poll now
+  const askAgain = useCallback(() => setTick((n) => n + 1), [])
   /** start the exchange again: back to the splash, poll now (which remounts the session) */
   const retry = useCallback(() => { setState({ phase: 'opening' }); setTick((n) => n + 1) }, [])
   /* When the poll last got an answer — the «Zuletzt geprüft» the idle screen closes with.
@@ -231,9 +177,10 @@ export default function StandingApp({ token }: { token: string | null }) {
         }
         return
       }
-      // A transient failure must not tear down a running board — the next tick decides.
+      // A transient failure must not tear down a running board — the next tick decides. The waiting
+      // terminal stays up too: it says by itself when it is not current.
       if ((r.reason === 'offline' || r.reason === 'error')) {
-        setState((prev) => (prev.phase === 'ok' ? prev : { phase: 'failed', reason: r.reason }))
+        setState((prev) => (prev.phase === 'ok' || (terminal && prev.phase === 'idle') ? prev : { phase: 'failed', reason: r.reason }))
         return
       }
       setState({ phase: 'failed', reason: r.reason })
@@ -259,13 +206,23 @@ export default function StandingApp({ token }: { token: string | null }) {
     return () => { alive = false; if (timer !== undefined) clearTimeout(timer) }
   }, [tok, terminal, tick])
 
+  // Nobody sits at the terminal while it waits, so it stays lit and takes a new build by itself (while
+  // idle: monitor/useWall). During an Einsatz the app decides about the screen (IncidentWorkspace), and
+  // no build is applied. A crash starts the page again (components/ErrorBoundary).
+  useWakeLock(terminal && state.phase !== 'ok')
+  useUnattendedUpdates(terminal && state.phase === 'failed')
+
   if (state.phase === 'ok') {
     // Keyed by the Einsatz: a new resolution is a new session cookie, and the AuthProvider
     // probes /me once on mount — remounting is what makes it probe again.
     return <AuthProvider key={state.incidentId}><StandingSession terminal={terminal} onRetry={retry} /></AuthProvider>
   }
   if (state.phase === 'opening') return <Splash />
-  if (state.phase === 'idle') return <IdleScreen terminal={terminal} checkedAt={checkedAt} />
+  if (state.phase === 'idle') {
+    return terminal
+      ? <Suspense fallback={<Splash />}><TerminalScreen onAlarm={askAgain} /></Suspense>
+      : <IdleScreen checkedAt={checkedAt} />
+  }
   if (state.phase === 'choose') {
     return <Chooser candidates={state.candidates} onPick={(id) => { boundRef.current = id; setTick((n) => n + 1) }} />
   }

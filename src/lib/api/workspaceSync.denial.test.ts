@@ -624,7 +624,7 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
       putWorkspace.mockRejectedValueOnce(new ApiError(409, 'Konflikt'))
       await vi.advanceTimersByTimeAsync(SLOT_PROBE_MS)
       await vi.advanceTimersByTimeAsync(CACHE_DEBOUNCE_MS + 1_000)
-      expect(getWorkspace).toHaveBeenLastCalledWith('i1', 3)
+      expect(getWorkspace).toHaveBeenLastCalledWith('i1', 3, { rev: 3, workspace: { entities: [] } })
       expect(putWorkspace).toHaveBeenCalledTimes(2)
       const [, pushed, rev] = putWorkspace.mock.calls[1] as [string, { entities: { id: string }[] }, number]
       expect({ entities: pushed.entities, rev }).toEqual({ entities: [], rev: 4 })

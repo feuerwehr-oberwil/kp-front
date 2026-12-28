@@ -6,6 +6,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AudioPlayerSheet } from './AudioPlayerSheet'
 import type { TimelineEvent } from '../types'
+import { appConfig } from '../config/appConfig'
+
+const phone = vi.hoisted(() => ({ app: false }))
+vi.mock(import('../lib/appOrigin'), async (original) => ({ ...(await original()), get PHONE_APP() { return phone.app } }))
+vi.mock(import('../lib/deploymentConfig'), async (original) => {
+  const real = await original()
+  return { ...real, getDeploymentConfig: () => ({ ...real.getDeploymentConfig(), integrations: { sttConfigured: true } }) as ReturnType<typeof real.getDeploymentConfig> }
+})
 
 afterEach(cleanup)
 beforeAll(() => {
@@ -43,4 +51,12 @@ describe('AudioPlayerSheet · a correction', () => {
     expect(onEditSection).toHaveBeenCalledWith('s1', 'Trupp 2 rein')
     expect(document.querySelector('.ap-row-editing')).toBeNull()
   })
+})
+
+// Both stores want a person asked before a recording goes to an outside AI service.
+it.each([[false, 1], [true, 0]])('«Transkribieren»: phone app %s → %i button', (app, buttons) => {
+  phone.app = app
+  render(<AudioPlayerSheet row={memo} events={[memo]} readOnly={false} serverPeaks={false}
+    onAddEntry={vi.fn()} onAddSection={vi.fn()} onClose={vi.fn()} />)
+  expect(screen.queryAllByRole('button', { name: appConfig.copy.journal.sttTranscribe })).toHaveLength(buttons)
 })

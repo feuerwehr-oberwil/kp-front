@@ -7,8 +7,9 @@
  * ground. It adds columns of independent groups rather than stretching: Material has 2 columns
  * from 1200px and 3 from 1600px. A BOARD (Karte, Plan, Trupps, the Anwesenheit grid, Zeitplan)
  * stays full width. **Heads and toolbars are never capped.** The surface head and the search
- * line stay full surface width, with the tiles and filters at the RIGHT edge on every width (owner:
- * «keep things right aligned»). A wide head may only show more words (the measured ladder,
+ * line stay full surface width, with the tiles and filters at the RIGHT edge (owner: «keep things
+ * right aligned») – from 1920px the search FIELD stops at 760 with its filters beside it, in the
+ * head where it has the room (below · «the search on a wide screen»). A wide head may only show more words (the measured ladder,
  * `lib/pageHeadFit`), never move its tiles. The mechanism lives in `components/Surface.module.css`
  * · «cap + columns». A surface sets `--content-max` (its content box, padding excluded) on its
  * shell, only inside a `min-width` block of 1181px or more. Its scrolling body then takes
@@ -60,6 +61,12 @@
   position: absolute; inset: calc(88px + env(safe-area-inset-top) + var(--ml-push, 0px)) 16px calc(16px + var(--vv-foot, 0px)) calc(var(--rail-w) + 28px); z-index: var(--z-surface);
   display: flex;
   background: var(--app-bg); border-radius: var(--r-surface); overflow: hidden; box-shadow: var(--e4);
+}
+/* a wide screen (lib/breakpoints · WIDE_QUERY, literal as this file is composed from): the open Verlauf
+   stands beside the page (10-journal · --jr-lane), so the page ends left of it with every control in
+   reach. */
+@media (min-width: 1920px) {
+  :where(:global(:root:has(.journal-drawer)) .shell) { right: calc(16px + var(--jr-lane)); }
 }
 
 /* THE surface header (tokens · --head-*) — ONE ROW at every width (28.09.2026, owner: «fix the
@@ -136,7 +143,7 @@
    its «+» and a stepper 650px from its label. The BODY of a form or list surface therefore stops at
    the width its content needs and stands centred on the surface ground; BOARDS (Karte, Plan,
    Trupps, Anwesenheit grid, Zeitplan) stay full width.
-   ⚠️ The HEAD and the search line are NOT capped, on any surface (owner, 07.10.2026: «keep things
+   ⚠️ The HEAD and the search line are NOT capped below 1920px («keep things
    right aligned»): they stay full surface width with the tiles and the filters at the RIGHT edge,
    exactly as on a tablet. A wide head only ever gains words (the ladder unfolds them by itself,
    lib/pageHeadFit), never a new place for its tiles.
@@ -152,6 +159,32 @@
    unregistered custom property is substituted where it is USED, so this one formula is right on
    every child that reads it. */
 :where(.shell) { --content-pad-x: max(var(--page-x, var(--head-pad-x)), calc((100% - var(--content-max, 100%)) / 2)); }
+
+/* ===== The search on a wide screen ========================================================= */
+/* From 1920px (breakpoints · WIDE_QUERY, literal here: this file is composed) the field is at most
+   760px wide and its filters stand beside it. While it keeps 300px there it stands IN the head, left
+   of the view switch (Anwesenheit) or the tiles (Material); else on its own row under the head.
+   lib/pageHeadFit measures which, sets `data-fit-search` and writes `--search-filters`, the width of
+   the filters. `headSearch` is the slot in the head, `searchLine` the row. */
+:where(.headSearch) { display: none; }
+/* outside the media block: the ladder sets the attribute on a wide screen only, and a slot the query
+   hid would take the focus out of its field before the ladder can move it */
+:where(.head[data-fit-search]) { margin-bottom: 12px; }   /* the gap the search row gives otherwise */
+:where(.head[data-fit-search]) > :where(.headTitles) { flex: none; }
+:where(.head[data-fit-search]) > :where(.headSearch) {
+  display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin-left: auto;
+  flex: 0 1 calc(760px + var(--search-filters, 0px)); min-width: calc(300px + var(--search-filters, 0px));
+}
+/* one block at the right end: only the first of the two takes the free width */
+:where(.head[data-fit-search]) > :where(.headActions) + :where(.headSearch),
+:where(.head[data-fit-search]) > :where(.headSearch) + :where(.headActions) { margin-left: 0; }
+@container page (min-width: 1920px) {
+  .searchLine > :global(.ui-search) { max-width: 760px; }
+}
+/* (by hand: this file is composed, so scripts/container-fallback does not reach every copy of it) */
+@supports not (container-type: inline-size) {
+  @media (min-width: 1920px) { .searchLine > :global(.ui-search) { max-width: 760px; } }
+}
 
 /* ===== THE PAGE GRID (hill climb r21, 05.11.2026) ========================================= */
 /* A page of cards in a grid – Trupps and the Rapport, one tap apart – stands its head and its

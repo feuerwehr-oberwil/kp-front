@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AtemschutzAlarmHost } from './useAtemschutzAlarm'
 import { useTruppActions } from './useTruppActions'
 import { clocksAfterReopen, latestLifecycle } from './reopenClocks'
-import { useReopenBoundary } from './useReopenBoundary'
+import { useReopenClocks } from './useReopenClocks'
 import { objectsFromLegacy } from './tacticalObjects'
 import type { TimelineEvent, Trupp } from '../types'
 
@@ -22,8 +22,9 @@ import type { TimelineEvent, Trupp } from '../types'
 // parent's restart effect runs after the child's.
 //
 // Each Device below is IncidentWorkspace's wiring, cut down to what this is about: the Trupps in
-// state, the Verlauf rows, `alarmTrupps` off the newest boundary row, the real
-// alarm engine as a CHILD, the real `logTruppAlarmCleared`, and the restart effect in the parent.
+// state, the Verlauf rows, the real clocks and restart write (useReopenClocks) in the PARENT, so the
+// write runs after the alarm's effect, and the real alarm engine as a CHILD with the real
+// `logTruppAlarmCleared`.
 
 vi.mock('./alarm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./alarm')>()),
@@ -42,7 +43,7 @@ const crew = (): Trupp => ({
 })
 
 /** the server's rule for a derived id: the first copy stays */
-const server = { kept: new Map<string, string>(), posts: [] as { device: string; id: string; text: string }[], opened: [] as string[] }
+const server = { kept: new Map<string, string>(), posts: [] as { device: string; id: string; text: string }[], opened: [] as string[], restarts: [] as { device: string; id: string }[] }
 
 interface DeviceHandle { merge: (ts: Trupp[]) => void }
 interface DeviceProps { name: string; running: boolean; rows: TimelineEvent[]; onPeak?: (peak: number) => void }
@@ -51,8 +52,10 @@ const Device = forwardRef<DeviceHandle, DeviceProps>(function Device({ name, run
   const [trupps, setTrupps] = useState<Trupp[]>(() => [crew()])
   useImperativeHandle(ref, () => ({ merge: (ts) => setTrupps(ts) }), [])
   const boundary = useMemo(() => latestLifecycle(rows), [rows])
-  const reopened = useReopenBoundary(running, boundary)
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
+  const { alarmTrupps, ownClock } = useReopenClocks({
+    running, boundary, trupps, canWrite: true, allTrupps: trupps, setTrupps, rows,
+    logRestart: (_t, rowId) => { server.restarts.push({ device: name, id: rowId }) },
+  })
   const noop = () => {}
   const actions = useTruppActions({
     trupps, drawings: [], entities: [], objects: objectsFromLegacy([], [], {}),
@@ -67,22 +70,16 @@ const Device = forwardRef<DeviceHandle, DeviceProps>(function Device({ name, run
     logPlan: noop, emit: noop, setMode: noop, setActivePlanId: noop, setPanel: noop, setPlanFocus: noop,
     mapCenter: () => [7.53, 47.41], focusMapEntity: noop, focusMapDrawing: noop,
   })
-  // the parent's restart write (IncidentWorkspace) — declared in the PARENT, so it runs after the
-  // alarm host's effect in the same commit, exactly as on the tablet
-  useEffect(() => {
-    if (!running || boundary?.kind !== 'reopened') return
-    setTrupps((ts) => clocksAfterReopen(ts, boundary))
-  }, [running, boundary])
   return (
     <AtemschutzAlarmHost trupps={alarmTrupps} muted active={running}
-      {...(running && boundary?.kind === 'closed' ? { logHeld: true } : { logAlarm: actions.logTruppAlarm, logAlarmCleared: actions.logTruppAlarmCleared })}
+      {...(ownClock ? { logHeld: true } : { logAlarm: actions.logTruppAlarm, logAlarmCleared: actions.logTruppAlarmCleared })}
       intervalMin={5} graceSec={60} onState={(s) => onPeak?.(s.peak)} />
   )
 })
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(T0)
-  server.kept.clear(); server.posts.length = 0; server.opened.length = 0
+  server.kept.clear(); server.posts.length = 0; server.opened.length = 0; server.restarts.length = 0
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
@@ -117,6 +114,8 @@ describe('the alarm a reopen ends reads the same on every tablet, in any order',
     expect(new Set(server.posts.map((p) => p.id))).toEqual(new Set([`azcl-T1-${iso(T0)}`]))
     for (const p of server.posts) expect(p.text).toBe(want)
     expect([...server.kept.values()]).toEqual([want])
+    // …and the restart is one row under one id: C, which got A's restarted Trupps, writes none
+    expect(server.restarts).toEqual([{ device: 'A', id: 'azro-sys-reopen-T1' }, { device: 'B', id: 'azro-sys-reopen-T1' }])
   })
 
   it('a tablet that gets the reopen ROW before its Trupps carry the restart still names the restart', () => {

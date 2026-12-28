@@ -9,6 +9,8 @@ Compression: the build writes ``<file>.br`` and ``<file>.gz`` beside each text f
 takes that coding (`_precompressed`); everything else – index.html, a Range request, a
 client that takes neither – goes through `SelectiveGZipMiddleware` (app/gzip_response.py)
 as before, which passes an answer that already has a ``Content-Encoding`` untouched.
+
+Updates: ``/app-patch/<build>`` answers with what changed since that build (app/app_patches.py).
 """
 
 import asyncio
@@ -17,6 +19,7 @@ import logging
 import mimetypes
 import os
 import stat
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -26,6 +29,7 @@ from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
 from starlette.types import Scope
 
+from .app_patches import BUILD_HEADER, build_id, patch_response
 from .config import settings
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,7 @@ logger = logging.getLogger(__name__)
 _NO_CACHE_FILES = {
     "index.html",
     "sw.js",
+    "sw-app-patch.js",
     "sw-boot-timing.js",
     "sw-notify.js",
     "sw-media-cache.js",
@@ -61,7 +66,7 @@ def _cache_control(basename: str) -> str:
 _SIBLINGS = (("br", ".br"), ("gzip", ".gz"))
 
 
-def _accepted_codings(accept_encoding: str) -> set[str]:
+def accepted_codings(accept_encoding: str) -> set[str]:
     """The codings a request names with a q above 0 (`br;q=0` is a no). `*` names none, so a
     client that sends only `*` keeps today's answer."""
     codings: set[str] = set()
@@ -87,7 +92,7 @@ def _precompressed(path: str, scope: Scope) -> tuple[str, str, os.stat_result] |
     headers = Headers(scope=scope)
     if "range" in headers:
         return None
-    accepted = _accepted_codings(", ".join(headers.getlist("accept-encoding")))
+    accepted = accepted_codings(", ".join(headers.getlist("accept-encoding")))
     for coding, suffix in _SIBLINGS:
         if coding in accepted:
             try:
@@ -210,6 +215,7 @@ def mount_spa(app: FastAPI) -> None:
     if os.path.isdir(assets_dir):
         app.mount("/assets", ImmutableStaticFiles(directory=assets_dir), name="assets")
 
+    running = build_id(Path(spa_dir))
     revalidated = {name: os.path.join(spa_dir, name) for name in _NO_CACHE_FILES}
 
     @app.get("/{full_path:path}", response_model=None, include_in_schema=False)
@@ -217,9 +223,17 @@ def mount_spa(app: FastAPI) -> None:
         # Never swallow API routes.
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
+        # In here, not as a route of its own: a phone on an Einsatz-Link updates its app too, and this
+        # route is the one its session may read (auth/incident_link).
+        if full_path.startswith("app-patch/"):
+            takes_gzip = "gzip" in accepted_codings(", ".join(request.headers.getlist("accept-encoding")))
+            return await patch_response(full_path.removeprefix("app-patch/"), Path(spa_dir), takes_gzip=takes_gzip)
         built = revalidated.get(full_path)
         if built is not None and os.path.isfile(built):
-            return await asyncio.to_thread(_revalidated, request, built)
+            answer = await asyncio.to_thread(_revalidated, request, built)
+            if full_path == "index.html":
+                answer.headers[BUILD_HEADER] = running
+            return answer
         # Serve a real file if it exists (favicon, plans, leitungskataster, …), but only
         # if it resolves to within spa_dir — never let "../" escape the build directory.
         candidate = os.path.abspath(os.path.join(spa_dir, full_path))

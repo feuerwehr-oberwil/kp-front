@@ -18,6 +18,7 @@ each on its own, and `heal()` when the weather passes:
     tenant.fail_download("dorfmatt/modul2.pdf")    # a 429 on ONE file
     tenant.fail_listing("dorfmatt")                # the walk dies half way down
     tenant.fail_delta(503)                         # the change feed, not the walk
+    tenant.throttle(2, retry_after=0)              # the next two requests answer 429
 """
 
 from __future__ import annotations
@@ -68,6 +69,8 @@ class FakeTenant:
     listing_status: dict[str, int] = field(default_factory=dict)
     #: {file path: status} — one file the storage host refuses while the listing is fine
     download_status: dict[str, int] = field(default_factory=dict)
+    #: the `Retry-After` of each request still to be answered with a 429, whatever it asks for
+    throttled: list[int] = field(default_factory=list)
     #: every URL this tenant was asked for, in order — the tests assert on shape, not counts
     seen: list[str] = field(default_factory=list)
 
@@ -116,11 +119,16 @@ class FakeTenant:
         """One file the storage host refuses. The listing still names it, with its eTag."""
         self.download_status[path] = status
 
+    def throttle(self, requests: int, *, retry_after: int) -> None:
+        """The tenant answers the next `requests` requests with 429 and a stated wait."""
+        self.throttled = [retry_after] * requests
+
     def heal(self) -> None:
         """The weather passes: every injected failure is over, the data is unchanged."""
         self.delta_status = None
         self.listing_status.clear()
         self.download_status.clear()
+        self.throttled.clear()
         self.auth_ok = True
 
     # --- the transport ------------------------------------------------------------------
@@ -133,6 +141,11 @@ class FakeTenant:
         url = str(request.url)
         self.seen.append(url)
         path = urlsplit(url).path
+
+        if self.throttled:
+            response = _fails(429, "the request")
+            response.headers["Retry-After"] = str(self.throttled.pop(0))
+            return response
 
         if path.endswith("/oauth2/v2.0/token"):
             if not self.auth_ok:

@@ -1,9 +1,8 @@
 // The base map of the app's small pick-a-place maps – PlanPicker's object mini-map and the intake's
 // «Standort auf Karte setzen» (components/MapPicker). Moved here from PlanPicker (sweep 30.10.2026
 // #5) so the two cannot drift: the same base layer the Lagekarte draws, its dark raster at night.
-import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from './basemapLabels'
+import { MAP_GLYPHS, LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from './basemapLabels'
 import { cartoRasterTiles, withCartoLabelsBaked } from './carto'
-import { MAP_GLYPHS } from './mapView'
 import { vectorBaseStyle } from './swissMap'
 import { defaultLayers } from './workspace'
 

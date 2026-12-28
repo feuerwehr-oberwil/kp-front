@@ -29,7 +29,7 @@ function makeDeps(entities: Entity[], drawings: Drawing[], over: Partial<UseMapA
   let doc = { entities, drawings } as unknown as Doc
   const given = {
     entities, drawings, doc, tacticalLocked: false, liveIds: new Set<string>(), selectedId: null, editNoteId: null,
-    planDocs: [], trupps: [], objects: [], selectedDrawIds: [], selectedEntityIds: [], mode: 'map' as const,
+    planDocs: [], trupps: [], objects: [], selectedDrawIds: [], selectedEntityIds: [], mapShown: true, keyMode: 'map' as const,
     commit: vi.fn((u: (d: Doc) => Doc) => { doc = u(doc) }),
     emit: vi.fn(),
     log: vi.fn(),

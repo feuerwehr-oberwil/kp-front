@@ -255,7 +255,7 @@ export function KartePanel(p: {
         <Quiet>{empty ? C.pinEmpty : C.pinNote}</Quiet>
         {sel.onBuilding && (
           <ListCard>
-            <ListRow lead={<Icon id="footprint" />} title={C.pinBuilding} sub={C.pinBuildingSub} onClick={p.onPinBuilding} />
+            <ListRow lead={<Icon id="footprint" />} title={C.pinBuilding} sub={<PinHazards reg={p.register} />} className={s.pinBuilding} onClick={p.onPinBuilding} />
           </ListCard>
         )}
         <Nearby rows={p.nearby} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
@@ -291,6 +291,14 @@ export function KartePanel(p: {
       {actions}
     </section>
   )
+}
+
+/** The second line of a point's «Gebäude an diesem Punkt»: the register's dangers once it names some,
+ *  else what the row opens – also while it is asked, offline and without an answer. */
+function PinHazards({ reg }: { reg: RegisterState }) {
+  const hazards = buildingChips(reg.info).filter((c) => c.hazard)
+  if (!hazards.length) return appConfig.copy.karte.pinBuildingSub
+  return <span className={s.pinHazards}><Icon id="warn" />{hazards.map((c) => c.text).join(' · ')}</span>
 }
 
 /** The register did not answer: THE form warning, amber (nothing is blocked – the Karte still works),

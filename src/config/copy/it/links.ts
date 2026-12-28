@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -32,6 +32,41 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     unavailable: 'Questo intervento non è raggiungibile al momento. Ricarica la pagina appena hai di nuovo rete.',
     invalidHintShared: 'Chiedere un nuovo link al PC.',
   },
+  monitor: {
+    coming: 'vengono',
+    notComing: 'non vengono',
+    noAnswers: 'Ancora nessuna risposta',
+    justNow: 'Allarme appena ricevuto',
+    minutesAgo: 'Allarme {n} min fa',
+    since: 'Allarme alle {time}',
+    exercise: 'Esercizio',
+    order: 'Ordine di uscita',
+    others: 'Altri allarmi',
+    noPlace: 'Nessun luogo sulla carta',
+    station: 'Caserma',
+    routeSource: 'Percorso: OpenStreetMap, senza le chiusure',
+    noMap: 'Carta non disponibile',
+    restarting: 'Lo schermo si riavvia …',
+    idle: 'Nessun intervento in corso',
+    stillOpen: 'Ancora aperto in KP Front: {names}',
+    feedLost: 'Nessuna connessione a {source} dalle {time}',
+    feedNever: 'Nessuna connessione a {source}',
+    news: 'Messaggi',
+    newsOf: 'Messaggio {n} di {total}',
+    pathDown: 'Allarme guasto: gli allarmi forse non arrivano qui',
+    pathDownHint: 'Controllare il pager',
+    pathDegraded: 'Allarme limitato',
+    pathUnknown: 'Stato dell’allarme sconosciuto',
+    now: 'Adesso',
+    wind: 'km/h vento',
+    gusts: 'Raffiche {n}',
+    weatherSource: 'Meteo: Open-Meteo',
+    events: 'Prossimi appuntamenti',
+    today: 'Oggi',
+    tomorrow: 'Domani',
+    stale: 'Nessuna connessione dalle {time} – questo schermo non è aggiornato',
+    notEnrolledHint: 'Nell’amministrazione, sotto «Connessioni», aprire su questo dispositivo il link di configurazione del terminale di caserma. Poi aprire l’indirizzo /monitor.',
+  },
   standingLink: {
     idleTitle: 'Nessun intervento in corso',
     // una frase per superficie (09.09., vedi de/links.ts)
@@ -42,11 +77,11 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     chooseTitle: 'Più interventi in corso',
     chooseHint: 'Scegli quale intervento deve mostrare questo schermo.',
     notEnrolledTitle: 'Questo dispositivo non è configurato come terminale di caserma.',
-    notEnrolledHint: 'Nell\'amministrazione, sotto «Link e accessi», generare il link di configurazione e aprirlo su questo dispositivo.',
+    notEnrolledHint: 'Nell\'amministrazione, sotto «Connessioni», generare il link di configurazione e aprirlo su questo dispositivo.',
     asInvalidTitle: 'Questo codice per la protezione respiratoria non è più valido.',
     asInvalidHint: 'Il codice è stato rinnovato. Stampare il codice QR attuale nell\'amministrazione e appenderlo.',
     disabledTitle: 'Questa funzione non è attivata.',
-    disabledHint: 'L\'amministrazione può attivarla sotto «Link e accessi».',
+    disabledHint: 'L\'amministrazione può attivarla sotto «Connessioni».',
   },
   sharePosition: {
     askTitle: 'Condividere la tua posizione?',

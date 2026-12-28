@@ -115,13 +115,6 @@
 }
 .adm-side-group { margin-bottom: 10px; }
 .adm-side-group:last-child { margin-bottom: 0; }
-/* A navigation disclosure is a native summary, not a ListRow: it opens links without
-   pretending to select a page. Its visual family stays the existing sidebar's. */
-summary.adm-side-item { list-style: none; }
-summary.adm-side-item::-webkit-details-marker { display: none; }
-summary.adm-side-item .adm-side-ic:last-child { margin-left: auto; }
-details[open] > summary.adm-side-item .adm-side-ic:last-child { transform: rotate(180deg); }
-.adm-side-list.adm-side-pages { padding-left: var(--sp-4); }
 .adm-save-alert:empty { display: none; }
 .adm-save-alert { flex: 0 0 auto; padding: 0 var(--sp-4) var(--sp-3); background: var(--surface); }
 .adm-save-alert .adm-autosave { font-size: var(--fs-1); font-weight: var(--fw-medium); white-space: normal; flex-wrap: wrap; max-width: 100%; }
@@ -185,6 +178,15 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-h1 { font: var(--head-title); margin: 4px 0 4px; }
 .adm-h1 .adm-tip { margin-left: 7px; }
 .adm-h1 .adm-tip-trigger { width: 20px; height: 20px; font-size: 15px; }
+/* the pages of one area */
+.adm-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-soft); }
+.adm-tabs a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-ctl);
+  font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); text-decoration: none;
+}
+.adm-tabs a:hover { background: var(--ink-5); }
+.adm-tabs a.on { background: var(--blue-12); color: var(--ink); }
+
 /* the sentence under the page title. Held to a readable measure: across the full 1180px
    content column it ran to ~140 characters a line, which is twice what an eye tracks — the
    same reason `.adm-hint` inside a card stops at 62ch. */
@@ -289,6 +291,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   padding: 20px 22px 22px;
 }
 .adm-card + .adm-card { margin-top: 20px; }
+.adm-editor > .adm-card + .adm-card { margin-top: 0; } /* the column's gap spaces them */
 .adm-card-head { margin-bottom: 16px; }
 /* A card-level control (a filter toggle, one «Hinzufügen») sits at the end of the title line, with
    the caption dropping to a full-width line beneath both — so the control keeps the same place
@@ -301,6 +304,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    the action, so a full-width caption pushed the action onto a THIRD line — title, sentence,
    lone button. Visual order only; the head still reads title → caption → control. */
 .adm-card-head:has(.adm-card-act) > .adm-card-cap { flex-basis: 100%; margin-top: 0; order: 1; }
+/* without a title the caption is the line the control stands on */
+.adm-card-head:has(.adm-card-act):not(:has(.adm-card-title)) > .adm-card-cap { flex: 1 1 240px; order: 0; align-self: center; }
 /* `margin-left: auto`, not the head's `space-between` alone: a card with an action but NO title
    (a single-card page leans on the page head — ui · Card) has the action as the head's only item,
    and space-between would park it on the left. The rule is «the control is right-aligned», in
@@ -330,8 +335,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-field-hint { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 
 .adm-input {
-  width: 100%; box-sizing: border-box; min-height: var(--tap);
-  padding: 9px 12px;
+  width: 100%; box-sizing: border-box; min-height: var(--ctl-h, var(--tap));
+  padding: 6px 12px;
   border: 1px solid var(--border); border-radius: var(--r-ctl);
   background: var(--fill-soft); color: var(--ink);
   font: var(--fw-medium) 13.5px var(--body); outline: none;
@@ -370,47 +375,29 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-hint { margin: 6px 0 2px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); max-width: 62ch; }
 
 /* ── the settings table (ui.tsx · SettingsSheet / SettingsGroup / SettingRow) ──────────────────
-   One row per setting: Einstellung | Wert | Standard | ⓘ. The explanatory prose that used to
-   stand under each field now lives in the row's ⓘ, which is what makes the page scannable.
+   One row per setting: Einstellung ⓘ (its hint under it) | Wert, then its Standard. The prose
+   lives in the ⓘ, which is what makes the page scannable.
 
-   ⚠️ NOT a <table>: the row is a <label> so it keeps wrapping its own control, and a <label>
-   cannot span two <td>s (see ui.tsx). It is `display: contents`, so its CELLS carry the
-   hairline and the hover — the row box itself paints nothing at all. */
+   EVERY control on every settings page wears `--ctl-h` and, on its own in a row, `--field`, so a
+   page reads as one column of values. A finger gets `--tap`, a mouse 36px.
+
+   ⚠️ NOT a <table>: the row is `display: contents`, so its CELLS carry the hairline and the
+   hover — the row box itself paints nothing at all. */
+.adm { --ctl-h: var(--tap); --field: 420px; }
+@media (pointer: fine) { .adm { --ctl-h: 36px; } }
 .adm-sheet { padding: 0; overflow: visible; }
 .adm-sheet .adm-card-head { margin: 0; padding: 16px 18px 13px; border-bottom: 1px solid var(--border-soft); }
 /* ⚠️ `stretch`, never `center`. The cells ARE the row — they carry its hairline and its hover —
    so a centred cell that is shorter than the track draws its border across the middle of the row
    and leaves the hover tint in a band. One wrapping label, or a swatch row, was enough to break
    the line. Each cell centres its own content instead (`.adm-set-row > *` below). */
-/* ⚠️ The Wert column is the one somebody TYPES in, so it gets a real share of the row, not the
-   240px leftover it started with — at 240px a URL, a Textbaustein or a prefill template had to
-   leave the table altogether to be readable, which is how half the settings ended up on their
-   own full-width line under their label instead of in a column. `min(400px, 42%)` is both
-   halves of that: it stops growing at 400px on a wide page (a Zahl in a 600px box is comic),
-   and it yields proportionally on a narrow one rather than squeezing the Einstellung column
-   down to two words. */
-/* ⚠️ Einstellung has a FLOOR and Standard has a CEILING, and neither is decoration. Standard
-   was the only intrinsic track (`minmax(0, auto)`), so a `span` row — whose control takes
-   `2 / -2`, i.e. Wert AND Standard — handed its whole max-content surplus to Standard. Standard
-   ballooned, the free space the `1fr` lives on went to zero, and Einstellung collapsed to 0px
-   for EVERY row of that sheet, the labels spilling visibly over the value cells (Rapport's
-   chip lists, Anbindungen' key rows). `fit-content` caps what a span row can push into
-   Standard — 180px is well past the widest «#e8392b · geändert» — and the `160px` floor means
-   the label column keeps its width even if something one day exceeds that cap. */
+/* Both tracks are bounded by themselves, never by their content: a wide control wraps in its own
+   cell and cannot starve the labels. */
 .adm-settings {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(200px, min(400px, 42%)) fit-content(180px) 34px;
+  grid-template-columns: minmax(150px, 260px) minmax(0, 1fr);
   align-items: stretch;
 }
-/* ⚠️ Still FOUR tracks, though the Standard column and the column header are gone (UI sweep
-   07.10.2026, E5) and the shipped default now stands inside the value cell. The third track is
-   the room a `span` row grows into: Anbindungen's «nicht gesetzt» pill + key box + Speichern
-   need Wert plus up to 180px to sit on one line. With three tracks a span row had only the Wert
-   column and every key row stacked to twice its height. On a plain row the ⓘ cell spans the
-   third track AND its own, so the row's hairline runs unbroken (the cells carry it); a span row's
-   control takes the third track and its ⓘ only the last one. No span row on a sheet → 0px. */
-.adm-settings .adm-set-info { grid-column: -3 / -1; }
-.adm-settings .adm-set-row.span > .adm-set-info { grid-column: -2 / -1; }
 
 /* group divider (Funk · Atemschutz – Druck …). Also the head of ONE RECORD in a list editor
    («Gr. 2», «TLF 1», a Formular) — same shape, plus the row's own action on the right. */
@@ -428,22 +415,22 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    the pointing: the Kommandant fills this page in with a finger on an iPad, and `--tap` is the
    floor there (ui-conventions › Touch). */
 @media (pointer: fine) {
-  .adm-set-grp-act .adm-formlink-x { width: 32px; height: 32px; }
+  .adm-set-grp-act .adm-formlink-x { width: var(--ctl-h); height: var(--ctl-h); }
 }
 .adm-set-grp-act .adm-confirm { text-transform: none; letter-spacing: normal; }
 
 /* one setting */
 .adm-set-row { display: contents; }
 .adm-set-row > * {
-  padding: 5px 8px; min-height: var(--tap);
-  display: flex; align-items: center; gap: 7px;
+  padding: 7px 8px; min-height: calc(var(--ctl-h) + 14px);
+  display: flex; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--border-soft);
 }
-/* wraps to a second line («Schrittweite (min)») rather than widening the column — and
-   `min-width: 0` so the flex cell yields instead of forcing the track open. NO `overflow:
-   hidden` here: the label has to be readable in full, on two lines if that is what it takes. */
-.adm-set-lbl { padding-left: 18px; flex-wrap: wrap; min-width: 0; }
-.adm-set-info { padding-right: 14px; justify-content: flex-end; }
+/* wraps to a second line («Schrittweite (min)») rather than widening the column; the hint takes a
+   line of its own under the name */
+.adm-set-lbl { padding-left: 18px; flex-wrap: wrap; min-width: 0; align-content: center; gap: 0 7px; }
+.adm-set-lbl > .adm-field-hint { flex: 1 0 100%; }
+.adm-set-ctl { padding-right: 18px; }
 @media (hover: hover) {
   .adm-set-row:hover > * { background: color-mix(in srgb, var(--ink) 3.5%, transparent); }
 }
@@ -452,31 +439,13 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-set-name { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
 /* the Standard note is empty on every row that still runs on the shipped value — it speaks
    only for a deviation, which is the whole reason it can sit there without adding noise */
-.adm-set-std { font: var(--fw-medium) 11.5px var(--mono); color: var(--amber-strong); white-space: nowrap; }
+.adm-set-std { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--amber-strong); white-space: nowrap; }
 .adm-set-std:empty { display: none; }
-/* ⚠️ The Wert cell WRAPS. It is a flex row (`.adm-set-row > *` above), and a non-wrapping flex
-   row's max-content width is every child laid out on ONE line — which on a `span` row is exactly
-   the surplus the grid then pushes into the Standard column. Wrapping (plus `min-width: 0`)
-   makes that contribution shrinkable, so a chip list or a Speichern/Löschen pair can never
-   starve the Einstellung column. */
+/* wraps, so a chip list or a Speichern/Löschen pair stays inside its cell */
 .adm-set-ctl { flex-wrap: wrap; min-width: 0; }
-.adm-set-ctl > .adm-input,
-.adm-set-ctl > .adm-color-row,
-.adm-set-ctl > .adm-combo,
-.adm-set-ctl > .adm-select { width: 100%; }
-/* a number is sized to a number: «11» in a 380px box read as a form field nobody had filled
-   in. 10 characters of the mono face covers every doctrine and Rapport value. */
-.adm-set-ctl > .adm-input.adm-input-num { width: calc(10ch + 28px); flex: none; }
-/* A control in the table is a table control: `.adm-input`'s 44px is a gloved-tap floor, and at
-   44 per row the table is a stack of cards again — which is the thing this layout set out to
-   stop being.
-   ⚠️ Only where a fine pointer is doing the pointing. `.adm-input` carries `min-height: var(--tap)`
-   itself and NOTHING in 20-touch-floors.css puts it back, so lowering it unconditionally would
-   hand an iPad 34px targets on the one screen a Kommandant fills in with a finger. */
-@media (pointer: fine) {
-  .adm-set-ctl .adm-input { min-height: 34px; padding: 6px 10px; }
-  .adm-set-row > * { min-height: 40px; }
-}
+.adm-set-ctl > :is(.adm-input:not(textarea), .adm-combo, .adm-select) { flex: 0 1 var(--field); width: var(--field); max-width: 100%; }
+/* a number is sized to a number: «11» in a 420px box read as a form field nobody had filled in */
+.adm-set-ctl > .adm-input.adm-input-num { width: 120px; flex: none; }
 
 /* a row whose «value» is a sentence the page computed, not something to type (Rapport ·
    Beispiel) — same column, no input chrome */
@@ -485,18 +454,14 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    inputs above it rather than floating in the middle of an empty cell. */
 .adm-set-check { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); cursor: pointer; }
 
-/* ⚠️ A control that cannot live in the Wert column alone and must not scroll sideways to hide
-   the rest of itself — the Truppfarben swatches, a chip list, a long URL, a textarea. It takes
-   the Wert column and WRAPS; the ⓘ stays in its own column, so the row still reads as a row.
-   `2 / -2` = «everything but the ⓘ». */
-.adm-set-row.span > .adm-set-ctl { grid-column: 2 / -2; }
+/* A control that is wider than a field — swatches, a chip list, a textarea — takes the whole Wert
+   column and wraps in it. */
 .adm-set-row.span > .adm-set-ctl > * { min-width: 0; }
 /* ⚠️ …and a textarea row is TALL, so its label must not float in the middle of 360px of empty
    column. Everything else on the row lines up with the first line of the box instead — which is
    where the reader's eye already is. `:has(textarea)` rather than a prop: «tall» is a fact about
    the control, and a caller should not have to declare it a second time. */
-.adm-set-row.span:has(textarea) > .adm-set-lbl,
-.adm-set-row.span:has(textarea) > .adm-set-info { align-items: flex-start; padding-top: 11px; }
+.adm-set-row.span:has(textarea) > .adm-set-lbl { align-content: flex-start; padding-top: 14px; }
 /* a control that is more than one box — a textarea and the chips that write into it, a URL and
    the preview under it. They stack, full width of the span, instead of racing each other for
    the same line. */
@@ -505,10 +470,6 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 /* two controls sharing one cell — a field and the bin that deletes its row */
 .adm-set-inline { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .adm-set-inline > .adm-input { flex: 1 1 auto; min-width: 0; }
-@media (pointer: fine) {
-  .adm-set-inline > .adm-formlink-x { width: 34px; height: 34px; }
-}
-
 /* a list editor's «+ hinzufügen», sitting in the table rather than under it */
 .adm-settings .adm-formlink-add { margin-top: 0; }
 /* ⚠️ …and a record's fields are ROWS of the same grid now, so the old card chrome around them
@@ -529,15 +490,12 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 /* an action row inside a note already has the note's padding — its card-era bottom margin
    would add a second gap above the hairline */
 .adm-set-note .adm-actions { margin-bottom: 0; }
+/* the row's CELLS, never what stands in a note: a button there lost its bottom edge */
 .adm-settings > *:last-child,
-.adm-settings > *:last-child > * { border-bottom: 0; }
+.adm-settings > .adm-set-row:last-child > * { border-bottom: 0; }
 
-/* No narrower grid between the phone and the desktop: the column that used to be dropped here
-   (Standard) is gone, and the track that replaced it is what keeps a key row — pill, box,
-   Speichern — on one line on a portrait iPad. Below the phone breakpoint the control moves
-   under its label, so a 13-character label never squeezes the value box into two characters. */
-/* ⚠️ …and below the phone breakpoint it stops being a table at all: the row becomes a flex
-   block (label + ⓘ on one line, control under them). NOT a narrower grid — `order` cannot
+/* ⚠️ Below the phone breakpoint it stops being a table at all: the row becomes a flex
+   block (label, control under it). NOT a narrower grid — `order` cannot
    reshuffle one row's cells without reshuffling every group divider with them, because a
    `display: contents` row's cells are the GRID's items, not the row's. */
 @media (max-width: 560px) {
@@ -549,12 +507,9 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   .adm-set-row > * { border-bottom: 0; min-height: 0; padding: 3px 18px; }
   /* the tall-row rule above is a COLUMN rule — here the label already stands on its own line
      over its control, so nothing needs lining up with a textarea's first line */
-  .adm-set-row.span:has(textarea) > .adm-set-lbl,
-  .adm-set-row.span:has(textarea) > .adm-set-info { align-items: center; padding-top: 3px; }
-  .adm-set-lbl { flex: 1 1 auto; }
-  .adm-set-info { flex: 0 0 auto; }
-  .adm-set-ctl { order: 3; flex: 1 0 100%; }
-  .adm-set-ctl .adm-input:not(.adm-input-num) { width: 100%; }
+  .adm-set-row.span:has(textarea) > .adm-set-lbl { padding-top: 3px; }
+  .adm-set-lbl, .adm-set-ctl { flex: 1 0 100%; }
+  .adm-set-ctl > :is(.adm-input:not(textarea, .adm-input-num), .adm-combo, .adm-select) { flex-basis: 100%; }
 }
 /* ── inline records (ui.tsx · InlineRecords / InlineRecord) ──────────────────────────────────
    One row per record, the column names once on top (see ui.tsx). The rows are `display:
@@ -562,7 +517,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    `auto` so an armed «Löschen?» confirm can widen it without pushing a field out. */
 .adm-irecs {
   display: grid;
-  grid-template-columns: repeat(var(--irec-cols, 2), minmax(0, 1fr)) auto;
+  grid-template-columns: var(--irec-tracks) auto;
   gap: 8px 10px; align-items: center;
 }
 .adm-irec-head, .adm-irec { display: contents; }
@@ -578,10 +533,10 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .adm-irec-act { display: flex; align-items: center; justify-content: flex-end; }
-@media (pointer: fine) {
-  .adm-irec-act .adm-formlink-x { width: 34px; height: 34px; }
-}
 .adm-irec-act .adm-confirm { text-transform: none; letter-spacing: normal; }
+/* the segmented choice in a record row is a control of the same height */
+.adm-irec-cell > .useg { flex-wrap: nowrap; }
+.adm-irec-cell .useg-btn { min-height: calc(var(--ctl-h) - 6px); padding-block: 4px; }
 .adm-irec-note { grid-column: 1 / -1; margin-top: -2px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .adm-irec-note .adm-set-note { padding: 8px 12px; border-bottom: 0; border-radius: var(--r-sm); }
 /* a phone has no room for columns: each record stacks as a small card, captions back on */
@@ -594,7 +549,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end;
     padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm);
   }
-  .adm-irec-cell { grid-column: 1; }
+  .adm-irec-cell { grid-column: 1 / -1; }
+  .adm-irec-cell:first-child { grid-column: 1; }
   .adm-irec-act { grid-column: 2; grid-row: 1; align-self: start; }
   .adm-irec-lbl {
     position: static; width: auto; height: auto; overflow: visible; clip-path: none;
@@ -634,7 +590,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 /* one record */
 .adm-rec {
   display: grid;
-  grid-template-columns: minmax(0, 180px) minmax(0, 1fr) var(--rec-info-w, 28px);
+  grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
   align-items: stretch;
   border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden;
   background: var(--surface);
@@ -656,38 +612,26 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-rec-meta { font: var(--fw-medium) 11.5px/1.35 var(--mono); color: var(--ink-faint); overflow-wrap: anywhere; }
 /* the record's own control sits at the RIGHT edge of the head line, whatever the name's length */
 .adm-rec-act { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-@media (pointer: fine) {
-  .adm-rec-act .adm-formlink-x { width: 32px; height: 32px; }
-}
 .adm-rec-act .adm-confirm { text-transform: none; letter-spacing: normal; }
 
-/* the three columns of a record's rows */
+/* the two columns of a record's rows */
 .adm-rec > .adm-set-row > .adm-set-lbl { grid-column: 1; padding-left: 12px; }
 .adm-rec > .adm-set-row > .adm-set-ctl { grid-column: 2; }
-.adm-rec > .adm-set-row > .adm-set-info { grid-column: 3; padding-right: 8px; }
-/* a record has no Standard — the cell SettingRow always writes simply does not take part */
+/* a record has no Standard */
 .adm-rec .adm-set-std { display: none; }
-/* ⚠️ …and `span` therefore has nothing extra to take: without this the global `2 / -2` would
-   reach into the ⓘ. A span row still means «this control is tall or wide» — it keeps the whole
-   Wert column instead of the cap below. */
-.adm-rec > .adm-set-row.span > .adm-set-ctl { grid-column: 2; }
-.adm-rec > .adm-set-row:not(.span) > .adm-set-ctl > .adm-input,
-.adm-rec > .adm-set-row:not(.span) > .adm-set-ctl > .adm-color-row,
-.adm-rec > .adm-set-row:not(.span) > .adm-set-ctl > .adm-combo,
-.adm-rec > .adm-set-row:not(.span) > .adm-set-ctl > .adm-select { max-width: 440px; }
 
 /* a note the RECORD makes (a validation line, its own action row) takes the card's full width */
 .adm-rec > .adm-set-note { grid-column: 1 / -1; padding: 10px 12px; }
 /* the last line in a card carries no hairline — the card's own border closes it */
 .adm-rec > *:last-child,
-.adm-rec > *:last-child > * { border-bottom: 0; }
+.adm-rec > .adm-set-row:last-child > * { border-bottom: 0; }
 /* the dashed «hinzufügen» row closes the list, or one record's own rows — the flex gap of
    `.adm-records` and the card's hairlines already space it */
 .adm-records .adm-formlink-add { margin-top: 0; }
 .adm-rec > .adm-set-note > .adm-formlink-add { margin-top: 0; }
 
 @media (max-width: 900px) {
-  .adm-rec { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) var(--rec-info-w, 28px); }
+  .adm-rec { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); }
   .adm-records { padding: 12px 14px 14px; }
 }
 /* ⚠️ Below the phone breakpoint a row stops being a row at all — the `.adm-set-row` flex rule in
@@ -735,7 +679,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    (ConfirmButton, A1), and its armed state is the red one. It was a borderless glyph that only
    showed itself on hover, which a tablet never has — the outline is what makes it a control.
    `.mv` is the same square for the reorder chevrons beside a bin (Objektfarben), unframed. */
-.adm-formlink-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap);
+.adm-formlink-x { flex: none; display: grid; place-items: center; width: var(--ctl-h, var(--tap)); height: var(--ctl-h, var(--tap));
   padding: 0; cursor: pointer; border: 1px solid var(--border); border-radius: var(--r-ctl);
   background: var(--surface); color: var(--ink-dim); }
 .adm-formlink-x.mv { border-color: transparent; background: transparent; color: var(--ink-faint); }
@@ -782,16 +726,21 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-formlink-add:disabled { opacity: var(--disabled); cursor: default; }
 .adm-formlink-add .i { width: 16px; height: 16px; }
 
-/* color field */
-.adm-color-row { display: flex; align-items: center; gap: 10px; }
-.adm-color-swatch {
-  flex: 0 0 auto; width: var(--tap); height: var(--tap); padding: 0;
-  border: 1px solid var(--border); border-radius: var(--r-ctl);
-  background: var(--surface); cursor: pointer;
-}
-.adm-color-swatch::-webkit-color-swatch-wrapper { padding: 4px; }
-.adm-color-swatch::-webkit-color-swatch { border: none; border-radius: var(--r-sm); }
-.adm-color-row .adm-input { flex: 1; }
+/* colour field (ui · ColorField): the swatch stands inside the box; the native picker lies over it */
+.adm-colorfield { display: flex; align-items: center; gap: 9px; padding: 0 4px 0 10px; min-width: 0; }
+.adm-colorfield:focus-within { border-color: var(--blue); background: var(--surface); }
+.adm-color-swatch { position: relative; flex: none; width: 18px; height: 18px; border-radius: 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
+.adm-color-swatch > input { position: absolute; inset: calc((18px - var(--ctl-h, var(--tap))) / 2) -9px; width: 36px; height: var(--ctl-h, var(--tap));
+  padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.adm-color-swatch:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+.adm-color-text { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; }
+.adm-color-text::placeholder { color: var(--ink-faint); }
+/* a chosen named colour is a value, not a hint */
+.adm-color-text.named::placeholder { color: var(--ink); opacity: 1; }
+.adm-color-more { flex: none; display: grid; place-items: center; width: 28px; height: calc(var(--ctl-h, var(--tap)) - 4px); padding: 0;
+  border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-faint); cursor: pointer; }
+.adm-color-more .i { width: 16px; height: 16px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Read-only config viewers — Symbole, Kartenebenen, Objektpläne
@@ -969,7 +918,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-select { position: relative; }
 .adm-select-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; box-sizing: border-box; min-height: var(--tap); padding: 9px 12px;
+  width: 100%; box-sizing: border-box; min-height: var(--ctl-h, var(--tap)); padding: 6px 12px;
   border: 1px solid var(--border); border-radius: var(--r-ctl);
   background: var(--fill-soft); color: var(--ink);
   font: var(--fw-medium) 13.5px var(--body); text-align: left; cursor: pointer;
@@ -1088,7 +1037,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
    ordinary inline buttons: `.adm-int-btn` = neutral secondary, `.adm-save-btn` = the one
    accent-filled primary action per form. */
 .adm-int-btn {
-  flex: 0 0 auto; min-height: var(--tap); padding: 8px 14px; font-size: var(--fs-1);
+  flex: 0 0 auto; min-height: var(--ctl-h, var(--tap)); padding: 6px 14px; font-size: var(--fs-1);
   /* the shared .btn transition omits border-color, so the hover border would snap while the
      background fades — restate it here so the whole hover animates as one clean motion */
   transition: background .16s var(--ease), border-color .16s var(--ease), transform .12s var(--ease);
@@ -1096,7 +1045,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-int-btn:disabled { opacity: var(--disabled); cursor: default; }
 
 .adm-save-btn {
-  flex: 0 0 auto; min-height: var(--tap); padding: 9px 18px; font-size: var(--fs-1);
+  flex: 0 0 auto; min-height: var(--ctl-h, var(--tap)); padding: 6px 18px; font-size: var(--fs-1);
   /* THE primary fill (28.09.2026) — blue now means «chosen» (01-tokens · --sel) */
   color: var(--on-btn-primary); background: var(--btn-primary); border: 1px solid var(--btn-primary);
   transition: background .16s var(--ease), border-color .16s var(--ease), transform .12s var(--ease);
@@ -1106,9 +1055,12 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 }
 .adm-save-btn:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 
+/* the third button of an edited row (Abbrechen, Löschen): words only until it is pointed at */
+.btn.adm-quiet-btn { padding-inline: 10px; border-color: transparent; background: none; }
+
 /* destructive secondary (Deaktivieren): red-tinted, never the visual primary */
 .adm-danger-btn {
-  flex: 0 0 auto; min-height: var(--tap); padding: 8px 14px; font-size: var(--fs-1);
+  flex: 0 0 auto; min-height: var(--ctl-h, var(--tap)); padding: 6px 14px; font-size: var(--fs-1);
   /* THE delete look (01-tokens · --del-*, 28.09.2026): outline on the surface */
   color: var(--del-ink); border: 1px solid var(--del-edge); background: var(--surface);
   transition: background .16s var(--ease), border-color .16s var(--ease), transform .12s var(--ease);
@@ -1497,17 +1449,11 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   :is(.adm-h1, .adm-card-title, .adm-set-grp) .adm-tip-trigger::before { top: calc(100% + 6px - var(--tap)); bottom: -6px; }
   .adm-card-title > .adm-tip { margin-right: var(--sp-1); }
   .adm-irec-h, .lnk-rec-name { min-height: var(--tap); }
-  .adm-rec { --rec-info-w: var(--tap); }
-  .adm-rec > .adm-set-row > .adm-set-info { justify-content: center; padding-inline: 0; }
   .adm-editor-state .adm-tip-trigger::before { left: -22px; right: -4px; }
 }
 @media (pointer: coarse) and (max-width: 560px) {
   .adm-set-row .adm-tip-trigger::before { top: calc(100% + 6px - var(--tap)); bottom: -6px; }
   .adm-set-grp:has(.adm-tip) { padding-bottom: var(--sp-5); }
-  .adm-rec > .adm-set-row > .adm-set-info { flex-basis: var(--tap); }
-}
-@media (pointer: coarse) and (min-width: 561px) {
-  .adm-settings .adm-set-row.span:not(.adm-rec > *) > .adm-set-info .adm-tip-trigger::before { left: -10px; right: -16px; }
 }
 @media (hover: hover) {
   .adm-tip-trigger:hover { color: var(--blue-strong); }
@@ -1585,7 +1531,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 
 
 /* ── focus-visible rings on every admin control ───────────────────────────── */
-.adm-side-item:focus-visible, .adm-navtoggle:focus-visible, .adm-input:focus-visible, .adm-color-swatch:focus-visible, .adm-link:focus-visible, .adm select:focus-visible, .adm input[type='checkbox']:focus-visible, .adm input[type='file']:focus-visible, .adm .btn:focus-visible {
+.adm-side-item:focus-visible, .adm-navtoggle:focus-visible, .adm-input:focus-visible, .adm-link:focus-visible, .adm select:focus-visible, .adm input[type='checkbox']:focus-visible, .adm input[type='file']:focus-visible, .adm .btn:focus-visible {
   outline: 2px solid var(--blue); outline-offset: 2px;
 }
 .adm-input:focus-visible { outline-offset: 0; border-color: var(--blue); }
@@ -2021,8 +1967,8 @@ p.adm-sys-path { margin: 3px 0 0; }
    ORDER is the printed order on the Rapport's Ankreuz-Zeile: seeing them on one line is
    seeing what the sheet will look like. */
 .adm-slist { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.adm-slist-item { display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
-  padding: 0 6px 0 13px; border: 1px solid var(--border); border-radius: var(--r-pill);
+.adm-slist-item { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ctl-h, var(--tap));
+  padding: 0 4px 0 12px; border: 1px solid var(--border); border-radius: var(--r-ctl);
   background: var(--surface); font: var(--fw-medium) 13.5px var(--body); color: var(--ink); }
 /* the chip's bin: grey like every other admin bin (see .adm-formlink-x), round inside the pill */
 .adm-slist-x { display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
@@ -2044,15 +1990,11 @@ p.adm-sys-path { margin: 3px 0 0; }
 .adm-slist-item:has(.adm-confirm) { padding: 4px 8px 4px 12px; background: var(--amber-12);
   border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
 .adm-slist-item .adm-confirm { padding: 0; border: 0; background: transparent; }
-/* the input is a chip-shaped gap in the row, not a form field under it — it is where the next
-   one goes, and it should look like it */
-/* ⚠️ `flex: 0 1 200px`, never `min-width: 200px`. Inside a spanned settings row a hard 200px
-   floor is a max-content the grid has to find room for, and it found it by starving the
-   Einstellung column. A basis is the same 200px when there is room and yields when there isn't. */
-.adm-slist-add { min-height: 40px; flex: 0 1 200px; min-width: 0; padding: 0 13px;
-  border: 1px dashed var(--border); border-radius: var(--r-pill); background: transparent;
+/* where the next one goes: a field like every other */
+.adm-slist-add { min-height: var(--ctl-h, var(--tap)); flex: 0 1 200px; min-width: 0; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--fill-soft);
   color: var(--ink); font: var(--fw-medium) 13.5px var(--body); outline: none; }
-.adm-slist-add:focus { border-style: solid; border-color: var(--blue); background: var(--surface); }
+.adm-slist-add:focus { border-color: var(--blue); background: var(--surface); }
 .adm-slist-add::placeholder { color: var(--ink-faint); }
 
 /* ════════════════════════════════════════════════════════════════════════════

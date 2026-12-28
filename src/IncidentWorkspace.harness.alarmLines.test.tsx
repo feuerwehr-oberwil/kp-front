@@ -11,7 +11,7 @@ import type { Saved } from './lib/workspace'
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the Atemschutz alarm
  * lines the Verlauf holds OPEN reach the alarm engine (IncidentWorkspace · alarmLog `journal`), so
  * a reloaded device still writes the end of an alarm an earlier session opened
- * (useAtemschutzAlarm · recoverLines).
+ * (atemschutzAlarmLedger · recover).
  */
 
 vi.mock('./lib/auth', async (importOriginal) => {

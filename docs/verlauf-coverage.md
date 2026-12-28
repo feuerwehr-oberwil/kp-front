@@ -125,7 +125,8 @@ reads as a chronology instead of breaking off mid-deployment.
 
 ⚠️ **The alarm is written once per cycle**, not per tick. An overdue contact clock used to write
 the same row every few seconds; the next one is only due after a radio contact that has reset
-the clock. Sound and system notification deliberately do **not** hang off it.
+the clock, or when ↶ takes back what ended the alarm (a second line, «läuft wieder»). Sound and system
+notification deliberately do **not** hang off it.
 
 ## Deliberately silent
 

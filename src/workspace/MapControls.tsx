@@ -55,12 +55,13 @@ export interface MapControlsProps {
   togglePanel: (name: 'layers') => void
   isPhone: ReturnType<typeof useIsPhone>
   displayWeather: WeatherData | null
+  weatherStale: boolean
   openWeatherDetails: () => void
   replayActive: boolean
   georefMode: ReturnType<typeof useGeorefMode>
   buildingInfo: ReturnType<typeof useBuildingInfo>
   /** the Gebäude card's first open on this device (lib/buildingFirstOpen) */
-  buildingFirst: { autoOpen: boolean; markRead: () => void }
+  buildingFirst: { autoOpen: boolean; waits: boolean; markRead: () => void }
   setPanel: Dispatch<SetStateAction<'layers' | null>>
   composerOpen: boolean
   journalOpen: boolean
@@ -85,7 +86,7 @@ export interface MapControlsProps {
 
 export function MapControls({
   mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
-  layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
+  layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, weatherStale, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
   weather, readings, persons, railLabels,
@@ -111,7 +112,7 @@ export function MapControls({
               (MapViewControls; owner, Üben feedback 27.11.2026 – they floated top right, in
               another order). On a phone the tool bar's footer carries them. */}
           {mapUtility && (
-            <ViewBar label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>
+            <ViewBar of="replay" label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>
               <MapViewControls
                 onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
                 // `|| isEl`: saved camera views live in the shared blob (cameraViews), which the
@@ -135,7 +136,7 @@ export function MapControls({
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
             <div className="phone-wx" ref={readsStrip}>
-              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
+              <WeatherBadge weather={displayWeather} stale={weatherStale} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}
 
@@ -155,7 +156,7 @@ export function MapControls({
               Gebäude chip keeps its words, the radar pill gives way (WeatherLayer.module.css). */}
           {(showBuilding || showReadings || showPersons || wxRadarInRow) && (
             <div className="wb-botleft wx-row">
-              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} onRead={buildingFirst.markRead} />}
+              {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} waits={buildingFirst.waits} onRead={buildingFirst.markRead} />}
               {/* «Messungen» + the worst reading: the list of every Messpunkt (ReadingsChip) */}
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
               {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}

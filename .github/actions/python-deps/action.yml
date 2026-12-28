@@ -1,0 +1,28 @@
+name: Set up Python and the backend dependencies
+description: >-
+  uv, Python 3.12 and `uv sync --locked` in backend/, for every job that runs Python, so the version
+  and the install cannot drift apart between jobs. Needs the checkout first.
+inputs:
+  extras:
+    # `georef`: without it the auto-alignment tests importorskip themselves away and the feature's
+    # load-bearing honesty rules go ungated. The production image installs the extra too
+    # (Dockerfile); an installation without it keeps the manual point flow.
+    description: Space-separated extras of backend/pyproject.toml
+    default: dev georef
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      with:
+        enable-cache: true
+        cache-dependency-glob: backend/uv.lock
+    - name: Set up Python
+      shell: bash
+      run: uv python install 3.12
+    - name: Sync dependencies
+      shell: bash
+      working-directory: backend
+      env:
+        EXTRAS: ${{ inputs.extras }}
+      run: uv sync --locked $(printf -- '--extra %s ' $EXTRAS)

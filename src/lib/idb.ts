@@ -518,6 +518,36 @@ export async function idbSetStrict(key: string, value: unknown): Promise<boolean
   }
 }
 
+/**
+ * Write several keys and delete others in ONE transaction: all of it, or nothing. IndexedDB only, like
+ * `idbSetStrict` – for a Blob and the record that names it (mediaQueue). Resolves true once committed.
+ */
+export async function idbSetTogether(values: ReadonlyMap<string, unknown>, gone: readonly string[] = []): Promise<boolean> {
+  // a JSON fallback would outrank what is committed here, and outlive what is deleted (idbSet, idbDel)
+  const clear = (keys: readonly string[]) => keys.map((key) => clearFallback(key) && lsDel(key)).every(Boolean)
+  if (idbUnavailable) { clear(gone); setDegraded(true); return false }
+  try {
+    await tx('readwrite', (store) => {
+      try {
+        const requests: IDBRequest[] = [
+          ...gone.map((key) => store.delete(key)), ...Array.from(values, ([key, value]) => store.put(value, key)),
+        ]
+        store.transaction.commit?.() // before a reload can interrupt it (putValue)
+        return requests[0]
+      } catch (e) {
+        store.transaction.abort() // a value that cannot be cloned must not leave the others behind
+        throw e
+      }
+    })
+    const cleared = clear([...values.keys(), ...gone])
+    setDegraded(!cleared)
+    return cleared
+  } catch {
+    setDegraded(true)
+    return false
+  }
+}
+
 /** Delete a key from every store it could be in. Clearing only IndexedDB would leave a quota
  *  fallback copy that `idbGet`'s empty-read path would then resurrect as if it were current. */
 export async function idbDel(key: string): Promise<void> {

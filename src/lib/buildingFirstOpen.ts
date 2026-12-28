@@ -13,6 +13,8 @@
 //     operator who has not read it, so the flag never reaches the synced workspace. A building is
 //     the Einsatzort the answer was asked for plus its Objekt (`buildingReadKey`): an address
 //     corrected in «Bearbeiten» or a manual Objekt pick is a new building and is shown once again;
+//   · on a phone an open alarm or ringing question on the strip goes first (IncidentWorkspace ·
+//     urgentOpen): the card waits, and an unread one that stands open steps aside;
 //   · READ means closed (✕ / Esc / the chip). Left open and the surface or the app gone, it was not
 //     dismissed and comes back the next time the Karte is shown; the chip stays to reopen it;
 //   · operational VIEW state, so it lives in IndexedDB (lib/idb, docs/sync-and-offline.md · «Operational browser

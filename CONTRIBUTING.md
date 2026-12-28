@@ -101,7 +101,8 @@ convention changes.
 ## Conventions
 
 - **Replace files in place** – no `_v2` / `-new` / `-fixed` variants.
-- **Match the surrounding code's style**, naming, and comment density.
+- **Match the surrounding code's style** and naming. Comments say what holds now and why. They tell no
+  history (dates, PR numbers, «used to»): `scripts/check_comments.py` refuses it in new lines.
 - **Domain language is German** (Lage, Atemschutz, Trupp, Einsatz, Verlauf, …) – keep terms
   accurate. All user-facing strings live in `appConfig.copy.*`; never hard-code UI text in a
   component – add a key and reference it.

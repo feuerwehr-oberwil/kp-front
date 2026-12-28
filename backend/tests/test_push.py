@@ -43,6 +43,25 @@ class TestDueTrupps:
         ws = {"trupps": [trupp("a", "2026-07-02T14:03:00Z")]}  # 7 min since contact
         assert [t["id"] for t in due_trupps(ws, {}, NOW)] == ["a"]  # 5+1 min default
 
+    def test_a_contact_in_the_future_does_not_silence_the_push(self):
+        # a device that never reached the server, its clock an hour ahead (src/lib/atemschutz · contactStamp)
+        ahead = "2026-07-02T15:08:00Z"
+        reached = [{"t": "2026-07-02T14:06:00Z", "kind": "contact"}, {"t": ahead, "kind": "contact"}]
+        ws = {
+            "trupps": [
+                trupp(
+                    "entry", ahead, readings=[{"t": "2026-07-02T14:09:00Z", "kind": ["contact"]}]
+                ),  # malformed: skipped
+                trupp("reached", ahead, readings=reached),
+                trupp("nothing", ahead, entryTime="2026-07-02T15:00:00Z"),
+                trupp("near", "2026-07-02T14:11:30Z"),
+            ]
+        }
+        assert [(t["id"], t["since"]) for t in due_trupps(ws, {}, NOW)] == [
+            ("entry", ms("2026-07-02T14:00:00Z")),
+            ("nothing", ms(ahead)),
+        ]
+
     def test_not_due_within_grace(self):
         ws = {"trupps": [trupp("a", "2026-07-02T14:04:30Z")]}  # 5:30 — fällig, not überfällig
         assert due_trupps(ws, {}, NOW) == []

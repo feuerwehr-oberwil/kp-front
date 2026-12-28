@@ -42,9 +42,9 @@ let pdfjsPromise: Promise<typeof PdfjsLib> | null = null
 function getPdfjs(): Promise<typeof PdfjsLib> {
   if (!pdfjsPromise) {
     const p = (async () => {
-      // the worker boots through lib/pdfWorkerEntry (polyfills + the real worker, one bundled
-      // asset) — never the bare pdf.worker.min.mjs, which throws on engines below ~Chrome 141
-      const pdfjsLib = await import('pdfjs-dist')
+      // the LEGACY build on both sides (lib/pdfPolyfills has the why); the worker boots through
+      // lib/pdfWorkerEntry (polyfills + the real worker, one bundled asset)
+      const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs')
       workerUrl = pdfWorkerShimUrl
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerShimUrl
       return pdfjsLib

@@ -37,6 +37,17 @@ def test_verify_pin_rejects_wrong_pin():
     assert verify_pin(other, h) is False
 
 
+def test_the_product_hashes_at_cost_12(monkeypatch):
+    """The suite runs at bcrypt's lowest cost (conftest), so this holds what a station gets."""
+    shipped = type(settings).model_fields["pin_bcrypt_rounds"].default
+    assert shipped == 12
+    monkeypatch.setattr(settings, "pin_bcrypt_rounds", shipped)
+    pin = "4" * settings.pin_min_length
+    h = hash_pin(pin)
+    assert h.startswith("$2b$12$")
+    assert verify_pin(pin, h) is True
+
+
 def test_hash_pin_is_salted_unique():
     """Two hashes of the same PIN differ (random bcrypt salt) but both verify."""
     pin = "0" * settings.pin_min_length

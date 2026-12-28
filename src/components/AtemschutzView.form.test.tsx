@@ -571,6 +571,7 @@ describe('the phone board (full app)', () => {
 })
 
 describe('re-entry right after an Austritt asks which cylinder', () => {
+  afterEach(() => { vi.mocked(useIsPhone).mockReturnValue(false) })
   const justOut = (minAgo: number): Trupp => ({
     ...aktivTrupp(), status: 'raus', exitTime: iso(minAgo * 60_000),
     readings: [...aktivTrupp().readings!, { t: iso(minAgo * 60_000), bar: 180, kind: 'exit', measured: true }],
@@ -587,6 +588,39 @@ describe('re-entry right after an Austritt asks which cylinder', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(az.bottleSame) }))
     fireEvent.click(screen.getByRole('button', { name: az.reenterSubmit }))
     expect(reactivateTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ pressure: 180 }), false)
+  })
+
+  it('on the phone the Druck line is open until then, and its sheet answers both', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [justOut(2)], lite: { subtitle: 'Brand' } })
+    fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    const pressure = screen.getByRole('button', { name: new RegExp(`^${az.newPressureLabel} `) })
+    expect(pressure.textContent).toContain(az.answerPick)
+    fireEvent.click(pressure)
+    const sheet = screen.getByRole('dialog', { name: new RegExp(az.newPressureLabel) })
+    expect(sheet.querySelector('[aria-pressed="true"]')).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: /^280/ }))
+    expect(screen.queryByText(az.bottlePick)).toBeNull()
+  })
+
+  it('on the phone a kept Druck still asks for the cylinder when the form comes back', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [justOut(2)], lite: { subtitle: 'Brand' } })
+    const open = () => fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    open()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${az.bottleSame}`) }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    open()
+    const line = screen.getByRole('button', { name: new RegExp(`^${az.newPressureLabel} `) })
+    expect(line.textContent).toContain('180')
+    expect(line.textContent).toContain(az.bottlePick)
+  })
+
+  it('on the phone a default Druck names the new cylinder, not the last sortie', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [justOut(25)], lite: { subtitle: 'Brand' } })
+    fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    expect(screen.getByRole('button', { name: new RegExp(`^${az.newPressureLabel} `) }).textContent).toContain(az.bottleNew)
   })
 
   it('writes nothing when another tablet sent the crew in while a question of the form stood open', async () => {

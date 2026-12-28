@@ -6,7 +6,8 @@ import { getPath, useConfig } from './ConfigContext'
 import { TEXT_MAX_LENGTH } from './configGuards'
 import { tooLongNote } from './tooLongNote'
 import { useStoredRows } from './useStoredRows'
-import { ConfirmButton, RecordRows, RecordTable, SettingRow, SettingsNote } from './ui'
+import { Segmented } from '../components/Segmented'
+import { ColorField, ConfirmButton, InlineRecord, InlineRecords, RecordTable, SettingsNote, type InlineColumn } from './ui'
 
 // «Objektfarben» — the station's colours for its objects on «Karte & Objekte»
 // (`map.objectCategories`, lib/karte/categories; backend schemas.py · ObjectCategoryConfig).
@@ -87,28 +88,33 @@ export function ObjectCategoriesCard() {
     ...(r.match?.modules ?? []).map((m) => ['map.objectCategories.0.match.modules.0', C.catModules, m] as const),
   ], stored)
   const kept = keptOriginals(rows)
+  const columns: InlineColumn[] = [
+    { label: C.catName, track: 'minmax(0, 140px)' },
+    { label: C.catColor, tip: C.catColorTip, track: '152px', group: true },
+    { label: C.catKinds, tip: C.catKindsTip, track: 'auto', group: true },
+    { label: C.catModules, tip: C.catModulesTip },
+  ]
   return (
     <RecordTable title={C.groupCategories} tip={C.categoriesTip} recordLabel={C.colCategory}>
       {rows.length === 0 && <SettingsNote>{C.categoriesEmpty}</SettingsNote>}
+      {rows.length > 0 && <InlineRecords recordLabel={C.colCategory} columns={columns}>
       {rows.map((row, i) => {
         const name = categoryLabel(row.label, 'de', '')
         const kinds = row.match?.kinds ?? []
         const modules = row.match?.modules ?? []
-        const ink = row.color === INK
         const other = !name.trim() ? C.catNoName : !isCategoryColor(row.color) ? C.catBadColor : null
         // a rule the save replaces by its stored original blocks every save until it is fixed: the
         // field still too long in the edit, else the original's, beside any other reason
         const original = kept.get(row)
         const problems = (original ? [other, lengthNote(row, true) ?? lengthNote(original, true)] : [other ?? lengthNote(row)])
           .filter((p) => p !== null)
+        // the two live kinds as one choice: none named and both named are the same rule
+        const kind = kinds.length === 0 || KINDS.every((k) => kinds.includes(k)) ? 'all' : KINDS.find((k) => kinds.includes(k))
         return (
-          <RecordRows
+          <InlineRecord
             key={`${layout}:${i}`}
-            name={name || appConfig.copy.admin.common.newEntry}
-            swatch={ink ? INK_SWATCH : HEX.test(row.color) ? row.color : null}
-            meta={row.id ? <code>{row.id}</code> : undefined}
             action={(
-              <span className="adm-cat-actions">
+              <>
                 <button type="button" className="adm-formlink-x mv" title={C.catUp} aria-label={C.catUp} disabled={i === 0} onClick={() => move(i, -1)}><Icon id="chevron-up" /></button>
                 <button type="button" className="adm-formlink-x mv" title={C.catDown} aria-label={C.catDown} disabled={i === rows.length - 1} onClick={() => move(i, 1)}><Icon id="chevron-down" /></button>
                 <ConfirmButton
@@ -116,46 +122,27 @@ export function ObjectCategoriesCard() {
                   question={C.catRemoveConfirm} danger
                   onConfirm={() => reshape(rows.filter((_, j) => j !== i))}
                 />
-              </span>
+              </>
             )}
+            note={problems.length > 0 && problems.map((p) => <SettingsNote key={p} tone="warn">{p}</SettingsNote>)}
           >
-            <SettingRow label={C.catName}>
-              <input className="adm-input" type="text" value={name} placeholder={C.catNamePlaceholder} onChange={(e) => setName(i, e.target.value)} />
-            </SettingRow>
-            <SettingRow label={C.catColor} tip={C.catColorTip}>
-              <div className="adm-color-row">
-                {/* «Tinte» is chosen here; a picked or typed hex leaves it */}
-                <button type="button" className="adm-token adm-cat-ink" aria-pressed={ink} title={C.catInkTip}
-                  onClick={() => patch(i, { color: INK })}>
-                  <span className="adm-rec-swatch" style={{ background: INK_SWATCH }} aria-hidden />{C.catInk}
-                </button>
-                <input className="adm-color-swatch" type="color" value={HEX.test(row.color) ? row.color.toLowerCase() : NEW_COLOR}
-                  onChange={(e) => patch(i, { color: e.target.value })} aria-label={C.catColor} />
-                <input className="adm-input adm-input-mono" type="text" value={ink ? '' : row.color} placeholder={ink ? C.catInk : NEW_COLOR}
-                  aria-label={C.catColorHex} onChange={(e) => patch(i, { color: e.target.value.trim() })} />
-              </div>
-            </SettingRow>
-            <SettingRow label={C.catKinds} tip={C.catKindsTip}>
-              <span className="adm-cat-kinds" role="group" aria-label={C.catKinds}>
-                {KINDS.map((k) => {
-                  const on = kinds.includes(k)
-                  return (
-                    <button key={k} type="button" className="adm-token" aria-pressed={on}
-                      onClick={() => patch(i, { match: { ...row.match, kinds: on ? kinds.filter((x) => x !== k) : [...kinds, k] } })}>
-                      {on && <Icon id="check" />}{K[k]}
-                    </button>
-                  )
-                })}
-              </span>
-            </SettingRow>
-            <SettingRow label={C.catModules} tip={C.catModulesTip}>
-              <input className="adm-input adm-input-mono" type="text" value={modules.join(', ')} placeholder={C.catModulesPlaceholder}
-                onChange={(e) => patch(i, { match: { ...row.match, modules: parseModules(e.target.value, modules) } })} />
-            </SettingRow>
-            {problems.map((p) => <SettingsNote key={p}><span className="adm-state adm-state-err">{p}</span></SettingsNote>)}
-          </RecordRows>
+            <input className="adm-input" type="text" value={name} placeholder={C.catNamePlaceholder} onChange={(e) => setName(i, e.target.value)} />
+            <ColorField
+              value={row.color} usable={HEX.test(row.color)} fallback={NEW_COLOR} pickLabel={C.catColor} ariaLabel={C.catColorHex}
+              onChange={(v) => patch(i, { color: v.trim() })}
+              preset={{ label: C.catInk, title: C.catInkTip, swatch: INK_SWATCH, active: row.color === INK, pickerLabel: C.catPick, onPick: () => patch(i, { color: INK }) }}
+            />
+            <Segmented<ObjectKind | 'all'>
+              value={kind} ariaLabel={C.catKinds}
+              onChange={(k) => patch(i, { match: { ...row.match, kinds: k === 'all' ? [] : [k] } })}
+              options={[{ value: 'all', label: C.catKindAll }, ...KINDS.map((k) => ({ value: k, label: C.catKindShort[k], title: K[k] }))]}
+            />
+            <input className="adm-input" type="text" value={modules.join(', ')} placeholder={C.catModulesAny}
+              onChange={(e) => patch(i, { match: { ...row.match, modules: parseModules(e.target.value, modules) } })} />
+          </InlineRecord>
         )
       })}
+      </InlineRecords>}
       <SettingsNote>
         <button type="button" className="adm-formlink-add"
           onClick={() => reshape([...rows, { id: '', label: '', color: NEW_COLOR, match: {} }])}>

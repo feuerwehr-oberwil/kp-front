@@ -22,6 +22,9 @@ site/
   dist/…/index.html     ← everything embedded, not checked in
 ```
 
+The phone apps have their own privacy page, `app-datenschutz/` (texts under `appPrivacy`, German and
+English). Both stores link to it; change it together with `PRIVACY.md` › «The apps for Android and iPhone».
+
 ## Building
 
 ```bash

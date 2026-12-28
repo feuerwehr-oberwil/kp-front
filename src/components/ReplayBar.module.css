@@ -5,7 +5,7 @@
 /* ⚠️ The bar stands in the band BETWEEN the nav rail and the view bar, which holds the
    bottom-right corner in the Wiedergabe like on every surface (MapControls · ViewBar, Whiteboard ·
    viewControls; owner, Üben feedback 27.11.2026) – and the map's ⓘ, which steps left of that bar
-   (03-map), 24px plus a --float-gap more. Centred in the band, never wider than 760px. On a tablet
+   (03-map), 24px plus a --float-gap more. Centred in the band, never wider than 760px (2600px on a wide screen, below). On a tablet
    (601–1024px) the band is too narrow beside the bar, so the bar stands ABOVE the view bar
    (`--view-bar-reserve`, below) and takes the band to the screen's edge. It was centred on the
    screen and ran over the nav rail at 820px. */
@@ -123,7 +123,7 @@
 .replay-lane { position: relative; height: 18px; margin-top: 1px; }
 .replay-jr { position: absolute; top: 3px; width: 3px; height: 12px; padding: 0; border: none;
   border-radius: 2px; background: var(--ink-faint); opacity: .55; cursor: pointer;
-  transform: translateX(-50%); transition: opacity .12s, background .12s; }
+  transform: translateX(-50%); transition: opacity .12s, background-color .12s; }
 /* the 3px tick stays the visual; the finger gets the lane's full height and ~24px of width */
 .replay-jr::before { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 22px;
   transform: translate(-50%, -50%); }
@@ -151,6 +151,12 @@
 
 @media (--tablet) {
   .replay { right: max(16px, env(safe-area-inset-right)); bottom: var(--view-bar-reserve); }
+}
+/* a wide screen: the whole band, so an Einsatz of hours has a time line to aim at. With the Verlauf
+   open beside it («im Verlauf»; 10-journal · --jr-lane) it ends left of the drawer. */
+@media (--wide) {
+  .replay { max-width: 2600px; }
+  :global(:root:has(.journal-drawer)) .replay { right: calc(16px + var(--jr-lane)); }
 }
 /* a bar narrower than its one row (a narrow tablet's band): the scrub track drops to its own
    full-width row under transport + speed, as on a phone (below) */

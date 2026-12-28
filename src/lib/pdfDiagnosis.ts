@@ -26,7 +26,7 @@ export type PdfFailReason =
   | 'unsupported' // this browser cannot run pdf.js at all
   | 'unknown'
 
-/** Reason + a short technical code (`worker-404`, `doc-401`, `no-withResolvers`, …). An
+/** Reason + a short technical code (`worker-404`, `doc-401`, `no-worker`, …). An
  *  `unknown` additionally carries the thrown message, truncated — «typeerror» alone cannot
  *  tell a dead fetch from a missing engine API, and the message is what a field photo of the
  *  error needs to say (the 07.09. report was undiagnosable without it). */
@@ -44,20 +44,9 @@ export interface PdfFailContext {
   chunkLoaded: boolean
 }
 
-/** APIs pdf.js v6 (and our own rasterizer) hard-depend on. An in-app WebView or an iPad stuck
- *  below iOS 17.4 has no `Promise.withResolvers`, and pdf.js constructs one per document — so
- *  every PDF throws a bare TypeError that tells nobody anything. Named, they become a sentence. */
+/** What pdf.js and our own rasterizer need from the browser and nobody can bring along. The newer
+ *  language functions are not on this list: the legacy build and lib/pdfPolyfills supply them. */
 export function missingPdfCapability(): string | null {
-  // probed, not called — the repo targets ES2021, so `Promise.withResolvers` is not in lib
-  if (typeof (Promise as { withResolvers?: unknown }).withResolvers !== 'function') return 'no-withResolvers'
-  // pdf.js v6 additionally requires these two UNGUARDED (verified in the shipped bundle):
-  // the module patches `Iterator.prototype.join` at import time (ReferenceError below
-  // Chrome 122 — which would otherwise be misread as a stale build, because the chunk import
-  // itself dies), and MessageHandler calls `Promise.try` on every document open (a bare
-  // TypeError below Chrome 128 — Samsung Internet trails Chrome by months, so a current-
-  // looking phone can sit exactly in that window; suspected culprit of the 07.09. report).
-  if (typeof (globalThis as { Iterator?: unknown }).Iterator === 'undefined') return 'no-iterator'
-  if (typeof (Promise as { try?: unknown }).try !== 'function') return 'no-promiseTry'
   if (typeof Worker === 'undefined') return 'no-worker'
   if (typeof createImageBitmap !== 'function') return 'no-createImageBitmap'
   return null

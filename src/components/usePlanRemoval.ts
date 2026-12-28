@@ -20,6 +20,7 @@ import { annoLogName } from '../lib/drawingEdit'
 import type { useBoardDoc } from './useBoardDoc'
 import type { PlanLogExtra } from './Whiteboard'
 import { keyOwnedElsewhere } from '../lib/hotkeys'
+import { keysFor } from '../lib/splitView'
 import { useLatest } from '../lib/useLatest'
 
 interface Args {
@@ -244,7 +245,7 @@ export function usePlanRemoval({ readOnly, tool, annos, renderAnnos, selId, setS
    */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || !keysFor('page')) return
       // a field, a dialog or a menu owns the key – the Escape guard (lib/hotkeys, GESTURES.12)
       if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
       if (readOnly || tool !== 'pan') return

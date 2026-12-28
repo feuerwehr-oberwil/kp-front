@@ -91,6 +91,15 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   `grundriss · shiftStoreys`): every storey it is on shifts by the same step, a symbol's Von/Bis
   with it, the target tile lights up, one ↶. A docked line, a turn, or a step that would put any
   vertex off the stack keeps it on its storeys; a single vertex still changes storey by its own grip.
+  - *Side by side on a very wide screen.* From `VERY_WIDE_QUERY` up the storeys stand in a grid when that
+    makes each at least a quarter wider than the stack does: highest first, left to right, then down.
+    `lib/floorArrangement` is the ONE place that knows where a storey stands; every hit test, drag, magnet
+    and layer asks it. ⚠️ It is a way of looking on this device: rules that WRITE work in stack space, and
+    the arrangement is never saved or sent – a Präsentation sends the storeys in sight (`spanOf`), and the
+    follower's screen frames them its own way (`framed`). Nothing is drawn over a gap: a Linie, Leitung or
+    Spur over several storeys shows its piece on each with the stair marks; a Fläche, Wand or Form keeps to
+    the storey it began on. A tap in a gap is a tap on the empty stage. When the arrangement changes, a
+    zoomed board keeps its spot and size (`lib/useArrangedView`).
   - *The pack's own sheet* (Modul 6, or any module whose binding carries `floors`) shows the same
     drawings side by side on one page, or one per page. A symbol placed or moved INTO one of them takes its storey
     – what a storey tile does on the stack (owner, 18.11.2026, `lib/floorPackBinding ·

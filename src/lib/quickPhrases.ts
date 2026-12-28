@@ -102,7 +102,7 @@ function within1(a: string, b: string): boolean {
 
 /** The fragment being typed: everything after the last sentence boundary (newline, '. ', '; '). */
 export function currentFragment(text: string): string {
-  const tail = text.split(/\n|(?<=[.;!?])\s+/).pop() ?? ''
+  const tail = text.split(/\n|[.;!?]\s+/).pop() ?? ''
   return tail.trimStart()
 }
 

@@ -74,8 +74,11 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
   Change it in both repositories, on branches with the same name ([`shared/README.md`](shared/README.md)).
 - Replace files in place (no `_v2` / `-new` variants). Name scratch scripts `.x-*` (ignored
   everywhere). Never put them in `site/`, because `site/` is published.
-- Match the surrounding code's style, naming and comment density. Write technical prose (docs,
-  comments, commits) in English and user-facing text in German. Convert relative dates to absolute.
+- Match the surrounding code's style and naming, not its comment density. A comment says what holds
+  now and why, once, in as few lines as it needs. No dates, PR or round numbers, quotes of the owner
+  or «used to»: git keeps the history, and `scripts/check_comments.py` refuses it in new lines.
+- Write technical prose (docs, comments, commits) in English and user-facing text in German. In docs,
+  convert relative dates to absolute.
 - **A correction becomes a check.** When the owner corrects a change and a lint rule
   (`scripts/eslint-kp.mjs`), a test or a type can hold it, build that check in the same PR and name
   the correction in the PR body. Prose comes last: the module's header, or, when the rule spans
@@ -105,7 +108,8 @@ rules that break silently.
   three ways to join it, what is deliberately not undoable.
 - **Synced state, storage, ids, the Verlauf, the record** → [`docs/sync-and-offline.md`](docs/sync-and-offline.md):
   - ⚠️ a new synced field needs a `MERGE_POLICY` row (`mergeWorkspace.ts`). It, a new `EntityKind` and
-    a new `DrawKind` bump `WORKSPACE_SCHEMA_VERSION` and join `src/lib/workspaceManifest.json`;
+    a new `DrawKind` bump `WORKSPACE_SCHEMA_VERSION`, join `backend/app/data/workspace_manifest.json` and
+    stay hidden behind `dataOn` (`src/lib/dataVersion.ts`) until the apps in the stores know them;
   - ⚠️ a board object kind that a build does not draw is a passenger, never dropped. A new kind
     bumps `WORKSPACE_SCHEMA_VERSION` and joins `backend/app/data/board_kinds.json`;
   - operational state in IndexedDB, «saved» means every queue acknowledged, records append-only,
@@ -116,6 +120,9 @@ rules that break silently.
 - **A setting, station data, geodata, coordinates** → [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md):
   device pref vs station doctrine (`/admin` only) vs per-incident; station data is never bundled;
   WGS84 `[lng, lat]` wherever the map renders; credentials via `app.credentials.get`.
+- **The Verwaltung, `station.yaml`, agent keys** → [`docs/station-folder.md`](docs/station-folder.md): a
+  setting gets a form only if a volunteer changes it without help. ⚠️ A new admin route is closed to
+  agent keys until `auth/agent_keys.py` lists it.
 - **Roles, links, admin** → [`docs/roles-and-access.md`](docs/roles-and-access.md).
 - **The Präsentationsmodus** (presenting, following, «Zeigen» pointers) → [`docs/presentation.md`](docs/presentation.md):
   ⚠️ none of it is record or synced. The view link can signal and must never write.

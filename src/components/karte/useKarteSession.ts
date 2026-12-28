@@ -37,7 +37,7 @@ export function useKarteBack(p: { sheet: boolean; plan: boolean; closeSheet: () 
   useBackSteps([...(p.sheet ? ['sheet'] : []), ...(p.plan ? ['plan'] : [])], (gone) => {
     if (gone.includes('plan')) p.closePlan()
     if (gone.includes('sheet')) p.closeSheet()
-  })
+  }, ['sheet'])
 }
 
 /** The view kept for the way back (an Objektbesuch, an Einsatz, a reload) — with the words the

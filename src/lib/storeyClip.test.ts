@@ -183,14 +183,14 @@ describe('visibleCentre', () => {
 describe('storeySections', () => {
   const box = { w: 80, h: 60 }
   it('is the whole tile for a storey without a plan', () => {
-    const s = storeySections({ floorsTTB: [1, 0], sW: 100, sH: 200, box, drawings: () => [] })
+    const s = storeySections({ tiles: [{ floor: 1, x: 0, y: 0 }, { floor: 0, x: 0, y: 100 }], w: 100, h: 100, box, drawings: () => [] })
     expect(s.get(1)).toEqual([rectPoly(0, 0, 100, 100)])
     expect(s.get(0)).toEqual([rectPoly(0, 100, 100, 200)])
   })
   it("is the drawing's region, placed in the tile's box and cut to it", () => {
     // the drawing fills the left half of the box and overhangs its top
     const s = storeySections({
-      floorsTTB: [1, 0], sW: 100, sH: 200, box,
+      tiles: [{ floor: 1, x: 0, y: 0 }, { floor: 0, x: 0, y: 100 }], w: 100, h: 100, box,
       drawings: (f) => (f === 0 ? [[[0, -0.5], [0.5, -0.5], [0, 1]]] : []),
     })
     const [poly] = s.get(0)!

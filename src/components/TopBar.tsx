@@ -2,11 +2,12 @@ import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { MeldungenSign } from './MeldungenSign'
 import { BAR_POP_OFFSET, OVERLAY_GAP, Popover, PopoverClose } from '../lib/overlays'
 import { fmtMMSS } from '../lib/format'
-import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
+import { formatTime, fmtWhen, fillTemplate, timeOfDay } from '../lib/format'
 import { EntryGlyph, Icon } from '../lib/icons'
 import { fmtClock, type AtemschutzAlarmState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
 import type { Incident, MapCamera, WeatherData } from '../types'
+import { condition } from '../lib/weatherCondition'
 import { appConfig } from '../config/appConfig'
 import { useEinsatzuhr } from '../lib/einsatzuhr'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -48,24 +49,6 @@ export function fromLabelLong(deg: number): string {
  *  map's rotation (like the compass needle) by subtracting it. */
 export function windArrowRotation(dir: number, bearing = 0): number {
   return dir - bearing
-}
-
-/** WMO present-weather code → a single condition icon + localized label. */
-export function condition(code: number | null): { icon: string; label: string } | null {
-  if (code == null) return null
-  const c = appConfig.copy.weather.conditions
-  if (code === 0) return { icon: 'sun', label: c.clear }
-  if (code === 1) return { icon: 'wx-partly', label: c.fair }
-  if (code === 2) return { icon: 'wx-partly', label: c.partly }
-  if (code === 3) return { icon: 'wx-cloud', label: c.overcast }
-  if (code === 45 || code === 48) return { icon: 'wx-fog', label: c.fog }
-  if (code >= 51 && code <= 57) return { icon: 'wx-rain', label: c.drizzle }
-  if (code >= 61 && code <= 67) return { icon: 'wx-rain', label: c.rain }
-  if (code >= 71 && code <= 77) return { icon: 'wx-snow', label: c.snow }
-  if (code >= 80 && code <= 82) return { icon: 'wx-rain', label: c.rainShowers }
-  if (code === 85 || code === 86) return { icon: 'wx-snow', label: c.snowShowers }
-  if (code >= 95) return { icon: 'wx-storm', label: c.thunder }
-  return { icon: 'wx-cloud', label: c.cloudy }
 }
 
 interface Props {
@@ -116,6 +99,8 @@ interface Props {
   /** map weather reading, rendered as a readout next to "Eintrag" (replaces the floating
    *  corner badge). Null off the map / while loading. */
   weather?: WeatherData | null
+  /** the last refresh failed: the readout says from when its reading is */
+  weatherStale?: boolean
   /** open the MeteoSwiss details for the incident location */
   onOpenWeather?: () => void
   /** where the Karte looks (IncidentWorkspace · camera) — the wind arrow follows the map rotation
@@ -159,7 +144,7 @@ function SecondsSince({ since, format }: { since: number; format: (sec: number) 
 // state: the Einsatzuhr renders it once a minute, and the two second-clocks (the voice memo, the
 // Atemschutz chip) are `SecondsSince` leaves. `memo`: it renders when a prop changes – its parent
 // hands it steady handlers and slots (workspace/WorkspaceTopBar).
-export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextRapport = null, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
+export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextRapport = null, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, weatherStale = false, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
   useLateText()
   const hasWind = weather?.wind_dir_deg != null
   // ⚠️ The pair's word IS its promise. Both buttons are icon-only, so the app-wide hold-tooltip
@@ -217,7 +202,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
   }
   const rapport = nextRapport && rapportWords(nextRapport)
   useHeadFit(barRef, [
-    incident.title, incident.address, clockText.length, rapport?.label ?? '', hasWind, gpsStale ? 1 : 0,
+    incident.title, incident.address, clockText.length, rapport?.label ?? '', hasWind, weatherStale, gpsStale ? 1 : 0,
     azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount,
     worded ? 1 : 0,
   ].join('|'))
@@ -351,7 +336,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
         {/* wrapped in a stable class so the phone rule can lift it out of the bar — see
             .tb-share in app.css. The bar's four 44px actions do not fit a 390px screen. */}
         {shareSlot && <span className="tb-share" ref={readsStrip}>{shareSlot}</span>}
-        {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} camera={camera} />}
+        {hasWind && <WeatherBadge weather={weather!} stale={weatherStale} onOpenMeteo={onOpenWeather} camera={camera} />}
         {/* GPS feed chip. The Fahrzeuge deliberately stay on the map when the feed dies —
             letting them disappear would read as «abgerückt» rather than as «Feed weg». That
             is exactly why the freeze needs a visible caveat: without one, hours-old positions
@@ -430,8 +415,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge).
  *  `weather` null = the reading is still on its way: the chip's room is held, empty, for a bar with
- *  something standing after it (the Karte home's «Alarmabruf aktiv» and running-Einsatz chip). */
-export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, covered = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
+ *  something standing after it (the Karte home's sign for this device and its running-Einsatz chip). */
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, covered = false, stale = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
@@ -439,14 +424,19 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
   floating?: boolean
   /** something lies over the chip (the Karte's «Offline»): its room stays, its open details close */
-  covered?: boolean }) {
+  covered?: boolean
+  /** the reading could not be refreshed: its time stands in place of sky and temperature, so an old
+   *  wind arrow never passes for the present one. Without a time it is not shown at all. */
+  stale?: boolean }) {
   const [open, setOpen] = useState(false)
   if (covered && open) setOpen(false)
   const cond = condition(weather?.weather_code ?? null)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
+  const observedAt = stale ? parseWeatherTime(weather?.observed_at) : null
+  const stamp = observedAt && fillTemplate(appConfig.copy.checklists.manualUpdated, { date: fmtWhen(observedAt.toISOString(), { todayShort: true }) })
   // no reading, or one without a wind direction: the chip shows nothing and keeps its room
-  if (weather?.wind_dir_deg == null) {
+  if (weather?.wind_dir_deg == null || (stale && !stamp)) {
     return (
       <div className="tb-weather-wrap" aria-hidden>
         <span className="tb-weather waiting"><span className="tb-weather-cond"><Icon id="wx-cloud" /></span>
@@ -468,9 +458,10 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
         trigger={
           <button className="tb-weather"
             title={`${cond ? `${cond.label} · ` : ''}${fillTemplate(appConfig.copy.weather.windTitle, { dir: fromLabel(weather.wind_dir_deg), deg: Math.round(weather.wind_dir_deg) })}${appConfig.copy.weather.detailsHint}`}
-            aria-label={appConfig.copy.weather.label}>
-            {cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
-            {weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
+            aria-label={stamp ? `${appConfig.copy.weather.label} · ${stamp}` : appConfig.copy.weather.label}>
+            {stamp && <b className="tb-weather-stamp">{stamp}</b>}
+            {!stamp && cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
+            {!stamp && weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
             {/* arrow points DOWNWIND (where the wind/smoke is going); follows the map rotation */}
             <span className="tb-wind-arr" style={{ transform: `rotate(${windArrowRotation(weather.wind_dir_deg, liveBearing)}deg)` }} aria-hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 L12 21" /><path d="M6 15 L12 21 L18 15" /></svg>

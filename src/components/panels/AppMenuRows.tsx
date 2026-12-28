@@ -21,7 +21,7 @@ import { Button } from '../Button'
 import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
-import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { applyUpdateNow, onUpdateAvailable, updateIsInStore } from '../../lib/swUpdate'
 import { hasOfflineScreen } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
@@ -94,12 +94,14 @@ function InventoryRow({ onOpen }: { onOpen: () => void }) {
 }
 
 export function AppMenuRows({
-  activeId, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
+  activeId, closed = false, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
   onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
   activeId: string | null
+  /** that Einsatz is closed: nothing «läuft weiter» behind the Karte */
+  closed?: boolean
   incidents: IncidentMeta[]
   isEditor: boolean
   user: { display_name: string; color: string | null; role: string }
@@ -234,8 +236,12 @@ export function AppMenuRows({
               it is about THIS Einsatz, so it heads the doors out of it. «verlassen» must never read
               as closing or archiving, so the sub line says the Einsatz runs on, and where the
               viewer picks up again (lib/karte/session · KarteView.label). The map glyph, not the
-              Abmelden one: it says where you go. */}
-          {onLeave && (
+              Abmelden one: it says where you go. A closed Einsatz does not run on, so there the row
+              is only the way: «Zurück zur Karte». */}
+          {onLeave && closed && (
+            <button type="button" className="ip-menu-act" onClick={onLeave}><Icon id="map" /><ActLabel>{appConfig.copy.karte.leaveClosed}</ActLabel></button>
+          )}
+          {onLeave && !closed && (
             <button type="button" className="ip-menu-act ip-menu-act-two" onClick={onLeave}>
               <Icon id="map" />
               <span className="ip-menu-rowmain">
@@ -264,7 +270,7 @@ export function AppMenuRows({
         </button>
       )}
       {onInventory && <InventoryRow onOpen={onInventory} />}
-      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="rotate" /><ActLabel>{appConfig.copy.karte.offlineScreen.title}</ActLabel></button>}
+      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="device" /><ActLabel>{appConfig.copy.settings.deviceGroup}</ActLabel></button>}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
       {clips && (
@@ -300,9 +306,10 @@ export function AppMenuRows({
             is exactly the state a dismissed banner leaves behind (16.09.2026). */}
         <span className="ip-menu-ver" title={cp.appVersion}>{buildLabel()}</span>
         {PHONE_APP && <a className="ip-menu-ver ip-menu-privacy" href={PRIVACY_URL} target="_blank" rel="noopener">{stationCopy.privacy}</a>}
+        {PHONE_APP && <button type="button" className="ip-menu-ver ip-menu-privacy" onClick={() => void import('../../native/reportMail').then((m) => m.reportContent())}>{stationCopy.report}</button>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
-            onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>
+            onClick={() => { setApplyingUpdate(!updateIsInStore()); void applyUpdateNow() }}>
             {applyingUpdate ? <ShellLoader /> : <Icon id="rotate" />}
             {applyingUpdate ? cu.applying : cu.apply}
           </button>

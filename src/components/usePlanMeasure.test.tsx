@@ -15,6 +15,7 @@ import type { BuildingDoc, PlanDocument } from '../types'
 import type { PlanScale } from '../lib/planScale'
 import { NODE_HOLD_FIRE_MS } from '../lib/nodeHold'
 import { photoSheetId } from '../lib/tafelPhoto'
+import { boardGeometry } from '../lib/floorArrangement'
 
 // C9 (rare-user round 17.11.2026): a calibration somebody got wrong makes every metre on the plan
 // wrong, so «Massstab kalibriert» carries «Rückgängig», which takes the calibration's own undo step
@@ -22,7 +23,7 @@ import { photoSheetId } from '../lib/tafelPhoto'
 
 const args = (planScale: Record<string, PlanScale>, onCalibrate: (planId: string, sc: PlanScale) => () => boolean = () => () => true, log = vi.fn(), setTool = vi.fn()) => ({
   activeId: 'modul1', sheet: 'modul1.pdf', stack: false, aspect: 1, tileAR: 1, planScale,
-  localY: (y: number) => y, floorAt: () => 0, tool: 'measure' as const, setTool,
+  geo: boardGeometry(false, [], 1, null), tool: 'measure' as const, setTool,
   toNorm: () => null, log, onCalibrate, canCalibrate: true,
 })
 

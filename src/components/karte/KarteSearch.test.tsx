@@ -38,6 +38,12 @@ it.each([true, false])('labels only the cached object group (sheet: %s)', inShee
   expect(screen.getByText('Schlossgasse 9')).toBeTruthy()
 })
 
+it('does not say «kein Objekt» while the catalogue is still loading', () => {
+  render(<KarteSearch query="Schloss" coord={null} center={CENTER} hits={[]} nearest={[]} addresses={[]} addrState="idle" objectsLoading
+    onPickObject={() => {}} onPickAddress={() => {}} onPickCoord={() => {}} />)
+  expect(screen.queryByText(C.searchNoObject)).toBeNull()
+})
+
 describe('KarteSearch · typed coordinates', () => {
   it('shows one row under «Koordinaten» and nothing of the address search, and a tap picks the point', () => {
     const onPickCoord = vi.fn()

@@ -102,7 +102,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 
 /* shared interaction feel for all floating glass controls */
 .vrail-tool, .ctx-x, .sym-close, .chip, .btn {
-  transition: background .16s var(--ease), color .16s var(--ease),
+  transition: background-color .16s var(--ease), color .16s var(--ease),
     box-shadow .16s var(--ease);
 }
 /* THE house press rule: a press answers instantly with an ink wash. It is a
@@ -281,7 +281,7 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .lgroup, .ctx-section-label, .combo-group-head, .sym-ghead, .dw-sec h3, .wb-readings h4,
 .jr-day-sep, .jc-due-label, .ig-or, .draw-editor .de-conn-title, .login-hint,
 .ip-menu-label, .ip-menu-kicker, .set-group-t, .ip-menu-userrole, .ip-card-alarm-head,
-.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker, .cv-list-head,
+.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker,
 .cv-matgroup-head, .ui-menu-head, .rp-control-open-head, .ip-launch-kicker, .help-toc-h,
 .report-meta-dispatch-head, .report-pre-section h3, .kf-legend-head, .rp-conf-side h6,
 .ap-list-head, .fb-prompt-kicker {

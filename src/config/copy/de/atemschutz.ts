@@ -93,7 +93,14 @@ export const atemschutzCopy = {
     formCreateTitle: 'Trupp anmelden',
     formEditTitle: 'Trupp bearbeiten',
     // «in den Einsatz», nie «einrücken» (09.09.) – siehe die Notiz bei entryAskTitle
-    formRedeployTitle: 'Wieder in den Einsatz',
+    formRedeployTitle: '{name}: wieder in den Einsatz',
+    // the phone form's answer lines (components/TruppAnswers): a re-entry reads the last sortie out,
+    // a new Trupp its defaults, an edit what is recorded; `answerPick` = nobody has answered yet
+    answersLast: 'Wie beim letzten Mal – antippen zum Ändern',
+    answersPreset: 'Schon ausgefüllt – antippen zum Ändern',
+    answersEdit: 'Antippen zum Ändern',
+    answerPressure: 'Druck', // short: the lines' name column is narrow, the spoken name says which one
+    answerPick: 'wählen',
     sectionTeam: 'Trupp',
     // «Auftrag» über den sechs Kacheln (27.09.2026, slim sweep 6) – nicht mehr «Art»: das Wort stand
     // direkt unter «Art des Trupps», und die Karte sagt schon «Auftrag» (editFieldLabels)
@@ -327,7 +334,7 @@ export const atemschutzCopy = {
     // der Fuss des Formulars: ein Verb – der Titel «Trupp anmelden» steht darüber (27.09.2026);
     // der Knopf auf der leeren Tafel sagt weiter newTrupp
     start: 'Anmelden',
-    reenterSubmit: 'Im Einsatz',
+    reenterSubmit: 'Jetzt in den Einsatz',
     // Second path when re-entering: new cylinder, new Auftrag, but not under PA yet – the Trupp
     // waits as a Sicherungstrupp and is started later with «Im Einsatz».
     reenterStandby: 'Bereitstellen',
@@ -926,9 +933,10 @@ export const atemschutzCopy = {
       // …and the count as the end of a single line, under «Übernimmst du die Tafel?» (Meldeleiste · asLine)
       noSafetyShort: '{n} drin',
       // the contact deadline passed DURING the Notfall – an alarm line of its own
-      // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
+      // (atemschutzAlarmLedger), worded apart so the Verlauf never folds it into the
       // plain alarm's line beside it (verlauf · repeatRuns)
       logAlarm: 'Atemschutz-Alarm (Notfall): Trupp {name} – {status}',
+      logAlarmAgain: 'Atemschutz-Alarm (Notfall) läuft wieder: Trupp {name} – {status}',
       logAlarmCleared: 'Atemschutz-Alarm (Notfall) beendet: Trupp {name} – {reason}',
     },
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
@@ -953,6 +961,7 @@ export const atemschutzCopy = {
     bottleAskNow: 'Gerade raus, zuletzt {bar} bar. Welche Flasche?',
     bottleSame: 'Gleiche Flasche',
     bottleNew: 'Neue Flasche',
+    bottlePick: 'Flasche wählen',
     saveBlockedBottle: 'Gleiche oder neue Flasche wählen',
     logReenter: 'Trupp {name}: erneuter Eintritt – Eingangsdruck {bar} bar',
     /** …ohne Flasche, also ohne die Zahl – siehe die Notiz bei `logRegister`. ⚠️ Das ist NICHT
@@ -978,6 +987,8 @@ export const atemschutzCopy = {
      *  sonst stünde «ohne Atemschutz» zweimal in einem Satz. */
     logDetailNoAs: 'ohne Atemschutz',
     logAlarm: 'Atemschutz-Alarm: Trupp {name} – {status}',
+    // …the report that ended it was taken back (↶): the same deadline is overdue again
+    logAlarmAgain: 'Atemschutz-Alarm läuft wieder: Trupp {name} – {status}',
     /**
      * …und wann er vorbei war, und wodurch (04.09., Rapport-Review).
      *
@@ -1062,11 +1073,11 @@ export const atemschutzCopy = {
     alarmRowNow: 'Jetzt',
     // …und wenn eine Einstellung den Alarm beendet hat, nicht der Trupp: das Funkkontakt-Intervall
     // wurde verlängert, die Kontaktuhr lief weiter, niemand hat den Trupp erreicht
-    // (useAtemschutzAlarm · endedBySetting)
+    // (atemschutzAlarmLedger · endedBySetting)
     alarmClearedBySetting: 'Einstellung geändert',
     // …und wenn der Bericht, der den Alarm beendet hat, schon VOR dem Alarm gemacht wurde und nur zu
     // spät ankam (ein Gerät ohne Verbindung, eine veraltete Kopie): die Zeile sagt, wann der Trupp
-    // wirklich erreicht wurde (useAtemschutzAlarm · lateReport)
+    // wirklich erreicht wurde (atemschutzAlarmLedger · lateReport)
     alarmClearedLate: '{reason} um {time} Uhr, verspätet übermittelt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)

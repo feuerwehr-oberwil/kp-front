@@ -34,7 +34,7 @@
    label 64px where a tool handed 76 — «Vergrössern» clipped while the longer «Absperrkreis» in
    the list above it did not. Twelve pixels of browser default, invisible in the stylesheet. */
 .vrail-nbtn { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none; border: none; background: transparent; padding: 0;
-  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background .14s var(--ease), color .14s var(--ease); }
+  border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-nbtn, .vrail.dragging .vrail-nbtn { justify-content: center; }
 @media (hover: hover) {
   .vrail-nbtn:not(.on):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
@@ -74,7 +74,7 @@
 /* `position: relative` is the box the shortcut badge (.rail-key · 04b-rail.css) is placed in */
 .vrail-tool { position: relative; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; height: 46px; flex: none;
   border: none; background: transparent; border-radius: var(--r-sm); color: var(--ink); cursor: pointer; font: inherit; padding: 0; width: 100%;
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 .vrail:not(.expanded) .vrail-tool, .vrail.dragging .vrail-tool { justify-content: center; }
 .vrail-glyph { width: 46px; min-width: 46px; height: 46px; display: grid; place-items: center; }
 .vrail-glyph .i { width: 22px; height: 22px; }
@@ -194,11 +194,12 @@
 /* − + are glyph-only squares in both – «Verkleinern» / «Vergrössern» need no reading (the title
    says it), and two words that long would double the bar. A hairline sets them off from the
    buttons that open something; it goes with them on a touch screen (.vrail-zoom is display:none
-   there). */
+   there). «The zoom that follows no zoom», not «the one after another button»: while a menu of the
+   bar is open, its trigger has an invisible focus guard beside it. */
 .view-bar.labelled .vrail-zoom { min-width: 46px; width: 46px; padding: 0; }
 .view-bar.labelled .vrail-zoom .vrail-label { display: none; }
-.view-bar :not(.vrail-zoom) + .vrail-zoom { margin-left: var(--sp-2); }
-.view-bar :not(.vrail-zoom) + .vrail-zoom::before { content: ''; position: absolute; left: -6px; top: 25%; bottom: 25%;
+.view-bar :where(.vrail-zoom):not(.vrail-zoom + .vrail-zoom) { margin-left: var(--sp-2); }
+.view-bar :where(.vrail-zoom):not(.vrail-zoom + .vrail-zoom)::before { content: ''; position: absolute; left: -6px; top: 25%; bottom: 25%;
   width: 1px; background: var(--border); }
 /* the rail's foot stands above the bar; it still hangs from --rail-top and only a list taller
    than the band that is left scrolls */
@@ -382,6 +383,19 @@
    keys their share (scroll sweep 15.11.2026 #5; the phone's sheet: 15-mobile) */
 .sym-modal.is-kb { height: min(620px, calc(100dvh - var(--kb-inset, 0px) - 24px)); }
 .sym-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+/* A wide monitor has the room for every symbol at once: a larger window, its categories in three
+   columns read top to bottom, left to right (the DOM order). They stand on an inner box, because a
+   column set inside the scroller's own fixed height would overflow sideways. */
+@media (min-width: 1920px) {
+  .sym-modal:not(.is-kb) { width: min(1760px, 94vw); height: min(1180px, 100dvh - 48px); }
+  .sym-all { columns: 3; column-gap: var(--sp-6); }
+  .sym-all > section { break-inside: avoid; }
+}
+/* a Full HD screen: closer rows, so the last one is not below the fold with nothing saying so */
+@media (min-width: 1920px) and (max-height: 1200px) {
+  .sym-all .sym-cell { padding-block: var(--sp-1); }
+  .sym-all .sym-ghead { padding-block: var(--sp-2) var(--sp-1); }
+}
 .sym-ghead { position: sticky; top: 0; z-index: 1;
   /* the sheet's own tone, laid opaque so a scrolled row never shows through the head */
   background: linear-gradient(var(--glass), var(--glass)), var(--surface);

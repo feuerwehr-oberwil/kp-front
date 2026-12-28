@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentLink' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
+  | 'incidentLink' | 'monitor' | 'standingLink' | 'sharePosition' | 'livePosition' | 'presentation'
 
 export const linksCopy: Localizable<Pick<Copy, Keys>> = {
   incidentLink: {
@@ -32,6 +32,41 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     unavailable: 'This incident is not reachable right now. Reload the page once you have network again.',
     invalidHintShared: 'Ask the command post for a new link.',
   },
+  monitor: {
+    coming: 'coming',
+    notComing: 'not coming',
+    noAnswers: 'No replies yet',
+    justNow: 'Alert just came in',
+    minutesAgo: 'Alert {n} min ago',
+    since: 'Alert at {time}',
+    exercise: 'Exercise',
+    order: 'Turnout order',
+    others: 'Other alerts',
+    noPlace: 'No location on the map',
+    station: 'Station',
+    routeSource: 'Route: OpenStreetMap, without road closures',
+    noMap: 'Map not available',
+    restarting: 'Display is restarting …',
+    idle: 'No incident running',
+    stillOpen: 'Still open in KP Front: {names}',
+    feedLost: 'No connection to {source} since {time}',
+    feedNever: 'No connection to {source}',
+    news: 'Messages',
+    newsOf: 'Message {n} of {total}',
+    pathDown: 'Alerting is down: alerts may not arrive here',
+    pathDownHint: 'Watch your pager',
+    pathDegraded: 'Alerting is limited',
+    pathUnknown: 'Alerting status unknown',
+    now: 'Now',
+    wind: 'km/h wind',
+    gusts: 'Gusts {n}',
+    weatherSource: 'Weather: Open-Meteo',
+    events: 'Coming up',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+    stale: 'No connection since {time} – this display is out of date',
+    notEnrolledHint: 'In Administration under «Connections», open the station terminal’s setup link on this device. Then go to the address /monitor.',
+  },
   standingLink: {
     idleTitle: 'No incident running',
     // one sentence per surface (09.09., see de/links.ts) — the terminal switches itself, the
@@ -43,11 +78,11 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     chooseTitle: 'Several incidents are running',
     chooseHint: 'Pick which incident this display should show.',
     notEnrolledTitle: 'This device is not set up as a station terminal.',
-    notEnrolledHint: 'In Administration under «Links & access», generate the setup link and open it on this device.',
+    notEnrolledHint: 'In Administration under «Connections», generate the setup link and open it on this device.',
     asInvalidTitle: 'This SCBA code is no longer valid.',
     asInvalidHint: 'The code was renewed. Print the current QR code in Administration and put it up.',
     disabledTitle: 'This feature is not enabled.',
-    disabledHint: 'Administration can enable it under «Links & access».',
+    disabledHint: 'Administration can enable it under «Connections».',
   },
   sharePosition: {
     askTitle: 'Share your location?',

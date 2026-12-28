@@ -3,12 +3,26 @@
 // some modules have a twin for the app, and the page brings its own Content-Security-Policy,
 // because no server sends one.
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
-/** Both apps: swisstopo's map in the place of CARTO's. */
+/** Both apps: swisstopo's map in the place of CARTO's, and the way to the app's own store page. */
 const TWINS = {
   'src/lib/swissMap.ts': 'src/native/swissMap.ts',
+  'src/lib/storePage.ts': 'src/native/storePage.ts',
+}
+const VERSION_IN = {
+  ios: ['ios/App/App.xcodeproj/project.pbxproj', /MARKETING_VERSION = ([\d.]+);/, /CURRENT_PROJECT_VERSION = (\d+);/],
+  android: ['android/app/build.gradle', /versionName "([\d.]+)"/, /versionCode (\d+)/],
+} as const
+
+/** The version that the store will show, out of the phone project itself: `ios-1.0.0+1`. */
+export function storeVersion(platform: 'ios' | 'android'): string {
+  const [file, name, number] = VERSION_IN[platform], text = readFileSync(resolve(file), 'utf-8')
+  const found = [name, number].map((rule) => new Set([...text.matchAll(new RegExp(rule, 'g'))].map(([, value]) => value)))
+  if (found.some((values) => values.size !== 1)) throw new Error(`${file}: every part of the app needs the same version`)
+  return `${platform}-${found.map((values) => [...values][0]).join('+')}`
 }
 /** iPhone: its web view has no service worker, so these four speak to the app's own proxy. */
 const IOS_TWINS = {
@@ -23,6 +37,7 @@ const ANDROID_TWINS = {
   ...TWINS,
   'src/native/browserParts.ts': 'src/native/android/browserParts.ts',
   'src/native/station.ts': 'src/native/android/station.ts',
+  'src/lib/storePage.ts': 'src/native/android/storePage.ts',
 }
 /** Wherever the web code imports the first file, the app gets the second. */
 function twins(files: Record<string, string>): Plugin {
@@ -41,7 +56,7 @@ function twins(files: Record<string, string>): Plugin {
 }
 
 export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
-  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform), ...(platform === 'ios' ? [mapWorker()] : [])]
+  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform), licenses(platform), ...(platform === 'ios' ? [mapWorker()] : [])]
 }
 
 /** ⚠️ MapLibre's package says its files have no side effects, so the bundler drops the worker that
@@ -94,5 +109,55 @@ function policy(platform: 'ios' | 'android'): Plugin {
       if (out === html) throw new Error('kp-app-csp: index.html has no charset tag to put the policy behind')
       return out
     } },
+  }
+}
+
+/** Fonts come in through the style sheets, which the bundler does not list as modules. */
+const FONTS = ['@fontsource-variable/sora', '@fontsource-variable/spline-sans-mono']
+/** The Apache licence text stands under pdfjs-dist, which is in every build. */
+const APACHE = 'Apache-2.0 (text under pdfjs-dist)'
+/** What the phone project adds to the packages of the web code. */
+const NATIVE_PARTS = {
+  ios: [['@capacitor/ios'], [`Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-ios`]],
+  // the service worker is a build of its own (vite-plugin-pwa): Workbox is one repository, one licence
+  android: [['@capacitor/android', '@capacitor/filesystem', '.pnpm/node_modules/workbox-core'], [
+    `Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-android`,
+    `AndroidX libraries, Kotlin standard library – ${APACHE} – https://developer.android.com/jetpack/androidx`,
+    `Kotlin coroutines, JetBrains annotations – ${APACHE} – https://github.com/Kotlin/kotlinx.coroutines`,
+    `Firebase, Google Data Transport – ${APACHE} – https://github.com/firebase/firebase-android-sdk`,
+    `Guava ListenableFuture, javax.inject, JSpecify – ${APACHE} – https://github.com/google/guava`,
+    'Ionic Filesystem for Android – MIT, Copyright (c) 2025 Ionic (text under @capacitor/filesystem) – https://github.com/ionic-team/ion-android-filesystem',
+    'SQLite – public domain – https://sqlite.org/copyright.html',
+    'Google Play services – Android SDK License – https://developer.android.com/studio/terms.html',
+    'ML Kit document scanner – ML Kit Terms of Service – https://developers.google.com/ml-kit/terms',
+  ]],
+} as const
+
+/** `licenses.txt`: NOTICE, then every package whose code is really in this build, with its licence
+ *  text (most licences ask for exactly that). The row «Lizenzen» in the app shows it. A package
+ *  without a licence in its `package.json` stops the build. */
+function licenses(platform: 'ios' | 'android'): Plugin {
+  return {
+    name: 'kp-app-licenses',
+    apply: 'build',
+    generateBundle() {
+      const [shells, names] = NATIVE_PARTS[platform]
+      const folders = new Set([...shells, ...FONTS].map((name) => resolve('node_modules', name)))
+      for (const id of this.getModuleIds()) {
+        const found = /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id.split('?')[0])
+        if (found) folders.add(found[1])
+      }
+      const packages = new Map<string, string>()
+      for (const folder of folders) {
+        if (!existsSync(join(folder, 'package.json'))) continue
+        const { name, version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf-8')) as Record<string, unknown>
+        if (typeof license !== 'string') this.error(`licenses.txt: ${folder} names no licence`)
+        const file = readdirSync(folder).find((entry) => /^licen[cs]e/i.test(entry))
+        packages.set(`${name} ${version} – ${license}`, file ? readFileSync(join(folder, file), 'utf-8').trim() : '')
+      }
+      const parts = [...packages].sort(([a], [b]) => (a < b ? -1 : 1)).map(([title, text]) => [title, text].filter(Boolean).join('\n\n'))
+      const source = [readFileSync(resolve('NOTICE'), 'utf-8').trim(), 'Source code: https://github.com/feuerwehr-oberwil/kp-front', `ZXing-C++ (part of zxing-wasm) – ${APACHE} – https://github.com/zxing-cpp/zxing-cpp`, ...names, ...parts]
+      this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: source.join('\n\n====================\n\n').replace(/={21,}/g, '====================') + '\n' })
+    },
   }
 }

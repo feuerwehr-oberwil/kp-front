@@ -2,10 +2,11 @@
 
 **Status:** CI job «Visual», since 2026-10-09 – a required check since 2026-10-10, advisory since
 2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check.
-An error the app reports while a state is open (`e2e/guard.ts`) does fail it, since 2026-12-22
+An error the app reports while a state is open (`e2e/guard.ts`) does fail it, since 2026-12-22, and so
+does a state that was not shot, since 2026-12-25
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots thirty-four frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots thirty-five frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
@@ -32,6 +33,7 @@ five hours in.
 | `rapport-phone-night` | 390×844 | the Einsatzrapport preflight on a phone at night |
 | `trupp-anmelden-phone` | 390×844 | an open bottom sheet: «Trupp anmelden» over the Trupps board |
 | `trupp-anmelden-phone-night` | 390×844 | the same sheet at night |
+| `trupp-wieder-phone` | 390×844 | the same sheet for a Trupp that goes in again: the last sortie as a list |
 | `symbol-editor-tablet` | 1180×820 | a selected symbol on the Karte with its editor open |
 | `karte-home-tablet` | 1180×820 | «Karte & Objekte», the home outside an Einsatz: bar, rails, three station objects |
 | `karte-home-phone` | 390×844 | the same home on a phone |
@@ -72,7 +74,9 @@ pinned (`e2e/visual/harness.ts`):
   chrome, a picture no crew sees (until 09.11.2026); the weather, the building outlines and the Gebäude card
   (`/api/incidents/{id}/building`, whose registers the SERVER asks) are
   canned (`perf/harness · isolateFromOutside`, shared with the performance journeys). Nothing on
-  screen comes from the internet.
+  screen comes from the internet. The backend's own weather client is off
+  (`OPEN_METEO_URL` empty): 20 s after its start it writes the real wind to every running Einsatz, and the
+  replay in `alarm-replay-phone` showed it (25.12.2026).
 - **The Erfassungs-Poster.** The three `capture-*` states never reach the stack: a fictional token,
   and every `/api/capture` read (the Einsatz, the roster, the workspace, the printer's status) is
   answered from `screens.visual.ts · cannedCapture`. A write – a save, a Verlaufszeile, a photo, a
@@ -184,10 +188,8 @@ point `LD_LIBRARY_PATH` at Chromium's missing libraries.
 
 ## CI cost
 
-The job waits for the shared production-image build, then loads that run's artifact on its own
-runner and database alongside the browser suites and «Performance». Its total path includes
-the producer and image transfer; measure the complete workflow when changing that graph
-([CI execution](ci.md)).
+The job builds the production image on its own runner, as the browser suites and «Performance» do on
+theirs ([CI execution](ci.md)). Two isolated stacks on it shoot half of the states each (`--shard`).
 
 Historical measurement on #310 (2026-10-09), before sharing the image: the independent job
 took about 4 minutes (3:56–4:27 over three runs, ~1 min of it the nine states), while «Image»

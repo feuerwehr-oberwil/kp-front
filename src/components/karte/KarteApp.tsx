@@ -68,7 +68,7 @@ import { fmtDistance, fmtLV95, fmtWGS, haversineM } from '../../lib/geo'
 import { useOneShot } from '../../lib/useOneShot'
 import { usePlacementLane } from '../../lib/toastLane'
 import { geocodeSearch, type GeoHit, type IncidentMeta } from '../../lib/incidents'
-import { homeAlarm } from '../../lib/foreignAlarm'
+import { homeAlarm, loudForeignAlarms } from '../../lib/foreignAlarm'
 import type { StationObject } from '../../lib/api/stationReference'
 import { ovHref } from '../../objectVisits/route'
 import { coordOf } from '../../lib/karte/search'
@@ -98,9 +98,10 @@ import { KarteGefahrgut } from './KarteGefahrgut'
 import { KarteKeySheet } from './KarteKeySheet'
 import { KarteNavRail, KarteSurface, type ReaderHandles } from './KartePlans'
 import { KarteDeviceRows } from './KarteDevice'
+import { WebDevicePage } from './WebDevicePage'
 import { HomeDeviceSheet } from '../panels/SettingsSheet'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
-import { AlarmNudgeCard, AlarmReadyPill } from './AlarmReadiness'
+import { AlarmReadyPill, HomeNudgeCard } from './AlarmReadiness'
 import { useBasemapOffline, usePlansHeld } from './useKarteOffline'
 import { karteStart, useKarteCatalogue } from './useKarteCatalogue'
 import { useArrival } from './useKarteArrival'
@@ -222,8 +223,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   useKeepKarteView({ ready: catLoaded, view, selObj, openDoc, onLibrary })
   useReturnToasts(announceReturn, start.view?.label)
   const { sheetOpen, setSheetOpen, closeSheet, barRef, short: menuShort, mark, onMarkError, menuName } = useKarteMenu()
-  // «Dieses Gerät» (M9): from the menu and ⌘ , at the top; from the Offline chip and the «Keine
-  // Basiskarte» Meldung scrolled to what this device holds
+  // Einstellungen from the menu and ⌘ , – the page «Dieses Gerät» from the Offline chip, the «Keine
+  // Basiskarte» Meldung and the sign in the head
   const [deviceFocus, setDeviceFocus] = useState<'offline' | undefined>(undefined)
   const openDevice = (focus?: 'offline') => {
     setSheetOpen(false)
@@ -321,7 +322,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── what the panel shows: register, nearby, visits, the pin's address ─────────────────────
   const point = selPoint(sel, byId)
-  const { register, retryRegister } = useRegister({ sel, selObj, point, lang, objects, byId, setSel })
+  const pinOnBuilding = sel?.kind === 'pin' && !!ringAt(ringsNear(sel.at), sel.at)
+  const { register, retryRegister } = useRegister({ sel, pinOnBuilding, selObj, point, lang, objects, byId, setSel })
   // the switch names the tapped house by its register address
   const hitAt = sel?.kind === 'object' ? sel.hit?.at ?? null : null
   const hitStreet = useHitStreet(hitAt, lang)
@@ -460,6 +462,11 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const alarm = homeAlarm(running)
   const live = alarm?.incident ?? running.find((i) => !i.is_exercise) ?? running[0] ?? null
   const more = live ? running.length - 1 : 0
+  // the OTHER real Einsätze with an alarm of their own: «+N» turns red for them
+  const moreAlarms = loudForeignAlarms(running, null).filter((i) => i.id !== live?.id).length
+  // a phone gives the name a line of its own; the tag and the count lead the line under it
+  const exerciseTag = live?.is_exercise && <span className={cx('ip-badge ip-badge-exercise', s.runningTag)}>{appConfig.copy.exerciseBadge}</span>
+  const alarmWord = alarm && appConfig.copy.atemschutz.overdueBadge(alarm.due.length)
   const runningChip = live && (
     <div className={cx(s.running, live.is_exercise && s.runningExercise, phone && !onLibrary && s.inBar)} data-karte-running-chip="" data-alarm={alarm ? '' : undefined}>
       <button type="button" className={s.runningOpen}
@@ -472,14 +479,20 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           <span className={s.runningLine}><b>{live.title}</b>
             {/* the Übung tag + word, as on every surface that names the Einsatz (ENT.9, 17.11.2026):
                 the hatching alone said «Übung» only to whoever knew the code */}
-            {live.is_exercise && <span className={cx('ip-badge ip-badge-exercise', s.runningTag)}>{appConfig.copy.exerciseBadge}</span>}
-            {alarm && <span className={s.alarmCount}>· {appConfig.copy.atemschutz.overdueBadge(alarm.due.length)}</span>}</span>
-          {live.address && <small>{shortAddress(live.address)}</small>}
+            {!phone && exerciseTag}
+            {!phone && alarmWord && <span className={s.alarmCount}>· {alarmWord}</span>}</span>
+          {phone && (exerciseTag || alarmWord) ? (
+            <span className={s.runningLine}>
+              {exerciseTag}
+              {alarmWord && <small className={s.alarmCount}>{alarmWord}</small>}
+              {live.address && <small>{alarmWord && '· '}{shortAddress(live.address)}</small>}
+            </span>
+          ) : live.address && <small>{shortAddress(live.address)}</small>}
         </span>
       </button>
       {more > 0 && (
-        <button type="button" className={s.runningMore} onClick={() => { setSheetOpen(true); setSearchOpen(false) }}
-          aria-label={fillTemplate(C.runningMore, { n: more })} aria-haspopup="dialog" aria-expanded={sheetOpen} data-karte-running-more="">
+        <button type="button" className={cx(s.runningMore, moreAlarms > 0 && s.runningMoreAlarm)} onClick={() => { setSheetOpen(true); setSearchOpen(false) }}
+          aria-label={moreAlarms > 0 ? fillTemplate(C.runningMoreAlarm, { n: more, a: moreAlarms }) : fillTemplate(C.runningMore, { n: more })} aria-haspopup="dialog" aria-expanded={sheetOpen} data-karte-running-more="">
           <span>+{more}</span>
         </button>
       )}
@@ -490,7 +503,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     : sel.kind === 'object' ? (selObj ? { kind: 'object', obj: selObj } : null)
       : sel.kind === 'building' ? { kind: 'building', at: sel.at, address: sel.address, partOf: sel.of ? byId.get(sel.of)?.name ?? null : null }
         : {
-          kind: 'pin', at: sel.at, near: pinNearHit, onBuilding: !!ringAt(ringsNear(sel.at), sel.at),
+          kind: 'pin', at: sel.at, near: pinNearHit, onBuilding: pinOnBuilding,
           nearState: !online && !pinHit ? 'offline' : !pinHit ? 'loading' : pinNearHit ? 'ok' : 'none',
         }
   // the switch «Objekt | <Haus>»: after a tap that hit one of an object's buildings, on both levels
@@ -596,7 +609,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
-  // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
+  // offline: opens «Dieses Gerät». It stands where the weather was, so nothing in
   // the bar moves; the bar itself turns amber (04-topbar · [data-offline])
   const offlineChip = !online && (
     <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
@@ -604,6 +617,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     </button>
   )
 
+  const deviceRows = <KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : coverage} />
   return (
     <>
       <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
@@ -624,6 +638,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           showOrigin={false}
           // never past the visible base's last sharp level (owner on #383) — the Karte only
           zoomCapAtBase
+          hydrantEdge
           preparedOverlays={mapOverlays}
           isVisible={viewer.isVisible}
           onSelect={onEntity}
@@ -723,7 +738,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Alarmabruf aktiv» · the running Einsatz */}
+        {/* the bar: NO title — the menu · search · weather · the device's sign · the running Einsatz */}
         <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
@@ -780,18 +795,18 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             />
           )}
           {/* the weather, its room held empty until it answers and after a read that failed (the next
-              one follows by itself): «Alarmabruf aktiv» and the running Einsatz stand after it.
+              one follows by itself): the device's sign and the running Einsatz stand after it.
               Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
               it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
           {!phone && (
             <span className={s.offSlot}>
-              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} covered={!online} /></span>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} stale={!!liveWeather.error} camera={camera} covered={!online} /></span>
               {offlineChip}
             </span>
           )}
-          {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
-              while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
-          {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
+          {/* the sign for this device after the weather: only there when something is the matter.
+              Offline the chip and the amber bar say it, and the chip opens the same page */}
+          {online && (!phone || !onLibrary) && <AlarmReadyPill onOpen={() => openDevice('offline')} />}
           {(!phone || !onLibrary) && runningChip}
           {phone && !onLibrary && (
             <button type="button" className={cx('ip-switch-btn', s.searchBtn)} onClick={() => (searchOpen ? setSearchOpen(false) : openPhoneSearch())}
@@ -811,17 +826,18 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
         {phoneWx && (
-          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} camera={camera} floating />}</div>
+          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={!!liveWeather.error} camera={camera} floating />}</div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
         {phone && onLibrary && live && !sheetOpen && <div className={s.runningStrip} data-karte-running="">{runningChip}</div>}
         {/* «Alarm auf diesem Gerät» (3am sweep §1): the nudge under the bar — never while an Einsatz
-            runs on this device, never under the menu or the search, nothing at all when green */}
-        {!live && !sheetOpen && !searchOpen && !onLibrary && <AlarmNudgeCard inIncident={running.length > 0} phone={phone} />}
+            runs on this device, never under the menu or the search, nothing at all when green. On the
+            native app's first start the setup card stands there instead */}
+        {!live && !sheetOpen && !searchOpen && !onLibrary && <HomeNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
-          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
             onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
         )}
         {searchOpen && phone && !onLibrary && (
@@ -842,7 +858,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               />
             )}
           >
-            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
               onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
           </KarteKeySheet>
         )}
@@ -1020,11 +1036,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             is home with no Einsatz open, and a covered Einsatz behind it paints no rows of its own
             but the alarms (review round 7) */}
         <UpdateBanner />
-        {deviceOpen && (
-          <HomeDeviceSheet onClose={() => setDeviceOpen(false)} focus={deviceFocus}
-            onFeedback={onFeedback && (() => { setDeviceOpen(false); onFeedback() })}
-            readiness={<KarteDeviceRows offline={!online} objects={objects} map={coverage === 'far' ? 'far' : coverage ? { held: coverage.held, total: coverage.total } : null} />} />
-        )}
+        {deviceOpen && (deviceFocus === 'offline'
+          ? <WebDevicePage onClose={() => setDeviceOpen(false)} readiness={deviceRows} />
+          : <HomeDeviceSheet onClose={() => setDeviceOpen(false)} readiness={deviceRows}
+              onFeedback={onFeedback && (() => { setDeviceOpen(false); onFeedback() })} />)}
       </div>
     </>
   )

@@ -47,10 +47,6 @@
 /* storage-full: red like a sync error, because it is the more severe of the two — the work
    isn't merely un-synced, it isn't saved anywhere */
 .ip-status-storage { color: var(--red-strong); }
-/* a CLOSED Einsatz's lock in the same slot (sweep #5 B) – the quiet ink of «Archiv», as the
-   card's «Abgeschlossen» pill that it opens onto (M2, owner's pick A, 13.11.2026: a past state is
-   not «needs you», so it is not amber) */
-.ip-status-closed { color: var(--ink-dim); }
 /* loud offline pill in the switcher header — only shows while offline, so it never causes the
    constant saving↔saved layout flip; amber-on-tint so it reads at a glance at 3am */
 .ip-offline-chip { display: inline-flex; align-items: center; gap: 4px; flex: none;
@@ -72,7 +68,18 @@
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: var(--sp-3); bottom: var(--sp-1); }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
-.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-badge, .ip-error-chip) { transform: translateY(-7px); }
+/* a sync warning beside the name stands clear of the word below it, however short the name is */
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word):has(.ip-error-chip, .ip-status) > .ip-switch-title { min-width: 76px; text-align: left; }
+/* the other words of that place – «🔒 Abgeschlossen» and an old Lage's «⚠ Lage vom 14:32» (IncidentSwitcher ·
+   stateWord): the same size and spot, in the flow, because the pill must be as wide as they are.
+   A past state is quiet ink, an old Lage amber. On a phone they stand on the clock line. */
+.ip-state-word { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; white-space: nowrap;
+  font: var(--fw-bold) var(--fs-micro)/13px var(--body); color: var(--ink-dim); }
+.ip-switch-btn .ip-state-word svg { width: 12px; height: 12px; opacity: 1; }
+.ip-state-word.ip-lage-word { color: var(--amber-strong); }
+.ip-switch-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; flex: 0 1 auto; }
+.ip-switch-stack > .ip-switch-title { max-width: 100%; }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
 .ip-error-chip { color: var(--red-strong); background: var(--red-16);
 }
@@ -80,12 +87,14 @@
 /* «Nur ansehen» (M6 A, 13.11.2026) – the same tag in ink, not amber: a state to know, not a
    problem. Body type also inside the phone's mono clock line, where it rides (IncidentSwitcher). */
 .ip-viewonly-chip { color: var(--ink); background: var(--ink-12); font-family: var(--body); }
+.ip-viewonly-eye { display: inline-flex; flex: none; margin-left: var(--sp-1); color: var(--ink-dim); }
 .ip-switch-btn .ip-viewonly-chip svg { width: 14px; height: 14px; opacity: 1; }
-/* the chevron's red dot: another Einsatz has a Trupp at the alarm tier (M11 B) – 9px, ringed in
-   the pill's paper so it reads off the chevron's grey */
+/* the chevron's dot (lib/foreignAlarm · pillDot): red for an alarm elsewhere, grey while another
+   Einsatz merely runs – 9px, ringed in the pill's paper so it reads off the chevron */
 .ip-switch-chev { position: relative; display: inline-flex; flex: none; }
 .ip-foreign-dot { position: absolute; top: -3px; right: -4px; width: 9px; height: 9px; border-radius: 50%;
   background: var(--red-strong); box-shadow: 0 0 0 2px var(--surface); }
+.ip-foreign-dot.quiet { background: var(--ink-faint); }
 /* ── Atemschutz board: its own sync/clock line (AtemschutzView header, under the subtitle) ──
    The safety review (01.09.) asked that the ONE surface a life depends on says ITSELF whether
    what it shows is saved and current — the top-bar pill is invisible to somebody watching
@@ -168,11 +177,6 @@
   color: var(--ink-dim); background: color-mix(in srgb, var(--ink-faint) 14%, transparent); }
 .ip-card-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ip-card-pill svg, .ip-card-pill .i { width: 12px; height: 12px; flex: none; }
-/* …and on a PHONE the Beginn pill is a BUTTON: the fold for the Einsatzuhr's modes, which have no
-   control of their own in the phone bar any more (07.10.2026, UI sweep · B3 D; IncidentSwitcher).
-   Same tag, a --tap tall and at the 12.5px floor for something you press, with the fold's ▾. */
-.ip-card-pill-btn { border: none; cursor: pointer; min-height: var(--tap); padding: 0 12px; font-size: var(--fs-1); }
-.ip-card-pill-btn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* (27.09.2026, slim sweep · mockup 10, decision D1) the pills say «✓ Gespeichert» — the Trupps
    head's words for the same fact, the time in the title — and «🕓 21:22 · 1 h 54», where the
    clock glyph is the label and «Einsatzbeginn» rides along as the title. */
@@ -191,8 +195,7 @@
 .ip-card-pill:is(.ip-status-pending, .ip-status-offline, .ip-status-error, .ip-status-storage) { align-items: flex-start; line-height: 1.35; }
 .ip-card-pill:is(.ip-status-pending, .ip-status-offline, .ip-status-error, .ip-status-storage) > span { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .ip-card-pill:is(.ip-status-pending, .ip-status-offline, .ip-status-error, .ip-status-storage) > .i { margin-top: 1px; }
-/* «🔒 Abgeschlossen 01:18 ⌄» where «✓ Gespeichert» stands on a running one (sweep #5, 27.10.2026,
-   owner pick B + «only on tap»): a button folding out the state's sentence and its exits, in the
+/* «🔒 Abgeschlossen 01:18» where «✓ Gespeichert» stands on a running one, in the
    neutral grey tag «Archiv» wears in the list (M2, owner's pick A, 13.11.2026 – it was amber) */
 .ip-card-pill.ip-card-closed { color: var(--ink-dim); background: var(--fill-soft); }
 .ip-card-pill.ip-card-viewonly { color: var(--ink); background: var(--ink-12); }
@@ -204,18 +207,15 @@
 .ip-card-alarm { display: grid; gap: var(--sp-1); margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border-soft); }
 .ip-card-alarm-text { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
-.ip-card-closed-fold { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.ip-card-closed-say { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
-.ip-card-closed-say small { display: block; margin-top: 2px; font-size: var(--fs-1); color: var(--ink-faint); }
+.ip-card-closed-say { margin: var(--sp-2) 0 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 /* the offline card's data age (IncidentSwitcher · CardOfflineAge): ⚠ beside a bold fact, the
    login hint under it in the quieter ink */
 .ip-card-age { display: flex; align-items: flex-start; gap: var(--sp-2); margin: var(--sp-3) 0 0;
   font: var(--fw-bold) var(--fs-2)/var(--lh-1) var(--body); color: var(--ink); }
 .ip-card-age .i { flex: none; margin-top: 2px; color: var(--amber-strong); }
 .ip-card-age small { display: block; margin-top: 2px; font-weight: var(--fw-regular); color: var(--ink-dim); }
-.ip-card-closed-fold .ip-card-acts { margin-top: 8px; }
-/* «Wieder öffnen» is THE action of the fold: it takes the room, «Zurück» its word's width */
-.ip-card-closed-fold .ip-card-reopen { flex-grow: 2; }
+/* «Wieder öffnen» is THE act of a closed Einsatz: it takes the room, «Zurück» its word's width */
+.ip-card-reopen { flex-grow: 2; }
 .ip-card-reopen .sync-glyph { display: inline-flex; width: 16px; height: 16px; }
 /* The Einsatz's own actions, INSIDE its card — Bearbeiten · Abschliessen · Teilen (Sync lives
    up in the title row).
@@ -324,6 +324,9 @@
 .ip-menu {
   position: absolute; top: calc(100% + 1px + 8px); left: -1px; min-width: min(300px, 88vw); max-width: min(430px, 92vw);
   z-index: var(--z-drawer-menu); max-height: calc(100dvh - 104px); overflow: auto;
+  /* ⚠️ not quite opaque: under an opaque menu that scrolls, Chromium leaves out the map in a strip
+     ABOVE the menu as well, and the pale app background shows there */
+  background: color-mix(in srgb, var(--surface) 99.6%, transparent);
 }
 .ip-menu-empty { padding: 12px; color: var(--ink-faint); font: var(--fw-medium) var(--fs-2) var(--body); }
 /* an action row is THE menu row (see «THE menu shell and row» below); a native button, so this
@@ -400,25 +403,7 @@
 .set-group-t { margin: 0 0 0 4px; }
 .set-sheet .list-card { background: none; border: 0; border-radius: 0; box-shadow: none; }
 .set-sheet .list-row { padding-inline: var(--sp-1); }
-.set-alarm { margin-bottom: 12px; }
-.set-alarm .list-card > .list-row + .list-row, .set-ready .list-card > .list-row + .list-row { box-shadow: none; border-top: 1px solid var(--glass-edge); }
-.set-alarm .list-row-title, .set-ready .list-row-title { font-size: var(--fs-2); }
-/* «Dieses Gerät»: the Offline part under the Alarm line (home's
-   KarteDeviceRows) – an offline door scrolls to it (SettingsSheet · focus) */
-.set-ready { scroll-margin-top: var(--sp-3); }
-/* «Dieses Gerät» folded (SettingsSheet · DeviceSection, round 2b): one summary row, «✓ Alarm · ✓ Offline · ✓ App installiert» – each part a green ✓, or a dot in its
-   state's colour with the word in that colour too, so a problem reads from the folded row. The
-   full rows hang under it, 8px down, while open. */
 .set-group > .list-card .list-row-title { font-size: var(--fs-2); }
-.set-group > .list-card .list-row .chev { width: 20px; height: 20px; color: var(--ink-dim); }
-.set-sum { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }
-.set-sum-part { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.set-sum-part .i { width: 14px; height: 14px; color: var(--green-strong); }
-.set-sum-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: none; }
-.set-sum-warn { color: var(--amber-strong); } .set-sum-warn .set-sum-dot { background: var(--amber); }
-.set-sum-red { color: var(--red-strong); font-weight: var(--fw-bold); } .set-sum-red .set-sum-dot { background: var(--red); }
-.set-device-body { display: flex; flex-direction: column; }
-.set-device-body[hidden] { display: none; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; min-height: 56px; }
 .set-row + .set-row { border-top: 1px solid var(--glass-edge); }
 /* Three steppers stacked in one card, each formatting its value differently — «5 min», «60 s»,
@@ -468,47 +453,24 @@
 /* not amber with the retryable states: nothing here will be retried */
 .or-stand.or-sync-storage { color: var(--red-strong); background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
 .or-stand .ip-status-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.or-list { display: flex; flex-direction: column; }
-.or-row { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 8px 4px;
+.or-list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--border-soft); overflow: hidden; }
+.or-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--border-soft); }
 .or-row:last-child { border-bottom: none; }
-/* The dot EASES between its states instead of flipping: the character itself has to swap
-   (○/◐/●), but the colour and a slight grow from the probing «·» carry the change so a row
-   resolving to «bereit» reads as settling, not as blinking. Deliberately a transition and not a
-   pop keyframe — the sheet opens with nine rows at once, and nine simultaneous pops on a sheet
-   used under stress is noise (transitions don't fire on mount, so opening stays still). */
-.or-dot { flex: none; width: 18px; text-align: center; font-size: var(--fs-3); line-height: 1;
-  transform: scale(1); transition: color .3s var(--ease), opacity .3s var(--ease), transform .3s var(--ease); }
-.or-dot.or-ready { color: var(--green); }
-.or-dot.or-online { color: var(--amber-strong); }
-.or-dot.or-missing { color: var(--ink-faint); }
-.or-dot.or-unknown { color: var(--ink-faint); opacity: .6; transform: scale(.8); }
-/* reduced motion: the states (colour, size) stay, the easing between them goes */
-@media (prefers-reduced-motion: reduce) {
-  .or-dot { transition: none; }
-}
 .or-label { flex: 1 1 auto; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .or-note { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint); }
-.or-note.or-ready { color: var(--green-strong); }
+.or-note.or-ready { color: var(--ink-dim); }
+.or-tick { flex: none; width: 20px; height: 20px; color: var(--green-strong); }
 .or-note.or-online { color: var(--amber-strong); }
 .or-note.or-missing { color: var(--ink-dim); }
 /* one plan PDF under «Pläne»: indented under the row's label, quieter, and its long reason
    («nicht auf dem Server – Verwaltung melden») wraps instead of squeezing the name away */
-.or-row.or-sub { min-height: 0; padding-left: var(--sp-6); }
+.or-row.or-sub { min-height: 40px; padding-left: calc(16 * var(--sp-1)); }
+.or-sub .or-tick { width: 16px; height: 16px; }
 .or-sub .or-label { font-weight: var(--fw-regular); color: var(--ink-dim); }
 .or-sub .or-note { flex: 0 1 auto; text-align: right; }
-/* browser-tab state: the readiness list is replaced by why it isn't one (see the component) */
-/* 12 round and an 8 gap: the 14px title «Offline zuverlässig als installierte App» stays one line at 375 */
-.or-browser { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
-  background: var(--fill-soft); border: 1px solid var(--border); }
-.or-browser > .i { width: 17px; height: 17px; flex: none; color: var(--ink-dim); margin-top: 2px; } /* decoration: never blue (T2) */
-.or-browser-t { margin: 0 0 4px; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
 .or-browser-b { margin: 0; font: var(--fw-medium) var(--fs-1) var(--body); line-height: 1.5; color: var(--ink-dim); }
-.or-browser-b + .or-browser-b { margin-top: 8px; }
-/* the download sits UNDER the install button in a browser tab — still offered, not the headline.
-   Doubled selector: .or-load is declared further down, so equal specificity would let it win. */
-
 /* ⚠️ THE primary (28.09.2026): it wore --ink-fill directly, which at night is a #2b3545 patch on a
    #232c3a sheet (1.14:1) — the one action of the sheet had no edge. 800: it is the single action. */
 .or-load { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap);
@@ -561,7 +523,7 @@
 .ip-menu-username { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ip-menu-logout { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; border: none;
   border-radius: var(--r-sm); background: var(--ink-5); color: var(--ink-dim); cursor: pointer;
-  font: var(--fw-bold) var(--fs-1) var(--body); transition: background .14s var(--ease), color .14s var(--ease); }
+  font: var(--fw-bold) var(--fs-1) var(--body); transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-menu-logout:hover { background: var(--red-12); color: var(--red-strong); }
 }
@@ -577,8 +539,8 @@
   margin-top: 4px; padding: 4px 8px 4px; }
 .ip-menu-ver { font: var(--fw-medium) var(--fs-micro) var(--mono, var(--body)); letter-spacing: .02em; color: var(--ink-faint);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* «Datenschutz» — the phone apps only (both stores ask for it) */
-.ip-menu-privacy { flex: none; padding: 12px 0; text-decoration: underline; text-underline-offset: 3px; }
+/* «Datenschutz», «Inhalt melden» — the phone apps only (both stores ask for them) */
+.ip-menu-privacy { flex: none; padding: 12px 0; border: 0; background: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 /* «Jetzt aktualisieren» — only while a build is actually waiting, so the foot is a build stamp
    the rest of the time. Quiet: the update is good news, not a demand. */
 .ip-menu-update { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: var(--tap);
@@ -1416,14 +1378,9 @@ button.rp-sign-row:disabled { cursor: default; }
 .rp-return:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .rp-return svg { width: 18px; height: 18px; color: currentColor; flex: none; }
 
-/* --- Standing links: the WAITING screen (/terminal · /l/s…) ---------------------------- */
-/* «Bereitschaft» (Entwurf B, maintainer pick 09.09.) — see src/link/StandingApp · IdleScreen
-   for what the two surfaces show and why they show different things. This is the state both
-   spend most of their life in: a depot screen that is on all night, a laminated card between
-   two Einsätze. So it is designed, not left as the gap between the interesting states.
-   ⚠️ Tokens only, both themes for free: the night palette redefines `--ink`, `--surface-veil`
-   and `--green` (01-tokens.css), so the big clock lands as light ink on the dark ground and the
-   hairline glyph stays a hairline instead of a frozen rgba() that only works by day. */
+/* --- The fixed Atemschutz code (/l/s…) while nothing runs (link/StandingApp · IdleScreen). The waiting
+   Stations-Terminal has the wall monitor's screen (monitor/Monitor.module.css). Tokens only: both
+   themes come from 01-tokens.css. */
 .sl-idle { position: relative; min-height: 100dvh; display: flex; flex-direction: column;
   align-items: center; text-align: center; font-family: var(--body); color: var(--ink);
   padding: max(24px, env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); }
@@ -1438,12 +1395,6 @@ button.rp-sign-row:disabled { cursor: default; }
 .sl-kicker svg { width: 14px; height: 14px; flex: none; }
 .sl-middle { position: relative; margin: auto 0; display: flex; flex-direction: column; align-items: center; }
 
-/* TERMINAL: the Stationsuhr is the resting state. Mono + tabular figures so the minute change
-   never shifts the line, and `--mono` rather than a size of its own — this is a readout. */
-.sl-clock { font: var(--fw-medium) 84px/1 var(--mono); font-variant-numeric: tabular-nums;
-  letter-spacing: -.03em; color: var(--ink); }
-.sl-date { margin-top: 8px; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-faint); letter-spacing: .02em; }
-
 /* ATEMSCHUTZ: a breath, not a blink. Three rings on one 6s cycle, 2s apart, each fading out as
    it grows — the reading is «this is alive», which is the only question somebody who has just
    scanned the card actually has. */
@@ -1451,8 +1402,8 @@ button.rp-sign-row:disabled { cursor: default; }
   margin-bottom: 8px; }
 .sl-ring i { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--ink-faint);
   opacity: .28; animation: sl-breathe 6s cubic-bezier(.2, .7, .3, 1) infinite; }
-.sl-ring i:nth-child(2) { animation-delay: 2s; }
-.sl-ring i:nth-child(3) { animation-delay: 4s; }
+:is(.sl-ring i):nth-child(2) { animation-delay: 2s; }  /* the ring inside the `:is()` – 06-contextpanel · .field */
+:is(.sl-ring i):nth-child(3) { animation-delay: 4s; }
 .sl-ring svg { position: relative; width: 46px; height: 46px; color: var(--ink-dim); stroke-width: 1.4; }
 @keyframes sl-breathe {
   0% { transform: scale(.66); opacity: .34; }
@@ -1480,7 +1431,7 @@ button.rp-sign-row:disabled { cursor: default; }
    for whether an animation may be dropped outright rather than merely slowed. */
 @media (prefers-reduced-motion: reduce) {
   .sl-ring i { animation: none; opacity: .2; }
-  .sl-ring i:nth-child(2), .sl-ring i:nth-child(3) { display: none; }
+  :is(.sl-ring i):nth-child(2), :is(.sl-ring i):nth-child(3) { display: none; }
   .sl-blip { animation: none; opacity: .7; }
 }
 
@@ -1526,11 +1477,20 @@ button.rp-sign-row:disabled { cursor: default; }
 /* the notice's own line is its TITLE: the darkest ink on the card, the hint under it grey. It was
    a bare <p> in the card's --ink-faint, so the title read lighter than its own explanation
    (UI sweep 07.10.2026, the Stations-Terminal's «nicht eingerichtet»). The glyph keeps the faint. */
-.cv-center > p:not(.cv-hint) { margin: 0; font: var(--fw-bold) var(--fs-3)/1.35 var(--body); color: var(--ink); }
+:is(.cv-center, .cv-notice) > p:not(.cv-hint) { margin: 0; font: var(--fw-bold) var(--fs-3)/1.35 var(--body); color: var(--ink); }
 /* A page that is ONLY a notice (no .cv-head: a link/terminal failure, «geschlossen», the capture
    app's load error) stands the card in the middle of the screen. It sat flush against the top
    edge, its upper corners cut by the screen's own. */
 .cv-shell:not(:has(.cv-head)) { justify-content: center; padding-top: calc(24px + env(safe-area-inset-top)); }
+.cv-notice { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* the same notice on the wall monitor: read from across the room, so no card and type that grows with the
+   screen (monitor/Monitor.module.css) */
+.cv-wall { max-width: none; min-height: 0; }
+.cv-wall .cv-card { background: none; color: var(--ink); }
+.cv-wall .cv-notice { gap: var(--sp-4); }
+.cv-wall .cv-notice svg { width: 64px; height: 64px; }
+.cv-wall .cv-notice > p:not(.cv-hint) { font-size: max(var(--fs-5), min(2.4vw, 4.4vh)); }
+.cv-wall .cv-hint { max-width: 40ch; font-size: max(var(--fs-3), min(1.5vw, 2.7vh)); }
 /* One set of named destinations. The phone dock stays in reach even on the last
    roster row. The tablet rail keeps the same order and adds the checklist and outputs. */
 .cv-form { --cv-gutter: var(--sp-4);
@@ -1544,7 +1504,7 @@ button.rp-sign-row:disabled { cursor: default; }
   font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .cv-status:empty { display: none; }
 .cv-status .cv-kp-live { margin: 0; color: inherit; }
-.cv-status span + span { margin-left: auto; }
+.cv-status > span:where(:not(:first-child)) { margin-left: auto; }
 .cv-form:not(.cv-wide) .cv-sidebar { position: fixed; inset: auto 0 0; z-index: 6; background: var(--surface);
   padding: var(--sp-2) max(var(--sp-2), env(safe-area-inset-right)) calc(var(--sp-2) + env(safe-area-inset-bottom))
     max(var(--sp-2), env(safe-area-inset-left)); border-top: 1px solid var(--glass-edge); }
@@ -1608,16 +1568,6 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-skew { display: flex; align-items: center; gap: 8px; margin: 0;
   font: var(--fw-bold) var(--fs-2) var(--body); color: var(--amber-strong); }
 .cv-skew svg { width: 15px; height: 15px; flex: none; }
-.cv-list { display: flex; flex-direction: column; gap: 8px; }
-.cv-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 16px; border: none; text-align: left;
-  background: var(--surface-veil); border-radius: var(--r-ctl); color: var(--ink); cursor: pointer; box-shadow: var(--e3); }
-.cv-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.cv-item-title { font: var(--fw-bold) var(--fs-3) var(--body); }
-.cv-item-sub { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
-/* group divider — only rendered when the list actually mixes tonight's Einsatz with the
-   unreported backlog, so the common single-row list stays header-free */
-.cv-list-head { margin: 8px 2px 0; }
-.cv-list + .cv-list { margin-top: 4px; }
 /* Übung — the tablet's .ip-badge-exercise itself (shape, type and the hatching are shared above): a
    drill or a test run must never be mistaken for the real Einsatz, on the surface where
    untrained people tick names off. Only its place in the title line is its own; nowrap (above)
@@ -2338,7 +2288,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .report-preflight-body > .rp-col { display: flex; flex-direction: column; gap: var(--page-gap); min-width: 0; }
 /* 1080px = an iPad in landscape, the narrowest screen where two columns of ~460px still fit
    beside the rail. Below it the surface stays the single column it is on a phone. */
-@media (min-width: 1080px) {
+@container page (min-width: 1080px) {
   .report-preflight-surface > .report-preflight-body {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--page-gap);
     /* start, not stretch: the two columns are different lengths and neither should be padded
@@ -2348,16 +2298,40 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 }
 /* Wide screens (B1, 07.10.2026 — Surface.module.css · «cap + columns»): the two columns stop at
    ~694px each, the whole Rapport at 1400 + its padding, centred on the surface ground. At 1920 a
-   column was 840px: a 840px text field, and the Gerettete stepper 650px from its label. Two
-   columns, not three: the left one is the form and the right one the round-up of what the other
-   surfaces recorded, and a third would split one of them for width's sake. Below 1181px
+   column was 840px: a 840px text field, and the Gerettete stepper 650px from its label. The
+   left one is the form and the right one the round-up of what the other surfaces recorded. Below 1181px
    `--content-max` is unset and the inset is the page grid's 16.
    1400, not 1360 (hill climb r21): 1400 is the 1536 laptop's whole content box (a 1432 surface less
    2 × 16), so there the cap does not bite and the cards stand on the head's own 16 inset at both
    edges. The cap begins on a wider screen, where the HEAD stays full width (B1: heads are never
    capped, «keep things right aligned») and the columns centre under it. */
-@media (min-width: 1181px) {
+@container page (min-width: 1181px) {
   .report-preflight-surface { --content-max: 1400px; }
+}
+/* THREE columns on a very wide monitor: the form, the round-up, and what goes out of the house
+   (Kroki · Formulare & Links · Teilen). Each column keeps the width it has as one of two. The third
+   is the tail of the side column lifted beside it, so DOM, reading and tab order stay the printed
+   one, left to right. The two tall columns span every row and only the last, flexible one takes
+   their height – the third column's cards stack at their own. */
+@container page (min-width: 2200px) {
+  .report-preflight-surface { --content-max: 2120px; }
+  .report-preflight-surface > .report-preflight-body {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, auto) 1fr;
+  }
+  .report-preflight-body > .rp-col-side { display: contents; }
+  .report-preflight-body > .rp-col-form, .rp-col-side > .rp-checks { grid-row: 1 / -1; }
+  .rp-col-side > :not(.rp-checks) { grid-column: 3; }
+}
+/* FOUR on an ultra-wide one: the form itself takes two, first the Einsatz (Einsatzdaten · Bericht ·
+   Zeiten), then its end (Übergabe · Nachbearbeitung). Same width per column. */
+@container page (min-width: 2800px) {
+  .report-preflight-surface { --content-max: 2832px; }
+  .report-preflight-surface > .report-preflight-body { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .report-preflight-body > .rp-col-form { grid-column: 1 / span 2;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
+  .rp-col-form > :first-child { grid-row: 1 / -1; }
+  .rp-col-form > :not(:first-child) { grid-column: 2; }
+  .rp-col-side > :not(.rp-checks) { grid-column: 4; }
 }
 /* ONE SURFACE while the Rapport is one column (30.09.2026, owner on the phone: «in the rapport we
    have double stacked cards»). Below 1080px every section — the four form sections, the round-up
@@ -2368,7 +2342,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    and its eyebrow (or the round-up row's title) as the head. The first section of the page — of
    the TAB on a phone, below — draws no line: the head's own edge is right above it. Two columns
    (1080+) keep their cards: there they are what faces the column opposite. */
-@media (max-width: 1079px) {
+@container page (max-width: 1079px) {
   .report-preflight-body, .report-preflight-body > .rp-col, .rp-col-form > .report-fieldset, .rp-checks { gap: 16px; }
   .report-preflight-body :is(.report-pre-section, .rp-check) {
     border: 0; border-top: 1px solid var(--glass-edge); border-radius: 0; background: none; padding: 16px 0 0;
@@ -2647,7 +2621,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* the foot's doors are --tap tall like every control (style sweep T4, 15.11.2026 – they were ~31px) */
 .ip-foot-logout { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: none; border-radius: var(--r-sm);
   background: none; cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint);
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-foot-logout:hover { background: var(--red-12); color: var(--red-strong); }
 }
@@ -2655,7 +2629,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-emptyapp-utils { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .ip-foot-util { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: none; border-radius: var(--r-sm);
   background: none; cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim);
-  transition: background .14s var(--ease), color .14s var(--ease); }
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 @media (hover: hover) {
   .ip-foot-util:hover { background: var(--hover-strong); color: var(--ink); }
 }

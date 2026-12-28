@@ -1,46 +1,45 @@
-import { describe, expect, it } from 'vitest'
-import './pdfPolyfills'
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// Regression (08.09.): pdf.js v6.2 calls these unguarded in BOTH bundles and Samsung
-// Internet lacks them (~Chrome 141/140 APIs) — «f(...).getOrInsertComputed is not a
-// function» broke every PDF on a current Samsung phone. The polyfill must leave a working,
-// spec-shaped method behind whether or not the engine ships its own.
+// A plan on a browser that lacks what pdf.js takes for granted (25.12.2026: an iPad on iOS 16 and an
+// Android WebView 111 said «zu alt», a WebView 128 «r.toHex is not a function»). The real pdf.js and
+// its real worker run here; the worker entry registers itself, so pdf.js uses it on this thread.
 
-type UpsertMap<K, V> = Map<K, V> & {
-  getOrInsert(key: K, value: V): V
-  getOrInsertComputed(key: K, compute: (key: K) => V): V
-}
+type Host = Record<string, unknown>
+const MISSING: [Host, string[]][] = [
+  [Promise as unknown as Host, ['withResolvers', 'try']],
+  [ArrayBuffer.prototype as unknown as Host, ['transferToFixedLength']],
+  [Map.prototype as unknown as Host, ['getOrInsert', 'getOrInsertComputed']],
+  [Uint8Array as unknown as Host, ['fromBase64']],
+  [Uint8Array.prototype as unknown as Host, ['toHex', 'toBase64']],
+  [Math as unknown as Host, ['sumPrecise']],
+  [globalThis as unknown as Host, ['Iterator']],
+]
 
-describe('pdfPolyfills — the upsert pair pdf.js hard-depends on', () => {
-  it('getOrInsertComputed computes once and returns the held value afterwards', () => {
-    const m = new Map<string, number[]>() as UpsertMap<string, number[]>
-    let computed = 0
-    const first = m.getOrInsertComputed('k', () => { computed += 1; return [] })
-    first.push(1)
-    const second = m.getOrInsertComputed('k', () => { computed += 1; return [] })
-    expect(second).toBe(first)
-    expect(computed).toBe(1)
+describe('a plan PDF on a browser without the newest functions', () => {
+  const warnings: string[] = []
+
+  beforeAll(() => {
+    for (const [host, names] of MISSING) for (const name of names) delete host[name]
+    vi.spyOn(console, 'log').mockImplementation((...a) => { warnings.push(a.join(' ')) })
+    vi.spyOn(console, 'warn').mockImplementation((...a) => { warnings.push(a.join(' ')) })
+    vi.stubGlobal('fetch', async () => new Response(readFileSync('docs/plan-markers/sample-modul6.pdf')))
   })
+  afterAll(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-  it('getOrInsert keeps an existing value and inserts the default otherwise', () => {
-    const m = new Map<string, string>() as UpsertMap<string, string>
-    expect(m.getOrInsert('a', 'x')).toBe('x')
-    expect(m.getOrInsert('a', 'y')).toBe('x')
-  })
+  it('opens, and its page is read to the end', async () => {
+    // asked before anything is supplied: this browser is not «zu alt» (Node itself has no Worker)
+    const { missingPdfCapability } = await import('./pdfDiagnosis')
+    expect(missingPdfCapability()).toBe('no-worker')
 
-  it('WeakMap carries the pair too', () => {
-    const m = new WeakMap<object, string>() as WeakMap<object, string> & {
-      getOrInsertComputed(key: object, compute: (key: object) => string): string
-    }
-    const k = {}
-    expect(m.getOrInsertComputed(k, () => 'v')).toBe('v')
-    expect(m.getOrInsertComputed(k, () => 'other')).toBe('v')
-  })
+    await import('./pdfWorkerEntry')
+    const { loadDoc } = await import('./pdfRaster')
 
-  it('Uint8Array to/from base64 round-trips (the signature-annotation path)', () => {
-    const bytes = Uint8Array.from([0, 1, 127, 128, 255])
-    const U8 = Uint8Array as unknown as { fromBase64(s: string): Uint8Array }
-    const b64 = (bytes as unknown as { toBase64(): string }).toBase64()
-    expect(Array.from(U8.fromBase64(b64))).toEqual([0, 1, 127, 128, 255])
-  })
+    const doc = await loadDoc('/api/reference/sample?v=1')
+    const ops = await (await doc.getPage(1)).getOperatorList()
+
+    expect(doc.numPages).toBeGreaterThan(0)
+    expect(ops.fnArray.length).toBeGreaterThan(50)
+    expect(warnings.filter((w) => w.includes('is not a function'))).toEqual([])
+  }, 30_000) // the real pdf.js, 2 MB of it: seconds on a busy machine
 })

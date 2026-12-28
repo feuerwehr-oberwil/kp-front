@@ -59,6 +59,14 @@ describe('useHeadFit · a head fits once per open', () => {
     expect(fit).toHaveBeenCalledTimes(1)
   })
 
+  it('does not ask for the fonts\' promise once they are in: that read lays the page out', () => {
+    fonts('loaded')
+    const ready = vi.fn(() => Promise.resolve())
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, get: ready })
+    mount(head().el)
+    expect(ready).not.toHaveBeenCalled()
+  })
+
   it('refits when the fonts arrive after the first fit', async () => {
     const face = fonts('loading')
     const { el } = head()

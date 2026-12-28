@@ -122,9 +122,12 @@ def test_parse_skips_hits_missing_a_coordinate_and_strips_highlight_markup():
 HOME_POINT = (47.5239, 7.5706)  # (lat, lng) — an arbitrary WGS84 point, not a real address
 
 
-async def test_reverse_short_circuits_when_the_geocoder_url_is_invalid(monkeypatch):
+async def test_reverse_short_circuits_when_the_geocoder_url_is_invalid(monkeypatch, patch_httpx):
+    calls = []
+    patch_httpx(lambda r: calls.append(r) or httpx.Response(200, json={"results": []}))
     monkeypatch.setattr(geocode, "_GEOCODER_OK", False)
     assert await geocode.reverse(*HOME_POINT) is None
+    assert calls == []  # «no answer» alone would also be a request that failed
 
 
 async def test_reverse_echoes_the_clicked_point_not_a_registry_coordinate(patch_httpx):

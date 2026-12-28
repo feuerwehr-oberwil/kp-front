@@ -1,0 +1,22 @@
+/* The edge between an open page and the Karte (SplitEdge): a seam that is only seen under the pointer
+   or while it moves, one grip on it, and beside a page that covers the Karte the tab that brings it
+   back. No shared piece fits: a rail's grip (05-navrail) moves a rail, not two panes. */
+.edge { position: absolute; top: 0; bottom: 0; left: var(--split-x); width: 24px; margin-left: calc(-1 * 24px / 2);
+  z-index: var(--z-map-util-raised); cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.edge::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; transition: background-color .12s; }
+.edge::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 76px; translate: -50% -50%;
+  border-radius: var(--r-pill); background: var(--ink-dim); box-shadow: 0 0 0 2px var(--surface); transition: height .12s, background-color .12s; }
+.edge[data-moving]::before { background: var(--blue); }
+.edge[data-moving]::after { background: var(--blue); height: 104px; }
+@media (hover: hover) {
+  .edge:hover::before { background: var(--blue); }
+  .edge:hover::after { background: var(--blue); height: 104px; }
+}
+.edge:focus-visible::after { background: var(--blue); outline: 2px solid var(--blue); outline-offset: 4px; }
+/* what letting go here does */
+.word { position: absolute; left: 50%; top: calc(50% + 72px); translate: -50% 0; padding: var(--sp-2) var(--sp-3); white-space: nowrap; pointer-events: none;
+  border-radius: var(--r-ctl); background: var(--btn-primary); color: var(--on-btn-primary); font-size: var(--fs-3); font-weight: var(--fw-bold); box-shadow: var(--e2); }
+.tab { position: absolute; right: 0; top: 50%; translate: 0 -50%; z-index: var(--z-map-util-raised); display: flex; flex-direction: column; align-items: center; gap: var(--sp-1);
+  width: 44px; padding: var(--sp-4) 0; border: 0; border-radius: var(--r-ctl) 0 0 var(--r-ctl); cursor: pointer;
+  background: var(--surface); color: var(--ink); box-shadow: var(--e4); font: inherit; font-size: var(--fs-3); font-weight: var(--fw-bold); }
+.tab span { writing-mode: vertical-rl; }

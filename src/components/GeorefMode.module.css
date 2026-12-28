@@ -542,7 +542,7 @@
   .foldTitle { display: block; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); margin-bottom: var(--sp-1); }
   .foldOpen { margin: 0 0 var(--sp-2); color: var(--amber-strong); font-weight: var(--fw-bold); }
   .steps { margin: 0 0 var(--sp-2); padding-left: 1.3em; color: var(--ink); }
-  .steps li + li { margin-top: var(--sp-1); }
+  .steps li:where(:not(:first-child)) { margin-top: var(--sp-1); }
   .foldNote { margin: var(--sp-1) 0 0; } /* the fold's own 12.5 / ink-dim = the `.ip-hint` voice */
   .qrow {
     display: flex; justify-content: space-between; gap: 12px; margin-top: var(--sp-2);
