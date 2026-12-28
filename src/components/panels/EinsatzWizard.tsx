@@ -522,6 +522,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       const first = sent.current, pin = first && keptCoord.get(first)
       if (first) {
         changed = changedOnly(full, { ...first, ...(pin && { lng: pin[0], lat: pin[1] }) })
+        // the same address looked up again is no choice of the person
+        if (!placedPin && !('address' in changed)) { delete changed.lng; delete changed.lat }
       } else {
         const { lng: _lng, lat: _lat, ...said }: IncidentCreate = full
         sent.current = { ...said, id: newId('incident'), ...(!coord && tookDispatchAddress && { lng: null, lat: null }) }
