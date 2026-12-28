@@ -138,7 +138,7 @@ def check_empty(storage: Path, database_url: str, own: Path | None = None) -> No
     storage.mkdir(parents=True, exist_ok=True)
     used = sorted(p.name for p in storage.iterdir() if p != own and p.name not in _VOLUME_METADATA)
     if used:
-        hint = ", an interrupted restore left it: empty the directory" if used[0].startswith(_OWN_PREFIX) else ""
+        hint = ", an interrupted restore left it: empty the directory if the database has no tables" if used[0].startswith(_OWN_PREFIX) else ""
         raise BackupError(f"refused: {storage} is not empty ({used[0]}){hint}")
     if psql(database_url, _COUNT_TABLES) != "0":
         raise BackupError("refused: the target database already has tables")
@@ -152,7 +152,9 @@ def psql(database_url: str, command: str) -> str:
 
 def _confirmed_empty(database_url: str) -> bool:
     try:
-        return psql(database_url, f"SET lock_timeout = '60s'; {_LOCK}; {_COUNT_TABLES}") == "0"
+        # READ COMMITTED by name: under a stricter default the count would not see what the wait was for
+        begin = "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '60s'"
+        return psql(database_url, f"{begin}; {_LOCK}; {_COUNT_TABLES}") == "0"
     except BackupError:
         return False
 

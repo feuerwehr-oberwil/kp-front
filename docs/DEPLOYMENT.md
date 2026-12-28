@@ -814,8 +814,9 @@ files in its recycle bin for 93 days, so a stolen app secret does not end every 
    before the image name (`docker network ls` shows the name).
 4. It checks every file against its checksum, moves the files into place, then restores the database in
    one transaction and compares the number of rows of every table. A wrong key, a missing file or a cut
-   file stops it, and the target stays as it was. If the machine stops in between, the database is
-   still empty: empty the storage directory and run it again. Exit code 0 is a complete backup; **3
+   file stops it, and the target stays as it was. If the machine stops in between, look into the
+   database first (`\dt` in `psql`). No tables: empty the storage directory and run it again. Tables: the
+   restore was finished, keep the files and go on with step 5. Exit code 0 is a complete backup; **3
    and «INCOMPLETE»** mean that files were already missing when the backup was made; the script
    names them. Both directories must be readable, and `/storage` writable, for uid 10001, the user of
    the image. For a volume that this machine cannot mount, restore into a local directory and copy its

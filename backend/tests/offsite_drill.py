@@ -23,6 +23,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
+from app import offsite_restore
 from tests.offsite_drill_seed import APP, STORAGE, run_backup, seed
 from tests.offsite_fake import FakeSharePoint
 
@@ -144,6 +145,22 @@ async def drill(scratch: Path, key: Path) -> None:
     await refused("cut file", "cannot be decrypted")
     dump.write_bytes(whole[dump][:-20])
     await refused("cut dump", "is damaged")
+
+    # A database whose own default is the stricter isolation: a COMMIT that is still running must be seen.
+    async with target.connect() as db:
+        await db.execution_options(isolation_level="AUTOCOMMIT")
+        await db.execute(text("ALTER DATABASE restored SET default_transaction_isolation TO 'repeatable read'"))
+    await target.dispose()
+    async with target.connect() as db:
+        await db.execute(text(offsite_restore._LOCK))
+        await db.execute(text("CREATE TABLE late (id int)"))
+        empty = asyncio.create_task(asyncio.to_thread(offsite_restore._confirmed_empty, TARGET_URL))
+        await asyncio.sleep(1)
+        await db.commit()
+        expect(not await empty, "a restore that commits late is not taken for an empty database")
+        await db.execute(text("DROP TABLE late"))
+        await db.commit()
+    expect(offsite_restore._confirmed_empty(TARGET_URL), "an empty database is confirmed as empty")
 
     expect(restore(folder, key, scratch / "check", "--check").returncode == 0, "--check proves the backup")
     expect(not await rows(target), "--check restores nothing")

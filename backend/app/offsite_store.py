@@ -612,6 +612,9 @@ async def expire(folder: Folder, app: str, store: str, today: datetime.date) -> 
     sets = backup_sets(app, items)
     lists: dict[str, set[str] | None] = {}
     for name in sets:
+        if (today - datetime.date.fromisoformat(name.rsplit("_", 1)[1][:10])).days > KEEP_MONTHLY_DAYS:
+            lists[name] = set()  # it goes in any case, so its list may be broken
+            continue
         item = items.get(f"{name}.objects.txt")
         lists[name] = read_object_list(await folder.read(item)) if item else None
     expired = expired_sets(sets, today, [name for name, names in lists.items() if names == set()])

@@ -233,6 +233,16 @@ async def test_a_set_without_files_is_not_the_one_of_its_month_while_another_has
     assert len(folder.names(f"{APP}-files")) == (2 if with_files else 1)
 
 
+async def test_a_broken_list_of_a_set_past_every_limit_does_not_stop_the_clean_up(night, folder):
+    await night({"a": b"A"})
+    _age_sets(folder, offsite_store.KEEP_MONTHLY_DAYS + 1)
+    [broken] = folder.root.glob("*.objects.txt")
+    folder.fail("GET", broken.name, 404)
+    report = await night({"b": b"B"})
+    assert report["cleanupError"] is None
+    assert list(backup_sets(APP, folder.names())) == [report["set"]]
+
+
 async def test_a_new_key_uploads_every_file_again(night, folder):
     await night({"a": b"A"})
     other = Target(**{**TARGET.__dict__, "recipient": "age1" + "z" * 58})
