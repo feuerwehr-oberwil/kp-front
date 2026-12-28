@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect, openApp } from './helpers'
 
 // Regression guard for a stacking-order bug that made EVERY row action in the admin
@@ -14,15 +15,18 @@ import { test, expect, openApp } from './helpers'
 // deployment's admin secret, since the admin is gated on it alone.
 const ADMIN_SECRET = process.env.E2E_ADMIN_SECRET
 
+/** Opens the Verwaltung with the deployment ADMIN_SECRET (no kiosk login needed). */
+async function signIn(page: Page) {
+  await openApp(page, '/admin')
+  await page.locator('#adm-secret').fill(ADMIN_SECRET ?? '')
+  await page.locator('form.adm-denied-card button[type=submit]').click()
+}
+
 test.describe('admin row action menu', () => {
   test.skip(!ADMIN_SECRET, 'set E2E_ADMIN_SECRET to the deployment ADMIN_SECRET to run this')
 
   test('the row menu is on top and its actions fire', async ({ page }) => {
-    await openApp(page, '/admin')
-
-    // Admin gate: the deployment ADMIN_SECRET (no kiosk login needed).
-    await page.locator('#adm-secret').fill(ADMIN_SECRET!)
-    await page.locator('form.adm-denied-card button[type=submit]').click()
+    await signIn(page)
     await expect(page.locator('.adm')).toBeVisible()
 
     await page.getByRole('link', { name: 'Leute' }).click()
@@ -50,5 +54,29 @@ test.describe('admin row action menu', () => {
     // …and a row action really fires (Playwright's own hit-target check re-proves the above).
     await page.getByRole('menuitem', { name: 'Bearbeiten' }).click()
     await expect(page.locator('.adm-members-editbox')).toBeVisible()
+  })
+
+  // The card around it cut the open list off, so «Lesen und ändern» could not be picked (28.12.).
+  test('the access list of a new agent key is reachable in the last row of its card', async ({ page }) => {
+    await signIn(page)
+    await page.getByRole('link', { name: 'Verbindungen' }).click()
+
+    const name = `e2e ${Date.now()}`
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+    const access = page.getByRole('button', { name: 'Zugriff' })
+    await access.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await access.click()
+    const change = page.getByRole('option', { name: 'Lesen und ändern' })
+    // before the click: Playwright scrolls a clipped option into view, a person cannot
+    const reachable = await change.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    })
+    expect(reachable, 'the open list is cut off').toBe(true)
+    await change.click()
+    await page.getByRole('button', { name: 'Schlüssel erstellen' }).click()
+
+    await expect(page.getByText('Schlüssel erstellt', { exact: true })).toBeVisible()
+    await expect(page.locator('.job-row', { hasText: name })).toContainText('Lesen und ändern')
   })
 })
