@@ -126,6 +126,30 @@ _NOT_IN_FIELD: tuple[TruppStatus, ...] = ("angemeldet", "raus")
 _RUECKZUG: TruppStatus = "rueckzug"
 
 
+#: src/lib/atemschutz · STAMP_AHEAD_MAX_MS and CONTACT_KINDS
+_STAMP_AHEAD_MAX_MS = 120_000
+_CONTACT_KINDS = frozenset({"entry", "contact", "pressure", "alarm", "rueckzug", "resume", "paOn"})
+
+
+def _contact_ms(t: dict, now_ms: float) -> float | None:
+    """What the contact clock counts from, exactly as the board does (src/lib/atemschutz · contactStamp).
+
+    A stamp in the future comes from a device whose clock runs ahead. It is not believed: the
+    latest earlier report counts, and None (there is none) means overdue.
+    """
+    latest = now_ms + _STAMP_AHEAD_MAX_MS
+    last = _ms(t.get("lastContactTime")) or _ms(t.get("entryTime"))
+    if last is None or last <= latest:
+        return last
+    readings = t.get("readings")
+    stamps = [t.get("entryTime"), t.get("contactRestartedAt")] + [
+        r.get("t")
+        for r in (readings if isinstance(readings, list) else [])
+        if isinstance(r, dict) and r.get("kind") in _CONTACT_KINDS
+    ]
+    return max((at for at in map(_ms, stamps) if at and at <= latest), default=None)
+
+
 def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str, Any]]:
     """Trupps at frontend tier 2: an Atemschutznotfall, overdue contact or measured Alarmdruck.
 
@@ -186,7 +210,7 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
         entry = _ms(t.get("entryTime"))
         if not entry or t.get("status") in _NOT_IN_FIELD or t.get("exitTime"):
             continue
-        contact = _ms(t.get("lastContactTime")) or entry
+        contact = _contact_ms(t, now_ms)
         current_bar = t.get("lastPressureBar")
         if current_bar is None:
             current_bar = t.get("entryPressureBar")
@@ -198,7 +222,7 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
             and line > 0
             and current_bar <= line
         )
-        contact_due = now_ms - contact >= (interval_min * 60 + grace_sec) * 1000
+        contact_due = contact is None or now_ms - contact >= (interval_min * 60 + grace_sec) * 1000
         if pressure_due or contact_due:
             # A Funkkontakt below the Alarmdruck must not look like a new pressure crossing.
             # A NEW confirmed Druckmeldung should, even if its value happens to be unchanged.
@@ -207,7 +231,7 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
                 {
                     "id": t.get("id"),
                     "name": t.get("name") or "Trupp",
-                    "since": contact,
+                    "since": contact if contact is not None else _ms(t.get("lastContactTime")) or entry,
                     "reason": "pressure" if pressure_due else "contact",
                     **({"bar": current_bar, "line": line, "pressureAt": pressure_at} if pressure_due else {}),
                 }

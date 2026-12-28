@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { notfallFacts, notfallOffered, safetyCandidates, safetyInside, safetyMissing, safetyReady, truppInNotfall, alarmBarFor, anyTruppInField, contactSeverity, deriveTruppLive, EARLY_PRESSURE_CORRECTION_MS, earlyEntryCorrection, entryPressureAsks, entryPressureConfirmed, estimatePressure, fmtClock, fmtElapsedWithUnit, fmtElapsedFull, isAtemschutzTrupp, isStandDownExit, peakAtemschutzAlarm, pressureAlarm, truppAlarm, truppCrewWithout, truppEditPatch, truppFieldGroupsChanged, truppFieldsOf, truppInField, truppLogName, truppNeverDeployed, truppStillDeployed, truppStillRegistered, truppTransferState } from './atemschutz'
 import type { Trupp } from '../types'
-import { alarmRowKey, azChipRedundant, contactViaLink, truppAwaitsEntry, truppGroupTransfer, truppHeadName, truppRegisteredAt } from './atemschutz'
+import { alarmRowKey, azChipRedundant, contactStamp, contactViaLink, truppAwaitsEntry, truppGroupTransfer, truppHeadName, truppRegisteredAt } from './atemschutz'
 
 // A Trupp that entered at a fixed reference time; its contact clock starts at entry.
 const REF = Date.parse('2026-06-21T10:00:00Z')
@@ -56,6 +56,26 @@ describe('crew registration and alarm presentation', () => {
     slots[2].trusted = true
     expect(truppCrewWithout(crew, 'leader', slots)).toEqual({ name: 'Guest', members: ['Nina'], leaderPersonId: undefined, memberPersonIds: ['nina'], who: 'Leader' })
     expect(truppCrewWithout(crew, 'nina', slots)).toEqual({ name: 'Leader', members: ['Guest'], leaderPersonId: 'leader', memberPersonIds: [], who: 'Nina' })
+  })
+})
+
+describe('contactStamp', () => {
+  const at = (min: number) => new Date(REF + min * 60_000).toISOString()
+  const t = (over: Partial<Trupp>): Trupp => ({ ...base, entryTime: at(0), lastContactTime: at(60), readings: [], ...over })
+  const now = REF + 10 * 60_000
+
+  it('believes a stamp up to two minutes ahead, then counts from the latest earlier report', () => {
+    expect(contactStamp(t({ lastContactTime: at(12) }), now)).toBe(at(12))
+    expect(contactStamp(t({}), now)).toBe(at(0))
+    const readings = [{ t: at(4), bar: 280, kind: 'contact' as const }, { t: at(6), bar: 280, kind: 'crew' as const }, { t: at(60), bar: 280, kind: 'contact' as const }]
+    expect(contactStamp(t({ readings }), now)).toBe(at(4))
+    expect(contactStamp(t({ readings, contactRestartedAt: at(5) }), now)).toBe(at(5))
+  })
+
+  it('without any earlier report the crew is overdue', () => {
+    const ahead = t({ entryTime: at(55) })
+    expect(contactStamp(ahead, now)).toBeNull()
+    expect(deriveTruppLive(ahead, now, 5, 60)).toMatchObject({ sinceContactSec: 6 * 60, overdue: true })
   })
 })
 

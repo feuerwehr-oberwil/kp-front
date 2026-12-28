@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { anyTruppInField, type AlarmReason, type AtemschutzAlarmState, deriveTruppLive, peakAtemschutzAlarm, truppAlarm, truppInNotfall } from './atemschutz'
+import { anyTruppInField, type AlarmReason, type AtemschutzAlarmState, contactStamp, deriveTruppLive, peakAtemschutzAlarm, truppAlarm, truppInNotfall } from './atemschutz'
 import { Alarm, chime, notify } from './alarm'
 import { fillTemplate, formatTime } from './format'
 import { atemschutzDoctrine, isDemoMode } from './deploymentConfig'
@@ -40,7 +40,7 @@ const ALARM_RENOTIFY_MS = 30_000
  * is never muted: the board, the count badge and the NavRail dot stay as loud as they were.
  */
 export function useAtemschutzAlarm({
-  trupps, muted, active, logAlarm, logAlarmCleared, logHeld = false, journal,
+  trupps: board, muted, active, logAlarm, logAlarmCleared, logHeld = false, journal,
   intervalMin = cfg.contactIntervalMin, graceSec = cfg.contactGraceSec,
 }: AlarmLineWriter & {
   trupps: Trupp[]
@@ -76,6 +76,14 @@ export function useAtemschutzAlarm({
   const lastNotify = useRef<Map<string, number>>(new Map())
   const ledger = useRef<AlarmLedger | null>(null)
   const record = useMemo(() => alarmRecord(journal ?? []), [journal])
+  // each Trupp with the contact its clock counts from (lib/atemschutz · contactStamp), so the record
+  // names the same contact as the alarm. The same objects while no stamp lies in the future.
+  const trupps = useMemo(() => {
+    return board.map((t) => {
+      const at = contactStamp(t, now)
+      return at && at !== (t.lastContactTime || t.entryTime) ? { ...t, lastContactTime: at } : t
+    })
+  }, [board, now])
 
   // per-second tick — only while monitoring is active AND at least one Trupp is actually in the
   // field. With no Trupp inside there is no contact clock to advance, so we skip the tick entirely
