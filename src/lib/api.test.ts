@@ -356,6 +356,45 @@ describe('request — transparent 401 refresh + retry', () => {
       await expect(apiPost('/api/incidents/x/journal', {})).resolves.toEqual({ ok: 1 })
     })
 
+    it('sends no beacon while the renewal runs, except a diagnosis: it has no copy on the device', async () => {
+      let renew!: (r: Response) => void
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { renew = resolve }))
+      fetchMock.mockImplementation(async () => json({ ok: 1 }))
+      const read = apiGet('/api/incidents')
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      apiBeacon('/api/incidents/x/journal', {})
+      apiBeacon('/api/diag/client-error', {})
+      renew(json({ id: 'user-a' }))
+      await read
+      expect(fetchMock.mock.calls.slice(2).map(([url]) => url)).toEqual(['/api/diag/client-error', '/api/incidents'])
+      apiBeacon('/api/incidents/x/journal', {})
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+
+    it.each(['before its first send', 'before it is sent again'])('a write stays with the account it was made for, when the app takes over another one %s', async (when) => {
+      let renew!: (r: Response) => void
+      const renewal = () => new Promise<Response>((resolve) => { renew = resolve })
+      fetchMock.mockImplementationOnce(renewal)
+      fetchMock.mockImplementation(async () => json({ ok: 1 }))
+      const first = when === 'before its first send' ? apiGet('/api/incidents') : null
+      if (first) await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      const write = apiPost('/api/incidents/x/journal', {}).then(() => 'sent', (e: ApiError) => e.status)
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      setRequestAccount('user-b')
+      renew(json({ id: 'user-b' }))
+      await first
+      expect(await write).toBe(401)
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/journal'))).toHaveLength(first ? 0 : 1)
+    })
+
+    it('a renewal that names no user holds the writes until the app knows who is signed in, also the same user', async () => {
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 })).mockImplementation(async () => json({ ok: 1 }))
+      await expect(apiPost('/api/incidents/x/journal', {})).rejects.toMatchObject({ status: 401 })
+      expect(events).toEqual([SESSION_EXPIRED_EVENT])
+      setRequestAccount('user-a')
+      await expect(apiPost('/api/incidents/x/journal', {})).resolves.toEqual({ ok: 1 })
+    })
+
     it('does not hold a write when the network is gone', async () => {
       let drop!: () => void
       fetchMock.mockImplementationOnce(() => new Promise<Response>((_, reject) => { drop = () => reject(new TypeError('Failed to fetch')) }))

@@ -350,7 +350,8 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
 // whose login was fine.
 //
 // The cookies belong to the browser, not to this page: another tab may have signed in as somebody
-// else since. The refresh answers with its user, so «other» is a renewed session that is not ours.
+// else since. The refresh answers with its user, so «other» is a renewed session that is not ours, or whose
+// user it did not name.
 type RefreshOutcome = 'ok' | 'other' | 'refused' | 'unreachable'
 let account: string | null = null
 /** Whose session this page shows (lib/auth is the only writer); `null` = nobody known, no check. */
@@ -365,7 +366,7 @@ function tryRefresh(): Promise<RefreshOutcome> {
       .then(async (r): Promise<RefreshOutcome> => {
         if (!r.ok) return r.status === 401 || r.status === 403 ? 'refused' : 'unreachable'
         const user = await r.json().catch(() => null) as { id?: string } | null
-        foreign = !!account && !!user?.id && user.id !== account
+        foreign = !!account && user?.id !== account
         return foreign ? 'other' : 'ok'
       })
       .catch((): RefreshOutcome => 'unreachable')
@@ -381,10 +382,13 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
   // refresh cookie. Other auth/admin calls (failed login, refresh, wrong admin secret)
   // must not loop or get silently double-submitted.
   const isAuthPath = (path.startsWith('/api/auth/') && path !== '/api/auth/me') || path.startsWith('/api/admin/')
+  const mine = account
+  /** this write is not of the account whose cookie goes with it: its queue keeps the work */
+  const notMine = () => !isRead(init) && (foreign || (mine !== null && account !== mine))
   if (!isRead(init) && !isAuthPath && !linkPageOwnsSession()) {
     // a renewal under way may bring another account's cookie; without a network it brings none
     if (refreshInFlight && isOnline()) await refreshInFlight
-    if (foreign) {
+    if (notMine()) {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) // AuthProvider asks who is signed in
       return new Response(null, { status: 401 })
     }
@@ -415,7 +419,7 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
     const outcome = await tryRefresh()
     // A write of this page's user must not go out in another account's name: it keeps its 401, its
     // queue keeps the work, and the event below makes AuthProvider ask who is signed in now.
-    if (outcome === 'ok' || (outcome === 'other' && isRead(init))) {
+    if (!notMine() && (outcome === 'ok' || outcome === 'other')) {
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(outcome === 'ok' ? SESSION_RESTORED_EVENT : SESSION_EXPIRED_EVENT))
       try {
         res = await rawFetch(path, init, timeoutMs)
@@ -615,7 +619,8 @@ export async function apiUploadRaw(path: string, form: FormData): Promise<Respon
  * push can be dropped — the offline cache remains the same-device fallback either way.
  */
 export function apiBeacon(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): void {
-  if (foreign && !linkPageOwnsSession()) return
+  // Its caller keeps the work on the device; only a diagnosis has no copy, and it is nobody's record.
+  if ((foreign || refreshInFlight) && path.startsWith('/api/incidents/') && !linkPageOwnsSession()) return
   try {
     void rawFetch(path, {
       method,
