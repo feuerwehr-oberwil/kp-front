@@ -2066,6 +2066,7 @@ export const adminCopy = {
       attentionWebhookMissed: '{name}: eine Meldung nicht zugestellt ({since})',
       attentionBackupSince: 'Externe Sicherung: die letzte ist vom {since}',
       attentionBackupNever: 'Externe Sicherung: noch nie gelungen',
+      attentionBackupCleanup: 'Externe Sicherung: Die Sicherung klappt, aber alte Sicherungen konnten nicht gelöscht werden',
       attentionClientErrors: 'App-Fehler auf einem Gerät ({since})',
       server: 'Server',
       reachable: 'erreichbar',

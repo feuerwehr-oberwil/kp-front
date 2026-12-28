@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, a
 from . import connector_state, storage
 from .backup import backup_run, pin_blobs
 from .config import offsite_backup_allowed, settings
+from .models import ConnectorState
 from .offsite_store import BackupError, Target, dump_database, refuse_first_copy_while_busy, upload_set
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,26 @@ async def run(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], c
         )
 
 
+async def note_switch(sessions: async_sessionmaker[AsyncSession]) -> None:
+    """Keep the moment this backup was switched on in the status row (``detail.since``), and drop it
+    when it is off. Called at every start of the app, so a backup whose job never runs is missed too
+    (app/attention.py counts from it)."""
+    async with sessions() as db:
+        row = await db.get(ConnectorState, connector_state.OFFSITE_BACKUP)
+        if not enabled():
+            if row is None or not row.detail:
+                return
+            row.detail = None
+        else:
+            if row is None:
+                row = ConnectorState(name=connector_state.OFFSITE_BACKUP)
+                db.add(row)
+            if (row.detail or {}).get("since"):
+                return
+            row.detail = {**(row.detail or {}), "since": datetime.now(UTC).isoformat()}
+        await db.commit()
+
+
 async def tick(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession]) -> None:
     """One attempt, unless tonight's backup exists. Success and failure go to ``connector_state``,
     which the Status page and «Braucht Aufmerksamkeit» read."""
@@ -100,13 +121,11 @@ async def tick(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession]) 
         return
     name = connector_state.OFFSITE_BACKUP
     now = datetime.now(UTC)
+    await note_switch(sessions)
     async with sessions() as db:
         row = (await connector_state.states(db, (name,)))[name]
         if row["lastSuccess"] and now - datetime.fromisoformat(row["lastSuccess"]) < FRESH:
             return
-        if row["lastAttempt"] is None:
-            await connector_state.record(db, name, ok=False, detail={"since": now.isoformat()})
-            await db.commit()
     try:
         async with httpx.AsyncClient(timeout=120) as client:
             report = await run(engine, sessions, client)
@@ -119,7 +138,7 @@ async def tick(engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession]) 
             await db.commit()
         return
     async with sessions() as db:
-        await connector_state.record(db, name, ok=True, detail=report)
+        await connector_state.record(db, name, ok=True, detail={"since": row["counts"]["since"], **report})
         await connector_state.record(db, connector_state.BACKUP, ok=True)
         await db.commit()
     logger.info("Off-site backup complete: %s", report)

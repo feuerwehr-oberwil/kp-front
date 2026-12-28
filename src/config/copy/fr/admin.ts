@@ -1771,6 +1771,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       attentionWebhookMissed: '{name} : un message non remis ({since})',
       attentionBackupSince: 'Sauvegarde externe : la dernière date du {since}',
       attentionBackupNever: 'Sauvegarde externe : n’a encore jamais réussi',
+      attentionBackupCleanup: 'Sauvegarde externe : la sauvegarde fonctionne, mais les anciennes n’ont pas pu être supprimées',
       attentionClientErrors: 'Erreur d’application sur un appareil ({since})',
       server: 'Serveur',
       reachable: 'accessible',

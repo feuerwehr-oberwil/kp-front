@@ -86,6 +86,9 @@ describe('to do', () => {
     cleanup()
     await open({ attention: [{ ...item, since: null }] })
     expect(screen.getByText(S.attentionBackupNever)).toBeTruthy()
+    cleanup()
+    await open({ attention: [{ ...item, detail: 'cleanup' }] })
+    expect(screen.getByText(S.attentionBackupCleanup)).toBeTruthy()
   })
 
   it('names an expired SharePoint secret once, not again for every area it stopped', async () => {

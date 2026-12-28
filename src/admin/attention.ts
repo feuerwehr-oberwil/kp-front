@@ -39,6 +39,7 @@ export function attentionText(item: AttentionItem): string {
     case 'webhook_missed':
       return fillTemplate(C.attentionWebhookMissed, { name: connectorLabel(item.connector ?? '', item.detail, item.detail), since })
     case 'backup':
+      if (item.detail === 'cleanup') return C.attentionBackupCleanup
       return since ? fillTemplate(C.attentionBackupSince, { since }) : C.attentionBackupNever
     case 'client_errors':
       return fillTemplate(C.attentionClientErrors, { since })

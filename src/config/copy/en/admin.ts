@@ -1768,6 +1768,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       attentionWebhookMissed: '{name}: one message not delivered ({since})',
       attentionBackupSince: 'Off-site backup: the last one is from {since}',
       attentionBackupNever: 'Off-site backup: has never worked',
+      attentionBackupCleanup: 'Off-site backup: the backup works, but old backups could not be deleted',
       attentionClientErrors: 'App error on a device ({since})',
       server: 'Server',
       reachable: 'reachable',

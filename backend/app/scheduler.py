@@ -833,6 +833,7 @@ async def _heartbeat() -> None:
     # kp-front-1): with something on the «Braucht Aufmerksamkeit» list the ping goes to `/fail`
     # (the Healthchecks convention) with the list as its body, so the alert mail says WHY.
     # The list is read under a deadline: a stalled query must not swallow the ping itself.
+    from . import offsite_backup
     from .attention import attention_items, heartbeat_items
 
     async def read() -> list:
@@ -840,14 +841,15 @@ async def _heartbeat() -> None:
             return heartbeat_items(await attention_items(db))
 
     try:
-        concerns = await asyncio.wait_for(read(), timeout=HEARTBEAT_ATTENTION_TIMEOUT_SECONDS)
+        lines = [i.line() for i in await asyncio.wait_for(read(), timeout=HEARTBEAT_ATTENTION_TIMEOUT_SECONDS)]
     except Exception:
-        logger.warning("Heartbeat: attention list unreadable (pinging success)", exc_info=True)
-        concerns = []
+        logger.warning("Heartbeat: attention list unreadable", exc_info=True)
+        # A backup nobody can vouch for counts as failed; without one the ping stays a success.
+        lines = ["Externe Sicherung: Stand nicht lesbar"] if offsite_backup.enabled() else []
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            if concerns:
-                body = "\n".join(item.line() for item in concerns)
+            if lines:
+                body = "\n".join(lines)
                 parts = urlsplit(url)
                 fail = parts._replace(path=parts.path.rstrip("/") + "/fail").geturl()
                 await client.post(fail, content=body.encode())
@@ -1316,6 +1318,13 @@ async def start_scheduler(app: FastAPI) -> None:
     if not settings.is_production or engine.dialect.name != "postgresql":
         _start_scheduler_jobs()
         return
+
+    try:
+        from .offsite_backup import note_switch
+
+        await note_switch(async_session_maker)
+    except Exception:  # the row stays unwritten, which the attention list reports
+        logger.warning("Could not note whether the off-site backup is on", exc_info=True)
 
     try:
         _scheduler_leader_connection = await _acquire_scheduler_lock()
