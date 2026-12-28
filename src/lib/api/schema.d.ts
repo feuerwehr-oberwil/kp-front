@@ -5062,6 +5062,10 @@ export interface components {
          *     inference the Divera path uses.
          */
         AlarmIn: {
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
             /**
              * Source
              * @default webhook
@@ -5075,10 +5079,6 @@ export interface components {
             text?: string | null;
             /** Address */
             address?: string | null;
-            /** Lat */
-            lat?: number | null;
-            /** Lng */
-            lng?: number | null;
             /** Type */
             type?: string | null;
             /** Priority */
@@ -6143,6 +6143,10 @@ export interface components {
         };
         /** DiveraWebhookPayload */
         DiveraWebhookPayload: {
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
             /** Id */
             id: number;
             /** Number */
@@ -6156,10 +6160,6 @@ export interface components {
             text?: string | null;
             /** Address */
             address?: string | null;
-            /** Lat */
-            lat?: number | null;
-            /** Lng */
-            lng?: number | null;
             /** Ts Create */
             ts_create?: number | null;
             /** Ts Update */
@@ -6369,6 +6369,10 @@ export interface components {
          *     map them.
          */
         FireHubOperation: {
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
             /** Opsid */
             opsID: number;
             /** Opsnumber */
@@ -6383,10 +6387,6 @@ export interface components {
             city?: string | null;
             /** Created */
             created?: string | null;
-            /** Lat */
-            lat?: number | null;
-            /** Lng */
-            lng?: number | null;
         };
         /**
          * FireHubTrigger

@@ -138,6 +138,12 @@
       "why": "Half an identity matches nothing. Both or neither, in both apps.",
       "accept": false,
       "payload": { "source": "kp-rueck", "source_id": "7d1f0c9e-0000-4000-8000-000000000142", "title": "Brand Dachstock", "upstream_source": "divera" }
+    },
+    {
+      "name": "position that is not WGS84",
+      "why": "Swiss grid metres instead of degrees. Both keep the alarm without a position and let the address set the pin: a wrong pair of numbers must not cost an alarm.",
+      "accept": true,
+      "payload": { "title": "Test", "lat": 1267000.0, "lng": 2608000.0 }
     }
   ],
   "divergent": [
@@ -171,13 +177,6 @@
       "kp_rueck": "reject",
       "kp_front": "accept",
       "payload": { "title": "Test", "lat": 47.5148 }
-    },
-    {
-      "name": "latitude out of range",
-      "note": "KP Rück bounds lat/lng; KP Front does not validate the range. Senders must send real coordinates.",
-      "kp_rueck": "reject",
-      "kp_front": "accept",
-      "payload": { "title": "Test", "lat": 200.0, "lng": 7.5556 }
     },
     {
       "name": "type longer than 50",

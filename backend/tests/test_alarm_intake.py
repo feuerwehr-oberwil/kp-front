@@ -464,6 +464,42 @@ async def test_intake_zero_coordinate_falls_back_to_geocoder(client, alarm_secre
     assert float(inc.lng) == 7.570
 
 
+@pytest.mark.parametrize(
+    "position", ["2608000.0, 1267000.0", "1267000.0, 2608000.0", "47.5, 200.0", "NaN, 7.5", "Infinity, 7.5"]
+)
+@pytest.mark.parametrize("door", ["alarms", "divera", "firehub"])
+async def test_a_position_that_is_not_wgs84_costs_no_alarm(
+    client, alarm_secret, db_session, monkeypatch, door, position
+):
+    """Swiss grid metres did not fit the column (500), FireHub refused them (422): no Einsatz either
+    way. The alarm comes in, and the address sets the pin."""
+
+    async def fake_geocode(_addr):
+        return (47.524, 7.570)
+
+    monkeypatch.setattr("app.alarms.geocode", fake_geocode)
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    lat, lng = position.split(", ")
+    url, body = {
+        "alarms": ("/api/alarms?secret=alarm-secret-123", '{"title": "Brand", "address": "Bachweg 17", %s}'),
+        "divera": (
+            "/api/divera/webhook?secret=hook-secret-123",
+            '{"id": 77, "title": "Brand", "address": "Bachweg 17", %s}',
+        ),
+        "firehub": (
+            "/api/firehub/webhook?secret=alarm-secret-123",
+            '{"operation": {"opsID": 77, "title": "Brand", "street": "Bachweg 17", %s}, "trigger": {"action": "start"}}',
+        ),
+    }[door]
+    # by hand: `json=` refuses NaN, a sender's JSON does not
+    r = await client.post(
+        url, content=body % f'"lat": {lat}, "lng": {lng}', headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code in (200, 201), r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (float(inc.lat), float(inc.lng)) == (47.524, 7.570)
+
+
 async def test_intake_rejects_reserved_sources(client, alarm_secret):
     # The full union with kp-rueck's list, not just Front's own three — see the comment on
     # RESERVED_ALARM_SOURCES. "intake", "operator" and "training" are Rück's; rejecting them
