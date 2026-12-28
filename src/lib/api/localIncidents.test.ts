@@ -278,3 +278,33 @@ it('keeps no note of a save that waited for the create, so the one whose answer 
     sync.dispose()
   }
 })
+
+// The page can restart while a create is on its way: the form's draft still has the id it was sent with.
+it.each([
+  ['the same content opens the Einsatz the first attempt made', 'Brand Dachstock', 1],
+  ['another content is another Einsatz', 'Wasser im Keller', 2],
+])('a create sent again under its first id: %s', async (_case, title, einsaetze) => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c01'
+  const made = new Map<string, Record<string, unknown>>([[id, {
+    id, title: 'Brand Dachstock', type: null, address: null, text: null, is_exercise: false, started_at: '2026-12-28T01:00:00+00:00', lat: 47.5, lng: 7.6,
+  }]])
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return Response.json(made.get(path.split('/').pop()!))
+    const body = JSON.parse(String(init.body)) as { id: string }
+    if (made.has(body.id)) return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    made.set(body.id, body)
+    return Response.json(body, { status: 201 })
+  }))
+  setCreateOwner('restarted')
+  const inc = await createOrKeep({ id, title, started_at: '2026-12-28T01:00:00.000Z' })
+  expect(inc.title).toBe(title)
+  expect(inc.id === id).toBe(einsaetze === 1)
+  expect(made.size).toBe(einsaetze)
+})
+
+it('a create sent again under the id of a draft that waits for the network does not wait twice', async () => {
+  const { inc } = await offlineEinsatz('waiting')
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  expect((await createOrKeep({ id: inc.id, title: 'Brand Dachstock', address: 'Teststrasse 2' })).id).toBe(inc.id)
+  expect(await localIncidentList()).toHaveLength(1)
+})

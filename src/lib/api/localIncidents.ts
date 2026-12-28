@@ -11,7 +11,7 @@
 // A second tab can hold an older list in memory. Each change tells the other tabs, and a publish
 // checks the shared receipt first.
 import { appConfig } from '../../config/appConfig'
-import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
+import { ApiError, apiGet, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { commitSnapshot, idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
 import { serverNowIso } from '../serverClock'
@@ -109,8 +109,21 @@ export async function localIncidentList() {
   return receipts.filter(r => !r.review?.attachingTo).map(r => r.meta)
 }
 
-export async function createOrKeep(body: IncidentCreate) {
-  const id = newId('incident')
+/** Does Einsatz `inc` say what the form sends? Not its pin: a restart drops that from the form. */
+const saysSame = (inc: IncidentFull, body: IncidentCreate) =>
+  inc.title === body.title && inc.type === (body.type ?? null) && inc.address === (body.address ?? null)
+  && inc.text === (body.text ?? null) && inc.is_exercise === (body.is_exercise ?? false)
+  && (!body.started_at || Date.parse(inc.started_at) === Date.parse(body.started_at))
+
+/** `body.id`: the id the form gave its earlier attempt, whose answer the page did not live to see.
+ *  When that attempt made an Einsatz with this content, it is the answer. A form that says something
+ *  else by now is another Einsatz and gets an id of its own. */
+export async function createOrKeep(body: IncidentCreate): Promise<IncidentFull> {
+  const id = body.id ?? newId('incident')
+  const earlier = (inc: IncidentFull) => saysSame(inc, body) ? inc : createOrKeep({ ...body, id: undefined })
+  if (body.id) await loaded
+  const waiting = body.id && localIncident(id)
+  if (waiting) return earlier(waiting)
   const author = owner
   const offline = !!author && navigator.onLine === false
   const at = serverNowIso()
@@ -120,6 +133,7 @@ export async function createOrKeep(body: IncidentCreate) {
   try {
     if (!offline) return await apiPost<IncidentFull>('/api/incidents', withId, author ? { 'X-Create-Owner': author } : undefined)
   } catch (err) {
+    if (body.id && err instanceof ApiError && err.status === 409 && !err.code) return earlier(await apiGet<IncidentFull>(`/api/incidents/${id}`))
     if (!isUnverifiable(err) || !author) throw err
   }
   await loaded

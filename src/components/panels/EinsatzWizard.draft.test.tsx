@@ -123,6 +123,9 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
     expect(sent).toBe('2026-12-12T00:16:00.000Z')
     expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+    // …and as the same Einsatz: the server may have taken the first one
+    expect(vi.mocked(createIncident).mock.calls[0][0].id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(vi.mocked(createIncident).mock.calls[1][0].id).toBe(vi.mocked(createIncident).mock.calls[0][0].id)
   })
 
   it('retries a cleared Alarmierungszeit cleared', async () => {

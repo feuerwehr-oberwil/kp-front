@@ -11,6 +11,7 @@ import { Combo } from '../Combo'
 import { Segmented } from '../Segmented'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
+import { newId } from '../../lib/ids'
 import { fmtDistance, fmtLV95, haversineM } from '../../lib/geo'
 import { parseCoordinate } from '../../lib/coordParse'
 import { pickerObjects, usePickerObjects } from '../../lib/karte/usePickerObjects'
@@ -113,6 +114,8 @@ type WizardText = Omit<WizardFields, 'coord'> & {
   awaitingAddressPin?: true; tookDispatchAddress?: true
   /** the operator chose the point (`placedPin`) / the form geocoded a taken dispatch address (`guessedPin`) */
   placedPin?: true; guessedPin?: true
+  /** the id a new Einsatz was sent with (`sentId`) */
+  sentId?: string
 }
 
 /** Only an explicitly changed pin accompanies this exact text draft in memory. A reload,
@@ -186,6 +189,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
   // back with a fresh «now» – the retry filed the wait as the alarm time.
   const sentAlarm = useRef(false)
+  // …and its id: a retry after a lost answer and a restart must not open a second Einsatz
+  const sentId = useRef(draft?.sentId)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
   // never empty; the list is the server's (`categoryLabels`), the option text translated per
   // locale. A correction opens on the stored one, none included: the default was written into an
@@ -231,6 +236,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     awaitingAddressPin: lookupAddress ? true : undefined,
     text: textTouched.current ? text : undefined,
     alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
+    sentId: sentId.current,
   }), [title, address, kategorie, isExercise, tookDispatchAddress, placedPin, guessedPin, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
   const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),
@@ -499,12 +505,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
       // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
       sentAlarm.current = true
+      sentId.current ??= newId('incident')
       const kept = formNow()
       keepDraft(draftKey, kept)
       if (coord) keptCoord.set(kept, coord)
     }
     try {
-      const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident(full)
+      const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident({ ...full, id: sentId.current })
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)
