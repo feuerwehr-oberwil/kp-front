@@ -57,6 +57,10 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Even with no remaining match, only the operator can publish a separate Einsatz.
   After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
   A failed read or a concurrent edit leaves the original on the device.
+- **A new Einsatz sent again after a restart stays one Einsatz.** The form keeps the id of its first
+  attempt with the draft (`EinsatzWizard · sent`). The server answers a used id with 409, and
+  `createOrKeep` then opens the Einsatz that attempt made, as other devices corrected it since. Only
+  what the person changed in the form after the first attempt goes up as an edit.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
@@ -146,6 +150,16 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   answer newly took, else the answer's `latest_seq`. It folds before every server row above
   `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
   wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
+- **A row that is ready after its Einsatz was left is kept.** A photo's row waits for its thumbnail
+  and its position, up to some seconds. When the Einsatz was left meanwhile, the row goes to the
+  store that has the same slot open in this page. Without one it joins the stored outbox in one
+  IndexedDB transaction, and the next open sends it (`journalStore · appendLate`). The late row is
+  the only thing a disposed store writes, never its snapshot.
+- **A shared entry whose files were not queued gets them at the next start.** The phone app can end
+  after the row is stored and before its photos and documents are. The share is still in the phone's
+  box then, so the next look compares the row with the box and queues what is missing
+  (`useRowMediaUpload · completeRow`). A photo's upload id is its row and slot, so the server
+  answers a second upload with the file it already has.
 - **A device whose reads fail says how old the picture is** (22.12.2026). «Synchronisiert» is about
   this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
   arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the
@@ -204,6 +218,13 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   blob out, moves or deletes one. The name comes from the roster the login screen last received
   (cached in IndexedDB); an account no longer on it is «einem früheren Konto». The orphan,
   refused and role slots name nobody here — no sign-in sends them.
+- **A renewed session is checked for its user before a write goes out again.** The cookies are the
+  browser's: after a 401 the refresh may answer for the account another tab signed in with
+  (`api · tryRefresh`). A write then keeps its 401 and stays in its queue, and `AuthProvider` asks
+  `/me` and takes over the account that is signed in; the first account's work waits as above.
+- **Every recorded time is the server's** (`lib/serverClock · serverNowIso`), also what is compared
+  with one («fällig», «jetzt», a time still to come). `Date.now()` is for this device's own waits,
+  caches and throttles. A device that never reached the server has only its own clock.
 - **The live follow never hands a device back its own save** (18.10.2026). Every save wakes every
   parked follower, the saving device's own long poll too, which downloaded the whole blob it had
   just sent (~38 KB gzipped per Funkkontakt on the busiest Einsatz on record) and threw it away.

@@ -33,7 +33,7 @@ vi.mock('./_shared', async (orig) => ({
 }))
 
 const { EinsatzWizard } = await import('./EinsatzWizard')
-const { createIncident, getIncident, patchIncident } = await import('../../lib/incidents')
+const { createIncident, geocodeSearch, getIncident, listObjects, patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -123,6 +123,67 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
     expect(sent).toBe('2026-12-12T00:16:00.000Z')
     expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+    // …and as the same Einsatz: the server may have taken the first one
+    expect(vi.mocked(createIncident).mock.calls[0][0].id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(vi.mocked(createIncident).mock.calls[1][0].id).toBe(vi.mocked(createIncident).mock.calls[0][0].id)
+  })
+
+  it('says on the retry what changed in the form since the first attempt, and stores no position', async () => {
+    vi.mocked(listObjects).mockResolvedValue([{ id: 'o', name: 'Halle', address: 'Teststrasse 2', lng: 7.5, lat: 47.5, plans: [] }] as never)
+    vi.mocked(createIncident).mockRejectedValue(new Error('offline'))
+    const first = open()
+    fireEvent.change(adresse(), { target: { value: 'Halle' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Halle/ }))
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    const press = async (n: number) => {
+      fireEvent.click(await screen.findByRole('button', { name: ix.open }))
+      await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(n))
+      return vi.mocked(createIncident).mock.calls[n - 1][1]
+    }
+    expect(await press(1)).toEqual({})
+    expect(vi.mocked(createIncident).mock.calls[0][0]).toMatchObject({ lng: 7.5 })
+    expect(sessionStorage.getItem('kp-draft:einsatz-wizard:new')).not.toContain('7.5')
+    expect(await press(2)).toEqual({})
+    first.unmount() // closed and opened again, the page still there: the picked place is too
+    const again = open()
+    expect(await press(3)).toEqual({})
+    again.unmount()
+    reload()
+    open()
+    expect(await press(4)).toEqual({})
+    fireEvent.change(stichwort(), { target: { value: 'Zimmerbrand' } })
+    expect(await press(5)).toEqual({ title: 'Zimmerbrand' })
+  })
+
+  it.each(['only the lookup ran again', 'the address is another one'])('counts a looked-up pin as changed only with the address: %s', async (what) => {
+    const hall = (name: string, address: string) => ({ id: name, name, address, lng: null, lat: null, plans: [] })
+    vi.mocked(listObjects).mockResolvedValue([hall('Halle', 'Teststrasse 2'), hall('Schopf', 'Teststrasse 9')] as never)
+    vi.mocked(geocodeSearch).mockReturnValue(new Promise(() => {}))
+    vi.mocked(createIncident).mockRejectedValue(new Error('offline'))
+    const take = async (name: string) => {
+      fireEvent.change(adresse(), { target: { value: name } })
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }))
+    }
+    const press = async (n: number) => {
+      fireEvent.click(await screen.findByRole('button', { name: ix.open }))
+      await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(n))
+      await screen.findByRole('button', { name: ix.open })
+      return vi.mocked(createIncident).mock.calls[n - 1]
+    }
+    const first = open()
+    await take('Halle')
+    await press(1)
+    first.unmount()
+    reload()
+    vi.mocked(geocodeSearch).mockResolvedValue([{ label: 'x', lng: 7.6, lat: 47.6 }] as never)
+    open()
+    if (what === 'the address is another one') await take('Schopf')
+    await vi.waitFor(() => expect(screen.queryByText(ix.coordMissing)).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByText(ix.addressSearching)).toBeNull())
+    const [body, changed] = await press(2)
+    expect(body).toMatchObject({ lng: 7.6, lat: 47.6 })
+    expect(changed).toEqual(what === 'only the lookup ran again' ? {} : { address: 'Teststrasse 9', lng: 7.6, lat: 47.6 })
+    vi.mocked(geocodeSearch).mockReset().mockResolvedValue([])
   })
 
   it('retries a cleared Alarmierungszeit cleared', async () => {

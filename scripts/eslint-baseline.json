@@ -10,9 +10,9 @@
     "react-hooks/exhaustive-deps": 17,
     "react-hooks/immutability": 19,
     "react-hooks/preserve-manual-memoization": 5,
-    "react-hooks/purity": 9,
+    "react-hooks/purity": 8,
     "react-hooks/refs": 103,
-    "react-hooks/set-state-in-effect": 64,
+    "react-hooks/set-state-in-effect": 63,
     "react-refresh/only-export-components": 101
   },
   "silenced": {

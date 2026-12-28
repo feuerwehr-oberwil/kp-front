@@ -10,7 +10,7 @@ import { appConfig } from '../../config/appConfig'
 import { contactStamp, truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
 import { fillTemplate } from '../format'
 import { SESSION_REFUSED_EVENT } from '../api'
-import { serverClockOffsetMs, serverNow } from '../serverClock'
+import { deviceAheadMs, serverNow } from '../serverClock'
 import { useSteadyFns } from '../useSteadyFns'
 import { toast } from '../ui'
 import { has, PhoneSettings, refusal, TruppWatch, type Refusal, type TruppWatchPlugin } from './features'
@@ -47,7 +47,7 @@ export function truppPicture(trupps: readonly Trupp[], o: { incident: string; st
   return {
     alarms: inside.map((t) => ({ trupp: t.id, at: due(t.contact) + o.graceSec * 1000, title: fillTemplate(az.watchAlarm, { name: t.name }) })),
     status: first ? {
-      trupp: first.id, name: first.name, incident: o.incident, started: Date.parse(o.startedAt),
+      trupp: first.id, name: first.name, incident: o.incident, started: Date.parse(o.startedAt) + o.ahead,
       contact: first.contact, due: due(first.contact), others: inside.length - 1,
     } : null,
   }
@@ -120,12 +120,11 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
     return () => document.removeEventListener('visibilitychange', look)
   }, [on])
 
+  const ahead = deviceAheadMs()
   const picture = useMemo(() => {
     if (!offered) return ''
-    // whole steps: the measured difference moves a little with every answer of the station
-    const ahead = Math.round((serverClockOffsetMs() ?? 0) / 5000) * 5000
     return JSON.stringify(active ? { ...truppPicture(trupps, { incident, startedAt, intervalMin, graceSec, ahead }), ...(!on && { alarms: [] }) } : NOTHING)
-  }, [offered, on, active, trupps, incident, startedAt, intervalMin, graceSec])
+  }, [offered, on, active, trupps, incident, startedAt, intervalMin, graceSec, ahead])
   useEffect(() => {
     if (!offered) return
     const now = JSON.parse(picture) as Picture

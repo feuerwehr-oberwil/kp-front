@@ -278,3 +278,77 @@ it('keeps no note of a save that waited for the create, so the one whose answer 
     sync.dispose()
   }
 })
+
+// The page can restart while a create is on its way: the form's draft still has the id it was sent with.
+it.each<[string, Record<string, string>]>([
+  ['nothing', {}],
+  ['the address', { address: 'Teststrasse 9' }],
+])('a create sent again under its first id opens the server\'s Einsatz, and sends up what the person changed since: %s', async (_case, changed) => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c01'
+  // another tablet corrected the title in between
+  let made: Record<string, unknown> = { id, title: 'Brand Dachstock, 2 Personen', address: 'Teststrasse 2', started_at: '2026-12-28T01:00:00+00:00' }
+  const writes: [string, unknown][] = []
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, init?: RequestInit) => {
+    if (init?.method && init.body) writes.push([init.method, JSON.parse(String(init.body))])
+    if (init?.method === 'POST') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    if (init?.method === 'PATCH') made = { ...made, ...JSON.parse(String(init.body)) as object }
+    return Response.json(made)
+  }))
+  setCreateOwner('restarted')
+  const inc = await createOrKeep({ id, title: 'Brand Dachstock', address: 'Teststrasse 2', ...changed, started_at: '2026-12-28T01:00:00.000Z' }, changed)
+  expect(inc).toMatchObject({ id, title: 'Brand Dachstock, 2 Personen', address: 'Teststrasse 2', ...changed })
+  expect(writes.map(([method]) => method)).toEqual(changed.address ? ['POST', 'PATCH'] : ['POST'])
+  if (changed.address) expect(writes[1][1]).toEqual(changed)
+})
+
+it('a create sent again under the id of a draft that waits for the network does not wait twice', async () => {
+  const { inc } = await offlineEinsatz('waiting')
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  expect((await createOrKeep({ id: inc.id, title: 'Brand Dachstock', address: 'Teststrasse 2' })).id).toBe(inc.id)
+  expect(await localIncidentList()).toHaveLength(1)
+})
+
+it('an offline retry of a create that had reached the server publishes only what the person changed', async () => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c02', journal = `/api/incidents/${id}/journal`
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const writes: [string, string, unknown][] = []
+  let edits = false
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    writes.push([init?.method ?? 'GET', path, JSON.parse(String(init?.body))])
+    if (path === '/api/incidents') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    if (init?.method === 'PATCH' && !edits) throw new TypeError('Failed to fetch')
+    return Response.json({})
+  }))
+  setCreateOwner('retry-offline')
+  await createOrKeep({ id, title: 'Brand Dachstock', address: 'Teststrasse 9' }, { address: 'Teststrasse 9' })
+  link.mockReturnValue(true)
+  await flushCreates() // the edit does not get through: the Einsatz keeps waiting
+  expect(await localIncidentList()).toHaveLength(1)
+  edits = true
+  await apiPost(journal, {})
+  expect(await localIncidentList()).toEqual([])
+  expect(writes.map(([method, path]) => `${method} ${path}`)).toEqual([
+    'POST /api/incidents', `PATCH /api/incidents/${id}`, 'POST /api/incidents', `PATCH /api/incidents/${id}`, `POST ${journal}`,
+  ])
+  expect(writes[3][2]).toEqual({ address: 'Teststrasse 9' })
+})
+
+it.each(['the answer of the server', 'the drafts of the phone'])('another account signed in during the wait for %s: the correction is not sent', async (wait) => {
+  const id = '5f0c8e0e-6f0f-4b57-9c55-3a2b8b6d1c03', slow = wait.startsWith('the answer')
+  let reply!: (answer: Response) => void
+  const answer = new Promise<Response>((resolve) => { reply = resolve })
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ detail: 'Einsatz-ID bereits vergeben.' }, { status: 409 })
+    return !init?.method || init.method === 'GET' ? answer : Response.json({ id, path })
+  })
+  vi.stubGlobal('fetch', fetch)
+  setCreateOwner('first')
+  const create = createOrKeep({ id, title: 'Brand Dachstock' }, { address: 'Teststrasse 9' })
+  if (slow) await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+  setCreateOwner('second')
+  reply(Response.json({ id }))
+  await expect(create).rejects.toMatchObject({ status: 403 })
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([])
+  // whatever still went out names the account it came from, and the server refuses it for another
+  for (const [, init] of fetch.mock.calls.filter(([, i]) => i?.method === 'POST')) expect(new Headers(init?.headers).get('X-Create-Owner')).toBe('first')
+})

@@ -5,6 +5,7 @@ import type { TickWrite } from './problemLink'
 import type { TimelineEvent } from '../types'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
+import { serverNowIso } from './serverClock'
 
 interface ChecklistActionsDeps {
   /** editor + not replay/EL-view — viewers can't tick. */
@@ -78,7 +79,7 @@ export function useChecklistActions({ canTick, checklists, setChecklists, author
       const ticks = { ...prev.ticks }
       const wasChecked = !!ticks[item.id]
       if (wasChecked) delete ticks[item.id]
-      else ticks[item.id] = { t: new Date().toISOString(), by: authorName }
+      else ticks[item.id] = { t: serverNowIso(), by: authorName }
       return { ...cl, [template.id]: { ...prev, ticks } }
     })
     const checking = !checklists[template.id]?.ticks[item.id]

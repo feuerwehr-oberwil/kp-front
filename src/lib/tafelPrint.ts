@@ -26,6 +26,7 @@ import { formatDateTime } from './report'
 import { isPhotoPage } from './tafelPhoto'
 import type { LiveSection } from './boardTemplate'
 import type { TimelineEvent } from '../types'
+import { serverNow } from './serverClock'
 
 /** No server to draw the paper: the device is offline (or the request never got an answer). */
 export class TafelPrintOffline extends Error {}
@@ -35,7 +36,7 @@ export function tafelPrintPayload(
   pages: readonly FormAnno[],
   incident: { id: string; title: string },
   scene?: MiniKarteProps,
-  now: Date = new Date(),
+  now: Date = new Date(serverNow()),
   /** what each page is called (lib/boardForm · pageTitles — «Konzept 2») */
   titles?: ReadonlyMap<string, string>,
   /** the Verlauf — what the «Aufträge / Pendenzen» page lists (lib/pendenzenPage) */
@@ -77,7 +78,7 @@ export async function printTafelPages(
   // the Lagekarte box bakes a numbered Tafel's Kemler from the ADR table (lib/krokiPayload)
   if (scene && anyPlacardUn(scene.entities)) await ensureUnHazard()
   const form = new FormData()
-  form.append('payload', JSON.stringify(onPaper(() => tafelPrintPayload(pages, incident, scene, new Date(), titles?.(), timeline))))
+  form.append('payload', JSON.stringify(onPaper(() => tafelPrintPayload(pages, incident, scene, new Date(serverNow()), titles?.(), timeline))))
   try {
     await downloadPdf(`/api/incidents/${encodeURIComponent(incident.id)}/tafel/pdf`, form, filenameOf(incident.title))
   } catch (e) {

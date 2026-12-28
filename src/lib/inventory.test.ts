@@ -3,9 +3,10 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type Frame, type VehicleInventory } from './inventory'
-import { apiGet } from './api'
+import { ApiError, apiGet } from './api'
+import { noteAnswered, noteUnreached } from './connectivity'
 import { loadTemplates } from './checklists'
-import { idbGet } from './idb'
+import { idbDel, idbGet } from './idb'
 
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiGet: vi.fn() }))
 
@@ -71,6 +72,16 @@ describe('loadInventory', () => {
     expect(asked()).toBe(2)
     await loadTemplates()
     expect(asked()).toBe(2)
+  })
+  it('asks again as soon as the server answers when the first load found nothing', async () => {
+    await idbDel('kp-front-inventory')
+    vi.mocked(apiGet).mockRejectedValue(new ApiError(0, 'offline'))
+    noteUnreached()
+    const { result } = renderHook(() => useInventory())
+    expect(await warmInventory()).toEqual([])
+    serve(rw)
+    noteAnswered()
+    await waitFor(() => expect(result.current).toEqual([rw]))
   })
   it('asks for nothing on an Einsatz-Link, which may not read the lists', async () => {
     window.history.pushState({}, '', '/l/v0123456789abcdef0123456789abcdef')

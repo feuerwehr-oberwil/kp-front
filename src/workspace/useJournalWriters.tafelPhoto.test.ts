@@ -5,6 +5,7 @@ import { useJournalWriters, type UseJournalWritersInputs } from './useJournalWri
 import { mintLocalThumb } from '../lib/mediaUrl'
 import { capturesQueued } from '../lib/tabLock'
 import { createUndoTimeline } from '../lib/undoTimeline'
+import { noteServerTime, resetServerClock } from '../lib/serverClock'
 import { FakeLocks } from '../lib/webLocks.test-utils'
 
 vi.mock('../lib/ui', () => ({ toast: vi.fn(), undoToast: vi.fn(), confirmDialog: vi.fn() }))
@@ -129,6 +130,14 @@ describe('«Eintrag» hold › Foto (the quick photo)', () => {
   it('with no composer open: one photo row at the gesture’s time, as before', async () => {
     const { row } = await quickPhoto(null)
     expect(row).toEqual(expect.objectContaining({ photoUrls: ['blob:quick-1'], at: '2026-12-05T10:01:00.000Z' }))
+  })
+
+  it('a device with a wrong clock: the gesture’s time by the server', async () => {
+    noteServerTime('2026-12-05T08:01:00.000Z', Date.parse('2026-12-05T10:01:00.000Z'))
+    try {
+      const { row } = await quickPhoto(null)
+      expect(row).toEqual(expect.objectContaining({ at: '2026-12-05T08:01:00.000Z' }))
+    } finally { resetServerClock() }
   })
 
   it.each([

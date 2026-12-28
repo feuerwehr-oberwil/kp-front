@@ -21,7 +21,7 @@ import { canScan, Capture, has, nativeFile, type PlacedPhoto } from '../lib/nati
 import { sayRefused } from '../lib/native/sayRefused'
 import { useDictation } from '../lib/native/useDictation'
 import { sharedRowId } from '../lib/native/sharedRowId'
-import type { SharedDraft } from '../lib/native/useSharedIn'
+import type { SharedDraft, SharedWritten } from '../lib/native/useSharedIn'
 import {
   MAX_AUDIO_UPLOAD_MB,
   MAX_FILE_UPLOAD_MB,
@@ -45,6 +45,7 @@ import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
 import { useStableHandlers } from '../lib/useStableHandlers'
+import { serverNow } from '../lib/serverClock'
 
 // `C` (appConfig.copy.journal) is read at the top of each component below rather than captured
 // here at module-load, so the locale resolved at boot (config/copy) applies.
@@ -127,7 +128,7 @@ function dayKey(d: Date): string {
 
 function resolveDueAt(sel: DueSel): string | null {
   if (!sel) return null
-  if (sel.kind === 'in') return new Date(Date.now() + sel.mins * 60_000).toISOString()
+  if (sel.kind === 'in') return new Date(serverNow() + sel.mins * 60_000).toISOString()
   const [y, mo, da] = sel.day.split('-').map(Number)
   const [h, m] = sel.hhmm.split(':').map(Number)
   if ([y, mo, da, h, m].some(Number.isNaN)) return null
@@ -137,7 +138,7 @@ function resolveDueAt(sel: DueSel): string | null {
 // default exact due when «Uhrzeit …» is first chosen: ~5 min out — which rolls the DAY too, so
 // the picker opens on tomorrow when it is a few minutes before midnight.
 function defaultExact(): { day: string; hhmm: string } {
-  const d = new Date(Date.now() + 5 * 60_000)
+  const d = new Date(serverNow() + 5 * 60_000)
   return { day: dayKey(d), hhmm: hhmm(d) }
 }
 
@@ -145,7 +146,7 @@ function defaultExact(): { day: string; hhmm: string } {
  *  already chosen (a kept draft can hold one outside that span — the wheel must open on it rather
  *  than show one day while OK commits another). WheelPopover de-duplicates and sorts. */
 function remindDays(chosen: string): Date[] {
-  const now = new Date()
+  const now = new Date(serverNow())
   const [y, m, d] = chosen.split('-').map(Number)
   return [...dayRange(now, new Date(now.getFullYear(), now.getMonth(), now.getDate() + REMIND_DAYS - 1)), new Date(y, m - 1, d)]
 }
@@ -154,7 +155,7 @@ function remindDays(chosen: string): Date[] {
 function dayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
   const date = new Date(y, m - 1, d)
-  const today = new Date()
+  const today = new Date(serverNow())
   const C = appConfig.copy.journal
   const diff = Math.round((date.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000)
   const rel = diff === 0 ? C.dayToday : diff === 1 ? C.dayTomorrow : null
@@ -171,7 +172,8 @@ function dayLabel(day: string): string {
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
 export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms, shared, onSharedSettled }: {
-  onSubmit: (d: JournalDraft) => void | Promise<void>
+  /** false = the row is written, but this device could not store all of it */
+  onSubmit: (d: JournalDraft) => void | Promise<boolean | void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
    *  than a free-standing entry. Deliberately the ORDINARY composer — a Meldung then gets
@@ -203,7 +205,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
    *  It is given again as long as it waits. Told whether its row was written when the sheet goes. */
   shared?: SharedDraft
-  onSharedSettled?: (written: boolean, id?: string) => void
+  onSharedSettled?: (written: SharedWritten, id?: string) => void
 
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
@@ -429,9 +431,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const [locating, setLocating] = useState(false)
   // «Erfassen» while the recording runs ends it first and waits for its clip (`withClip`)
   const [ending, setEnding] = useState(false)
-  // the documents go into the phone's own queue first (`fileDraft`)
-  const [savingFiles, setSavingFiles] = useState(false)
-  const saving = uploading || locating || ending || savingFiles
+  // from the press until the row, with its files, is stored (`fileDraft`): a second press writes no second row
+  const [savingRow, setSavingRow] = useState(false)
+  const saving = uploading || locating || ending || savingRow
+  // files that are still on their way to the phone's storage hold the sheet; plain text never does
+  const holdsSheet = savingRow && (files.length > 0 || !!sharedId)
   const [clipPlaying, setClipPlaying] = useState(false)
   const clipAudio = useRef<HTMLAudioElement | null>(null)
   // recorded clip and imported memo are exclusive, so one preview player serves both
@@ -746,20 +750,20 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
 
   const fileDraft = async (draft: JournalDraft) => {
+    setSavingRow(true)
     if (draft.files?.length) {
-      setSavingFiles(true)
       // one that does not fit is off the sheet by then, with the reason (attachFile)
       const fit = (await Promise.all(files.map((f) => f.fits))).every(Boolean)
       // …and one taken off or added meanwhile is another entry than the one this press meant
-      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingFiles(false); setUploading(false); return }
+      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingRow(false); setUploading(false); return }
     }
     try {
       // one row per share, also when the app ended before the share was taken out of the phone's box
       const saved = onSubmit(sharedId ? { ...draft, rowId: sharedRowId(sharedId) } : draft)
-      if (saved) await saved
+      const stored = saved && await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)
-      if (sharedId) onSharedSettled?.(true, sharedId)
+      if (sharedId) onSharedSettled?.(stored === false ? 'unstored' : true, sharedId)
       // one that came in while this one was being written is not in this row: it keeps waiting
       if (taken.current && taken.current !== sharedId) onSharedSettled?.(false)
       onClose()
@@ -767,7 +771,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       sayAttach(appConfig.copy.capture.saveFailed)
       setUploading(false)
     } finally {
-      setSavingFiles(false)
+      setSavingRow(false)
     }
   }
 
@@ -936,7 +940,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={() => { if (!savingFiles) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!holdsSheet) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -974,7 +978,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            disabled={savingFiles} onClick={close}><Icon id="close" /></button>
+            disabled={holdsSheet} onClick={close}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the
@@ -1292,7 +1296,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           note={(v: WheelValue) => {
             const sel = { day: `${v.y}-${pad2(v.mo)}-${pad2(v.d)}`, hhmm: `${pad2(v.h)}:${pad2(v.mi)}` }
             const at = resolveDueAt({ kind: 'at', ...sel })
-            return at && Date.parse(at) <= Date.now()
+            return at && Date.parse(at) <= serverNow()
               ? { text: C.duePast, blocks: true }
               : { text: `${dayLabel(sel.day)} · ${sel.hhmm}` }
           }}

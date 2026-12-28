@@ -28,6 +28,7 @@ import {
   placeKrokiLabels, type KrokiLegend,
 } from '../lib/krokiLegend'
 import type { CaptionMode, Drawing, Entity, LayerDef, LngLat, Trupp } from '../types'
+import { useLatest } from '../lib/useLatest'
 import { krokiStandLabel, type KrokiView } from '../lib/report'
 import { anyPlacardUn } from '../lib/placard'
 import { useHazardData } from '../lib/useHazardData'
@@ -139,7 +140,8 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
   /** the crop as it stands, after every settled pan/zoom/resize. Reported continuously rather
    *  than on a confirm: what is on screen is what prints, so the surface must never be holding
    *  an older framing than the one the operator is looking at. */
-  onViewChange?: (view: KrokiView) => void
+  /** …and null when the panel goes while the crop follows: the Lage may grow before the print. */
+  onViewChange?: (view: KrokiView | null) => void
 }) {
   const P = appConfig.copy.preflight
   // the preview bakes a numbered Tafel's Kemler from the ADR table (lib/krokiPayload · krokiEntity)
@@ -179,6 +181,11 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
    * forever, because overruling an operator's own crop is worse than any automatic fit.
    */
   const [follow, setFollow] = useState(() => !initial)
+  /** the same, for a report that fires before the next render */
+  const following = useRef(follow)
+  const setFollowing = (on: boolean) => { following.current = on; setFollow(on) }
+  const report = useLatest(onViewChange)
+  useEffect(() => () => { if (following.current) report.current?.(null) }, [report])
   /** the crop as it currently stands — what decides whether anything is outside it */
   const [viewBounds, setViewBounds] = useState<[number, number, number, number] | null>(null)
   const [previewZoom, setPreviewZoom] = useState(initial?.zoom ?? 16)
@@ -354,7 +361,7 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
 
   const fit = () => mapRef.current?.getMap().fitBounds(bounds, { padding: FIT_PAD, maxZoom: fitMaxZoom, ...(prefersReducedMotion() ? { duration: 0 } : {}) })
   /** …and go back to following, because «alles zeigen» is a request for exactly that */
-  const fitAndFollow = () => { setFollow(true); fit() }
+  const fitAndFollow = () => { setFollowing(true); fit() }
 
   /**
    * Re-fit while following: when the Lage grows past the frame, and when the page shape flips.
@@ -416,6 +423,7 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
       center: [c.lng, c.lat],
       zoom: m.getZoom(),
       bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+      ...(following.current && { follow: true }),
     })
   }
 
@@ -496,7 +504,7 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
             onMove={(e) => { setPreviewZoom(e.viewState.zoom) }}
             // `originalEvent` is present only when a HAND moved the map — the programmatic
             // fitBounds below must not switch its own mode off
-            onMoveEnd={(e) => { if (e.originalEvent) setFollow(false); reportView(e.target) }}
+            onMoveEnd={(e) => { if (e.originalEvent) setFollowing(false); reportView(e.target) }}
             onResize={(e) => { syncView(e.target); reportView(e.target) }}
           >
             <Source id="draws" type="geojson" data={geojson}>
@@ -767,16 +775,16 @@ export const KrokiFramingPanel = memo(function KrokiFramingPanel({ scene, initia
           <div className="kf-ctl-follow" title={P.framingFollowOn}>
             <span className="kf-ctl-follow-l">{P.framingFollows}</span>
             <OnOff ariaLabel={P.framingFollows} value={follow}
-              onChange={(v) => { if (v) fitAndFollow(); else setFollow(false) }} />
+              onChange={(v) => { if (v) { fitAndFollow(); return } setFollowing(false); const m = mapRef.current?.getMap(); if (m) reportView(m) }} />
           </div>
           {/* ± stays: with gloves on a tablet, pinching a crop into place is the fiddliest
               gesture the app asks for, and this is the one place where the exact framing IS
-              the point. Beside the picture rather than on top of it. */}
+              the point, so it frames by hand like a pan does. Beside the picture rather than on top of it. */}
           <div className="kf-zoom">
             <IconButton variant="secondary" className="kf-zoom-btn" label={appConfig.copy.nav.zoomIn}
-              onClick={() => mapRef.current?.getMap().zoomIn({ duration: motionDuration(180) })}><Icon id="plus" /></IconButton>
+              onClick={() => { setFollowing(false); mapRef.current?.getMap().zoomIn({ duration: motionDuration(180) }) }}><Icon id="plus" /></IconButton>
             <IconButton variant="secondary" className="kf-zoom-btn" label={appConfig.copy.nav.zoomOut}
-              onClick={() => mapRef.current?.getMap().zoomOut({ duration: motionDuration(180) })}><Icon id="minus" /></IconButton>
+              onClick={() => { setFollowing(false); mapRef.current?.getMap().zoomOut({ duration: motionDuration(180) }) }}><Icon id="minus" /></IconButton>
           </div>
         </div>
       </div>

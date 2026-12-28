@@ -11,10 +11,10 @@ vi.mock('../lib/alarm', async (load) => ({ ...await load<typeof import('../lib/a
 function writers() {
   const given = {
     pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'map' as const, timeline: [], running: true,
-    undoHist: createUndoTimeline(), queueFiles: vi.fn(async () => true), composerOpenedAtRef: { current: null }, stepLabelRef: { current: null },
+    undoHist: createUndoTimeline(), queueFiles: vi.fn(async () => true), uploadPhotoForRow: vi.fn(async () => true), journal: { stored: vi.fn(async () => true) }, composerOpenedAtRef: { current: null }, stepLabelRef: { current: null },
     incidentView: { center: [7.6, 47.5] }, doc: { entities: [], drawings: [] }, building: null, player: null,
     tacticalLocked: false, replayActive: false, activePlanId: 'modul6',
-  } satisfies Partial<Omit<UseJournalWritersInputs, 'incidentView'>> & { incidentView: { center: [number, number] } }
+  } satisfies Partial<Omit<UseJournalWritersInputs, 'incidentView' | 'journal'>> & { journal: { stored: (id: string) => Promise<boolean> }; incidentView: { center: [number, number] } }
   const deps = new Proxy(given, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
   }) as unknown as UseJournalWritersInputs
@@ -41,9 +41,28 @@ describe('addJournal · documents', () => {
   it('writes the row before it queues the documents, also when the device cannot store them', async () => {
     const { addJournal, given } = writers()
     given.queueFiles.mockResolvedValue(false)
-    const id = await addJournal({ text: 'Lageplan', files: [new File(['x'], 'plan.pdf')] })
+    const { rowId: id } = await addJournal({ text: 'Lageplan', files: [new File(['x'], 'plan.pdf')] })
     expect(given.queueFiles).toHaveBeenCalledWith(id, [expect.objectContaining({ url: expect.stringContaining('blob:') })])
     expect(given.pushEvent).toHaveBeenCalledOnce()
     expect(given.pushEvent.mock.invocationCallOrder[0]).toBeLessThan(given.queueFiles.mock.invocationCallOrder[0])
   })
+})
+
+describe('addJournal · stored', () => {
+  it.each(['nothing', 'the row', 'the picture', 'the document'])('says whether this device holds the row and all its files (refused: %s)', async (refused) => {
+    const { addJournal, given } = writers()
+    given.journal.stored.mockResolvedValue(refused !== 'the row')
+    given.uploadPhotoForRow.mockResolvedValue(refused !== 'the picture')
+    given.queueFiles.mockResolvedValue(refused !== 'the document')
+    const { rowId, stored } = await addJournal({ text: '', photoUrls: ['blob:p'], files: [new File(['x'], 'plan.pdf')] })
+    expect(await stored()).toBe(refused === 'nothing')
+    expect(given.journal.stored).toHaveBeenCalledWith(rowId)
+  })
+})
+
+it('addJournal notes on the row of a share how many files it was written with, and on no other row', async () => {
+  const { addJournal, given } = writers()
+  await addJournal({ rowId: 'es1-j', text: '', photoUrls: ['blob:p', 'blob:q'], files: [new File(['x'], 'plan.pdf')] })
+  await addJournal({ text: '', photoUrls: ['blob:p'] })
+  expect(given.pushEvent.mock.calls.map(([row]) => row.shared)).toEqual([{ photos: 2, files: 1 }, undefined])
 })

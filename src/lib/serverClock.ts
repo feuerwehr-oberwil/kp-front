@@ -197,6 +197,13 @@ export function serverNowIso(): string {
   return new Date(serverNow()).toISOString()
 }
 
+/** This device's clock minus the station's in ms, 0 while unknown. A recorded time plus this is the
+ *  time the phone itself must act at, and a time the phone stamped minus this is the station's.
+ *  Whole 5 s steps: the measured difference moves a little with every answer. */
+export function deviceAheadMs(): number {
+  return Math.round((offsetMs ?? 0) / 5000) * 5000
+}
+
 /** device − server in ms (positive = device ahead), or null while nothing has been sampled.
  *  The minute-quantized warning chip has its own, coarser estimate — see useIncidentSync. */
 export function serverClockOffsetMs(): number | null {

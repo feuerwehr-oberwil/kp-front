@@ -10,6 +10,7 @@ import { fillTemplate, hhmm } from './format'
 import { canonicalJson } from './jsonEqual'
 import type { RecordConflict } from './mergeWorkspace'
 import type { AttendanceEntry, AttendanceSource, TimelineEvent } from '../types'
+import { serverNow } from './serverClock'
 
 /**
  * Stable identity of one reported divergence: person + both divergent values. A repeat report
@@ -116,7 +117,7 @@ export function conflictWhat(c: RecordConflict): string {
 export function conflictRows(
   conflicts: RecordConflict[],
   seen: Set<string>,
-  { idPrefix, text, payload, kind, now = new Date() }: {
+  { idPrefix, text, payload, kind, now = new Date(serverNow()) }: {
     /** short, per-surface id namespace ('ac' | 'tc'), before the timestamp */
     idPrefix: string
     text: (conflict: RecordConflict) => string
@@ -247,7 +248,7 @@ export function conflictResolvedRow(
   open: OpenConflict,
   choice: 0 | 1 | 'both',
   by: string | undefined,
-  now: Date = new Date(),
+  now: Date = new Date(serverNow()),
 ): TimelineEvent {
   const C = appConfig.copy.journal
   const taken = choice === 'both' ? C.attendanceConflictKeepBoth : sideLabel(open.sides[choice])

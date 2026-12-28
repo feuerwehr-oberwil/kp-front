@@ -117,6 +117,26 @@ describe('JournalStore — append/flush/pull', () => {
     } finally { vi.useRealTimers(); read.mockRestore(); write.mockRestore(); store.dispose() }
   })
 
+  it('calls a row stored only once this device or the server holds it', async () => {
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+    const write = vi.spyOn(idb, 'idbSet').mockResolvedValue(false)
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('shared'))
+      expect(await store.stored('shared')).toBe(false)
+      expect(await store.stored('unknown')).toBe(false)
+      write.mockResolvedValue(true)
+      store.append(row('later'))
+      expect(await store.stored('shared')).toBe(true)
+      write.mockResolvedValue(false) // refused again, but the server takes it
+      fakeServer()
+      await store.retry()
+      expect(await store.stored('shared')).toBe(true)
+    } finally { write.mockRestore(); store.dispose() }
+  })
+
   it('reports refused journal storage and preserves a recoverable copy until retry succeeds', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))
     apiPost.mockRejectedValue(new ApiError(0, 'offline'))
@@ -255,6 +275,39 @@ describe('JournalStore — append/flush/pull', () => {
       expect(reopened.display().map((r) => r.id).sort()).toEqual(['before-dispose', 'cached', 'replacement'])
       reopened.dispose()
     } finally { read.mockRestore(); old.dispose(); replacement.dispose() }
+  })
+
+  // a quick photo's row waits for its thumbnail; the Einsatz can be left in that second
+  it('a row that arrives after its Einsatz was left is kept and sent when the Einsatz opens again', async () => {
+    const server = fakeServer()
+    const left = new JournalStore(INC, false)
+    await left.init([])
+    left.append(row('before'))
+    await left.flush()
+    left.dispose()
+    left.append(row('photo', { photoUrls: ['blob:p1'] }))
+    await vi.waitFor(async () => expect(await persistedPendingRows([INC])).toBe(1))
+
+    const again = new JournalStore(INC, false)
+    await again.init([])
+    expect(again.display().map((r) => r.id).sort()).toEqual(['before', 'photo'])
+    expect(server.rows.map((r) => r.row.id)).toEqual(['before', 'photo'])
+    again.dispose()
+  })
+
+  it('a late row goes to the store that has the same Einsatz open again', async () => {
+    const server = fakeServer()
+    const left = new JournalStore(INC, false)
+    await left.init([])
+    left.dispose()
+    const again = new JournalStore(INC, false)
+    const opening = again.init([])
+    left.append(row('while-opening'))
+    await opening
+    left.append(row('once-open'))
+    await again.flush()
+    expect(server.rows.map((r) => r.row.id)).toEqual(['while-opening', 'once-open'])
+    again.dispose()
   })
 
   it('StrictMode revival keeps a pre-hydration handoff once, without duplicating its row', async () => {

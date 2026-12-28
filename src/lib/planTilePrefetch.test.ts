@@ -47,12 +47,13 @@ describe('prefetchPlanTiles', () => {
     expect(fetched).toEqual([])
   })
 
-  it('skips a sheet whose last tile is already kept, and tiles already kept within one', async () => {
+  it('fetches only what a sheet misses, also when its last tile is kept', async () => {
     const { prefetchPlanTiles } = await import('./planTilePrefetch')
     store.add('/api/reference/plan%3Ax%3Amodul6/tiles/3/0/1/1/1')
     prefetchPlanTiles(['/api/reference/plan%3Ax%3Amodul6?v=3'])
     await settle()
-    expect(fetched).toEqual([])
+    expect(fetched).toHaveLength(4)
+    expect(fetched).not.toContain('/api/reference/plan%3Ax%3Amodul6/tiles/3/0/1/1/1')
   })
 
   it('does nothing without a controlling service worker, on «Datensparmodus», or for a sheet without tiles', async () => {

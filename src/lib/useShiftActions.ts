@@ -3,6 +3,7 @@ import { appConfig } from '../config/appConfig'
 import type { Person, Shift } from '../types'
 import { SLOT_MS, draftShift } from './shifts'
 import { newId } from './ids'
+import { serverNow } from './serverClock'
 
 interface ShiftActionsDeps {
   setShifts: Dispatch<SetStateAction<Shift[]>>
@@ -25,7 +26,7 @@ export function useShiftActions({ setShifts, startedAt }: ShiftActionsDeps) {
    *  button holds a ✓ meanwhile, TimeBlockSheet · addedLabel). */
   const addShift = (p: Person) => {
     const hours = appConfig.shifts.defaultHours
-    const shift = draftShift(p.id, Date.now(), startedAt, hours)
+    const shift = draftShift(p.id, serverNow(), startedAt, hours)
     setShifts((cur) => [...cur, shift])
   }
   /** The grid sweep — exactly the stretch drawn, snapped to the half hour, never shorter than one

@@ -46,6 +46,7 @@ import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
 import { ClosedStrip } from './ClosedStrip'
 import { useMinuteTick } from '../lib/minuteClock'
+import { serverNow } from '../lib/serverClock'
 
 /** Zeitraum stops for the Zeitplan axis, in hours — from one watch to a WEEK. The long tail
  *  (120 h, 168 h) is for the deployment that does not end on day four: an Elementarereignis
@@ -130,7 +131,7 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, endedAt, onSe
   // impure and re-runs on every keystroke in a time field. The number then stands still while the
   // sheet is open, which is the right trade — this surface is transient, and a ticking hook here
   // is exactly the shape that once cost the phone its battery.
-  const [openedAt] = useState(() => Date.now())
+  const [openedAt] = useState(() => serverNow())
   // ⚠️ Once the Einsatz HAS an Einsatzende, an open stretch does not run on: it ends there, on the
   // Personalblatt as for everybody else (lib/report · open blocks borrow `endedAt`). «noch da · läuft
   // 1 h 37» said otherwise, and both walkers set a «bis» by hand – one 6 minutes past the
@@ -256,7 +257,7 @@ function PaperSheet({ sheet, people, bands, printOnline, onPrint, onDownload, on
   const Z = appConfig.copy.zeitplan
   const schicht = sheet === 'schichtplan'
   // read once, as the sheet opens: this is «Stand», the moment the sheet was asked for
-  const [openedAt] = useState(() => new Date())
+  const [openedAt] = useState(() => new Date(serverNow()))
   // The sheet stays open with the loader in its button until the PDF is there (owner, 28.10.2026:
   // every print and download shows that it is working) – it used to close at once, and the
   // seconds the server takes looked like nothing had happened.
@@ -654,7 +655,7 @@ export function AnwesenheitView({
   }
   // one clock for the whole surface: it drives the «jetzt» line and the growing open bar. Only
   // ticks while the Zeitplan is on screen — the attendance list has nothing that moves.
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [nowMs, setNowMs] = useState(() => serverNow())
   // how many hours of axis fit on screen. null = not zoomed, and the grid shows the Einsatz so
   // far + 1 h (lib/shifts · fitSpan, sweep B5 07.10.2026). Deliberately NOT stored: every open
   // starts fitted, and a picked Zeitraum lasts while the Zeitplan stays on screen (switching to
@@ -676,7 +677,7 @@ export function AnwesenheitView({
   const [paper, setPaper] = useState<ZeitplanSheet | null>(null)
   useEffect(() => {
     if (view !== 'plan') return
-    const t = setInterval(() => setNowMs(Date.now()), 30_000)
+    const t = setInterval(() => setNowMs(serverNow()), 30_000)
     return () => clearInterval(t)
   }, [view])
   // «Erneut versuchen» reports on itself, the same way «Jetzt synchronisieren» does

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { ChecklistState, ChecklistTemplate, Item, TemplateState } from '../lib/checklists'
 import type { FormTrend } from '../lib/boardForm'
-import { allEntries, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
+import { allEntries, onTemplates, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
 import { chapterOf, isTickable, manualGroups } from '../lib/checklists'
 import { ChecklistRunner } from './ChecklistRunner'
 import { useRememberedScroll } from '../lib/rememberedScroll'
@@ -74,8 +74,10 @@ export function ChecklistsView({
     const { list, newer } = warmTemplates()
     void list.then(apply)
     void newer?.then(apply)
+    const stop = onTemplates(apply)
     return () => {
       alive = false
+      stop()
     }
   }, [])
 
