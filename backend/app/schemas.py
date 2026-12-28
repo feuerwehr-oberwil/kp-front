@@ -769,6 +769,10 @@ def _storable(value: Any) -> Any:
     return value
 
 
+# Taken as sent: a cleaned identity could be that of another alarm, a cleaned position another place.
+_NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
+
+
 class AlarmPayload(BaseModel):
     """What every alarm sender's payload has in common (Divera, `POST /api/alarms`, FireHub): the alarm
     comes in whatever stands in one field. Texts lose what no database stores (`_storable`).
@@ -783,7 +787,9 @@ class AlarmPayload(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _storable_texts(cls, data: Any) -> Any:
-        return {key: _storable(value) for key, value in data.items()} if isinstance(data, dict) else data
+        if not isinstance(data, dict):
+            return data
+        return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod

@@ -25,7 +25,7 @@ from app.alarms import auto_archive_sweep
 from app.config import settings
 from app.geocode import _parse
 from app.models import ConnectorState, DeploymentConfig, DiveraEmergency, Incident, JournalEntry
-from app.schemas import DiveraTakeBody
+from app.schemas import AlarmIn, DiveraTakeBody
 
 PAYLOAD = {
     "source": "leitstelle",
@@ -542,6 +542,14 @@ async def test_texts_no_database_stores_cost_no_alarm(client, alarm_secret, db_s
     assert r.status_code in (200, 201), r.text
     inc = (await db_session.execute(select(Incident))).scalar_one()
     assert (inc.title, inc.address) == ("Brand im Keller", "Bachweg 17")
+
+
+def test_an_identity_or_a_position_is_never_cleaned():
+    """«1<zero byte>2» is not alarm 12, and «4<zero byte>7» is not 47 degrees."""
+    alarm = AlarmIn(
+        title="Brand", source_id="A\x00B", upstream_source="divera", upstream_id="1\x002", lat="4\x007", lng=7
+    )
+    assert (alarm.source_id, alarm.upstream_id, alarm.lat, alarm.lng) == ("A\x00B", "1\x002", None, None)
 
 
 def test_a_broken_address_answer_is_no_hit():
