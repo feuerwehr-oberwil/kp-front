@@ -109,10 +109,11 @@ def night(tmp_path, folder):
     return run
 
 
-def _age_sets(folder: FakeSharePoint, days: int) -> None:
-    """Pretend every set in the folder was made ``days`` ago."""
+def _age_sets(folder: FakeSharePoint, days: int, *, newest: bool = False) -> None:
+    """Pretend every set in the folder (or only the newest) was made ``days`` ago."""
     date = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=days)
-    for path in [p for p in folder.root.iterdir() if p.is_file()]:
+    names = [p.name.split(".")[0] for p in folder.root.iterdir() if p.is_file()]
+    for path in [p for p in folder.root.iterdir() if p.is_file() and (not newest or p.name.startswith(max(names)))]:
         path.rename(path.with_name(f"{APP}_{date}T{path.name.split('T', 1)[1]}"))
 
 
@@ -172,20 +173,35 @@ async def test_a_deleted_file_leaves_the_backup_after_the_retention_and_not_befo
     assert "Notizen.docx" in folder.names()
 
 
-async def test_no_file_is_deleted_while_a_kept_set_has_no_list(night, folder, caplog):
+@pytest.mark.parametrize(
+    "damage",
+    [None, lambda whole: b"", lambda whole: whole[:65], lambda whole: whole[: len(whole) // 2], lambda whole: b"\xff"],
+    ids=["missing", "empty", "one name lost", "cut", "unreadable"],
+)
+async def test_nothing_is_deleted_unless_every_kept_list_is_whole(night, folder, caplog, damage):
+    """An expired set and a file nobody needs are there, and stay: the bad list could have named it."""
+    await night({"kept": b"K", "expired": b"E"})
+    _age_sets(folder, offsite_store.KEEP_MONTHLY_DAYS + 1)
+    folder.fail("DELETE", "", 403)
     await night({"kept": b"K", "deleted": b"D"})
-    _age_sets(folder, 1)
-    next(folder.root.glob("*.objects.txt")).unlink()
-    await night({"kept": b"K"})
-    assert len(folder.names(f"{APP}-files")) == 2
-    assert "has no object list" in caplog.text
+    _age_sets(folder, 1, newest=True)
+    newest = max(folder.root.glob("*.objects.txt"))
+    whole = newest.read_bytes()
+    newest.unlink()
+    if damage is not None:
+        newest.write_bytes(damage(whole))
+    before = set(folder.names()) | set(folder.names(f"{APP}-files"))
+    report = await night({"kept": b"K"})
+    assert before <= set(folder.names()) | set(folder.names(f"{APP}-files"))
+    assert "is not whole" in report["cleanupError"] and "is not whole" in caplog.text
 
 
 async def test_a_failed_clean_up_does_not_undo_a_complete_backup(night, folder, caplog):
     await night({"kept": b"K", "deleted": b"D"})
     _age_sets(folder, 400)
     folder.fail("DELETE", "", 403)
-    await night({"kept": b"K"})
+    report = await night({"kept": b"K"})
+    assert "403" in report["cleanupError"]
     assert "the clean-up failed" in caplog.text
 
 

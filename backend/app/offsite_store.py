@@ -5,14 +5,15 @@ uploads and expires. ``offsite_restore`` is the way back.
 
 What lies in the SharePoint folder, per app:
 
-* ``<app>_<stamp>.objects.txt`` – the names of the encrypted files this night needs;
+* ``<app>_<stamp>.objects.txt`` – the names of the encrypted files this night needs, and a last line
+  that proves the list is whole;
 * ``<app>_<stamp>.manifest.age`` – path, size and sha256 of every file, rows of every table;
 * ``<app>_<stamp>.dump.age`` – the database. Uploaded last: a set without it is unfinished;
 * ``<app>-files/<name>.age`` – each distinct file content once, however many nights need it.
 
 ⚠️ The app holds only the PUBLIC ``age`` key, so it cannot read a manifest back. The object list is
-therefore plain text (opaque names, no paths): a file is deleted only when no list that is still
-kept names it. The list goes up BEFORE the files, so a clean-up never takes a file of a running or
+therefore plain text (opaque names, no paths). Nothing at all is deleted unless every list that is
+still kept is whole, and a file only when none of them names it. The list goes up BEFORE the files, so a clean-up never takes a file of a running or
 interrupted night, and the next night finds those files and skips them.
 """
 
@@ -208,6 +209,20 @@ async def dump_database(engine: AsyncEngine, recipient: str, destination: Path) 
 # --- the SharePoint folder ----------------------------------------------------------------
 
 
+def object_list(names: Iterable[str]) -> bytes:
+    """The names, one a line, and the checksum of those lines."""
+    lines = "".join(f"{name}\n" for name in sorted(names)).encode()
+    return lines + f"sha256 {hashlib.sha256(lines).hexdigest()}\n".encode()
+
+
+def read_object_list(content: bytes) -> set[str] | None:
+    """The names, or None when the list is cut, empty or changed in any way."""
+    lines, mark, _ = content.rpartition(b"sha256 ")
+    names = set(lines.decode(errors="replace").split())
+    whole = bool(mark) and all(map(_OBJECT.fullmatch, names)) and object_list(names) == content
+    return names if whole else None
+
+
 async def _pieces(source: Path, offset: int, size: int) -> AsyncIterator[bytes]:
     """The body of one upload request, read while it is sent. httpx keeps a finished request until
     the garbage collector runs, and with it a body that was given as bytes."""
@@ -343,10 +358,10 @@ class Folder:
                 raise BackupError("the upload session does not advance")
             offset = following
 
-    async def read_text(self, item_id: str) -> str:
+    async def read(self, item_id: str) -> bytes:
         # httpx drops the token when the redirect leads to the storage host.
         response = await self._request("GET", f"{self._item(item_id)}/content", follow_redirects=True)
-        return response.text
+        return response.content
 
     async def delete(self, item_id: str) -> None:
         await self._request("DELETE", self._item(item_id), accept=(404,))
@@ -439,7 +454,7 @@ async def upload_set(
             path.write_bytes(content)
         await folder.upload(f"{prefix}.{suffix}", path)
 
-    await upload_bytes("objects.txt", "".join(f"{name}\n" for name in sorted(needed)).encode(), encrypted=False)
+    await upload_bytes("objects.txt", object_list(needed), encrypted=False)
     present = await folder.files(store)
     todo = sorted(needed.keys() - present.keys(), key=lambda name: (described[needed[name]].size, name))
     remaining = total = sum(described[needed[name]].size for name in todo)
@@ -467,10 +482,12 @@ async def upload_set(
     }
     await upload_bytes("manifest.age", json.dumps(manifest).encode(), encrypted=True)
     await folder.upload(f"{prefix}.dump.age", dump.path)
+    cleanup_error = None
     try:
         await expire(folder, app, store, now.date())
     except BackupError as error:  # tonight's copy is complete; the next run cleans up
         logger.error("Off-site backup: the clean-up failed: %s", error)
+        cleanup_error = str(error)[:400]
     return {
         "set": prefix,
         "files": len(described),
@@ -478,6 +495,7 @@ async def upload_set(
         "uploadedFiles": len(todo),
         "uploadedBytes": total,
         "missingFiles": len(missing),
+        "cleanupError": cleanup_error,
     }
 
 
@@ -510,22 +528,24 @@ def expired_sets(sets: dict[str, set[str]], today: datetime.date) -> list[str]:
 
 
 async def expire(folder: Folder, app: str, store: str, today: datetime.date) -> None:
-    """Delete expired sets, then the files no remaining set names."""
+    """Delete expired sets, then the files no remaining set names. Every kept list is read before
+    the first deletion."""
     items = await folder.files()
     sets = backup_sets(app, items)
-    for name in expired_sets(sets, today):
-        # The list last: a set without one would keep every file from being deleted.
+    expired = expired_sets(sets, today)
+    needed: set[str] = set()
+    for name in sorted(sets.keys() - set(expired)):
+        item = items.get(f"{name}.objects.txt")
+        names = read_object_list(await folder.read(item)) if item else None
+        if names is None:
+            raise BackupError(f"nothing is deleted, the object list of {name} is not whole")
+        needed |= names
+    for name in expired:
+        # The list last: a set without one would keep everything from being deleted.
         for part in PARTS:
             if part in sets[name]:
                 await folder.delete(items[f"{name}.{part}"])
-        del sets[name]
         logger.info("Off-site backup: expired set %s deleted", name)
-    if unlisted := [name for name, parts in sets.items() if "objects.txt" not in parts]:
-        logger.error("Off-site backup: no file is deleted, %s has no object list", unlisted[0])
-        return
-    needed: set[str] = set()
-    for name in sets:
-        needed.update((await folder.read_text(items[f"{name}.objects.txt"])).split())
     for name, item_id in (await folder.files(store)).items():
         if _OBJECT.fullmatch(name) and name not in needed:
             await folder.delete(item_id)
