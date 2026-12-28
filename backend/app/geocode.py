@@ -163,12 +163,15 @@ def _parse(results: list[dict]) -> list[GeoHit]:
     hits: list[GeoHit] = []
     for r in results:
         attrs = r.get("attrs", {})
-        lat, lon = attrs.get("lat"), attrs.get("lon")
-        if lat is None or lon is None:
+        try:
+            lat, lng = float(attrs["lat"]), float(attrs["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (abs(lat) <= 90 and abs(lng) <= 180):
             continue
         raw = attrs.get("label") or attrs.get("detail") or ""
         label = _TAGS.sub("", raw).strip()
-        hits.append(GeoHit(label=label, lat=float(lat), lng=float(lon)))
+        hits.append(GeoHit(label=label, lat=lat, lng=lng))
     return hits
 
 

@@ -762,18 +762,27 @@ class VehicleSampleOut(BaseModel):
 class AlarmPosition(BaseModel):
     """The position every alarm sender may give (Divera, `POST /api/alarms`, FireHub).
 
-    One that is no WGS84 coordinate (Swiss grid metres, NaN) counts as no position: the alarm comes
+    One that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position: the alarm comes
     in and its address sets the pin. Refused or passed on to the database, it kept the alarm out.
     """
 
     lat: float | None = None
     lng: float | None = None
 
+    @field_validator("lat", "lng", mode="wrap")
+    @classmethod
+    def _unreadable_is_nan(cls, v: Any, handler: ValidatorFunctionWrapHandler) -> float | None:
+        """An empty string, a text or a bool is a wrong value, not a missing one: `_only_wgs84` drops it."""
+        try:
+            return float("nan") if isinstance(v, bool) else handler(v)
+        except ValidationError:
+            return float("nan")
+
     @model_validator(mode="after")
     def _only_wgs84(self) -> Self:
         # written so that NaN, which compares false, is out too
         if not (abs(self.lat or 0) <= 90 and abs(self.lng or 0) <= 180):
-            logger.warning("Alarm position is not WGS84, ignored: %s / %s", self.lat, self.lng)
+            logger.warning("Alarm position is not WGS84, ignored")  # no values: they name the scene
             self.lat = self.lng = None
         return self
 
@@ -827,7 +836,7 @@ class DiveraEmergencyOut(BaseModel):
     taken_incident_id: uuid.UUID | None = None
 
 
-class DiveraTakeBody(BaseModel):
+class DiveraTakeBody(AlarmPosition):
     """Optional EL corrections applied when taking a pool alarm into an incident.
 
     All fields optional: an empty body takes the alarm verbatim (backwards-compatible),
@@ -840,8 +849,6 @@ class DiveraTakeBody(BaseModel):
     priority: str | None = None
     text: str | None = None
     address: str | None = None
-    lat: float | None = None
-    lng: float | None = None
 
 
 # --- Generic alarm intake -------------------------------------------------------------

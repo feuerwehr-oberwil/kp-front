@@ -22,7 +22,9 @@ from sqlalchemy import select
 from app import connector_state
 from app.alarms import auto_archive_sweep
 from app.config import settings
+from app.geocode import _parse
 from app.models import ConnectorState, DeploymentConfig, DiveraEmergency, Incident, JournalEntry
+from app.schemas import DiveraTakeBody
 
 PAYLOAD = {
     "source": "leitstelle",
@@ -465,7 +467,17 @@ async def test_intake_zero_coordinate_falls_back_to_geocoder(client, alarm_secre
 
 
 @pytest.mark.parametrize(
-    "position", ["2608000.0, 1267000.0", "1267000.0, 2608000.0", "47.5, 200.0", "NaN, 7.5", "Infinity, 7.5"]
+    "position",
+    [
+        "2608000.0, 1267000.0",
+        "1267000.0, 2608000.0",
+        "47.5, 200.0",
+        "NaN, 7.5",
+        "Infinity, 7.5",
+        '"", 7.5',
+        '"unbekannt", ""',
+        "true, 7.5",
+    ],
 )
 @pytest.mark.parametrize("door", ["alarms", "divera", "firehub"])
 async def test_a_position_that_is_not_wgs84_costs_no_alarm(
@@ -498,6 +510,18 @@ async def test_a_position_that_is_not_wgs84_costs_no_alarm(
     assert r.status_code in (200, 201), r.text
     inc = (await db_session.execute(select(Incident))).scalar_one()
     assert (float(inc.lat), float(inc.lng)) == (47.524, 7.570)
+
+
+def test_a_broken_address_answer_is_no_hit():
+    """A place without a usable position must not stop the alarm that asked for it."""
+    places = [("unknown", 7.5), (1267000.0, 2608000.0), (None, 7.5), (47.524, 7.570)]
+    hits = _parse([{"attrs": {"label": "Bachweg 17", "lat": lat, "lon": lng}} for lat, lng in places])
+    assert [(h.lat, h.lng) for h in hits] == [(47.524, 7.570)]
+
+
+def test_a_take_ignores_a_position_that_is_not_wgs84():
+    body = DiveraTakeBody(title="Brand", lat=1267000.0, lng=2608000.0)
+    assert (body.title, body.lat, body.lng) == ("Brand", None, None)
 
 
 async def test_intake_rejects_reserved_sources(client, alarm_secret):

@@ -6126,6 +6126,10 @@ export interface components {
          *     fields so a wrong address/keyword/pin is fixed before the incident is born.
          */
         DiveraTakeBody: {
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
             /** Title */
             title?: string | null;
             /** Type */
@@ -6136,10 +6140,6 @@ export interface components {
             text?: string | null;
             /** Address */
             address?: string | null;
-            /** Lat */
-            lat?: number | null;
-            /** Lng */
-            lng?: number | null;
         };
         /** DiveraWebhookPayload */
         DiveraWebhookPayload: {
