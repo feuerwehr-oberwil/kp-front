@@ -519,6 +519,17 @@ def test_a_broken_address_answer_is_no_hit():
     assert [(h.lat, h.lng) for h in hits] == [(47.524, 7.570)]
 
 
+async def test_a_broken_address_lookup_costs_no_alarm(client, alarm_secret, db_session, monkeypatch):
+    async def broken(_addr):
+        raise TypeError("unhashable type: 'list'")
+
+    monkeypatch.setattr("app.alarms.geocode", broken)
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={"title": "Brand", "address": "Bachweg 17"})
+    assert r.status_code == 201, r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (inc.address, inc.lat, inc.lng) == ("Bachweg 17", None, None)
+
+
 def test_a_take_ignores_a_position_that_is_not_wgs84():
     body = DiveraTakeBody(title="Brand", lat=1267000.0, lng=2608000.0)
     assert (body.title, body.lat, body.lng) == ("Brand", None, None)
