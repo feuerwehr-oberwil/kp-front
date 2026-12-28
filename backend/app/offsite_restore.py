@@ -138,7 +138,11 @@ def check_empty(storage: Path, database_url: str, own: Path | None = None) -> No
     storage.mkdir(parents=True, exist_ok=True)
     used = sorted(p.name for p in storage.iterdir() if p != own and p.name not in _VOLUME_METADATA)
     if used:
-        hint = ", an interrupted restore left it: empty the directory if the database has no tables" if used[0].startswith(_OWN_PREFIX) else ""
+        hint = (
+            ", an interrupted restore left it: empty the directory if the database has no tables"
+            if used[0].startswith(_OWN_PREFIX)
+            else ""
+        )
         raise BackupError(f"refused: {storage} is not empty ({used[0]}){hint}")
     if psql(database_url, _COUNT_TABLES) != "0":
         raise BackupError("refused: the target database already has tables")
