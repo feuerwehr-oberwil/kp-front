@@ -204,6 +204,7 @@
 .topbar :is(.tb-weather-temp, .tb-weather-num) { display: inline-block; text-align: right; }
 .topbar .tb-weather-num { min-width: 2ch; }
 .topbar .tb-weather-temp { box-sizing: content-box; min-width: 2.6ch; }
+.tb-weather-stamp { padding-right: 8px; }
 .tb-weather.waiting { visibility: hidden; }
 
 

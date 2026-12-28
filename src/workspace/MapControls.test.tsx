@@ -15,7 +15,7 @@ const overview = personsOverview(
 )
 // only what the chip row reads: no Gebäude, no weather, no «Messungen», the Ebenen panel shut
 const props = (over: Partial<MapControlsProps>) => ({
-  mapUI: true, mapUtility: false, isPhone: false, displayWeather: null, replayActive: false, panel: null,
+  mapUI: true, mapUtility: false, isPhone: false, displayWeather: null, weatherStale: false, replayActive: false, panel: null,
   coord: { mode: 'off' }, georefMode: { planId: null }, buildingInfo: null, buildingFirst: { autoOpen: false, markRead: () => {} },
   weather: { on: false }, readings: null, persons: { overview, go: () => {} },
   ...over,
