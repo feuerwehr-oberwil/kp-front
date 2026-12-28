@@ -5,6 +5,7 @@ import type { TimelineEvent } from '../types'
 // reload (atemschutzAlarmLedger · recover) and the Verlauf's / Rapport's fold (verlauf · repeatRuns).
 //
 //   open `azal-<trupp>-<turnus>`   end `azcl-<trupp>-<turnus>`   the Notfall line: the same + `-nf`
+//   run again after its end (↶ of the report that ended it): `<turnus>~2`, `~3` … in both rows
 //
 // `<turnus>` is the contact stamp the alarm ran from (an ISO instant, or `''`), so every device
 // mints the same id for the same alarm and the server keeps one (docs/sync-and-offline.md ·
@@ -13,13 +14,14 @@ import type { TimelineEvent } from '../types'
 
 const NF = '-nf'
 
-/** The row id of an alarm line's opening (`open`) or end (`end`) row. */
-export function alarmRowId(row: 'open' | 'end', trupp: string, turnus: string, notfall: boolean): string {
-  return `${row === 'open' ? 'azal' : 'azcl'}-${trupp}-${turnus}${notfall ? NF : ''}`
+/** The row id of an alarm line's opening (`open`) or end (`end`) row. `run`: the how-manieth time the
+ *  alarm of this turnus runs — it ended, and what ended it was taken back. */
+export function alarmRowId(row: 'open' | 'end', trupp: string, turnus: string, notfall: boolean, run = 1): string {
+  return `${row === 'open' ? 'azal' : 'azcl'}-${trupp}-${turnus}${run > 1 ? `~${run}` : ''}${notfall ? NF : ''}`
 }
 
 /** An alarm line the record opened and has not ended yet. */
-export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string }
+export interface OpenAlarmLine { turnus: string; run: number; notfall: boolean; id: string }
 
 /**
  * The alarm lines the record holds OPEN, per Trupp: an opening row without the end row of the
@@ -35,9 +37,10 @@ export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, Open
     if (!trupp || !r.id.startsWith(head)) continue
     const rest = r.id.slice(head.length)
     const notfall = rest.endsWith(NF)
-    const turnus = notfall ? rest.slice(0, -NF.length) : rest
-    if (ids.has(alarmRowId('end', trupp, turnus, notfall))) continue
-    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, notfall, id: r.id }])
+    const [turnus, again] = (notfall ? rest.slice(0, -NF.length) : rest).split('~')
+    const run = again ? Number(again) : 1
+    if (ids.has(alarmRowId('end', trupp, turnus, notfall, run))) continue
+    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, run, notfall, id: r.id }])
   }
   return open
 }
