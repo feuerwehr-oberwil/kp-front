@@ -472,11 +472,12 @@ async def describe_files(
         partial.write_text(json.dumps(read))
         partial.replace(index)
 
+    first = not _done_once(index).exists()
     read, unread = await asyncio.to_thread(survey)
     remaining = sum(mark[0] for mark in unread.values())
     try:
         for done, (name, mark) in enumerate(unread.items()):
-            if remaining > BUSY_UPLOAD_LIMIT and await busy():
+            if (first or remaining > BUSY_UPLOAD_LIMIT) and await busy():
                 raise BackupError(f"paused for a running Einsatz, {len(unread) - done} files are not read yet")
             read[name] = [*mark, await asyncio.to_thread(sha256_of, files / name)]
             remaining -= mark[0]
@@ -530,11 +531,12 @@ async def upload_set(
     await upload_bytes("objects.txt", object_list(needed), encrypted=False)
     present = await folder.files(store)
     todo = sorted(needed.keys() - present.keys(), key=lambda name: (described[needed[name]].size, name))
+    first = not _done_once(index).exists()
     remaining = total = sum(described[needed[name]].size for name in todo)
     for done, name in enumerate(todo):
         if time.monotonic() - started > RUN_LIMIT_SECONDS:
             raise BackupError(f"time limit reached after {done} of {len(todo)} new files; the next run continues")
-        if remaining > BUSY_UPLOAD_LIMIT and await busy():
+        if (first or remaining > BUSY_UPLOAD_LIMIT) and await busy():
             raise BackupError(f"paused for a running Einsatz after {done} of {len(todo)} new files")
         file = described[needed[name]]
         encrypted = work / "object.age"

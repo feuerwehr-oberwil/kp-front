@@ -755,8 +755,8 @@ database, encrypts it and uploads it into one SharePoint folder, with every file
   read its own backups. Whoever may open the folder sees dates, sizes and random names.
 - **When it runs:** at 01:17, 02:17, 03:17 and 04:17 (Europe/Zurich), until one succeeded. The first
   night copies all files, one at a time; what a night does not finish, the next one continues. While
-  an Einsatz runs, the first copy does not start, and later more than 200 MB of new files wait; a
-  normal night goes through.
+  an Einsatz runs, the first copy waits, also between two files. Later only more than 200 MB of new
+  files wait; a normal night goes through.
 - **When it fails:** `/admin` → System shows the last backup. After two days without a success,
   counted from the switch-on, «Braucht Aufmerksamkeit» lists it and the heartbeat monitor (§5.5)
   reports the station as failed. Both also report a backup that works but cannot delete old ones.

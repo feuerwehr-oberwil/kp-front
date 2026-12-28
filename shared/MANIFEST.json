@@ -148,15 +148,15 @@
       "files": [
         {
           "path": "backend/app/offsite_store.py",
-          "sha256": "dcec104593b2f0fb50a51550ce3bb132ee3942d1fbb2b92889f5dae43e3a8da6"
+          "sha256": "c43f0fb47d6cddfb7641c64f6a6076cc13c5c1f4ed4b8fc3d1982f426f2de900"
         },
         {
           "path": "backend/app/offsite_restore.py",
-          "sha256": "15413abe9eb7d15fe54a88a007f162a792daf2bfe74c91e7d7a4422d36da30f6"
+          "sha256": "75292298682d9b748732c2d51ad173411db27119bd596f9b211b73f3e3d91832"
         },
         {
           "path": "backend/tests/test_offsite_store.py",
-          "sha256": "93df0e18240b355694d19dc5c4f9519bff083e70e544a781584e11398fd0f3bf"
+          "sha256": "3235e6e097cd38bde37fc65e50f13cb60a76e4c91d1e337d1fd61ab752c90bfb"
         },
         {
           "path": "backend/tests/offsite_fake.py",

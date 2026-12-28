@@ -241,9 +241,25 @@ async def test_a_new_key_uploads_every_file_again(night, folder):
 
 async def test_a_running_einsatz_pauses_a_large_upload_but_not_a_days_photos(night, tmp_path, monkeypatch):
     monkeypatch.setattr(offsite_store, "BUSY_UPLOAD_LIMIT", 10)
+    await night({})  # the first copy is complete
+    (tmp_path / "index.json").unlink()
     with pytest.raises(BackupError, match="paused for a running Einsatz after 0 of 2"):
         await night({"old": b"x" * 20, "small": b"y"}, busy=(tmp_path / "index.json").exists)  # once all is read
     assert (await night({"small": b"y", "photo": b"z" * 9}, busy=True))["uploadedFiles"] == 2
+
+
+async def test_the_first_copy_asks_for_a_running_einsatz_before_every_file(night, folder, monkeypatch):
+    """However little is left; what is done stays done."""
+    files = {"1": b"x", "2": b"yy"}
+    read: list[str] = []
+    real = offsite_store.sha256_of
+    monkeypatch.setattr(offsite_store, "sha256_of", lambda path: read.append(path.name) or real(path))
+    with pytest.raises(BackupError, match="paused for a running Einsatz, 1 files are not read yet"):
+        await night(files, busy=lambda: "1" in read)
+    with pytest.raises(BackupError, match="paused for a running Einsatz after 1 of 2 new files"):
+        await night(files, busy=lambda: bool(list(folder.root.glob(f"{APP}-files/*.age"))))
+    assert (await night(files))["uploadedFiles"] == 1
+    assert (await night({**files, "3": b"z"}, busy=True))["uploadedFiles"] == 1  # a later, small night
 
 
 async def test_a_running_einsatz_pauses_the_reading_between_two_files(night, monkeypatch):
