@@ -755,11 +755,16 @@ database, encrypts it and uploads it into one SharePoint folder, with every file
   read its own backups. Whoever may open the folder sees dates, sizes and random names.
 - **When it runs:** at 01:17, 02:17, 03:17 and 04:17 (Europe/Zurich), until one succeeded. The first
   night copies all files, one at a time; what a night does not finish, the next one continues. While
-  an Einsatz runs, more than 200 MB of new files wait; a normal night goes through.
+  an Einsatz runs, the first copy does not start, and later more than 200 MB of new files wait; a
+  normal night goes through.
 - **When it fails:** `/admin` → System shows the last backup. After two days without a success,
-  «Braucht Aufmerksamkeit» lists it and the heartbeat monitor (§5) reports the station as failed.
+  counted from the switch-on, «Braucht Aufmerksamkeit» lists it and the heartbeat monitor (§5.5)
+  reports the station as failed. Both also report a backup that works but cannot delete old ones.
+- **When a file is missing in the storage:** the backup is made without it, and the log names the file.
 - **Where it never runs:** a staging copy, a Railway environment that is not named `production`, a
   development machine and the public demo, whatever their settings say.
+- ⚠️ **A cloned project** looks like the live one. Remove the `OFFSITE_BACKUP_*` settings from it before
+  it starts: two apps in one folder delete each other's files.
 - **What it needs:** temporary space on the storage volume for the encrypted dump and the largest file.
 - ⚠️ `SECRET_KEY` is not in it (see below).
 
@@ -777,7 +782,8 @@ database, encrypts it and uploads it into one SharePoint folder, with every file
    `POST /drives/{drive-id}/items/{folder-id}/permissions` with
    `{"roles": ["write"], "grantedToV2": {"application": {"id": "<client id>"}}}`, for example in
    Graph Explorer. The same drive id and folder id are the settings below.
-5. Set all six variables and restart. A half-set group stops the start and names what is missing.
+5. Set all six variables and create the container again (`docker compose up -d`; a `restart` keeps the
+   old settings. Railway deploys by itself). A half-set group stops the start and names what is missing.
    `OFFSITE_BACKUP_TENANT_ID`, `OFFSITE_BACKUP_CLIENT_ID`, `OFFSITE_BACKUP_CLIENT_SECRET`,
    `OFFSITE_BACKUP_DRIVE_ID`, `OFFSITE_BACKUP_FOLDER_ID`, `OFFSITE_BACKUP_AGE_RECIPIENT`.
 6. The next morning, check `/admin` → System, then **do one restore** as below before you rely on it.
@@ -785,8 +791,9 @@ database, encrypts it and uploads it into one SharePoint folder, with every file
 The app may also delete in this folder, because it removes expired backups. SharePoint keeps deleted
 files in its recycle bin for 93 days, so a stolen app secret does not end every copy at once.
 
-**Restore.** The target must be empty: a new database without tables and an empty storage directory.
-The script refuses anything else.
+**Restore.** The target must be empty: a new database without tables and an empty storage directory
+(`lost+found` and similar files of the volume itself may be there). The script refuses anything else.
+⚠️ No app may run on the target during the restore: the script cannot see that.
 
 1. Copy the whole backup folder, the subfolder `kp-front-files` included, to the machine that restores
    (OneDrive sync, or «Download» in the browser and unpack it). Put the private key file beside it.
@@ -801,11 +808,14 @@ The script refuses anything else.
 
 3. Run it again without `--check` and with the target: `-e RESTORE_DATABASE_URL` (exported before, so
    the password is in no command line). `--set <name>` takes an older night than the newest.
-4. It checks every file against its checksum, restores the database in one transaction and compares the
-   number of rows of every table. A wrong key, a missing file or a cut file stops it, and the target
-   stays as it was. Both directories must be readable, and `/storage` writable, for uid 10001, the
-   user of the image. For a volume that this machine cannot mount, restore into a local directory and
-   copy its content there.
+4. It checks every file against its checksum, moves the files into place, then restores the database in
+   one transaction and compares the number of rows of every table. A wrong key, a missing file or a cut
+   file stops it, and the target stays as it was. If the machine stops in between, the database is
+   still empty: empty the storage directory and run it again. Exit code 0 is a complete backup; **3
+   and «INCOMPLETE»** mean that files were already missing when the backup was made; the script
+   names them. Both directories must be readable, and `/storage` writable, for uid 10001, the user of
+   the image. For a volume that this machine cannot mount, restore into a local directory and copy its
+   content there.
 5. Start the app with the **same `SECRET_KEY`** as before, log in, open an Einsatz and its photos.
 
 `scripts/offsite-drill.sh <image>` runs the whole way with example data and without SharePoint; the
