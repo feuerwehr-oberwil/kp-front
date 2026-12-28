@@ -389,6 +389,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySubOne: '1 team inside',
       noSafetyShort: '{n} inside',
       logAlarm: 'SCBA alarm (emergency): team {name} – {status}',
+      logAlarmAgain: 'SCBA alarm (emergency) running again: team {name} – {status}',
       logAlarmCleared: 'SCBA alarm (emergency) ended: team {name} – {reason}',
     },
     removeInsideTitle: 'Team {name} is inside – report it out first?',
@@ -419,6 +420,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logDetailFunk: 'Channel {n}',
     logDetailNoAs: 'without SCBA',
     logAlarm: 'SCBA alarm: team {name} – {status}',
+    logAlarmAgain: 'SCBA alarm running again: team {name} – {status}',
     logAlarmCleared: 'SCBA alarm ended: team {name} – {reason}',
     alarmClearedBy: {
       exit: 'exit',

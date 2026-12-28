@@ -19,7 +19,7 @@ const at = (time: string) => Date.parse(`2026-12-23T${time}:00Z`)
 const trupp = (over: Partial<Trupp>) => ({
   id: 't1', no: 1, name: 'Muster Anna', status: 'aktiv', entryTime: '2026-12-23T01:00:00Z', lastContactTime: '2026-12-23T01:10:00Z', ...over,
 }) as Trupp
-const station = { incident: 'Zimmerbrand', startedAt: '2026-12-23T00:50:00Z', intervalMin: 5, graceSec: 60, ahead: 0 }
+const station = { incident: 'Zimmerbrand', startedAt: '2026-12-23T00:50:00Z', intervalMin: 5, graceSec: 60, ahead: 0, now: at('01:12') }
 
 describe('truppPicture', () => {
   it('rings one alarm per Trupp inside, at the overdue time, and shows the most urgent one', () => {
@@ -32,6 +32,13 @@ describe('truppPicture', () => {
   it('puts a Trupp in Notfall first, whatever its clock says', () => {
     const picture = truppPicture([trupp({}), trupp({ id: 't2', lastContactTime: '2026-12-23T01:12:00Z', notfallAt: '2026-12-23T01:12:30Z' })], station)
     expect(picture.status?.trupp).toBe('t2')
+  })
+
+  it('rings by the report before a contact stamped in the future', () => {
+    const picture = truppPicture([trupp({ lastContactTime: '2026-12-23T02:12:00Z' })], station)
+    expect(picture.alarms[0].at).toBe(at('01:06'))
+    const none = truppPicture([trupp({ entryTime: '2026-12-23T02:00:00Z', lastContactTime: '2026-12-23T02:12:00Z' })], station)
+    expect(none.alarms[0].at).toBe(at('01:12'))
   })
 
   it('is silent with nobody inside', () => {

@@ -1064,6 +1064,24 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     expect(rows[1].id).toBe(rows[0].id) // …so the server keeps exactly one of them
   })
 
+  it('an alarm that ran from «Wieder öffnen» on is ended by the Austritt', () => {
+    const rows: { text: string; id?: string }[] = []
+    const restart = '2026-07-06T10:20:00Z'
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', lastContactTime: restart, contactRestartedAt: restart, contactBeforeRestart: '2026-07-06T10:00:00Z',
+      status: 'raus', exitTime: '2026-07-06T10:30:00Z', readings: [{ t: '2026-07-06T10:30:00Z', bar: 200, kind: 'exit' }] }), rows)
+    actions.logTruppAlarmCleared('T1', restart)
+    expect(rows.map((r) => r.text)).toEqual(['Atemschutz-Alarm beendet: Trupp Fabich Mischa – Austritt'])
+  })
+
+  it('an alarm that runs again after its end says so, under rows of its own', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa' }), rows)
+    actions.logTruppAlarm('T1', 'ueberfaellig', '2026-07-06T10:00:00Z', false, 2)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, undefined, 2)
+    expect(rows[0].text).toBe('Atemschutz-Alarm läuft wieder: Trupp Fabich Mischa – Überfällig')
+    expect(rows.map((r) => r.id)).toEqual(['azal-T1-2026-07-06T10:00:00Z~2', 'azcl-T1-2026-07-06T10:00:00Z~2'])
+  })
+
   // ⚠️ 23.09.2026 (post-mortem D5): the ROWS were single, the audit events beside them were not —
   // three tablets on one login, three `atemschutz.alarm` events. The emit now names the row it
   // belongs to, so every device derives the same client_id (lib/eventScope · observedEventId).
@@ -1103,7 +1121,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     }
   })
 
-  // a longer Funkkontakt-Intervall ended it (useAtemschutzAlarm · endedBySetting): nobody reached
+  // a longer Funkkontakt-Intervall ended it (atemschutzAlarmLedger · endedBySetting): nobody reached
   // the crew, so the row names the setting — for the plain alarm and for the Notfall line alike
   it('names the SETTING when a setting ended the alarm, not a report that never came', () => {
     const rows: { text: string; id?: string }[] = []
@@ -1117,7 +1135,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
   })
 
   // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
-  // alarm (useAtemschutzAlarm · lateReport) — the row names THAT report at its own time
+  // alarm (atemschutzAlarmLedger · lateReport) — the row names THAT report at its own time
   it('names the report on time and its time when it reached the device late', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
@@ -1170,7 +1188,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     expect(ended).toEqual([])
   })
 
-  // the deadline that passed UNDER a Notfall is an alarm of its own (useAtemschutzAlarm · prevClock):
+  // the deadline that passed UNDER a Notfall is an alarm of its own (atemschutzAlarmLedger):
   // its own ids, so it never dedupes against the rows above — and its end reads past the Notfall's
   // own readings, since «Raus» under a Notfall writes `exit` and then `notfallEnde` (Sol, 05.12.2026)
   it('the Notfall line: own row and event ids, own words, its end named by what ended it', () => {

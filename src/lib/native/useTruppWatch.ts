@@ -7,10 +7,10 @@
 // change; the phone rings from it on its own.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
-import { truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
+import { contactStamp, truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
 import { fillTemplate } from '../format'
 import { SESSION_REFUSED_EVENT } from '../api'
-import { serverClockOffsetMs } from '../serverClock'
+import { serverClockOffsetMs, serverNow } from '../serverClock'
 import { useSteadyFns } from '../useSteadyFns'
 import { toast } from '../ui'
 import { has, PhoneSettings, refusal, TruppWatch, type Refusal, type TruppWatchPlugin } from './features'
@@ -29,13 +29,16 @@ const keep = (key: string, value: string | null) => {
 }
 
 /** The alarms and the clock for these Trupps. `ahead`: this device's clock minus the station's, ms. */
-export function truppPicture(trupps: readonly Trupp[], o: { incident: string; startedAt: string; intervalMin: number; graceSec: number; ahead: number }): Picture {
+export function truppPicture(trupps: readonly Trupp[], o: { incident: string; startedAt: string; intervalMin: number; graceSec: number; ahead: number; now?: number }): Picture {
   const az = appConfig.copy.atemschutz
+  const now = o.now ?? serverNow()
+  // no contact to count from (lib/atemschutz · contactStamp): overdue
+  const contactOf = (t: Trupp) => Date.parse(contactStamp(t, now) ?? '') || now - o.intervalMin * 60_000 - o.graceSec * 1000
   const inside = trupps.filter(truppInField)
     .map((t) => ({
       id: t.id,
       name: [t.no != null && fillTemplate(az.truppTerm, { name: t.no }), truppHeadName(t)].filter(Boolean).join(' · '),
-      contact: Date.parse(t.lastContactTime || t.entryTime || '') + o.ahead,
+      contact: contactOf(t) + o.ahead,
       first: truppInNotfall(t) ? 0 : 1,
     }))
     .sort((a, b) => a.first - b.first || a.contact - b.contact)

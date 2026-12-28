@@ -16,8 +16,11 @@ describe('openAlarmLines', () => {
       row(alarmRowId('end', trupp, '', false)),
     ]
     expect(openAlarmLines(rows).get(trupp)).toEqual([
-      { turnus, notfall: false, id: `azal-${trupp}-${turnus}` },
-      { turnus, notfall: true, id: `azal-${trupp}-${turnus}-nf` },
+      { turnus, run: 1, notfall: false, id: `azal-${trupp}-${turnus}` },
+      { turnus, run: 1, notfall: true, id: `azal-${trupp}-${turnus}-nf` },
     ])
+    // the alarm ran again after its end: a line of its own, open until its own end
+    rows.push(row(alarmRowId('end', trupp, turnus, true)), row(alarmRowId('open', trupp, turnus, true, 2)))
+    expect(openAlarmLines(rows).get(trupp)?.[1]).toEqual({ turnus, run: 2, notfall: true, id: `azal-${trupp}-${turnus}~2-nf` })
   })
 })
