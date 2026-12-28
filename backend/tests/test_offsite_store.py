@@ -324,6 +324,69 @@ async def test_a_backup_with_missing_files_names_them_and_is_no_plain_success(
     assert "2 files" in said and "gone/1.jpg" in said and "gone/2.jpg" in said
 
 
+@pytest.fixture
+def restore(folder, key, tmp_path, monkeypatch):
+    """Restore into ``tmp_path/target``. ``database`` stands in for the target's one transaction."""
+
+    def run(database=lambda: None, tables: str = "0") -> None:
+        monkeypatch.setattr(offsite_restore, "unpack_database", lambda *given: tmp_path / "db.sql")
+        monkeypatch.setattr(offsite_restore, "psql", lambda url, query: tables)
+        monkeypatch.setattr(offsite_restore, "restore_database", lambda *given: database())
+        offsite_restore.restore(
+            app=APP,
+            folder=folder.root,
+            key=key,
+            storage=tmp_path / "target",
+            database_url="postgresql://target",
+            wanted=None,
+            check_only=False,
+        )
+
+    return run
+
+
+async def test_only_volume_metadata_may_be_in_the_target_directory(night, restore, tmp_path):
+    await night({"a": b"A"})
+    (tmp_path / "target" / "lost+found").mkdir(parents=True)
+    (tmp_path / "target" / ".hidden").write_text("somebody's data")
+    with pytest.raises(BackupError, match=r"is not empty \(\.hidden\)"):
+        restore()
+    (tmp_path / "target" / ".hidden").unlink()
+    with pytest.raises(BackupError, match="already has tables"):
+        restore(tables="1")
+    restore()
+    assert (tmp_path / "target" / "a").read_bytes() == b"A"
+
+
+async def test_a_target_that_fills_while_the_files_are_unpacked_is_refused(night, restore, tmp_path, monkeypatch):
+    await night({"a": b"A"})
+    unpack = offsite_restore.unpack_files
+
+    def slow(*given):
+        unpack(*given)
+        (tmp_path / "target" / "b").write_text("written meanwhile")
+
+    monkeypatch.setattr(offsite_restore, "unpack_files", slow)
+    with pytest.raises(BackupError, match="is not empty"):
+        restore(database=lambda: pytest.fail("the database was written"))
+    assert [p.name for p in (tmp_path / "target").iterdir()] == ["b"]
+
+
+async def test_the_files_are_in_place_before_the_database_and_leave_again_when_it_fails(night, restore, tmp_path):
+    await night({"media/a": b"A", "b": b"B"})
+    target = tmp_path / "target"
+
+    def refused():
+        assert (target / "media/a").exists() and (target / "b").exists()
+        raise BackupError("the database was not restored")
+
+    with pytest.raises(BackupError, match="was not restored"):
+        restore(refused)
+    assert list(target.iterdir()) == []
+    restore()  # and it can be repeated
+    assert (target / "media/a").exists()
+
+
 async def test_the_wrong_key_a_missing_a_cut_and_a_swapped_file_are_refused(night, folder, key, tmp_path):
     await night({"a": b"A" * 100, "b": b"B" * 100})
     wrong = tmp_path / "wrong.txt"

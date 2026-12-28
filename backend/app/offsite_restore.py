@@ -8,8 +8,9 @@
 ``--set`` the newest complete set is taken. ``--check`` proves the backup and restores nothing.
 
 The order is what makes a refusal harmless: every file is decrypted and compared with its checksum
-in a private directory first, then the database is restored in ONE transaction that also compares
-the row counts, and only then do the files move to their place. Needs ``age`` and the PostgreSQL
+in a private directory first, then the files move to their place, and the database is restored LAST, in
+ONE transaction that also compares the row counts. A refusal takes the files out again. A killed run
+leaves files and an empty database: empty the directory and run it again. Needs ``age`` and the PostgreSQL
 client tools; the backend image has them. Shared with the sibling app by copy.
 """
 
@@ -33,6 +34,12 @@ _NEWER_SETTING = b"SET transaction_timeout = 0;\n"
 
 #: Exit code: everything in the backup is good, but the database names files it never had.
 INCOMPLETE = 3
+
+
+#: What a fresh volume can hold by itself.
+_VOLUME_METADATA = frozenset({"lost+found", ".snapshot", "System Volume Information"})
+_OWN_PREFIX = ".restore-"
+_COUNT_TABLES = "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
 
 
 def _run(command: list[str], what: str, environment: dict[str, str] | None = None) -> str:
@@ -123,12 +130,14 @@ def _literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def check_empty(storage: Path, database_url: str) -> None:
+def check_empty(storage: Path, database_url: str, own: Path | None = None) -> None:
+    """Refuse a target that holds anything but volume metadata and ``own``, this run's directory."""
     storage.mkdir(parents=True, exist_ok=True)
-    used = sorted(p.name for p in storage.iterdir() if not p.name.startswith(".") and p.name != "lost+found")
+    used = sorted(p.name for p in storage.iterdir() if p != own and p.name not in _VOLUME_METADATA)
     if used:
-        raise BackupError(f"refused: {storage} is not empty ({used[0]})")
-    if psql(database_url, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") != "0":
+        hint = ", an interrupted restore left it: empty the directory" if used[0].startswith(_OWN_PREFIX) else ""
+        raise BackupError(f"refused: {storage} is not empty ({used[0]}){hint}")
+    if psql(database_url, _COUNT_TABLES) != "0":
         raise BackupError("refused: the target database already has tables")
 
 
@@ -164,9 +173,23 @@ def restore_database(database_url: str, sql: Path, tables: dict[str, int], work:
 
 @contextlib.contextmanager
 def _private_directory(storage: Path) -> Iterator[Path]:
-    """Beside the target files, so that moving them is a rename; hidden, so an emptied one never counts."""
-    with tempfile.TemporaryDirectory(prefix=".restore-", dir=storage) as work:
+    """Beside the target files, so that moving them is a rename."""
+    with tempfile.TemporaryDirectory(prefix=_OWN_PREFIX, dir=storage) as work:
         yield Path(work)
+
+
+@contextlib.contextmanager
+def _in_place(unpacked: Path, storage: Path) -> Iterator[None]:
+    """Move the files into the storage; back again when the block fails."""
+    moved: list[Path] = []
+    try:
+        for entry in sorted(unpacked.iterdir()):
+            moved.append(entry.rename(storage / entry.name))
+        yield
+    except BaseException:
+        for entry in moved:
+            entry.rename(unpacked / entry.name)
+        raise
 
 
 def restore(
@@ -185,9 +208,9 @@ def restore(
         unpack_files(folder / f"{app}-files", manifest, key, unpacked, work)
         tables = manifest["dump"]["tables"]
         if not check_only:
-            restore_database(database_url, sql, tables, work)
-            for entry in sorted(unpacked.iterdir()):
-                entry.rename(storage / entry.name)
+            check_empty(storage, database_url, own=work)  # unpacking can take minutes
+            with _in_place(unpacked, storage):
+                restore_database(database_url, sql, tables, work)
     done = "Checked, nothing restored" if check_only else "Restored"
     size = sum(file["size"] for file in manifest["files"].values())
     lines = [f"{done}: {name}", f"{sum(tables.values())} rows in {len(tables)} tables"]
