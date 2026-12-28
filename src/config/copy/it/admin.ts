@@ -1770,6 +1770,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       attentionConnectorSince: '{name}: in errore da {since}',
       attentionConnector: '{name}: in errore',
       attentionWebhookMissed: '{name}: un messaggio non consegnato ({since})',
+      attentionBackupSince: 'Backup esterno: l’ultimo è del {since}',
+      attentionBackupNever: 'Backup esterno: non è ancora mai riuscito',
       attentionClientErrors: 'Errore dell\'app su un dispositivo ({since})',
       server: 'Server',
       reachable: 'raggiungibile',

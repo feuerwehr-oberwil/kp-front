@@ -2064,6 +2064,8 @@ export const adminCopy = {
       attentionConnectorSince: '{name}: fehlgeschlagen seit {since}',
       attentionConnector: '{name}: fehlgeschlagen',
       attentionWebhookMissed: '{name}: eine Meldung nicht zugestellt ({since})',
+      attentionBackupSince: 'Externe Sicherung: die letzte ist vom {since}',
+      attentionBackupNever: 'Externe Sicherung: noch nie gelungen',
       attentionClientErrors: 'App-Fehler auf einem Gerät ({since})',
       server: 'Server',
       reachable: 'erreichbar',

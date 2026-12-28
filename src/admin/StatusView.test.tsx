@@ -76,6 +76,18 @@ describe('to do', () => {
     expect(go).toHaveBeenCalledWith('verbindungen#alarme')
   })
 
+  it('says since when there is no off-site backup, with the reason', async () => {
+    const S = appConfig.copy.admin.system
+    const item = { area: 'backup', count: 1, since: ago(3 * 24 * 60), error: 'accessDenied', connector: null, detail: null }
+    await open({ attention: [item] })
+    expect(heading()).toBe(C.oneOpen)
+    expect(screen.getByText(S.attentionBackupSince.replace('{since}', ''), { exact: false })).toBeTruthy()
+    expect(screen.getByText('accessDenied', { exact: false })).toBeTruthy()
+    cleanup()
+    await open({ attention: [{ ...item, since: null }] })
+    expect(screen.getByText(S.attentionBackupNever)).toBeTruthy()
+  })
+
   it('names an expired SharePoint secret once, not again for every area it stopped', async () => {
     await open({}, { sharepoint: { configured: true, credentials: true, secretExpiresInDays: -1, areas: [
       { area: 'plans', status: 'auth_failed', detail: null, objectsWithoutCoordinates: 3 },
