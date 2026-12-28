@@ -63,6 +63,13 @@ export function useAtemschutzAlarm({
   // the board must agree across devices, and until 02.09. each one counted in its own device's
   // time. Offline `serverNow()` is `Date.now()`, so nothing changes where nothing is known.
   const [now, setNow] = useState(() => serverNow())
+  // ⚠️ …and read again with every new board: the tick below rests while nobody is inside, and to a
+  // `now` from before the entry a crew that just went in would be stamped in the future (contactStamp)
+  const [judged, setJudged] = useState(board)
+  if (judged !== board) {
+    setJudged(board)
+    setNow(serverNow())
+  }
   const alarm = useRef<Alarm | null>(null)
   /** last tier seen per Trupp. Its KEYS matter as much as its values: a Trupp that is not in it
    *  yet has never been evaluated by this session, so whatever tier it is on is a state we found,
@@ -92,7 +99,9 @@ export function useAtemschutzAlarm({
   // and re-arms/clears the interval; the visibility handler below still forces a fresh eval on focus.
   // …and while a Notfall runs (F1): its clock ticks on the chip and the strip whether or not the
   // crew still counts as «in the field» (types · Trupp.notfallAt)
-  const monitoring = active && (anyTruppInField(trupps) || trupps.some(truppInNotfall))
+  // …and while the record holds a line open that this session may have to end (AlarmLedger · early)
+  const monitoring = active && (anyTruppInField(trupps) || trupps.some(truppInNotfall)
+    || (!!logAlarmCleared && trupps.some((t) => record.open.has(t.id))))
   useEffect(() => {
     if (!monitoring) return
     const t = setInterval(() => setNow(serverNow()), 1000)

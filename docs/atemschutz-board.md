@@ -631,8 +631,8 @@ A LATER contact that is overdue again when it reaches a device (no network, so b
 ends the old line and opens its own, although the tier never left 2 (`overdueSince`). The ledger
 (`lib/atemschutzAlarmLedger`) owns all of these rules; `useAtemschutzAlarm` rings and notifies.
 
-A deadline that no device watched pass still gets its line. A session that finds a crew overdue waits
-one minute, so that the first sync can correct an old copy. Then it writes «Überfällig» if the record
+A deadline that no device watched pass still gets its line. A session that finds a crew overdue looks
+at it for one minute (sleep does not count), so that the first sync can correct an old copy. Then it writes «Überfällig» if the record
 has no line of that turnus (`found`). An Alarmdruck hides «Überfällig». When ↶ takes that Druck back,
 the hidden line is written at once.
 
@@ -640,6 +640,14 @@ the hidden line is written at once.
 second line of that turnus, «Atemschutz-Alarm läuft wieder: Trupp … – Überfällig», and that line gets
 its own end. The row ids carry the run, `<turnus>~2` (`nextRun`). A device that only hears the end row
 before the report behind it writes nothing: it is still overdue on its old copy.
+
+A Verlauf row travels faster than the board. After ↶ another device can hear that the alarm runs again
+while its board still shows the report that was taken back. So a session that finds an open line and
+a report made BEFORE that line waits one minute before it ends the line (`early`). A report that was
+only delivered late still ends it, after that minute.
+
+A line opened before its own contact stamp had no contact to count from. It stays open until a report
+or the Austritt, also when the station's time reaches the stamp (`unreached`).
 
 A session that may not write opens no line, so it never ends one that nobody opened.
 
@@ -650,7 +658,10 @@ device believes a stamp more than two minutes ahead of its own clock (`atemschut
 The clock then counts from the latest earlier report. Without one, the crew counts as overdue. The
 alarm rings too early rather than too late, and the next Funkkontakt ends it. The board, the alarm,
 the record, the phone's own alarm and the server's push (`push.py · _contact_ms`) use the same rule.
-⚠️ Once the station's time passes such a stamp, it counts as a normal contact.
+⚠️ Once the station's time passes such a stamp, it counts as a normal contact. An alarm that nobody
+answered then stops for one interval.
+⚠️ The `now` handed to `contactStamp` must be read after the board it judges. A stale one turns a
+fresh entry into a future stamp (`useAtemschutzAlarm · judged`).
 
 A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
 – that fails safe and stays. But when the report that ended the line was made before the line's

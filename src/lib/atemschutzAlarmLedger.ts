@@ -1,5 +1,5 @@
 import { appConfig } from '../config/appConfig'
-import { alarmBarFor, pressureAlarm, truppInField, truppInNotfall, type TruppAlarm } from './atemschutz'
+import { alarmBarFor, pressureAlarm, stampAhead, truppInField, truppInNotfall, type TruppAlarm } from './atemschutz'
 import { alarmRowId, openAlarmLines } from './atemschutzAlarmRows'
 import { atemschutzDoctrine } from './deploymentConfig'
 import { truppOut } from './truppPhase'
@@ -21,7 +21,10 @@ import type { TimelineEvent, Trupp, TruppReading } from '../types'
 /** How long this session must see a crew overdue before it writes a line for a deadline it did not
  *  watch pass (`found`). A device that just started may still hold an old copy of the Trupps and the
  *  Verlauf; the first sync corrects both within it. */
-const FOUND_HOLD_MS = 60_000
+const HOLD_MS = 60_000
+/** …counted while the session really looks: the time between two looks counts at most this much, so a
+ *  tablet that slept for an hour still waits for its first sync */
+const FOUND_STEP_MS = 5_000
 
 /** Whether a SETTING ended the alarm of `turnus`, not the crew: the Trupp is still inside and its
  *  clock still runs from that same contact, so no report reset it — a longer Funkkontakt-Intervall
@@ -146,10 +149,16 @@ interface Line { turnus: string; run: number }
 interface Lines {
   /** evaluated before: only then is a change a crossing we watched, not a state we found */
   met?: true
+  /** …and it was out: overdue on the same contact again, its Austritt was taken back */
+  out?: boolean
+  /** when it was last evaluated (ms) */
+  at?: number
   /** the clock start (ms) at the last evaluation — a later value than now is a report taken back */
   since?: number
-  /** the clock start (ms) it is overdue from, and when this session first saw that (`found`) */
-  foundAt?: number
+  /** how long this session has looked at it overdue from one clock start, in ms (`found`) */
+  foundMs?: number
+  /** how long this session has looked at an open line it must not end yet, in ms, by row id (`early`) */
+  heldMs?: Map<string, number>
   /** the clock start (ms) it was last seen overdue from. A LATER one, overdue as well, is a crossing
    *  too: a device without network gets the Funkkontakt and the deadline after it in one sync, so
    *  the tier never leaves 2 in between. An earlier one is a ↶, not a crossing. */
@@ -160,8 +169,8 @@ interface Lines {
   /** the turnus of an alarm a setting ended while the writer was held — the deferred end still names
    *  the setting, whatever report came after it */
   heldSetting?: string
-  /** the Notfall line this session WROTE, with its clock start in ms (a legacy `''` contact included) */
-  nf?: Line & { since: number }
+  /** the Notfall line this session holds open */
+  nf?: Line
   nfOwed?: string
   /** the Trupp at the first evaluation that found the Notfall line ended while the writer was held —
    *  the deferred end is credited to THAT cause, not to a reading that came after it */
@@ -188,14 +197,16 @@ export class AlarmLedger {
     const m = this.trupps.get(t.id) ?? {}
     this.trupps.set(t.id, m)
     const { sev } = view.alarm
-    this.recover(t, m, view, record, w)
+    const looked = Math.min(Math.max(view.now - (m.at ?? view.now), 0), FOUND_STEP_MS)
+    m.at = view.now
+    this.recover(t, m, view, looked, record, w)
     // a Trupp in a Notfall is never «out» for the alarm, whatever its status says (F1)
     if (truppOut(t) && !truppInNotfall(t)) {
       // …the Austritt included: a crew standing outside is the strongest answer an alarm can get
       this.closePlain(t, m, record, w)
       this.settleNotfall(t, m, true, record, w)
       m.plainOwed = m.nfOwed = m.overdueSince = undefined
-      m.met = true
+      m.met = m.out = true
       return
     }
     const turnus = turnusOf(t)
@@ -204,6 +215,10 @@ export class AlarmLedger {
     const overdue = clock.sev >= 2 && clock.reason === 'contact'
     // ⚠️ A crossing this session SAW: overdue by the contact now, and not at the last evaluation. An
     // Alarmdruck hides «Überfällig», so one that is taken back uncovers a deadline that passed under it.
+    // Not a ↶ that goes back behind the contact of a line still open here: that alarm runs on. A line
+    // of a contact in the future (contactStamp) stands behind every real one.
+    const after = (line: Line) => startOf(t, line.turnus) < since || stampAhead(line.turnus, view.now)
+    const undone = [m.plain, m.nf].some((line) => line && line.turnus !== turnus && !after(line))
     const crossed = overdue && !!m.met && (m.overdueSince === undefined || since > m.overdueSince)
     // …under a Notfall it is the Notfall's only if the Notfall stood AT the deadline: a deadline
     // passed before it is the plain line's
@@ -213,44 +228,50 @@ export class AlarmLedger {
     // a while in this session, and neither the record nor this session has a line of that turnus. A
     // line that ENDED counts: a device that hears the end before the report that made it is still
     // overdue on its old copy, and must not call that alarm running again.
-    if (!overdue) m.foundAt = undefined
-    else m.foundAt = m.overdueSince === since ? Math.min(m.foundAt ?? view.now, view.now) : view.now
-    const found = m.foundAt !== undefined && view.now - m.foundAt >= FOUND_HOLD_MS && !this.known(t.id, m, turnus, record)
-    // what ended this turnus was taken back: this session ended the line, or knew a later report
-    const back = since < (m.since ?? -Infinity)
+    m.foundMs = !overdue ? undefined : m.overdueSince === since ? (m.foundMs ?? 0) + looked : 0
+    const found = !undone && (m.foundMs ?? 0) >= HOLD_MS && !this.known(t.id, m, turnus, record)
+    // what ended this turnus was taken back: this session ended the line, or knew a later report or
+    // the Austritt
+    const back = !!m.out || since < (m.since ?? -Infinity)
     // …held for this clock, or for this device's own reopen time (lib/useReopenClocks) that the
     // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
     const owes = (held?: string) => overdue && held !== undefined && (held === turnus || t.contactRestartedAt === turnus)
     // Only the contact's: the pressure crossing is logged by recordPressure (logPressureAlarm), the
     // Notfall by triggerNotfall. An owed one also under a Notfall raised since: its deadline passed
     // before it. Open only what is WRITTEN: a session without a writer never ends a line nobody wrote.
-    if (((crossed && !inNotfall) || (found && !underNotfall) || owes(m.plainOwed)) && !this.openedHere(t.id, m.plain, turnus, false)) {
+    // One that runs again goes on as the plain line it was, also under a Notfall.
+    const again = crossed && !underNotfall && this.nextRun(t.id, turnus, false, back, record) > 1
+    if (((crossed && !inNotfall) || again || (found && !underNotfall) || owes(m.plainOwed)) && !this.openedHere(t.id, m.plain, turnus, false)) {
       if (w.logAlarm) {
         m.plainOwed = undefined
-        if (w.logAlarmCleared && m.plain && startOf(t, m.plain.turnus) < since) this.supersede(t, m, m.plain, record, w)
+        if (w.logAlarmCleared && m.plain && m.plain.turnus !== turnus) this.supersede(t, m, m.plain, record, w)
         m.plain = { turnus, run: this.nextRun(t.id, turnus, false, back, record) }
         this.open(t, m.plain, false, view.now, w)
       } else if (w.logHeld) m.plainOwed = turnus
     }
     // AFTER the crossing, so a tier that goes 2 → 2 in one pass cannot open and close in the same
     // evaluation
-    if (sev < 2) { this.closePlain(t, m, record, w); m.plainOwed = undefined }
+    if (sev < 2) {
+      if (!this.unreached(t, m.plain, false, record)) this.closePlain(t, m, record, w)
+      m.plainOwed = undefined
+    }
     // a setting end held by a replay is void once the contact deadline is overdue again
     if (overdue) m.heldSetting = undefined
     // the Notfall line ends when the clock leaves tier 2, or the clock now counts from a LATER
     // contact (an end held through a replay while that turnus ran overdue again, or a Druckmeldung
     // at the Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
-    this.settleNotfall(t, m, clock.sev < 2 || (m.nf !== undefined && since > m.nf.since), record, w)
+    this.settleNotfall(t, m, (clock.sev < 2 && !this.unreached(t, m.nf, true, record)) || (m.nf !== undefined && m.nf.turnus !== turnus && after(m.nf)), record, w)
     if (clock.sev < 2) m.nfOwed = undefined
     if (((underNotfall && (crossed || found)) || owes(m.nfOwed))
       && !this.openedHere(t.id, m.nf, turnus, true) && !this.openedHere(t.id, m.plain, turnus, false)) {
       if (w.logAlarm) {
         m.nfOwed = undefined
-        m.nf = { turnus, run: this.nextRun(t.id, turnus, true, back, record), since }
+        m.nf = { turnus, run: this.nextRun(t.id, turnus, true, back, record) }
         this.open(t, m.nf, true, view.now, w)
       } else if (w.logHeld) m.nfOwed = turnus
     }
     m.met = true
+    m.out = false
     m.since = since
     m.overdueSince = overdue ? since : undefined
   }
@@ -259,6 +280,36 @@ export class AlarmLedger {
    *  from the record is not: it never stops a row the session would write. */
   private openedHere(id: string, line: Line | undefined, turnus: string, notfall: boolean): boolean {
     return line?.turnus === turnus && !this.adopted.has(alarmRowId('open', id, turnus, notfall, line.run))
+  }
+
+  /** when the line was opened (ms): the record's word, else this session's own */
+  private openedOn(id: string, { turnus, run }: Line, notfall: boolean, record: AlarmRecord): number | undefined {
+    const row = alarmRowId('open', id, turnus, notfall, run)
+    return record.openedAt.get(row) ?? this.openedAt.get(row)
+  }
+
+  /** A line opened BEFORE its own contact stamp: the crew had none to count from (contactStamp). The
+   *  station's time reaching that stamp stops the alarm, but nobody reached the crew: the line stays
+   *  open until a report or the Austritt. */
+  private unreached(t: Trupp, line: Line | undefined, notfall: boolean, record: AlarmRecord): boolean {
+    return !!line && truppInField(t) && line.turnus === turnusOf(t)
+      && (this.openedOn(t.id, line, notfall, record) ?? Infinity) < startOf(t, line.turnus)
+  }
+
+  /** ⚠️ Must this session wait before it ends a line it finds in the record? The report that would end
+   *  it was made BEFORE the line was opened. Either it was delivered late, or it was taken back (↶) on
+   *  the device that wrote the line: a Verlauf row travels faster than the board, so this board still
+   *  shows the report. A minute of looking tells the two apart. */
+  private early(t: Trupp, m: Lines, line: Line & { id: string; notfall: boolean }, looked: number, record: AlarmRecord): boolean {
+    const opened = this.openedOn(t.id, line, line.notfall, record)
+    // out: the Austritt ends it, also one under a Notfall, which endReport passes over
+    const before = truppInField(t) || truppInNotfall(t) ? lateReport(t, line.turnus, line.notfall, opened) : Date.parse(t.exitTime ?? '') < (opened ?? -Infinity)
+    if (!before) return false
+    m.heldMs ??= new Map()
+    const held = m.heldMs.get(line.id)
+    const ms = held === undefined ? 0 : held + looked
+    m.heldMs.set(line.id, ms)
+    return ms < HOLD_MS
   }
 
   /** Has the deadline of `turnus` a line, open or ended — in the record, or on its way there */
@@ -294,7 +345,7 @@ export class AlarmLedger {
   private endLine(t: Trupp, { turnus, run }: Line, seen: Trupp, notfall: boolean, record: AlarmRecord, w: AlarmLineWriter, bySetting = false): void {
     const id = alarmRowId('open', t.id, turnus, notfall, run)
     this.ended.add(id)
-    const end = bySetting ? 'setting' : lateReport(t, turnus, notfall, record.openedAt.get(id) ?? this.openedAt.get(id))
+    const end = bySetting ? 'setting' : lateReport(t, turnus, notfall, this.openedOn(t.id, { turnus, run }, notfall, record))
     if (run > 1) w.logAlarmCleared?.(t.id, turnus, seen, notfall, end, run)
     else if (end) w.logAlarmCleared?.(t.id, turnus, seen, notfall, end)
     else if (notfall) w.logAlarmCleared?.(t.id, turnus, seen, true)
@@ -340,14 +391,16 @@ export class AlarmLedger {
    *  is over — a later report reset the clock — and ends now, named by what ended it; but while the
    *  Trupp is still in alarm (a Notfall or an Alarmdruck that kept tier 2 through that report) the
    *  plain line stays open, as one this session opened would. One of a LATER turnus than this device
-   *  knows waits for the Trupp to catch up. Only a session that writes the end (now, or after its
-   *  replay); a Trupp taken off the board is not evaluated, so its line ends with the removal row
+   *  knows waits for the Trupp to catch up; one in the future (contactStamp) is over as well. Only a
+   *  session that writes the end (now, or after its replay); a Trupp taken off the board is not evaluated, so its line ends with the removal row
    *  and runs on if ↶ brings it back. */
-  private recover(t: Trupp, m: Lines, view: AlarmView, record: AlarmRecord, w: AlarmLineWriter): void {
+  private recover(t: Trupp, m: Lines, view: AlarmView, looked: number, record: AlarmRecord, w: AlarmLineWriter): void {
     if (!w.logAlarmCleared && !w.logHeld) return
     const turnus = turnusOf(t)
     const from = (stamp: string) => startOf(t, stamp)
     const lines = record.open.get(t.id) ?? []
+    // the Austritt ends every line from before it, also one of a contact taken back since
+    const outAt = truppOut(t) && !truppInNotfall(t) ? Date.parse(t.exitTime ?? '') : NaN
     // a plain line of a turnus later than `stamp` in the record is a crossing since: the tier left 2
     // in between, so the plain alarm of `stamp` is over
     const crossedSince = (stamp: string) => lines.some((l) => !l.notfall && from(l.turnus) > from(stamp))
@@ -378,11 +431,12 @@ export class AlarmLedger {
         // heard a SHORTER interval first, would end at once as «Einstellung geändert» while the alarm
         // still runs. A longer interval set while this device was away is not told from those: the
         // line runs on and ends by its next cause.
-        if (truppInField(t) && view.now < from(turnus) + view.deadlineMs) continue
+        if (truppInField(t) ? view.now < from(turnus) + view.deadlineMs : this.early(t, m, line, looked, record)) continue
         this.adopted.add(line.id)
-        if (line.notfall) m.nf = { turnus, run: line.run, since: from(turnus) }
+        if (line.notfall) m.nf = { turnus, run: line.run }
         else m.plain = { turnus, run: line.run }
-      } else if (from(line.turnus) < from(turnus)) {
+      } else if (from(line.turnus) < from(turnus) || stampAhead(line.turnus, view.now) || from(line.turnus) <= outAt) {
+        if (this.early(t, m, line, looked, record)) continue
         // ⚠️ the plain alarm ends only when the tier leaves 2 (a Funkkontakt under a Notfall): held as
         // the session's alarm until then, unless `crossedSince` — during a replay too, so an end owed
         // by it is credited as the session's own (closePlain)

@@ -1064,6 +1064,15 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     expect(rows[1].id).toBe(rows[0].id) // …so the server keeps exactly one of them
   })
 
+  it('an alarm that ran from «Wieder öffnen» on is ended by the Austritt', () => {
+    const rows: { text: string; id?: string }[] = []
+    const restart = '2026-07-06T10:20:00Z'
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', lastContactTime: restart, contactRestartedAt: restart, contactBeforeRestart: '2026-07-06T10:00:00Z',
+      status: 'raus', exitTime: '2026-07-06T10:30:00Z', readings: [{ t: '2026-07-06T10:30:00Z', bar: 200, kind: 'exit' }] }), rows)
+    actions.logTruppAlarmCleared('T1', restart)
+    expect(rows.map((r) => r.text)).toEqual(['Atemschutz-Alarm beendet: Trupp Fabich Mischa – Austritt'])
+  })
+
   it('an alarm that runs again after its end says so, under rows of its own', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa' }), rows)

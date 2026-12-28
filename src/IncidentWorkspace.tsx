@@ -224,10 +224,6 @@ import { BesideMap, PageWidth } from './lib/pageWidth'
 import { MapRings, PresentationPill } from './components/Presentation'
 import { joinRefs, readsStrip } from './lib/laneVars'
 
-/** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
- *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
- *  it. Shared by the Rapportangaben logger and the Kroki symbol-edit logger — both write on
- *  every keystroke, and both would otherwise produce one row per character. */
 /** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
  *  (08-toasts · .as-link-shell, lib/laneVars) */
 const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)

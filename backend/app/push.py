@@ -145,7 +145,7 @@ def _contact_ms(t: dict, now_ms: float) -> float | None:
     stamps = [t.get("entryTime"), t.get("contactRestartedAt")] + [
         r.get("t")
         for r in (readings if isinstance(readings, list) else [])
-        if isinstance(r, dict) and r.get("kind") in _CONTACT_KINDS
+        if isinstance(r, dict) and isinstance(r.get("kind"), str) and r["kind"] in _CONTACT_KINDS
     ]
     return max((at for at in map(_ms, stamps) if at and at <= latest), default=None)
 
