@@ -4,6 +4,7 @@
 // the existing media endpoint. The caller decides delivery: picked files are
 // sent through the media queue for documents, or uploaded during save for imported voice memos.
 import { fmtDuration } from './format'
+import { serverNow } from './serverClock'
 
 /** v1 cap, mirrored server-side (backend/app/api/media.py MAX_UPLOAD_BYTES; the multipart
  *  body middleware cap `max_upload_mb` must stay above this). MB value feeds the copy. */
@@ -102,7 +103,7 @@ export function validateAudioImport(
 
 /** Resolve an HH:MM recording start to its most recent occurrence at or before `now`
  *  (23:50 entered at 00:30 → yesterday 23:50) — the app-wide no-date-picker convention. */
-export function resolveRecordingStart(hhmm: string, now: Date = new Date()): Date | null {
+export function resolveRecordingStart(hhmm: string, now: Date = new Date(serverNow())): Date | null {
   const [h, m] = hhmm.split(':').map(Number)
   if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) return null
   const d = new Date(now)

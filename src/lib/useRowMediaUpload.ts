@@ -72,7 +72,7 @@ export function useRowMediaUpload({
     } catch { blob = null }
     // a photo is keyed by its own blob: URL — a row-wide key made each photo of a multi-photo row
     // evict the previous one; a Sprachnotiz is one per row (mediaQueue · mediaQueueId)
-    await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, new Date().toISOString(), kind === 'photo' ? localUrl : undefined, undefined, slot == null ? undefined : photoUploadId(rowId, slot), slot)
+    await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, serverNowIso(), kind === 'photo' ? localUrl : undefined, undefined, slot == null ? undefined : photoUploadId(rowId, slot), slot)
     void media.flush()
   }), [incidentId, canWriteRecord, media])
   /** picture `slot` of the row's list */
@@ -118,7 +118,7 @@ export function useRowMediaUpload({
   }, [setAttachments])
   const addAttachments = useCallback((files: File[]) => {
     if (!canWriteRecord) return
-    const at = new Date().toISOString()
+    const at = serverNowIso()
     for (const file of files) {
       const id = newId('att')
       const localUrl = URL.createObjectURL(file)

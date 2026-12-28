@@ -7,6 +7,7 @@ import {
   VISIT_SCHEMA, type Answer, type CatalogueObject, type ItemInput, type PlaceTarget, type ServerVisit, type VisitDoc,
   type VisitObject, type VisitTemplate,
 } from './types'
+import { serverNow } from '../lib/serverClock'
 
 /** The input type of an item (missing = `check`). */
 export const inputOf = (item: Item): ItemInput => item.input ?? 'check'
@@ -31,7 +32,7 @@ export function objectSnapshot(o: CatalogueObject): VisitObject {
 
 /** A fresh draft — nothing is sent until the first save point. At an object, or (`place`) at a
  *  place with no object: `object: null` and the place as the target (docs/object-visits.md). */
-export function newVisitDoc({ object = null, place = null, workRef, checklist, people, now = new Date() }: {
+export function newVisitDoc({ object = null, place = null, workRef, checklist, people, now = new Date(serverNow()) }: {
   object?: VisitObject | null
   place?: PlaceTarget | null
   workRef?: string | null

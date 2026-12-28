@@ -23,6 +23,7 @@ import { buildZeitplanPayload, downloadZeitplanPdf, printZeitplan, type Zeitplan
 import type { MittelEntry, Person, Shift, ShiftBand, TimelineEvent, BoardDoc, AttendanceState, AttendanceEntry } from '../types'
 import { CHECKLIST_RECORDS, MITTEL_RECORDS, REPORT_RECORDS, ZEITPLAN_RECORDS } from './recordShapes'
 import { useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { serverNowIso } from '../lib/serverClock'
 
 export interface UseRecordSlicesInputs {
   mittel: MittelEntry[]
@@ -208,7 +209,7 @@ export function useRecordSlices({
   const zeitplanPayload = (rowPeople: Person[], sheet: ZeitplanSheet) => buildZeitplanPayload(
     rowPeople, attendance, shifts,
     { title: incidentMeta.title, address: incidentMeta.address, startedAt: incidentMeta.started_at },
-    new Date().toISOString(),
+    serverNowIso(),
     sheet, bands,
   )
   // resolves either way (a failure is a toast), so the sheet's loader can wait on it

@@ -484,7 +484,7 @@ export function tafelPayload(
   const photoPages = findForms(annos).filter(isPhotoPage)
   const forms = findForms(annos).filter((a) => !isPhotoPage(a))
   const printed = forms.filter((a) => tafelKindPrints(kinds.get(a.form.page.id), print.pages))
-  const live = (s: LiveSection, base: Record<string, unknown>) => pendenzenForPdf(s, base, pendenzen.timeline, Date.now())
+  const live = (s: LiveSection, base: Record<string, unknown>) => pendenzenForPdf(s, base, pendenzen.timeline, serverNow())
   const pages = printed
     .filter((a) => !(pendenzen.inRapport && isPendenzenPage(a.form)))
     .map((a) => formForPdf(problemView(a, forms, problems), { up: T.trendUp, same: T.trendSame, down: T.trendDown }, undefined, T.head, titles.get(a.id), pageStamp(a.form, T), live))

@@ -40,6 +40,7 @@ import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
 import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
+import { serverNowIso } from '../../lib/serverClock'
 
 // --- Einsatz eröffnen / Einsatzdaten korrigieren -------------------------------------
 // `ix` (appConfig.copy.intake) is read inside each function below rather than captured at
@@ -182,7 +183,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // Defaults to now, so live creation needs no interaction. Held as ISO like every Rapport time
   // (TimeField · DateTimeField); a draft kept before 12.11.2026 holds a datetime-local string,
   // which `asIso` reads as the same local instant.
-  const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
+  const [openedAlarm] = useState(() => edit ? edit.started_at : serverNowIso())
   // a draft's cleared time stays cleared: the server stamps an omitted one (Sol r2 S1 on kp-front-7)
   const [alarmiertAt, setAlarmiertAt] = useState(() => draft?.alarmiertAt === '' ? '' : asIso(draft?.alarmiertAt) ?? openedAlarm)
   // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not

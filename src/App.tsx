@@ -77,6 +77,7 @@ import { loadRoster } from './lib/usePersonnel'
 import { HelpSheet } from './workspace/HelpSheet'
 import { installHoldTooltip } from './lib/holdTooltip'
 import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
+import { serverNowIso } from './lib/serverClock'
 
 // Objektbesuche (/besuche…, docs/object-visits.md): its own lazy chunk — precached with the field
 // app, so the surface opens offline — mounted in place of home while its route is on.
@@ -394,7 +395,7 @@ function IncidentApp() {
   const markReviewed = useCallback((id: string, pinRemovedAt?: string | null) => {
     saveReviewedIncident(id)
     setReviewedIncidents(loadReviewedIncidents())
-    const now = new Date().toISOString()
+    const now = serverNowIso()
     setReviewedStamp({ id, at: pinRemovedAt && Date.parse(pinRemovedAt) > Date.parse(now) ? pinRemovedAt : now })
     setReviewPendingId(null)
     setTakeUndo(null)

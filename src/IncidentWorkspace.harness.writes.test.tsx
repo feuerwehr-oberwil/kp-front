@@ -16,6 +16,7 @@ import type { IncidentPlanBinding } from './lib/incidentPlanBindings'
 import { appConfig } from './config/appConfig'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import { fillTemplate } from './lib/format'
+import { noteServerTime, resetServerClock } from './lib/serverClock'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — what the workspace
@@ -766,6 +767,24 @@ describe('(n) ↶ takes back a Notiz while it is being typed', () => {
 /* A Notiz TYPED on the Lage – in the editor on the map or in its panel – wrote only its audit row,
    never the Verlauf (sweep 25.11.2026, Notiz Verlauf round): one row per typing session, the bare
    «Notiz «…»» the Plan writes, at the moment the session ends (useEntityTyping · noteTextEnd). */
+describe('(e) a typed Verlauf row on a device with a wrong clock', () => {
+  it('carries the time the composer opened, by the server', async () => {
+    const append = vi.spyOn(JournalStore.prototype, 'append')
+    noteServerTime(new Date(Date.now() - 7_200_000).toISOString()) // this device runs two hours ahead
+    try {
+      await mount()
+      key('e')
+      await settle(100)
+      const box = document.querySelector<HTMLTextAreaElement>('.journal-composer textarea')!
+      fireEvent.change(box, { target: { value: 'Keller kontrolliert' } })
+      fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true })
+      await settle(60)
+      const typed = append.mock.calls.map(([row]) => row).find((row) => row.text === 'Keller kontrolliert')
+      expect(Math.abs(Date.parse(typed!.at!) - (Date.now() - 7_200_000))).toBeLessThan(60_000)
+    } finally { resetServerClock() }
+  })
+})
+
 describe('(n) a Notiz typed on the Lage writes its Verlauf row', () => {
   const N = appConfig.copy
   const written = (value: string) => fillTemplate(N.log.noteWritten, { value })

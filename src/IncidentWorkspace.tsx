@@ -1345,7 +1345,7 @@ function IncidentWorkspaceView({
   // the moment the Eintrag composer opened — used as the entry timestamp (the info was usually
   // relevant / the order given then, not when Erfassen is finally pressed)
   const composerOpenedAt = useRef<string | null>(null)
-  useEffect(() => { if (composerOpen) composerOpenedAt.current = new Date().toISOString() }, [composerOpen])
+  useEffect(() => { if (composerOpen) composerOpenedAt.current = serverNowIso() }, [composerOpen])
   // a Verlauf row can ask the plan to revisit a point; nonce makes each request distinct
   const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
   const onPlanUnfolded = useCallback(() => setPlanFocus((f) => f && { ...f, unfold: false }), [])

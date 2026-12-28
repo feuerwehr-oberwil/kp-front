@@ -18,6 +18,7 @@ import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import { reportKey } from '../lib/reportUndo'
 import { useLatest } from '../lib/useLatest'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
+import { serverNowIso } from '../lib/serverClock'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
 const PRINT_CHECK = 'print-check'
@@ -65,7 +66,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
    *  the paper already exists — on this device or on any other. */
   const stampReportMade = ({ of, einsatz }: PaperText) => {
     if (!canRecord) return
-    const reportMadeAt = new Date().toISOString()
+    const reportMadeAt = serverNowIso()
     const now = saidNow.current().reportEinsatz
     onSaveMeta((cur) => reportKey(cur) === of && einsatz === now ? { ...cur, reportMadeAt, reportEinsatz: einsatz } : cur)
   }
@@ -75,7 +76,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
    *  on another device — has to see that a print is still outstanding. */
   const holdPrintJob = (id: string, text: PaperText) => {
     if (!canRecord) return
-    const at = new Date().toISOString()
+    const at = serverNowIso()
     onSaveMeta((cur) => ({ ...cur, printJob: { id, at, ...text } }))
   }
   /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp, and
@@ -88,7 +89,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
    *  job – whoever comes second finds another job or none and writes nothing. */
   const settlePrintJob = (jobId: string, status: PrintJobStatus | 'gone') => {
     if (!canRecord) return
-    const reportMadeAt = new Date().toISOString()
+    const reportMadeAt = serverNowIso()
     onSaveMeta((cur) => {
       const job = cur.printJob
       if (job?.id !== jobId) return cur

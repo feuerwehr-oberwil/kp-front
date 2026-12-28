@@ -221,6 +221,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   browser's: after a 401 the refresh may answer for the account another tab signed in with
   (`api · tryRefresh`). A write then keeps its 401 and stays in its queue, and `AuthProvider` asks
   `/me` and takes over the account that is signed in; the first account's work waits as above.
+- **Every recorded time is the server's** (`lib/serverClock · serverNowIso`), also what is compared
+  with one («fällig», «jetzt», a time still to come). `Date.now()` is for this device's own waits,
+  caches and throttles. A device that never reached the server has only its own clock.
 - **The live follow never hands a device back its own save** (18.10.2026). Every save wakes every
   parked follower, the saving device's own long poll too, which downloaded the whole blob it had
   just sent (~38 KB gzipped per Funkkontakt on the busiest Einsatz on record) and threw it away.

@@ -29,6 +29,7 @@ import { TickBox, TickRow } from './TickRow'
 import { cardinalIndex, fmtDistance, takenClock, type PhotoPlacement } from '../lib/photoGeo'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
+import { serverNow } from '../lib/serverClock'
 
 /** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
 function rowClock(iso: string): string {
@@ -194,7 +195,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     events.filter((e) => e.reminder?.op === 'created').map((e) => [e.reminder!.id, e.id] as const),
   ), [events])
   // beside the work the drawer stands for hours: the clock goes on, so «überfällig» comes in time
-  const [openedAt] = useState(() => Date.now())
+  const [openedAt] = useState(() => serverNow())
   const minute = useMinuteTick(beside)
   const now = beside ? minute : openedAt
   // Pendenzen ticked off in the pinned block during THIS opening: they stay in it, ticked, until
@@ -1293,10 +1294,10 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
         <WheelPopover
           anchor={timeEdit.anchor}
           initial={new Date(timeEdit.at)}
-          days={dayRange(new Date(Date.parse(timeEdit.at) - 86_400_000), new Date())}
+          days={dayRange(new Date(Date.parse(timeEdit.at) - 86_400_000), new Date(serverNow()))}
           title={C.editTimeTitle}
           noNow
-          note={(v: WheelValue) => (new Date(v.y, v.mo - 1, v.d, v.h, v.mi).getTime() > Date.now()
+          note={(v: WheelValue) => (new Date(v.y, v.mo - 1, v.d, v.h, v.mi).getTime() > serverNow()
             ? { text: C.editTimeFuture, blocks: true } : null)}
           onClose={() => setTimeEdit(null)} returnFocus={timeEditBtn}
           onCommit={(v: WheelValue) => {

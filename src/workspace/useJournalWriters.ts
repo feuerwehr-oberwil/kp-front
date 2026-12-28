@@ -21,7 +21,7 @@ import type { JournalFile } from '../lib/mediaQueue'
 import { mintLocalThumb } from '../lib/mediaUrl'
 import { type PhotoPlacement, photoGeoLate, photoPlacement, rowPhotoGeo, photoMarker, photoGeoSettled, rowGeoFor, rememberPhotoGeo } from '../lib/photoGeo'
 import { bareText } from '../lib/reminders'
-import { serverNowIso } from '../lib/serverClock'
+import { serverNow, serverNowIso } from '../lib/serverClock'
 import { holdCapture } from '../lib/tabLock'
 import { toast, undoToast } from '../lib/ui'
 import type { UndoTimeline } from '../lib/undoTimeline'
@@ -371,7 +371,7 @@ export function useJournalWriters({
     const rowId = newRowId('v')
     pushEvent({
       icon: 'mic', text: `${appConfig.copy.log.audioNote} (${secs} s)`, kind: 'audio', audioUrl: url,
-      audioMeta: { source: 'recorded', startedAt: new Date(Date.now() - secs * 1000).toISOString(), durationSec: secs },
+      audioMeta: { source: 'recorded', startedAt: new Date(serverNow() - secs * 1000).toISOString(), durationSec: secs },
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? planId : undefined,
     }, rowId)
     void uploadAudioForRow(rowId, url)
@@ -387,7 +387,7 @@ export function useJournalWriters({
   // Meldung being typed keeps its composer and its time.
   const photoInputRef = useRef<HTMLInputElement>(null)
   const quickPhotoAt = useRef<string | null>(null)
-  const startQuickPhoto = () => { quickPhotoAt.current = new Date().toISOString(); photoInputRef.current?.click() }
+  const startQuickPhoto = () => { quickPhotoAt.current = serverNowIso(); photoInputRef.current?.click() }
   /** `files` as ONE photo row, the way a picked photo always goes: thumbnails FIRST, then the
    *  row – its chips read the session thumbnail the moment they render (lib/mediaUrl · thumbUrl),
    *  and a chip pointed at the camera file is the decode that killed the tab. …and where each was
@@ -406,7 +406,7 @@ export function useJournalWriters({
     if (!files.length) return
     // The row is stamped at the gesture (quickPhotoAt), so the moment it appears does not move
     // its time.
-    void addPhotoRow(files, quickPhotoAt.current ?? new Date().toISOString())
+    void addPhotoRow(files, quickPhotoAt.current ?? serverNowIso())
   }
   /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
    *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue
@@ -416,6 +416,6 @@ export function useJournalWriters({
    *  no page is added. Read off the workspace, which stays mounted when the Plan does not. */
   const lockedNow = useLatest(tacticalLocked || replayActive)
   const takeTafelPhoto = (file: File): Promise<string | null> =>
-    addPhotoRow([file], new Date().toISOString()).then((row) => (lockedNow.current ? null : row))
+    addPhotoRow([file], serverNowIso()).then((row) => (lockedNow.current ? null : row))
   return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto }
 }

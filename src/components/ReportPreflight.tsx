@@ -23,7 +23,7 @@ import { handoverPartOf, krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, 
 import { liveHandoverSignature, type HandoverSignature } from '../lib/handover'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
-import { serverNowIso } from '../lib/serverClock'
+import { serverNow, serverNowIso } from '../lib/serverClock'
 import { deviceName } from '../lib/deviceName'
 import type { SignSubmit } from './SignatureSheet'
 import { onTemplates, warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
@@ -761,7 +761,7 @@ export function ReportPreflight({
   // battery footgun the frozen `nowRef` exists for is not reintroduced. The hint is re-evaluated
   // whenever anything on the form moves, which is precisely when it can change.
   // one render clock for the Zeiten checks and the day columns below (lib/zeitplanFormat · incidentDays)
-  const renderNow = Date.now()
+  const renderNow = serverNow()
   // ⚠️ A LIVE clock for the day list too, for the same reason: it runs from the Alarmierung to
   // «now», and a «now» frozen when the surface mounted stops growing while the surface sits open.
   // An Einsatz that started at 23:50 and is still being written at 00:30 — the ordinary night
@@ -802,7 +802,7 @@ export function ReportPreflight({
   /** `over`: what this render's `meta` does not hold yet – the answers just given in the
    *  «Angaben fehlen noch» sheet (startOutput), written but not rendered */
   const buildDraft = (over: Partial<ReportMeta> = {}): ReportDraft => {
-    const generatedAt = new Date().toISOString()
+    const generatedAt = serverNowIso()
     return {
       meta: { ...meta, ...over }, generatedAt,
       proof: { ...proof, checkedAt: proof.checkedAt || generatedAt },
@@ -1022,7 +1022,7 @@ export function ReportPreflight({
   const setLinkDone = (id: string, done: boolean) => {
     if (!canEdit) return
     const next = { ...(metaRef.current.linksDone ?? {}) }
-    if (done) next[id] = new Date().toISOString()
+    if (done) next[id] = serverNowIso()
     else delete next[id]
     onSaveMeta({ ...metaRef.current, linksDone: Object.keys(next).length ? next : undefined })
   }

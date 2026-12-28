@@ -13,6 +13,7 @@ import type { TimelineEvent } from '../types'
 import type { SyncStatus } from './api/workspaceSync'
 import type { Out } from './api/wire'
 import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from './incidentClosed'
+import { serverNowIso } from './serverClock'
 
 /**
  * Journal (Verlauf) client store — the row-based replacement for the in-blob timeline.
@@ -467,7 +468,7 @@ export class JournalStore {
    *  Clearing a field sends '' (never undefined: JSON.stringify drops undefined keys, and
    *  the clear would un-apply once the outbox copy is replaced by the server row). */
   appendPatch(targetId: string, fields: Partial<Pick<TimelineEvent, 'transcript' | 'transcriptSection' | 'transcriptSectionEdit' | 'audioUrl' | 'photoUrl' | 'photoUrls' | 'photoGeo' | 'textEdit' | 'atEdit' | 'retracted' | 'files'>>) {
-    const at = new Date().toISOString()
+    const at = serverNowIso()
     // a server URL supersedes the session one: the overlay would keep winning in display() and
     // point the player at a blob: the media queue revokes once the link is acknowledged
     if (fields.audioUrl && !isBlob(fields.audioUrl)) this.dropOverlayField(targetId, 'audioUrl')

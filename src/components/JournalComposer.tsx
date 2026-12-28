@@ -45,6 +45,7 @@ import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
 import { useStableHandlers } from '../lib/useStableHandlers'
+import { serverNow } from '../lib/serverClock'
 
 // `C` (appConfig.copy.journal) is read at the top of each component below rather than captured
 // here at module-load, so the locale resolved at boot (config/copy) applies.
@@ -127,7 +128,7 @@ function dayKey(d: Date): string {
 
 function resolveDueAt(sel: DueSel): string | null {
   if (!sel) return null
-  if (sel.kind === 'in') return new Date(Date.now() + sel.mins * 60_000).toISOString()
+  if (sel.kind === 'in') return new Date(serverNow() + sel.mins * 60_000).toISOString()
   const [y, mo, da] = sel.day.split('-').map(Number)
   const [h, m] = sel.hhmm.split(':').map(Number)
   if ([y, mo, da, h, m].some(Number.isNaN)) return null
@@ -137,7 +138,7 @@ function resolveDueAt(sel: DueSel): string | null {
 // default exact due when «Uhrzeit …» is first chosen: ~5 min out — which rolls the DAY too, so
 // the picker opens on tomorrow when it is a few minutes before midnight.
 function defaultExact(): { day: string; hhmm: string } {
-  const d = new Date(Date.now() + 5 * 60_000)
+  const d = new Date(serverNow() + 5 * 60_000)
   return { day: dayKey(d), hhmm: hhmm(d) }
 }
 
@@ -145,7 +146,7 @@ function defaultExact(): { day: string; hhmm: string } {
  *  already chosen (a kept draft can hold one outside that span — the wheel must open on it rather
  *  than show one day while OK commits another). WheelPopover de-duplicates and sorts. */
 function remindDays(chosen: string): Date[] {
-  const now = new Date()
+  const now = new Date(serverNow())
   const [y, m, d] = chosen.split('-').map(Number)
   return [...dayRange(now, new Date(now.getFullYear(), now.getMonth(), now.getDate() + REMIND_DAYS - 1)), new Date(y, m - 1, d)]
 }
@@ -154,7 +155,7 @@ function remindDays(chosen: string): Date[] {
 function dayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
   const date = new Date(y, m - 1, d)
-  const today = new Date()
+  const today = new Date(serverNow())
   const C = appConfig.copy.journal
   const diff = Math.round((date.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000)
   const rel = diff === 0 ? C.dayToday : diff === 1 ? C.dayTomorrow : null
@@ -1292,7 +1293,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           note={(v: WheelValue) => {
             const sel = { day: `${v.y}-${pad2(v.mo)}-${pad2(v.d)}`, hhmm: `${pad2(v.h)}:${pad2(v.mi)}` }
             const at = resolveDueAt({ kind: 'at', ...sel })
-            return at && Date.parse(at) <= Date.now()
+            return at && Date.parse(at) <= serverNow()
               ? { text: C.duePast, blocks: true }
               : { text: `${dayLabel(sel.day)} · ${sel.hhmm}` }
           }}

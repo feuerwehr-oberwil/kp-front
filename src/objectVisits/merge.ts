@@ -12,6 +12,7 @@
 import { jsonEqual } from '../lib/jsonEqual'
 import type { Answer, Lifecycle, VisitConflict, VisitDoc, VisitPhoto, VisitProposal } from './types'
 import { deviceId } from './store'
+import { serverNowIso } from '../lib/serverClock'
 
 const RANK: Record<Lifecycle, number> = { draft: 0, completed: 1, discarded: 2 }
 
@@ -38,7 +39,7 @@ export function mergeVisit(
   base: VisitDoc | null,
   local: VisitDoc,
   server: VisitDoc,
-  { now = new Date().toISOString(), by = null, device = null }: { now?: string; by?: string | null; device?: string | null } = {},
+  { now = serverNowIso(), by = null, device = null }: { now?: string; by?: string | null; device?: string | null } = {},
 ): MergeResult {
   // Without a common ancestor (our create was accepted, but its answer was lost), the server's
   // copy is our own earlier write: this device's edits since then win key by key.
