@@ -700,6 +700,16 @@ describe('JournalComposer · the one row under the field', () => {
       expect(clipShown()).toBe(false)
     })
 
+    it('a plain entry whose storing never answers is written once, and the sheet still closes', async () => {
+      const onClose = vi.fn(), onSubmit = vi.fn(() => new Promise<boolean>(() => {}))
+      setup({ onSubmit, onClose })
+      type('Rauch im Treppenhaus')
+      send(); send()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+      expect(onClose).toHaveBeenCalled()
+    })
+
     it('is an entry on its own: «Erfassen» without a sentence files the clip', async () => {
       const mic = slowMic()
       const { onSubmit } = setup()
