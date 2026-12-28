@@ -18,10 +18,12 @@ import type { TimelineEvent } from '../../types'
 export type SharedWritten = boolean | 'unstored'
 export interface SharedDraft { id: string; note: string; files: File[] }
 
-export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, completeRow, openComposer }: {
+export function useSharedIn({ incidentId, title, canWrite, loaded, addJournal, rowOf, completeRow, openComposer }: {
   incidentId: string; title: string
   /** this session writes the Verlauf */
   canWrite: boolean
+  /** the Verlauf is here (useJournal · loaded): before that `rowOf` cannot say that a row is written */
+  loaded: boolean
   addJournal: (draft: JournalDraft, at: string, photos: readonly File[]) => Promise<{ stored: () => Promise<boolean> }>
   /** this row, when the Verlauf holds it */
   rowOf: (id: string) => TimelineEvent | undefined
@@ -29,7 +31,7 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, co
   completeRow: (row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => Promise<boolean>
   openComposer: () => void
 }) {
-  const on = has('Inbox') && canWrite
+  const on = has('Inbox') && canWrite && loaded
   /** what «Neuer Eintrag» starts with, until its row is written or it is deleted */
   const [draft, setDraft] = useState<SharedDraft | null>(null)
   const latest = useRef({ addJournal, rowOf, completeRow, openComposer })

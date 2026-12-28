@@ -2427,7 +2427,7 @@ function IncidentWorkspaceView({
   })
   // the phone apps: what another app shared into this one
   const sharedIn = useSharedIn({
-    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
+    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive, loaded: journal.loaded,
     addJournal, rowOf: (id) => timeline.find((row) => row.id === id),
     completeRow: async (row, ...files) => await completeRow(row, ...files) && journal.stored(row.id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })

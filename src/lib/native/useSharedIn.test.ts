@@ -35,7 +35,7 @@ beforeEach(() => {
 it('a share closed with ✕ stays what «Neuer Eintrag» starts with, and leaves the box with the row written later', async () => {
   const openComposer = vi.fn()
   const { result } = renderHook(() => useSharedIn({
-    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), ...NO_ROW, openComposer,
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal: vi.fn(), ...NO_ROW, openComposer,
   }))
   await waitFor(() => expect(openComposer).toHaveBeenCalledOnce())
   act(() => result.current.settle(false))
@@ -53,7 +53,7 @@ it('a share whose row is already written leaves the box once the row has its fil
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
   box.read.mockResolvedValue(file)
   renderHook(() => useSharedIn({
-    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), rowOf: (id) => (id === 'es1-j' ? WRITTEN : undefined), completeRow, openComposer,
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal: vi.fn(), rowOf: (id) => (id === 'es1-j' ? WRITTEN : undefined), completeRow, openComposer,
   }))
   await waitFor(() => expect(completeRow).toHaveBeenCalledWith(WRITTEN, [file], [], false))
   expect(box.removed).toEqual([])
@@ -67,7 +67,7 @@ it('a picture for this Einsatz leaves the box only once the writer holds it', as
   const addJournal = vi.fn(() => promise), file = photo()
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
   box.read.mockResolvedValue(file)
-  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
   // the file goes along: with it addJournal resolves when the picture is queued (useJournalWriters)
   await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.objectContaining({ photoUrls: ['blob:p1'] }), expect.any(String), [file]))
   expect(box.removed).toEqual([])
@@ -81,7 +81,7 @@ it('an Einsatz left while the picture is prepared writes nothing and keeps the s
   const addJournal = vi.fn()
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
   box.read.mockResolvedValue(photo())
-  const { unmount } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+  const { unmount } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
   await waitFor(() => expect(box.read).toHaveBeenCalled())
   unmount()
   await act(async () => resolve())
@@ -93,7 +93,7 @@ it('a file that cannot be read holds up no other share, and is tried again at th
   const addJournal = vi.fn(async () => STORED)
   box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }, { ...FIRST, id: 's2', incident: 'i1' }]
   box.read.mockRejectedValueOnce(new Error('gone')).mockResolvedValue(photo())
-  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
   await waitFor(() => expect(box.removed).toEqual(['s2']))
   box.items = box.items.slice(0, 1)
   act(() => box.shared())
@@ -101,7 +101,7 @@ it('a file that cannot be read holds up no other share, and is tried again at th
 })
 
 it('the row of one share does not take away another that came in meanwhile', async () => {
-  const { result } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), ...NO_ROW, openComposer: vi.fn() }))
+  const { result } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal: vi.fn(), ...NO_ROW, openComposer: vi.fn() }))
   await waitFor(() => expect(result.current.draft?.id).toBe('s1'))
   act(() => result.current.settle(true, 's0'))
   expect(result.current.draft?.id).toBe('s1')
@@ -113,7 +113,7 @@ it.each([['fast', 5], ['slow', -5]])('a share taken on a phone 5 min %s is recor
   noteServerTime(new Date(now - min * 60_000).toISOString(), now, now)
   box.items = [{ ...FIRST, at: shared + min * 60_000, incident: 'i1' }]
   try {
-    renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+    renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
     await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.anything(), '2026-12-23T01:00:00.000Z', []))
   } finally { resetServerClock() }
 })
@@ -123,7 +123,7 @@ it.each(['a new row', 'a row already written', 'a row from «Neuer Eintrag»'])(
   box.items = [{ ...FIRST, files: ['f'], incident: way.startsWith('a row from') ? undefined : 'i1' }]
   box.read.mockResolvedValue(photo())
   const { result } = renderHook(() => useSharedIn({
-    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, completeRow, openComposer: vi.fn(),
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded: true, addJournal, completeRow, openComposer: vi.fn(),
     rowOf: () => (way === 'a row already written' ? WRITTEN : undefined),
   }))
   if (way.startsWith('a row from')) {
@@ -134,4 +134,17 @@ it.each(['a new row', 'a row already written', 'a row from «Neuer Eintrag»'])(
   } else await waitFor(() => expect(way === 'a new row' ? addJournal : completeRow).toHaveBeenCalled())
   await act(async () => undefined)
   expect(box.removed).toEqual([])
+})
+
+it('waits for the Verlauf: a share whose row is in it is not offered again', async () => {
+  const openComposer = vi.fn(), completeRow = vi.fn(async () => true)
+  box.items = [{ ...FIRST }]
+  const { rerender } = renderHook(({ loaded }) => useSharedIn({
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, loaded, addJournal: vi.fn(), completeRow, openComposer, rowOf: () => (loaded ? WRITTEN : undefined),
+  }), { initialProps: { loaded: false } })
+  await act(() => new Promise((r) => setTimeout(r)))
+  expect(openComposer).not.toHaveBeenCalled()
+  rerender({ loaded: true })
+  await waitFor(() => expect(box.removed).toEqual(['s1']))
+  expect(openComposer).not.toHaveBeenCalled()
 })
