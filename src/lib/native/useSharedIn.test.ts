@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { TimelineEvent } from '../../types'
+import { noteServerTime, resetServerClock } from '../serverClock'
 import { useSharedIn } from './useSharedIn'
 
 interface Item { id: string; at: number; files: string[]; note: string; incident?: string }
@@ -103,4 +104,14 @@ it('the row of one share does not take away another that came in meanwhile', asy
   act(() => result.current.settle(true, 's0'))
   expect(result.current.draft?.id).toBe('s1')
   expect(box.removed).toEqual(['s0'])
+})
+
+it.each([['fast', 5], ['slow', -5]])('a share taken on a phone 5 min %s is recorded at the station\'s time', async (_case, min) => {
+  const shared = Date.parse('2026-12-23T01:00:00Z'), now = Date.now(), addJournal = vi.fn(async () => 'row')
+  noteServerTime(new Date(now - min * 60_000).toISOString(), now, now)
+  box.items = [{ ...FIRST, at: shared + min * 60_000, incident: 'i1' }]
+  try {
+    renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, ...NO_ROW, openComposer: vi.fn() }))
+    await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.anything(), '2026-12-23T01:00:00.000Z', []))
+  } finally { resetServerClock() }
 })

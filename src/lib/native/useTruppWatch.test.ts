@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_REFUSED_EVENT } from '../api'
+import { noteServerTime, resetServerClock } from '../serverClock'
 import { toast } from '../ui'
 import { truppPicture, useTruppWatch, useTruppWatchLost, useTruppWatchOpened } from './useTruppWatch'
 import type { Trupp } from '../../types'
@@ -59,6 +60,22 @@ describe('useTruppWatch', () => {
     incidentId: 'einsatz-1', incident: 'Zimmerbrand', startedAt: station.startedAt, trupps: TRUPPS, active: true, intervalMin: 5, graceSec: 60,
   }))
   const TRUPPS = [trupp({})]
+
+  it.each([['fast', 5], ['slow', -5]])('a phone 5 min %s gets every time by its own clock, also when the difference is known only later', async (_case, min) => {
+    const ahead = min * 60_000
+    phone.allow.mockResolvedValue({ alarm: 'ok', status: 'ok' })
+    try {
+      const { result, rerender } = watch()
+      await act(async () => result.current!.turn(true))
+      const now = Date.now()
+      noteServerTime(new Date(now - ahead).toISOString(), now, now)
+      await act(async () => rerender())
+      expect(phone.set).toHaveBeenLastCalledWith({
+        alarms: [expect.objectContaining({ trupp: 't1', at: at('01:16') + ahead })],
+        status: expect.objectContaining({ contact: at('01:10') + ahead, due: at('01:15') + ahead, started: Date.parse(station.startedAt) + ahead }),
+      })
+    } finally { resetServerClock() }
+  })
 
   it('runs the clock although the alarm is refused, and says what is missing', async () => {
     phone.allow.mockResolvedValue({ alarm: 'denied', status: 'ok' })

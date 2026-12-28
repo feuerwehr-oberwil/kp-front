@@ -7,6 +7,7 @@ import { appConfig } from '../../config/appConfig'
 import { classifyPick, validateFileImport } from '../audioImport'
 import { mintLocalThumb } from '../mediaUrl'
 import { rememberPhotoGeo } from '../photoGeo'
+import { deviceAheadMs } from '../serverClock'
 import { toast } from '../ui'
 import { has, Inbox, nativeFile, type Shared } from './features'
 import { sharedRowId } from './sharedRowId'
@@ -51,7 +52,7 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, co
       // with the pictures it resolves once they are in the media queue – only then may the box let go
       await latest.current.addJournal({
         rowId, text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
-      }, new Date(share.at).toISOString(), photos)
+      }, new Date(share.at - deviceAheadMs()).toISOString(), photos)
       await Inbox.remove({ ids: [share.id] })
       toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
       return true
