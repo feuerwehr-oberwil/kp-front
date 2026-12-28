@@ -33,7 +33,8 @@
 
 import { warmImages } from './warmImages'
 import { readReferenceDocument, resetSharedReferenceList, sharedReferenceList } from './api/reference'
-import { isUnverifiable } from './api'
+import { ApiError, isRefusedStatus } from './api'
+import { onReachable } from './connectivity'
 import { idbGet, readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
@@ -250,22 +251,30 @@ const hasTemplates = (v: unknown): v is ChecklistTemplate[] => Array.isArray(v) 
  *  falls back to the last cache then the bundled neutral example. NEVER throws — a failed fetch
  *  (offline, fresh deployment) must never leave the Checkliste surface unusable, which is why
  *  this one overrides `readThrough`'s default «only silence falls back». */
-export async function loadTemplates(): Promise<ChecklistTemplate[]> {
-  const { value } = await readThrough<ChecklistTemplate[]>(
+export const loadTemplates = async (): Promise<ChecklistTemplate[]> => (await readTemplates()).templates
+
+/** …and whether anything is `missing`: nothing but the example, or a template the server has that did
+ *  not arrive and that this device never kept. */
+async function readTemplates(): Promise<{ templates: ChecklistTemplate[]; missing: boolean }> {
+  let missing = false
+  const { value, source } = await readThrough<ChecklistTemplate[]>(
     CACHE_KEY,
     async () => {
       const list = await sharedReferenceList()
-      let unreached: unknown
-      const fetched = await Promise.all(
-        (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) =>
-          readReferenceDocument(d)
-            .then((j) => (isTemplate(j) ? j : null))
-            .catch((e: unknown) => { if (isUnverifiable(e)) unreached = e; return null }),
-        ),
-      )
-      // A connection that went away in the middle: the last set this device kept is complete, this one
-      // is not. (A document the server refuses, or that is no template, is left out for good.)
-      if (unreached && hasTemplates(await idbGet(CACHE_KEY))) throw unreached
+      const docs = (list ?? []).filter((d) => isChecklistTemplateId(d.id))
+      const kept = await idbGet<unknown>(CACHE_KEY)
+      const fetched = await Promise.all(docs.map((d) =>
+        readReferenceDocument(d)
+          .then((j) => (isTemplate(j) ? j : null))
+          .catch((e: unknown) => {
+            // a document the server refuses is left out for good; one that did not arrive is still
+            // the copy this device kept
+            if (e instanceof ApiError && isRefusedStatus(e.status)) return null
+            const own = hasTemplates(kept) ? kept.find((t) => `checklists:${t.id}` === d.id) : undefined
+            if (!own) missing = true
+            return own ?? null
+          }),
+      ))
       // ⚠️ An Objektbesuch checklist is not an Einsatz checklist: it shares the distribution
       // (`checklists:<id>`), never the surface (docs/object-visits.md). Left out HERE, before the
       // cache is written, so no incident surface can ever list one.
@@ -273,7 +282,7 @@ export async function loadTemplates(): Promise<ChecklistTemplate[]> {
     },
     { validate: hasTemplates, fallback: () => FALLBACK, shouldFallback: () => true },
   )
-  return value.filter((t) => t.kind !== 'visit')
+  return { templates: value.filter((t) => t.kind !== 'visit'), missing: missing || source === 'fallback' }
 }
 
 /** The kinds that are ticked: everything that is neither read (reference, manual) nor a visit. */
@@ -287,10 +296,29 @@ export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
 /** the newest list that has LANDED (see warmTemplatesNow) */
 let landed: ChecklistTemplate[] | undefined
+/** surfaces on screen, told when a list lands that a failed load had left out */
+const readers = new Set<(list: ChecklistTemplate[]) => void>()
+/** set while something is missing and the server does not answer */
+let stopWaiting: (() => void) | null = null
 function load(): Promise<ChecklistTemplate[]> {
-  const list = loadTemplates()
-  void list.then((l) => { landed = l; void warmManualImages(l) }, () => {})
+  const read = readTemplates()
+  const list = read.then((r) => r.templates)
+  void read.then(({ templates, missing }) => {
+    landed = templates
+    void warmManualImages(templates)
+    if (warm?.list !== list) return
+    if (missing) {
+      // not worth keeping: the next surface asks again, and so does the first answer of the server
+      warm.at = -Infinity
+      stopWaiting ??= onReachable(() => { stopWaiting?.(); stopWaiting = null; warm = { at: Date.now(), list: load() } })
+    } else for (const tell of readers) tell(templates)
+  }, () => {})
   return list
+}
+/** Hear about each complete list that lands while a surface is on screen. */
+export function onTemplates(tell: (list: ChecklistTemplate[]) => void): () => void {
+  readers.add(tell)
+  return () => { readers.delete(tell) }
 }
 
 /**
@@ -320,7 +348,7 @@ export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTempla
  */
 export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null; landed = undefined; resetSharedReferenceList() }
+export function resetWarmTemplates() { warm = null; stopWaiting?.(); stopWaiting = null; landed = undefined; resetSharedReferenceList() }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what

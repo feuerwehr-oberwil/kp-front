@@ -777,8 +777,10 @@ rows pointing at blobs that aren't there – into `./backups`, keeping the newes
 (14) of each. `./scripts/doctor.sh` tells you afterwards whether the schedule exists *and*
 whether it has actually produced a file lately.
 
-⚠️ **A backup on the same disk is not a backup.** Nothing in this product can copy files off
-the machine for you; that is yours to arrange, and it is the half that survives a dead disk.
+⚠️ **A backup on the same disk is not a backup.** `scripts/backup.sh` copies nothing off
+the machine: arrange that yourself, or switch on the app's own
+[encrypted off-site backup](DEPLOYMENT.md#encrypted-off-site-backup-to-sharepoint). It is the half
+that survives a dead disk.
 
 **Do one restore drill before you go live.** An incident record is only provably recoverable
 once you have actually recovered it:

@@ -65,12 +65,13 @@ ARG PG_CLIENT_MAJOR=18
 ADD --checksum=sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 --chmod=644 https://www.postgresql.org/media/keys/ACCC4CF8.asc /etc/apt/keyrings/pgdg.asc
 # ffmpeg decodes uploaded voice memos server-side: waveform peaks + the STT re-encode
 # (docs/planning/audio-player-markers.md). Missing ffmpeg degrades to a flat seek bar.
+# age encrypts the nightly off-site backup (app/offsite_store.py).
 # fonts-dejavu-core: the server-side Kroki/plan renderer (app/kroki.py) needs a real
 # sans font — PIL labels AND resvg's <text> letters in the tactical-symbol pack; without
 # it the symbol letters (F/W/…) silently vanish from the rendered glyphs.
 RUN echo "deb [signed-by=/etc/apt/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
       > /etc/apt/sources.list.d/pgdg.list \
-    && apt-get update && apt-get install -y --no-install-recommends "postgresql-client-${PG_CLIENT_MAJOR}" ffmpeg fonts-dejavu-core \
+    && apt-get update && apt-get install -y --no-install-recommends "postgresql-client-${PG_CLIENT_MAJOR}" age ffmpeg fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Install the environment as its runtime owner. A late recursive chown of /app copied the

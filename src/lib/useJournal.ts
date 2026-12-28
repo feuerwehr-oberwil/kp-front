@@ -70,8 +70,7 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   useEffect(() => {
     // ⚠️ React StrictMode (dev) mounts this effect, tears it down and mounts it AGAIN. The store
     // lives in a ref, so it survives that — but the first teardown disposed it, and a disposed
-    // store drops every `append` on the floor without a word. In dev that meant: the composer
-    // closed, the toast said «gespeichert», and no Verlaufszeile ever reached the server.
+    // store shows and sends nothing: an `append` only reaches the device's outbox.
     if (store.isDisposed) store.revive()
     void store.init(legacy)
 
@@ -103,6 +102,7 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   const requeueRefused = useCallback(() => store.requeueRefused(), [store])
   const recoveryData = useCallback(() => store.recoveryData(), [store])
   const getStatus = useCallback(() => store.syncStatus, [store])
+  const stored = useCallback((id: string) => store.stored(id), [store])
   const rowShown = useCallback((id: string) => store.rowShown(id), [store])
 
   // refusedCount: rows the CLOSED Einsatz refused (journalStore · refused) — for the notice that
@@ -110,6 +110,6 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   // the Verlauf marks them
   const { blobTimeline, syncStatus, pendingCount, rejectedCount, refusedCount, unsentIds, loaded } = view
   return { rows, blobTimeline, append, appendPatch, overlaySession, swapPhoto, swapFile, ingestLegacy,
-    retry, flush, requeueRefused, recoveryData, getStatus, rowShown, syncStatus,
+    retry, flush, requeueRefused, recoveryData, getStatus, rowShown, stored, syncStatus,
     pendingCount, rejectedCount, refusedCount, unsentIds, loaded }
 }

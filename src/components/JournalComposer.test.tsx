@@ -700,6 +700,16 @@ describe('JournalComposer · the one row under the field', () => {
       expect(clipShown()).toBe(false)
     })
 
+    it('a plain entry whose storing never answers is written once, and the sheet still closes', async () => {
+      const onClose = vi.fn(), onSubmit = vi.fn(() => new Promise<boolean>(() => {}))
+      setup({ onSubmit, onClose })
+      type('Rauch im Treppenhaus')
+      send(); send()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+      expect(onClose).toHaveBeenCalled()
+    })
+
     it('is an entry on its own: «Erfassen» without a sentence files the clip', async () => {
       const mic = slowMic()
       const { onSubmit } = setup()
@@ -1424,6 +1434,28 @@ describe('JournalComposer · something shared into the phone app', () => {
     await waitFor(() => expect(onSharedSettled).toHaveBeenLastCalledWith(true, 's1'))
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Schlüssel beim Hauswart, 2. OG', files: [{ name: 'Plan.pdf' }] })
     expect(onSharedSettled.mock.calls).toEqual([[false], [true, 's1']])
+  })
+
+  it('says when its row was written but could not be stored on the phone', async () => {
+    const onSharedSettled = vi.fn(), onClose = vi.fn()
+    render(<JournalComposer onSubmit={vi.fn(async () => false)} onClose={onClose} shared={{ ...shared, files: [] }} onSharedSettled={onSharedSettled} />)
+    send()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(onSharedSettled.mock.calls).toEqual([['unstored', 's1']])
+  })
+
+  it('is written once, however often «Erfassen» is pressed while its photo is stored', async () => {
+    let written!: (stored: boolean) => void
+    const stored = new Promise<boolean>((resolve) => { written = resolve })
+    const onSubmit = vi.fn(() => stored), onClose = vi.fn()
+    render(<JournalComposer onSubmit={onSubmit} onClose={onClose} shared={{ ...shared, files: [] }} onSharedSettled={vi.fn()} />)
+    send()
+    await act(async () => undefined)
+    send()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true })
+    await act(async () => written(true))
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('settles the share it wrote, not one that came in during the save', async () => {

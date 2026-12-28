@@ -7,8 +7,8 @@
  * The fetches only exist to pass through the service worker, whose plan-tile route is
  * cache-first and keeps them (public/sw-tile-store.js · lib/tileStore); nothing is held here. So:
  *  · no controlling service worker (dev server, first visit) → nothing to fill, nothing fetched;
- *  · a source whose LAST tile is already cached is done — tiles are fetched in order, so the
- *    last one is only there when the rest are;
+ *  · every tile is asked for in the store: one that failed, or that the store dropped, is
+ *    fetched again on the next visit;
  *  · a pyramid the server has not finished (`complete: false`) is left for the next visit:
  *    asking for every tile now would make the server render the whole sheet on the spot;
  *  · «Datensparmodus» is respected, and two requests at a time leave the radio to the Einsatz.
@@ -29,7 +29,6 @@ async function fillOne(url: string): Promise<void> {
   const manifest = await loadTileManifest(source).catch(() => null)
   if (!manifest?.complete) { started.delete(url); return } // not yet – the next visit asks again
   const urls = allTileUrls(manifest, source)
-  if (!urls.length || (await hasTile(urls[urls.length - 1]))) return
   let next = 0
   const worker = async () => {
     while (next < urls.length) {

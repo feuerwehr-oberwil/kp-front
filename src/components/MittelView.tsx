@@ -913,7 +913,7 @@ function MittelLineDialog({ M, target, sources, units, onClose, onSave, onDelete
 const DRAFT_KEY = 'mittel:composer'
 const EMPTY_DRAFT = {
   label: '', materialId: undefined as string | undefined, unit: '',
-  sourceId: undefined as string | undefined, sourceLabel: undefined as string | undefined, menge: 1,
+  sourceId: undefined as string | undefined, sourceLabel: undefined as string | undefined, menge: null as number | null,
 }
 
 function MittelComposer({ M, catalogue, sources, units, entries, categorised, seed, seedSource, onCancel, onSubmit }: {
@@ -945,18 +945,25 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
   const [unit, setUnit] = useState(unitLabel(seeded ? (seedItem?.unit || kept.unit || units[0] || appConfig.mittel.defaultUnit) : kept.unit))
   const [sourceId, setSourceId] = useState<string | undefined>(seedSource ? sources.find((x) => x.label === seedSource)?.id : kept.sourceId)
   const [sourceLabel, setSourceLabel] = useState<string | undefined>(seedSource ?? kept.sourceLabel)
-  const [menge, setMenge] = useState(kept.menge)
+  // the amount set here; null = untouched, and then the field shows what is recorded for this
+  // material, also when another device records some. Another material, unit or source ends it; the
+  // same one picked again does not.
+  const [typedMenge, setTypedMenge] = useState(seeded ? null : kept.menge)
+  const menge = typedMenge ?? (currentMengeFor(entries, { materialId, label, unit, sourceId, sourceLabel }) || 1)
   useEffect(() => {
-    keepDraft(DRAFT_KEY, { label, materialId, unit, sourceId, sourceLabel, menge })
-  }, [label, materialId, unit, sourceId, sourceLabel, menge])
+    keepDraft(DRAFT_KEY, { label, materialId, unit, sourceId, sourceLabel, menge: typedMenge })
+  }, [label, materialId, unit, sourceId, sourceLabel, typedMenge])
 
   const pickMaterial = (val: string) => {
     const item = catalogue.find((c) => c.label === val)
+    const nextUnit = unitLabel(item?.unit || unit || units[0] || appConfig.mittel.defaultUnit)
+    if (val !== label || item?.id !== materialId || nextUnit !== unitLabel(unit)) setTypedMenge(null)
     setMaterialId(item?.id)
     setLabel(val)
-    setUnit((u) => unitLabel(item?.unit || u || units[0] || appConfig.mittel.defaultUnit))
+    setUnit(nextUnit)
   }
   const pickSource = (val: string) => {
+    if (val !== (sourceLabel ?? '')) setTypedMenge(null)
     if (!val) { setSourceId(undefined); setSourceLabel(undefined); return }
     const item = sources.find((x) => x.label === val)
     setSourceId(item?.id)
@@ -965,12 +972,6 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
 
   // seed the quantity from the existing running total when this exact material+unit+source is
   // already recorded, so re-adding a line shows/adjusts its total; otherwise default to 1.
-  useEffect(() => {
-    if (!label.trim() || !unit.trim()) return
-    const existing = currentMengeFor(entries, { materialId, label, unit, sourceId, sourceLabel })
-    setMenge(existing > 0 ? existing : 1)
-  }, [materialId, label, unit, sourceId, sourceLabel, entries])
-
   const matGroups = useMemo(
     () => categorised ? groupCatalogue(catalogue, M.categoryOther).map((g) => ({ label: g.category, options: g.items.map((i) => i.label) })) : undefined,
     [catalogue, categorised, M.categoryOther],
@@ -1018,7 +1019,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
           <label className="field-label">{M.unitLabel}</label>
           {/* the picker SHOWS «L» (unitLabel) but stores the catalogue's «l»: a picked «L» saved as-is
                     would be a different unit to mittelKey and split the line in two */}
-                <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => setUnit(v.trim() === 'L' ? 'l' : v)} />
+                <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => { if (unitLabel(v) !== unitLabel(unit)) setTypedMenge(null); setUnit(v.trim() === 'L' ? 'l' : v) }} />
         </div>
         {/* shown even where the station configured NO sources: with the free-text escape there
             is still something to pick, and «woher kam das» is worth recording either way */}
@@ -1036,7 +1037,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
         </div>
         <div className={cx(s.field, s.fieldNarrow)}>
           <label className="field-label">{M.qtyLabel}</label>
-          <Stepper value={menge} min={1} max={9999} ariaLabel={M.qtyLabel} onChange={setMenge} />
+          <Stepper value={menge} min={1} max={9999} ariaLabel={M.qtyLabel} onChange={setTypedMenge} />
         </div>
       </div>
     </Sheet>

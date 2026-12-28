@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { listReference, readReferenceDocument, referenceUrl, resetSharedReferenceList, sharedReferenceList } from './api/reference'
+import { onReachable } from './connectivity'
 import { idbGet, readThrough } from './idb'
 import { whenIdle } from './idle'
 import { onLinkPage } from './linkMode'
@@ -62,15 +63,15 @@ export async function fetchInventory(registry = listReference): Promise<VehicleI
 
 /** …for the field app. NEVER throws: offline the last set answers, on a station without lists
  *  nothing does – and then nothing of «Geräte» shows. */
-export async function loadInventory(): Promise<VehicleInventory[]> {
-  const { value } = await readThrough<VehicleInventory[]>(CACHE_KEY, () => fetchInventory(sharedReferenceList), { validate: areLists, fallback: () => [], shouldFallback: () => true })
-  return value
-}
+export const loadInventory = async (): Promise<VehicleInventory[]> => (await readInventory()).value
+const readInventory = () =>
+  readThrough<VehicleInventory[]>(CACHE_KEY, () => fetchInventory(sharedReferenceList), { validate: areLists, fallback: () => [], shouldFallback: () => true })
 
 /** how long a loaded set is handed out before the registry is asked again (as the checklists') */
 const FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<VehicleInventory[]> } | null = null
 let landed: VehicleInventory[] = []
+let stopWaiting: (() => void) | null = null
 const readers = new Set<() => void>()
 const publish = (list: VehicleInventory[]) => { landed = list; for (const tell of readers) tell() }
 
@@ -81,14 +82,21 @@ export function warmInventory(now = Date.now()): Promise<VehicleInventory[]> {
   if (onLinkPage()) return Promise.resolve([])
   if (!warm || now - warm.at > FRESH_MS) {
     if (!landed.length) void idbGet<unknown>(CACHE_KEY).then((own) => { if (!landed.length && areLists(own) && own.length) publish(own) })
-    const list = loadInventory()
+    const read = readInventory()
+    const list = read.then((r) => r.value)
     warm = { at: now, list }
+    // «no list» because nothing answered: ask again as soon as the server does
+    void read.then(({ source }) => {
+      if (source !== 'fallback' || warm?.list !== list) return
+      warm = null
+      stopWaiting ??= onReachable(() => { stopWaiting?.(); stopWaiting = null; void warmInventory() })
+    })
     void list.then((l) => { publish(l); void warmImages(l.flatMap((v) => v.sides.map((side) => photoUrl(v.id, side.id)))) })
   }
   return warm.list
 }
 /** test seam */
-export function resetInventory() { warm = null; landed = []; resetSharedReferenceList() }
+export function resetInventory() { warm = null; stopWaiting?.(); stopWaiting = null; landed = []; resetSharedReferenceList() }
 
 /** The lists for a surface: what this device has, then the current ones when they arrive. */
 export function useInventory(): VehicleInventory[] {

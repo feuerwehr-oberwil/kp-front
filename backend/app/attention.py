@@ -27,6 +27,9 @@ Each source is one query on state the app already keeps:
 * **Meldung nicht zugestellt** – a webhook receiver that works again, but whose last delivery
   that gave up (``detail.missed``, app/webhooks.py · _record) is younger than ``MISSED_WINDOW``:
   that event never arrived, and the next success no longer hides it (Astra hunt kp-front-17).
+* **Sicherung** – the encrypted off-site backup is switched on and has not succeeded for
+  ``BACKUP_OVERDUE``, counted from the switch-on if that is later (never noted: at once), or it
+  works but could not delete the old sets.
 * **App-Fehler** – the last client error a device reported (``connector_state.CLIENT_ERRORS``),
   for ``CLIENT_ERRORS_WINDOW``. The card shows it; the heartbeat does NOT – the report endpoint
   takes no login, so anybody could turn the monitor red with it, and a render glitch on one
@@ -44,7 +47,7 @@ from typing import Literal
 from sqlalchemy import Uuid, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import connector_state
+from . import connector_state, offsite_backup
 from .models import ConnectorState, Incident, IncidentArchiveDelivery, PrintJob
 
 #: A pending delivery that failed this often has failed for more than 6 h: the backoff waits
@@ -59,17 +62,18 @@ PRINT_WINDOW = timedelta(hours=24)
 #: How long a webhook event that never arrived stays on the list: later deliveries do not repair it.
 MISSED_WINDOW = timedelta(hours=24)
 CLIENT_ERRORS_WINDOW = timedelta(hours=24)
+BACKUP_OVERDUE = timedelta(days=2)
 
-Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed", "client_errors"]
+Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed", "backup", "client_errors"]
 
 
 @dataclass(frozen=True)
 class Item:
     """One row of the list. `since`: the oldest affected Einsatz (archive), the oldest miss
     (report_keep), the miss (webhook_missed), the first failed job (print), the last success
-    (connector – null if it never worked), the last report (client errors). `connector` is the
+    (connector, backup – null if it never worked), the last report (client errors). `connector` is the
     `/api/system` connector id; `detail` a webhook's host, or an unreadable webhook address's
-    1-based position."""
+    1-based position, or «cleanup» for a backup that only failed to delete old sets."""
 
     area: Area
     count: int
@@ -97,6 +101,8 @@ class Item:
             "print": f"Drucken: {self.count} Auftrag/Aufträge fehlgeschlagen",
             "connector": f"Verbindung {self.connector}{f' ({self.detail})' if self.detail else ''}: fehlgeschlagen",
             "webhook_missed": f"Webhook {self.detail}: eine Meldung nicht zugestellt",
+            "backup": "Externe Sicherung: "
+            + ("alte Sicherungen nicht gelöscht" if self.detail == "cleanup" else "überfällig"),
             "client_errors": "App-Fehler auf einem Gerät",
         }[self.area]
         since = f" seit {self.since:%Y-%m-%d %H:%M} UTC" if self.since else ""
@@ -174,6 +180,16 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
             continue
         detail = row["detail"] if row["id"] != "outbound_webhook_unreadable" else str(row.get("position", ""))
         items.append(Item("connector", 1, last_success, row["lastError"], connector=row["id"], detail=detail))
+
+    if offsite_backup.enabled():
+        row = (await connector_state.states(db, (connector_state.OFFSITE_BACKUP,)))[connector_state.OFFSITE_BACKUP]
+        succeeded = _parsed(row["lastSuccess"])
+        counts = row["counts"] or {}
+        known = [stamp for stamp in (succeeded, _parsed(counts.get("since"))) if stamp]
+        if not known or now - max(known) > BACKUP_OVERDUE:
+            items.append(Item("backup", 1, succeeded, row["lastError"]))
+        elif counts.get("cleanupError"):
+            items.append(Item("backup", 1, None, counts["cleanupError"], detail="cleanup"))
 
     client = (await connector_state.states(db, (connector_state.CLIENT_ERRORS,)))[connector_state.CLIENT_ERRORS]
     reported = _parsed(client["lastAttempt"])

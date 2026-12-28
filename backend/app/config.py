@@ -12,6 +12,8 @@ from datetime import timedelta
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .offsite_store import PUBLIC_KEY
+
 
 def is_production() -> bool:
     """Production when explicitly flagged, or auto-detected on Railway.
@@ -54,12 +56,21 @@ def external_delivery_allowed() -> bool:
     return not is_staging() or os.getenv("STAGING_EXTERNAL_DELIVERY", "").strip() == "1"
 
 
+def offsite_backup_allowed() -> bool:
+    """May this deployment write to and delete from the off-site backup folder? Only the real
+    production: a staging copy or a second Railway environment can carry its variables."""
+    environment = os.getenv("RAILWAY_ENVIRONMENT_NAME") or os.getenv("RAILWAY_ENVIRONMENT") or "production"
+    return is_production() and not is_staging() and environment.strip().lower() == "production"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        # A refused start prints the validation error; without this, the values beside it.
+        hide_input_in_errors=True,
     )
 
     # --- Meta ---
@@ -310,6 +321,27 @@ class Settings(BaseSettings):
     # Fail-closed: unset → agent endpoints answer 403 and the app never shows the
     # «An Stationsdrucker» button. Generate with `openssl rand -hex 24`.
     print_agent_secret: str = ""
+
+    # --- Nightly encrypted off-site backup (app/offsite_backup.py, docs/DEPLOYMENT.md §6) ---
+    # Off while all six are empty; a half-set group stops the start. The Entra app may open the one
+    # folder only, and this server holds the PUBLIC key only: it cannot read its own backups.
+    offsite_backup_tenant_id: str = ""
+    offsite_backup_client_id: str = ""
+    offsite_backup_client_secret: str = ""
+    offsite_backup_drive_id: str = ""
+    offsite_backup_folder_id: str = ""
+    offsite_backup_age_recipient: str = ""
+
+    @model_validator(mode="after")
+    def _offsite_backup_complete(self) -> "Settings":
+        names = [name for name in type(self).model_fields if name.startswith("offsite_backup_")]
+        empty = [name.upper() for name in names if not getattr(self, name).strip()]
+        if empty and len(empty) < len(names):
+            raise ValueError(f"The off-site backup is half set. Missing: {', '.join(empty)}.")
+        if not empty and not PUBLIC_KEY.fullmatch(self.offsite_backup_age_recipient):
+            # the value is not repeated: it could be the private key
+            raise ValueError("OFFSITE_BACKUP_AGE_RECIPIENT must be a public age key (age1…).")
+        return self
 
     # Dead-man's-switch: if set to a healthchecks.io / cron-monitor ping URL, a 60 s scheduler
     # job GETs it — the monitor alerts if the pings ever stop (app/scheduler silently dead).

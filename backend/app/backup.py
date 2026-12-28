@@ -20,12 +20,10 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
-from urllib.parse import quote, urlencode
-
-from sqlalchemy.engine import make_url
 
 from . import storage
 from .config import settings
+from .offsite_store import libpq_target
 
 
 @contextlib.contextmanager
@@ -47,25 +45,7 @@ def backup_run() -> Iterator[Path]:
 
 def dump_database(destination: Path) -> None:
     """Check pg_dump itself, not only the gzip stream produced from its stdout."""
-    url = make_url(settings.database_url)
-    query = dict(url.query)
-    password = query.pop("password", url.password)
-    if isinstance(password, tuple):
-        password = password[-1]
-    environment = os.environ.copy()
-    if password is not None:
-        environment["PGPASSWORD"] = password
-    # Build libpq's URI with percent encoding, including query spaces (SQLAlchemy's
-    # display renderer uses '+' there). Never include either form of password in argv.
-    host = url.host or ""
-    if ":" in host:
-        host = f"[{host}]"
-    authority = f"{quote(url.username, safe='')}@" if url.username is not None else ""
-    authority += host + (f":{url.port}" if url.port is not None else "")
-    # make_url decodes credentials/query values but leaves database percent escapes intact.
-    connection = f"postgresql://{authority}/{quote(url.database or '', safe='%')}"
-    if query:
-        connection += "?" + urlencode(query, doseq=True, quote_via=quote)
+    connection, environment = libpq_target(settings.database_url)
     executable = shutil.which("pg_dump")
     if executable is None:
         raise RuntimeError("pg_dump is not installed in this image")

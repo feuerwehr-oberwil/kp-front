@@ -247,3 +247,7 @@ async def test_a_stalled_attention_list_still_lets_the_success_ping_out(monkeypa
     await scheduler._heartbeat()
 
     assert sent == [("GET", "https://hc.example/ping/abc", None)]
+
+    monkeypatch.setattr(attention.offsite_backup, "enabled", lambda: True)
+    await scheduler._heartbeat()  # a backup nobody can vouch for is a failure
+    assert sent[1:] == [("POST", "https://hc.example/ping/abc/fail", b"Externe Sicherung: Stand nicht lesbar")]

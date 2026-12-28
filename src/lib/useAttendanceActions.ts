@@ -5,6 +5,7 @@ import { newId } from './ids'
 import type { AttendanceState, Person, TimelineEvent } from '../types'
 import { closePresence, currentIntervalIndex, intervalsOf, isPresent, openPresence, setIntervalTime, withIntervals } from './attendanceIntervals'
 import { ortOf, otherOrt } from './attendanceOrt'
+import { serverNow, serverNowIso } from './serverClock'
 
 /** A freshly opened block cannot be split again this soon — that is a double tap, not a relief. */
 const MIN_BLOCK_MS = 60_000
@@ -69,8 +70,8 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
       // A second impatient tap would otherwise split the block again a fraction of a second later
       // and leave a zero-length row — the very fragmentation `openPresence` guards against, which
       // this branch bypasses by closing first.
-      if (open?.from && Date.now() - Date.parse(open.from) < MIN_BLOCK_MS) return
-      const now = new Date().toISOString()
+      if (open?.from && serverNow() - Date.parse(open.from) < MIN_BLOCK_MS) return
+      const now = serverNowIso()
       setAttendance((cur) => (cur[p.id] ? { ...cur, [p.id]: openPresence(closePresence(cur[p.id], now, p.displayName), now, p.displayName) } : cur))
       // splitting a running block gives the earlier block an end it never had – the Anwesenheit
       // slice's ↶ step takes it back (no toast, owner pick 28, 17.11.2026)
@@ -82,7 +83,7 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
     // A RETURN opens a fresh block at the real clock instead; the alarm time would be nonsense
     // there, and the earlier block keeps its own von–bis untouched.
     const returning = intervalsOf(attendance[p.id]).length > 0
-    const at = returning ? new Date().toISOString() : startedAt
+    const at = returning ? serverNowIso() : startedAt
     // …and whatever this person's Bemerkung said before the row was cycled to «frei» comes back
     // with them. Only when the entry itself has none — a note still on the record always wins.
     const remembered = noteMemory.current[p.id]
@@ -94,7 +95,7 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
   }
   const markLeft = (p: Person) => {
     if (blockedAttendanceIds.has(p.id) || !isPresent(attendance[p.id])) return
-    setAttendance((cur) => (cur[p.id] ? { ...cur, [p.id]: closePresence(cur[p.id], new Date().toISOString(), p.displayName) } : cur))
+    setAttendance((cur) => (cur[p.id] ? { ...cur, [p.id]: closePresence(cur[p.id], serverNowIso(), p.displayName) } : cur))
     log('people', fillTemplate(appConfig.copy.anwesenheit.logLeft, { name: p.displayName }), 'team')
   }
   const clearAttendance = (p: Person) => {
@@ -144,7 +145,7 @@ export function useAttendanceActions({ attendance, setAttendance: setAttendanceR
     if (!e) return
     const next = note.trim() || undefined
     if ((e.note ?? undefined) === next) return
-    setAttendance((cur) => (cur[personId] ? { ...cur, [personId]: { ...cur[personId], note: next, noteAt: new Date().toISOString() } } : cur))
+    setAttendance((cur) => (cur[personId] ? { ...cur, [personId]: { ...cur[personId], note: next, noteAt: serverNowIso() } } : cur))
     // remember it too, so a row cycled to «frei» and back keeps what was written about this person
     if (next) noteMemory.current[personId] = next
     else delete noteMemory.current[personId]

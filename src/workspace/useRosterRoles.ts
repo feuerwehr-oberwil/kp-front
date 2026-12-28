@@ -20,6 +20,7 @@ import { toast } from '../lib/ui'
 import type { Entity, SymbolProps, TimelineEvent, Trupp, TruppFields, Person, AttendanceState, AttendanceEntry } from '../types'
 import type { WorkspaceMode } from './types'
 import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
+import { serverNowIso } from '../lib/serverClock'
 
 export interface UseRosterRolesInputs {
   linkedTrupps: Trupp[]
@@ -212,12 +213,12 @@ export function useRosterRoles({
         const name = rosterById.get(id)?.displayName ?? cur[id]?.displayNameSnapshot ?? id
         // being given the job opens a presence block: the alarm time for a first one, the real
         // clock for someone who had already left and is being sent out again
-        const at = intervalsOf(cur[id]).length ? new Date().toISOString() : incidentMeta.started_at
+        const at = intervalsOf(cur[id]).length ? serverNowIso() : incidentMeta.started_at
         next[id] = openPresence(cur[id], at, name)
       }
       // …stamped, so «wer ist jetzt EL» has an answer that does not depend on a sort order
       // (types · AttendanceEntry.noteAt)
-      const at = new Date().toISOString()
+      const at = serverNowIso()
       for (const id of needNote) if (next[id]) next[id] = { ...next[id], note: mergeRoleNote(next[id].note, noteOf(id)!), noteAt: at }
       return next
     })

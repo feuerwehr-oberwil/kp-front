@@ -23,10 +23,10 @@ import { handoverPartOf, krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, 
 import { liveHandoverSignature, type HandoverSignature } from '../lib/handover'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
-import { serverNowIso } from '../lib/serverClock'
+import { serverNow, serverNowIso } from '../lib/serverClock'
 import { deviceName } from '../lib/deviceName'
 import type { SignSubmit } from './SignatureSheet'
-import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { onTemplates, warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
 import { downloadLageGeojson } from '../lib/lageGeojson'
 import { thumbUrl } from '../lib/mediaUrl'
@@ -432,7 +432,8 @@ export function ReportPreflight({
     if (!checklists) return
     let alive = true
     warmTemplates().list.then((l) => { if (alive) setChecklistTemplates(l) }, () => {})
-    return () => { alive = false }
+    const stop = onTemplates(setChecklistTemplates)
+    return () => { alive = false; stop() }
   }, [checklists])
   // the Tafel's pages, one tick per kind (lib/tafelPicks), and its Skizze when it carries ink
   // (reportPdfDirect · tafelPayload). Judged on the pages as drawn, checklist problems included.
@@ -461,6 +462,8 @@ export function ReportPreflight({
     // …and LAST, so the operator's own picks beat every seed above them: what was chosen before
     // the hop to Anwesenheit/Mittel is what this Einsatz still prints (see rapportKept).
     ...(kept?.optionOverrides ?? {}),
+    // …but for a crop that followed the Lage: it follows on
+    ...(kept?.optionOverrides?.krokiView?.follow && { krokiView: null }),
   }))
   // The deviations from those seeds — the patch, not the result. Kept across the unmount so a
   // remount re-reads the live data (a Lage drawn in the meantime turns `kroki` back on) and then
@@ -760,7 +763,7 @@ export function ReportPreflight({
   // battery footgun the frozen `nowRef` exists for is not reintroduced. The hint is re-evaluated
   // whenever anything on the form moves, which is precisely when it can change.
   // one render clock for the Zeiten checks and the day columns below (lib/zeitplanFormat · incidentDays)
-  const renderNow = Date.now()
+  const renderNow = serverNow()
   // ⚠️ A LIVE clock for the day list too, for the same reason: it runs from the Alarmierung to
   // «now», and a «now» frozen when the surface mounted stops growing while the surface sits open.
   // An Einsatz that started at 23:50 and is still being written at 00:30 — the ordinary night
@@ -801,7 +804,7 @@ export function ReportPreflight({
   /** `over`: what this render's `meta` does not hold yet – the answers just given in the
    *  «Angaben fehlen noch» sheet (startOutput), written but not rendered */
   const buildDraft = (over: Partial<ReportMeta> = {}): ReportDraft => {
-    const generatedAt = new Date().toISOString()
+    const generatedAt = serverNowIso()
     return {
       meta: { ...meta, ...over }, generatedAt,
       proof: { ...proof, checkedAt: proof.checkedAt || generatedAt },
@@ -941,7 +944,7 @@ export function ReportPreflight({
   }
   const krokiFns = useSteadyFns({
     onLandscapeChange: (v: boolean) => patchOpt({ krokiLandscape: v }),
-    onViewChange: (v: KrokiView) => patchOpt({ krokiView: v }),
+    onViewChange: (v: KrokiView | null) => patchOpt({ krokiView: v }),
   })
   // is there anything on the SERVER to archive? Journal photos/recordings and Rapport-Beilagen
   // are all Media rows; blob: URLs are uploads still in flight and not fetchable as a ZIP yet
@@ -986,10 +989,11 @@ export function ReportPreflight({
     // here rather than on every pan, because «the last print's framing» is what it claims to be —
     // and a persist per map frame would be a workspace write per frame. A closed Rapport's form
     // writes nothing (`persist`), but the framing of its paper is still kept until it is signed.
-    const framing: Partial<ReportMeta> = krokiPanel && options.krokiView
+    const framing: Partial<ReportMeta> = krokiPanel
       ? {
         krokiPrint: {
-          view: options.krokiView,
+          // a crop nobody framed is not remembered: the next print follows the Lage again
+          view: options.krokiView && !options.krokiView.follow ? options.krokiView : undefined,
           at: kroki.printedAt ?? undefined,
           landscape: options.krokiLandscape,
         },
@@ -1021,7 +1025,7 @@ export function ReportPreflight({
   const setLinkDone = (id: string, done: boolean) => {
     if (!canEdit) return
     const next = { ...(metaRef.current.linksDone ?? {}) }
-    if (done) next[id] = new Date().toISOString()
+    if (done) next[id] = serverNowIso()
     else delete next[id]
     onSaveMeta({ ...metaRef.current, linksDone: Object.keys(next).length ? next : undefined })
   }

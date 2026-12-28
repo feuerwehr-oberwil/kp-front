@@ -11,7 +11,8 @@ import { activityMoments, loadReplay, stateAt, vehiclesAt, type ReplayBundle } f
 import { autoRotation, vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import type { Drawing, Entity, TimelineEvent } from '../types'
 
-export type PastScene = { entities: Entity[]; drawings: Drawing[] }
+/** `at`: the instant it shows – while the next one loads, still the one before */
+export type PastScene = { at: number; entities: Entity[]; drawings: Drawing[] }
 
 /** The instant a freshly mounted Rapport opens on: the Stand kept across the hop to Anwesenheit
  *  (useReportPlace · rapportKept) when there is one — even «live» — else the last print's. */
@@ -53,7 +54,9 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   events: TimelineEvent[]
 }) {
   const [at, setAt] = useState<number | null>(initialAt)
-  const [pastScene, setPastScene] = useState<PastScene | null>(null)
+  const [loaded, setPastScene] = useState<PastScene | null>(null)
+  // «live» shows no past Lage from the render that chose it on, so picture and stamp change together
+  const pastScene = at == null ? null : loaded
   const [busy, setBusy] = useState(false)
   const [failedAt, setFailedAt] = useState<number | null>(null)
   // WHEN anything happened, for the Stand slider's tick marks. Derived from the SAME source the
@@ -79,7 +82,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
         const bundle = await loadBundle()
         const ws = await stateAt(bundle, at)
         if (!alive) return
-        setPastScene({ entities: [...(ws?.entities ?? []), ...replayVehicles(bundle, at)], drawings: ws?.drawings ?? [] })
+        setPastScene({ at, entities: [...(ws?.entities ?? []), ...replayVehicles(bundle, at)], drawings: ws?.drawings ?? [] })
       } catch {
         if (alive) { setPastScene(null); setFailedAt(at) }
       } finally {
@@ -116,7 +119,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
     [auditMoments, events],
   )
 
-  const printedAt = at != null && pastScene ? new Date(at).toISOString() : null
+  const printedAt = pastScene ? new Date(pastScene.at).toISOString() : null
   const atFailed = at != null && failedAt === at && !busy
   return { at, setAt, busy, pastScene, moments, printedAt, atFailed }
 }

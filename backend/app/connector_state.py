@@ -63,6 +63,10 @@ def report_keep_name(incident_id: uuid.UUID) -> str:
 #: station that backs up its own way (``POST /api/system/backup``). Not in ``NAMES``: it is no connector.
 BACKUP = "backup"
 
+#: The nightly encrypted off-site backup (app/offsite_backup.py). ``detail`` holds the last set's
+#: counts and ``since``, the moment it was switched on. Not in ``NAMES``.
+OFFSITE_BACKUP = "offsite_backup"
+
 #: Every connector this table knows about, in the order a status surface reads best.
 NAMES = (DIVERA_ALARMS, TRACCAR, DIVERA_PERSONNEL, ROSTER_SNAPSHOT)
 

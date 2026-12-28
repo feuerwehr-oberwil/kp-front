@@ -5,7 +5,7 @@
 
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
-import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
+import { isOnline, noteAnswered, noteUnreached, offlineMark } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { withAuthLock } from './authLock'
 
@@ -348,13 +348,27 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
 // refresh that never reached the server (lie-fi, a cellar, a 5xx from the proxy) says nothing
 // about the session, and counting it as a refusal announced «Anmeldung abgelaufen» to a device
 // whose login was fine.
-type RefreshOutcome = 'ok' | 'refused' | 'unreachable'
+//
+// The cookies belong to the browser, not to this page: another tab may have signed in as somebody
+// else since. The refresh answers with its user, so «other» is a renewed session that is not ours, or whose
+// user it did not name.
+type RefreshOutcome = 'ok' | 'other' | 'refused' | 'unreachable'
+let account: string | null = null
+/** Whose session this page shows (lib/auth is the only writer); `null` = nobody known, no check. */
+export function setRequestAccount(userId: string | null) { account = userId; foreign = false }
+/** the cookie is another account's, and this page still shows the old one: it writes nothing */
+let foreign = false
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 function tryRefresh(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     // under the cookie lock: the service worker refreshes on a delivered push (lib/authLock)
     refreshInFlight = withAuthLock(() => rawFetch('/api/auth/refresh', { method: 'POST' }))
-      .then((r): RefreshOutcome => r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'refused' : 'unreachable')
+      .then(async (r): Promise<RefreshOutcome> => {
+        if (!r.ok) return r.status === 401 || r.status === 403 ? 'refused' : 'unreachable'
+        const user = await r.json().catch(() => null) as { id?: string } | null
+        foreign = !!account && user?.id !== account
+        return foreign ? 'other' : 'ok'
+      })
       .catch((): RefreshOutcome => 'unreachable')
       .finally(() => { refreshInFlight = null })
   }
@@ -368,6 +382,20 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
   // refresh cookie. Other auth/admin calls (failed login, refresh, wrong admin secret)
   // must not loop or get silently double-submitted.
   const isAuthPath = (path.startsWith('/api/auth/') && path !== '/api/auth/me') || path.startsWith('/api/admin/')
+  const mine = account
+  /** this write is not of the account whose cookie goes with it: its queue keeps the work */
+  const notMine = () => !isRead(init) && (foreign || (mine !== null && account !== mine))
+  if (!isRead(init) && !isAuthPath && !linkPageOwnsSession()) {
+    // the wait for the Einsatz to be created can be long, so it comes before the checks
+    const create = createFirst(path, init)
+    if (create) await create
+    // a renewal under way may bring another account's cookie; without a network it brings none
+    if (refreshInFlight && isOnline()) await refreshInFlight
+    if (notMine()) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) // AuthProvider asks who is signed in
+      return new Response(null, { status: 401 })
+    }
+  }
   let res: Response
   try {
     res = await rawFetch(path, init, timeoutMs)
@@ -392,8 +420,10 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
 
   if (res.status === 401 && !isAuthPath && !linkPageOwnsSession()) {
     const outcome = await tryRefresh()
-    if (outcome === 'ok') {
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_RESTORED_EVENT))
+    // A write of this page's user must not go out in another account's name: it keeps its 401, its
+    // queue keeps the work, and the event below makes AuthProvider ask who is signed in now.
+    if (!notMine() && (outcome === 'ok' || outcome === 'other')) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(outcome === 'ok' ? SESSION_RESTORED_EVENT : SESSION_EXPIRED_EVENT))
       try {
         res = await rawFetch(path, init, timeoutMs)
       } catch (e) {
@@ -404,7 +434,7 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
       // caller that reads a 401 as a denial would lock the offline cache (auth · denySession).
       throw networkError(null)
     } else if (typeof window !== 'undefined') {
-      // the refresh itself was refused: this session cannot be repaired from here (see
+      // the refresh was refused or is not ours: this session cannot be repaired from here (see
       // SESSION_EXPIRED_EVENT). The 401 still propagates to the caller below.
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }
@@ -592,6 +622,8 @@ export async function apiUploadRaw(path: string, form: FormData): Promise<Respon
  * push can be dropped — the offline cache remains the same-device fallback either way.
  */
 export function apiBeacon(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): void {
+  // Its caller keeps the work on the device; only a diagnosis has no copy, and it is nobody's record.
+  if ((foreign || refreshInFlight) && path.startsWith('/api/incidents/') && !linkPageOwnsSession()) return
   try {
     void rawFetch(path, {
       method,

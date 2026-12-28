@@ -1345,7 +1345,7 @@ function IncidentWorkspaceView({
   // the moment the Eintrag composer opened — used as the entry timestamp (the info was usually
   // relevant / the order given then, not when Erfassen is finally pressed)
   const composerOpenedAt = useRef<string | null>(null)
-  useEffect(() => { if (composerOpen) composerOpenedAt.current = new Date().toISOString() }, [composerOpen])
+  useEffect(() => { if (composerOpen) composerOpenedAt.current = serverNowIso() }, [composerOpen])
   // a Verlauf row can ask the plan to revisit a point; nonce makes each request distinct
   const [planFocus, setPlanFocus] = useState<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; unfold?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null>(null)
   const onPlanUnfolded = useCallback(() => setPlanFocus((f) => f && { ...f, unfold: false }), [])
@@ -1830,8 +1830,8 @@ function IncidentWorkspaceView({
   // the row media uploads and the Rapport-Beilagen — lib/useRowMediaUpload. ⚠️ The two refs go in
   // as the REF OBJECTS: rememberOneShotRef is assigned much further down, and lastCaptionStep is
   // reset by the remote hydrate above.
-  const { uploadPhotoForRow, uploadAudioForRow, addAttachments, captionAttachment, removeAttachment, swapAttachmentMedia } = useRowMediaUpload({
-    incidentId: incidentMeta.id, canWriteRecord, media, attachments, setAttachments, emit,
+  const { uploadPhotoForRow, uploadAudioForRow, completeRow, addAttachments, captionAttachment, removeAttachment, swapAttachmentMedia } = useRowMediaUpload({
+    incidentId: incidentMeta.id, canWriteRecord, media, swapPhoto, attachments, setAttachments, emit,
     rememberOneShotRef, lastCaptionStepRef: lastCaptionStep,
   })
   // Install before the media queue's passive restore effect can finish its IndexedDB read.
@@ -2427,8 +2427,9 @@ function IncidentWorkspaceView({
   })
   // the phone apps: what another app shared into this one
   const sharedIn = useSharedIn({
-    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
-    addJournal, hasRow: (id) => timeline.some((row) => row.id === id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
+    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive, loaded: journal.loaded,
+    addJournal, rowOf: (id) => timeline.find((row) => row.id === id),
+    completeRow: async (row, ...files) => await completeRow(row, ...files) && journal.stored(row.id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({

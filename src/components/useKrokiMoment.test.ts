@@ -71,6 +71,15 @@ describe('useKrokiMoment', () => {
     expect(veh?.symbolSvg).toContain('>TLF</text>')
   })
 
+  it('while the next instant loads, the picture still up keeps its own time', async () => {
+    const { result } = hook({ initialAt: AT })
+    await waitFor(() => expect(result.current.pastScene).not.toBeNull())
+    vi.mocked(stateAt).mockReturnValue(new Promise(() => {}))
+    act(() => result.current.setAt(AT + 60_000))
+    expect(result.current.busy).toBe(true)
+    expect(result.current.printedAt).toBe(new Date(AT).toISOString())
+  })
+
   // toast diet, 17.11.2026: said at the Stand row (`atFailed`, KrokiFramingPanel), not as a toast
   it('a reconstruction that fails says so and falls back to live — no caption', async () => {
     vi.mocked(stateAt).mockRejectedValue(new Error('no snapshot'))
@@ -91,6 +100,18 @@ describe('useKrokiMoment', () => {
     act(() => result.current.setAt(null))
     expect(result.current.pastScene).toBeNull()
     expect(loadReplay).toHaveBeenCalledTimes(1)
+  })
+
+  it('no render shows the past Lage without its time', async () => {
+    const seen: [boolean, string | null][] = []
+    const { result } = renderHook(() => {
+      const kroki = useKrokiMoment({ incidentId: 'inc-1', startedAt: '2026-10-24T20:00:00Z', initialAt: AT, shown: false, events: NO_EVENTS })
+      seen.push([!!kroki.pastScene, kroki.printedAt])
+      return kroki
+    })
+    await waitFor(() => expect(result.current.pastScene).not.toBeNull())
+    act(() => result.current.setAt(null))
+    expect(seen.filter(([past, stamp]) => past !== !!stamp)).toEqual([])
   })
 
   // A Rapport reopened on a kept Stand with the Kroki on screen asks for the bundle from both

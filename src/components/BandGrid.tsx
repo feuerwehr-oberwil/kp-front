@@ -30,6 +30,7 @@ import { ShiftConflictNotice } from './ShiftConflictNotice'
 import { Button, IconButton } from './Button'
 import { ONE_LINE } from '../lib/fieldKeys'
 import s from './BandGrid.module.css'
+import { serverNow } from '../lib/serverClock'
 
 const clock = (iso: string): string => {
   const d = new Date(iso)
@@ -214,7 +215,7 @@ function BandSheet({ band, bands, startedAt, onCreate, onSave, onRemove, onClose
   // One clock, read once as the sheet opens — the same lazy-initialiser pattern the Presence sheet
   // uses. The grid has nothing that moves, so it carries no ticking hook to borrow a «now» from,
   // and reading the wall clock during render would re-draft the times on every keystroke.
-  const [openedAt] = useState(() => Date.now())
+  const [openedAt] = useState(() => serverNow())
   const [draft] = useState(() => band ?? draftBand(bands, openedAt, startedAt, appConfig.shifts.defaultHours))
   const [label, setLabel] = useState(band?.label ?? '')
   const [from, setFrom] = useState(draft.from)

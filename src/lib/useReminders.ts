@@ -4,6 +4,7 @@ import { deriveReminders, isDue, type OpenReminder } from './reminders'
 import { chime, notify } from './alarm'
 import { useNotices } from './native/notices'
 import type { UndoTimeline } from './undoTimeline'
+import { serverNow } from './serverClock'
 
 /** payload App turns into an appended timeline row (keeps all timeline writes in one place) */
 export interface ReminderEvent {
@@ -151,7 +152,7 @@ export function useReminders(
   // before the change keep 'clock' and still classify as Pendenz: they carry a `reminder`, which
   // `journalArea` answers long before it looks at the icon.
   const snooze = useCallback((r: OpenReminder, mins: number) => {
-    const dueAt = new Date(Date.now() + mins * 60_000).toISOString()
+    const dueAt = new Date(serverNow() + mins * 60_000).toISOString()
     onEvent({
       icon: 'bell',
       text: copy.snoozeLog.replace('{mins}', String(mins)).replace('{text}', r.text),
@@ -196,9 +197,9 @@ export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt 
   // ALSO recompute the instant the app resumes (visibility/focus): a device backgrounded or locked
   // throttles/pauses timers, so a reminder that came due while away would otherwise surface up to
   // 10s late in-app — recompute on resume so an overdue reminder is shown immediately at 3am.
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => serverNow())
   useEffect(() => {
-    const tick = () => setNow(Date.now())
+    const tick = () => setNow(serverNow())
     const id = setInterval(tick, 10_000)
     const onResume = () => { if (!document.hidden) tick() }
     document.addEventListener('visibilitychange', onResume)

@@ -11,6 +11,7 @@ import { newId } from './ids'
 import { currentLineFor, mittelKey } from './mittel'
 import type { MittelDraft } from './mittel'
 import type { MittelEntry, TimelineEvent } from '../types'
+import { serverNowIso } from './serverClock'
 
 /** How long a Mittel count has to sit still before it earns its Verlauf line. One ±burst is
  *  one act of recording, not one act per tap. */
@@ -64,7 +65,7 @@ export function useMittelActions({ mittel, setMittel, authorName, log }: MittelA
     if (unchanged) return // → no event, no Verlauf row
     // (Retablierung status retired 2026-07-14 — old entries keep their stored status,
     // new events simply don't carry one; cleanup/defects live outside the system.)
-    const at = new Date().toISOString()
+    const at = serverNowIso()
     // ⚠️ newId, not `m${Date.now()}-${c.length}`: two devices holding the same list length minted
     // the same id in one millisecond, and the merge (by id) folded two materials into one (24.09.2026)
     setMittel((c) => [...c, { id: newId('m'), ...probe, menge, note, stock, deleted, at, by: authorName || undefined }])
