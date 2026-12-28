@@ -207,3 +207,9 @@ async def test_an_attach_during_a_poll_goes_through_and_so_does_the_poll(
         rows = (await db.execute(select(JournalEntry.row_json).where(JournalEntry.incident_id == inc_id))).scalars()
         texts = " ".join(str(r) for r in rows)
         assert "Nachalarm gross" in texts and "Alarm aktualisiert" in texts
+
+
+def test_a_polled_alarm_with_a_position_that_is_not_wgs84_is_kept():
+    item = {"id": 77, "title": "Brand", "address": "Bachweg 17", "lat": 1267000.0, "lng": 2608000.0}
+    [alarm] = divera_mod.parse_alarms_response({"success": True, "data": {"items": {"77": item}}})
+    assert (alarm.id, alarm.lat, alarm.lng) == (77, None, None)

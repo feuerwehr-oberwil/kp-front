@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -759,15 +759,41 @@ class VehicleSampleOut(BaseModel):
     device_name: str | None = None
 
 
+class AlarmPosition(BaseModel):
+    """The position every alarm sender may give (Divera, `POST /api/alarms`, FireHub).
+
+    One that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position: the alarm comes
+    in and its address sets the pin. Refused or passed on to the database, it kept the alarm out.
+    """
+
+    lat: float | None = None
+    lng: float | None = None
+
+    @field_validator("lat", "lng", mode="wrap")
+    @classmethod
+    def _unreadable_is_nan(cls, v: Any, handler: ValidatorFunctionWrapHandler) -> float | None:
+        """An empty string, a text or a bool is a wrong value, not a missing one: `_only_wgs84` drops it."""
+        try:
+            return float("nan") if isinstance(v, bool) else handler(v)
+        except ValidationError:
+            return float("nan")
+
+    @model_validator(mode="after")
+    def _only_wgs84(self) -> Self:
+        # written so that NaN, which compares false, is out too
+        if not (abs(self.lat or 0) <= 90 and abs(self.lng or 0) <= 180):
+            logger.warning("Alarm position is not WGS84, ignored")  # no values: they name the scene
+            self.lat = self.lng = None
+        return self
+
+
 # --- Divera ------------------------------------------------------------------------
-class DiveraWebhookPayload(BaseModel):
+class DiveraWebhookPayload(AlarmPosition):
     id: int
     number: str | None = None
     title: str = ""
     text: str | None = None
     address: str | None = None
-    lat: float | None = None
-    lng: float | None = None
     ts_create: int | None = None
     ts_update: int | None = None
 
@@ -810,7 +836,7 @@ class DiveraEmergencyOut(BaseModel):
     taken_incident_id: uuid.UUID | None = None
 
 
-class DiveraTakeBody(BaseModel):
+class DiveraTakeBody(AlarmPosition):
     """Optional EL corrections applied when taking a pool alarm into an incident.
 
     All fields optional: an empty body takes the alarm verbatim (backwards-compatible),
@@ -823,8 +849,6 @@ class DiveraTakeBody(BaseModel):
     priority: str | None = None
     text: str | None = None
     address: str | None = None
-    lat: float | None = None
-    lng: float | None = None
 
 
 # --- Generic alarm intake -------------------------------------------------------------
@@ -842,7 +866,7 @@ class DiveraTakeBody(BaseModel):
 RESERVED_ALARM_SOURCES = {"divera", "feld", "intake", "manual", "migrated", "operator", "training"}
 
 
-class AlarmIn(BaseModel):
+class AlarmIn(AlarmPosition):
     """Generic alarm-intake payload (`POST /api/alarms`) for non-Divera alerting systems.
 
     `source` names the sender (a short slug, one per upstream system); `source_id` is the
@@ -865,8 +889,6 @@ class AlarmIn(BaseModel):
     title: str = Field(min_length=1, max_length=1000)
     text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
     address: str | None = Field(default=None, max_length=255)
-    lat: float | None = None
-    lng: float | None = None
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
@@ -923,7 +945,7 @@ class AlarmOut(BaseModel):
 # of 2026-08), mapped onto the provider-neutral AlarmIn above. See docs/ALARM-INTEGRATIONS.md.
 
 
-class FireHubOperation(BaseModel):
+class FireHubOperation(AlarmPosition):
     """The ``operation`` object of a FireHub webhook.
 
     Field names mirror FireHub's camelCase JSON via aliases. ``extra="ignore"`` so fields
@@ -946,11 +968,8 @@ class FireHubOperation(BaseModel):
     # composed from street + city, degrading to street-only during the rollout window.
     city: str | None = None
     created: datetime | None = None
-    # NOT sent by FireHub today (no coordinates). Declared as optional so the day Tercero adds
-    # them they flow straight through; until then they stay None and the map pin is geocoded
-    # downstream from the address (or left unplaced).
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lng: float | None = Field(default=None, ge=-180, le=180)
+    # FireHub sends no `lat`/`lng` today. The day Tercero adds them they flow straight through;
+    # until then the map pin is geocoded downstream from the address (or left unplaced).
 
 
 class FireHubTrigger(BaseModel):

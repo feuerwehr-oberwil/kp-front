@@ -22,7 +22,9 @@ from sqlalchemy import select
 from app import connector_state
 from app.alarms import auto_archive_sweep
 from app.config import settings
+from app.geocode import _parse
 from app.models import ConnectorState, DeploymentConfig, DiveraEmergency, Incident, JournalEntry
+from app.schemas import DiveraTakeBody
 
 PAYLOAD = {
     "source": "leitstelle",
@@ -462,6 +464,75 @@ async def test_intake_zero_coordinate_falls_back_to_geocoder(client, alarm_secre
     inc = (await db_session.execute(select(Incident).where(Incident.source_ref == "E-2026-0999"))).scalar_one()
     assert float(inc.lat) == 47.524
     assert float(inc.lng) == 7.570
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        "2608000.0, 1267000.0",
+        "1267000.0, 2608000.0",
+        "47.5, 200.0",
+        "NaN, 7.5",
+        "Infinity, 7.5",
+        '"", 7.5',
+        '"unbekannt", ""',
+        "true, 7.5",
+    ],
+)
+@pytest.mark.parametrize("door", ["alarms", "divera", "firehub"])
+async def test_a_position_that_is_not_wgs84_costs_no_alarm(
+    client, alarm_secret, db_session, monkeypatch, door, position
+):
+    """Swiss grid metres did not fit the column (500), FireHub refused them (422): no Einsatz either
+    way. The alarm comes in, and the address sets the pin."""
+
+    async def fake_geocode(_addr):
+        return (47.524, 7.570)
+
+    monkeypatch.setattr("app.alarms.geocode", fake_geocode)
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    lat, lng = position.split(", ")
+    url, body = {
+        "alarms": ("/api/alarms?secret=alarm-secret-123", '{"title": "Brand", "address": "Bachweg 17", %s}'),
+        "divera": (
+            "/api/divera/webhook?secret=hook-secret-123",
+            '{"id": 77, "title": "Brand", "address": "Bachweg 17", %s}',
+        ),
+        "firehub": (
+            "/api/firehub/webhook?secret=alarm-secret-123",
+            '{"operation": {"opsID": 77, "title": "Brand", "street": "Bachweg 17", %s}, "trigger": {"action": "start"}}',
+        ),
+    }[door]
+    # by hand: `json=` refuses NaN, a sender's JSON does not
+    r = await client.post(
+        url, content=body % f'"lat": {lat}, "lng": {lng}', headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code in (200, 201), r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (float(inc.lat), float(inc.lng)) == (47.524, 7.570)
+
+
+def test_a_broken_address_answer_is_no_hit():
+    """A place without a usable position must not stop the alarm that asked for it."""
+    places = [("unknown", 7.5), (1267000.0, 2608000.0), (None, 7.5), (47.524, 7.570)]
+    hits = _parse([{"attrs": {"label": "Bachweg 17", "lat": lat, "lon": lng}} for lat, lng in places])
+    assert [(h.lat, h.lng) for h in hits] == [(47.524, 7.570)]
+
+
+async def test_a_broken_address_lookup_costs_no_alarm(client, alarm_secret, db_session, monkeypatch):
+    async def broken(_addr):
+        raise TypeError("unhashable type: 'list'")
+
+    monkeypatch.setattr("app.alarms.geocode", broken)
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={"title": "Brand", "address": "Bachweg 17"})
+    assert r.status_code == 201, r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (inc.address, inc.lat, inc.lng) == ("Bachweg 17", None, None)
+
+
+def test_a_take_ignores_a_position_that_is_not_wgs84():
+    body = DiveraTakeBody(title="Brand", lat=1267000.0, lng=2608000.0)
+    assert (body.title, body.lat, body.lng) == ("Brand", None, None)
 
 
 async def test_intake_rejects_reserved_sources(client, alarm_secret):
