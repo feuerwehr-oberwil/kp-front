@@ -1,6 +1,7 @@
 """The off-site backup end to end, with the real pg_dump, age, pg_restore and psql. No network.
 
-seed → first night → second night (only the new file goes up) → delete the source → refuse the
+seed → first night → second night (only the new file goes up) → a cut object list deletes nothing,
+a whole one lets the expired set go → delete the source → refuse the
 wrong key, missing, cut and foreign files → restore into an empty target → compare every row and
 file → refuse a target that is in use. ``scripts/offsite-drill.sh`` runs it in the backend image
 against a throwaway PostgreSQL. ``--big <GB>`` instead backs up that much and prints the peak memory.
@@ -85,6 +86,32 @@ async def drill(scratch: Path, key: Path) -> None:
     expect(sum(int(r.split()[0]) for r in rows_before.values()) > 0, "the source is not empty")
     encrypted = [p for p in sharepoint.root.rglob("*") if p.is_file() and p.suffix != ".txt"]
     expect(all(p.read_bytes().startswith(b"age-encryption.org/v1") for p in encrypted), "every upload is encrypted")
+
+    expired = sharepoint.root / f"{APP}_2020-01-02T011700Z"
+    for path in list(sharepoint.root.glob(f"{first['set']}.*")):
+        shutil.copy(path, path.with_name(path.name.replace(first["set"], expired.name)))
+    unneeded = sharepoint.root / f"{APP}-files" / f"{'0' * 64}.age"
+    unneeded.write_bytes(b"age-encryption.org/v1 no set names this")
+    [kept] = sharepoint.root.glob(f"{first['set']}.objects.txt")
+    whole_list = kept.read_bytes()
+    kept.write_bytes(whole_list[: len(whole_list) // 2])
+    stored_before = {p for p in sharepoint.root.rglob("*") if p.is_file()}
+    async with sharepoint.client as client:
+        await asyncio.sleep(1.1)
+        third = await run_backup(source, sessions, client)
+        lost = stored_before - {p for p in sharepoint.root.rglob("*") if p.is_file()}
+        expect(
+            "not whole" in third["cleanupError"] and not lost, "a cut object list: nothing is deleted, and it says so"
+        )
+        kept.write_bytes(whole_list)
+        await asyncio.sleep(1.1)
+        second = await run_backup(source, sessions, client)
+    lost = stored_before - {p for p in sharepoint.root.rglob("*") if p.is_file()}
+    gone = {p.name.split(".")[0] for p in lost - {unneeded}}
+    expect(
+        second["cleanupError"] is None and unneeded in lost and gone == {expired.name},
+        "with the whole list only the expired set and the unneeded file go",
+    )
 
     async with source.connect() as db:
         await db.execution_options(isolation_level="AUTOCOMMIT")

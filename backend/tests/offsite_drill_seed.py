@@ -18,7 +18,7 @@ async def seed(sessions: async_sessionmaker[AsyncSession], night: int) -> None:
     async with sessions() as db:
         if night == 1:
             incident = Incident(
-                title="Brand «Bäckerei»\n\\. '; SET transaction_timeout = 0;", status="offen", source="manual"
+                title="Brand «Bäckerei»\n\\. '; SET transaction_timeout = 0;", status="abgeschlossen", source="manual"
             )
             plan = ReferenceDataset(id="plan:1:modul1", kind="pdf", storage_key="plans/1/modul1.pdf")
             storage.put_bytes("plans/1/modul1.pdf", b"%PDF-1.7 plan " * 1_000_000)

@@ -148,23 +148,23 @@
       "files": [
         {
           "path": "backend/app/offsite_store.py",
-          "sha256": "763dc5ec6ed9471b65b4b4bea74b87f84e2d0909ffd8c7ce8f57e23ac019e3c1"
+          "sha256": "dcec104593b2f0fb50a51550ce3bb132ee3942d1fbb2b92889f5dae43e3a8da6"
         },
         {
           "path": "backend/app/offsite_restore.py",
-          "sha256": "e1ae079fd4806a3472ca2549b1b48b93ad2b39daf188ce2e52c3b4b2a6fd2940"
+          "sha256": "15413abe9eb7d15fe54a88a007f162a792daf2bfe74c91e7d7a4422d36da30f6"
         },
         {
           "path": "backend/tests/test_offsite_store.py",
-          "sha256": "0ea4bda9c37267ae3cf5814505a29525ff0255467e17f4a1fda52b6db45392f2"
+          "sha256": "93df0e18240b355694d19dc5c4f9519bff083e70e544a781584e11398fd0f3bf"
         },
         {
           "path": "backend/tests/offsite_fake.py",
-          "sha256": "7e6a4aa17006c0d353ad6165b636c1fb432588fef76f927e800d1e4f68a4c665"
+          "sha256": "bbc2c429b8f0537df8a6c665ea1654368c698d62892b8879a5ecd12f4a982287"
         },
         {
           "path": "backend/tests/offsite_drill.py",
-          "sha256": "a832f1ae05e4e3315e4541d8de946f3cf0679302a90a57126e889237f7c3a577"
+          "sha256": "f0628210c11e8b155b02e0ea237919562dd3a491f5b251fd2747654f0c1a3ee3"
         },
         {
           "path": "scripts/offsite-drill.sh",
