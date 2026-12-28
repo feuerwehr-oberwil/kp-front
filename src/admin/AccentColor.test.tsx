@@ -28,7 +28,7 @@ import { appConfig } from './adminAppConfig'
 const C = appConfig.copy.admin.identity
 
 const swatch = () => document.querySelector<HTMLInputElement>('input[type=color]')!
-const box = () => document.querySelector<HTMLInputElement>('.adm-input-mono')!
+const box = () => document.querySelector<HTMLInputElement>('.adm-color-text')!
 const type = (value: string) => act(async () => { fireEvent.change(box(), { target: { value } }) })
 
 /** `identity.accentColor` of the most recent PUT body. */

@@ -111,7 +111,7 @@ function ModuleSheet({ onNavigate }: { onNavigate: (id: string) => void }) {
       {/* how long a completed visit may still be corrected (owner, 20.10.2026); the SERVER
           enforces it — empty is «never lock», never «lock at once» */}
       <SettingRow label={T.lockHours} tip={T.lockHoursTip}>
-        <input className="adm-input" type="number" min={LOCK.min} max={LOCK.max} step={1}
+        <input className="adm-input adm-input-num" type="number" min={LOCK.min} max={LOCK.max} step={1}
           value={typeof ov.lockAfterHours === 'number' ? ov.lockAfterHours : ov.lockAfterHours === null ? '' : DEFAULT_VISIT_LOCK_HOURS}
           onChange={(e) => {
             const raw = e.target.value.trim()

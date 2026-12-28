@@ -51,7 +51,7 @@ describe('map.objectCategories — the plan modules of a colour rule', () => {
   it('holds each module glob to 60 characters', async () => {
     await mount(<ObjectCategoriesCard />, M.catAdd)
     await type(box(M.catNamePlaceholder), 'Photovoltaik')
-    await type(box(M.catModulesPlaceholder), `modul5-pv*, ${'m'.repeat(70)}`)
+    await type(box(M.catModulesAny), `modul5-pv*, ${'m'.repeat(70)}`)
     await settle()
     expect(sent()?.map?.objectCategories?.[0]?.match?.modules).toEqual(['modul5-pv*', 'm'.repeat(60)])
   })
@@ -59,7 +59,7 @@ describe('map.objectCategories — the plan modules of a colour rule', () => {
   it('cuts by character, never through one', async () => {
     await mount(<ObjectCategoriesCard />, M.catAdd)
     await type(box(M.catNamePlaceholder), 'Photovoltaik')
-    await type(box(M.catModulesPlaceholder), `${'m'.repeat(59)}🚒x`)
+    await type(box(M.catModulesAny), `${'m'.repeat(59)}🚒x`)
     await settle()
     expect(sent()?.map?.objectCategories?.[0]?.match?.modules).toEqual([`${'m'.repeat(59)}🚒`])
   })
@@ -83,7 +83,7 @@ describe('a row held for its length names the limit', () => {
       await waitFor(() => expect(storedLine(M.catModules, 60)).not.toBeNull())
       expect(line(M.catModules, 60)).toBeNull()
       // …also beside another reason the edit gives the rule, once the glob fits
-      await type(screen.getByPlaceholderText(M.catModulesPlaceholder), 'm'.repeat(60))
+      await type(screen.getByPlaceholderText(M.catModulesAny), 'm'.repeat(60))
       expect(storedLine(M.catModules, 60)).toBeNull()
       await type(screen.getByLabelText(M.catColorHex), 'rot')
       expect(screen.getByText(M.catBadColor)).toBeTruthy()
@@ -113,7 +113,7 @@ describe('a stored row past its bound stays in the save', () => {
     const long = { id: 'pv', label: 'Photovoltaik', color: '#f59e0b', match: { modules: ['m'.repeat(61)] } }
     const ok = { id: 'rest', label: 'Rest', color: '#64748b', match: { kinds: ['objekt'] } }
     const names = () => screen.getAllByPlaceholderText(M.catNamePlaceholder)
-    const modules = () => screen.getAllByPlaceholderText(M.catModulesPlaceholder)[0] as HTMLInputElement
+    const modules = () => screen.getAllByPlaceholderText(M.catModulesAny)[0] as HTMLInputElement
     beforeEach(() => { apiGet.mockResolvedValue(structuredClone({ ...STATION, map: { objectCategories: [long, ok] } })) })
 
     it('keeps the stored rule through an edit of another one', async () => {

@@ -128,7 +128,7 @@ describe('map.geocoder — without these two, address search is national', () =>
 
   it('derives a box from the configured centre, because nobody knows their own by heart', async () => {
     await open()
-    await act(async () => { fireEvent.click(screen.getByText(M.bboxFromCenter)) })
+    await act(async () => { fireEvent.click(screen.getByText(M.bboxFromCenterShort)) })
     await settle()
     const box = String(sent()?.map.geocoder.bboxLv95).split(',').map(Number)
     expect(box).toHaveLength(4)

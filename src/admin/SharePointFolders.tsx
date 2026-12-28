@@ -32,12 +32,12 @@ export function SharePointFolders({ sources, onChange }: {
 
   return (
     <SettingsSheet title={C.folders} caption={C.foldersHint}>
-      <SettingRow label={C.site} span>
+      <SettingRow label={C.site}>
         <input className="adm-input" type="url" value={site} placeholder={C.sitePlaceholder}
           onChange={(e) => writeSite(e.target.value)} />
       </SettingRow>
       {AREAS.map((area) => (
-        <SettingRow key={area} label={names[area] ?? area} span>
+        <SettingRow key={area} label={names[area] ?? area}>
           <input className="adm-input" value={sources.find((s) => s.area === area)?.path ?? ''} disabled={!site.trim()}
             placeholder={C.folderPlaceholder} onChange={(e) => writeFolder(area, e.target.value)} />
         </SettingRow>
