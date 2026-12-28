@@ -734,13 +734,82 @@ container is still running before removing it**; the scripts never steal a lock 
   backup. Coordinated capture requires running `uv run python -m app.backup` in an environment
   with both the deployment database connection and its mounted storage volume; its stdout is
   a transport tar containing `db.sql.gz` and `storage.tar.gz`. Transfer and verify both off-host.
-  The Compose scheduling script does not manage Railway volumes. Automatic pre-migration dumps
+  The Compose scheduling script does not manage Railway volumes; the encrypted off-site backup below
+  runs inside the app and covers both halves. Automatic pre-migration dumps
   (§5) are an additional database-only safety copy, not a substitute for the paired backup.
 - Single-instance isolation means **all your station's data is in your DB** – strong story for
   cantonal data-protection. If you process personal/operational data, follow your canton's DSG
   guidance. Minimum operational stance for an internal station release: keep exports and database
   backups access-controlled, document who can restore them, and define how long incident records,
   roster data, GPS traces, uploaded plans, photos, and audio notes are retained.
+
+### Encrypted off-site backup to SharePoint
+
+Optional, off by default, and the only backup here that leaves the machine without a host script. It
+is also the scheduled backup for a managed host such as Railway. Every night the app dumps the
+database, encrypts it and uploads it into one SharePoint folder, with every file that is not there yet.
+
+- **What is kept:** the backups of the last 30 days and the first one of each month for a year. A file
+  that was deleted in the app leaves the backup when the last kept night that needs it expires.
+- **Who can read it:** only the holder of the private key. The server holds the public key and cannot
+  read its own backups. Whoever may open the folder sees dates, sizes and random names.
+- **When it runs:** at 01:17, 02:17, 03:17 and 04:17 (Europe/Zurich), until one succeeded. The first
+  night copies all files, one at a time; what a night does not finish, the next one continues. While
+  an Einsatz runs, more than 200 MB of new files wait; a normal night goes through.
+- **When it fails:** `/admin` → System shows the last backup. After two days without a success,
+  «Braucht Aufmerksamkeit» lists it and the heartbeat monitor (§5) reports the station as failed.
+- **Where it never runs:** a staging copy, a Railway environment that is not named `production`, a
+  development machine and the public demo, whatever their settings say.
+- **What it needs:** temporary space on the storage volume for the encrypted dump and the largest file.
+- ⚠️ `SECRET_KEY` is not in it (see below).
+
+**Set it up**, once:
+
+1. Create the key pair on your own computer: `age-keygen -o kp-front-backup.txt`. The file holds the
+   private key: store it in the password manager and on paper, and never on the server. **Without it
+   every backup is worthless.** The line `# public key: age1…` is the setting `…_AGE_RECIPIENT`.
+2. Create a folder for the backups in SharePoint that only the responsible persons can open. The app
+   makes its own subfolder. KP Rück can use the same folder.
+3. In Entra, register an app for this purpose only, with the Microsoft Graph **application**
+   permission `Files.SelectedOperations.Selected` and admin consent, and a client secret. Note the
+   secret's expiry date: the backup stops on it.
+4. Grant this app the role `write` on that one folder. An administrator sends
+   `POST /drives/{drive-id}/items/{folder-id}/permissions` with
+   `{"roles": ["write"], "grantedToV2": {"application": {"id": "<client id>"}}}`, for example in
+   Graph Explorer. The same drive id and folder id are the settings below.
+5. Set all six variables and restart. A half-set group stops the start and names what is missing.
+   `OFFSITE_BACKUP_TENANT_ID`, `OFFSITE_BACKUP_CLIENT_ID`, `OFFSITE_BACKUP_CLIENT_SECRET`,
+   `OFFSITE_BACKUP_DRIVE_ID`, `OFFSITE_BACKUP_FOLDER_ID`, `OFFSITE_BACKUP_AGE_RECIPIENT`.
+6. The next morning, check `/admin` → System, then **do one restore** as below before you rely on it.
+
+The app may also delete in this folder, because it removes expired backups. SharePoint keeps deleted
+files in its recycle bin for 93 days, so a stolen app secret does not end every copy at once.
+
+**Restore.** The target must be empty: a new database without tables and an empty storage directory.
+The script refuses anything else.
+
+1. Copy the whole backup folder, the subfolder `kp-front-files` included, to the machine that restores
+   (OneDrive sync, or «Download» in the browser and unpack it). Put the private key file beside it.
+2. Prove the backup first. This changes nothing:
+
+   ```bash
+   docker run --rm -v /path/to/copy:/backup:ro -v /path/to/keys:/keys:ro -v /path/to/new-storage:/storage \
+     ghcr.io/feuerwehr-oberwil/kp-front:<tag> \
+     .venv/bin/python -m app.offsite_restore --app kp-front --folder /backup \
+     --key /keys/kp-front-backup.txt --storage /storage --check
+   ```
+
+3. Run it again without `--check` and with the target: `-e RESTORE_DATABASE_URL` (exported before, so
+   the password is in no command line). `--set <name>` takes an older night than the newest.
+4. It checks every file against its checksum, restores the database in one transaction and compares the
+   number of rows of every table. A wrong key, a missing file or a cut file stops it, and the target
+   stays as it was. Both directories must be readable, and `/storage` writable, for uid 10001, the
+   user of the image. For a volume that this machine cannot mount, restore into a local directory and
+   copy its content there.
+5. Start the app with the **same `SECRET_KEY`** as before, log in, open an Einsatz and its photos.
+
+`scripts/offsite-drill.sh <image>` runs the whole way with example data and without SharePoint; the
+weekly restore drill includes it.
 
 ### Rolling back across a schema upgrade
 

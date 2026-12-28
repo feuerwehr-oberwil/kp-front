@@ -17,7 +17,10 @@ on:
       - "scripts/backup.sh"
       - "scripts/restore.sh"
       - "scripts/lib.sh"
+      - "scripts/offsite-drill.sh"
       - "backend/app/backup.py"
+      - "backend/app/offsite_*.py"
+      - "backend/tests/offsite_*.py"
       - "backend/app/storage.py"
       - "backend/alembic/versions/**"
       - "docker-compose.yml"
@@ -112,6 +115,9 @@ jobs:
             -H 'Content-Type: application/json' -d "{\"user_id\":\"$DRILL_USER\",\"pin\":\"000000\"}"
           curl -fsS -b /tmp/copy.jar -o /tmp/copy.photo "http://localhost:8001/api/media/$DRILL_MEDIA"
           cmp /tmp/source.photo /tmp/copy.photo
+
+      - name: The encrypted off-site backup, out and back
+        run: ./scripts/offsite-drill.sh "$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -aq app)")"
 
       - name: Container logs (on failure)
         if: failure()
