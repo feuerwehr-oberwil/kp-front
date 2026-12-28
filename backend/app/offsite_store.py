@@ -474,7 +474,8 @@ async def upload_set(
 
     ``files``: a tree that does not change during the run and was pinned AFTER the dump. A
     file the dump names that is gone at the source is reported and does not stop
-    the backup of everything else; all of them gone means the storage is not there.
+    the backup of everything else. An empty storage means a volume that is not mounted: the database
+    is saved, nothing expires, and the night is no success.
     """
     started = time.monotonic()
     now = datetime.datetime.now(datetime.UTC)
@@ -482,9 +483,8 @@ async def upload_set(
     described = await asyncio.to_thread(describe_files, files, index, target.recipient)
     missing = sorted(dump.named - described.keys())
     if missing:
-        if len(missing) == len(dump.named):
-            raise BackupError("not one of the files the database names is in the storage – is the volume mounted?")
-        logger.error("Off-site backup: %d file(s) the database names are not in the storage", len(missing))
+        shown = ", ".join(missing[:20]) + (" …" if len(missing) > 20 else "")
+        logger.error("Off-site backup: %d file(s) the database names are not in the storage: %s", len(missing), shown)
 
     folder = Folder(client, target)
     store = await folder.subfolder(f"{app}-files")
@@ -526,6 +526,8 @@ async def upload_set(
     }
     await upload_bytes("manifest.age", json.dumps(manifest).encode(), encrypted=True)
     await folder.upload(f"{prefix}.dump.age", dump.path)
+    if missing and not described:
+        raise BackupError("only the database was saved, the storage is empty – is the volume mounted?")
     cleanup_error = None
     try:
         await expire(folder, app, store, now.date())

@@ -16,7 +16,7 @@ from app import offsite_restore, offsite_store
 from app.offsite_store import BackupError, Dump, Target, backup_sets, expired_sets, object_name, upload_set
 from tests.offsite_fake import DRIVE, FOLDER, SECRET, FakeSharePoint
 
-APP = "kp-test"
+APP = "kp-front"
 PUBLIC = "age1" + "q" * 58
 TARGET = Target("tenant", "client", SECRET, DRIVE, FOLDER, PUBLIC)
 PARTS = {"dump.age", "manifest.age", "objects.txt"}
@@ -230,11 +230,19 @@ async def test_a_running_einsatz_pauses_a_large_first_copy_but_not_a_days_photos
     assert (await night({"small": b"y", "photo": b"z" * 9}, busy=True))["uploadedFiles"] == 2
 
 
-async def test_a_file_missing_at_the_source_is_reported_and_an_absent_volume_refused(night, folder, caplog):
+async def test_a_file_missing_at_the_source_is_named_and_the_backup_is_made(night, folder, caplog):
     assert (await night({"a": b"A"}, named={"a", "lost"}))["missingFiles"] == 1
-    assert "1 file(s) the database names" in caplog.text
+    assert "1 file(s) the database names are not in the storage: lost" in caplog.text
+
+
+async def test_an_empty_storage_still_saves_the_database_but_is_no_success(night, folder):
+    """A volume that is not mounted: the old files must not expire from it either."""
+    await night({"a": b"A"})
+    _age_sets(folder, offsite_store.KEEP_MONTHLY_DAYS + 1)
     with pytest.raises(BackupError, match="is the volume mounted"):
-        await night({}, named={"a", "lost"})
+        await night({}, named={"a"})
+    assert list(backup_sets(APP, folder.names()).values()) == [PARTS, PARTS]
+    assert len(folder.names(f"{APP}-files")) == 1
 
 
 async def test_no_secret_reaches_the_log_or_an_error(night, folder, caplog, waits, monkeypatch):
@@ -299,6 +307,21 @@ async def test_every_file_comes_back_byte_for_byte(night, folder, key, tmp_path)
     await night(files)
     out = _unpack(folder, key, tmp_path)
     assert {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()} == files
+
+
+async def test_a_backup_with_missing_files_names_them_and_is_no_plain_success(
+    night, folder, key, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(offsite_restore, "unpack_database", lambda *given: tmp_path / "db.sql")
+    given = f"x --app {APP} --folder {folder.root} --key {key} --storage {tmp_path / 'target'} --check"
+    monkeypatch.setattr("sys.argv", given.split())
+    await night({"a": b"A"})
+    assert offsite_restore.main() == 0
+    _age_sets(folder, 1)
+    await night({"a": b"A"}, named={"a", "gone/1.jpg", "gone/2.jpg"})
+    assert offsite_restore.main() == 3
+    said = capsys.readouterr().err
+    assert "2 files" in said and "gone/1.jpg" in said and "gone/2.jpg" in said
 
 
 async def test_the_wrong_key_a_missing_a_cut_and_a_swapped_file_are_refused(night, folder, key, tmp_path):

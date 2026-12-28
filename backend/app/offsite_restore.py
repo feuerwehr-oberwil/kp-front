@@ -31,6 +31,10 @@ from .offsite_store import PARTS, BackupError, backup_sets, libpq_target, sha256
 _NEWER_SETTING = b"SET transaction_timeout = 0;\n"
 
 
+#: Exit code: everything in the backup is good, but the database names files it never had.
+INCOMPLETE = 3
+
+
 def _run(command: list[str], what: str, environment: dict[str, str] | None = None) -> str:
     # Fixed executables, argv without a shell.
     result = subprocess.run(command, capture_output=True, env=environment, stdin=subprocess.DEVNULL)  # noqa: S603
@@ -167,7 +171,8 @@ def _private_directory(storage: Path) -> Iterator[Path]:
 
 def restore(
     *, app: str, folder: Path, key: Path, storage: Path, database_url: str, wanted: str | None, check_only: bool
-) -> str:
+) -> tuple[str, list[str]]:
+    """Returns what was done, and the files the database names that the backup never had."""
     name = choose_set(folder, app, wanted)
     storage.mkdir(parents=True, exist_ok=True)
     if not check_only:
@@ -187,8 +192,7 @@ def restore(
     size = sum(file["size"] for file in manifest["files"].values())
     lines = [f"{done}: {name}", f"{sum(tables.values())} rows in {len(tables)} tables"]
     lines.append(f"{len(manifest['files'])} files, {size} bytes, every checksum equal")
-    lines += [f"already missing when the backup was made: {path}" for path in manifest["missing"]]
-    return "\n".join(lines)
+    return "\n".join(lines), manifest["missing"]
 
 
 def main() -> int:
@@ -205,20 +209,23 @@ def main() -> int:
         parser.error("set RESTORE_DATABASE_URL to the empty target database")
     os.umask(0o077)
     try:
-        print(
-            restore(
-                app=given.app,
-                folder=given.folder,
-                key=given.key,
-                storage=given.storage,
-                database_url=database_url,
-                wanted=given.wanted,
-                check_only=given.check,
-            )
+        done, missing = restore(
+            app=given.app,
+            folder=given.folder,
+            key=given.key,
+            storage=given.storage,
+            database_url=database_url,
+            wanted=given.wanted,
+            check_only=given.check,
         )
     except (BackupError, OSError, ValueError, KeyError) as error:
         print(f"Restore stopped: {error}", file=sys.stderr)
         return 1
+    print(done)
+    if missing:
+        print(f"INCOMPLETE: {len(missing)} files were already gone when the backup was made:", file=sys.stderr)
+        print("\n".join(f"  {path}" for path in missing), file=sys.stderr)
+        return INCOMPLETE
     return 0
 
 
