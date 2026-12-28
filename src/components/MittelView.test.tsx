@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 import { WIDE_QUERY } from '../lib/breakpoints'
 import { stubMatchMedia } from '../test/dom.test-utils'
@@ -371,6 +371,25 @@ describe('the composer\'s kept draft', () => {
     fireEvent.click(screen.getByRole('button', { name: M.cancel }))
     fireEvent.click(screen.getByRole('button', { name: new RegExp(M.add) }))
     expect(screen.queryByRole('button', { name: /Kanister/ })).toBeNull()
+  })
+
+  it('keeps the amount that was set: over ✕, and when another device records something', () => {
+    clearAllDrafts()
+    cfg.current = { mittel: { catalogue: [tauchpumpe], sources } }
+    const onSave = vi.fn<(d: MittelDraft) => void>()
+    const view = (entries: MittelEntry[]) => <MittelView entries={entries} canEdit onSave={onSave} />
+    const { rerender } = render(view([]))
+    type('Kanister')
+    fireEvent.click(screen.getByRole('button', { name: fromQuery('Kanister') }))
+    for (let i = 0; i < 2; i++) {
+      const more = within(screen.getByRole('group', { name: M.qtyLabel })).getByText('+')
+      fireEvent.pointerDown(more, { pointerId: 1 }); fireEvent.pointerUp(more, { pointerId: 1 })
+    }
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(M.add) }))
+    rerender(view([{ id: 'e1', label: 'Tauchpumpe', unit: 'Stk.', menge: 1, at: '2026-10-20T10:00:00.000Z' }]))
+    fireEvent.click(screen.getByRole('button', { name: M.save }))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ label: 'Kanister', menge: 3 })
   })
 })
 
