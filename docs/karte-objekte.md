@@ -459,6 +459,10 @@ The rules that are easy to break:
     Gefahrgut's centre takes the map's taps (`lib/karte/camera · toolTakesTaps`) the surface's hold
     does nothing at all, and neither does the outline. `KarteApp.test` holds a node under Messen
     and checks that no pin appears and the node still goes.
+- **A double tap zooms and selects nothing.** A tap on the map, a dot or a name tag opens its place
+  300 ms after the finger lifts, and only when no second press follows (`lib/useSingleTap`): the first half of a double tap or of tap-and-drag never opens, switches or closes a
+  panel, for the finger and the mouse alike. The pressed outline stands through that wait, for a
+  dot or tag too. A press held past the long press or made by the keyboard opens without it; an armed tool's taps never wait.
 - **A tool that waits for a tap takes every tap** (owner, review round 4, 17.10.2026: «while
   measuring we should also be able to measure on top of objects (not have the objects get
   highlighted)»). While Messen, «Punkt setzen» or Gefahrgut's centre (rings on) is armed, a tap on

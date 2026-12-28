@@ -117,6 +117,7 @@ import { appConfig } from '../../config/appConfig'
 import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
+import { SINGLE_TAP_WAIT_MS } from '../../lib/useSingleTap'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
 import { resetLayers, useBackLayer } from '../../lib/overlays/layer'
 import { appHistoryDepth, navigateTo, whenSettled } from '../../objectVisits/route'
@@ -478,6 +479,62 @@ describe('KarteApp', () => {
     act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40, 'mouse')) })
     expect(lit()).toBe(false)
     box.remove()
+  })
+
+  // a double tap and tap-and-drag are the map's zoom (lib/tapDragZoom): neither selects anything
+  it('opens a tapped place only when no second press follows', async () => {
+    const at = { lng: 7.5701, lat: 47.5237 }
+    const house = [[7.57, 47.5236], [7.5702, 47.5236], [7.5702, 47.5238], [7.57, 47.5238], [7.57, 47.5236]]
+    rec.catalogue = { ...CATALOGUE, objects: CATALOGUE.objects.map((o) => (o.id === 'schloss' ? { ...o, footprint: { type: 'MultiPolygon', coordinates: [[house]] } } : o)) }
+    const { canvas, box } = canvasHarness(at)
+    mount()
+    await screen.findByRole('button', { name: /Schloss Musterdorf/ })
+    // asked anew each time: a selection swaps the dot for the tag
+    const mark = () => document.querySelector('[data-object="schloss"]')!
+    const lit = () => (lastMap() as unknown as { preparedOverlays: { id: string }[] }).preparedOverlays.some((o) => o.id === 'karte-hover-object')
+    // maplibre keeps canvas and markers in one container; the tag has to stay in React's tree
+    const container = screen.getByTestId('mapview')
+    container.appendChild(canvas)
+    Object.assign(rec.fakeMap!, { getMap: () => ({ on: () => {}, getCanvasContainer: () => container }) })
+    act(() => (lastMap() as unknown as { onSettled: () => void }).onSettled())
+    const opened = () => screen.queryByRole('heading', { name: 'Schloss Musterdorf' })
+    const press = (el: Element, pointerType: string) => act(() => { el.dispatchEvent(touchEvent('pointerdown', 40, 40, pointerType)); el.dispatchEvent(touchEvent('pointerup', 40, 40, pointerType)) })
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(SINGLE_TAP_WAIT_MS))
+    press(mark(), 'touch'); fireEvent.click(mark(), { detail: 1 })
+    expect(opened()).toBeNull()
+    expect(lit(), 'the object stays lit while the tap waits').toBe(true)
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    await waitFor(() => expect(opened()).toBeNull())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      for (const type of ['touch', 'mouse']) {
+        for (const [el, click] of [[() => canvas, () => act(() => lastMap().onMapClick([at.lng, at.lat]))], [mark, () => fireEvent.click(mark(), { detail: 1 })]] as const) {
+          // far from the last pair: the next tap is a new one
+          act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 300, 300, type)); canvas.dispatchEvent(touchEvent('pointercancel', 300, 300, type)) })
+          press(el(), type); click()
+          press(el(), type); click()
+          await wait()
+          expect(opened(), `a double tap (${type}) selects nothing`).toBeNull()
+        }
+      }
+      // a right click before it is no first tap
+      act(() => { canvas.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 2, clientX: 200, clientY: 200 }), { pointerType: 'mouse' })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 2, clientX: 200, clientY: 200 })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 200 })) })
+      act(() => { canvas.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 200, clientY: 200 })) })
+      act(() => lastMap().onMapClick([at.lng, at.lat]))
+      await wait()
+      expect(opened(), 'a click after a right click opens').toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+      expect(opened()).toBeNull()
+      // the keyboard is not blocked by the pair before it
+      fireEvent.click(mark(), { detail: 0 })
+      expect(opened()).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+      box.remove()
+    }
   })
 
   it('drops a pin with the tool and files a Meldung at that place', async () => {

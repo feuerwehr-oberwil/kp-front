@@ -1352,7 +1352,8 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     Kreis) — neither; a tap places, the pinch zooms. Pinch always navigates.
     Nothing finishes on a double tap — ✓ finishes a Punkte Linie / Fläche.
     A press on an object counts like one on empty paper (28.10.2026, owner: «It should just work
-    reliably across all different maps and plans»): the first tap still selects, the second press
+    reliably across all different maps and plans»): the first tap still selects (not on the Karte, where a
+    tap waits for a second one before it opens a building: `useKartePointer · singleTap`), the second press
     of the pair is the zoom's and never reaches the object (on a Plan, `useBoardGestures` counts
     presses in the capture pass). Not counted on a Plan: controls, and the notes and Trupp chips
     whose own double tap opens their name. On the map the switches are
