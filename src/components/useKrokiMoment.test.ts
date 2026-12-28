@@ -102,6 +102,18 @@ describe('useKrokiMoment', () => {
     expect(loadReplay).toHaveBeenCalledTimes(1)
   })
 
+  it('no render shows the past Lage without its time', async () => {
+    const seen: [boolean, string | null][] = []
+    const { result } = renderHook(() => {
+      const kroki = useKrokiMoment({ incidentId: 'inc-1', startedAt: '2026-10-24T20:00:00Z', initialAt: AT, shown: false, events: NO_EVENTS })
+      seen.push([!!kroki.pastScene, kroki.printedAt])
+      return kroki
+    })
+    await waitFor(() => expect(result.current.pastScene).not.toBeNull())
+    act(() => result.current.setAt(null))
+    expect(seen.filter(([past, stamp]) => past !== !!stamp)).toEqual([])
+  })
+
   // A Rapport reopened on a kept Stand with the Kroki on screen asks for the bundle from both
   // effects in the same tick – one download, not two in parallel.
   it('opening on a kept Stand with the panel shown loads the bundle once', async () => {

@@ -54,7 +54,9 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   events: TimelineEvent[]
 }) {
   const [at, setAt] = useState<number | null>(initialAt)
-  const [pastScene, setPastScene] = useState<PastScene | null>(null)
+  const [loaded, setPastScene] = useState<PastScene | null>(null)
+  // «live» shows no past Lage from the render that chose it on, so picture and stamp change together
+  const pastScene = at == null ? null : loaded
   const [busy, setBusy] = useState(false)
   const [failedAt, setFailedAt] = useState<number | null>(null)
   // WHEN anything happened, for the Stand slider's tick marks. Derived from the SAME source the
@@ -117,7 +119,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
     [auditMoments, events],
   )
 
-  const printedAt = at != null && pastScene ? new Date(pastScene.at).toISOString() : null
+  const printedAt = pastScene ? new Date(pastScene.at).toISOString() : null
   const atFailed = at != null && failedAt === at && !busy
   return { at, setAt, busy, pastScene, moments, printedAt, atFailed }
 }
