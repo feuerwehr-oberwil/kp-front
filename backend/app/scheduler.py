@@ -857,6 +857,12 @@ async def _heartbeat() -> None:
         logger.warning("Heartbeat ping failed (non-fatal)")
 
 
+async def _offsite_backup_tick() -> None:
+    from .offsite_backup import tick
+
+    await tick(engine, async_session_maker)
+
+
 def _start_scheduler_jobs() -> None:
     global _scheduler
     from .plans import plans_pull_enabled
@@ -1083,6 +1089,17 @@ def _start_scheduler_jobs() -> None:
         coalesce=True,
     )
     jobs.append(f"position sweep ({POSITION_SWEEP_SECONDS}s)")
+    from .offsite_backup import NIGHT_CRON
+
+    _scheduler.add_job(
+        _offsite_backup_tick,
+        CronTrigger(timezone=ZoneInfo("Europe/Zurich"), **NIGHT_CRON),
+        id="offsite_backup",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=1800,
+    )
+    jobs.append("off-site backup (nightly, idle without OFFSITE_BACKUP_*)")
     # Daily, always on, and empty-table cheap where nothing counts — see _visit_hashes_sweep.
     _scheduler.add_job(
         _visit_hashes_sweep,
