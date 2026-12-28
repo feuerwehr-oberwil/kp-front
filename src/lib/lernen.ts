@@ -27,9 +27,9 @@ export interface HelpClip {
 export const HELP_CLIPS = {
   ueberblick: { id: 'startseite-ueberblick', title: 'Der Überblick', dur: 185 },
   anmelden: { id: 'mehr-anmelden', title: 'Anmelden und Rollen', dur: 89.6 },
-  'karte-objekte': { id: 'ausserhalb-ankommen', title: 'Die Karte der Feuerwehr', dur: 74.8 },
+  'karte-objekte': { id: 'ausserhalb-ankommen', title: 'Die Karte der Feuerwehr', dur: 76.2 },
   einsatz: { id: 'ausserhalb-einsaetze', title: 'Alle Einsätze', dur: 65.8 },
-  alarme: { id: 'mehr-alarme', title: 'Alarme auf diesem Gerät', dur: 93 },
+  alarme: { id: 'mehr-alarme', title: 'Alarme auf diesem Gerät', dur: 94.5 },
   navigation: { id: 'startseite-ueberblick', title: 'Der Überblick', dur: 185 },
   lage: { id: 'startseite-s03-lage', title: 'Die Lage und Lüftung', dur: 134 },
   ebenen: { id: 'startseite-ebenen', title: 'Ebenen und Ansichten', dur: 148.2 },
@@ -44,7 +44,7 @@ export const HELP_CLIPS = {
   verlauf: { id: 'startseite-verlaufEintrag', title: 'Eintrag und Verlauf', dur: 186.2 },
   rapport: { id: 'rapport-selbst', title: 'Was sich füllt und was du schreibst', dur: 90.9 },
   links: { id: 'mehr-teilen', title: 'Einsatz teilen', dur: 73.9 },
-  sync: { id: 'mehr-offline', title: 'Mehrere Geräte und offline', dur: 101.9 },
+  sync: { id: 'mehr-offline', title: 'Mehrere Geräte und offline', dur: 105.1 },
   bedienung: { id: 'startseite-einstellungen', title: 'Einstellungen', dur: 61 },
 } as const satisfies Record<string, HelpClip>
 

@@ -40,7 +40,7 @@ below.**
 
 **The usual Compose update is enough** (`docker compose pull && docker compose up -d`). If `.env` names a
 fixed version, set `KP_FRONT_TAG=0.14.0` first, without a `v`. `docker-compose.yml` needs no change, except
-for two options of the new wall monitor (see below). Five things to know:
+for two options (see below): the wall monitor and the off-site backup. Five things to know:
 
 1. **Take a backup** (docs/DEPLOYMENT.md §6), with `scripts/backup.sh` and `scripts/restore.sh` from this
    version: the old ones can refuse a good backup of a larger database. It is the only way back: seven
@@ -101,6 +101,10 @@ for two options of the new wall monitor (see below). Five things to know:
   Einsatz that holds that alarm. A `status` on `PATCH /api/incidents/{id}` now closes and reopens like the
   button. An upload whose content does not match its type gets 415. `GET /api/system` has a list `attention`.
   New: `GET /api/media/{id}/page`.
+- **Off-site backup, off by default.** To use it, take `docker-compose.yml` from this version and set the six
+  `OFFSITE_BACKUP_*` values in `.env`, all or none: a half-set group stops the start
+  ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#encrypted-off-site-backup-to-sharepoint)). *Do one restore before
+  you rely on it.*
 - **Wall monitor.** The route to the Einsatzort (`ROUTING_URL`) and the warning that alarms may not get
   through (`ALARM_STATUS_URL`) are off. To use one, take `docker-compose.yml` from this version and set it in
   `.env`. *The routing server then gets the coordinates of every alarm.*
@@ -132,6 +136,9 @@ code. A browser shows none of it, and you have nothing to set up.
 - **One folder for the whole setup of a station,** for a person or an agent: `station pull`, `diff`, `push`,
   `undo`. Each tool gets its own key under «Verbindungen › Agenten», to read or to change. It never reaches
   logins, people or Einsätze.
+- **An encrypted backup outside the server.** Every night KP Front can copy its database and files into a
+  SharePoint folder, and one command brings both back. Only the holder of the private key can read it: without
+  that key the backup is worthless. After two days without a success it stands under «Braucht Aufmerksamkeit».
 - **Messages can be put aside.** A swipe up or the arrow puts the messages of this device into one sign in the
   top bar; a tap brings them back. An Atemschutz alarm keeps its tone and its red, and a new alarm stands in
   full again.
@@ -215,6 +222,17 @@ code. A browser shows none of it, and you have nothing to set up.
 - **Photos and voice memos** are no longer lost during the upload, and the app asks before a recording is
   dropped. On iPhone, iPad and Mac, a picture that waited for the network could be lost for good. A voice memo
   from Chrome or Android did not reach the server.
+- **Entries.** A quick photo keeps its entry in the Verlauf when you leave the Einsatz within the same second.
+  A new Einsatz that is sent again after a restart no longer becomes two. After a renewed login nothing goes
+  out in the name of another account.
+- **A device with a wrong clock** no longer puts wrong times on entries, photos, Anwesenheit, Material,
+  Checklisten and the Rapport. *It needs to have reached the server once.*
+- **Checklisten.** After one failed load, a new device showed the example list for up to five minutes. It now
+  asks again as soon as the server answers.
+- **Kroki.** It follows the Lage again after a print or a change of the surface, until you frame it by hand.
+  «+» and «−» now count as framing by hand. A print shows the time of its picture.
+- **Address and amount.** An Einsatz at an object without a position no longer keeps the pin of the old place.
+  In «Mittel erfassen» the amount no longer jumps back.
 - **Offline.** «Alles für offline laden» fetches the plan versions the Einsatz uses, names each missing plan
   and says how old the station data is. «Abmelden» without a network says that the server did not confirm it.
 - **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back one act.
