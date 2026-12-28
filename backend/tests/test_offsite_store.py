@@ -217,6 +217,22 @@ def test_thirty_days_and_the_first_complete_set_of_each_month_are_kept():
     assert len(kept) - len(monthly) == 31
 
 
+@pytest.mark.parametrize("with_files", [True, False])
+async def test_a_set_without_files_is_not_the_one_of_its_month_while_another_has_them(night, folder, with_files):
+    """The first night of October ran without its volume."""
+    today = datetime.datetime.now(datetime.UTC).date()
+    month = (today - datetime.timedelta(days=70)).replace(day=1)
+    for day, files in ((1, {}), (2, {"a": b"A"} if with_files else {}), (3, {"a": b"A"} if with_files else {})):
+        report = await night(files, named=set())
+        for path in folder.root.glob(f"{report['set']}.*"):
+            path.rename(path.with_name(path.name.replace(report["set"], f"{APP}_{month.replace(day=day)}T021700Z")))
+    report = await night({"now": b"N"})
+    assert report["cleanupError"] is None
+    kept = f"{APP}_{month.replace(day=2 if with_files else 1)}T021700Z"
+    assert backup_sets(APP, folder.names()) == {kept: PARTS, report["set"]: PARTS}
+    assert len(folder.names(f"{APP}-files")) == (2 if with_files else 1)
+
+
 async def test_a_new_key_uploads_every_file_again(night, folder):
     await night({"a": b"A"})
     other = Target(**{**TARGET.__dict__, "recipient": "age1" + "z" * 58})
