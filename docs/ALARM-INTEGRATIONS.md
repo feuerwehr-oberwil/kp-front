@@ -28,7 +28,7 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
 
 - **Auth:** the alarm webhook secret, sent as `?secret=` or `X-Webhook-Secret`. Fail-closed:
   unset → 403 for everyone. Setting it is the opt-in.
-  - **Where a station sets and rotates it: `/admin` → Anbindungen.** Create one long random
+  - **Where a station sets and rotates it: `/admin` → Verbindungen.** Create one long random
     value during the integration handoff and paste it into both KP Front and the sending system
     in the same sitting. It takes effect **without a restart**; rotating it invalidates every
     sender still using the old value.
@@ -366,7 +366,7 @@ async def incident_created(req: Request):
 
 ## 3. The Erfassungs-Poster (station capture)
 
-The admin UI (Anbindungen › Links & Zugänge, the «Erfassung» row) prints a **static A4
+The admin UI (Verbindungen, the «Erfassung» row) prints a **static A4
 poster** for the Magazin wall. Scanning it opens `/e/<token>` – attendance, material,
 Einsatzende and notes for incidents of the last `alarms.captureWindowHours` (default 12),
 no login. Trust model: access to the station = permission, like the clipboard it replaces.
@@ -399,7 +399,7 @@ difference is inside the token: an app-minted one names the incident by its own 
 than by `src`/`ref`, because that pair exists so an *alerting system* never has to learn our
 UUIDs – and a manually created Einsatz or an Übung carries no `source_ref` at all. With no
 `incident_link_key` configured the endpoint answers 403, exactly like the exchange, and the app
-points at Verwaltung › System › Anbindungen.
+points at Verwaltung › Verbindungen.
 
 ```
 alert text …  https://front.example.org/l/<token>
@@ -478,7 +478,7 @@ sessions, so an alerting system holding it could issue itself deployment-admin a
 ever knowing `ADMIN_SECRET`.
 
 KP Front generates the key; the admin copies it into the alerting system (admin UI: System ›
-Anbindungen, the «Von KP Front erzeugt» sheet – enable/rotate/delete). Three admin endpoints
+Verbindungen, the «Von KP Front erzeugt» sheet – enable/rotate/delete). Three admin endpoints
 (`ADMIN_SECRET` session, not the editor role – handing this key out grants read sessions on every
 incident the station will ever have): `GET /api/incident-link/secret` shows the current one,
 `POST /api/incident-link/secret/rotate` mints a fresh one, `DELETE /api/incident-link/secret`
@@ -588,7 +588,7 @@ same allowlist, same double scope check, same per-request liveness.
   record says which credential wrote. It complements the per-incident Atemschutz-Link; it does
   not replace it.
 
-Both are managed at `/admin` → Anbindungen › Links & Zugänge, each on its own key
+Both are managed at `/admin` → Verbindungen, each on its own key
 (`terminal_link_key`, `atemschutz_standing_key`), so rotating one never touches the other –
 or the alerting system's minting key. Rotation is the revocation and it is total: the printed
 QR, every enrolled device and every session already open die on their next request. Unset =
@@ -604,9 +604,9 @@ person could reach the paper board on the same wall.
 - All four secrets are independent and fail-closed: the alarm webhook secret (inbound), the
   poster token (capture), `incident_link_key` (Einsatz-Link), `ADMIN_SECRET` (administration).
   Three of the four are managed in the browser and stored in the database – the alarm webhook
-  secret at `/admin` → **Anbindungen** (encrypted; `ALARM_WEBHOOK_SECRET` in `.env` outranks and
-  locks it), the poster token under Anbindungen › **Links & Zugänge** and `incident_link_key` under
-  System › **Anbindungen** (it is a signing key, not an address).
+  secret at `/admin` → **Verbindungen** (encrypted; `ALARM_WEBHOOK_SECRET` in `.env` outranks and
+  locks it), the poster token under **Verbindungen** and `incident_link_key` under
+  System › **Verbindungen** (it is a signing key, not an address).
   **Only `ADMIN_SECRET` is env-only**, and deliberately so: it gates writing the
   very document it would otherwise live in.
 - Outbound webhook URLs are admin-set config, pinned to `http(s)`, and `GET /api/config` serves

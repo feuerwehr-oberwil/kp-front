@@ -42,6 +42,7 @@ Response contract (GET with a session and PUT return the SAME projection ``Deplo
       "version": str,                    # opaque token of the STORED document — send it back as
                                          # If-Match on the next PUT (see put_config)
       "appsMin": { str: str },           # per store the oldest app that is still good (APPS_MIN)
+      "dataVersion": int,                # the newest workspace version whose data may be written
       "warnings": [str]                  # PUT only: keys the schema dropped, layers that cannot
                                          # resolve. Always [] on GET.
     }
@@ -96,6 +97,8 @@ from ..schemas import (
     serve_context,
     stored_config_for_write,
 )
+from ..station_file import render
+from ..workspace_kinds import DATA_VERSION_ON
 
 logger = logging.getLogger(__name__)
 
@@ -310,6 +313,7 @@ def _projection(
             "categoryLabels": CATEGORY_LABELS,
             "version": version,
             "appsMin": APPS_MIN,
+            "dataVersion": DATA_VERSION_ON,
             "warnings": warnings or [],
         },
         context=serve_context(),
@@ -415,6 +419,13 @@ async def get_config_meta(
         name = (await db.execute(select(User.display_name).where(User.id == row.updated_by))).scalar_one_or_none()
     updated_at = row.updated_at.isoformat() if row.updated_at else None
     return {"updated_at": updated_at, "updated_by_name": name}
+
+
+@router.get("/station-file")
+async def get_station_file(_admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+    """The whole configuration as ``station.yaml`` (app/station_file), for «Alle Einstellungen»."""
+    _doc, raw = await stored_document(db)
+    return {"text": render(raw)}
 
 
 @router.put("", response_model=DeploymentConfigOut)
@@ -646,6 +657,7 @@ async def list_config_history(
                 replacedAt=r.replaced_at,
                 source=r.source,
                 replacedBy=names.get(r.replaced_by) if r.replaced_by else None,
+                agent=r.agent,
                 sections=changed_sections(r.config_json, successor),
                 emptied=emptied_sections(r.config_json, successor),
             )

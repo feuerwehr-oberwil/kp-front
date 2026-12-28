@@ -498,7 +498,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Rilevamento tramite QR', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Link e accessi»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet.' },
+          { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Connessioni»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet.' },
           { kind: 'list', items: [
             'Scegliere l’intervento. **Presenze**, **Materiale**, **Rapporto** e **Chiusura** si trovano in basso sul telefono o a sinistra sul tablet.',
             'Scegliere **Rimessa** o **Sul posto** accanto al nome. Il primo arrivo corrisponde all’ora dell’allarme. Toccare l’ora per correggerla.',
@@ -572,7 +572,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Tutto ciò che vale per l’intero corpo – personale, gradi, veicoli, materiale, livelli cartografici, piani degli oggetti, checklist – si gestisce in **Amministrazione**, non durante un intervento. L’accesso è una **Chiave admin** propria, non il PIN d’intervento.' },
           { kind: 'sub', text: 'La cartella di lavoro (Excel)' },
           { kind: 'list', items: [
-            'In **Veicoli e materiale › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',
+            'In **Oggetti & modelli › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',
             'Prima di scrivere arriva sempre un’**Anteprima**: foglio per foglio, che cosa sarebbe nuovo, che cosa cambia, che cosa scompare – e ogni riga rifiutata con foglio e numero di riga. Finché una riga è rifiutata non viene importato nulla, nemmeno le righe corrette. Fino alla conferma non viene scritto nulla, e annullare non scrive nulla.',
             'Ricaricare lo stesso file non cambia proprio nulla. Il download è quindi anche il modello – e si può prendere senza rischi solo per guardarlo.',
           ] },

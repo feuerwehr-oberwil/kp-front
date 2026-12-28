@@ -1,33 +1,8 @@
-// Links & Zugänge — every address this Wehr hands out, in ONE list.
-//
-// Until 2026-09-10 the same object lived in three places: «Erfassung» carried the poster
-// secret next to the paper Erfassungsblatt, «Einsatz-Link» carried the minting key plus both
-// standing links (Stations-Terminal, fixer Atemschutz-Code), «Statistik-Export» carried its
-// token, and the Alarmierungs-Seite printed the two Webhook-Adressen a third time. Whoever
-// asked «welche Adresse hat diese Wache nach aussen gegeben?» had to visit four pages and
-// know which one to look on.
-//
-// ⚠️ …and on 2026-09-11 the Einsatz-Link minting key LEFT again, for «Anbindungen»
-// (CredentialsView · IncidentLinkKey). It is a credential, not an address: it gets pasted into
-// the alerting system once, exactly like every other integration key. There is no station-level
-// URL for it and there never can be one — it is a SIGNING key, and the alerting system signs a
-// per-incident token with it (`/l/<token>` in the alarm), just as the app mints the same
-// per-incident thing from a running Einsatz (backend · api/incident_link.py ·
-// `mint_incident_link_token`, which names ONE incident). Three times over, the question asked of
-// this row was «und welche URL gehört jetzt dahin?» — the answer is that the row does not belong
-// on a page of addresses. What is left here really is addresses, every one of them copyable.
-//
-// ⚠️ Since 2026-09-13 the page follows the admin's ONE grammar — Karten für Datensätze, Zeilen
-// für Werte. Each entry is a RECORD CARD: a head that names it (name + its one ⓘ · state chip ·
-// the line saying what it is for · its actions, right-aligned), and under it one labelled row
-// per value. The four-column table it replaces mixed three kinds of button (a blue «Aktivieren»,
-// open secondary buttons, a ⋯ menu), carried an ⓘ in three different columns and wrapped
-// «Schlüssel fehlt» over two lines in a 16 %-wide cell.
-//
-// ⚠️ ONE action grammar, and it is worth keeping: everything a card offers is a secondary
-// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (erneuern,
-// deaktivieren, Doku) stays behind the ⋯ menu. No blue primary on a list: on a page of six
-// entries a filled button does not mean «do this», it means «this one is broken».
+// The addresses this Wehr hands out, as cards in Verbindungen (ConnectionsView): one record per address –
+// a head that names it (name with its one ⓘ, state, purpose, actions) and one labelled row per value.
+// Every action is a secondary button; the rare, destructive ones (erneuern, deaktivieren) stand behind
+// the ⋯ menu. The Einsatz-Link key is not here: it signs a token per Einsatz and has no address
+// (Credentials · IncidentLinkKey).
 //
 // ⚠️ THE RULE, and the only one that matters here: a card shows the ONE thing you can actually
 // use. Never the same secret in two rows (the key is already inside the Terminal and the
@@ -286,12 +261,11 @@ function useAlarmSecretSet(): boolean | null {
  * a URL, copied like a URL and was not one. The note under it says what still has to be
  * appended, and the button leads to the one surface that can set the key.
  */
-function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
+function AlarmCard({ name, purpose, address, keySet }: {
   name: string
   purpose: string
   address: string
   keySet: boolean | null
-  onNavigate?: (id: string) => void
 }) {
   const L = appConfig.copy.admin.links
   const D = appConfig.copy.admin.data
@@ -308,21 +282,31 @@ function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
         : undefined}
       rows={[{ label: L.addressLabel, value: <CopyChip value={address} /> }]}
       note={L.secretAppend}
-      actions={onNavigate && (
-        <button type="button" className="btn adm-int-btn"
-          onClick={() => onNavigate('zugaenge')}>{L.toCredentials}</button>
-      )}
+      actions={null}
     />
   )
 }
 
-/** The page: six cards, in the order a station meets them — the poster on the wall first, the
- *  export token last, and the two addresses somebody else calls US on at the bottom. */
-export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
-  return <ReadTogether><LinkCards onNavigate={onNavigate} /></ReadTogether>
+/** The two addresses an alarm can be sent to, for the job «Alarme» (ConnectionsView). */
+export function AlarmAddresses() {
+  const L = appConfig.copy.admin.links
+  const DA = appConfig.copy.admin.data
+  const keySet = useAlarmSecretSet()
+  return (
+    <div className="lnk-recs">
+      <AlarmCard name={DA.genericLabel} purpose={L.purposeAlarm} address={`${appOrigin()}/api/alarms`} keySet={keySet} />
+      <AlarmCard name={DA.firehubLabel} purpose={L.purposeFirehub} address={`${appOrigin()}/api/firehub/webhook`} keySet={keySet} />
+    </div>
+  )
 }
 
-function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
+/** Every address this Wehr hands out, in the order a station meets them: the poster on the wall
+ *  first, the export token last. */
+export function LinksView() {
+  return <ReadTogether><LinkCards /></ReadTogether>
+}
+
+function LinkCards() {
   const E = appConfig.copy.admin.erfassung
   const T = appConfig.copy.admin.terminal
   const A = appConfig.copy.admin.atemschutzUrl
@@ -330,8 +314,6 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const L = appConfig.copy.admin.links
   // Doc addresses live in the copy layer (admin.docs) — one line for a fork to retarget.
   const D = appConfig.copy.admin.docs
-  const DA = appConfig.copy.admin.data
-  const alarmKeySet = useAlarmSecretSet()
 
   const capture = useSecret('/api/capture/secret', { rotated: E.rotated, disabled: E.disabled, failed: E.failed })
   const terminal = useSecret('/api/incident-link/terminal/secret', { rotated: T.rotated, disabled: T.disabled, failed: T.failed })
@@ -357,7 +339,7 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const linkDocs = `${D.repo}${D.incidentLink}`
 
   return (
-    <Card caption={L.rotateNote}>
+    <Card title={appConfig.copy.admin.jobs.links} caption={L.rotateNote}>
       <div className="lnk-recs">
         <SecretCard
           copy={{ ...E, name: E.stateLabel, purpose: L.purposeCapture }}
@@ -369,10 +351,7 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
           tipTone="warn"
           print={{ label: E.printBtn, run: printPoster }}
         />
-        {/* ⚠️ NO Einsatz-Link card. The minting key has no address and never will have one — it
-            lives on «Anbindungen» since 2026-09-11 (see the header note). Do not reinstate it
-            here to «complete» the list of links: the completion this page needs is that every
-            chip on it opens something. */}
+        {/* No Einsatz-Link card: that key has no address (see the header). Every chip here opens something. */}
         <SecretCard
           copy={{ ...T, name: T.stateLabel, purpose: L.purposeTerminal }}
           secret={terminal}
@@ -400,20 +379,6 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
             { label: L.keyLabel, value: t },
           ]}
           docsUrl={`${D.repo}${D.statsExport}`}
-        />
-        <AlarmCard
-          name={DA.genericLabel}
-          purpose={L.purposeAlarm}
-          address={`${appOrigin()}/api/alarms`}
-          keySet={alarmKeySet}
-          onNavigate={onNavigate}
-        />
-        <AlarmCard
-          name={DA.firehubLabel}
-          purpose={L.purposeFirehub}
-          address={`${appOrigin()}/api/firehub/webhook`}
-          keySet={alarmKeySet}
-          onNavigate={onNavigate}
         />
       </div>
     </Card>

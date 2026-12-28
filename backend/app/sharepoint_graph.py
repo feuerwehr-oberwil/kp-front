@@ -24,6 +24,7 @@ monkeypatching of internals anywhere in the suite.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass
@@ -47,6 +48,10 @@ _TOKEN_SKEW_SECONDS = 60
 #: How many pages of a listing we will follow before calling the folder unreasonable. A station
 #: plan library is hundreds of files; a hundred pages of 200 is twenty thousand.
 MAX_PAGES = 100
+#: The answers that mean «later», not «no»: a throttle, or a server that is briefly away.
+_TRANSIENT = frozenset({429, 502, 503, 504})
+#: How often one session asks again. Bounds a server that states a wait of 0 every time.
+MAX_RETRIES = 20
 #: Depth of the recursive walk. Deeper than any convention in docs/sharepoint-connector.md and
 #: shallow enough that a symlinked loop (or a mistake) cannot become an unbounded crawl.
 MAX_DEPTH = 6
@@ -118,6 +123,10 @@ class GraphClient:
     Deliberately not a context manager and not the owner of its `httpx.AsyncClient` — the
     caller opens one for the whole sync run and closes it there, so a run of four areas makes
     one connection pool and one token.
+
+    ``wait_budget`` is how many seconds this session may spend, in total, on the waits Graph asks
+    for in ``Retry-After``. 0 (the default) never waits: a probe has an operator in front of it,
+    and the delivery outbox has its own retry steps.
     """
 
     def __init__(
@@ -129,6 +138,7 @@ class GraphClient:
         client_secret: str,
         login_root: str = LOGIN_ROOT,
         graph_root: str = GRAPH_ROOT,
+        wait_budget: float = 0,
     ) -> None:
         self._client = client
         self._tenant_id = tenant_id
@@ -138,6 +148,26 @@ class GraphClient:
         self._graph_root = graph_root.rstrip("/")
         self._token: str | None = None
         self._token_expires_at = 0.0
+        self._wait_budget = wait_budget
+        self._retries_left = MAX_RETRIES if wait_budget else 0
+
+    async def _wait_to_retry(self, resp: httpx.Response) -> bool:
+        """Sleep as long as a transient answer asks for; False when the request must fail instead.
+
+        Only a stated wait is honoured, and only in full: asking again sooner than Graph allows
+        prolongs the throttle, so a wait past the budget leaves the rest to the next run.
+        """
+        stated = resp.headers.get("retry-after", "")
+        if resp.status_code not in _TRANSIENT or not stated.isdecimal() or self._retries_left <= 0:
+            return False
+        seconds = int(stated)
+        if seconds > self._wait_budget:
+            return False
+        self._retries_left -= 1
+        self._wait_budget -= seconds
+        logger.info("SharePoint: %d, asking again in %d s", resp.status_code, seconds)
+        await asyncio.sleep(seconds)
+        return True
 
     # --- auth ---------------------------------------------------------------------------
 
@@ -159,6 +189,11 @@ class GraphClient:
             )
         except httpx.HTTPError as e:
             raise GraphError(f"token endpoint unreachable: {e}") from e
+        if await self._wait_to_retry(resp):
+            return await self.token()
+        if resp.status_code == 429 or resp.status_code >= 500:
+            # says nothing about the credentials, so never «auth failed»
+            raise GraphError(f"token endpoint → {resp.status_code}: {_error_detail(resp)}", status=resp.status_code)
         if resp.status_code != 200:
             # ⚠️ The tenant's own description is the useful half («AADSTS7000222: The provided
             # client secret keys for app … are expired»), and it names no secret — Azure echoes
@@ -184,6 +219,8 @@ class GraphClient:
             resp = await self._client.get(url, headers=headers)
         except httpx.HTTPError as e:
             raise GraphError(f"{_redact(url)}: {e}") from e
+        if await self._wait_to_retry(resp):
+            return await self.get_json(url)
         if resp.status_code == 410:
             raise GraphDeltaExpiredError(_error_detail(resp), status=410)
         if resp.status_code in (401, 403):
@@ -305,6 +342,9 @@ class GraphClient:
             if not isinstance(next_link, str) or not next_link:
                 break
             url = next_link
+        else:
+            # a cut-off listing would report every file past the cut as missing
+            raise GraphError(f"folder {prefix or '/'} has more than {MAX_PAGES} pages of entries")
         for child in children:
             name = child.get("name")
             child_id = child.get("id")
@@ -352,6 +392,8 @@ class GraphClient:
         buf = bytearray()
         try:
             async with self._client.stream("GET", url, headers={}) as resp:
+                if await self._wait_to_retry(resp):
+                    return await self.download(drive_id, file, max_bytes=max_bytes)
                 if resp.status_code != 200:
                     raise GraphError(f"download of {file.path} failed ({resp.status_code})", status=resp.status_code)
                 async for chunk in resp.aiter_bytes():
@@ -372,6 +414,8 @@ class GraphClient:
             resp = await self._client.get(url, headers=headers, follow_redirects=False)
         except httpx.HTTPError as e:
             raise GraphError(f"download of {file.path} failed: {e}") from e
+        if await self._wait_to_retry(resp):
+            return await self._content_url(drive_id, file)
         if resp.status_code in (401, 403):
             raise GraphAuthError(f"download of {file.path} refused ({resp.status_code})", status=resp.status_code)
         location = resp.headers.get("location")

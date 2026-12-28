@@ -1438,6 +1438,7 @@ function IncidentWorkspaceView({
   // During replay the badge reads the folded reading.
   const liveWeather = useWeather(incidentView.center, liveFeeds)
   const displayWeather = replayActive ? (replayWs?.weather ?? null) : liveWeather.data
+  const weatherStale = !replayActive && !!liveWeather.error
   // …and the Karte's weather LAYER: the MeteoSwiss radar (live only)
   const weather = useKarteWeather(mapShown && !replayActive && liveFeeds, einsatzRadarStore(incidentMeta.id))
 
@@ -3458,7 +3459,7 @@ function IncidentWorkspaceView({
         incidentView, incidentMeta, reportMeta, running, journalOpen, setJournalOpen,
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-        canEditRecord, displayWeather, camera, azAlarm, mode, azRowsShown, setMode,
+        canEditRecord, displayWeather, weatherStale, camera, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale,
         isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
@@ -3622,7 +3623,7 @@ function IncidentWorkspaceView({
       <div className="map-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes.map } : null)}>
       <MapControls {...{
         mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
-        layersPreset, layersHidden, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
+        layersPreset, layersHidden, togglePanel, isPhone, displayWeather, weatherStale, openWeatherDetails, replayActive,
         railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen: journalCovers, offlineReadyOpen,
         // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
         layers: linkScoped ? layers.filter((l) => l.id !== UNDERGROUND_LAYER_ID) : layers,

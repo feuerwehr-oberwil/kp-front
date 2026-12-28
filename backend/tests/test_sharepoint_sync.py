@@ -313,6 +313,17 @@ async def test_only_the_changed_plan_is_fetched_again(db_session, blank_env, sto
     assert downloads == ["https://storage.example/download/dorfmatt/modul2.pdf"]
 
 
+async def test_a_short_throttle_costs_a_run_nothing(db_session, blank_env, storage_root):
+    """The token, a listing, a download: whichever request is told to wait asks again."""
+    tenant = FakeTenant({"dorfmatt/modul1.pdf": PDF})
+    await configure(db_session, [source("plans")])
+    tenant.throttle(3, retry_after=0)
+
+    result = await sync_sharepoint(db_session, transport=tenant.transport)
+
+    assert (result["areas"]["plans"]["status"], result["areas"]["plans"]["imported"]) == ("ok", 1)
+
+
 async def test_a_file_no_module_rule_claims_is_skipped(db_session, blank_env, storage_root):
     """A PDF beside the plans that no `modules[].match` recognises. Skipped and logged — the
     object still exists, because one of its files did resolve. (The 16-character column limit

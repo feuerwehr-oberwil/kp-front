@@ -317,7 +317,7 @@ async def test_first_upload_creates_the_row_and_counts_features(client, admin_lo
     assert body["title"] == "geo:hydrant"  # untitled uploads fall back to the slot id
 
 
-async def test_replace_bumps_the_version_keeps_the_title_and_leaves_one_blob(
+async def test_replace_bumps_the_version_keeps_the_title_and_the_old_file(
     client, viewer, admin_login, isolated_storage
 ):
     await _upload(client, admin_login, "geo:hydrant", _fc(INSIDE), "application/geo+json", title="Hydranten BL")
@@ -327,8 +327,8 @@ async def test_replace_bumps_the_version_keeps_the_title_and_leaves_one_blob(
     assert second["title"] == "Hydranten BL"
     assert second["feature_count"] == 2
 
-    # the superseded blob is dropped once the row stopped pointing at it
-    assert len(_blobs(isolated_storage)) == 1
+    # the superseded file stays for the undo (app/reference_history), and is not what is served
+    assert len(_blobs(isolated_storage)) == 2
     await _login(client, viewer)
     served = await client.get("/api/reference/geo:hydrant")
     assert len(served.json()["features"]) == 2
@@ -382,7 +382,7 @@ async def test_prune_drops_unlisted_checklists_only(client, admin_login, isolate
     )
     assert r.status_code == 200
     assert r.json() == {"pruned": ["checklists:alt-liste"]}
-    assert len(_blobs(isolated_storage)) == 3  # the pruned dataset's blob goes with the row
+    assert len(_blobs(isolated_storage)) == 4  # the pruned file stays for the undo
 
     listed = await client.get("/api/reference")
     assert sorted(d["id"] for d in listed.json()) == [

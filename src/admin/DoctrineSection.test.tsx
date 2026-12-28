@@ -2,21 +2,9 @@
 import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// «Doktrin» — the Atemschutz numbers and the optional station colour per Auftrag. It had no test
-// at all, which is how two controls on it came to write documents the API refuses outright:
-//
-//   · «Automatisch» wrote `doctrine.auftragColors.<id> = null` into a `dict[str, str] | None`
-//     (schemas.py:791). A key with a null value is a `string_type` 422 — and because the config
-//     is ONE document with a 700 ms autosave, that 422 stops the autosave for every Station page
-//     at once. Worse, «Automatisch» is the ALREADY-ACTIVE button on every untouched row: the one
-//     control that reads as «leave this alone» was the one that wedged the whole config, and the
-//     way out (pick a colour again) is not discoverable from it.
-//   · the number boxes carried `step="any"` over `int | None` fields, so «8.5» reached the draft
-//     and came back as `int_from_float`; `cylinderLiters` (gt=0, le=30) was unguarded entirely.
-//
-// The rule these now follow is the one the map centre and the three Alarm-Uhren already follow:
-// a value the API would refuse stays in local state with a German line saying why, and the
-// stored document — every section of it — is left alone meanwhile.
+// «Funk & Atemschutz» — the doctrine numbers a station changes. The config is ONE document with a
+// 700 ms autosave, so a value the API refuses stops the save of every Station page at once: it stays in
+// local state with a German line saying why, and the stored document is left alone meanwhile.
 
 const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
   class ApiError extends Error {
@@ -34,8 +22,6 @@ import { appConfig } from './adminAppConfig'
 import { expectAccepted } from './configSchema.test-utils'
 
 const N = appConfig.copy.admin.numbers
-const AUTO = appConfig.copy.atemschutz.colorAuto
-const [BLAU, ROT] = appConfig.drawing.teamColors
 
 /** Let the 700 ms autosave debounce elapse. */
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(1200) })
@@ -43,7 +29,6 @@ const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(1200) }
 const sent = () => apiPut.mock.calls[apiPut.mock.calls.length - 1]?.[1] as
   { doctrine?: Record<string, unknown> } | undefined
 const type = (el: Element, value: string) => act(async () => { fireEvent.change(el, { target: { value } }) })
-const click = (el: Element) => act(async () => { fireEvent.click(el) })
 
 /** A station as the API projects it: the doctrine block filled in, no Auftrag colours chosen. */
 const STATION = {
@@ -57,9 +42,8 @@ const STATION = {
   },
 }
 
-/** The doctrine number boxes in DOM order: Funk (4), Druck (6), Kontakt (2), Luft (2), Objektpläne (1). */
+/** The number boxes in DOM order: Funkkanal, Eingangsdruck, Alarmdruck, Rückzug, Intervall, Nachfrist, Flasche. */
 const nums = () => Array.from(document.querySelectorAll<HTMLInputElement>('input[type="number"]'))
-const autoButtons = () => screen.getAllByText(AUTO)
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -70,66 +54,18 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 
 async function open() {
   await act(async () => { render(<ConfigProvider><DoctrineSection /></ConfigProvider>) })
-  await waitFor(() => expect(nums().length).toBe(15))
+  await waitFor(() => expect(nums().length).toBe(7))
 }
-
-describe('Auftrag-Farben — «Automatisch» is the default state, not a null value', () => {
-  it('writes nothing at all when the row is already automatic', async () => {
-    await open()
-    await click(autoButtons()[0])
-    await settle()
-    // The old control wrote `auftragColors.retten = null` here — a 422 on the WHOLE document,
-    // from the button that was already pressed in.
-    expect(apiPut).not.toHaveBeenCalled()
-  })
-
-  it('takes a colour back by REMOVING the key, never by nulling it', async () => {
-    await open()
-    await click(screen.getAllByLabelText(ROT)[0])
-    await settle()
-    expect(sent()?.doctrine?.auftragColors).toEqual({ retten: ROT })
-    expectAccepted(sent())
-
-    await click(autoButtons()[0])
-    await settle()
-    // the last colour gone → the whole block is null, which is how «none» is said in the schema
-    expect(sent()?.doctrine?.auftragColors).toBeNull()
-    expectAccepted(sent())
-  })
-
-  it('leaves the other Aufträge alone when one is taken back', async () => {
-    await open()
-    await click(screen.getAllByLabelText(ROT)[0])   // Retten
-    await click(screen.getAllByLabelText(BLAU)[1])  // Löschen
-    await settle()
-    expect(sent()?.doctrine?.auftragColors).toEqual({ retten: ROT, loeschen: BLAU })
-
-    await click(autoButtons()[0])
-    await settle()
-    expect(sent()?.doctrine?.auftragColors).toEqual({ loeschen: BLAU })
-    expectAccepted(sent())
-  })
-
-  it('pressing the active colour is the same «zurück auf automatisch», and equally valid', async () => {
-    await open()
-    await click(screen.getAllByLabelText(ROT)[0])
-    await settle()
-    await click(screen.getAllByLabelText(ROT)[0])
-    await settle()
-    expect(sent()?.doctrine?.auftragColors).toBeNull()
-    expectAccepted(sent())
-  })
-})
 
 describe('the doctrine numbers are integers on the backend, so a fraction never leaves the box', () => {
   it('holds «8.5» back and says what is expected — the neighbours still save', async () => {
     await open()
-    await type(nums()[10], '8.5') // Kontaktintervall — `int | None`, so 8.5 is `int_from_float`
+    await type(nums()[4], '8.5') // Kontaktintervall — `int | None`, so 8.5 is `int_from_float`
     await settle()
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(N.integerRange.replace('{min}', '1').replace('{max}', '30'))).toBeTruthy()
 
-    await type(nums()[4], '280') // Eingangsdruck, on the same page and untouched by the refusal
+    await type(nums()[1], '280') // Eingangsdruck, on the same page and untouched by the refusal
     await settle()
     expect(sent()?.doctrine?.defaultPressureBar).toBe(280)
     expect(sent()?.doctrine?.contactIntervalMin).toBe(5) // the stored value, not the typed one
@@ -139,11 +75,11 @@ describe('the doctrine numbers are integers on the backend, so a fraction never 
   it('holds a contact interval outside 1–30 min back — 0 or 1e308 used to be saved (audit F02)', async () => {
     await open()
     for (const bad of ['0', '31']) {
-      await type(nums()[10], bad)
+      await type(nums()[4], bad)
       await settle()
     }
     expect(apiPut).not.toHaveBeenCalled()
-    await type(nums()[10], '30')
+    await type(nums()[4], '30')
     await settle()
     expect(sent()?.doctrine?.contactIntervalMin).toBe(30)
     expectAccepted(sent())
@@ -162,21 +98,19 @@ describe('the doctrine numbers are integers on the backend, so a fraction never 
   })
 })
 
-// «Funkkanal (Standard)» took 999 under a «Funkkanal max» of 99 and the autosave pushed it to every
-// device (sweep F.4, 23.10.2026). Both default channels now live inside the station's own range.
-describe('the default Funkkanäle stay inside the station\'s Funkkanal min/max', () => {
+// The default channel lives inside the station's own Funkkanal range: every device takes it as it is stored.
+describe('the default Funkkanal stays inside the station\'s Funkkanal min/max', () => {
   const D = appConfig.copy.admin.doctrine
   const RANGED = { ...STATION, doctrine: { ...STATION.doctrine, funkkanalMin: 1, funkkanalMax: 99 } }
   const outOfRange = D.funkkanalOutOfRange.replace('{min}', '1').replace('{max}', '99')
 
-  it('holds a channel past the max back, on both boxes, and says the range', async () => {
+  it('holds a channel past the max back and says the range', async () => {
     apiGet.mockResolvedValue(structuredClone(RANGED))
     await open()
     await type(nums()[0], '999')
-    await type(nums()[1], '0')
     await settle()
     expect(apiPut).not.toHaveBeenCalled()
-    expect(screen.getAllByText(outOfRange)).toHaveLength(2)
+    expect(screen.getAllByText(outOfRange)).toHaveLength(1)
   })
 
   it('stores a channel inside the range', async () => {
@@ -195,7 +129,7 @@ describe('the default Funkkanäle stay inside the station\'s Funkkanal min/max',
 // autosave for all five Station pages with it.
 describe('Alarmdruck im Rückzug — the lower line, bounded by the bare Alarmdruck', () => {
   /** the third box in the Druck group */
-  const rueckzug = () => nums()[7]
+  const rueckzug = () => nums()[3]
 
   it('stores a value at or below the Alarmdruck', async () => {
     await open()
@@ -225,8 +159,8 @@ describe('Alarmdruck im Rückzug — the lower line, bounded by the bare Alarmdr
 
 describe('Alarmdruck — zero belongs to the public demo only', () => {
   /** the middle box in the Druck group */
-  const alarm = () => nums()[6]
-  const rueckzug = () => nums()[7]
+  const alarm = () => nums()[2]
+  const rueckzug = () => nums()[3]
 
   it('holds 0 back on an ordinary station', async () => {
     await open()
@@ -314,7 +248,7 @@ describe('Alarmdruck — zero belongs to the public demo only', () => {
 
 describe('the air estimate — the two decimals with hard bounds', () => {
   /** cylinderLiters, estConsumptionLPerMin — the last two boxes on the page. */
-  const cylinder = () => nums()[12]
+  const cylinder = () => nums()[6]
 
   it('takes a 9-litre cylinder, which is the point of the field', async () => {
     await open()
@@ -348,82 +282,3 @@ describe('the air estimate — the two decimals with hard bounds', () => {
   })
 })
 
-// The Eingangsdruck minimum (24.09.2026): the one number behind the Trupp form's plausibility
-// question. Edited here and nowhere else (docs/CONFIGURATION.md: doctrine lives in /admin › Doktrin).
-describe('Eingangsdruck mindestens — the minimum behind the one plausibility question', () => {
-  /** right under the Eingangsdruck it is read against */
-  const minimum = () => nums()[5]
-
-  it('stores a station minimum, and 0 — «never ask» — as a real value', async () => {
-    await open()
-    await type(minimum(), '250')
-    await settle()
-    expect(sent()?.doctrine?.entryPressureMin).toBe(250)
-    expectAccepted(sent())
-    await type(minimum(), '0')
-    await settle()
-    expect(sent()?.doctrine?.entryPressureMin).toBe(0)
-    expectAccepted(sent())
-  })
-
-  it('holds a value past the API maximum back', async () => {
-    await open()
-    await type(minimum(), '400')
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-  })
-})
-
-// «Nächstes Objekt, nicht die Einsatzadresse» fired at «0 m entfernt» (sweep E.6, 23.10.2026); how
-// far is far enough to warn is the station's call, 25 m out of the box.
-describe('Objekt-Warnung ab — the distance behind «nicht die Einsatzadresse»', () => {
-  const warnM = () => nums()[14]
-
-  it('shows the shipped 25 m and stores a station distance', async () => {
-    await open()
-    expect(warnM().value).toBe('25')
-    await type(warnM(), '60')
-    await settle()
-    expect(sent()?.doctrine?.nearbyObjectWarnM).toBe(60)
-    expectAccepted(sent())
-  })
-
-  it('holds an empty box and a value past 500 back – the field has no null', async () => {
-    await open()
-    await type(warnM(), '')
-    await type(warnM(), '501')
-    await settle()
-    expect(apiPut).not.toHaveBeenCalled()
-  })
-})
-
-// owner 05.11.2026: a Wassertransport is a 75 mm Transportleitung; owner 14.11.2026: a plain Linie
-// has no Ø until one is picked – the station's call, both (lib/hydraulics · hoseDefaults)
-describe('Schläuche — the Ø a Linie and a Wassertransport start on', () => {
-  const C = appConfig.copy.admin.doctrine
-  const picker = (label: string) => screen.getByRole('button', { name: label })
-
-  it('shows the shipped «Kein Standard» / 75 mm without writing them, and stores a pick', async () => {
-    await open()
-    expect(picker(C.defaultLineHose).textContent).toContain(C.defaultLineHoseNone)
-    expect(picker(C.defaultRelayHose).textContent).toContain('75 mm')
-    await click(picker(C.defaultLineHose))
-    await click(screen.getByRole('option', { name: '55 mm' }))
-    await settle()
-    expect(sent()?.doctrine).toMatchObject({ defaultLineHose: '55' })
-    expect(sent()?.doctrine?.defaultRelayHose).toBeUndefined()
-    expectAccepted(sent())
-    // …and «Kein Standard» takes the Linie default back to none
-    await click(picker(C.defaultLineHose))
-    await click(screen.getByRole('option', { name: C.defaultLineHoseNone }))
-    await settle()
-    expect(sent()?.doctrine?.defaultLineHose).toBeNull()
-  })
-
-  it('offers no 40 mm for the Wassertransport', async () => {
-    await open()
-    await click(picker(C.defaultRelayHose))
-    expect(screen.queryByRole('option', { name: '40 mm' })).toBeNull()
-    expect(screen.getByRole('option', { name: '2× 75' })).toBeTruthy()
-  })
-})

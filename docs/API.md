@@ -145,7 +145,7 @@ The PDF uses `lines` and `kroki` for display. These two fields do not affect the
 
 ## Integration credentials – `/api/integrations/*`
 
-The integration settings a station may set from `/admin` → Anbindungen instead of `.env` –
+The integration settings a station may set from `/admin` → Verbindungen instead of `.env` –
 exactly the fields in `FIELDS` in [`backend/app/credentials.py`](../backend/app/credentials.py):
 the Divera keys, Traccar, VAPID, STT, CARTO, the alarm webhook secret, the print agent secret, the monitor
 ping URL, the

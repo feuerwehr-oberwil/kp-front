@@ -195,7 +195,7 @@ async def list_credential_audit(
             action=r.action,
             source=r.source,
             at=r.at.isoformat(),
-            by=names.get(r.actor_id) if r.actor_id else None,
+            by=names.get(r.actor_id) if r.actor_id else r.agent,
         )
         for r in rows
     ]

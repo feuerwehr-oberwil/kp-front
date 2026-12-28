@@ -18,7 +18,6 @@ const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
 })
 vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 // the symbol viewer under the editor fetches the symbol library — not what this is about
-vi.mock('./FleetAttributesViewer', () => ({ FleetAttributesViewer: () => null }))
 
 import { ConfigProvider } from './ConfigContext'
 import { FleetSection } from './ConfigSections'

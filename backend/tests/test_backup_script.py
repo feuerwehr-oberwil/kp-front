@@ -54,6 +54,10 @@ def backup_shell(tmp_path):
     docker.write_text(
         f"#!{sys.executable}\n"
         "import json, os, pathlib, sys\n"
+        # the second call tells the Status page that the pair exists
+        "if sys.argv[-1] == '--done':\n"
+        "    pathlib.Path(os.environ['KP_TEST_DOCKER_LOG'] + '.done').touch()\n"
+        "    sys.exit(0)\n"
         "pathlib.Path(os.environ['KP_TEST_DOCKER_LOG']).write_text(json.dumps({\n"
         "    'args': sys.argv[1:], 'cwd': os.getcwd(),\n"
         "    'user': os.environ.get('POSTGRES_USER'), 'db': os.environ.get('POSTGRES_DB')}))\n"
@@ -158,6 +162,7 @@ def test_failed_backup_preserves_every_previous_file_without_publishing_half_a_p
     assert log.exists(), result.stderr
     assert {path.name: path.read_bytes() for path in backups.iterdir()} == original
     assert not (env_file.parent / ".kp-front-operation.lock").exists()
+    assert not log.with_name(f"{log.name}.done").exists()
 
 
 def test_empty_storage_volume_still_publishes_a_valid_pair(backup_shell, tmp_path):
@@ -194,6 +199,7 @@ def test_success_publishes_verified_pair_and_retains_whole_pairs_with_paths_and_
         assert photo is not None and photo.read() == b"photo"
     expected_old = {name: data for name, data in original.items() if "2000-01-03" in name or "2099-" in name}
     assert {name: data for name, data in remaining.items() if name not in added} == expected_old
+    assert log.with_name(f"{log.name}.done").exists()  # reported for the Status page
     assert json.loads(log.read_text()) == {
         "args": [
             "compose",

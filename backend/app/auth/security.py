@@ -133,11 +133,13 @@ def admin_token_is_current(payload: dict) -> bool:
     return isinstance(fingerprint, str) and hmac.compare_digest(fingerprint, _admin_secret_fingerprint())
 
 
-def create_admin_token() -> str:
+def create_admin_token(agent: str | None = None) -> str:
     """Mint a deployment-admin session token. Carries no user identity — admin authority
-    is the shared ADMIN_SECRET, not the incident role (see deps.get_current_admin)."""
+    is the shared ADMIN_SECRET, not the incident role (see deps.get_current_admin).
+    ``agent`` = the id of the agent key it was opened with; it narrows the session
+    (auth/agent_keys · enforce_agent_scope)."""
     return _encode(
-        {"scope": "admin", "admin_key": _admin_secret_fingerprint()},
+        {"scope": "admin", "admin_key": _admin_secret_fingerprint(), **({"agent": agent} if agent else {})},
         token_type="admin",  # noqa: S106
         expires=timedelta(minutes=settings.admin_session_expire_minutes),
     )

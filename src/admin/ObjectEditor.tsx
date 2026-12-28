@@ -345,6 +345,8 @@ export function ObjectEditor({ object, onChanged, plans }: {
             printed only for a pull this deployment actually runs, so a station with none reads
             nothing here. */}
         {!saved?.source_key && sources?.bucket && <SettingsNote>{C.objHandBucket}</SettingsNote>}
+        {/* a plan by hand stays possible – and is the exception, so the rule stands before the upload */}
+        {saved && sources?.sharepoint && <SettingsNote tone="warn">{appConfig.copy.admin.jobs.plans.hint}</SettingsNote>}
         {!saved?.source_key && sources?.sharepoint && (
           <SettingsNote>
             {saved || !normalisedKey

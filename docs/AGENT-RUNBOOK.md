@@ -92,94 +92,46 @@ curl -fsS -b /tmp/kp.jar -X POST https://front.example.ch/api/auth/users \
 Then retire the seeded install account: rename and re-PIN it, or `PATCH` it to
 `{"is_active": false}`.
 
-### 5. The config-as-code loop
-
-The deployment config is one JSON document. From `backend/`:
+### 5. Create the agent's own key
 
 ```bash
-uv run python -m app.admin_config schema      # the JSON Schema (no DB)
-uv run python -m app.admin_config example     # a populated example to start from
-uv run python -m app.admin_config validate station.json
-uv run python -m app.admin_config diff station.json     # what would change
-uv run python -m app.admin_config load station.json     # write, direct to the DB
+curl -fsS -b /tmp/kp.jar -X POST https://front.example.ch/api/admin/agent-keys \
+  -H 'Content-Type: application/json' -d '{"name":"Station Musterdorf","scope":"change"}'
 ```
 
-Against a **running** deployment with no database access, `push` does the same over the API:
+The answer holds `key` once. Use it from here on instead of `ADMIN_SECRET`: the change list names it,
+and `DELETE /api/admin/agent-keys/<id>` ends it. What a key can and cannot do:
+[`station-folder.md` › Agent keys](station-folder.md#agent-keys).
+
+### 6. Settings, files and keys: the station folder
 
 ```bash
-KP_BASE_URL=https://front.example.ch KP_ADMIN_SECRET=<secret> \
-  uv run python -m app.admin_config push station.json
+export KP_BASE_URL=https://front.example.ch KP_ADMIN_SECRET=kpa_…
+alias station='uv run --project /path/to/kp-front/backend station'
+mkdir station && cd station
+station pull                               # station.yaml with every setting explained, and the files
+#   … edit station.yaml, add layers/, checklists/, branding/ …
+station diff --json                        # what a push would change
+station push                               # checks first, sends only the changes, in the right order
+printf %s "$KEY" | station secret set divera_access_key
 ```
 
-The committed schema is [`config.schema.json`](config.schema.json) – generate against it
-offline, without a deployment.
+Everything about the folder is in [`station-folder.md`](station-folder.md). A complete synthetic station
+is [`examples/demo-data/`](../examples/demo-data/).
 
-Over HTTP only, the dry run is an endpoint:
+Rules for an agent:
 
-```bash
-curl -fsS -b /tmp/kp.jar -X POST https://front.example.ch/api/config/validate \
-  -H 'Content-Type: application/json' --data @station.json
-```
+- Pull before you edit. Show the diff before you push to a station in use.
+- Never use `--mine`, `--remove` or `--allow-empty` unless the person asked for exactly that.
+- Never write a password into `station.yaml` or a command line.
 
-It writes nothing and answers with `errors` (`field.path: message`), `warnings` (keys the schema
-dropped – not fatal), `emptiedSections`, `changedSections`, and the current `version`. Feed that
-`version` to the write as `If-Match`:
+Without a Python toolchain, `GET /api/config`, `POST /api/config/validate` and `PUT /api/config` with
+`If-Match` do the same for the settings alone ([`CONFIGURATION.md` §1](CONFIGURATION.md)).
 
-```bash
-curl -fsS -b /tmp/kp.jar -X PUT https://front.example.ch/api/config \
-  -H 'Content-Type: application/json' -H 'If-Match: <version>' --data @station.json
-```
+### 7. People
 
-Three refusals to handle, all of them deliberate:
-
-| Status | Means | Do |
-|--------|-------|----|
-| **428** | no `If-Match` sent | read the `ETag` off the response and retry with it |
-| **409** (stale) | somebody wrote since that version | re-read `GET /api/config`, re-apply your change on top, retry |
-| **409** (`emptiedSections`) | the write would empty a populated section | verify that is intended, then repeat with **`?force=true`** |
-
-`PUT /api/config` replaces the **whole** document. Always read → patch → write; never post a
-partial one.
-
-### 6. Station data, in this order
-
-The order is mandatory – `admin_config load` replaces the whole document, and `identity.assets`
-is part of it, so branding written before the config is overwritten by it.
-
-```bash
-cd backend
-uv run python -m app.admin_config     load    ../station/config.json
-uv run python -m app.admin_branding   load    logo       ../station/logo.png
-uv run python -m app.admin_branding   load    reportLogo ../station/report-logo.png
-uv run python -m app.admin_geodata    load    ../station/geodata.manifest.json
-uv run python -m app.admin_objects    load    ../station/objects.manifest.json
-uv run python -m app.admin_checklists load    ../station/checklists.manifest.json
-```
-
-Personnel comes last, and comes from Divera (`roster.autoSync`), a CSV import, or hand entry.
-
-Every one of those CLIs shares the same verbs (`schema`, `example`, `validate`, `load`, `push`,
-`show`) and the same `--base` / `--admin-secret` (`KP_BASE_URL` / `KP_ADMIN_SECRET`) flags –
-except `admin_branding`, whose input is an image rather than a document: it has only `load`,
-`push` and `show`, and its `push` takes the admin secret as `--secret` (same `KP_ADMIN_SECRET`
-fallback), not `--admin-secret`.
-**The runnable exemplar of the whole sequence is [`examples/demo-data/load.sh`](../examples/demo-data/load.sh)** – a
-complete synthetic station, idempotent, safe against a fresh instance. Read it before writing
-your own loader.
-
-### 7. Credentials
-
-```bash
-curl -fsS -b /tmp/kp.jar -X PUT \
-  https://front.example.ch/api/integrations/credentials/divera_access_key \
-  -H 'Content-Type: application/json' -d '{"value":"<key>"}'
-```
-
-Stored encrypted, live without a restart, and **write-only** – `GET /api/integrations/credentials`
-returns state (set / not set / server-set), never a secret value – only the fields flagged
-non-secret (URLs, sources, public keys, Azure tenant/client ids, …) come back with theirs. A name
-whose variable is set in `.env` is owned by the environment and answers **409**; leave those
-lines blank unless the deployer is meant to own them. `DELETE` the same path clears one.
+People come from Divera (**Verbindungen** › Personal), a CSV import, or hand entry. An agent key does not
+reach them.
 
 ### 8. Ask whether it is done
 

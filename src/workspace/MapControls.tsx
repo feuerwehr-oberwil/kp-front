@@ -55,6 +55,7 @@ export interface MapControlsProps {
   togglePanel: (name: 'layers') => void
   isPhone: ReturnType<typeof useIsPhone>
   displayWeather: WeatherData | null
+  weatherStale: boolean
   openWeatherDetails: () => void
   replayActive: boolean
   georefMode: ReturnType<typeof useGeorefMode>
@@ -85,7 +86,7 @@ export interface MapControlsProps {
 
 export function MapControls({
   mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
-  layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
+  layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, weatherStale, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
   weather, readings, persons, railLabels,
@@ -135,7 +136,7 @@ export function MapControls({
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
             <div className="phone-wx" ref={readsStrip}>
-              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
+              <WeatherBadge weather={displayWeather} stale={weatherStale} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}
 

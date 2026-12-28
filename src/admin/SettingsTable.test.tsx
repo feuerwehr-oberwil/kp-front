@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from 'react'
 import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -22,18 +23,17 @@ const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
 })
 vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
-import { ConfigGate, ConfigProvider } from './ConfigContext'
+import { ConfigProvider } from './ConfigContext'
 import {
-  AlarmsSection, DoctrineSection, FleetSection, IdentitySection, MapSection, ReportSection,
+  AlarmsSection, DoctrineSection, FleetSection, IdentitySection, MapSection, 
 } from './ConfigSections'
 import { InfoTip } from './InfoTip'
-import { standardNote } from './ui'
+import { SettingRow, SettingsSheet, standardNote } from './ui'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.common
 const D = appConfig.copy.admin.doctrine
-const R = appConfig.copy.admin.report
 const SHIPPED_ALARM_BAR = appConfig.atemschutz.alarmBar
 
 /** The note as the column prints it for a given shipped default. */
@@ -164,38 +164,6 @@ describe('the Standard column on a real page', () => {
   })
 })
 
-/** «Journal» was one setting behind its own nav stop, its own sheet head and its own column
- *  header. It is a group on Rapport now — so the setting has to BE there, or the merge quietly
- *  deleted the only way to edit the Textbausteine. */
-describe('Textbausteine after the Journal page was folded into Rapport', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    apiPut.mockReset().mockImplementation(async (_p: string, body: unknown) => body)
-    apiGet.mockReset().mockResolvedValue({
-      version: 'v1',
-      journal: { quickPhrases: ['Wasser marsch', 'Trupp zurück'] },
-      report: { hoursRounding: { stepMin: 30, graceMin: 5 }, reversePrintOrder: true, links: [], partnerOrgs: [] },
-    })
-  })
-  afterEach(() => { cleanup(); vi.useRealTimers() })
-
-  it('is editable on the Rapport page', async () => {
-    // ⚠️ Inside the ConfigGate, exactly as AdminShell renders it. The textarea seeds itself from
-    // the draft on its FIRST render, so a Journal group rendered before the document has loaded
-    // would seed from the shipped phrases and then save those over the station's own.
-    render(<ConfigProvider><ConfigGate><ReportSection /></ConfigGate></ConfigProvider>)
-    await waitFor(() => expect(document.querySelector('.adm-textarea-tall')).toBeTruthy())
-    const box = document.querySelector<HTMLTextAreaElement>('.adm-textarea-tall')!
-    expect(box.value).toBe('Wasser marsch\nTrupp zurück')
-
-    await act(async () => { fireEvent.change(box, { target: { value: 'Wasser marsch\nRohr 1 bereit' } }) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
-    const calls = apiPut.mock.calls
-    const sent = calls[calls.length - 1]?.[1] as { journal?: { quickPhrases?: string[] } } | undefined
-    expect(sent?.journal?.quickPhrases).toEqual(['Wasser marsch', 'Rohr 1 bereit'])
-  })
-})
-
 /**
  * ⚠️ The row's HIT AREA, which is not the same thing as its layout.
  *
@@ -206,27 +174,26 @@ describe('Textbausteine after the Journal page was folded into Rapport', () => {
  * label.
  */
 describe('a settings row is clickable on its label and nowhere else', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    apiPut.mockReset().mockImplementation(async (_p: string, body: unknown) => body)
-    // reversePrintOrder OFF, so this row is the one with something in its Standard cell
-    apiGet.mockReset().mockResolvedValue({
-      version: 'v1',
-      report: { hoursRounding: { stepMin: 30, graceMin: 5 }, reversePrintOrder: false, links: [], partnerOrgs: [] },
-    })
-  })
-  afterEach(() => { cleanup(); vi.useRealTimers() })
+  afterEach(cleanup)
 
-  const box = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-  const row = () => screen.getByText(R.reverseOrder).closest('.adm-set-row')!
-  const open = async () => {
-    render(<ConfigProvider><ConfigGate><ReportSection /></ConfigGate></ConfigProvider>)
-    await waitFor(() => expect(document.querySelector('input[type="checkbox"]')).toBeTruthy())
+  const LABEL = 'Seiten umkehren'
+  function Row() {
+    const [on, setOn] = useState(false)
+    return (
+      <SettingsSheet>
+        <SettingRow label={LABEL} standard={standardNote(on, true)}>
+          <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        </SettingRow>
+      </SettingsSheet>
+    )
   }
+  const box = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  const row = () => screen.getByText(LABEL).closest('.adm-set-row')!
+  const open = async () => { render(<Row />) }
 
   it('binds the label to the control by id — no call site passes one', async () => {
     await open()
-    expect(screen.getByLabelText(R.reverseOrder)).toBe(box())
+    expect(screen.getByLabelText(LABEL)).toBe(box())
     // the row itself is no longer a <label>: it may not wrap the control again
     expect(row().tagName).toBe('DIV')
   })
@@ -234,7 +201,7 @@ describe('a settings row is clickable on its label and nowhere else', () => {
   it('toggles the checkbox from the label text', async () => {
     await open()
     expect(box().checked).toBe(false)
-    await act(async () => { fireEvent.click(screen.getByText(R.reverseOrder)) })
+    await act(async () => { fireEvent.click(screen.getByText(LABEL)) })
     expect(box().checked).toBe(true)
   })
 
@@ -273,9 +240,8 @@ describe('the settings grid', () => {
   afterEach(() => { cleanup(); vi.useRealTimers() })
 
   const SECTIONS = [
-    ['Doktrin', DoctrineSection], ['Station & Karte', IdentitySection], ['Karte', MapSection],
-    ['Rapport', ReportSection], ['Alarme & Einsätze', AlarmsSection],
-    ['Fahrzeuge & Symbole', FleetSection],
+    ['Funk & Atemschutz', DoctrineSection], ['Station & Karte', IdentitySection], ['Karte', MapSection],
+    ['Alarmgruppen', AlarmsSection], ['Fahrzeuge', FleetSection],
   ] as const
 
   /** The two grids a Station row may sit in: the settings table and the record table. A page
