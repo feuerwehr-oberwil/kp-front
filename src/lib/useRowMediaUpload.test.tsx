@@ -6,9 +6,11 @@ import { useState } from 'react'
 vi.mock('./ui', () => ({ toast: vi.fn(), undoToast: vi.fn() }))
 vi.mock('./mediaUrl', () => ({ forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
 vi.mock('./imagePrep', () => ({ prepareUploadImage: async (blob: Blob) => blob }))
+const queued = vi.hoisted(() => ({ items: [] as unknown[] }))
+vi.mock('./mediaQueue', async (load) => ({ ...await load<typeof import('./mediaQueue')>(), listMediaQueue: async () => queued.items }))
 import { undoToast } from './ui'
 import { useRowMediaUpload } from './useRowMediaUpload'
-import type { ReportAttachment } from '../types'
+import type { ReportAttachment, TimelineEvent } from '../types'
 
 // The Rapport-Beilagen half of the row-media hook (moved out of IncidentWorkspace 23.09.2026). What
 // matters across the move: the one-shot pusher is read through the REF OBJECT at call time (the
@@ -20,11 +22,12 @@ function setup(rows: ReportAttachment[]) {
   const rememberOneShotRef = { current: (() => () => {}) as (d: never, l: string, r: () => void, a: () => void) => () => void }
   const lastCaptionStepRef = { current: null }
   const emit = vi.fn()
-  const media = { enqueue: vi.fn().mockResolvedValue(true), flush: vi.fn().mockResolvedValue(undefined) }
+  const media = { enqueue: vi.fn().mockResolvedValue(true), flush: vi.fn().mockResolvedValue(undefined), enqueueFiles: vi.fn().mockResolvedValue(true) }
+  const swapPhoto = vi.fn()
   const hook = renderHook(() => {
     const [attachments, setAttachments] = useState(rows)
     const api = useRowMediaUpload({
-      incidentId: 'inc', canWriteRecord: true, media: media as never, attachments, setAttachments, emit,
+      incidentId: 'inc', canWriteRecord: true, media: media as never, swapPhoto, attachments, setAttachments, emit,
       rememberOneShotRef: rememberOneShotRef as never, lastCaptionStepRef,
     })
     return { attachments, ...api }
@@ -33,7 +36,7 @@ function setup(rows: ReportAttachment[]) {
   rememberOneShotRef.current = (_d, label, restore, reapply) => {
     const drop = vi.fn(); pushed.push({ label, restore, reapply, drop }); return drop
   }
-  return { hook, pushed, emit, media }
+  return { hook, pushed, emit, media, swapPhoto }
 }
 
 describe('useRowMediaUpload · Beilagen', () => {
@@ -119,18 +122,18 @@ describe('useRowMediaUpload · Verlauf captures', () => {
     await hook.result.current.uploadPhotoForRow('r1', 'blob:shot', 0, file)
     expect(fetch).not.toHaveBeenCalled()
     expect(media.enqueue).toHaveBeenCalledWith('r1', 'photo', expect.objectContaining({ size: file.size, type: file.type }),
-      'photo-r1', expect.any(String), 'blob:shot', undefined, undefined, 0)
+      'photo-r1', expect.any(String), 'blob:shot', undefined, 'r1-0', 0)
   })
 
   it('records a failed capture when the draft URL is unreadable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('unreadable')))
     const { hook, media } = setup([])
     await hook.result.current.uploadPhotoForRow('r1', 'blob:gone', 0)
-    expect(media.enqueue).toHaveBeenCalledWith('r1', 'photo', null, 'photo-r1', expect.any(String), 'blob:gone', undefined, undefined, 0)
+    expect(media.enqueue).toHaveBeenCalledWith('r1', 'photo', null, 'photo-r1', expect.any(String), 'blob:gone', undefined, 'r1-0', 0)
   })
 
   it.each([
-    ['photo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadPhotoForRow('r1', 'blob:shot', 1), ['r1', 'photo', expect.any(Blob), 'photo-r1', expect.any(String), 'blob:shot', undefined, undefined, 1]],
+    ['photo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadPhotoForRow('r1', 'blob:shot', 1), ['r1', 'photo', expect.any(Blob), 'photo-r1', expect.any(String), 'blob:shot', undefined, 'r1-1', 1]],
     ['voice memo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadAudioForRow('r1', 'blob:memo'), ['r1', 'audio', expect.any(Blob), 'audio-r1', expect.any(String), undefined, undefined, undefined, undefined]],
   ] as const)('a %s is queued durably first, then sent through the queue', async (_kind, capture, args) => {
     vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob(['bytes']) }))
@@ -144,5 +147,30 @@ describe('useRowMediaUpload · Verlauf captures', () => {
     expect(media.flush).not.toHaveBeenCalled()
     await act(async () => { stored(true); await done })
     expect(media.flush).toHaveBeenCalled()
+  })
+})
+
+// The phone app can end after a shared entry's row is stored and before its files are queued.
+describe('useRowMediaUpload · completeRow', () => {
+  const row: TimelineEvent = { id: 'es1-j', t: '01:00', at: '2026-12-23T00:00:00Z', icon: 'photo', text: '' }
+  const photos = ['a', 'b'].map((n) => new File([n], `${n}.jpg`, { type: 'image/jpeg' }))
+  const plan = new File(['pdf'], 'plan.pdf', { type: 'application/pdf' })
+  const slots = (media: ReturnType<typeof setup>['media']) => media.enqueue.mock.calls.map((c) => c[8])
+
+  it.each<[string, Partial<TimelineEvent>, unknown[], boolean, number[], number]>([
+    ['nothing arrived: every file', {}, [], false, [0, 1], 1],
+    ['one picture is queued: the other one, and the document', {}, [{ rowId: row.id, kind: 'photo', slot: 0, status: 'pending' }], false, [1], 1],
+    ['one is linked, its receipt still queued: the other one', { photoUrls: ['/m/a'], files: [{ name: 'plan.pdf', url: '/m/p' }] },
+      [{ rowId: row.id, kind: 'photo', slot: 0, status: 'uploaded', url: '/m/a' }], false, [1], 0],
+    ['all are linked: none', { photoUrls: ['/m/a', '/m/b'], files: [{ name: 'plan.pdf', url: '/m/p' }] }, [], false, [], 0],
+    ['a person finished the entry with one picture: none', { photoUrls: ['/m/a'] }, [], true, [], 0],
+  ])('%s', async (_case, over, items, edited, wanted, documents) => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:new', revokeObjectURL: vi.fn() })
+    queued.items = items
+    const { hook, media, swapPhoto } = setup([])
+    await hook.result.current.completeRow({ ...row, ...over }, photos, [plan], edited)
+    expect(slots(media)).toEqual(wanted)
+    expect(swapPhoto.mock.calls.map((c) => c[3].slot)).toEqual(over.photoUrls ? wanted.slice(0, items.length ? undefined : 0) : wanted)
+    expect(media.enqueueFiles).toHaveBeenCalledTimes(documents)
   })
 })

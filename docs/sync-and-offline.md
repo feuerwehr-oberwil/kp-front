@@ -151,6 +151,11 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   store that has the same slot open in this page. Without one it joins the stored outbox in one
   IndexedDB transaction, and the next open sends it (`journalStore · appendLate`). The late row is
   the only thing a disposed store writes, never its snapshot.
+- **A shared entry whose files were not queued gets them at the next start.** The phone app can end
+  after the row is stored and before its photos and documents are. The share is still in the phone's
+  box then, so the next look compares the row with the box and queues what is missing
+  (`useRowMediaUpload · completeRow`). A photo's upload id is its row and slot, so the server
+  answers a second upload with the file it already has.
 - **A device whose reads fail says how old the picture is** (22.12.2026). «Synchronisiert» is about
   this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
   arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the

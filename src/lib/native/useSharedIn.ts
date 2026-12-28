@@ -11,23 +11,26 @@ import { toast } from '../ui'
 import { has, Inbox, nativeFile, type Shared } from './features'
 import { sharedRowId } from './sharedRowId'
 import type { JournalDraft } from '../../components/JournalComposer'
+import type { TimelineEvent } from '../../types'
 
 export interface SharedDraft { id: string; note: string; files: File[] }
 
-export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, openComposer }: {
+export function useSharedIn({ incidentId, title, canWrite, addJournal, rowOf, completeRow, openComposer }: {
   incidentId: string; title: string
   /** this session writes the Verlauf */
   canWrite: boolean
   addJournal: (draft: JournalDraft, at: string, photos: readonly File[]) => Promise<unknown>
-  /** the Verlauf holds this row */
-  hasRow: (id: string) => boolean
+  /** this row, when the Verlauf holds it */
+  rowOf: (id: string) => TimelineEvent | undefined
+  /** queue the files such a row still misses (lib/useRowMediaUpload) */
+  completeRow: (row: TimelineEvent, photos: readonly File[], documents: readonly File[], edited: boolean) => Promise<void>
   openComposer: () => void
 }) {
   const on = has('Inbox') && canWrite
   /** what «Neuer Eintrag» starts with, until its row is written or it is deleted */
   const [draft, setDraft] = useState<SharedDraft | null>(null)
-  const latest = useRef({ addJournal, hasRow, openComposer })
-  useEffect(() => { latest.current = { addJournal, hasRow, openComposer } })
+  const latest = useRef({ addJournal, rowOf, completeRow, openComposer })
+  useEffect(() => { latest.current = { addJournal, rowOf, completeRow, openComposer } })
   /** …and its id */
   const open = useRef<string | null>(null)
   /** taken up in this session: a share left in the box is offered again at the next start only */
@@ -66,11 +69,17 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
           if (gone) return
           seen.current.add(share.id)
           try {
-            // the app ended between the row and the box
-            if (latest.current.hasRow(sharedRowId(share.id))) { await Inbox.remove({ ids: [share.id] }); continue }
             const files = await Promise.all(share.files.map(nativeFile))
             if (gone) { missed.push(share.id); return }
             const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))
+            // the app ended between the row and the box, maybe before the row's files were queued
+            const written = latest.current.rowOf(sharedRowId(share.id))
+            if (written) {
+              await latest.current.completeRow(written, files.filter((f) => classifyPick(f) === 'photo'),
+                files.filter((f) => classifyPick(f) === 'file' && validateFileImport(f).ok), share.incident !== incidentId || !fits)
+              await Inbox.remove({ ids: [share.id] })
+              continue
+            }
             if (share.incident === incidentId && fits) { if (!await write(share, files)) { missed.push(share.id); return } }
             else { open.current = share.id; setDraft({ id: share.id, note: share.note ?? '', files }); latest.current.openComposer(); return }
           } catch { missed.push(share.id); say() }
