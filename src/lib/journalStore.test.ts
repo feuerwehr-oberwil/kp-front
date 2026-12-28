@@ -257,6 +257,39 @@ describe('JournalStore — append/flush/pull', () => {
     } finally { read.mockRestore(); old.dispose(); replacement.dispose() }
   })
 
+  // a quick photo's row waits for its thumbnail; the Einsatz can be left in that second
+  it('a row that arrives after its Einsatz was left is kept and sent when the Einsatz opens again', async () => {
+    const server = fakeServer()
+    const left = new JournalStore(INC, false)
+    await left.init([])
+    left.append(row('before'))
+    await left.flush()
+    left.dispose()
+    left.append(row('photo', { photoUrls: ['blob:p1'] }))
+    await vi.waitFor(async () => expect(await persistedPendingRows([INC])).toBe(1))
+
+    const again = new JournalStore(INC, false)
+    await again.init([])
+    expect(again.display().map((r) => r.id).sort()).toEqual(['before', 'photo'])
+    expect(server.rows.map((r) => r.row.id)).toEqual(['before', 'photo'])
+    again.dispose()
+  })
+
+  it('a late row goes to the store that has the same Einsatz open again', async () => {
+    const server = fakeServer()
+    const left = new JournalStore(INC, false)
+    await left.init([])
+    left.dispose()
+    const again = new JournalStore(INC, false)
+    const opening = again.init([])
+    left.append(row('while-opening'))
+    await opening
+    left.append(row('once-open'))
+    await again.flush()
+    expect(server.rows.map((r) => r.row.id)).toEqual(['while-opening', 'once-open'])
+    again.dispose()
+  })
+
   it('StrictMode revival keeps a pre-hydration handoff once, without duplicating its row', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))
     apiPost.mockRejectedValue(new ApiError(0, 'offline'))

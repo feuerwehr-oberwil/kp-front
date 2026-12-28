@@ -146,6 +146,11 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   answer newly took, else the answer's `latest_seq`. It folds before every server row above
   `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
   wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
+- **A row that is ready after its Einsatz was left is kept.** A photo's row waits for its thumbnail
+  and its position, up to some seconds. When the Einsatz was left meanwhile, the row goes to the
+  store that has the same slot open in this page. Without one it joins the stored outbox in one
+  IndexedDB transaction, and the next open sends it (`journalStore · appendLate`). The late row is
+  the only thing a disposed store writes, never its snapshot.
 - **A device whose reads fail says how old the picture is** (22.12.2026). «Synchronisiert» is about
   this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
   arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the

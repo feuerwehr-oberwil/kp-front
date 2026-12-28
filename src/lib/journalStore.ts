@@ -1,9 +1,10 @@
 /*
- * A disposed journal store must never publish a late snapshot over its replacement.
+ * A disposed journal store must never publish a late snapshot over its replacement. A single late
+ * ROW is kept (appendLate).
  */
 
 import { ApiError, apiBeacon, apiGet, apiPost, LONG_POLL_TIMEOUT_MS } from './api'
-import { idbDel, idbKeys, idbRead, idbSet } from './idb'
+import { idbDel, idbKeys, idbRead, idbSet, idbUpdate } from './idb'
 import { journalSlot as KEY, legacyJournalSlot as LEGACY_KEY } from './journalSlots'
 import { newId } from './ids'
 import { deviceName } from './deviceName'
@@ -124,8 +125,10 @@ const FLUSH_BATCH = 400
 const REREAD_MS = 5_000
 // Same-page handoff only: rows entered before hydration have no safe full snapshot yet.
 // The next writable store OF THE SAME SLOT (identity) merges them with its current cache;
-// disposed stores never write.
+// a disposed store never writes its snapshot, only a late row (appendLate).
 const hydrationHandoffs = new Map<string, Map<string, TimelineEvent>>()
+/** The store that is open for a slot in this page. */
+const openStores = new Map<string, JournalStore>()
 
 const isBlob = (u: string) => u.startsWith('blob:')
 
@@ -144,6 +147,14 @@ function stripSessionUrls(row: TimelineEvent): TimelineEvent {
     ...(keptFiles?.length ? { files: keptFiles } : {}),
     ...(keptPhotos.length ? { photoUrls: keptPhotos } : {}),
   }
+}
+
+/** A row as it is stored and sent. Every row THIS device writes says which device it was
+ *  (lib/deviceName) – never a patch: its fields fold onto the target, and a correction made on
+ *  another tablet must not rename the device the row was written on. */
+function storedRow(row: TimelineEvent): TimelineEvent {
+  const device = row.patchOf || row.device ? undefined : deviceName()
+  return stripSessionUrls(device ? { ...row, device } : row)
 }
 
 /** A refusal that retrying cannot fix: a malformed row (400/413/422) — or a row this session
@@ -326,6 +337,7 @@ export class JournalStore {
   }
 
   async init(legacyNewestFirst: TimelineEvent[]): Promise<void> {
+    if (!this.disposed) openStores.set(this.key, this)
     if (!this.initializing) this.initializing = (async () => {
       do {
         this.rehydrateRequested = false
@@ -413,7 +425,7 @@ export class JournalStore {
 
   /** Append a new row (the single write path — every log/logPlan/composer row lands here). */
   append(row: TimelineEvent) {
-    if (this.disposed) return
+    if (this.disposed) { this.appendLate(row); return }
     // An upload callback may finish after this tab lost ownership. Keep its result for
     // recovery/promotion, but never imply it is durable or overwrite the new writer's cache.
     if (this.readOnly) this.cacheDurable = false
@@ -423,11 +435,7 @@ export class JournalStore {
     // in display(), so a partial list here would hide the row's already-uploaded pictures
     if (row.files?.some(f => isBlob(f.url))) this.overlaySession(row.id, { files: row.files })
     if (row.photoUrls?.some(isBlob)) this.overlaySession(row.id, { photoUrls: row.photoUrls })
-    // every row THIS device writes says which device it was (lib/deviceName, B3·47) – never a
-    // patch: its fields fold onto the target, and a correction made on another tablet must not
-    // rename the device the row was written on
-    const device = row.patchOf || row.device ? undefined : deviceName()
-    const clean = stripSessionUrls(device ? { ...row, device } : row)
+    const clean = storedRow(row)
     this.state.outbox.push(clean)
     if (!this.initDone || this.readFailed) {
       this.preHydrationAppends.set(clean.id, clean)
@@ -436,6 +444,23 @@ export class JournalStore {
     this.persist()
     this.emit()
     if (this.initDone) void this.flush()
+  }
+
+  /** A row whose preparation outlived its store: a photo's row waits for its thumbnail and position,
+   *  and the Einsatz can be left meanwhile. The store that has the slot open takes it; without one
+   *  it joins the stored outbox – in one transaction, never from this store's old snapshot – and
+   *  goes out when the Einsatz is opened again. */
+  private appendLate(row: TimelineEvent) {
+    const open = openStores.get(this.key)
+    if (open && !open.readOnly) { open.append(row); return }
+    const clean = storedRow(row)
+    // a store that opens before the write lands reads it from here
+    const handed = hydrationHandoffs.get(this.key) ?? new Map<string, TimelineEvent>()
+    hydrationHandoffs.set(this.key, handed.set(clean.id, clean))
+    void idbUpdate<Persisted>(this.key, (cur) => {
+      const stored = cur ?? { rows: [], latestSeq: 0, outbox: [] }
+      return { ...stored, outbox: [...stored.outbox.filter((r) => r.id !== clean.id), clean] }
+    })
   }
 
   /** Later-arriving enrichment (transcript, uploaded media URL) — a NEW row, never an edit.
@@ -825,11 +850,12 @@ export class JournalStore {
     }
     if (this.rereadTimer) { clearTimeout(this.rereadTimer); this.rereadTimer = null }
     this.disposed = true
+    if (openStores.get(this.key) === this) openStores.delete(this.key)
   }
 
   /** Is this store shut down? React StrictMode mounts an effect, tears it down and mounts it
    *  again — and the store lives in a ref that survives that, so the second mount would inherit
-   *  a DISPOSED store whose `append` silently drops every row. See `revive`. */
+   *  a DISPOSED store that shows and sends nothing. See `revive`. */
   get isDisposed(): boolean {
     return this.disposed
   }
