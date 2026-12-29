@@ -7,8 +7,8 @@ import type { CrewAnswer, CrewPhoneAlarm, CrewPhonePlugin, CrewPhoneState } from
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { mergeAlarms, type CrewAlarm, type PendingAnswer } from './alarms'
 import type { CrewApi, CrewStatus, Me, ServerAlarm } from './api'
-import { forgetArea } from './myArea'
-import { forgetMemberPhone, noteMemberPhone } from './start'
+import { forgetArea, readArea, watched } from './myArea'
+import { forgetMemberPhone, isMemberPhone, noteMemberPhone } from './start'
 
 const KEPT = 'crew.kept'
 const PENDING = 'crew.pending'
@@ -66,17 +66,26 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     await forget()
   }
 
-  /** The member is out: nothing of theirs stays, on the page or in the phone's part. */
+  /** Nothing of the member stays on the page. The phone's part is `phone.stop()`. */
   async function clear() {
     session++
-    await phone?.stop().catch(() => undefined)
     await Promise.all([idbDel(KEPT), idbDel(PENDING), forgetArea()])
     server = []; onPhone = []; pending = []
   }
   async function forget() {
+    await phone?.stop().catch(() => undefined)
     await clear()
     forgetMemberPhone()
     set({ ...EMPTY, ready: true, out: true })
+  }
+
+  /** The sign-in was refused and the member before is still in: their phone must ring as it did. */
+  async function takeUp(before: CrewPhoneState) {
+    await phone?.register()
+    if (before.muted) await phone?.setMuted({ muted: true })
+    const areas = before.area.on && watched(await readArea(api, state.me?.home_area_version ?? null))
+    if (areas) await phone?.setAreas({ areas })
+    await askPhone()
   }
 
   /** ⚠️ A 404 can mean «not yet»: the push was faster than the station. The answer stays. */
@@ -135,8 +144,16 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     /** One round: the phone, then the station. `useResumingPoll` runs it. */
     refresh: async () => { await (started ??= start()); await refresh() },
     async signIn(invite: string) {
-      await api.signIn(invite)
-      await clear() // whoever was signed in here before
+      // ⚠️ the phone lets go of whoever was signed in before the new session is there: with the new
+      // cookie it would send their answers and their area in the name of the new member
+      await (started ??= start())
+      const before = isMemberPhone() ? state.phone : null
+      await phone?.stop().catch(() => undefined)
+      try { await api.signIn(invite) } catch (e) {
+        if (before) await takeUp(before).catch(() => undefined)
+        throw e
+      }
+      await clear()
       noteMemberPhone()
       set({ ...EMPTY, ready: true })
       await phone?.register().catch(() => undefined)

@@ -7,7 +7,10 @@ import { linkSessionHeaders } from '../lib/linkMode'
 import { noteServerTime } from '../lib/serverClock'
 
 export type Me = Out<'MeOut'>
-export type ServerAlarm = Out<'app__crew__schemas__AlarmOut'>
+/** An alarm group beside an alarm, numbers only. */
+export interface AlarmGroup { key: string; name: string; available: number; total: number; alarmed: boolean }
+/** The last two only for an officer: the groups, and the key of the one the station would call next. */
+export type ServerAlarm = Out<'app__crew__schemas__AlarmOut'> & { alarm_groups?: AlarmGroup[] | null; next_group?: string | null }
 export type CrewEvent = Out<'app__crew__schemas__EventOut'>
 export type CrewMessage = Out<'MessageOut'>
 export type CrewStatus = Out<'StatusOut'>

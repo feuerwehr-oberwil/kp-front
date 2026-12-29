@@ -126,6 +126,7 @@
 .alarmGroup { min-height: var(--tap); }
 .alarmGroup svg { color: var(--ink-dim); }
 .called svg { color: var(--red-strong); }
+.next { color: var(--ink); }
 .alarmFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
 .counts { margin: 0; font-size: var(--fs-3); color: var(--ink-dim); }
 /* in the card of the field app's Einsatz menu */
