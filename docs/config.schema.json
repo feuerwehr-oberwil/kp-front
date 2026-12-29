@@ -1637,6 +1637,14 @@
           "title": "Categories",
           "type": "array"
         },
+        "groups": {
+          "description": "Alarm groups whose ready people the waiting monitor counts, in this order.",
+          "items": {
+            "$ref": "#/$defs/MonitorGroup"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
         "embed": {
           "anyOf": [
             {
@@ -1658,6 +1666,53 @@
         }
       },
       "title": "MonitorConfig",
+      "type": "object"
+    },
+    "MonitorGroup": {
+      "description": "One alarm group on the waiting wall monitor.",
+      "properties": {
+        "group": {
+          "description": "The group's name in the alerting system.",
+          "title": "Group",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the monitor calls it. Empty = its name.",
+          "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "enum": [
+                "red",
+                "green",
+                "blue",
+                "amber"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colour of its bar.",
+          "title": "Color"
+        }
+      },
+      "required": [
+        "group"
+      ],
+      "title": "MonitorGroup",
       "type": "object"
     },
     "ObjectCategoryConfig": {

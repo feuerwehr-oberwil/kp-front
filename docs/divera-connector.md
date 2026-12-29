@@ -364,7 +364,9 @@ Where the data comes from, so nothing new has to be set up:
 - **It never writes to Divera.** No status, no alarm, no member change – there is no code in KP
   Front that can.
 - **It does not sync vehicles, Status or availability.** Live vehicle positions are Traccar's
-  job, and crew availability is answered in the Einsatz, not pulled. The alarm's Rückmeldungen
+  job, and crew availability is answered in the Einsatz, not pulled. The one exception is the wall monitor: with
+  `monitor.groups` set it reads each person's status from `/api/users`, keeps it in memory and shows counts
+  ([The wall monitor](roles-and-access.md#the-wall-monitor-monitor)). The alarm's Rückmeldungen
   are READ (above) and shown as what they are – an answer, never a check-in.
 - **It does not create logins.** A synced person is a name on the Mannschaft list; who may log in
   is decided under `/admin` → **Mitglieder & Zugriff**, deliberately separately.

@@ -3125,6 +3125,15 @@ class SetupConfig(BaseModel):
     acknowledged: list[str] = Field(default_factory=list, description="Setup steps somebody ticked by hand.")
 
 
+class MonitorGroup(BaseModel):
+    """One alarm group on the waiting wall monitor."""
+
+    model_config = ConfigDict(extra="ignore")
+    group: str = Field(description="The group's name in the alerting system.")
+    label: str | None = Field(default=None, description="What the monitor calls it. Empty = its name.")
+    color: Literal["red", "green", "blue", "amber"] | None = Field(default=None, description="Colour of its bar.")
+
+
 class MonitorConfig(BaseModel):
     """The wall monitor in the Magazin (api/monitor)."""
 
@@ -3138,6 +3147,11 @@ class MonitorConfig(BaseModel):
     #: who is coming has.
     categories: list[str] = Field(
         default_factory=list, description="Qualifications the wall monitor counts, in this order."
+    )
+    #: the alarm groups whose ready people the waiting screen counts. Empty = the numbers are not shown and
+    #: nobody's status is read.
+    groups: list[MonitorGroup] = Field(
+        default_factory=list, description="Alarm groups whose ready people the waiting monitor counts, in this order."
     )
     #: a web page the monitor shows as a strip while no alarm runs, e.g. a weather forecast
     embed: str | None = Field(default=None, description="https page shown while no alarm runs.")

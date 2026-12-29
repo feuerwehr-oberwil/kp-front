@@ -18,7 +18,7 @@ const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   categories: [], route: null, ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
-  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, embed: null, weather: null, map_key: null, ...over,
+  alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, ready: null, embed: null, weather: null, map_key: null, ...over,
 })
 const show = async (data: MonitorData) => {
   vi.mocked(fetchMonitor).mockResolvedValue(data)
@@ -131,6 +131,19 @@ describe('the wall monitor', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mo 060°–49', 'Di9°2°11 mmBöen 32'])
     expect(screen.getByText('49').className).toContain('strong')
     expect(screen.getByText('11 mm').className).toContain('wet')
+  })
+
+  it('counts who is ready while nothing runs, and shows no old numbers', async () => {
+    const ready = { ready: 46, total: 78, groups: [{ label: 'Rot (2)', color: 'red' as const, ready: 11, total: 29 }, { label: 'TgP (9)', color: null, ready: 0, total: 0 }] }
+    await show(answer({ ready }))
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Rot (2)11/29', 'TgP (9)0/0'])
+    expect(screen.getByText('46').parentElement?.textContent).toBe('46 von 78 einsatzbereit')
+    cleanup()
+    await show(answer({ ready, feed: { source: 'System X', ok: false, last_success: null } }))
+    expect(screen.queryByText('Rot (2)')).toBeNull()
+    cleanup()
+    await show(answer({ ready, alarms: [alarm()] }))
+    expect(screen.queryByText('Rot (2)')).toBeNull()
   })
 
   it('gives the wall back 12 hours after an alarm nobody closed, and names it', async () => {

@@ -51,6 +51,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     stillOpen: 'Encore ouvert dans KP Front : {names}',
     feedLost: 'Pas de connexion à {source} depuis {time}',
     feedNever: 'Pas de connexion à {source}',
+    ready: 'sur {total} disponibles',
     news: 'Messages',
     newsOf: 'Message {n} sur {total}',
     pathDown: 'Alarme perturbée : les alarmes n’arrivent peut-être pas ici',

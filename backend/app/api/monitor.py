@@ -17,6 +17,7 @@ not opened by itself, and the wall must not keep quiet about it.
 
 import datetime
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
@@ -27,8 +28,8 @@ from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
 from ..models import Incident
-from ..schemas import MonitorConfig
-from ..wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, WaitingAlarm, WallSource, source
+from ..schemas import MonitorConfig, MonitorGroup
+from ..wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, Ready, WaitingAlarm, WallSource, source
 from .config import stored_document
 from .incident_link import enrolled_terminal, open_incident_rows
 
@@ -62,12 +63,29 @@ class MonitorAlarm(BaseModel):
     route: routing.MonitorRoute | None
 
 
+class MonitorReadyGroup(BaseModel):
+    label: str
+    color: Literal["red", "green", "blue", "amber"] | None
+    ready: int
+    total: int
+
+
+class MonitorReady(BaseModel):
+    """How many people could come now. One person counts in each of their groups."""
+
+    ready: int
+    total: int
+    groups: list[MonitorReadyGroup]
+
+
 class MonitorOut(BaseModel):
     alarms: list[MonitorAlarm]
     events: list[MonitorEvent]
     news: list[MonitorNews]
     #: None = no alerting system that answers, so there is no connection and nobody to count
     feed: MonitorFeed | None
+    #: None = the station shows no groups, or the numbers are not known now
+    ready: MonitorReady | None
     #: the station's own page for the waiting screen (monitor.embed)
     embed: str | None
     #: None = switched off, or not known now
@@ -92,6 +110,19 @@ def count_categories(answers: Answers | None, known: Categories | None, chosen: 
         by_fold = {s.casefold(): n for n, s in known.short.items()} | {n.casefold(): n for n in known.names}
         names = [by_fold[c.strip().casefold()] for c in chosen if c.strip().casefold() in by_fold]
     return [MonitorCategory(name=n, short=known.short.get(n), count=count[n]) for n in names]
+
+
+def count_ready(ready: Ready | None, chosen: list[MonitorGroup]) -> MonitorReady | None:
+    """The station's groups in its order. One the alerting system does not know is left out."""
+    if ready is None:
+        return None
+    by_fold = {name.casefold(): counts for name, counts in ready.groups.items()}
+    known = [(g, by_fold[g.group.strip().casefold()]) for g in chosen if g.group.strip().casefold() in by_fold]
+    return MonitorReady(
+        ready=ready.ready,
+        total=ready.total,
+        groups=[MonitorReadyGroup(label=g.label or g.group, color=g.color, ready=n, total=of) for g, (n, of) in known],
+    )
 
 
 def _alarm(
@@ -146,6 +177,7 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
         events=events,
         news=news,
         feed=await wall.feed(db, now) if wall else None,
+        ready=count_ready(await wall.ready(db), config.groups) if wall and config.groups else None,
         embed=config.embed,
         weather=forecast.forecast(config.station) if config.weather and not config.embed else None,
         alarm_path=alarm_path.state(),

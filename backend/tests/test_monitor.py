@@ -312,6 +312,71 @@ async def test_the_categories_count_those_who_are_coming(terminal, db_session, c
     assert not any(i in r.text for i in ids)
 
 
+def _crew_feed(monkeypatch, statuses: dict[int, int]) -> dict:
+    """Divera with three people in two groups; `state["down"]` stops its answers."""
+    monkeypatch.setattr(wall, "credential", lambda _name: "geheim")
+    monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
+    cluster = {
+        "status": {"1": {"name": "nicht einsatzbereit"}, "2": {"name": "einsatzbereit"}},
+        "group": {"7": {"name": "Gruppe 2 Rot"}, "8": {"name": "Gruppe 9 Tagespikett"}},
+        "consumer": {"101": {"groups": [7, 8]}, "102": {"groups": [7]}, "103": {"groups": [8]}},
+    }
+    people = [{"user_cluster_relation_id": u, "status_id": s, "lastname": "Muster"} for u, s in statuses.items()]
+    state = {"down": False}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        data = {"/api/v2/pull/all": {"cluster": cluster}, "/api/users": people}.get(request.url.path, {"items": {}})
+        return httpx.Response(500) if state["down"] else httpx.Response(200, json={"success": True, "data": data})
+
+    init = httpx.AsyncClient.__init__
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "__init__",
+        lambda self, **kw: init(self, **(kw | {"transport": httpx.MockTransport(answer)})),
+    )
+    return state
+
+
+async def test_the_waiting_wall_counts_who_is_ready_per_group(terminal, db_session, monkeypatch):
+    _crew_feed(monkeypatch, {101: 2, 102: 1, 103: 2})
+    assert (await terminal.get("/api/monitor")).json()["ready"] is None
+    assert divera_wall._crew_running is None  # a station without groups reads nobody's status
+
+    (await db_session.get(DeploymentConfig, 1)).config_json = {
+        "monitor": {
+            "groups": [
+                {"group": "gruppe 9 tagespikett", "label": "TgP (9)"},
+                {"group": "Gruppe 2 Rot", "label": "Rot (2)", "color": "red"},
+                {"group": "Gibt es nicht"},
+            ]
+        }
+    }
+    await db_session.commit()
+    assert (await terminal.get("/api/monitor")).json()["ready"] is None  # the wall never waits for Divera
+    await divera_wall._crew_running
+    r = await terminal.get("/api/monitor")
+    assert r.json()["ready"] == {
+        "ready": 2,
+        "total": 3,
+        "groups": [
+            {"label": "TgP (9)", "color": None, "ready": 2, "total": 2},
+            {"label": "Rot (2)", "color": "red", "ready": 1, "total": 2},
+        ],
+    }
+    assert "Muster" not in r.text
+
+
+async def test_old_ready_numbers_leave_the_wall(monkeypatch):
+    state = _crew_feed(monkeypatch, {101: 2})
+    await divera_wall.refresh_crew()
+    state["down"] = True
+    await divera_wall.refresh_crew()
+    assert divera_wall.ready_now({}).ready == 1
+    at, crew = divera_wall._crew
+    monkeypatch.setattr(divera_wall, "_crew", (at - divera_wall.CREW_MAX_AGE_SECONDS - 1, crew))
+    assert divera_wall.ready_now({}) is None
+
+
 def test_a_key_that_may_not_see_the_qualifications_says_nothing():
     blind = {"data": {"cluster": {"qualification": {}, "consumer": {"101": {"qualifications": []}}}}}
     assert divera_responses.parse_qualifications(blind) is None

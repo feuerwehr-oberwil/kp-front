@@ -66,6 +66,16 @@ class Answers:
 
 
 @dataclass(frozen=True)
+class Ready:
+    """Who could come now, by the status people set for themselves. Not an answer to an alarm."""
+
+    ready: int
+    total: int
+    #: the alarm group's name → how many of it are ready, and how many it has
+    groups: dict[str, tuple[int, int]]
+
+
+@dataclass(frozen=True)
 class WaitingAlarm:
     """An alarm the system sent that nobody has opened as an Einsatz yet."""
 
@@ -86,6 +96,10 @@ class WallSource(Protocol):
     async def waiting(self, db: AsyncSession, now: datetime) -> list[WaitingAlarm]: ...
 
     def categories(self) -> Categories | None: ...
+
+    async def ready(self, db: AsyncSession) -> Ready | None:
+        """Asked only when the station shows groups (monitor.groups). None = not known now. Answers from
+        memory: the wall never waits."""
 
     def board(self, now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
         """The next Termine and the newest Mitteilungen. Answers from memory: the wall never waits."""
