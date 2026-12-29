@@ -1,6 +1,7 @@
 """People and groups as the crew module sees them: the roster plus the station's published files."""
 
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -79,18 +80,35 @@ async def emails(db: AsyncSession) -> dict[uuid.UUID, str]:
 
 
 async def not_on_list(db: AsyncSession, group_keys: Iterable[str], person_ids: Iterable[uuid.UUID]) -> int:
-    """How many of the people an alarm names it is not sent to, because the station does not ring them."""
+    """How many of the people an alarm names it is not sent to, because the station does not ring them or
+    they switched all their phones off."""
     keys = set(group_keys)
     named = [g for g in await groups(db) if g.key in keys]
     who = set(person_ids).union(*(g.members for g in named))
     listed = select(CrewMember.person_id).where(CrewMember.rings.is_(True), CrewMember.person_id.in_(who))
     unknown = frozenset[str]().union(*(g.unknown for g in named))
-    return len(who - set((await db.execute(listed)).scalars())) + len(unknown)
+    rung = set((await db.execute(listed)).scalars()) - await muted(db)
+    return len(who - rung) + len(unknown)
 
 
 def phone_rings(device: CrewDevice) -> bool:
     """An alarm reaches this phone and it is loud – by what the phone says about itself."""
-    return bool(device.push_token and device.checks.get("notifications") and device.checks.get("loud"))
+    heard = device.checks.get("notifications") and device.checks.get("loud")
+    return bool(device.push_token and heard and not device.muted)
+
+
+def all_muted(phones: Iterable[CrewDevice]) -> bool:
+    """Of one person's live phones: each one that could receive an alarm is switched off by the member."""
+    able = [d.muted for d in phones if d.push_token]
+    return bool(able) and all(able)
+
+
+async def muted(db: AsyncSession) -> set[uuid.UUID]:
+    """Who is not to be rung because they switched the alarms off on all their phones."""
+    phones: dict[uuid.UUID, list[CrewDevice]] = defaultdict(list)
+    for device in (await db.execute(live_phones())).scalars():
+        phones[device.person_id].append(device)
+    return {person_id for person_id, theirs in phones.items() if all_muted(theirs)}
 
 
 def live_phones() -> Select[tuple[CrewDevice]]:

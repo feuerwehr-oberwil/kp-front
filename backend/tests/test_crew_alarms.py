@@ -316,8 +316,11 @@ async def test_the_sender_counts_confirmed_phones_without_names(crew, client, db
     assert (await anna.post("/api/crew/receipts", json=body)).json()["stored"] == 2
     r = await client.get(URL + "/answers", headers=bearer())
     assert "Muster" not in r.text
-    got = {p["person_id"]: (p["name"], p["received"], p["rev"], p["rang"]) for p in r.json()["people"]}
-    assert got == {str(crew["anna"].id): (None, True, 2, True), str(crew["beat"].id): (None, False, None, False)}
+    got = {p["person_id"]: (p["name"], p["received"], p["rev"], p["rang"], p["rang_rev"]) for p in r.json()["people"]}
+    assert got == {
+        str(crew["anna"].id): (None, True, 2, True, 1),
+        str(crew["beat"].id): (None, False, None, False, None),
+    }
 
 
 async def test_a_receipt_counts_for_the_own_phone_and_waits_for_its_alarm(crew, client, db_session):
@@ -579,7 +582,7 @@ async def test_a_test_alarm_rings_the_own_phone_only(crew, client, db_session, s
     assert [(await anna.post(test)).status_code for _ in range(3)] == [202, 202, 429]
 
 
-@pytest.mark.parametrize("change", ["ended", "handed_on", "off", "no_token"])
+@pytest.mark.parametrize("change", ["ended", "handed_on", "off", "no_token", "muted"])
 async def test_a_test_alarm_checks_again_before_it_rings(crew, client, db_session, editor, sender, monkeypatch, change):
     monkeypatch.setattr(dispatch, "TEST_DELAY_S", 1)
     anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
@@ -594,6 +597,9 @@ async def test_a_test_alarm_checks_again_before_it_rings(crew, client, db_sessio
         assert (await beat.put("/api/crew/devices/phone-0001", json=mine)).status_code == 200
     elif change == "off":
         await switch_on(db_session, enabled=False)
+    elif change == "muted":
+        await anna.put("/api/crew/devices/phone-0001", json={**mine, "muted": True})
+        assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 409
     else:
         await anna.put("/api/crew/devices/phone-0001", json={**mine, "push_token": None})
     await task
@@ -635,6 +641,11 @@ async def test_an_alarm_by_hand_counts_who_is_not_on_the_list(crew, client, db_s
     for who, missing in (([], 1), ([beat], 1), ([beat, cleo], 2)):
         got = (await client.post("/api/crew/dispatch", json={**order, "person_ids": who})).json()
         assert (got["outcome"], got["not_on_list"]) == ("partial", missing)
+    # switched off by the member: counted like the others
+    anna = await sign_in(db_session, crew["anna"])
+    await anna.put("/api/crew/devices/phone-0001", json=device(muted=True))
+    assert (await client.post("/api/crew/dispatch", json=order)).json()["not_on_list"] == 2
+    await anna.put("/api/crew/devices/phone-0001", json=device())
     # a member the file names and the roster does not have
     row = await db_session.get(CrewSnapshot, "groups")
     row.doc = {"groups": [{"short": None, **group("ag1", "0", "77")}]}
