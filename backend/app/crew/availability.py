@@ -91,12 +91,21 @@ async def of_member(db: AsyncSession, member: Member) -> StatusOut:
     return (await of_people(db, [member.person.id]))[member.person.id]
 
 
-async def overview(db: AsyncSession, member: Member) -> AvailabilityOut:
-    """Who is there. ⚠️ The names go to an officer only.
+async def words(
+    db: AsyncSession, person_ids: list[uuid.UUID]
+) -> tuple[dict[uuid.UUID, StatusOut], dict[uuid.UUID, bool | None]]:
+    """The status of these people, and whether that makes them available.
 
-    Somebody without a phone who never said anything is «unknown», not available: the default is for
-    people who use the app.
+    Somebody without a phone who never said anything is «unknown» (None), not available: the default is
+    for people who use the app.
     """
+    phones = {d.person_id for d in (await db.execute(people.live_phones())).scalars()}
+    status_of = await of_people(db, person_ids)
+    return status_of, {p: s.available if s.source != "default" or p in phones else None for p, s in status_of.items()}
+
+
+async def overview(db: AsyncSession, member: Member) -> AvailabilityOut:
+    """Who is there. ⚠️ The names go to an officer only."""
     roster = dict(
         (
             await db.execute(
@@ -108,9 +117,7 @@ async def overview(db: AsyncSession, member: Member) -> AvailabilityOut:
         .tuples()
         .all()
     )
-    phones = {d.person_id for d in (await db.execute(people.live_phones())).scalars()}
-    status_of = await of_people(db, list(roster))
-    word = {p: s.available if s.source != "default" or p in phones else None for p, s in status_of.items()}
+    status_of, word = await words(db, list(roster))
     groups = await people.groups(db)
     officer = any(g.officers and member.person.id in g.members for g in groups)
     counts = []

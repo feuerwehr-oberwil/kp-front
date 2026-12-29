@@ -5765,6 +5765,24 @@ export interface components {
              */
             tagespikett?: boolean;
         };
+        /**
+         * AlarmGroupOut
+         * @description An alarm group on the page of a running alarm.
+         */
+        AlarmGroupOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Short */
+            short: string | null;
+            /** Available */
+            available: number;
+            /** Total */
+            total: number;
+            /** Alarmed */
+            alarmed: boolean;
+        };
         /** AlarmHighPriorityKeywords */
         AlarmHighPriorityKeywords: {
             /**
@@ -6086,6 +6104,8 @@ export interface components {
             received_at: string | null;
             /** Rang */
             rang: boolean;
+            /** Rang Rev */
+            rang_rev: number | null;
         };
         /**
          * AnswersOut
@@ -6831,6 +6851,11 @@ export interface components {
              * @description Where «at home» is, for the automatic status: a GeoJSON Polygon or MultiPolygon. None = no automatic status until the member draws an area.
              */
             homeArea?: (components["schemas"]["AreaPolygon"] | components["schemas"]["AreaMultiPolygon"]) | null;
+            /**
+             * Nextgroup
+             * @description Which alarm group officers see marked as the next to call. A hint, it alarms nobody. None = no mark.
+             */
+            nextGroup?: (components["schemas"]["NextByOrder"] | components["schemas"]["NextByAvailable"]) | null;
         };
         /** DeadToken */
         DeadToken: {
@@ -6980,6 +7005,11 @@ export interface components {
             /** App Version */
             app_version: string;
             checks: components["schemas"]["Checks"];
+            /**
+             * Muted
+             * @default false
+             */
+            muted?: boolean;
         };
         /** DeviceOut */
         DeviceOut: {
@@ -6995,6 +7025,8 @@ export interface components {
             checks: components["schemas"]["Checks"];
             /** Rings */
             rings: boolean;
+            /** Muted */
+            muted: boolean;
             /**
              * Last Seen At
              * Format: date-time
@@ -8412,6 +8444,8 @@ export interface components {
             phone_ready: boolean;
             /** Available */
             available: boolean;
+            /** Muted */
+            muted: boolean;
             /** Invite Open Until */
             invite_open_until: string | null;
             /** Last Contact At */
@@ -8990,6 +9024,69 @@ export interface components {
             platform?: "android";
             /** User Id */
             user_id?: string | null;
+        };
+        /**
+         * NextByAvailable
+         * @description The group with the most people available.
+         */
+        NextByAvailable: {
+            /**
+             * @description The group with the most people available. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            system: "available";
+        };
+        /**
+         * NextByOrder
+         * @description The groups take turns.
+         */
+        NextByOrder: {
+            /**
+             * @description One group after the other. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            system: "order";
+            /**
+             * Order
+             * @description Keys of alarm groups, first to last.
+             */
+            order: string[];
+            /**
+             * Everybody
+             * @description The group of everybody: called when the whole order has the alarm.
+             */
+            everybody?: string | null;
+            /**
+             * Windows
+             * @description Hours in which one group goes first.
+             */
+            windows?: components["schemas"]["NextGroupWindow"][];
+        };
+        /**
+         * NextGroupWindow
+         * @description Hours of the week in which one group is called first.
+         */
+        NextGroupWindow: {
+            /**
+             * Key
+             * @description The alarm group.
+             */
+            key: string;
+            /**
+             * Days
+             * @description The days on which the window starts.
+             */
+            days: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+            /**
+             * From
+             * @description Start, HH:MM in the station's time zone.
+             */
+            from: string;
+            /**
+             * To
+             * @description End, not included. Not after `from` = the next day.
+             */
+            to: string;
         };
         /**
          * ObjectCategoryConfig
@@ -12173,6 +12270,10 @@ export interface components {
             counts: components["schemas"]["AlarmCounts"];
             /** Coming */
             coming: string[] | null;
+            /** Alarm Groups */
+            alarm_groups: components["schemas"]["AlarmGroupOut"][] | null;
+            /** Next Group */
+            next_group: string | null;
         };
         /** EventOut */
         app__crew__schemas__EventOut: {
