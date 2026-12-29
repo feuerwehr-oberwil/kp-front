@@ -6860,6 +6860,13 @@ export interface components {
             phones: number;
             /** Without Phone */
             without_phone: number;
+            /**
+             * Outcome
+             * @description ``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
+             *     ``external_ref`` rang before.
+             * @enum {string}
+             */
+            readonly outcome: "all" | "partial" | "none";
         };
         /** DiveraEmergencyOut */
         DiveraEmergencyOut: {
@@ -10430,6 +10437,8 @@ export interface components {
             stored: number;
             /** Unknown */
             unknown: string[];
+            /** Refused */
+            refused: string[];
         };
         /** ReferenceDatasetOut */
         ReferenceDatasetOut: {

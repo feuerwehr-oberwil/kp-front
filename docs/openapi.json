@@ -22477,6 +22477,17 @@
           "without_phone": {
             "type": "integer",
             "title": "Without Phone"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "all",
+              "partial",
+              "none"
+            ],
+            "title": "Outcome",
+            "description": "``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this\n``external_ref`` rang before.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -22484,7 +22495,8 @@
           "alarm_id",
           "mode",
           "phones",
-          "without_phone"
+          "without_phone",
+          "outcome"
         ],
         "title": "DispatchOut",
         "description": "The sender's answer. ``mode`` other than ``live`` = no phone rings."
@@ -31980,12 +31992,20 @@
             },
             "type": "array",
             "title": "Unknown"
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refused"
           }
         },
         "type": "object",
         "required": [
           "stored",
-          "unknown"
+          "unknown",
+          "refused"
         ],
         "title": "ReceiptsOut"
       },

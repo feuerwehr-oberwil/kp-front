@@ -116,6 +116,8 @@ class CrewAlarm(Base):
     id: Mapped[str] = mapped_column(String(100), primary_key=True)
     #: The sender counts up; the higher one wins. It may be a time stamp.
     rev: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    #: Every revision the sender told of. A receipt of any other one is not counted.
+    revs: Mapped[list] = mapped_column(JSONB, nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     #: ``shadow`` = only for the record, no phone sees it
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -138,8 +140,10 @@ class CrewAlarmPerson(Base):
     person_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _person_fk(), primary_key=True, index=True)
     #: coming | not_coming
     answer: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: when they pressed it, by the phone's clock
+    #: when they pressed it (crew/press.py)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: crew/press.py · Early
+    early: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class CrewReceipt(Base):
@@ -169,6 +173,8 @@ class CrewStatus(Base):
     #: ⚠️ in or out, never a place
     location: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     location_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: crew/press.py · Early
+    early: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class CrewAbsence(Base):

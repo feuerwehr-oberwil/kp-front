@@ -66,15 +66,23 @@ The sender decides who rings; this app shows the alarm and collects the answers.
 module **opens no Einsatz** and changes nothing in the incident intake.
 
 - The sender writes `PUT /api/crew/sender/alarms/{alarm_id}` with its own id and a `rev` that only grows
-  (it may be a time stamp). The higher `rev` wins; an equal or lower one changes no text.
+  (it may be a time stamp). The higher `rev` wins; an equal one changes no text, a lower one
+  nothing at all.
 - `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
   a restarted sender that names fewer takes the alarm from nobody.
-- `mode: "shadow"` is stored for the record. No phone sees it.
+- `mode: "shadow"` is stored for the record. No phone sees it, and it adds nobody to a live alarm. When the same
+  id goes from shadow to live, its list of people starts over.
 - `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
 - `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
   the alarm. The phone keeps the answer and tries again.
-- `POST /api/crew/receipts` takes up to 200 at once. `unknown` in its answer lists alarms to send again.
+- A phone's clock that runs ahead counts as the moment its press first arrived, also when the phone sends it
+  again. Two answers of the same moment: «not coming» holds. The same rules hold for `PUT /api/crew/status`
+  («away» holds).
+- `POST /api/crew/receipts` takes up to 200 at once. A receipt counts only for a phone of this member and a `rev`
+  the sender told of. `unknown` in the answer lists alarms to send again: not here yet, or not at this `rev`.
+  The phone gives up after a day, because a `rev` that was replaced quickly may never arrive here. `refused` lists
+  phones that are not this member's; do not send these again.
 - ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
   (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
@@ -83,15 +91,17 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 
 ## Ringing by hand, and the test
 
-`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. This app never talks to a
-push service for the crew.
+`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. The address must be `https://`, because
+the key goes with it; `http://localhost` works in development only. This app never talks to a push service for the
+crew.
 
 - `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone}`. The caller makes
-  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ With a `mode`
-  other than `live` no phone rings: show that.
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, outcome}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
+  `outcome`, never a plain «sent»: `all`, `partial` (`without_phone` people on the list have no phone) or `none`
+  (nobody has one, the sender is not `live`, or this `external_ref` rang before).
 - `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
-  not on the station's list. A phone that hears nothing after half a minute says so.
+  not on the station's list. Right before it rings, the server checks again that the phone is still theirs. A phone that hears nothing after half a minute says so.
 
 ## Availability
 

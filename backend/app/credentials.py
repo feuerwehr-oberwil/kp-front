@@ -92,7 +92,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .agent_context import current_agent
-from .config import Settings, settings
+from .config import Settings, is_production, settings
 
 logger = logging.getLogger(__name__)
 
@@ -584,6 +584,16 @@ def _require_url(name: str, v: str, *, https_only: bool, message: str) -> str:
     return v.rstrip("/")
 
 
+def key_may_go_to(url: str) -> bool:
+    """https. In development also this machine itself."""
+    from urllib.parse import urlsplit
+
+    if url.startswith("https://"):
+        return True
+    local = urlsplit(url).hostname in ("localhost", "127.0.0.1", "::1")
+    return url.startswith("http://") and local and not is_production()
+
+
 def validate(name: str, value: str) -> str:
     """Normalise + sanity-check one value. Raises :class:`CredentialRefusedError` with a message
     an operator can act on.
@@ -611,7 +621,9 @@ def validate(name: str, value: str) -> str:
             message="Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.",
         )
     if name == "crew_dispatch_url":
-        v = _require_url(name, v, https_only=False, message="Die Adresse des Alarmversands muss mit https:// beginnen.")
+        v = v.rstrip("/")
+        if not key_may_go_to(v):
+            raise CredentialRefusedError("Die Adresse des Alarmversands muss mit https:// beginnen.")
     if name == "stt_base_url":
         v = _require_url(name, v, https_only=False, message="Die STT-Adresse muss mit https:// beginnen.")
         if v.endswith("/v1"):
