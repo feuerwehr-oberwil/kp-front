@@ -26,12 +26,13 @@ const answers: Record<string, unknown> = {
 const sent = () => vi.mocked(apiPost).mock.calls.map(([, body]) => body as { external_ref: string; group_keys: string[]; expected_mode: string })
 
 beforeEach(() => {
+  localStorage.clear()
   answers['/api/crew/station/alarms'] = station('live')
   vi.mocked(apiGet).mockImplementation(async (path) => answers[path])
   vi.mocked(apiPost).mockReset()
   vi.mocked(confirmDialog).mockClear()
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 const ring = async () => fireEvent.click(await screen.findByRole('button', { name: '1 Telefon alarmieren' }))
 
@@ -97,6 +98,36 @@ it('keeps the reference of an unanswered order when the sheet was closed in betw
   await ring()
   expect(await screen.findByText(/schon beim ersten Versuch hinaus, an 1 Telefon/)).toBeTruthy()
   expect(sent()[1].external_ref).toBe(sent()[0].external_ref)
+})
+
+it('keeps that reference over a reload for ten minutes, then says that it is a new alarm', async () => {
+  vi.mocked(apiPost).mockRejectedValue(new ApiError(0, ''))
+  const close = await compose('Lindenweg 5')
+  await ring()
+  await screen.findByText(/innert 10 Minuten/)
+  close()
+  vi.resetModules()
+  const reloaded = await import('./ring')
+  const { external_ref, expected_mode, ...text } = sent()[0]
+  await expect(reloaded.sendOrder(text as never, 'live')).rejects.toThrow()
+  expect(sent()[1]).toMatchObject({ external_ref, expected_mode })
+
+  const later = Date.now() + 11 * 60_000
+  vi.spyOn(Date, 'now').mockImplementation(() => later)
+  vi.mocked(confirmDialog).mockClear()
+  await compose('Lindenweg 5')
+  await ring()
+  await waitFor(() => expect(sent()).toHaveLength(3))
+  expect(vi.mocked(confirmDialog).mock.calls[0][0].message).toMatch(/neuer Alarm.*zweites Mal/)
+  expect(sent()[2].external_ref).not.toBe(external_ref)
+})
+
+it('sends the alarm also where the storage of the device is full', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+  vi.mocked(apiPost).mockResolvedValue(said)
+  await compose('Lindenweg 6')
+  await ring()
+  await screen.findByText('An 1 Telefon gesendet.')
 })
 
 it('does not send an order twice that is still under way', async () => {

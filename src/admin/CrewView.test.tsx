@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act as run, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError, apiDelete, apiGet, apiPost } from '../lib/api'
 import { CrewView } from './CrewView'
@@ -42,6 +42,26 @@ it('asks again for an unanswered invitation under the same id, and replaces only
   expect(first.replaces).toBeUndefined()
   expect(fresh).toMatchObject({ person_id: 'b', replaces: 'i1' })
   expect(fresh.operation_id).not.toBe(first.operation_id)
+})
+
+it('loads the list again each minute while the page is seen, and on return to it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const loads = () => vi.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/crew/members').length
+  try {
+    render(<CrewView />)
+    await screen.findByText('Muster Anna')
+    await run(() => vi.advanceTimersByTimeAsync(2_000))
+    const first = loads()
+    await run(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(loads()).toBe(first + 1)
+    seen.mockReturnValue('hidden')
+    await run(() => vi.advanceTimersByTimeAsync(120_000))
+    expect(loads()).toBe(first + 1)
+    seen.mockReturnValue('visible')
+    await run(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(loads()).toBe(first + 2)
+  } finally { vi.useRealTimers(); seen.mockRestore() }
 })
 
 it('ends every phone of a member only after the second step', async () => {

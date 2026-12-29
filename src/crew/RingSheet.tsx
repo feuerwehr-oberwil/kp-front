@@ -18,7 +18,7 @@ import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { confirmDialog } from '../lib/ui'
 import { useFetched } from '../lib/useFetched'
 import { useResumingPoll } from '../lib/useResumingPoll'
-import { otherMode, outcomeKey, reach, sendOrder, STATION_ALARMS, type Member, type Mode, type Order, type StationAlarm } from './ring'
+import { otherMode, outcomeKey, reach, ringsAnew, sendOrder, STATION_ALARMS, type Member, type Mode, type Order, type StationAlarm } from './ring'
 import { when } from './words'
 import s from './Crew.module.css'
 
@@ -84,10 +84,13 @@ function Compose({ incident, onShow, onClose }: { incident: IncidentMeta | null;
     }
     let now = mode, changed = false
     for (;;) {
+      const anew = ringsAnew(text)
       if (!await confirmDialog({
-        title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: [changed && C.modeChanged, says(now) || C.askText].filter(Boolean).join(' '), danger: true, confirmLabel: C.confirm,
+        title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: [changed && C.modeChanged, anew && C.anew, says(now) || C.askText].filter(Boolean).join(' '), danger: true, confirmLabel: C.confirm,
         subject: { text: [text.title, text.address].filter(Boolean).join(', ') },
       })) return
+      // the ten minutes ended while the question stood
+      if (ringsAnew(text) !== anew) continue
       setBusy(true)
       setError('')
       try {

@@ -54,18 +54,53 @@ export type Order = Omit<Out<'DispatchOut'>, 'alarm_id'>
 
 /** How long the same order counts as a retry; later it is a new alarm that must ring. */
 const RETRY_MS = 10 * 60_000
-const unanswered = new Map<string, { ref: string; at: number; sent?: Promise<Out<'DispatchOut'>> }>()
+/** So long the page still says that there was a first try. */
+const KNOWN_MS = 24 * 3_600_000
+const UNANSWERED = 'kp.crew.orders'
 
-/** ⚠️ One reference per order until the sender answered, also when the sheet was closed in between: the same
- *  order again rings nobody twice, and one that is still under way is not sent a second time. */
+interface Tried { ref: string; at: number }
+const orderKey = (text: OrderText) => JSON.stringify({ ...text, group_keys: [...text.group_keys ?? []].sort(), person_ids: [...text.person_ids ?? []].sort() })
+
+/** Holds them where the device's storage is full or closed: an alarm goes out all the same. */
+let here: Record<string, Tried> = {}
+
+/** The orders without an answer, on the device: a reload must not make a second alarm of one. */
+function unanswered(): Record<string, Tried> {
+  let kept: Record<string, Tried> = {}
+  try { kept = JSON.parse(localStorage.getItem(UNANSWERED) ?? '{}') as Record<string, Tried> } catch { /* `here` has this page's */ }
+  return Object.fromEntries(Object.entries({ ...kept, ...here }).filter(([, o]) => Date.now() - o.at < KNOWN_MS))
+}
+function note(key: string, order: Tried | null) {
+  const { [key]: _, ...others } = unanswered()
+  here = order ? { ...others, [key]: order } : others
+  try {
+    if (Object.keys(here).length) localStorage.setItem(UNANSWERED, JSON.stringify(here))
+    else localStorage.removeItem(UNANSWERED)
+  } catch { /* see `here` */ }
+}
+const isOld = (order: Tried) => Date.now() - order.at > RETRY_MS
+
+/** This order was tried before and nobody knows how it went, and by now it would ring as a new alarm. */
+export function ringsAnew(text: OrderText): boolean {
+  const order = unanswered()[orderKey(text)]
+  return !!order && isOld(order)
+}
+
+const underWay = new Map<string, Promise<Out<'DispatchOut'>>>()
+
+/** ⚠️ One reference per order until the sender answered, also when the sheet was closed or the page loaded again
+ *  in between: the same order again rings nobody twice, and one that is still under way is not sent a second time. */
 export function sendOrder(text: OrderText, expected_mode: Mode): Promise<Out<'DispatchOut'>> {
-  const key = JSON.stringify({ ...text, group_keys: [...text.group_keys ?? []].sort(), person_ids: [...text.person_ids ?? []].sort() })
-  let order = unanswered.get(key)
-  if (!order || Date.now() - order.at > RETRY_MS) unanswered.set(key, order = { ref: newId('incident'), at: Date.now() })
-  const mine = order
-  return mine.sent ??= apiPost<Out<'DispatchOut'>>('/api/crew/dispatch', { ...text, external_ref: mine.ref, expected_mode } satisfies In<'DispatchIn'>)
-    .then((said) => { unanswered.delete(key); return said })
-    .finally(() => { mine.sent = undefined })
+  const key = orderKey(text), running = underWay.get(key)
+  if (running) return running
+  const before = unanswered()[key]
+  const order = before && !isOld(before) ? before : { ref: newId('incident'), at: Date.now() }
+  note(key, order)
+  const sent = apiPost<Out<'DispatchOut'>>('/api/crew/dispatch', { ...text, external_ref: order.ref, expected_mode } satisfies In<'DispatchIn'>)
+    .then((said) => { note(key, null); return said })
+    .finally(() => { underWay.delete(key) })
+  underWay.set(key, sent)
+  return sent
 }
 
 /** The sender runs in another mode than the page said, and sent nothing: its present one. */

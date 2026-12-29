@@ -1,7 +1,7 @@
 // Leute › Telefone (docs/crew.md · «For the operator»): whose phone rings, who still needs an
 // invitation, what to do with a lost phone, and the files the module reads from the station.
 // ⚠️ An invitation signs its reader in. It stands here until the page closes, and in no log.
-import { Fragment, useState } from 'react'
+import { Fragment, useCallback, useState } from 'react'
 import { SearchField } from '../components/SearchField'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { In, Out } from '../lib/api/wire'
@@ -9,6 +9,7 @@ import { fillTemplate } from '../lib/format'
 import { newId } from '../lib/ids'
 import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { useFetched } from '../lib/useFetched'
+import { useResumingPoll } from '../lib/useResumingPoll'
 import { phoneWord } from '../crew/ring'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
@@ -18,11 +19,15 @@ import './crew.css'
 
 type Member = Out<'MemberOut'>
 type Invite = Out<'InviteOut'>
+/** A phone checks in or loses its push token while the list is open. */
+const FRESH = { pollMs: 60_000, resumeGapMs: 1_000 }
 const copy = () => appConfig.copy.admin.crewPhones
 
 export function CrewView() {
   const members = useFetched(() => apiGet<Member[]>('/api/crew/members'))
   const groups = useFetched(() => apiGet<Out<'TargetGroup'>[]>('/api/crew/dispatch/groups'))
+  const { reload } = members
+  useResumingPoll(!!members.data, useCallback(async () => { if (document.visibilityState === 'visible') await reload() }, [reload]), FRESH)
   const [invites, setInvites] = useState<Invite[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
