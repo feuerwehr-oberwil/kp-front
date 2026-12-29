@@ -20994,6 +20994,11 @@
           },
           "checks": {
             "$ref": "#/components/schemas/Checks"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "default": false
           }
         },
         "type": "object",
@@ -21031,6 +21036,10 @@
             "type": "boolean",
             "title": "Rings"
           },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -21044,6 +21053,7 @@
           "app_version",
           "checks",
           "rings",
+          "muted",
           "last_seen_at"
         ],
         "title": "DeviceOut"
@@ -24576,6 +24586,10 @@
             "type": "boolean",
             "title": "Phone Ready"
           },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
           "invite_open_until": {
             "anyOf": [
               {
@@ -24616,6 +24630,7 @@
           "rings",
           "has_email",
           "phone_ready",
+          "muted",
           "invite_open_until",
           "last_contact_at",
           "devices"

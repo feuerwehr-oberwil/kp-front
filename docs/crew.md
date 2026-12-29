@@ -52,6 +52,10 @@ the phone (base64); the sender encrypts the alarm text with it, so the push serv
 `checks` is what the phone found out about itself. A phone **rings** when it has a push token and says
 that notifications are allowed and loud.
 
+`muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
+the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
+in the directory with `rings: false`; the station's own switch stays as it is.
+
 A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
 with the same push token, i.e. as the phone itself. The token is a sound proof because nobody gets to see
 it: no answer to a member or an operator contains it, no log does, and only the sender reads it.
@@ -73,7 +77,8 @@ redirect to another address or folder is refused. Each file has `schema`, `gener
 
 A file that cannot be read, is incomplete or comes from the future is refused. One that is older than the
 last, would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
-held. A group is taken away when the file does not name it, or when none of its members is on the roster.
+held. A group is taken away when the file does not name it, or when none of its members is on the roster
+(also `members: []`). `reason` names the group.
 The last good file stays in both cases.
 
 ⚠️ **Who an `external_id` is gets decided when the file is taken, and is stored with it.** Later changes of the
@@ -90,6 +95,7 @@ newer file, stays held. The answer says in `released` why it was held.
 ## For the operator
 
 `GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`muted` (per phone and per person) = switched off by the member; `phone_ready` is false then.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
 
 A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs this phone out,

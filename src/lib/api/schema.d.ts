@@ -6355,6 +6355,11 @@ export interface components {
             /** App Version */
             app_version: string;
             checks: components["schemas"]["Checks"];
+            /**
+             * Muted
+             * @default false
+             */
+            muted?: boolean;
         };
         /** DeviceOut */
         DeviceOut: {
@@ -6370,6 +6375,8 @@ export interface components {
             checks: components["schemas"]["Checks"];
             /** Rings */
             rings: boolean;
+            /** Muted */
+            muted: boolean;
             /**
              * Last Seen At
              * Format: date-time
@@ -7717,6 +7724,8 @@ export interface components {
             has_email: boolean;
             /** Phone Ready */
             phone_ready: boolean;
+            /** Muted */
+            muted: boolean;
             /** Invite Open Until */
             invite_open_until: string | null;
             /** Last Contact At */

@@ -34,6 +34,8 @@ class DeviceIn(BaseModel):
     payload_key: str
     app_version: str = Field(max_length=32)
     checks: Checks
+    #: the member switched the alarms off on this phone
+    muted: bool = False
 
     @field_validator("payload_key")
     @classmethod
@@ -54,6 +56,8 @@ class DeviceOut(BaseModel):
     app_version: str
     checks: Checks
     rings: bool
+    #: switched off by the member; then ``rings`` is false
+    muted: bool
     last_seen_at: datetime
 
 
@@ -112,6 +116,9 @@ class MemberOut(BaseModel):
     has_email: bool
     #: at least one phone that receives an alarm and is loud
     phone_ready: bool
+    #: The member switched the alarms off on every phone that could receive them. The sender gets
+    #: ``rings: false`` for them; ``rings`` here stays the station's own switch.
+    muted: bool
     #: when an unused link that is still good runs out
     invite_open_until: datetime | None
     last_contact_at: datetime | None
