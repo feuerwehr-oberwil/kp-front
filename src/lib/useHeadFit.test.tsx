@@ -90,6 +90,17 @@ describe('useHeadFit · a head fits once per open', () => {
     expect(fit).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves a head without any width as it was: back at its old width, nothing refits', async () => {
+    fonts('loaded')
+    const h = head()
+    const { fit } = mount(h.el)
+    h.setWidth(0)
+    act(() => { reportSize(0) })
+    h.setWidth(320)
+    act(() => { reportSize(320) })
+    expect(fit).toHaveBeenCalledTimes(1)
+  })
+
   it('refits on a content change – a new key, or a chip coming into the head', async () => {
     fonts('loaded')
     const { el } = head()
