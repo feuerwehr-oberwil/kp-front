@@ -5852,21 +5852,27 @@ export interface components {
         /** AreaMultiPolygon */
         AreaMultiPolygon: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Several areas. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             type: "MultiPolygon";
-            /** Coordinates */
+            /**
+             * Coordinates
+             * @description The rings of each area, as [lng, lat].
+             */
             coordinates: number[][][][];
         };
         /** AreaPolygon */
         AreaPolygon: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description One area. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             type: "Polygon";
-            /** Coordinates */
+            /**
+             * Coordinates
+             * @description The outer ring, then holes, as [lng, lat].
+             */
             coordinates: number[][][];
         };
         /** Assignment */

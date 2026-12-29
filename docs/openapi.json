@@ -19873,7 +19873,8 @@
           "type": {
             "type": "string",
             "const": "MultiPolygon",
-            "title": "Type"
+            "title": "Type",
+            "description": "Several areas."
           },
           "coordinates": {
             "items": {
@@ -19894,7 +19895,8 @@
             },
             "type": "array",
             "minItems": 1,
-            "title": "Coordinates"
+            "title": "Coordinates",
+            "description": "The rings of each area, as [lng, lat]."
           }
         },
         "type": "object",
@@ -19909,7 +19911,8 @@
           "type": {
             "type": "string",
             "const": "Polygon",
-            "title": "Type"
+            "title": "Type",
+            "description": "One area."
           },
           "coordinates": {
             "items": {
@@ -19926,7 +19929,8 @@
             },
             "type": "array",
             "minItems": 1,
-            "title": "Coordinates"
+            "title": "Coordinates",
+            "description": "The outer ring, then holes, as [lng, lat]."
           }
         },
         "type": "object",

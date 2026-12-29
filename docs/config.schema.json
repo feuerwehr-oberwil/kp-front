@@ -297,10 +297,12 @@
       "properties": {
         "type": {
           "const": "MultiPolygon",
+          "description": "Several areas.",
           "title": "Type",
           "type": "string"
         },
         "coordinates": {
+          "description": "The rings of each area, as [lng, lat].",
           "items": {
             "items": {
               "items": {
@@ -333,10 +335,12 @@
       "properties": {
         "type": {
           "const": "Polygon",
+          "description": "One area.",
           "title": "Type",
           "type": "string"
         },
         "coordinates": {
+          "description": "The outer ring, then holes, as [lng, lat].",
           "items": {
             "items": {
               "items": {
