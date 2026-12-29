@@ -5168,6 +5168,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who Is There
+         * @description Numbers per alarm group. An officer also gets the names.
+         */
+        get: operations["who_is_there_api_crew_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/home-area": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home Area
+         * @description Where «at home» is, as the station set it. 404 = the station has none. The member's own area
+         *     stays on their phone.
+         */
+        get: operations["home_area_api_crew_home_area_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/crew/status": {
         parameters: {
             query?: never;
@@ -5991,6 +6032,32 @@ export interface components {
             /** People */
             people: components["schemas"]["AnsweredPerson"][];
         };
+        /** AreaMultiPolygon */
+        AreaMultiPolygon: {
+            /**
+             * @description Several areas. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "MultiPolygon";
+            /**
+             * Coordinates
+             * @description The rings of each area, as [lng, lat].
+             */
+            coordinates: number[][][][];
+        };
+        /** AreaPolygon */
+        AreaPolygon: {
+            /**
+             * @description One area. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "Polygon";
+            /**
+             * Coordinates
+             * @description The outer ring, then holes, as [lng, lat].
+             */
+            coordinates: number[][][];
+        };
         /** Assignment */
         Assignment: {
             /** Code */
@@ -6024,6 +6091,16 @@ export interface components {
             token?: string | null;
             /** Confirmed At */
             confirmed_at?: string | null;
+        };
+        /**
+         * AvailabilityOut
+         * @description Who is there: numbers per alarm group for everybody, names for officers.
+         */
+        AvailabilityOut: {
+            /** Groups */
+            groups: components["schemas"]["GroupAvailability"][];
+            /** People */
+            people: components["schemas"]["PersonAvailability"][] | null;
         };
         /** Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post */
         Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post: {
@@ -6673,6 +6750,11 @@ export interface components {
              * @default false
              */
             enabled?: boolean;
+            /**
+             * Homearea
+             * @description Where «at home» is, for the automatic status: a GeoJSON Polygon or MultiPolygon. None = no automatic status until the member draws an area.
+             */
+            homeArea?: (components["schemas"]["AreaPolygon"] | components["schemas"]["AreaMultiPolygon"]) | null;
         };
         /** DeadToken */
         DeadToken: {
@@ -7449,6 +7531,21 @@ export interface components {
             /** Kind */
             kind?: ("gesetzt" | "korrigiert" | "auto") | null;
         };
+        /** GroupAvailability */
+        GroupAvailability: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Short */
+            short: string | null;
+            /** Available */
+            available: number;
+            /** Away */
+            away: number;
+            /** Unknown */
+            unknown: number;
+        };
         /** GroupOut */
         GroupOut: {
             /** Key */
@@ -7464,6 +7561,13 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HomeAreaOut */
+        HomeAreaOut: {
+            /** Version */
+            version: string;
+            /** Area */
+            area: components["schemas"]["AreaPolygon"] | components["schemas"]["AreaMultiPolygon"];
         };
         /**
          * HoursRoundingConfig
@@ -8178,6 +8282,8 @@ export interface components {
             messages: components["schemas"]["MessageOut"][];
             /** Has Calendar */
             has_calendar: boolean;
+            /** Home Area Version */
+            home_area_version: string | null;
         };
         /** MemberIn */
         MemberIn: {
@@ -9780,6 +9886,22 @@ export interface components {
             /** Places */
             places: components["schemas"]["ParsedPlace"][];
         };
+        /** PersonAvailability */
+        PersonAvailability: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Name */
+            name: string;
+            /** Available */
+            available: boolean | null;
+            /** Since */
+            since: string | null;
+            /** Until */
+            until: string | null;
+        };
         /** PersonOut */
         PersonOut: {
             /**
@@ -11311,6 +11433,8 @@ export interface components {
              * @enum {string}
              */
             source: "absence" | "manual" | "location" | "default";
+            /** Since */
+            since: string | null;
             /** Until */
             until: string | null;
             /** Absences */
@@ -11871,7 +11995,7 @@ export interface components {
             my_answer: ("coming" | "not_coming") | null;
             counts: components["schemas"]["AlarmCounts"];
             /** Coming */
-            coming: string[];
+            coming: string[] | null;
         };
         /** EventOut */
         app__crew__schemas__EventOut: {
@@ -21400,6 +21524,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhoneTestOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    who_is_there_api_crew_availability_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_area_api_crew_home_area_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeAreaOut"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -192,6 +192,23 @@ async def test_another_member_cannot_take_a_phone_by_its_id(station, db_session)
     assert (await anna.get("/api/crew/me")).json()["devices"] == []
 
 
+async def test_a_phone_without_a_token_cannot_be_taken_either(station, db_session):
+    anna, beat = await sign_in(db_session, station["anna"]), await sign_in(db_session, station["beat"])
+    mute = device(push_token=None)
+    assert (await anna.put("/api/crew/devices/phone-0001", json=mute)).status_code == 200
+    assert (await beat.put("/api/crew/devices/phone-0001", json=mute)).status_code == 409
+    assert (await anna.put("/api/crew/devices/phone-0001", json=device())).status_code == 200
+
+
+async def test_the_tenth_phone_can_still_be_installed_again(station, db_session):
+    member = await sign_in(db_session, station["anna"])
+    phones = [device() for _ in range(10)]
+    for n, body in enumerate(phones):
+        assert (await member.put(f"/api/crew/devices/phone-000{n}", json=body)).status_code == 200
+    assert (await member.put("/api/crew/devices/phone-new1", json=device())).status_code == 409
+    assert (await member.put("/api/crew/devices/phone-new1", json=phones[0])).status_code == 200
+
+
 async def test_a_new_install_replaces_the_old_entry_of_the_same_token(station, db_session):
     member = await sign_in(db_session, station["anna"])
     mine = device()

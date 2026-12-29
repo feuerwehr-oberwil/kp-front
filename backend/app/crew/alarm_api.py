@@ -1,14 +1,16 @@
 """``/api/crew`` – alarms, answers and availability (docs/crew.md). The callers are those of crew/api."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response, status
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..credentials import load as load_credentials
 from ..database import get_db
+from ..deployment_config import read_config
+from ..reference_encoding import etag_matches
 from . import alarms, availability, devices, dispatch
 from .auth import AnswersReader, CurrentMember, Operator, Sender
 from .schemas import (
@@ -16,9 +18,11 @@ from .schemas import (
     AlarmOut,
     AnswerIn,
     AnswersOut,
+    AvailabilityOut,
     DeviceId,
     DispatchIn,
     DispatchOut,
+    HomeAreaOut,
     PhoneTestOut,
     ReceiptIn,
     ReceiptsOut,
@@ -73,6 +77,28 @@ async def test_device(device_id: DeviceId, member: CurrentMember, db: Db) -> Pho
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Bitte kurz warten", headers={"Retry-After": str(wait)})
     dispatch.ring_test(device.id)
     return PhoneTestOut(in_seconds=dispatch.TEST_DELAY_S)
+
+
+@router.get("/availability", response_model=AvailabilityOut)
+async def who_is_there(member: CurrentMember, db: Db) -> AvailabilityOut:
+    """Numbers per alarm group. An officer also gets the names."""
+    return await availability.overview(db, member)
+
+
+@router.get("/home-area", response_model=HomeAreaOut, responses={304: {"description": "Not modified"}})
+async def home_area(
+    _member: CurrentMember, response: Response, db: Db, if_none_match: Annotated[str | None, Header()] = None
+) -> Any:
+    """Where «at home» is, as the station set it. 404 = the station has none. The member's own area
+    stays on their phone."""
+    area = (await read_config(db)).crew.homeArea
+    version = availability.home_area_version(area)
+    if area is None or version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Die Station hat kein Gebiet hinterlegt")
+    if etag_matches(if_none_match, f'"{version}"'):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": f'"{version}"'})
+    response.headers["ETag"] = f'"{version}"'
+    return HomeAreaOut(version=version, area=area)
 
 
 @router.put("/status", response_model=StatusOut)

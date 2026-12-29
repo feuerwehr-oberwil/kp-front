@@ -72,7 +72,8 @@ module **opens no Einsatz** and changes nothing in the incident intake.
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
   the alarm. The phone keeps the answer and tries again.
 - `POST /api/crew/receipts` takes up to 200 at once. `unknown` in its answer lists alarms to send again.
-- A member sees names of who comes, and numbers of the rest. The operator
+- ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
+  (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
   every person with their answer and whether a phone received the alarm. An answer is never presence.
 - Alarms are deleted after 400 days, with their answers and receipts.
@@ -97,7 +98,18 @@ holds. The fence only counts while one of the member's phones reports `checks.lo
 
 - ⚠️ **The server never gets a place, only in or out.** `PUT /api/crew/status` refuses unknown fields.
 - ⚠️ **Availability never decides who rings.** The directory does not contain it.
+- `GET /api/crew/availability`: for every member the numbers per alarm group. ⚠️ `people`, the names with `since`
+  and `until`, goes to officers only. Who has no phone and never said a word is `unknown`, not available.
 - `POST /api/crew/absences {from, to}`, `DELETE /api/crew/absences/{id}`. Past ones are deleted.
+
+### The home area
+
+`crew.homeArea` in the station's configuration is where «at home» is: a GeoJSON `Polygon` or `MultiPolygon` in
+WGS84, usually the boundary of the municipality, at most 5000 points and 1 degree wide. The phone decides «in» or
+«out» against it. `GET /api/crew/home-area` delivers it with an `ETag`, `/me` says its version
+(`home_area_version`), and 404 means there is none: then the phone offers no automatic status until the member
+draws an area. ⚠️ A member's own area stays on their phone; there is no route that takes one. A phone that stops
+watching sends `available: true` once more, so that its last «out» does not stay.
 
 ## Termine and their calendar
 
@@ -112,6 +124,9 @@ a new address or when the member leaves the roster. Show it once, with a word th
 (`has_calendar` in `/me`). An all-day event ends in the file at 23:59 of its last day; in the calendar `DTEND` is
 the day after.
 
+An event that is gone from the file before its day, or no longer names the member, leaves their list at once. The
+calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it.
+
 ## Messages
 
 An officer writes on their phone, a program with its key; both `POST /api/crew/messages {title, text, group_keys,
@@ -125,7 +140,6 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
   again changes nothing and answers with the message it made. `unknown` lists ids nobody on the roster has.
 - `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
   `external_ref`. Messages are deleted after 400 days.
-
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
@@ -138,8 +152,8 @@ at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`,
 - `contacts`, `contacts-snapshot/1`: `people: [{external_id, email}]`, only for the invitation.
 - `agenda`, `agenda-snapshot/1`: `events: [{uid, title, start, end, all_day, place, text, cancelled, attachments:
   [{name, url_path, sha256}], people, notes: [{external_id, text}]}]`. `url_path` is relative to the index's
-  folder and read with the same token. A cancelled event stays in the file until it is over, so one that is
-  gone before its day counts as lost.
+  folder and read with the same token. A cancelled event stays in the file until it is over. One that is gone
+  counts as removed – unless so many are gone at once that the file is held (below).
 
 A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
 one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or empty a group, is

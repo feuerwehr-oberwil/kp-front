@@ -63,7 +63,7 @@ async def new_calendar(member: CurrentMember, db: Db) -> CalendarOut:
 async def calendar_file(token: Annotated[str, Path(max_length=200)], request: Request, db: Db) -> Response:
     person_id = await calendar.owner(db, request, token)
     file = await snapshots.stored(db, "agenda")
-    events = await agenda.of_person(db, person_id)
+    events = await agenda.for_calendar(db, person_id)
     body = calendar.render(events, file.generated_at) if file else calendar.render([], snapshots.EPOCH)
     return Response(body, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "private, no-store"})
 

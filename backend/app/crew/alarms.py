@@ -90,7 +90,9 @@ async def _out(db: AsyncSession, member: Member, alarms: Sequence[CrewAlarm]) ->
     if not alarms:
         return []
     rows = await _people(db, [a.id for a in alarms])
-    names = {g.key: g.name for g in await people.groups(db)}
+    groups = await people.groups(db)
+    names = {g.key: g.name for g in groups}
+    officer = any(g.officers and member.person.id in g.members for g in groups)
     return [
         AlarmOut(
             id=a.id,
@@ -106,7 +108,7 @@ async def _out(db: AsyncSession, member: Member, alarms: Sequence[CrewAlarm]) ->
             closed_at=a.closed_at,
             my_answer=next(r.answer for r, _name in rows[a.id] if r.person_id == member.person.id),  # type: ignore[misc]
             counts=_counts(rows[a.id]),
-            coming=[name for r, name in rows[a.id] if r.answer == "coming"],
+            coming=[name for r, name in rows[a.id] if r.answer == "coming"] if officer else None,
         )
         for a in alarms
     ]

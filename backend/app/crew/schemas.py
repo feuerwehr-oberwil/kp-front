@@ -17,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from ..schemas import HomeArea
+
 Platform = Literal["android", "ios", "web"]
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 
@@ -225,8 +227,8 @@ class AlarmOut(BaseModel):
     closed_at: datetime | None
     my_answer: Answer | None
     counts: AlarmCounts
-    #: names of who comes
-    coming: list[str]
+    #: names of who comes, for an officer; None for everybody else, who gets the counts
+    coming: list[str] | None
 
 
 class AnswerIn(BaseModel):
@@ -345,6 +347,8 @@ class AbsenceOut(BaseModel):
 class StatusOut(BaseModel):
     available: bool
     source: Literal["absence", "manual", "location", "default"]
+    #: when they said so or left; None for the default
+    since: datetime | None
     #: when this state ends by itself
     until: datetime | None
     #: running and coming ones
@@ -460,6 +464,37 @@ class TargetGroup(BaseModel):
     people: int
 
 
+class GroupAvailability(BaseModel):
+    key: str
+    name: str
+    short: str | None
+    available: int
+    away: int
+    #: no phone and no word from them
+    unknown: int
+
+
+class PersonAvailability(BaseModel):
+    person_id: uuid.UUID
+    name: str
+    #: None = no phone and no word from them
+    available: bool | None
+    since: datetime | None
+    until: datetime | None
+
+
+class AvailabilityOut(BaseModel):
+    """Who is there: numbers per alarm group for everybody, names for officers."""
+
+    groups: list[GroupAvailability]
+    people: list[PersonAvailability] | None
+
+
+class HomeAreaOut(BaseModel):
+    version: str
+    area: HomeArea
+
+
 # --- the one page ------------------------------------------------------------------------------
 
 
@@ -481,3 +516,6 @@ class MeOut(BaseModel):
     messages: list[MessageOut]
     #: a calendar address exists; a new one would end it
     has_calendar: bool
+
+    #: changes with the station's home area (``GET /api/crew/home-area``); None = it has none
+    home_area_version: str | None

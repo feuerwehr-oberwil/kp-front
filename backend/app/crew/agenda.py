@@ -24,8 +24,9 @@ if TYPE_CHECKING:
     from .models import CrewSnapshot
 
 
-async def _mine(db: AsyncSession, person_id: uuid.UUID) -> list[tuple[dict[str, Any], str]]:
-    """The person's events as the file has them, by start, each with their own note."""
+async def _mine(db: AsyncSession, person_id: uuid.UUID, part: str = "events") -> list[tuple[dict[str, Any], str]]:
+    """The person's events as the file has them, by start, each with their own note. ``part`` can be
+    ``removed`` (snapshots._keep_removed)."""
     file: CrewSnapshot | None = await snapshots.stored(db, "agenda")
     if file is None:
         return []
@@ -41,7 +42,7 @@ async def _mine(db: AsyncSession, person_id: uuid.UUID) -> list[tuple[dict[str, 
     )
     mine = [
         (event, "\n".join(n["text"] for n in event["notes"] if n["external_id"] in ids))
-        for event in file.doc["events"]
+        for event in file.doc.get(part, [])
         if ids.intersection(event["people"])
     ]
     return sorted(mine, key=lambda e: datetime.fromisoformat(e[0]["start"]))
@@ -65,6 +66,14 @@ def _out(event: dict[str, Any], note: str) -> EventOut:
 async def of_person(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]:
     """Every event the station publishes for this person, past ones too."""
     return [_out(event, note) for event, note in await _mine(db, person_id)]
+
+
+async def for_calendar(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]:
+    """``of_person``, and what they are no longer expected at as cancelled."""
+    events = await of_person(db, person_id)
+    listed = {e.uid for e in events}
+    removed = [_out({**event, "cancelled": True}, "") for event, _note in await _mine(db, person_id, "removed")]
+    return events + [e for e in removed if e.uid not in listed]
 
 
 async def coming(db: AsyncSession, person_id: uuid.UUID, limit: int) -> list[EventOut]:

@@ -161,6 +161,47 @@ async def test_the_calendar_has_the_own_termine_only(crew, db_session):
         assert (await program.get(new[new.index("/api/") :])).status_code == 404
 
 
+async def test_a_termin_that_is_gone_is_cancelled_in_the_calendar_until_its_day(client, db_session, tmp_path):
+    await switch_on(db_session)
+    anna, beat = [await person(db_session, f"Muster {n}", str(i)) for i, n in ((1, "Anna"), (2, "Beat"))]
+    phones = [await sign_in(db_session, who) for who in (anna, beat)]
+    urls = [(await p.post("/api/crew/calendar-token")).json()["url"] for p in phones]
+    many = [_event(f"e{n}", "1", "2") for n in range(20)]
+
+    async def _read(events: list[dict]) -> tuple[list[set[str]], list[set[str]]]:
+        """Per member: what the list shows, and what the calendar shows as cancelled."""
+        await set_key(db_session, "station_index_source", publish(tmp_path, agenda=events))
+        assert (await snapshots.run(db_session))["agenda"]["state"] == "applied"
+        lists = [{e["uid"] for e in (await p.get("/api/crew/events")).json()} for p in phones]
+        cancelled = []
+        for url in urls:
+            entries = _unfold((await client.get(url[url.index("/api/") :])).text)
+            uids = [line[4:] for line in entries if line.startswith("UID:")]
+            assert len(uids) == len(set(uids))
+            states = [line for line in entries if line.startswith("STATUS:")]
+            cancelled.append({u for u, s in zip(uids, states, strict=True) if s == "STATUS:CANCELLED"})
+        return lists, cancelled
+
+    everything = {e["uid"] for e in many}
+    note = [{"external_id": "2", "text": "Fahrer"}]
+    first = [{**many[0], "notes": note, "text": "Geheim"}, *many[1:]]
+    assert await _read(first) == ([everything] * 2, [set()] * 2)
+    # e0 is gone, and Beat is no longer expected at e1
+    fewer = [{**many[1], "people": ["1"]}, *many[2:]]
+    expected = ([everything - {"e0"}, everything - {"e0", "e1"}], [{"e0"}, {"e0", "e1"}])
+    assert await _read(fewer) == expected
+    # it stays so with the next file, and ends when they are expected again
+    assert await _read([*fewer[:-1], {**fewer[-1], "title": "Neu"}]) == expected
+    assert await _read(many) == ([everything] * 2, [set()] * 2)
+
+
+def test_what_is_over_is_not_kept_as_removed():
+    old = {"provider": "a", "events": [_event("alt", "1", days=-2), _event("neu", "1")]}
+    new: dict[str, Any] = {"provider": "a", "events": []}
+    snapshots._keep_removed(old, new, datetime.now(UTC))
+    assert [e["uid"] for e in new["removed"]] == ["neu"]
+
+
 def test_the_calendar_address_never_reaches_a_log():
     line = 'GET /api/crew/calendar/abc-DEF_123.ics HTTP/1.1" 200'
     assert redact_url_credentials(line) == 'GET /api/crew/calendar/<redacted> HTTP/1.1" 200'

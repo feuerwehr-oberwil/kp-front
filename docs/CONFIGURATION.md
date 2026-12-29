@@ -994,6 +994,10 @@ session only.
 Off unless `crew.enabled` is `true`; every `/api/crew` route answers 404 until then. Members sign in
 with a personal link and never get an operator right. The contract is [`crew.md`](crew.md).
 
+`crew.homeArea` is optional: the area in which a member counts as «at home» for the automatic status, as the bare
+GeoJSON geometry (`{"type": "Polygon", "coordinates": [[[lng, lat], …]]}`, not a Feature). Closed rings, WGS84, at
+most 5000 points and 1 degree wide. Only an admin and the members' phones read it.
+
 ---
 
 ## 2. Reference / werkleitungs layers – **station-supplied, nothing bundled**

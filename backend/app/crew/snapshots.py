@@ -141,8 +141,8 @@ class AgendaSnapshot(_Snapshot):
 
 
 def _coming_events(doc: dict[str, Any], now: datetime) -> set[str]:
-    """Who is expected at what is still to come. A cancelled event stays in the file, so one that is
-    gone before its day is missing."""
+    """Who is expected at what is still to come. Single ones may
+    go; many at once mean a short file."""
     return {f"{e['uid']}\n{p}" for e in doc["events"] if datetime.fromisoformat(e["end"]) > now for p in e["people"]}
 
 
@@ -160,6 +160,21 @@ def _emptied_group(old: dict[str, Any], new: dict[str, Any]) -> str | None:
     return f"group {empty!r} would have nobody" if empty else None
 
 
+def _keep_removed(old: dict[str, Any], new: dict[str, Any], now: datetime) -> None:
+    """Add ``removed`` to the new agenda: who is no longer expected at what, until its day is over.
+    A calendar program only drops an entry that it sees cancelled (crew/calendar)."""
+    if old["provider"] != new["provider"]:
+        return
+    expected = {e["uid"]: set(e["people"]) for e in new["events"]}
+    gone: dict[str, dict[str, Any]] = {}
+    for event in [*old.get("removed", []), *old["events"]]:
+        people = set(event["people"]) - expected.get(event["uid"], set())
+        if people and datetime.fromisoformat(event["end"]) > now:
+            people |= set(gone.get(event["uid"], {}).get("people", ()))
+            gone[event["uid"]] = {**event, "people": sorted(people), "text": "", "notes": [], "attachments": []}
+    new["removed"] = list(gone.values())
+
+
 @dataclass(frozen=True)
 class Kind:
     model: type[_Snapshot]
@@ -169,12 +184,14 @@ class Kind:
     items: Callable[[dict[str, Any], datetime], set[str]]
     #: a further reason to hold a file back
     hold: Callable[[dict[str, Any], dict[str, Any]], str | None] = lambda _old, _new: None
+    #: what the stored file keeps of the one before
+    carry: Callable[[dict[str, Any], dict[str, Any], datetime], None] = lambda _old, _new, _now: None
 
 
 KINDS: dict[str, Kind] = {
     "groups": Kind(GroupsSnapshot, "groups-snapshot/1", _memberships, _emptied_group),
     "contacts": Kind(ContactsSnapshot, "contacts-snapshot/1", _contacts),
-    "agenda": Kind(AgendaSnapshot, "agenda-snapshot/1", _coming_events),
+    "agenda": Kind(AgendaSnapshot, "agenda-snapshot/1", _coming_events, carry=_keep_removed),
 }
 
 
@@ -231,7 +248,8 @@ async def _take(
         raise SnapshotRefusedError(
             f"index lists {kind} as {entry.schema_!r}; this version reads {KINDS[kind].schema!r}"
         )
-    old = await stored(db, kind)
+    # Locked: a manual read beside the scheduled one must compare with what the first one stored.
+    old = await db.get(CrewSnapshot, kind, with_for_update=True, populate_existing=True)
     if old is not None and old.sha256 == entry.sha256:
         return {"state": "unchanged"}
     raw = await station_index.read_kind(
@@ -240,9 +258,12 @@ async def _take(
     assert raw is not None  # noqa: S101 – the index lists the kind
     new = parse(kind, raw)
     check(kind, old, new, now=datetime.now(UTC), max_pct=max_pct, force=force)
+    doc = new.model_dump(mode="json", by_alias=True)
+    if old is not None:
+        KINDS[kind].carry(old.doc, doc, datetime.now(UTC))
     row = old or CrewSnapshot(kind=kind)
     row.provider, row.generated_at, row.sha256 = new.provider, new.generated_at, digest(raw)
-    row.doc = new.model_dump(mode="json", by_alias=True)
+    row.doc = doc
     db.add(row)
     return {"state": "applied", "count": new.count}
 
