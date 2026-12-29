@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..database import get_db
 from . import agenda, calendar, messages, people, snapshots
-from .auth import CurrentMember, MessageAuthor, MessageReader, Operator, require_enabled
+from .auth import CurrentMember, MessageAuthor, MessageReader, Operator, hold, require_enabled
 from .schemas import (
     CalendarOut,
     ChoiceIn,
@@ -55,6 +55,7 @@ async def my_attachment(uid: str, name: str, member: CurrentMember, db: Db) -> R
 @router.post("/calendar-token", response_model=CalendarOut)
 async def new_calendar(member: CurrentMember, db: Db) -> CalendarOut:
     """A new address for this member's calendar. The one before stops working."""
+    await hold(db, member)
     secret = await calendar.new_secret(db, member.person.id)
     return CalendarOut(url=f"{settings.public_url.strip().rstrip('/')}/api/crew/calendar/{secret}.ics")
 
@@ -62,6 +63,7 @@ async def new_calendar(member: CurrentMember, db: Db) -> CalendarOut:
 @router.delete("/calendar-token", status_code=status.HTTP_204_NO_CONTENT)
 async def no_calendar(member: CurrentMember, db: Db) -> None:
     """Switch this member's calendar address off. There is no new one."""
+    await hold(db, member)
     await calendar.switch_off(db, member.person.id)
 
 

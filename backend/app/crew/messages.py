@@ -39,7 +39,7 @@ async def _recipients(db: AsyncSession, body: MessageIn) -> tuple[set[uuid.UUID]
     if body.person_external_ids:
         # The ids of the publisher of the station's files, as in those files.
         for provider in (await db.execute(select(CrewSnapshot.provider).distinct())).scalars().all():
-            found |= await snapshots.by_external_id(db, provider)
+            found |= await snapshots.on_roster(db, await snapshots.roster_ids(db, provider))
     unknown = [e for e in body.person_external_ids if e not in found]
     return who | {found[e] for e in body.person_external_ids if e in found}, unknown
 
@@ -77,6 +77,7 @@ async def write(db: AsyncSession, author: Member | Program, body: MessageIn) -> 
         text=body.text,
         choices=body.choices,
         answer_until=body.answer_until,
+        unknown=unknown,
     )
     made = await db.execute(stmt.on_conflict_do_nothing().returning(CrewMessage.id))
     if made.scalar_one_or_none() is None:
@@ -104,7 +105,7 @@ async def _by_ref(db: AsyncSession, program: Program | None, external_ref: str |
 
 
 async def _made_before(db: AsyncSession, message: CrewMessage) -> MessageSentOut:
-    return MessageSentOut(id=message.id, recipients=len((await _rows(db, message.id)).all()), unknown=[])
+    return MessageSentOut(id=message.id, recipients=len((await _rows(db, message.id)).all()), unknown=message.unknown)
 
 
 async def _rows(db: AsyncSession, message_id: uuid.UUID):

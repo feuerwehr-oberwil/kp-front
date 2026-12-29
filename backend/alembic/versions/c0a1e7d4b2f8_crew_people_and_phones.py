@@ -39,6 +39,7 @@ def upgrade() -> None:
         sa.Column("generated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("sha256", sa.String(64), nullable=False),
         sa.Column("doc", postgresql.JSONB(), nullable=False),
+        sa.Column("people", postgresql.JSONB(), nullable=False),
     )
     op.create_table(
         "crew_members",

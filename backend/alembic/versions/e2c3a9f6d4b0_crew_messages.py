@@ -51,6 +51,7 @@ def upgrade() -> None:
         sa.Column("text", sa.Text(), nullable=False),
         sa.Column("choices", postgresql.JSONB(), nullable=False),
         _time("answer_until"),
+        sa.Column("unknown", postgresql.JSONB(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("program", "external_ref"),
     )
