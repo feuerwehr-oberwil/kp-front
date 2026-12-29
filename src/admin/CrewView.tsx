@@ -124,7 +124,7 @@ export function CrewView() {
 
 const phoneName = (d: Member['devices'][number]) => `${{ android: 'Android', ios: 'iPhone', web: 'Browser' }[d.platform]}, ${fmtRelTime(d.last_seen_at)}`
 
-const TONE = { off: 'off', muted: 'off', ready: 'on', withSound: 'warn', silent: 'err', invited: 'warn', noPhone: 'off' } as const
+const TONE = { off: 'off', muted: 'off', ready: 'on', withSound: 'warn', unchecked: 'warn', silent: 'err', invited: 'warn', noPhone: 'off' } as const
 
 function PhoneState({ member: m }: { member: Member }) {
   const word = phoneWord(m)

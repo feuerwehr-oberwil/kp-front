@@ -272,9 +272,13 @@ phone when it next reads the directory.
   this: whose phone rings, last contact, the switch, the invitation as link and QR code with what became of its
   mail, a lost phone, and the state of the station's files.
 - **«Mannschaft alarmieren»** in the app's menu (`src/crew/RingSheet.tsx`, editors only, a chunk of its own) rings
-  groups or people. It counts the phones from the members' list first, sends an unchanged order again under the
-  same `external_ref`, shows the `outcome`, then who comes. The sender's last known mode
-  stands above the button, the station's last alarms under it, each with who comes.
+  groups or people. It counts the phones from the members' list first (registered and not muted: a forecast), sends an
+  unchanged order again within ten minutes under the same `external_ref`, also after the sheet was closed (`ring.ts · sendOrder`),
+  shows the `outcome`, then who comes. The sender's last known mode stands above the button, the station's last alarms under it.
+  ⚠️ The confirmed mode goes along as `expected_mode`; when the sender refuses it, the sheet names the present one and asks
+  again. A mode nobody knows is said as such and goes out as `live`: only a sender that is live rings then.
+- **What the list says about a phone** (`ring.ts · phoneWord`): «klingelt» needs the push token, no mute, notifications, sound and
+  battery. An unknown check, or no word from the phone for 30 days, is «nicht geprüft».
 - **In a running Einsatz** the menu's card says «9 kommen · 2 nicht · 11 offen» (`CrewCount.tsx`). ⚠️ Only where the
   alarm's id is the Einsatz's `source_ref`; an alarm is never matched by its address or time.
 

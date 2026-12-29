@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
@@ -9,7 +9,6 @@ import { loadPrefs, savePrefs } from '../lib/prefs'
 import { ADMIN_NAV, adminAreaOf, adminSectionFromPath, adminSectionHref, resolveAdminSection, type SectionId } from './adminNavigation'
 import { appConfig } from './adminAppConfig'
 import { IdentitySection, DoctrineSection, AlarmsSection, FleetSection, LayersSection, ModulesSection } from './ConfigSections'
-import { CrewView } from './CrewView'
 import { MembersView } from './MembersView'
 import { RosterView } from './RosterView'
 import { ConnectionsView } from './ConnectionsView'
@@ -24,6 +23,9 @@ import { ChecklistsView } from './ChecklistsView'
 import { ObjectVisitsView } from './ObjectVisitsView'
 import { BoardTemplatesView } from './BoardTemplatesView'
 import { VehiclePhotosView } from './VehiclePhotosView'
+
+// only a station with the crew module opens it
+const CrewView = lazy(() => import('./CrewView').then((m) => ({ default: m.CrewView })))
 
 /** A nav entry's resolved label/title/lede/tip from the active locale's copy catalogue.
  *  ⚠️ The lede is OPTIONAL: a page whose surfaces already say what they are (Objektpläne) drops
@@ -56,7 +58,7 @@ function renderSection(id: SectionId, go: (target: string) => void) {
     case 'sicherung': return <BackupView />
     case 'system': return <SystemView onNavigate={go} />
     case 'mannschaft': return <RosterView />
-    case 'telefone': return <CrewView />
+    case 'telefone': return <Suspense><CrewView /></Suspense>
     case 'mitglieder': return <MembersView />
     case 'verbindungen': return <ConnectionsView onNavigate={go} />
     case 'objektplaene': return <ModulesSection />

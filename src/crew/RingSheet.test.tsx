@@ -2,12 +2,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError, apiGet, apiPost } from '../lib/api'
+import { confirmDialog } from '../lib/ui'
 import RingSheet from './RingSheet'
 
 vi.mock('../lib/api', async (original) => ({ ...await original<typeof import('../lib/api')>(), apiGet: vi.fn(), apiPost: vi.fn() }))
-vi.mock('../lib/ui', async (original) => ({ ...await original<typeof import('../lib/ui')>(), confirmDialog: async () => true }))
+vi.mock('../lib/ui', async (original) => ({ ...await original<typeof import('../lib/ui')>(), confirmDialog: vi.fn(async () => true) }))
 
-const phone = { id: 'd', platform: 'android', app_version: '1', checks: {}, rings: true, last_seen_at: '2030-01-01T00:00:00Z' }
+const phone = { id: 'd', platform: 'android', app_version: '1', checks: {}, registered: true, muted: false, rings: true, last_seen_at: '2030-01-01T00:00:00Z' }
 const station = (mode: string) => ({ sender: { mode, at: '2030-01-01T00:00:00Z' }, alarms: [
   { id: 'x1', kind: 'alarm', mode: 'live', title: 'Ölspur', address: '', dispatched_at: '2030-01-01T00:00:00Z', closed_at: null, counts: { coming: 1, not_coming: 0, open: 1 } },
 ] })
@@ -22,12 +23,13 @@ const answers: Record<string, unknown> = {
     people: [{ person_id: 'b', name: 'Beispiel Beat', answer: null, rang: false }, { person_id: 'a', name: 'Muster Anna', answer: 'coming', rang: true }],
   },
 }
-const sent = () => vi.mocked(apiPost).mock.calls.map(([, body]) => body as { external_ref: string; group_keys: string[] })
+const sent = () => vi.mocked(apiPost).mock.calls.map(([, body]) => body as { external_ref: string; group_keys: string[]; expected_mode: string })
 
 beforeEach(() => {
   answers['/api/crew/station/alarms'] = station('live')
   vi.mocked(apiGet).mockImplementation(async (path) => answers[path])
   vi.mocked(apiPost).mockReset()
+  vi.mocked(confirmDialog).mockClear()
 })
 afterEach(cleanup)
 
@@ -52,7 +54,7 @@ it('repeats an unanswered order under its reference, and makes a new one for a c
 })
 
 it('says who has no phone, before and after, and then who comes', async () => {
-  vi.mocked(apiPost).mockResolvedValue({ alarm_id: 'x1', mode: 'live', phones: 1, without_phone: 1, not_on_list: 0, outcome: 'partial' })
+  vi.mocked(apiPost).mockResolvedValue({ alarm_id: 'x1', mode: 'live', phones: 1, without_phone: 1, not_on_list: 0, repeated: false, outcome: 'partial' })
   render(<RingSheet incident={null} onClose={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Gruppe 1 · 2' }))
   expect(await screen.findByText('1 ohne Telefon')).toBeTruthy()
@@ -73,4 +75,71 @@ it('shows who comes to an alarm that came another way', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
   expect(await screen.findByText('Muster Anna')).toBeTruthy()
   expect(apiPost).not.toHaveBeenCalled()
+})
+
+/** The sheet with one group and the title «Ablösung»; `address` tells the orders of two tests apart. */
+async function compose(address: string) {
+  const { unmount } = render(<RingSheet incident={null} onClose={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Gruppe 1 · 2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ablösung' }))
+  fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: address } })
+  return unmount
+}
+const said = { alarm_id: 'x1', mode: 'live', phones: 1, without_phone: 0, not_on_list: 0, repeated: false, outcome: 'all' }
+
+it('keeps the reference of an unanswered order when the sheet was closed in between', async () => {
+  vi.mocked(apiPost).mockRejectedValueOnce(new ApiError(0, '')).mockResolvedValue({ ...said, repeated: true })
+  const close = await compose('Lindenweg 1')
+  await ring()
+  await screen.findByText(/Kein Telefon klingelt zweimal/)
+  close()
+  await compose('Lindenweg 1')
+  await ring()
+  expect(await screen.findByText(/schon beim ersten Versuch hinaus, an 1 Telefon/)).toBeTruthy()
+  expect(sent()[1].external_ref).toBe(sent()[0].external_ref)
+})
+
+it('does not send an order twice that is still under way', async () => {
+  let answer = (_: unknown) => {}
+  vi.mocked(apiPost).mockReturnValue(new Promise((done) => { answer = done }))
+  const close = await compose('Lindenweg 2')
+  await ring()
+  await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1))
+  close()
+  await compose('Lindenweg 2')
+  await ring()
+  answer(said)
+  await screen.findByText('An 1 Telefon gesendet.')
+  expect(apiPost).toHaveBeenCalledTimes(1)
+})
+
+it('asks again with the new mode when the sender runs differently than shown, and sends what was confirmed', async () => {
+  answers['/api/crew/station/alarms'] = station('shadow')
+  const other = Object.assign(new ApiError(409, ''), { code: 'crew_sender_mode', data: { mode: 'live' } })
+  vi.mocked(apiPost).mockRejectedValueOnce(other).mockResolvedValue(said)
+  await compose('Lindenweg 3')
+  await screen.findByText('Probebetrieb: Kein Telefon klingelt.')
+  await ring()
+  await screen.findByText('An 1 Telefon gesendet.')
+  const asked = vi.mocked(confirmDialog).mock.calls.map(([o]) => o.message)
+  expect(asked).toEqual(['Probebetrieb: Kein Telefon klingelt.', expect.stringMatching(/läuft jetzt anders.*klingelt laut/)])
+  expect(sent().map((b) => b.expected_mode)).toEqual(['shadow', 'live'])
+})
+
+it('promises nothing while the mode of the sender is not known', async () => {
+  vi.mocked(apiGet).mockImplementation(async (path) => { if (path === '/api/crew/station/alarms') throw new ApiError(0, ''); return answers[path] })
+  vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+  await compose('Lindenweg 4')
+  await screen.findByText(/Ob ein Telefon klingelt, ist offen/)
+  await ring()
+  await waitFor(() => expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/ist offen/) })))
+  expect(apiPost).not.toHaveBeenCalled()
+})
+
+it('reads an answer it does not know as «unklar», never as «kommt nicht»', async () => {
+  const known = answers['/api/crew/alarms/x1/answers'] as { people: object[] }
+  vi.mocked(apiGet).mockImplementation(async (path) => (path.endsWith('/answers') ? { ...known, people: [{ person_id: 'a', name: 'Muster Anna', answer: 'later', rang: true }] } : answers[path]))
+  render(<RingSheet incident={null} onClose={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
+  expect(await screen.findByText('unklar')).toBeTruthy()
 })

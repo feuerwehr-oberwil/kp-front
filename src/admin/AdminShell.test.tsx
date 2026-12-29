@@ -95,7 +95,7 @@ describe('admin shell navigation', () => {
     station.crew = { enabled: true }
     await mount()
     expect(screen.getByRole('link', { name: C.nav.telefone.label })).toBeTruthy()
-    expect(screen.getByText('phones page')).toBeTruthy()
+    expect(await screen.findByText('phones page')).toBeTruthy()
   })
 
   it('opens an area on its first page and offers its other pages as tabs', async () => {

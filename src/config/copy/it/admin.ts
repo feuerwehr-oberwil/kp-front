@@ -32,6 +32,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       silent: 'non suona',
       muted: 'disattivato dal membro',
       withSound: 'suona solo se l’audio è attivo',
+      unchecked: 'non controllato',
       off: 'disattivato',
       noPhone: 'nessun telefono',
       invited: 'invitato fino al {date}',

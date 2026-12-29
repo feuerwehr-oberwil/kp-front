@@ -7,11 +7,10 @@ import { ListCard, ListGroup, ListRow } from '../components/ListRow'
 import { SearchField } from '../components/SearchField'
 import { ShellLoader } from '../components/ShellLoader'
 import { crewText } from '../config/copy/crew'
-import { ApiError, apiGet, apiPost } from '../lib/api'
-import type { In, Out } from '../lib/api/wire'
+import { ApiError, apiGet } from '../lib/api'
+import type { Out } from '../lib/api/wire'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
-import { newId } from '../lib/ids'
 import type { IncidentMeta } from '../lib/incidents'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
@@ -19,7 +18,7 @@ import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { confirmDialog } from '../lib/ui'
 import { useFetched } from '../lib/useFetched'
 import { useResumingPoll } from '../lib/useResumingPoll'
-import { outcomeKey, reach, STATION_ALARMS, type Member, type Order, type StationAlarm } from './ring'
+import { otherMode, outcomeKey, reach, sendOrder, STATION_ALARMS, type Member, type Mode, type Order, type StationAlarm } from './ring'
 import { when } from './words'
 import s from './Crew.module.css'
 
@@ -55,12 +54,11 @@ function Compose({ incident, onShow, onClose }: { incident: IncidentMeta | null;
   const [query, setQuery] = useState('')
   const [title, setTitle] = useState(incident?.title ?? '')
   const [address, setAddress] = useState(incident?.address ?? '')
-  const [text, setText] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  /** ⚠️ One reference per order, kept until the sender answered: the same order again rings nobody
-   *  twice. A changed one is a new alarm. */
-  const [order, setOrder] = useState<{ key: string; ref: string } | null>(null)
+  /** learned from a refused order; newer than the station's list */
+  const [present, setPresent] = useState<Mode | null>(null)
   const C = crewText().ring
 
   const all = members.data ?? []
@@ -69,33 +67,44 @@ function Compose({ incident, onShow, onClose }: { incident: IncidentMeta | null;
   const { phones, withoutPhone, off } = reach(all, { groups: to, people })
   const picked = to.length + people.length > 0
 
-  const sender = station.data?.sender
-  // before the order, so that nobody trusts a trial; without an answer of the station nothing is claimed
-  const silent = station.data && (!sender ? C.neverSaid : sender.mode === 'live' ? '' : sender.mode === 'off' ? C.senderOff : C.notLive)
+  /** What to say before the order, so that nobody trusts a trial. Null = the mode is not known: nothing is
+   *  promised. */
+  const says = (mode: Mode | null) => {
+    if (!mode) return station.data && !station.data.sender ? C.neverSaid : C.modeUnknown
+    return mode === 'live' ? '' : mode === 'off' ? C.senderOff : C.notLive
+  }
+  const mode = present ?? station.data?.sender?.mode ?? null
+  const silent = (mode || station.data || station.failed) && says(mode)
 
   const ring = async () => {
-    if (!await confirmDialog({
-      title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: silent || C.askText, danger: true, confirmLabel: C.confirm,
-      subject: { text: [title.trim(), address.trim()].filter(Boolean).join(', ') },
-    })) return
-    const body = {
-      title: title.trim(), address: address.trim(), text: text.trim(), group_keys: [...to], person_ids: [...people],
+    const text = {
+      title: title.trim(), address: address.trim(), text: note.trim(), group_keys: [...to], person_ids: [...people],
       // the pin belongs to the Einsatz's address, not to another one typed here
       ...(incident && address === (incident.address ?? '') ? { lat: incident.lat, lng: incident.lng } : { lat: null, lng: null }),
-    } satisfies Omit<In<'DispatchIn'>, 'external_ref'>
-    const key = JSON.stringify(body)
-    const again = order?.key === key
-    const ref = again ? order.ref : newId('incident')
-    setOrder({ key, ref })
-    setBusy(true)
-    setError('')
-    try {
-      const { alarm_id, ...said } = await apiPost<Out<'DispatchOut'>>('/api/crew/dispatch', { ...body, external_ref: ref })
-      onShow({ id: alarm_id, title: body.title, order: { ...said, again } })
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0
-      setError(status === 0 || status >= 500 ? (status === 503 ? C.notSetUp : C.lost) : [C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
-      setBusy(false)
+    }
+    let now = mode, changed = false
+    for (;;) {
+      if (!await confirmDialog({
+        title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: [changed && C.modeChanged, says(now) || C.askText].filter(Boolean).join(' '), danger: true, confirmLabel: C.confirm,
+        subject: { text: [text.title, text.address].filter(Boolean).join(', ') },
+      })) return
+      setBusy(true)
+      setError('')
+      try {
+        // ⚠️ an unknown mode goes out as «live»: a sender that is live rings, any other refuses and names its own
+        const { alarm_id, ...order } = await sendOrder(text, now ?? 'live')
+        return onShow({ id: alarm_id, title: text.title, order })
+      } catch (e) {
+        setBusy(false)
+        const other = otherMode(e)
+        if (!other) {
+          const status = e instanceof ApiError ? e.status : 0
+          return setError(status === 0 || status >= 500 ? (status === 503 ? C.notSetUp : C.lost) : [C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
+        }
+        setPresent(other)
+        now = other
+        changed = true
+      }
     }
   }
   const toggle = (key: string) => setTo(to.includes(key) ? to.filter((k) => k !== key) : [...to, key])
@@ -128,7 +137,7 @@ function Compose({ incident, onShow, onClose }: { incident: IncidentMeta | null;
         </div>
         <label className="ip-field"><span>{C.subject}</span><input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="ip-field"><span>{C.address}</span><input value={address} maxLength={200} onChange={(e) => setAddress(e.target.value)} /></label>
-        <label className="ip-field"><span>{C.text}</span><textarea className="ip-textarea" rows={2} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} /></label>
+        <label className="ip-field"><span>{C.text}</span><textarea className="ip-textarea" rows={2} value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} /></label>
         <div role="status" className={s.counts}>
           {!picked ? C.pick : phones ? <strong>{fillTemplate(C.reach, { phones: phoneCount(phones) })}</strong> : <strong>{C.nobody}</strong>}
           {left && <div>{left}</div>}
@@ -153,19 +162,21 @@ function WhoComes({ alarm, onAnother, onClose }: { alarm: Shown; onAnother: () =
   const { order: sent } = alarm
   const key = sent && outcomeKey(sent)
   const missed = sent && leftOut(sent.without_phone, sent.not_on_list)
-  const rank = { coming: 0, not_coming: 1 }
-  const people = [...answers?.people ?? []].sort((a, b) => (a.answer ? rank[a.answer] : 2) - (b.answer ? rank[b.answer] : 2))
+  /** The station may answer in words this version does not know: «unklar», never one of the two. */
+  const said = (p: { answer: string | null }) => (p.answer === null ? null : p.answer === 'coming' || p.answer === 'not_coming' ? p.answer : 'unclear')
+  const rank = (p: { answer: string | null }) => ['coming', 'not_coming', 'unclear', null].indexOf(said(p))
+  const people = [...answers?.people ?? []].sort((a, b) => rank(a) - rank(b))
   return (
     <Sheet open onClose={onClose} title={alarm.title} fit footer={<Button size="lg" block onClick={onAnother}>{C.another}</Button>}>
       <div className={s.stack}>
-        {sent && key && <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: phoneCount(sent.phones), left: missed ?? '' })}</p>}
+        {sent && key && <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: phoneCount(sent.phones), left: missed ?? '' })}{key === 'again' && missed && ` ${missed}.`}</p>}
         {!sent && alarm.mode === 'shadow' && <p className={s.note}>{C.shadowText}</p>}
         {answers && <p className={s.counts}>{fillTemplate(C.counts, { coming: answers.counts.coming, no: answers.counts.not_coming, open: answers.counts.open })}</p>}
         {people.length > 0 ? (
           <ListGroup label={C.who}>
             {people.map((p) => (
               <ListRow key={p.person_id} title={p.name}
-                end={p.answer === 'coming' ? <span className={s.good}>{C.coming}</span> : p.answer ? C.notComing : p.rang ? C.heard : p.received ? C.arrived : C.unheard} />
+                end={said(p) === 'coming' ? <span className={s.good}>{C.coming}</span> : said(p) === 'not_coming' ? C.notComing : p.answer ? C.unclear : p.rang ? C.heard : p.received ? C.arrived : C.unheard} />
             ))}
           </ListGroup>
         ) : <p className={s.lead}>{C.waiting}</p>}

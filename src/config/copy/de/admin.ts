@@ -31,6 +31,7 @@ export const adminCopy = {
       silent: 'klingelt nicht',
       muted: 'vom Mitglied ausgeschaltet',
       withSound: 'klingelt nur, wenn der Ton an ist',
+      unchecked: 'nicht geprüft',
       off: 'ausgeschaltet',
       noPhone: 'kein Telefon',
       invited: 'eingeladen bis {date}',

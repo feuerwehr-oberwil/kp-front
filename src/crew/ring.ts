@@ -1,5 +1,7 @@
 // Whom an alarm by hand rings, and how an order went.
-import type { Out } from '../lib/api/wire'
+import { ApiError, apiPost } from '../lib/api'
+import type { In, Out } from '../lib/api/wire'
+import { newId } from '../lib/ids'
 
 export type Member = Out<'MemberOut'>
 export type StationAlarm = Out<'StationAlarm'>
@@ -9,25 +11,36 @@ export interface Chosen { groups: readonly string[]; people: readonly string[] }
 
 type Phone = Member['devices'][number]
 
-/** An iPhone that rings while its ring switch is on; the station's own `rings` means loud as well.
- *  Without a push token (`registered`) no alarm reaches it, whatever it allows. */
-const ringsWithSound = (d: Phone) => d.platform === 'ios' && d.registered && !d.muted && d.checks.notifications && d.checks.battery && !d.checks.loud
+/** A phone speaks up at each start of the app. After this long without a word its state is old. */
+const OLD_MS = 30 * 86_400_000
+
+type PhoneWord = 'ready' | 'withSound' | 'unchecked' | 'silent'
+const BEST: readonly PhoneWord[] = ['ready', 'withSound', 'unchecked', 'silent']
+
+/** ⚠️ Without a push token (`registered`) no alarm reaches a phone, whatever it allows. An iPhone that is not
+ *  loud rings while its ring switch is on. */
+function wordOf({ platform, registered, muted, checks, last_seen_at }: Phone, now: number): PhoneWord {
+  const { notifications, battery, loud } = checks
+  if (!registered || muted || notifications === false || battery === false || (loud === false && platform !== 'ios')) return 'silent'
+  if ([notifications, battery, loud].some((c) => c == null) || now - Date.parse(last_seen_at) > OLD_MS) return 'unchecked'
+  return loud ? 'ready' : 'withSound'
+}
 
 /** What the operator's list says about a person's phones; the best one counts. */
-export function phoneWord(m: Member): 'off' | 'muted' | 'ready' | 'withSound' | 'silent' | 'invited' | 'noPhone' {
+export function phoneWord(m: Member, now = Date.now()): 'off' | 'muted' | 'invited' | 'noPhone' | PhoneWord {
   if (!m.devices.length) return m.invite_open_until ? 'invited' : 'noPhone'
   if (!m.rings) return 'off'
   if (m.muted) return 'muted'
-  if (m.phone_ready) return 'ready'
-  return m.devices.some(ringsWithSound) ? 'withSound' : 'silent'
+  const words = m.devices.map((d) => wordOf(d, now))
+  return BEST.find((w) => words.includes(w)) ?? 'silent'
 }
 
-/** What the station's list says before the sender is asked: the phones it would ring, and how many
+/** A forecast before the sender is asked: the phones in its directory, registered and not muted, and how many
  *  people are left out (no phone, or not switched on for alarms, by the station or by themselves). */
 export function reach(members: readonly Member[], chosen: Chosen) {
   const meant = members.filter((m) => chosen.people.includes(m.person_id) || m.groups.some((g) => chosen.groups.includes(g)))
   const on = meant.filter((m) => m.rings && !m.muted)
-  const phones = on.map((m) => m.devices.filter((d) => d.platform !== 'web' && !d.muted).length)
+  const phones = on.map((m) => m.devices.filter((d) => d.registered && !d.muted).length)
   return {
     phones: phones.reduce((a, n) => a + n, 0),
     withoutPhone: phones.filter((n) => n === 0).length,
@@ -35,15 +48,36 @@ export function reach(members: readonly Member[], chosen: Chosen) {
   }
 }
 
-/** The answer to an order. `again`: it went out before and its answer got lost, so «none» then means
- *  «already sent». */
-export type Order = Omit<Out<'DispatchOut'>, 'alarm_id'> & { again: boolean }
+export type Mode = StationAlarm['mode'] | 'off'
+type OrderText = Omit<In<'DispatchIn'>, 'external_ref' | 'expected_mode'>
+export type Order = Omit<Out<'DispatchOut'>, 'alarm_id'>
 
-/** Which sentence says how it went; never a plain «sent». */
-export function outcomeKey(r: Pick<Order, 'mode' | 'outcome' | 'again'>): 'notLive' | 'again' | 'none' | 'partial' | 'all' {
+/** How long the same order counts as a retry; later it is a new alarm that must ring. */
+const RETRY_MS = 10 * 60_000
+const unanswered = new Map<string, { ref: string; at: number; sent?: Promise<Out<'DispatchOut'>> }>()
+
+/** ⚠️ One reference per order until the sender answered, also when the sheet was closed in between: the same
+ *  order again rings nobody twice, and one that is still under way is not sent a second time. */
+export function sendOrder(text: OrderText, expected_mode: Mode): Promise<Out<'DispatchOut'>> {
+  const key = JSON.stringify({ ...text, group_keys: [...text.group_keys ?? []].sort(), person_ids: [...text.person_ids ?? []].sort() })
+  let order = unanswered.get(key)
+  if (!order || Date.now() - order.at > RETRY_MS) unanswered.set(key, order = { ref: newId('incident'), at: Date.now() })
+  const mine = order
+  return mine.sent ??= apiPost<Out<'DispatchOut'>>('/api/crew/dispatch', { ...text, external_ref: mine.ref, expected_mode } satisfies In<'DispatchIn'>)
+    .then((said) => { unanswered.delete(key); return said })
+    .finally(() => { mine.sent = undefined })
+}
+
+/** The sender runs in another mode than the page said, and sent nothing: its present one. */
+export function otherMode(e: unknown): Mode | null {
+  const mode = e instanceof ApiError && e.code === 'crew_sender_mode' ? e.data?.mode : null
+  return mode === 'live' || mode === 'shadow' || mode === 'off' ? mode : null
+}
+
+/** Which sentence says how it went; never a plain «sent». `repeated`: it went out before, this is the result of then. */
+export function outcomeKey(r: Pick<Order, 'mode' | 'outcome' | 'repeated'>): 'notLive' | 'again' | 'none' | 'partial' | 'all' {
   if (r.mode !== 'live') return 'notLive'
-  if (r.outcome === 'none') return r.again ? 'again' : 'none'
-  return r.outcome
+  return r.repeated && r.outcome !== 'none' ? 'again' : r.outcome
 }
 
 /** The alarm an Einsatz was opened from (`source_ref`). ⚠️ By its id alone: a place or a time that fits proves nothing. */

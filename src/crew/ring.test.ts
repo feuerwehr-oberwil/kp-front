@@ -9,9 +9,11 @@ const member = (id: string, groups: string[], rings: boolean, ...platforms: ('an
     checks: { notifications: true, loud: true, battery: true, location: true },
   })),
 })
+const NOW = Date.parse('2030-01-02T00:00:00Z')
 const crew = [
   member('a', ['g1', 'g2'], true, 'android', 'ios'),
-  member('b', ['g2'], true, 'web'),
+  // a browser has no push token
+  { ...member('b', ['g2'], true, 'web'), devices: [{ ...member('b', [], true, 'web').devices[0], registered: false }] },
   member('c', ['g1'], false, 'android'),
   member('d', [], true, 'ios'),
 ]
@@ -27,12 +29,13 @@ describe('whom an alarm by hand rings', () => {
 
 describe('how it went', () => {
   it('says first that the sender is not live', () => {
-    expect(outcomeKey({ mode: 'shadow', outcome: 'none', again: true })).toBe('notLive')
+    expect(outcomeKey({ mode: 'shadow', outcome: 'none', repeated: true })).toBe('notLive')
   })
   it('does not call a repeated order a failure', () => {
-    expect(outcomeKey({ mode: 'live', outcome: 'none', again: true })).toBe('again')
-    expect(outcomeKey({ mode: 'live', outcome: 'none', again: false })).toBe('none')
-    expect(outcomeKey({ mode: 'live', outcome: 'partial', again: false })).toBe('partial')
+    expect(outcomeKey({ mode: 'live', outcome: 'all', repeated: true })).toBe('again')
+    expect(outcomeKey({ mode: 'live', outcome: 'none', repeated: true })).toBe('none')
+    expect(outcomeKey({ mode: 'live', outcome: 'none', repeated: false })).toBe('none')
+    expect(outcomeKey({ mode: 'live', outcome: 'partial', repeated: false })).toBe('partial')
   })
 })
 
@@ -48,7 +51,6 @@ it('finds the alarm of an Einsatz by its id alone, and never a trial', () => {
 
 describe('phones the member or Apple keeps quiet', () => {
   const phones = (m: Member, ...more: object[]): Member => ({ ...m, devices: m.devices.map((d, i) => ({ ...d, ...more[i] })) })
-  const quiet = { rings: false, checks: { notifications: true, loud: false, battery: true, location: true } }
 
   it('names a person whose phones are all switched off by themselves, and rings none of them', () => {
     const both = { ...phones(member('m', ['g1'], true, 'android', 'ios'), { muted: true }, { muted: true }), muted: true }
@@ -59,15 +61,25 @@ describe('phones the member or Apple keeps quiet', () => {
     expect(reach([one], { groups: ['g1'], people: [] })).toEqual({ phones: 1, withoutPhone: 0, off: 0 })
   })
 
+  const word = (platform: 'ios' | 'android', more: object) => phoneWord(phones(member('m', [], true, platform), more), NOW)
+  const checks = (more: object) => ({ checks: { notifications: true, loud: true, battery: true, location: true, ...more } })
+
   it('takes an iPhone without loud alarms as one that rings with its sound on, an Android phone as silent', () => {
-    const silent = (platform: 'ios' | 'android') => phoneWord({ ...phones(member('m', [], true, platform), quiet), phone_ready: false })
-    expect(silent('ios')).toBe('withSound')
-    expect(silent('android')).toBe('silent')
+    expect(word('ios', checks({ loud: false }))).toBe('withSound')
+    expect(word('android', checks({ loud: false }))).toBe('silent')
   })
 
-  it('calls an iPhone without a push token silent, unless another phone of the person rings with its sound on', () => {
-    const lost = { ...quiet, registered: false }
-    expect(phoneWord({ ...phones(member('m', [], true, 'ios'), lost), phone_ready: false })).toBe('silent')
-    expect(phoneWord({ ...phones(member('m', [], true, 'ios', 'ios'), lost, quiet), phone_ready: false })).toBe('withSound')
+  it('takes a phone as ready only with a push token and every check, and as not checked when one is unknown or old', () => {
+    expect(word('android', {})).toBe('ready')
+    expect(word('android', checks({ battery: false }))).toBe('silent')
+    expect(word('ios', { registered: false, ...checks({ loud: false }) })).toBe('silent')
+    expect(word('android', checks({ battery: null }))).toBe('unchecked')
+    expect(word('android', { last_seen_at: '2029-11-01T00:00:00Z' })).toBe('unchecked')
+  })
+
+  it('counts the best phone of a person, and rings only those with a push token', () => {
+    const two = phones(member('m', ['g1'], true, 'ios', 'ios'), { registered: false }, checks({ loud: false }))
+    expect(phoneWord(two, NOW)).toBe('withSound')
+    expect(reach([two], { groups: ['g1'], people: [] })).toEqual({ phones: 1, withoutPhone: 0, off: 0 })
   })
 })
