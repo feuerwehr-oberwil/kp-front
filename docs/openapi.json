@@ -18883,7 +18883,7 @@
           "crew"
         ],
         "summary": "Dispatch By Hand",
-        "description": "Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``.",
+        "description": "Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``;\nother groups or people need a new one.",
         "operationId": "dispatch_by_hand_api_crew_dispatch_post",
         "parameters": [
           {
