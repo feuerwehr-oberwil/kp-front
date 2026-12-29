@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.widget.TextView
+import java.io.File
 import java.time.Duration
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -35,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 class CrewTest {
@@ -43,7 +45,13 @@ class CrewTest {
     private val key get() = CrewStore.key(context)!!
     /** what the station was asked, and what it answers */
     private val asked = mutableListOf<Triple<String, String, String>>()
-    private var reply: (String) -> CrewReply = { CrewReply(200, """{"stored":1,"unknown":[]}""") }
+    private var reply: (String) -> CrewReply = { fine() }
+    /** The station took it, whatever it was; an answer holds as it was sent. */
+    private fun fine(): CrewReply = CrewReply(200, JSONObject().put("stored", 1).put("unknown", JSONArray())
+        .put("my_answer", synchronized(asked) { asked.last() }.third.let { runCatching { JSONObject(it).getString("answer") }.getOrNull() }).toString(), clock())
+    private fun refusal(status: Int) = CrewReply(status, """{"detail":"Nein"}""", clock())
+    /** the station's clock */
+    private var clock: () -> Long? = { System.currentTimeMillis() }
     private val now = System.currentTimeMillis()
 
     @Before fun aMember() {
@@ -74,6 +82,7 @@ class CrewTest {
         return mapOf("v" to "1", "id" to id, "rev" to "$rev", "k" to kind, "ts" to "${at / 1000}", "n" to b64(nonce), "c" to b64(text))
     }
     private fun Triple<String, String, String>.body() = JSONObject(third)
+    private fun answers(id: String) = synchronized(asked) { asked.filter { it.second == "alarms/$id/answer" } }.map { it.body() }
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
     private fun receive(push: Map<String, String>, at: Long = now) = CrewAlarms.receive(context, push, at)
     /** Whether the ring service was started since the last look. */
@@ -133,6 +142,8 @@ class CrewTest {
     }
 
     @Test fun `a wrong clock of the phone does not silence an alarm`() {
+        // only what is set here, not a receipt that arrives meanwhile
+        clock = { null }
         receive(push(), at = now + 5 * 3600_000)
         assertTrue("the station's time is not known", rang())
         CrewStore.serverTime(context, now)
@@ -214,43 +225,67 @@ class CrewTest {
         assertEquals(listOf("Ich komme", "Ich komme nicht"), notice("a")!!.actions.map { it.title })
     }
 
-    @Test fun `the open page turns to the alarm that rings now, so an answer is never for the one before`() {
-        receive(push(id = "a"))
-        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
-        receive(push(id = "b", title = "Ölspur"))
-        shadowOf(context.mainLooper).idle()
-        assertEquals("Ölspur", page.findViewById<TextView>(R.id.crew_title).text.toString())
-        page.findViewById<View>(R.id.crew_coming).performClick()
-        assertEquals("coming", CrewStore.alarm(context, "b")?.answer)
-        assertNull(CrewStore.alarm(context, "a")?.answer)
-    }
+    private fun line(page: CrewScreen, id: Int) = page.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) it.text.toString() else "" }
 
-    @Test fun `an alarm without an answer has its turn on the page before that closes`() {
+    @Test fun `an alarm that waits for an answer stays on the page while the next one rings`() {
         CrewStore.keep(context, CrewAlarm("old", 1, "alarm", "Vorbei", receivedAt = now - 7 * 3600_000))
         CrewStore.keep(context, CrewAlarm("test", 1, "test", "Probe", receivedAt = now - 11 * 60_000))
         receive(push(id = "a"))
         val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
-        fun line(id: Int) = page.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) it.text.toString() else "" }
-        assertEquals("the old ones are over", "", line(R.id.crew_more))
+        assertEquals("the old ones are over", "", line(page, R.id.crew_more))
         receive(push(id = "b", title = "Ölspur"))
         shadowOf(context.mainLooper).idle()
-        assertEquals("Weiterer Alarm: Brand mittel, Lindenweg 14", line(R.id.crew_more))
-        // the ring ends: the one that rang last stays in front
-        CrewAlarms.quiet(context)
-        pass(10_000)
-        assertEquals("Ölspur", line(R.id.crew_title))
+        assertEquals("b", ringing())
+        assertEquals("Brand mittel", line(page, R.id.crew_title))
+        assertEquals("Weiterer Alarm: Ölspur, Lindenweg 14 ›", line(page, R.id.crew_more))
         page.findViewById<View>(R.id.crew_coming).performClick()
         shadowOf(context.mainLooper).idle()
-        assertEquals("Ölspur", line(R.id.crew_title))
-        assertEquals("Du kommst", line(R.id.crew_said))
+        assertEquals("the press was for the one on the page", "coming", alarm("a")!!.answer)
+        assertNull(alarm("b")!!.answer)
+        assertEquals("the other one rings on", "b", ringing())
+        assertEquals("Du kommst", line(page, R.id.crew_said))
         pass(6_100)
-        assertEquals("Brand mittel", line(R.id.crew_title))
-        assertEquals("", line(R.id.crew_said) + line(R.id.crew_more))
-        assertFalse(page.isFinishing)
+        assertEquals("Ölspur", line(page, R.id.crew_title))
+        assertEquals("", line(page, R.id.crew_said) + line(page, R.id.crew_more))
         page.findViewById<View>(R.id.crew_not_coming).performClick()
+        assertNull(ringing())
         pass(6_100)
-        assertEquals("not_coming", alarm("a")!!.answer)
+        assertEquals("not_coming", alarm("b")!!.answer)
         assertTrue(page.isFinishing)
+    }
+
+    @Test fun `the line opens the other alarm, and «Ton aus» is for the one that rings`() {
+        receive(push(id = "a"))
+        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
+        receive(push(id = "b", title = "Ölspur"))
+        shadowOf(context.mainLooper).idle()
+        page.findViewById<View>(R.id.crew_more).performClick()
+        assertEquals("Ölspur", line(page, R.id.crew_title))
+        assertEquals("Weiterer Alarm: Brand mittel, Lindenweg 14 ›", line(page, R.id.crew_more))
+        page.findViewById<View>(R.id.crew_more).performClick()
+        page.findViewById<View>(R.id.crew_quiet).performClick()
+        assertNull(ringing())
+        shadowOf(context.mainLooper).idle()
+        assertEquals("Brand mittel", line(page, R.id.crew_title))
+        assertEquals(View.VISIBLE, page.findViewById<View>(R.id.crew_coming).visibility)
+    }
+
+    @Test fun `before the first unlock the page opens without the locked storage, and without answers`() {
+        val alarm = push()
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        // Android throws for that storage now, Robolectric does not: so this looks which files somebody opened from here on
+        val cache = Class.forName("android.app.ContextImpl")
+        ReflectionHelpers.setStaticField(cache, "sSharedPrefsCache", null)
+        fun opened() = ReflectionHelpers.getStaticField<Map<String, Map<File, Any>>?>(cache, "sSharedPrefsCache").orEmpty().values.flatMap { it.keys }.map { it.name }
+        assertTrue(receive(alarm))
+        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
+        assertEquals("Alarm – App öffnen", line(page, R.id.crew_title))
+        for (id in listOf(R.id.crew_coming, R.id.crew_not_coming, R.id.crew_more)) assertEquals(View.GONE, page.findViewById<View>(id).visibility)
+        assertEquals("", ringing())
+        page.findViewById<View>(R.id.crew_quiet).performClick()
+        assertNull(ringing())
+        assertTrue("${opened()}", "crew-open.xml" in opened() && "crew.xml" !in opened())
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(true)
     }
 
     @Test fun `a phone its member switched off stays silent, keeps what arrives, and tells the station`() {
@@ -468,10 +503,11 @@ class CrewTest {
         val old = CrewAlarms.ringNote(context, CrewStore.ringing(context)!!)
         CrewAlarms.answer(context, "a", CrewStore.COMING)
         val before = CrewStore.device(context)
+        CrewSync.now(context)
+        waitFor { CrewStore.words(context).isEmpty() }
         CrewSync.session = { "another" }
-        waitFor { asked.any { it.second == "alarms/a/answer" } }
         asked.clear()
-        CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", "x"))
+        CrewStore.say(context, "answer:a", CrewStore.press(context, CrewStore.COMING))
         assertTrue(CrewSync.round(context))
         assertEquals("another session takes none of it", emptyList<Any>(), asked)
         CrewSync.signIn(context)
@@ -485,8 +521,8 @@ class CrewTest {
         waitFor { CrewStore.words(context).isEmpty() }
         asked.clear()
         // and while a round goes on
-        for (id in listOf("a", "b")) CrewStore.say(context, "answer:$id", JSONObject().put("answer", "coming").put("at", "x"))
-        reply = { if (it.startsWith("alarms/")) { CrewSync.session = { "a third" }; CrewSync.signIn(context) }; CrewReply(200) }
+        for (id in listOf("a", "b")) CrewStore.say(context, "answer:$id", CrewStore.press(context, CrewStore.COMING))
+        reply = { if (it.startsWith("alarms/")) { CrewSync.session = { "a third" }; CrewSync.signIn(context) }; fine() }
         CrewSync.round(context)
         assertEquals(1, asked.count { it.second.startsWith("alarms/") })
         assertNull(CrewStore.confirmed(context))
@@ -497,8 +533,8 @@ class CrewTest {
         val note = CrewAlarms.ringNote(context, CrewStore.ringing(context)!!)
         CrewStore.say(context, "device:", JSONObject())
         // a proxy before the station: with its own page, or while the station itself knows the member
-        for (me in listOf(CrewReply(401, "<html>"), CrewReply(200, "{}"), CrewReply(502))) {
-            reply = { if (it == "me") me else CrewReply(401) }
+        for (me in listOf(CrewReply(401, "<html>"), refusal(401), CrewReply(401, """{"detail":{}}"""), CrewReply(200, "{}"), CrewReply(502))) {
+            reply = { if (it == "me") me else refusal(401) }
             assertFalse("it goes again", CrewSync.round(context))
             assertEquals("a", ringing())
         }
@@ -511,7 +547,7 @@ class CrewTest {
         assertTrue(CrewStore.words(context).isEmpty())
         // only a 401 is the end of a sign-in
         CrewSync.signIn(context)
-        reply = { CrewReply(403) }
+        reply = { refusal(403) }
         CrewStore.say(context, "device:", JSONObject())
         CrewSync.round(context)
         assertTrue(CrewStore.active(context))
@@ -593,7 +629,7 @@ class CrewTest {
     private fun waitFor(what: () -> Boolean) { repeat(100) { shadowOf(context.mainLooper).idle(); if (synchronized(asked) { what() }) return; Thread.sleep(20) }; throw AssertionError("did not come") }
 
     @Test fun `an answer the station does not know yet stays, also over a restart, until it takes it`() {
-        reply = { CrewReply(404) }
+        reply = { refusal(404) }
         receive(push())
         CrewAlarms.answer(context, "a", CrewStore.COMING)
         assertNull("it ends the ring", ringing())
@@ -601,7 +637,7 @@ class CrewTest {
         assertEquals(1, CrewStore.words(context).count { it.key == "answer:a" })
         // changed their mind meanwhile: only the last word counts
         CrewAlarms.answer(context, "a", CrewStore.NOT_COMING)
-        reply = { CrewReply(200, """{"unknown":[]}""") }
+        reply = { fine() }
         asked.clear()
         assertTrue(CrewSync.round(context))
         assertEquals("not_coming", asked.last { it.second == "alarms/a/answer" }.body().getString("answer"))
@@ -613,8 +649,8 @@ class CrewTest {
         val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
         fun said() = page.findViewById<TextView>(R.id.crew_said).text.toString()
         fun word() = CrewStore.words(context).none { it.key == "answer:a" }
-        for (status in listOf(302, 400, 403, 409, 422)) {
-            reply = { CrewReply(status) }
+        for (status in listOf(400, 403, 409, 422)) {
+            reply = { refusal(status) }
             val at = CrewAlarms.answer(context, "a", CrewStore.COMING)!!
             CrewSync.now(context)
             waitFor { said() == "Die Feuerwehr hat deine Antwort nicht angenommen" && CrewSync.outcome("a", at) != null }
@@ -625,7 +661,7 @@ class CrewTest {
         }
         pass(10_000)
         assertFalse("nobody has to look for it", page.isFinishing)
-        reply = { CrewReply(200) }
+        reply = { fine() }
         assertEquals(View.VISIBLE, page.findViewById<View>(R.id.crew_not_coming).visibility)
         page.findViewById<View>(R.id.crew_not_coming).performClick()
         waitFor { word() }
@@ -633,51 +669,73 @@ class CrewTest {
         assertEquals("not_coming", alarm()!!.given)
     }
 
-    @Test fun `what is not final goes again until the station takes it`() {
+    @Test fun `what is not final, or not the station's own word, goes again until the station takes it`() {
         receive(push())
         CrewStore.keep(context, alarm()!!.copy(answer = CrewStore.COMING))
-        CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", "later"))
-        for (status in listOf(0, 404, 408, 425, 429, 500, 503)) {
-            reply = { CrewReply(status) }
-            assertFalse("$status", CrewSync.round(context))
-            assertNull(CrewSync.outcome("a", "later"))
+        CrewStore.say(context, "answer:a", CrewStore.press(context, CrewStore.COMING))
+        val at = CrewStore.words(context).single { it.key == "answer:a" }.body.getString("at")
+        val proxy = listOf(CrewReply(200, "<html>"), CrewReply(200, "{}"), CrewReply(200, """{"my_answer":null}"""), CrewReply(403), CrewReply(403, "<html>"), CrewReply(302))
+        for (no in listOf(0, 404, 408, 425, 429, 500, 503).map(::refusal) + proxy) {
+            reply = { if (it == "me") fine() else no }
+            assertFalse("$no", CrewSync.round(context))
+            assertNull(CrewSync.outcome("a", at))
             assertEquals("coming", alarm()!!.given)
         }
-        reply = { CrewReply(200, """{"unknown":[]}""") }
+        reply = { fine() }
         assertTrue(CrewSync.round(context))
-        assertEquals(CrewSync.Said.SENT, CrewSync.outcome("a", "later"))
+        assertEquals(CrewSync.Said.SENT, CrewSync.outcome("a", at))
     }
 
     @Test fun `the phone shows the answer the station holds, not the one it sent`() {
         receive(push())
         reply = { CrewReply(200, """{"my_answer":"not_coming"}""") }
         val at = CrewAlarms.answer(context, "a", CrewStore.COMING)!!
-        assertTrue(CrewSync.round(context))
+        CrewSync.now(context)
+        waitFor { CrewStore.words(context).isEmpty() }
         assertEquals(CrewSync.Said.OTHER, CrewSync.outcome("a", at))
         assertEquals("not_coming", alarm()!!.given)
     }
 
-    @Test fun `of two quick presses the last one holds, also when the clock goes back in between`() {
-        CrewStore.serverTime(context, now + 60_000)
+    @Test fun `of two quick presses the last one holds, also when the station's time goes back in between`() {
         receive(push())
         // the second press comes while the first is on its way
         reply = { path ->
-            if (path != "alarms/a/answer") CrewReply(200) else {
-                val said = synchronized(asked) { asked.last { it.second == path } }.body().getString("answer")
-                if (said == CrewStore.COMING) { CrewStore.serverTime(context, now - 60_000); CrewAlarms.answer(context, "a", CrewStore.NOT_COMING) }
-                CrewReply(200, """{"my_answer":"$said"}""")
-            }
+            fine().also { if (path == "alarms/a/answer" && "not_" !in it.body) { CrewStore.serverTime(context, now - 60_000); clock = { now - 60_000 }; CrewAlarms.answer(context, "a", CrewStore.NOT_COMING) } }
         }
-        val first = CrewAlarms.answer(context, "a", CrewStore.COMING)!!
-        assertTrue("by the station's time", first >= CrewStore.iso(now + 60_000))
+        CrewAlarms.answer(context, "a", CrewStore.COMING)
         CrewSync.now(context)
         waitFor { asked.any { it.second == "alarms/a/answer" } }
         CrewSync.now(context)
         waitFor { CrewStore.words(context).isEmpty() }
-        val sent = asked.filter { it.second == "alarms/a/answer" }.map { it.body() }
+        val sent = answers("a")
         assertEquals("one after the other", listOf("coming", "not_coming"), sent.map { it.getString("answer") })
         assertTrue(sent[0].getString("at") < sent[1].getString("at"))
         assertEquals("the reply to the first changes nothing", "not_coming", alarm()!!.given)
+    }
+
+    @Test fun `a press before the first word of the station takes its time once that is known, and each alarm has its own order`() {
+        // the phone is an hour ahead
+        clock = { System.currentTimeMillis() - 3600_000 }
+        assertNull(CrewStore.serverTime(context))
+        CrewStore.say(context, "answer:a", CrewStore.press(context, CrewStore.COMING))
+        reply = { CrewReply(0) }
+        assertFalse(CrewSync.round(context))
+        assertTrue("not with the phone's own time", answers("a").isEmpty())
+        // the station's first word comes back, the answer's own reply is lost
+        reply = { if (it == "me") fine() else CrewReply(0) }
+        assertFalse(CrewSync.round(context))
+        reply = { fine() }
+        assertTrue(CrewSync.round(context))
+        assertEquals("sent again it is the same press", 1, answers("a").map { it.getString("at") }.distinct().size)
+        assertTrue(answers("a").last().getString("at") < CrewStore.iso(now - 3500_000))
+        assertEquals(setOf("answer", "at"), answers("a").last().keys().asSequence().toSet())
+        // the time goes back by a minute: only the same alarm has to be later than its press before
+        CrewStore.serverTime(context, now - 3660_000)
+        clock = { now - 3660_000 }
+        for (id in listOf("a", "b")) CrewStore.say(context, "answer:$id", CrewStore.press(context, CrewStore.NOT_COMING))
+        assertTrue(CrewSync.round(context))
+        assertTrue(answers("a").last().getString("at") > answers("a").first().getString("at"))
+        assertTrue(answers("b").single().getString("at") < answers("a").first().getString("at"))
     }
 
     @Test fun `an unconfirmed write leaves the phone unregistered until the station has its state of now`() {
@@ -692,7 +750,11 @@ class CrewTest {
         CrewAlarms.mute(context, false)
         assertFalse(CrewSync.registered(context))
         assertFalse(CrewSync.round(context))
-        reply = { CrewReply(200) }
+        // a page of something before the station is no confirmation
+        reply = { CrewReply(200, "<html>") }
+        assertFalse(CrewSync.round(context))
+        assertFalse(CrewSync.registered(context))
+        reply = { fine() }
         assertTrue(CrewSync.round(context))
         assertFalse(asked.last { it.second.startsWith("devices/") }.body().getBoolean("muted"))
         assertTrue(CrewSync.registered(context))
@@ -701,7 +763,7 @@ class CrewTest {
     @Test fun `a late reply to an older sign-in brings nothing of it back`() {
         val phone = CrewStore.device(context)
         CrewStore.say(context, "device:", JSONObject())
-        reply = { CrewSync.session = { "another" }; CrewSync.signIn(context); CrewReply(200, date = now - 3600_000) }
+        reply = { CrewSync.session = { "another" }; CrewSync.signIn(context); fine().copy(date = now - 3600_000) }
         CrewSync.round(context)
         assertTrue(CrewStore.device(context) != phone)
         assertNull("its clock", CrewStore.serverTime(context))
@@ -716,16 +778,16 @@ class CrewTest {
         reply = { CrewReply(200, """{"stored":1,"unknown":["b"]}""") }
         assertFalse(CrewSync.round(context))
         assertEquals(listOf("receipt:b:1"), CrewStore.words(context).map { it.key })
-        reply = { CrewReply(422) }
+        reply = { refusal(422) }
         assertTrue(CrewSync.round(context))
         assertTrue(alarm.rangAt == null)
     }
 
     @Test fun `answers and receipts do not wait for Google's push address`() {
-        PushToken.ask = { it(null); assertEquals(listOf("alarms/a/answer", "receipts"), asked.map { sent -> sent.second }) }
+        PushToken.ask = { it(null); assertEquals(listOf("me", "alarms/a/answer", "receipts"), asked.map { sent -> sent.second }) }
         CrewStore.say(context, "device:", JSONObject())
         CrewStore.say(context, "receipt:a:1", JSONObject().put("alarm_id", "a"))
-        CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", "x"))
+        CrewStore.say(context, "answer:a", CrewStore.press(context, CrewStore.COMING))
         assertFalse(CrewSync.round(context))
         assertEquals(listOf("device:"), CrewStore.words(context).map { it.key })
     }

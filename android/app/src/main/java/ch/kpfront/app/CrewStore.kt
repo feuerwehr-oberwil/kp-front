@@ -77,8 +77,8 @@ object CrewStore {
 
     /** Is a member signed in here? Everything of the crew does nothing without. */
     fun active(context: Context) = if (unlocked(context)) prefs(context).contains("device") && StationAddress.chosen(context) != null else open(context).getBoolean("member", false)
-    /** The phone's id at the station. Each sign-in gets its own, so it also names the sign-in. */
-    fun device(context: Context): String = prefs(context).getString("device", null).orEmpty()
+    /** The phone's id at the station. Each sign-in gets its own, so it also names the sign-in. "" = none, or before the first unlock. */
+    fun device(context: Context): String = if (unlocked(context)) prefs(context).getString("device", null).orEmpty() else ""
 
     /** The phone's id and its key in base64, made at the first call. A key the phone cannot read any more is made anew. */
     @Synchronized fun identity(context: Context): Pair<String, String> {
@@ -110,10 +110,25 @@ object CrewStore {
     }
     fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-    /** The moment of a press for the station: by its time when known, and always after the press before. */
-    @Synchronized fun press(context: Context): String {
-        val at = maxOf(serverTime(context) ?: System.currentTimeMillis(), prefs(context).getLong("pressed", 0) + 1)
-        prefs(context).edit().putLong("pressed", at).commit()
+    /** An answer as it waits. `up` and `boot` say when it was pressed without the phone's clock. */
+    fun press(context: Context, answer: String): JSONObject = JSONObject().put("answer", answer).put("at", iso(System.currentTimeMillis()))
+        .put("up", SystemClock.elapsedRealtime()).put("boot", boot(context))
+    /**
+     * When [word], an answer, was pressed, for the station: by its time, where the phone can tell. Sent again it keeps its moment,
+     * and the next press for the same alarm is always later.
+     */
+    @Synchronized fun moment(context: Context, word: CrewWord): String {
+        val all = JSONObject(prefs(context).getString("pressed", null) ?: "{}")
+        val last = all.optJSONObject(word.alarm)
+        val same = last?.getString("press") == word.body.toString()
+        val sure = last?.getBoolean("sure") == true
+        val time = serverTime(context)?.takeIf { word.body.getInt("boot") == boot(context) }?.let { it - SystemClock.elapsedRealtime() + word.body.getLong("up") }
+        if (same && (sure || time == null)) return iso(last!!.getLong("at"))
+        val at = maxOf(time ?: word.since, if (sure) last!!.getLong("at") + 1 else 0)
+        all.remove(word.alarm)
+        all.put(word.alarm, JSONObject().put("press", word.body.toString()).put("at", at).put("sure", time != null))
+        while (all.length() > MOST) all.remove(all.keys().next())
+        prefs(context).edit().putString("pressed", all.toString()).commit()
         return iso(at)
     }
 

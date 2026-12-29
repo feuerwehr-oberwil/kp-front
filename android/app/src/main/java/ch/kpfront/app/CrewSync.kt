@@ -23,13 +23,15 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** [status] 0 = the station did not answer. [date]: its time, null = not said. */
+/** [status] 0 = the station itself did not answer. [date]: its time, null = not said. */
 data class CrewReply(val status: Int, val body: String = "", val date: Long? = null)
 
 object CrewSync {
     const val COOKIE = "crew_session"
     /** not sent: another member's session, or none */
     private const val NOT_OURS = -1
+    /** ⚠️ The station's words for «no session» (backend `app/crew/auth.py`, translated in `app/i18n.py`). They must stay the same there. */
+    private val SIGNED_OUT = setOf("Nicht angemeldet", "Not signed in", "Non connecté", "Non connesso")
     private val line = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     /** The network; a test answers itself. */
@@ -98,29 +100,39 @@ object CrewSync {
             val now = session(station)
             if (now == null || !ours() || CrewStore.session(context) != mark(now)) return CrewReply(NOT_OURS)
             val reply = ask.invoke(station, now, method, path, body)
+            // a page or a refusal of something before the station
+            val own = json(reply)?.takeIf { reply.status in 200..299 || it.has("detail") }
+            if (own == null) return CrewReply(0)
             synchronized(CrewAlarms) {
                 if (!ours()) return CrewReply(NOT_OURS)
                 reply.date?.let { CrewStore.serverTime(context, it) }
             }
             return reply
         }
-        /** ⚠️ A 401 can come from something before the station. Only when the station itself then does not know the member is the sign-in over. */
+        /** ⚠️ A 401 can come from something before the station. Only when «who am I» gets the station's very words is the sign-in over: a wrong end makes the phone silent. */
         fun ask(method: String, path: String, body: String): CrewReply {
             val reply = once(method, path, body)
             if (reply.status != 401) return reply
             val me = once("GET", "me", "")
             if (me.status == NOT_OURS) return me
-            if (me.status != 401 || runCatching { JSONObject(me.body).get("detail") }.getOrNull() !is String) return CrewReply(0)
+            if (me.status != 401 || json(me)?.opt("detail") !in SIGNED_OUT) return CrewReply(0)
             // its alarms and buttons go too
             synchronized(CrewAlarms) { if (ours()) { CrewPhone.clear(context); CrewPhone.tell("state") } }
             return CrewReply(NOT_OURS)
+        }
+        fun press(word: CrewWord): CrewReply {
+            // any reply of the station tells its time
+            if (CrewStore.serverTime(context) == null) ask("GET", "me", "").let { if (it.status == 0 || it.status == NOT_OURS) return it }
+            val at = synchronized(CrewAlarms) { if (ours()) CrewStore.moment(context, word) else return CrewReply(NOT_OURS) }
+            val reply = ask("PUT", "alarms/${URLEncoder.encode(word.alarm, "UTF-8").replace("+", "%20")}/answer", JSONObject().put("answer", word.body.getString("answer")).put("at", at).toString())
+            return if (reply.status in 200..299 && holds(reply) == null) CrewReply(0) else reply
         }
         // Somebody presses a button and waits: the answers first. The phone itself last: it may wait for Google.
         val words = CrewStore.words(context).sortedBy { listOf("answer", "status", "receipt", "device").indexOf(it.key.substringBefore(':')) }
         val receipts = words.filter { it.key.startsWith("receipt:") }.take(200)
         for (word in words) {
             val reply = when (word.key.substringBefore(':')) {
-                "answer" -> ask("PUT", "alarms/${URLEncoder.encode(word.alarm, "UTF-8").replace("+", "%20")}/answer", word.body.toString())
+                "answer" -> press(word)
                 "status" -> ask("PUT", "status", word.body.toString())
                 else -> continue
             }
@@ -131,9 +143,7 @@ object CrewSync {
         if (receipts.isNotEmpty()) {
             val reply = ask("POST", "receipts", JSONArray(receipts.map { it.body }).toString())
             if (reply.status == NOT_OURS) return true
-            val unknown = if (reply.status !in 200..299) emptySet() else runCatching {
-                JSONObject(reply.body).getJSONArray("unknown").let { all -> (0 until all.length()).map(all::getString).toSet() }
-            }.getOrDefault(emptySet())
+            val unknown = json(reply)?.optJSONArray("unknown")?.let { all -> (0 until all.length()).map(all::getString).toSet() }.orEmpty()
             receipts.forEach { settled(context, it, if (it.body.getString("alarm_id") in unknown) 404 else reply.status) }
         }
         words.firstOrNull { it.key == "device:" }?.let {
@@ -145,10 +155,15 @@ object CrewSync {
         return CrewStore.words(context).isEmpty()
     }
 
+    /** Null = no JSON object, so nothing the station said. */
+    private fun json(reply: CrewReply) = runCatching { JSONObject(reply.body) }.getOrNull()
+    /** The member's answer as the station has it now. */
+    private fun holds(reply: CrewReply) = json(reply)?.optString("my_answer")?.takeIf { it == CrewStore.COMING || it == CrewStore.NOT_COMING }
+
     /** The station decided on an answer. */
     private fun answered(context: Context, word: CrewWord, reply: CrewReply) {
         val given = word.body.getString("answer")
-        val holds = runCatching { JSONObject(reply.body).getString("my_answer") }.getOrNull()?.takeIf { it == CrewStore.COMING || it == CrewStore.NOT_COMING } ?: given
+        val holds = holds(reply) ?: given
         val said = when (outcome(reply.status)) {
             Outcome.LATER -> return
             Outcome.NEVER -> Said.REFUSED

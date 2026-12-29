@@ -51,10 +51,12 @@
     <TextView
         android:id="@+id/crew_more"
         style="@style/CrewLine"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
+        android:background="?android:attr/selectableItemBackground"
         android:ellipsize="end"
+        android:gravity="center_vertical"
         android:maxLines="2"
-        android:textColor="@color/crew_dim"
+        android:minHeight="56dp"
         android:textSize="17sp" />
 
     <ScrollView

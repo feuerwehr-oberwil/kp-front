@@ -93,8 +93,8 @@ it runs before a member signed in and the page called `register`.
 - **Ring** (`CrewAlarms.kt`, `CrewScreen.kt`). Alarm volume, raised to 70 % for the minute, on silent too, over the lock screen, with
   «Ich komme», «Ich komme nicht» and «Ton aus» there and on the notification, without unlocking. After an answer, «Ton aus» or
   60 s it is a silent notification with the same answers. The locked screen shows what and where, not the further text or the group.
-  With two alarms open the page shows the one that rang last and a line «Weiterer Alarm»; after the answer comes the other one, and
-  the page closes when none is left without an answer (for 6 hours, a test for 10 minutes).
+  An alarm that waits for an answer stays on the page with its buttons when another one rings. That one is a line «Weiterer Alarm» above,
+  which opens it; after the answer it comes by itself, and the page closes when none is left without an answer (for 6 hours, a test for 10 minutes).
   The service plays the sound itself and its notification is on the silent channel `crew-screen`. Where the service may not run
   or alarms are muted, the notification rings instead, on the channel of the chosen sound: Android keeps the first sound of a
   channel for ever, so each sound has its own and only the chosen one exists. An alarm counts as rung only when
@@ -108,13 +108,14 @@ it runs before a member signed in and the page called `register`.
   Alarms and messages stand in the app. It holds over a restart, the station hears of it, and a new sign-in starts switched on.
   «Abwesend» never silences a phone.
 - **To the station** (`CrewSync.kt`). Answers, receipts, the phone itself and «in» or «out» wait on the phone until the station
-  has them, for 24 hours; 404, 408, 425, 429 and 5xx go again. Any other
-  refusal is final: the answer is `refused`, the page and the lock-screen page say so, and the member can answer again.
-  Presses go one after the other, by the station's time, and the last one holds. When the station holds another answer than the one
+  has them, for 24 hours; 404, 408, 425, 429 and 5xx go again, and so does everything that is not
+  JSON of the station (a page of a proxy, a 200 without `my_answer`). Any other refusal of the station is final: the answer is `refused`, the page and the lock-screen page say so, and the member can answer again.
+  Presses for one alarm go one after the other and the last one holds. Their time is the station's; when the phone does not know
+  that yet, it asks `GET /api/crew/me` first. When the station holds another answer than the one
   sent, the phone shows that one and the call says `sent: false`. It sends at once, then by a job of Android. Only the cookie
   `crew_session` goes along, and only to `/api/crew`. All of it, the buttons and fences too, belongs to one sign-in: with another
-  session nothing is sent. A 401 ends the sign-in on this phone with its alarms only when `GET /api/crew/me` then says 401 too, as
-  JSON of the station; any other 401 is tried again.
+  session nothing is sent. A 401 ends the sign-in on this phone with its alarms only when `GET /api/crew/me` then says 401 with the station's
+  words («Nicht angemeldet», or its translation in `backend/app/i18n.py`); any other 401 is tried again.
 - **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border,
   so somebody who stops within these 150 m stays «in».
 - **Checks** (`CrewChecks`). `notifications`: allowed, also over the lock screen. `loud`: the channel makes a sound, «Wecker und
