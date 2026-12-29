@@ -5,7 +5,7 @@ const member = (id: string, groups: string[], rings: boolean, ...platforms: ('an
   person_id: id, name: id, groups, rings, muted: false, has_email: false, phone_ready: platforms.length > 0, available: true,
   invite_open_until: null, last_contact_at: null,
   devices: platforms.map((platform, i) => ({
-    id: `${id}${i}`, platform, app_version: '1', rings: true, muted: false, last_seen_at: '2030-01-01T00:00:00Z',
+    id: `${id}${i}`, platform, app_version: '1', registered: true, rings: true, muted: false, last_seen_at: '2030-01-01T00:00:00Z',
     checks: { notifications: true, loud: true, battery: true, location: true },
   })),
 })
@@ -63,5 +63,11 @@ describe('phones the member or Apple keeps quiet', () => {
     const silent = (platform: 'ios' | 'android') => phoneWord({ ...phones(member('m', [], true, platform), quiet), phone_ready: false })
     expect(silent('ios')).toBe('withSound')
     expect(silent('android')).toBe('silent')
+  })
+
+  it('calls an iPhone without a push token silent, unless another phone of the person rings with its sound on', () => {
+    const lost = { ...quiet, registered: false }
+    expect(phoneWord({ ...phones(member('m', [], true, 'ios'), lost), phone_ready: false })).toBe('silent')
+    expect(phoneWord({ ...phones(member('m', [], true, 'ios', 'ios'), lost, quiet), phone_ready: false })).toBe('withSound')
   })
 })

@@ -9,8 +9,9 @@ export interface Chosen { groups: readonly string[]; people: readonly string[] }
 
 type Phone = Member['devices'][number]
 
-/** An iPhone that rings while its ring switch is on; the station's own `rings` means loud as well. */
-const ringsWithSound = (d: Phone) => d.platform === 'ios' && !d.muted && d.checks.notifications && d.checks.battery && !d.checks.loud
+/** An iPhone that rings while its ring switch is on; the station's own `rings` means loud as well.
+ *  Without a push token (`registered`) no alarm reaches it, whatever it allows. */
+const ringsWithSound = (d: Phone) => d.platform === 'ios' && d.registered && !d.muted && d.checks.notifications && d.checks.battery && !d.checks.loud
 
 /** What the operator's list says about a person's phones; the best one counts. */
 export function phoneWord(m: Member): 'off' | 'muted' | 'ready' | 'withSound' | 'silent' | 'invited' | 'noPhone' {
