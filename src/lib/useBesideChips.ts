@@ -32,7 +32,21 @@ export function useBesideChips(bar: RefObject<HTMLElement | null>, key: unknown 
     }
     fit()
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
-    for (const box of [el, document.documentElement, ...document.querySelectorAll('.wb-botleft')]) sized?.observe(box)
-    return () => sized?.disconnect()
+    sized?.observe(el)
+    sized?.observe(document.documentElement)
+    // the row itself comes with its first chip, also from another device: observing it fits the bar
+    let rows: Element[] = []
+    const watchRows = () => {
+      const now = [...document.querySelectorAll('.wb-botleft')]
+      if (now.length === rows.length && now.every((row, i) => row === rows[i])) return
+      for (const row of rows) sized?.unobserve(row)
+      rows = now
+      for (const row of rows) sized?.observe(row)
+      fit()
+    }
+    watchRows()
+    const mounted = new MutationObserver(watchRows)
+    mounted.observe(document.querySelector('.app') ?? document.body, { childList: true, subtree: true })
+    return () => { sized?.disconnect(); mounted.disconnect() }
   }, [bar, key])
 }

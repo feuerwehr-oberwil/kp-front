@@ -42,7 +42,8 @@ interface DueTruppRowsProps {
 export function DueTruppRows({ due, trupps, alarmOf, colors, onContact, floating = false }: DueTruppRowsProps) {
   const [held, setHeld] = useState<{ ids: string[]; tapped: string[]; done: string[] } | null>(null)
   useEffect(() => {
-    if (!held) return
+    // not while the double-contact question stands: the hold counts from the answer
+    if (!held || held.tapped.some((id) => !held.done.includes(id))) return
     const h = window.setTimeout(() => setHeld(null), HOLD_MS)
     return () => window.clearTimeout(h)
   }, [held])
