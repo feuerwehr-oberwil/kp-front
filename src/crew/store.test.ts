@@ -35,7 +35,7 @@ const listened = vi.spyOn(window, 'addEventListener')
 
 beforeEach(async () => {
   localStorage.clear()
-  await Promise.all(['crew.kept', ...await queued()].map(idbDel))
+  await Promise.all(['crew.kept', 'crew.owed', ...await queued()].map(idbDel))
   __resetIdbForTests()
 })
 // each store stands for a tab: those of the test before are closed
@@ -135,6 +135,23 @@ describe('what the member\'s part knows', () => {
     await store.refresh()
     expect(register).toHaveBeenCalledOnce()
     expect(setMuted).toHaveBeenCalledWith({ muted: true })
+  })
+
+  it.each([['the same member', me, 1], ['another member', other, 0]])('signs the phone on again after the app was closed in the middle of a sign-in: %s', async (_, now, muted) => {
+    const { part } = phonePart({ state: async () => ({ ...PHONE, muted: true }) })
+    const api = station({ signIn: hangs })
+    const store = createCrewStore(api, part)
+    await store.refresh()
+    void store.signIn('invite')
+    await vi.waitFor(() => expect(part.stop).toHaveBeenCalled())
+
+    api.me = async () => now
+    const register = vi.fn(async () => undefined), setMuted = vi.fn(async () => PHONE)
+    const next = createCrewStore(api, phonePart({ register, setMuted }).part)
+    await next.refresh()
+    expect(register).toHaveBeenCalledOnce()
+    expect(setMuted).toHaveBeenCalledTimes(muted)
+    expect(isMemberPhone()).toBe(true)
   })
 
   it('is the new member when the station took the invite and only its answer got lost', async () => {

@@ -49,7 +49,9 @@ export const personalLink = (of: string) => `${location.origin}${CREW_PATH}#${of
 export function opensCrew(on: boolean, { pathname, search }: Pick<Location, 'pathname' | 'search'>): boolean {
   if (!on) return false
   if (pathname === CREW_PATH) return true
-  return pathname === '/' && !search && isMemberPhone() && sessionStorage.getItem(VISIT) !== '1'
+  // closed in the middle of a sign-in: only the member's page signs the phone on again
+  const member = isMemberPhone() || signInMark() === CHANGING
+  return pathname === '/' && !search && member && sessionStorage.getItem(VISIT) !== '1'
 }
 
 /** From «Meine Seite» to the Einsätze, and the way back. */

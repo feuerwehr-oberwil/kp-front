@@ -16,6 +16,8 @@ import { forgetArea, readArea, watched } from './myArea'
 import { CHANGING, ENDING, isMemberPhone, setSignInMark, SIGN_IN, signInMark } from './start'
 
 const KEPT = 'crew.kept'
+/** How the phone was before a sign-in made it let go, for an app that is closed before the end of it. */
+const OWED = 'crew.owed'
 /** One entry per answer, so that two tabs never write over each other's. */
 const PENDING = 'crew.pending.'
 const entry = (person: string, { alarmId, at }: PendingAnswer) => `${PENDING}${person}.${alarmId}.${at}`
@@ -27,6 +29,7 @@ const LAST_TRY_MS = 12_000
 /** One request at a time that opens or ends a session, over all tabs. */
 const SESSION_LOCK = 'kp-crew-session'
 
+interface Owed { person?: string; phone: CrewPhoneState }
 interface Kept { signIn: string; me: Me; alarms: ServerAlarm[]; at: number }
 
 /** The station calls the answer itself wrong. A 404 can mean «not yet»: the push was faster than the station. */
@@ -75,7 +78,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   /** an invite is on its way to the station */
   let signing = false
   /** The phone let go for a sign-in that failed. It gets this back once the station confirms the member before. */
-  let owed: CrewPhoneState | null = null
+  let owed: Owed | null = null
   const listeners = new Set<() => void>()
 
   const set = (patch: Partial<CrewState>) => {
@@ -136,7 +139,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     told = false; owed = null
     set({ ...EMPTY, ready: true, ...then })
   }
-  const wipe = () => Promise.all([idbDel(KEPT), forgetArea()])
+  const wipe = () => Promise.all([idbDel(KEPT), idbDel(OWED), forgetArea()])
 
   /** The member is out, on this device at once. `known`: the station said so itself; then a browser keeps the
    *  answers that wait, for a new sign-in of the same member. */
@@ -179,6 +182,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     const areas = before.area.on && watched(await readArea(api, state.me?.home_area_version ?? null))
     if (areas) await phone?.setAreas({ areas })
     told = true; owed = null
+    await idbDel(OWED)
     await askPhone()
   }
 
@@ -248,7 +252,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       server = alarms
       set({ me, at: serverNow(), reached: true })
       await keep()
-      if (owed) await takeUp(owed).catch(() => undefined)
+      if (owed?.person === me.person.id) await takeUp(owed.phone).catch(() => undefined)
       // not waited for: it may take a while, and an alarm must show at once
       else if (phone && !told) { told = true; void phone.register().then(askPhone, () => { told = false }) }
     } catch (e) { if (mine === session && ours()) await refused(e) }
@@ -258,8 +262,9 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     mark = signInMark()
     if (mark === ENDING) return set({ ready: true, out: true, ending: true })
     const mine = session
-    const kept = await idbGet<Kept>(KEPT)
+    const [kept, left] = await Promise.all([idbGet<Kept>(KEPT), phone && idbGet<Owed>(OWED)])
     if (mine !== session) return
+    owed = left
     if (mark && kept?.signIn === mark) {
       server = kept.alarms
       if (!phone) await readQueue(kept.me.person.id)
@@ -308,6 +313,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
           sign(CHANGING)
           // ⚠️ the phone lets go of whoever was signed in before the new session is there: with the new
           // cookie it would send their answers and their area in the name of the new member
+          if (before?.phone) await idbSet(OWED, { person: before.person, phone: before.phone } satisfies Owed)
           await phone?.stop()
           await api.signIn(invite)
         })
@@ -315,7 +321,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
         if (!signing) throw e
         signing = false
         sign(before?.mark ?? null)
-        owed = before?.phone ?? null
+        owed = before?.phone ? { person: before.person, phone: before.phone } : null
         if (!before && e instanceof ApiError && isRefusedStatus(e.status)) throw e
         // the station may have taken it although its answer got lost: it says whose phone this is now
         set({ out: false })
