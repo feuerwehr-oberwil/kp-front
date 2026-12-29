@@ -252,13 +252,24 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func state(_ call: CAPPluginCall) { answerState(call) }
 
+    @MainActor private final class Flag { var up = false }
+
+    /// Also sends what waits: the page calls this before a new sign-in, which drops it. Comes back when both are done,
+    /// after 10 seconds at the latest; the rest goes on.
     @objc func register(_ call: CAPPluginCall) {
         Task { @MainActor in
             guard let pass = KpProxy.shared.crew else { return call.reject("Not signed in", "denied") }
             guard Self.begin(pass) else { return call.reject("No key", "failed") }
             CrewNotices.shared.start()
             CrewSound.share()
-            await Self.register()
+            let done = Flag()
+            Task {
+                async let told: Void = Self.register()
+                await CrewSender.shared.flush()
+                await told
+                done.up = true
+            }
+            for _ in 0..<50 where !done.up { try? await Task.sleep(nanoseconds: 200_000_000) }
             call.resolve()
         }
     }
