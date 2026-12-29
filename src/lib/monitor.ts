@@ -31,6 +31,42 @@ export function splitAlarms(alarms: MonitorAlarm[], now: number): { shown: Monit
 /** Two alarms get half of the screen each. An Übung leaves the whole one to a real alarm. */
 export const sharesTheWall = ([first, second]: MonitorAlarm[]): boolean => second !== undefined && first.is_exercise === second.is_exercise
 
+/** From this many open Einsätze of one kind on, the wall is a list with a map: a way to one address no longer
+ *  helps. */
+const MANY = 3
+/** More rows than this nobody reads from across the room; the map has them all. */
+const ROWS = 16
+
+/** `order`: the vehicles that should go there and are not out at another place. */
+export type OpenPlace = { n: number; alarm: MonitorAlarm; vehicles: MonitorVehicle[]; order: string[]; lines: string[] }
+
+const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The open Einsätze as numbered places, the oldest first so that a new one renumbers none, or null while they
+ *  are few. A vehicle stands at one place, where it was reported last. Of too many places the oldest ones have
+ *  no row, but never one that is not on the map. */
+export function openPlaces(alarms: MonitorAlarm[]): { places: OpenPlace[]; rows: OpenPlace[] } | null {
+  const same = alarms.filter((a) => a.is_exercise === alarms[0].is_exercise)
+  if (same.length < MANY) return null
+  same.sort((a, b) => Date.parse(a.alarmed_at) - Date.parse(b.alarmed_at))
+  const last = new Map<string, { alarm: MonitorAlarm; vehicle: MonitorVehicle; at: number }>()
+  for (const alarm of same) for (const vehicle of alarm.vehicles) {
+    const at = vehicle.at ? Date.parse(vehicle.at) : NaN
+    if (at >= (last.get(vehicle.label)?.at ?? 0)) last.set(vehicle.label, { alarm, vehicle, at })
+  }
+  const reports = [...last.values()]
+  const places = same.map((alarm, i) => {
+    const { order, lines } = readAlarmText(alarm.text)
+    return {
+      n: i + 1, alarm, lines,
+      vehicles: reports.filter((r) => r.alarm === alarm).map((r) => r.vehicle),
+      order: order.filter((label) => !reports.some((r) => r.vehicle.state !== 'back' && sameLabel(r.vehicle.label, label))),
+    }
+  })
+  const dropped = new Set(places.filter((p) => p.alarm.lat !== null && p.alarm.lng !== null).slice(0, Math.max(0, places.length - ROWS)))
+  return { places, rows: places.filter((p) => !dropped.has(p)) }
+}
+
 /** What fits on the wall at once, in characters. A line break costs as much as a full line. */
 const PAGE_CHARS = 420
 export const SHORT_PAGE_CHARS = 200
@@ -98,13 +134,12 @@ const isOut = (v: MonitorVehicle) => v.state !== null && v.state !== 'station'
 /** The vehicles beside an alarm: the marching order, and from the first one that left on every vehicle of
  *  the station. The order keeps its places, so no line jumps. */
 export function vehicleLines(order: string[], vehicles: MonitorVehicle[]): { lines: VehicleLine[]; moving: boolean } {
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
   const moving = vehicles.some(isOut)
   const lines = order.map((label, i) => {
-    const vehicle = vehicles.find((v) => same(v.label, label)) ?? null
+    const vehicle = vehicles.find((v) => sameLabel(v.label, label)) ?? null
     return { place: i + 1, label: vehicle?.label ?? label, vehicle }
   })
-  const rest = vehicles.filter((v) => !order.some((label) => same(v.label, label)))
+  const rest = vehicles.filter((v) => !order.some((label) => sameLabel(v.label, label)))
   return { moving, lines: moving ? [...lines, ...rest.map((vehicle) => ({ place: null, label: vehicle.label, vehicle }))] : lines }
 }
 

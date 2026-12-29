@@ -33,7 +33,8 @@
 .map { flex: 1; min-width: 0; position: relative; border-radius: var(--r-sm); overflow: hidden; background: var(--surface); display: grid; place-items: center; }
 .pin { display: block; width: max(44px, 3.6vw); overflow: visible; filter: drop-shadow(0 2px 5px var(--ink-tint-strong)); }
 .pin path { fill: var(--red-fill); stroke: var(--on-fill); stroke-width: 3; }
-.pin circle { fill: var(--on-fill); }
+.pin circle, .pin text { fill: var(--on-fill); }
+.pin text { font-family: var(--mono); font-weight: var(--fw-bold); text-anchor: middle; }
 
 .hydrant { display: grid; place-items: center; width: max(24px, 2vw); height: max(24px, 2vw); border: 3px solid var(--on-accent-ink); border-radius: 50%;
   background: var(--blue); color: var(--on-fill); font-size: max(var(--fs-2), min(1.1vw, 2vh)); font-weight: var(--fw-bold); }
@@ -189,6 +190,24 @@
   padding: var(--sp-4); background: var(--red-fill); color: var(--on-fill); font-size: max(var(--fs-4), min(1.8vw, 3.2vh)); font-weight: var(--fw-bold); }
 .stale svg { flex: none; width: 1.3em; height: 1.3em; }
 
+/* three and more open Einsätze: one row each, and all of them on the map */
+.many { grid-template-columns: minmax(0, 1fr) 42vw; }
+.places { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-auto-rows: minmax(0, 15vh); gap: var(--sp-3);
+  font-size: max(var(--fs-3), min(1.45vw, 2.6vh)); }
+.places > li { min-width: 0; min-height: 0; padding: var(--sp-2) var(--sp-5); overflow: hidden; display: flex; align-items: center; gap: var(--sp-5); }
+.places i { flex: none; min-width: 1.2em; font: var(--fw-bold) 1.7em var(--mono); color: var(--ink-dim); }
+.places p { flex: 1; min-width: 0; line-height: 1.25; }
+.places p b, .places p span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.places p b { font-size: 1.4em; }
+.places p span { color: var(--ink-dim); }
+.places ul { flex: none; max-width: 45%; margin: 0; padding: 0; list-style: none; text-align: right; line-height: 1.25; }
+.places .goes li:first-child { color: var(--ink-dim); font-size: .85em; }
+.places .amberText { color: var(--amber-strong); }
+.places .greenText { color: var(--green-strong); }
+.places .isOpen { color: var(--red-strong); }
+.places.twoColumns { grid-template: repeat(8, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; font-size: max(var(--fs-2), min(1.05vw, 1.9vh)); }
+.twoColumns > li { padding: var(--sp-1) var(--sp-3); gap: var(--sp-3); }
+
 /* a small screen: the type is at its smallest step already */
 @media (max-height: 800px) {
   .card { padding: var(--sp-3) var(--sp-4); }
@@ -196,9 +215,11 @@
   .side .others p { margin-top: 0; }
 }
 @media (max-width: 900px) {
-  .alarm { height: auto; min-height: 100%; grid-template: auto auto auto / minmax(0, 1fr); }
+  .alarm { height: auto; min-height: 100%; grid-template: auto auto auto / minmax(0, 1fr); align-content: start; }
   .place, .side, .half { min-height: auto; }
-  .maps, .vehicles { flex: none; }
+  .maps, .vehicles, .places { flex: none; }
+  .places.twoColumns { grid-template: none; grid-auto-flow: row; }
+  .places { grid-auto-rows: auto; }
   .maps { flex-direction: column; }
   /* less has no room for the way and its margins (MonitorMap) */
   .map { flex: none; height: max(28vh, 260px); }

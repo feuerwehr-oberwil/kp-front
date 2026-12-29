@@ -8,7 +8,7 @@ import { MONITOR_STALE_MS } from '../lib/useMonitor'
 import MonitorApp from './MonitorApp'
 
 vi.mock('../lib/monitor', async () => ({ ...await vi.importActual<object>('../lib/monitor'), fetchMonitor: vi.fn() }))
-vi.mock('./MonitorMap', () => ({ default: () => <div data-testid="map" /> }))
+vi.mock('./MonitorMap', () => ({ default: () => <div data-testid="map" />, PlacesMap: ({ places }: { places: { n: number }[] }) => <div data-testid="places">{places.map((p) => p.n).join(' ')}</div> }))
 
 const C = appConfig.copy.monitor
 const NOW = new Date('2026-12-28T03:14:00')
@@ -41,8 +41,27 @@ describe('the wall monitor', () => {
     expect(screen.getByText(C.others)).toBeTruthy()
   })
 
-  it('gives two alarms half of the screen each, and names the third', async () => {
-    await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Ölspur', text: 'Fahrbahn rutschig', coming: 4, categories: [{ name: 'Führungsunterstützung', short: 'FU', count: 1 }] }), alarm({ id: 'c', title: 'Wasser' })] }))
+  it('shows three open Einsätze as a list with a map: who is there, who goes, or that nobody is known', async () => {
+    const at = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
+    await show(answer({ alarms: [
+      alarm({ id: 'c', alarmed_at: at(1), title: 'Wasser', address: 'Hallenrain 20, Musterdorf', text: null }),
+      alarm({ id: 'b', alarmed_at: at(9), address: 'Dorfplatz 1, Musterdorf' }),
+      alarm({ id: 'a', alarmed_at: at(20), vehicles: [{ label: 'Pio', state: 'on_scene', at: at(5) }], lat: null, lng: null }),
+      alarm({ id: 'x', title: 'Probealarm', is_exercise: true }),
+    ] }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 offene Einsätze')
+    const rows = [...screen.getAllByRole('list')[0].children].map((li) => li.textContent)
+    expect(rows).toEqual([
+      '1Lindenweg 1402:54 · Brand mittel · RauchPio vor Ort',
+      '2Dorfplatz 103:05 · Brand mittel · RauchAusrückenTLF, Hubretter',
+      '3Hallenrain 2003:13 · Wasseroffen',
+    ])
+    expect(screen.getByTestId('places').textContent).toBe('2 3')
+    expect(screen.getByText('Probealarm')).toBeTruthy()
+  })
+
+  it('gives two alarms half of the screen each, and names the Übung', async () => {
+    await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Ölspur', text: 'Fahrbahn rutschig', coming: 4, categories: [{ name: 'Führungsunterstützung', short: 'FU', count: 1 }] }), alarm({ id: 'c', title: 'Wasser', is_exercise: true })] }))
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Brand mittel', 'Ölspur'])
     expect(screen.getAllByText(C.coming).map((e) => e.parentElement?.textContent)).toEqual([`9${C.coming}`, `4${C.coming}`])
     expect(screen.getByText('Fahrbahn rutschig')).toBeTruthy()
