@@ -6086,6 +6086,8 @@ export interface components {
             received_at: string | null;
             /** Rang */
             rang: boolean;
+            /** Rang Rev */
+            rang_rev: number | null;
         };
         /**
          * AnswersOut
@@ -6980,6 +6982,11 @@ export interface components {
             /** App Version */
             app_version: string;
             checks: components["schemas"]["Checks"];
+            /**
+             * Muted
+             * @default false
+             */
+            muted?: boolean;
         };
         /** DeviceOut */
         DeviceOut: {
@@ -6995,6 +7002,8 @@ export interface components {
             checks: components["schemas"]["Checks"];
             /** Rings */
             rings: boolean;
+            /** Muted */
+            muted: boolean;
             /**
              * Last Seen At
              * Format: date-time
@@ -8412,6 +8421,8 @@ export interface components {
             phone_ready: boolean;
             /** Available */
             available: boolean;
+            /** Muted */
+            muted: boolean;
             /** Invite Open Until */
             invite_open_until: string | null;
             /** Last Contact At */

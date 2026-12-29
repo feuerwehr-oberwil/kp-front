@@ -28,6 +28,7 @@ from tests.crew_support import (
     person,
     phone,
     publish,
+    read_released,
     set_key,
     sign_in,
     switch_on,
@@ -128,6 +129,18 @@ async def test_a_broken_or_short_file_changes_nothing(station, db_session, tmp_p
     assert await _groups(db_session) == groups and await people.emails(db_session) == mails
     state = (await connector_state.states(db_session, (snapshots.CONNECTOR,)))[snapshots.CONNECTOR]
     assert why in state["lastError"] and state["lastSuccess"]
+
+
+async def test_a_group_without_members_waits_for_an_admin_and_is_named(station, db_session, tmp_path):
+    before = await _groups(db_session)
+    officers = {**group("officers", kind="function"), "name": "Offiziere"}
+    publish(tmp_path, groups=[{**group("ag1"), "name": "Gruppe 1"}, group("ag2", "2", "3", "99"), officers])
+    detail = (await snapshots.run(db_session))["groups"]
+    assert detail["state"] == "held" and "«Gruppe ag1» (ag1)" in detail["reason"]
+    assert await _groups(db_session) == before
+    detail = await read_released(db_session)
+    assert detail["groups"]["state"] == "applied" and "(ag1)" in detail["groups"]["released"]
+    assert (await _groups(db_session))["ag1"] == set()
 
 
 async def test_a_file_of_another_publisher_does_not_empty_the_groups(station, db_session, tmp_path):
@@ -378,6 +391,40 @@ async def test_the_directory_names_nobody(station, client, db_session, editor):
             "payload_key": PAYLOAD_KEY,
         }
     ]
+
+
+async def test_a_muted_phone_is_not_in_the_directory(station, client, db_session, editor):
+    await set_key(db_session)
+    await login(client, editor)
+    anna = station["anna"]
+    assert (await client.put(f"/api/crew/members/{anna.id}", json={"rings": True})).status_code == 204
+    member = await sign_in(db_session, anna)
+    first, second, tokenless = device(), device(), device(push_token=None)
+
+    async def _put(name: str, body: dict, **over) -> dict:
+        r = await member.put(f"/api/crew/devices/{name}", json={**body, **over})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def _seen() -> tuple:
+        """The directory's phones and switch; the operator's switch, ready and muted."""
+        doc = (await client.get("/api/crew/sender/directory", headers=bearer())).json()
+        row = next(m for m in (await client.get("/api/crew/members")).json() if m["person_id"] == str(anna.id))
+        rings = next(p["rings"] for p in doc["people"] if p["id"] == str(anna.id))
+        return [d["device_id"] for d in doc["devices"]], rings, row["rings"], row["phone_ready"], row["muted"]
+
+    await _put("phone-0001", first)
+    await _put("phone-0002", second)
+    await _put("phone-0003", tokenless)
+    off = await _put("phone-0001", first, muted=True)
+    assert (off["muted"], off["rings"]) == (True, False)
+    assert await _seen() == (["phone-0002"], True, True, True, False)
+    # the phone without a token could not ring anyway
+    await _put("phone-0002", second, muted=True)
+    assert await _seen() == ([], False, True, False, True)
+    # an app that says nothing about it is not muted
+    assert (await _put("phone-0001", first))["muted"] is False
+    assert await _seen() == (["phone-0001"], True, True, True, False)
 
 
 async def test_the_directory_answers_304_until_something_changes(station, client, db_session):

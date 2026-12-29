@@ -155,6 +155,7 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
             has_email=p.id in addresses,
             phone_ready=any(people.phone_rings(d) for d in phones[p.id]),
             available=status_of[p.id].available,
+            muted=people.all_muted(phones[p.id]),
             invite_open_until=invited.get(p.id),
             last_contact_at=max(
                 [d.last_seen_at for d in phones[p.id]] + [t for t in [seen.get(p.id)] if t], default=None

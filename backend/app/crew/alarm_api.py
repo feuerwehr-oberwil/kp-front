@@ -72,6 +72,8 @@ async def test_device(device_id: DeviceId, member: CurrentMember, db: Db) -> Pho
     device = await devices.own(db, member, device_id)
     if not device.push_token:
         raise HTTPException(status.HTTP_409_CONFLICT, "Dieses Handy kann noch keine Alarme empfangen")
+    if device.muted:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Die Alarme sind auf diesem Telefon ausgeschaltet")
     await load_credentials(db)
     dispatch.require_configured()
     if wait := dispatch.test_limiter.check(str(member.person.id)):
