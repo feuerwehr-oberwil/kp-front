@@ -108,14 +108,27 @@ describe('what the member\'s part knows', () => {
     expect(store.get()).toMatchObject({ out: false, me })
   })
 
+  it.each([0, 503])('never lets the phone go while the station does not answer (%i)', async (status) => {
+    const signIn = vi.fn()
+    const { part } = phonePart()
+    const api = station({ signIn })
+    const store = createCrewStore(api, part)
+    await store.refresh()
+    const mark = signInMark()
+    api.me = async () => { throw new ApiError(status, '') }
+    await expect(store.signIn('invite')).rejects.toMatchObject({ status: 0 })
+    expect(part.stop).not.toHaveBeenCalled()
+    expect(signIn).not.toHaveBeenCalled()
+    expect([signInMark(), store.get().out, store.get().me]).toEqual([mark, false, me])
+  })
+
   it('takes the phone up again as it was, but only once the station confirms the member before', async () => {
     const register = vi.fn(async () => undefined), setMuted = vi.fn(async () => PHONE)
     const { part } = phonePart({ state: async () => ({ ...PHONE, muted: true }), register, setMuted })
-    const api = station({ signIn: async () => { throw new ApiError(0, '') } })
+    const api = station({ signIn: async () => { api.me = unreached; throw new ApiError(0, '') } })
     const store = createCrewStore(api, part)
     await store.refresh()
     register.mockClear()
-    api.me = unreached
     await expect(store.signIn('lost')).rejects.toThrow()
     expect([register.mock.calls.length, setMuted.mock.calls.length]).toEqual([0, 0])
     api.me = async () => me

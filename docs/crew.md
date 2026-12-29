@@ -325,7 +325,7 @@ a member signed in. Every other device opens the Einsätze as before.
 - **A browser's waiting answers belong to the member**, one storage entry each: only the one the station took goes. They go
   out after `/me` named that member, also after a new sign-in or a 401, and end with «Abmelden» or another member's sign-in.
 - **A new sign-in** (`store.ts · signIn`) first tries for up to 12 seconds to send what waits, and asks the member when something is left:
-  the phone's queue does not outlive it. Then the phone lets go, and without that no invite is used. When the invite fails,
+  the phone's queue does not outlive it. The station must answer, or nothing changes. Then the phone lets go, and without that no invite is used. When the invite fails,
   `/me` decides whose phone it is; only the confirmed member before gets their switch and area back.
 - ⚠️ **One request at a time opens or ends a session**, over all tabs (a Web Lock): `DELETE /api/crew/session` ends the
   session of its cookie, so it may never leave after a new sign-in.

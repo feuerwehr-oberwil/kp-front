@@ -300,6 +300,8 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
         await alone(async () => {
           if (!ours()) await follow()
           if (state.ending && !await settle()) throw new ApiError(0, '')
+          // ⚠️ a phone that rings lets go only when the station answers: without a network it would stay silent
+          if (phone && isMemberPhone()) await api.me().catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 401)) throw new ApiError(0, '') })
           if (isMemberPhone()) before = { mark, phone: state.phone, person: state.me?.person.id }
           session++
           signing = true
