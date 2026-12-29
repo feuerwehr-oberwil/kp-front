@@ -4949,7 +4949,7 @@
           "divera"
         ],
         "summary": "Responses",
-        "description": "Who answered the Divera alarm «kommt» / «kommt nicht» — our personnel ids, nothing else.\n\nRead-only and stored: the server's own poll keeps it (divera · store_responses); this read\nnever calls Divera. Every alarm taken into the incident counts (a Nachalarm attached to it is\none more; the newer alarm's answer wins), but only alarms of the last\n:data:`~app.divera_responses.RESPONSES_MAX_AGE_SECONDS`: the answers to a dispatch that is\nhours over are not «anrückend». ``available: false`` = nothing to show (``reason: no_data``,\nor ``closed`` for an archived Einsatz), and the Anwesenheit shows nothing at all.\n\nThe record writers (an editor, or the ``el`` role, who mark attendance) — the one /api/divera\nread the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.\nThe answers never enter the workspace, an export or a Rapport, and are cleared after the\nEinsatz (divera · prune_responses). A Divera answer is not presence.\n\nWith KP Alarm connected (app/alarm_server) its answers come first (``source: alarm_server``, with\n``counts.open``, ``groups`` and ``next_group``); Divera's stand where it has no live, open alarm for\nthis Einsatz. ``unreachable``: it did not answer, so what is shown can lack its answers.",
+        "description": "Who answered the Divera alarm «kommt» / «kommt nicht» — our personnel ids, nothing else.\n\nRead-only and stored: the server's own poll keeps it (divera · store_responses); this read\nnever calls Divera. Every alarm taken into the incident counts (a Nachalarm attached to it is\none more; the newer alarm's answer wins), but only alarms of the last\n:data:`~app.divera_responses.RESPONSES_MAX_AGE_SECONDS`: the answers to a dispatch that is\nhours over are not «anrückend». ``available: false`` = nothing to show (``reason: no_data``,\nor ``closed`` for an archived Einsatz), and the Anwesenheit shows nothing at all.\n\nThe record writers (an editor, or the ``el`` role, who mark attendance) — the one /api/divera\nread the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.\nThe answers never enter the workspace, an export or a Rapport, and are cleared after the\nEinsatz (divera · prune_responses). A Divera answer is not presence.\n\nWith KP Alarm connected (app/alarm_server) its answers stand in the place of Divera's\n(``source: alarm_server``, with ``counts.open``, ``groups`` and ``next_group``) where it rings the\nEinsatz's own alarm. Those to an alarm by hand are added to Divera's. ``unreachable``: it did not\nanswer, so what is shown can lack its answers.",
         "operationId": "responses_api_divera_responses__incident_id__get",
         "parameters": [
           {
@@ -18079,12 +18079,6 @@
             ],
             "title": "Incident Id"
           },
-          "external_ref": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 8,
-            "title": "External Ref"
-          },
           "expected_mode": {
             "type": "string",
             "enum": [
@@ -18154,7 +18148,6 @@
         },
         "type": "object",
         "required": [
-          "external_ref",
           "expected_mode",
           "title"
         ],
@@ -18267,6 +18260,7 @@
                   "unreachable",
                   "key",
                   "wrong_server",
+                  "insecure",
                   "refused"
                 ]
               },

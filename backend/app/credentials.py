@@ -612,9 +612,11 @@ def validate(name: str, value: str) -> str:
             raise CredentialRefusedError("Ohne «/v1» am Ende – das hängt die App selber an.")
     if name == "alarm_server_url":
         # Without a path: the app adds its own.
-        v = _require_url(
-            name, v, https_only=False, message="Die Adresse von KP Alarm muss mit https:// beginnen."
-        ).rstrip("/")
+        from .alarm_server import secure  # deferred: it reads its values from here
+
+        if not secure(v):
+            raise CredentialRefusedError("Die Adresse von KP Alarm muss mit https:// beginnen.")
+        v = v.rstrip("/")
         if v.count("/") > 2:
             raise CredentialRefusedError("Nur die Adresse, ohne Pfad (z. B. https://alarm.example.ch).")
     if name == "healthcheck_ping_url":

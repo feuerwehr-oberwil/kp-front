@@ -1500,9 +1500,10 @@ export interface paths {
          *     The answers never enter the workspace, an export or a Rapport, and are cleared after the
          *     Einsatz (divera · prune_responses). A Divera answer is not presence.
          *
-         *     With KP Alarm connected (app/alarm_server) its answers come first (``source: alarm_server``, with
-         *     ``counts.open``, ``groups`` and ``next_group``); Divera's stand where it has no live, open alarm for
-         *     this Einsatz. ``unreachable``: it did not answer, so what is shown can lack its answers.
+         *     With KP Alarm connected (app/alarm_server) its answers stand in the place of Divera's
+         *     (``source: alarm_server``, with ``counts.open``, ``groups`` and ``next_group``) where it rings the
+         *     Einsatz's own alarm. Those to an alarm by hand are added to Divera's. ``unreachable``: it did not
+         *     answer, so what is shown can lack its answers.
          */
         get: operations["responses_api_divera_responses__incident_id__get"];
         put?: never;
@@ -5263,8 +5264,6 @@ export interface components {
         AlarmOrder: {
             /** Incident Id */
             incident_id?: string | null;
-            /** External Ref */
-            external_ref: string;
             /**
              * Expected Mode
              * @enum {string}
@@ -5333,7 +5332,7 @@ export interface components {
             /** Mode */
             mode?: ("off" | "shadow" | "live") | null;
             /** Problem */
-            problem?: ("unreachable" | "key" | "wrong_server" | "refused") | null;
+            problem?: ("unreachable" | "key" | "wrong_server" | "insecure" | "refused") | null;
             /** Groups */
             groups?: components["schemas"]["Group"][];
         };

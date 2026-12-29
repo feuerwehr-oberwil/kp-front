@@ -8,23 +8,25 @@ phones, no push and nobody of that server. Off until ``alarm_server_url`` and ``
 * **Only a live, open alarm speaks.** In a trial run (``shadow``) no phone rang, so its «nobody answered» says
   nothing and must not hide the answers people gave in Divera.
 * **People are matched by the ids both know** (provider + external id), never by name.
-* An error never carries the address or the key.
+* An error never carries the address, the key or a word of the other server: our pages and logs say our own
+  sentence for its ``code``.
 """
 
 import asyncio
 import logging
 import uuid
-from collections.abc import Sequence
-from typing import Any, Literal
-from urllib.parse import quote
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from typing import Any, Literal, get_args
+from urllib.parse import quote, urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import connector_state
 from .credentials import get as credential
-from .models import DiveraEmergency, Incident, IncidentEvent, PersonnelExternalIdentity
+from .models import ConnectorState, DiveraEmergency, Incident, IncidentEvent, PersonnelExternalIdentity
 
 logger = logging.getLogger(__name__)
 
@@ -38,15 +40,42 @@ DISPATCH_OP = "alarm.dispatch"
 _MAX_NUMBER = 120
 
 
+#: Its refusals after which nothing went out (``unknown`` is not one of them).
+NOTHING_SENT = {
+    "crew_sender_mode",
+    "crew_other_target",
+    "unknown_target",
+    "nobody",
+    "invalid",
+    "not_sent",
+    "sending_off",
+    "key_wrong",
+    "right_missing",
+    "no_consumer",
+}
+_KEY = {"key_wrong", "right_missing", "no_consumer"}
+
+Problem = Literal["unreachable", "key", "wrong_server", "insecure", "refused"]
+
+
 class AlarmServerError(Exception):
-    """``problem``: ``unreachable`` (no answer), ``key`` (refused), ``wrong_server`` (something else answers
-    there) or ``refused`` (it said no, see ``status`` and ``body``)."""
+    """``problem``: ``unreachable`` (no answer), ``key`` (refused), ``wrong_server`` (something else answers there),
+    ``insecure`` (not https, never asked) or ``refused`` (it said no, see ``code``).
+
+    ⚠️ ``maybe_sent``: the request left and no answer of the server's own says that nothing went out. A page of a
+    proxy, also a «200» or a «503», proves nothing."""
 
     def __init__(
-        self, problem: Literal["unreachable", "key", "wrong_server", "refused"], status: int = 0, body: Any = None
+        self,
+        problem: Problem,
+        status: int = 0,
+        *,
+        code: str | None = None,
+        mode: Mode | None = None,
+        maybe_sent: bool = True,
     ):
         super().__init__(problem)
-        self.problem, self.status, self.body = problem, status, body
+        self.problem, self.status, self.code, self.mode, self.maybe_sent = problem, status, code, mode, maybe_sent
 
 
 class ExternalId(BaseModel):
@@ -120,30 +149,54 @@ def configured() -> bool:
     return bool(credential("alarm_server_url") and credential("alarm_server_key"))
 
 
+def secure(url: str) -> bool:
+    """The key travels over https only; plain http to this machine is for a test."""
+    parts = urlsplit(url)
+    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1"))
+
+
+def _refusal(status: int, body: Any) -> AlarmServerError:
+    said = body.get("detail") if isinstance(body, dict) else None
+    detail = said if isinstance(said, dict) else {}
+    code = detail.get("code")
+    if isinstance(code, str) and code in NOTHING_SENT:
+        now = detail.get("mode")
+        return AlarmServerError(
+            "key" if code in _KEY else "refused",
+            status,
+            code=code,
+            mode=now if now in get_args(Mode) else None,
+            maybe_sent=False,
+        )
+    if status >= 500:
+        return AlarmServerError("unreachable", status)
+    if status in (401, 403):
+        return AlarmServerError("key", status)
+    return AlarmServerError("wrong_server" if body is None else "refused", status)
+
+
 async def _call(method: str, path: str, *, json: dict | None = None, seconds: float = READ_SECONDS) -> Any:
     url = credential("alarm_server_url").rstrip("/") + "/api/station" + path
+    if not secure(url):
+        raise AlarmServerError("insecure", maybe_sent=False)
     headers = {"Authorization": f"Bearer {credential('alarm_server_key')}"}
     try:
         async with asyncio.timeout(seconds), httpx.AsyncClient(timeout=seconds) as client:
             answer = await client.request(method, url, json=json, headers=headers)
-    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as e:
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.InvalidURL, httpx.UnsupportedProtocol) as e:
+        logger.warning("Alarm server: no connection (%s)", type(e).__name__)
+        raise AlarmServerError("unreachable", maybe_sent=False) from None
+    except (httpx.HTTPError, TimeoutError, ValueError) as e:
         logger.warning("Alarm server: no answer (%s)", type(e).__name__)
         raise AlarmServerError("unreachable") from None
-    if answer.status_code in (401, 403):
-        raise AlarmServerError("key", answer.status_code)
     try:
         body = answer.json()
     except ValueError:
         body = None
-    # Only the server's own 503 says that nothing happened, and not when it says «unknown» itself. Any other 5xx,
-    # a proxy's page or its JSON, leaves open whether an order went out.
-    said = body.get("detail") if answer.status_code == 503 and isinstance(body, dict) else None
-    if answer.is_server_error and (not said or (isinstance(said, dict) and said.get("code") == "unknown")):
-        raise AlarmServerError("unreachable", answer.status_code)
+    if not answer.is_success:
+        raise _refusal(answer.status_code, body)
     if body is None:  # another website
         raise AlarmServerError("wrong_server", answer.status_code)
-    if not answer.is_success:
-        raise AlarmServerError("refused", answer.status_code, body)
     return body
 
 
@@ -178,7 +231,7 @@ async def answers(number: str) -> Answers | None:
 
 
 async def dispatch(order: dict[str, Any]) -> Dispatched:
-    """⚠️ After ``unreachable`` the alarm can have gone out: repeat it with the same ``external_ref`` only."""
+    """⚠️ After an error with ``maybe_sent`` repeat it with the same ``external_ref`` only."""
     try:
         return Dispatched.model_validate(await _call("POST", "/dispatch", json=order, seconds=DISPATCH_SECONDS))
     except ValidationError:
@@ -186,8 +239,8 @@ async def dispatch(order: dict[str, Any]) -> Dispatched:
         raise AlarmServerError("unreachable") from None
 
 
-async def numbers_of(db: AsyncSession, incident: Incident) -> list[str]:
-    """The numbers of this Einsatz's alarms at the alarm server, oldest first."""
+async def numbers_of(db: AsyncSession, incident: Incident) -> tuple[list[str], list[str]]:
+    """The numbers of this Einsatz at the alarm server, oldest first: of its own alarms, and of those by hand."""
     taken = (
         await db.execute(
             select(DiveraEmergency.divera_number)
@@ -204,8 +257,12 @@ async def numbers_of(db: AsyncSession, incident: Incident) -> list[str]:
     ).scalars()
     # a Divera alarm's `source_ref` is Divera's own id, which no other system knows
     own = [incident.source_ref] if incident.source != "divera" else []
-    found = [*taken, *own, *((p or {}).get("alarm_id") for p in by_hand)]
-    return list(dict.fromkeys(n for n in found if isinstance(n, str) and 0 < len(n) <= _MAX_NUMBER))
+
+    def usable(found: Iterable[Any]) -> list[str]:
+        return list(dict.fromkeys(n for n in found if isinstance(n, str) and 0 < len(n) <= _MAX_NUMBER))
+
+    first = usable([*taken, *own])
+    return first, [n for n in usable((p or {}).get("alarm_id") for p in by_hand) if n not in first]
 
 
 async def _ours(db: AsyncSession, people: Sequence[AnsweredPerson]) -> dict[str, str]:
@@ -229,27 +286,43 @@ async def _ours(db: AsyncSession, people: Sequence[AnsweredPerson]) -> dict[str,
     return out
 
 
-def merge(alarms: Sequence[Answers], ours: dict[str, str]) -> dict:
+def merge(alarms: Sequence[Answers], ours: dict[str, str], beside: dict | None = None) -> dict:
     """What the Anwesenheit shows of an Einsatz's alarms, OLDEST first: per person the newest answer, and a
-    Nachalarm that is not answered yet leaves the earlier answer standing."""
+    Nachalarm that is not answered yet leaves the earlier answer standing.
+
+    ``beside``: the Divera answers to the first alarm, when these are only alarms by hand. They are added to them."""
+    beside = beside if beside and beside.get("available") else None
     said: dict[str, str | None] = {}
+    named = set(ours.values())
+    strangers = {"coming": 0, "not_coming": 0, "open": 0}
+    if beside:
+        for kind in ("coming", "not_coming"):
+            said |= dict.fromkeys(beside[kind], kind)
+            named |= set(beside[kind])
+            strangers[kind] = beside["counts"][kind] - len(beside[kind])
     for alarm in alarms:
         for p in alarm.people or []:
-            if p.answer or p.person_id not in said:
-                said[p.person_id] = p.answer
+            who = ours.get(p.person_id, p.person_id)
+            if p.answer or who not in said:
+                said[who] = p.answer
     by_kind = {kind: [p for p, a in said.items() if a == kind] for kind in ("coming", "not_coming", None)}
-    counts = {"coming": len(by_kind["coming"]), "not_coming": len(by_kind["not_coming"]), "open": len(by_kind[None])}
+    counts = {k: len(by_kind[None if k == "open" else k]) + n for k, n in strangers.items()}
     if any(a.people is None for a in alarms):
         # Without names one person in two alarms counts twice: take the larger alarm, never the sum.
-        counts = {k: max(getattr(a.counts, k) for a in alarms) for k in counts}
-    known = {k: sorted(ours[p] for p in by_kind[k] if p in ours) for k in ("coming", "not_coming")}
-    called = {g.key for a in alarms for g in a.groups or [] if g.alarmed}
-    latest = next((a.groups for a in reversed(alarms) if a.groups), [])
-    return {
+        counts = {k: max(n, *(getattr(a.counts, k) for a in alarms)) for k, n in counts.items()}
+    known = {k: sorted(p for p in by_kind[k] if p in named) for k in ("coming", "not_coming")}
+    out = {
         "available": True,
-        "source": "alarm_server",
         **known,
         "counts": counts | {"unmapped": counts["coming"] + counts["not_coming"] - sum(map(len, known.values()))},
+    }
+    if beside:
+        # Which groups the first alarm called is not known here, so none is marked or advised.
+        return out
+    called = {g.key for a in alarms for g in a.groups or [] if g.alarmed}
+    latest = next((a.groups for a in reversed(alarms) if a.groups), [])
+    return out | {
+        "source": "alarm_server",
         "groups": [g.model_dump() | {"alarmed": g.key in called} for g in latest],
         # each alarm knows only its own groups: a mark on one that another alarm called is no advice
         "next_group": next(
@@ -258,30 +331,52 @@ def merge(alarms: Sequence[Answers], ours: dict[str, str]) -> dict:
     }
 
 
-async def incident_answers(db: AsyncSession, incident: Incident) -> tuple[dict | None, bool]:
-    """(who comes to this Einsatz, did the server fail to answer). None = it has nothing to say about it."""
-    numbers = await numbers_of(db, incident)
+async def incident_answers(
+    db: AsyncSession, incident: Incident, divera: Callable[[], Awaitable[dict]]
+) -> tuple[dict, bool]:
+    """(who comes to this Einsatz, did the server fail to answer).
+
+    Its answers replace Divera's only where it rings the Einsatz's own alarm; those to an alarm by hand are added."""
+    own, by_hand = await numbers_of(db, incident)
     await db.commit()  # nothing is pending; no connection is held while another server is asked
-    asked = await asyncio.gather(*(answers(n) for n in numbers), return_exceptions=True)
-    failed = False
-    for a in asked:
-        if isinstance(a, AlarmServerError):
-            failed = True
-        elif isinstance(a, BaseException):
-            raise a
-    live = [a for a in asked if isinstance(a, Answers) and a.mode == "live" and a.open and a.kind == "alarm"]
-    if not live:
-        return None, failed
-    people = [p for a in live for p in a.people or []]
-    return merge(live, await _ours(db, people)), failed
-
-
-async def identities_of(db: AsyncSession, personnel_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[ExternalId]]:
-    """The ids of these people at every provider. Somebody without one has an empty list."""
-    out: dict[uuid.UUID, list[ExternalId]] = {pid: [] for pid in personnel_ids}
-    rows = await db.execute(
-        select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.personnel_id.in_(list(out)))
+    numbers = [*own, *by_hand]
+    asked = dict(
+        zip(numbers, await asyncio.gather(*(answers(n) for n in numbers), return_exceptions=True), strict=True)
     )
-    for i in rows.scalars():
-        out[i.personnel_id].append(ExternalId(provider=i.provider, external_id=i.external_id))
+    for a in asked.values():
+        if isinstance(a, BaseException) and not isinstance(a, AlarmServerError):
+            raise a
+    failed = any(isinstance(a, AlarmServerError) for a in asked.values())
+    live = {
+        n: a for n, a in asked.items() if isinstance(a, Answers) and a.mode == "live" and a.open and a.kind == "alarm"
+    }
+    beside = None if any(n in live for n in own) else await divera()
+    if not live:
+        return beside or {}, failed
+    people = [p for a in live.values() for p in a.people or []]
+    return merge(list(live.values()), await _ours(db, people), beside), failed
+
+
+async def _roster_provider(db: AsyncSession) -> str:
+    """Who keeps the Mannschaft: the published roster where the station has one, else Divera."""
+    if credential("station_index_source") or credential("roster_snapshot_source"):
+        report = await db.scalar(
+            select(ConnectorState.detail).where(ConnectorState.name == connector_state.ROSTER_SNAPSHOT)
+        )
+        provider = ((report or {}).get("lastGood") or {}).get("provider")
+        if isinstance(provider, str):
+            return provider
+    return "divera"
+
+
+async def identities_of(db: AsyncSession, personnel_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, ExternalId | None]:
+    """ONE id per person, the roster's before any other. ⚠️ Never two: where they belong to two people of the
+    alarm server, both would ring."""
+    first = await _roster_provider(db)
+    rows = await db.execute(
+        select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.personnel_id.in_(personnel_ids))
+    )
+    out: dict[uuid.UUID, ExternalId | None] = dict.fromkeys(personnel_ids)
+    for i in sorted(rows.scalars(), key=lambda i: (i.provider != first, i.provider)):
+        out[i.personnel_id] = out[i.personnel_id] or ExternalId(provider=i.provider, external_id=i.external_id)
     return out

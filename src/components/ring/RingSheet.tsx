@@ -10,7 +10,7 @@ import { ringText } from '../../config/copy/ring'
 import { ApiError, apiGet } from '../../lib/api'
 import type { Out } from '../../lib/api/wire'
 import { cx } from '../../lib/cx'
-import { fillTemplate } from '../../lib/format'
+import { fillTemplate, hhmm } from '../../lib/format'
 import { listPersonnel, type IncidentMeta } from '../../lib/incidents'
 import { Icon } from '../../lib/icons'
 import { Sheet } from '../../lib/overlays'
@@ -23,6 +23,7 @@ import s from './Ring.module.css'
 
 const HITS = 5
 const ANSWERS_EVERY = { pollMs: 5_000, resumeGapMs: 2_000 }
+const STATION_EVERY = { pollMs: 30_000, resumeGapMs: 5_000 }
 
 const count = (n: number, one: string, many: string) => (n === 1 ? one : fillTemplate(many, { n }))
 const phoneCount = (n: number) => count(n, ringText().phoneOne, ringText().phones)
@@ -37,7 +38,8 @@ export default function RingSheet({ incident, onClose }: { incident: IncidentMet
 }
 
 function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null; onSent: (sent: Sent) => void; onClose: () => void }) {
-  const station = useFetched(() => apiGet<Out<'AlarmServerState'>>('/api/alarm-server'))
+  /** `failed`: the last question had no answer; `data` is then of `at` */
+  const [station, setStation] = useState<{ data: Out<'AlarmServerState'> | null; at: Date; failed: boolean }>({ data: null, at: new Date(), failed: false })
   const crew = useFetched(() => listPersonnel())
   const [to, setTo] = useState<readonly string[]>([])
   const [people, setPeople] = useState<readonly string[]>([])
@@ -50,6 +52,14 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
   /** learned from a refused order; newer than what the server said at first */
   const [present, setPresent] = useState<Mode | null>(null)
   const C = ringText()
+
+  const ask = useCallback(async () => {
+    const data = await apiGet<Out<'AlarmServerState'>>('/api/alarm-server').catch(() => null)
+    const at = new Date()
+    setStation((old) => (data && !(data.problem && old.data) ? { data, at, failed: false } : { ...old, failed: true }))
+    if (data?.mode) setPresent(null)
+  }, [])
+  useResumingPoll(true, ask, STATION_EVERY)
 
   const all = crew.data ?? []
   const groups = station.data?.groups ?? []
@@ -111,7 +121,9 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
         <Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !target || nobody || !title.trim()} onClick={() => void ring()}>{target ? fillTemplate(C.go, { target }) : C.confirm}</Button>
       </div>}>
       <div className={s.stack}>
-        {(station.failed || crew.failed || station.data?.problem) && <p className="form-warn" role="alert">{C.offline}</p>}
+        {(station.failed || crew.failed || station.data?.problem) && (
+          <p className="form-warn" role="alert">{station.data && !station.data.problem && !crew.failed ? fillTemplate(C.old, { time: hhmm(station.at) }) : C.offline}</p>
+        )}
         {(!station.data || !crew.data) && !station.failed && !crew.failed && <ShellLoader />}
         <div role="group" aria-label={C.groups} className={s.choices}>
           {groups.map((g) => <Chip key={g.key} selected={to.includes(g.key)} onClick={() => toggle(g.key)}>{g.name} · {g.people}</Chip>)}

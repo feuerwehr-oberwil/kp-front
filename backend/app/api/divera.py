@@ -86,20 +86,23 @@ async def responses(incident_id: uuid.UUID, _user: CurrentRecordWriter, db: Asyn
     The answers never enter the workspace, an export or a Rapport, and are cleared after the
     Einsatz (divera · prune_responses). A Divera answer is not presence.
 
-    With KP Alarm connected (app/alarm_server) its answers come first (``source: alarm_server``, with
-    ``counts.open``, ``groups`` and ``next_group``); Divera's stand where it has no live, open alarm for
-    this Einsatz. ``unreachable``: it did not answer, so what is shown can lack its answers.
+    With KP Alarm connected (app/alarm_server) its answers stand in the place of Divera's
+    (``source: alarm_server``, with ``counts.open``, ``groups`` and ``next_group``) where it rings the
+    Einsatz's own alarm. Those to an alarm by hand are added to Divera's. ``unreachable``: it did not
+    answer, so what is shown can lack its answers.
     """
     inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         return {"available": False, "reason": "closed"}
     await load_credentials(db)
-    if not alarm_server.configured():
+
+    async def from_divera() -> dict:
         return await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))
-    found, failed = await alarm_server.incident_answers(db, inc)
-    return (found or await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))) | (
-        {"unreachable": True} if failed else {}
-    )
+
+    if not alarm_server.configured():
+        return await from_divera()
+    found, failed = await alarm_server.incident_answers(db, inc, from_divera)
+    return found | ({"unreachable": True} if failed else {})
 
 
 @router.get("/pool", response_model=list[DiveraEmergencyOut])

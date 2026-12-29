@@ -5,19 +5,22 @@ are (`GET /api/divera/responses/{incident_id}`)."""
 
 import logging
 import uuid
+from collections.abc import Awaitable
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, FiniteFloat, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_server, audit
+from .. import alarm_orders, alarm_server, audit
 from ..alarms import is_demo_deployment
 from ..auth.dependencies import CurrentEditor, EditorOrAdmin
 from ..config import is_staging
 from ..credentials import load as load_credentials
 from ..database import get_db
 from ..incident_service import get_incident_or_404
+from ..models import IncidentEvent
 from .journal import append_system_row
 
 logger = logging.getLogger(__name__)
@@ -29,7 +32,7 @@ class AlarmServerState(BaseModel):
     configured: bool
     #: None = not known (``problem`` says why). ``shadow`` and ``off``: no phone rings
     mode: alarm_server.Mode | None = None
-    problem: Literal["unreachable", "key", "wrong_server", "refused"] | None = None
+    problem: alarm_server.Problem | None = None
     #: The groups an alarm can go to
     groups: list[alarm_server.Group] = Field(default_factory=list)
 
@@ -37,8 +40,6 @@ class AlarmServerState(BaseModel):
 class AlarmOrder(BaseModel):
     #: The Einsatz it belongs to; None = an alarm without one
     incident_id: uuid.UUID | None = None
-    #: Made by the page, one per order: the same one again rings nobody twice
-    external_ref: str = Field(min_length=8, max_length=200)
     #: What the page showed when the person confirmed
     expected_mode: alarm_server.Mode
     title: str = Field(min_length=1, max_length=200)
@@ -90,42 +91,43 @@ async def state(_user: EditorOrAdmin, db: AsyncSession = Depends(get_db)) -> Ala
     await load_credentials(db)
     if not alarm_server.configured():
         return AlarmServerState(configured=False)
+    await db.commit()  # nothing is pending; no connection is held while another server is asked
     try:
         return AlarmServerState(configured=True, mode=await alarm_server.mode(), groups=await alarm_server.groups())
     except alarm_server.AlarmServerError as e:
         return AlarmServerState(configured=True, problem=e.problem)
 
 
+#: Our own words for a refusal of the server. Its words go neither to the browser nor into a log.
+_SAYS = {
+    "crew_sender_mode": "Der Alarmversand läuft anders als angezeigt",
+    "crew_other_target": "Dieser Alarm ging schon an andere Empfänger. Ändere den Text, dann ist es ein neuer Alarm",
+    "unknown_target": "Der Alarmserver kennt eine der Gruppen nicht mehr",
+    "nobody": "Der Alarmserver kennt keine dieser Personen",
+    "invalid": "Der Alarmserver kann diesen Alarm nicht lesen",
+    "not_sent": "Der Alarmserver kann im Moment nicht senden",
+    "sending_off": "Der Alarmversand ist ausgeschaltet",
+}
+
+
 def _refusal(e: alarm_server.AlarmServerError) -> HTTPException:
-    """Nothing went out, except after ``unreachable``: there nobody knows."""
-    if e.problem == "unreachable":
+    """⚠️ Everything but ``alarm_no_answer`` promises that nothing went out."""
+
+    def says(code: str, message: str, **more: str | None) -> HTTPException:
+        return HTTPException(409, {"code": code, "message": message, **more})
+
+    if e.maybe_sent:
         return HTTPException(502, {"code": "alarm_no_answer", "message": "Der Alarmserver hat nicht geantwortet"})
+    if e.problem == "unreachable":
+        return says("alarm_not_reached", "Der Alarmserver ist nicht erreichbar")
+    if e.problem == "insecure":
+        return says("alarm_insecure", "Die Adresse des Alarmservers muss mit https:// beginnen")
     if e.problem == "key":
-        return HTTPException(
-            409, {"code": "alarm_key", "message": "Der Alarmserver nimmt von KP Front keine Alarme an (Schlüssel)"}
-        )
-    if e.problem == "wrong_server":
-        return HTTPException(
-            409, {"code": "alarm_wrong_server", "message": "Unter der Adresse antwortet kein Alarmserver"}
-        )
-    detail = e.body.get("detail") if isinstance(e.body, dict) else None
-    if isinstance(detail, dict) and detail.get("code") == "crew_sender_mode":
-        return HTTPException(
-            409,
-            {
-                "code": "alarm_mode",
-                "message": "Der Alarmversand läuft anders als angezeigt",
-                "mode": detail.get("mode"),
-            },
-        )
-    said = detail.get("message") if isinstance(detail, dict) else detail
-    return HTTPException(
-        409,
-        {
-            "code": "alarm_refused",
-            "message": said if isinstance(said, str) else "Der Alarmserver hat den Alarm abgelehnt",
-        },
-    )
+        return says("alarm_key", "Der Alarmserver nimmt von KP Front keine Alarme an (Schlüssel)")
+    message = _SAYS.get(e.code or "", "Der Alarmserver hat den Alarm abgelehnt")
+    if e.code == "crew_sender_mode":
+        return says("alarm_mode", message, mode=e.mode)
+    return says("alarm_refused", message)
 
 
 @router.post("/dispatch", response_model=AlarmOrdered)
@@ -138,43 +140,71 @@ async def dispatch(order: AlarmOrder, user: CurrentEditor, db: AsyncSession = De
         raise HTTPException(403, "Auf diesem System wird niemand alarmiert")
     incident = await get_incident_or_404(db, order.incident_id) if order.incident_id else None
     ids = await alarm_server.identities_of(db, order.personnel_ids)
-    unlinked = sum(not of for of in ids.values())
+    unlinked = sum(i is None for i in ids.values())
     if not order.group_keys and unlinked == len(ids):
         raise HTTPException(409, {"code": "alarm_unlinked", "message": "Der Alarmserver kennt keine dieser Personen"})
-    await db.commit()  # nothing is pending; no connection is held while another server is asked
+    ref = await alarm_orders.reference(
+        db,
+        alarm_orders.fingerprint(
+            incident=str(order.incident_id or ""),
+            title=order.title,
+            address=order.address,
+            text=order.text,
+            groups=order.group_keys,
+            people=[str(p) for p in order.personnel_ids],
+        ),
+    )
     try:
         sent = await alarm_server.dispatch(
-            order.model_dump(
-                include={"external_ref", "expected_mode", "title", "address", "text", "lat", "lng", "group_keys"}
-            )
-            | {"identities": [i.model_dump() for of in ids.values() for i in of]}
+            order.model_dump(include={"expected_mode", "title", "address", "text", "lat", "lng", "group_keys"})
+            | {"external_ref": ref, "identities": [i.model_dump() for i in ids.values() if i]}
         )
     except alarm_server.AlarmServerError as e:
+        if e.code == "crew_other_target":  # the server has this reference: it went out
+            await _note(db, alarm_orders.rang(db, ref))
+        elif not e.maybe_sent:
+            await _note(db, alarm_orders.not_sent(db, ref))
         raise _refusal(e) from None
 
+    rings = sent.mode == "live" and bool(sent.phones)
+    await _note(db, alarm_orders.rang(db, ref) if rings else alarm_orders.forget(db, ref))
     if incident is not None:
-        try:
-            await _remember(db, incident.id, user.id, order, sent)
-            await db.commit()
-        except Exception:  # the phones ring: an error here would only make somebody ring them again
-            await db.rollback()
-            logger.exception("The alarm went out, but the Einsatz does not know it")
-    # one of somebody's ids is enough for the server to find them
+        await _note(db, _remember(db, incident.id, user.id, order, ref, sent))
     nobody = {(i.provider, i.external_id) for i in sent.unknown}
-    unlinked = sum(all((i.provider, i.external_id) in nobody for i in of) for of in ids.values())
+    unlinked = sum(i is None or (i.provider, i.external_id) in nobody for i in ids.values())
     missed = sent.without_phone or sent.not_on_list or unlinked
     return AlarmOrdered(
         **sent.model_dump(exclude={"unknown"}),
         unlinked=unlinked,
-        outcome="none" if sent.mode != "live" or not sent.phones else "partial" if missed else "all",
+        outcome="none" if not rings else "partial" if missed else "all",
     )
 
 
+async def _note(db: AsyncSession, write: Awaitable[None]) -> None:
+    """Write down how an order went. Never raises: an error here would only make somebody ring the phones again."""
+    try:
+        await write
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("How an alarm by hand went could not be written down")
+
+
 async def _remember(
-    db: AsyncSession, incident_id: uuid.UUID, user_id: uuid.UUID, order: AlarmOrder, sent: alarm_server.Dispatched
+    db: AsyncSession,
+    incident_id: uuid.UUID,
+    user_id: uuid.UUID,
+    order: AlarmOrder,
+    ref: str,
+    sent: alarm_server.Dispatched,
 ) -> None:
     """The audit event ties the alarm to its Einsatz (alarm_server · ``numbers_of``); the Verlauf gets a row
-    when phones rang. Once per order, however often it is repeated."""
+    when phones rang. Once per order, however often and by whom it is repeated."""
+    client_id = f"dispatch-{uuid.uuid5(uuid.NAMESPACE_OID, ref)}"
+    if await db.scalar(
+        select(IncidentEvent.id).where(IncidentEvent.incident_id == incident_id, IncidentEvent.client_id == client_id)
+    ):
+        return
     await audit.append_event(
         db,
         incident_id=incident_id,
@@ -182,7 +212,7 @@ async def _remember(
         source="status",
         user_id=user_id,
         payload={"alarm_id": sent.alarm_id, "mode": sent.mode, "title": order.title, "groups": order.group_keys},
-        client_id=f"dispatch-{uuid.uuid5(uuid.NAMESPACE_OID, order.external_ref)}",
+        client_id=client_id,
     )
     if sent.mode == "live" and sent.phones:
         phones = "1 Telefon" if sent.phones == 1 else f"{sent.phones} Telefone"
@@ -191,7 +221,7 @@ async def _remember(
             incident_id,
             icon="bell",
             text=f"Von Hand alarmiert: {order.title} ({phones})",
-            row_id=f"sysal{uuid.uuid5(uuid.NAMESPACE_OID, order.external_ref).hex}",
+            row_id=f"sysal{uuid.uuid5(uuid.NAMESPACE_OID, ref).hex}",
         )
 
 

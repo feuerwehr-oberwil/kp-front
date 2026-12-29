@@ -1540,3 +1540,18 @@ class VisitHash(Base):
     #: hex SHA-256, truncated to 32 chars — enough to dedup a day's visitors, and short
     #: enough that the table stays a counter's scratch space rather than an identifier store.
     visitor: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
+class AlarmOrderRef(Base):
+    """The reference an alarm by hand goes to the alarm server under (app/alarm_orders.py).
+
+    Holds no text and nobody: only a hash of the order. Rows older than two days are deleted."""
+
+    __tablename__ = "alarm_orders"
+
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ref: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    #: tries whose outcome nobody knows (yet)
+    open_tries: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    rang_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

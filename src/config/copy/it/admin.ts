@@ -265,7 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Cartella, p. es. Piani d’intervento',
       },
       vehicles: { title: 'Localizzazione veicoli', none: 'Nessuna localizzazione', noneDetail: 'La carta non mostra veicoli.' },
-      alarmServer: { shadow: 'modalità di prova', silent: 'Nessun telefono suona.', off: 'disattivato', unreachable: 'nessuna risposta', key: 'chiave rifiutata', wrong_server: 'indirizzo sbagliato', refused: 'nessuna risposta' },
+      alarmServer: { shadow: 'modalità di prova', silent: 'Nessun telefono suona.', off: 'disattivato', unreachable: 'nessuna risposta', key: 'chiave rifiutata', wrong_server: 'indirizzo sbagliato', insecure: 'non https', refused: 'nessuna risposta' },
       plain: {
         push: { title: 'Notifiche', on: 'Push', off: 'Nessun push', onDetail: 'Gli apparecchi ricevono allarmi e avvisi.', offDetail: 'Gli apparecchi tacciono quando l’app è chiusa.' },
         print: { title: 'Stampa del rapporto', on: 'Stampante della caserma', off: 'Nessuna stampante', onDetail: 'I rapporti vanno alla stampante della caserma.', offDetail: 'I rapporti si salvano in PDF.' },

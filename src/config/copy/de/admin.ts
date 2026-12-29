@@ -318,7 +318,7 @@ export const adminCopy = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Ordner, z. B. Einsatzpläne',
       },
       vehicles: { title: 'Fahrzeugortung', none: 'Keine Ortung', noneDetail: 'Die Karte zeigt keine Fahrzeuge.' },
-      alarmServer: { shadow: 'Probebetrieb', silent: 'Kein Telefon klingelt.', off: 'ausgeschaltet', unreachable: 'keine Antwort', key: 'Schlüssel abgelehnt', wrong_server: 'falsche Adresse', refused: 'keine Antwort' },
+      alarmServer: { shadow: 'Probebetrieb', silent: 'Kein Telefon klingelt.', off: 'ausgeschaltet', unreachable: 'keine Antwort', key: 'Schlüssel abgelehnt', wrong_server: 'falsche Adresse', insecure: 'kein https', refused: 'keine Antwort' },
       plain: {
         push: { title: 'Meldungen', on: 'Push', off: 'Kein Push', onDetail: 'Geräte erhalten Alarme und Hinweise.', offDetail: 'Geräte melden sich nicht, wenn die App zu ist.' },
         print: { title: 'Rapport-Druck', on: 'Stationsdrucker', off: 'Kein Drucker', onDetail: 'Rapporte gehen an den Drucker im Magazin.', offDetail: 'Rapporte lassen sich als PDF sichern.' },
