@@ -18,6 +18,9 @@ type Ws = { objects: Row[]; trupps: Row[] } & Record<string, unknown>
 /** `answered`: what a read brought. `sent`: what a save carried. */
 type Request = { method: string; path: string; have: string | null; answered: 'whole' | 'changes' | 'none'; sent?: 'whole' | 'changes' | 'trupps'; status: number }
 
+/** A body as the backend reads it (app/storable_body): no zero bytes, no half emojis. */
+const storable = (text: string) => JSON.parse(text, (_key, v: unknown) => (typeof v === 'string' ? v.replace(/\0|\p{Surrogate}/gu, '') : v)) as unknown
+
 class Server {
   blobs = new Map<string, { text: string; rev: number; closed?: boolean }>()
   /** what each revision changed, per Einsatz: in the memory of the process */
@@ -79,7 +82,7 @@ class Server {
       return answer(200, { workspace: JSON.parse(at.text), workspace_rev: at.rev, ...named, ...(have === null || this.older ? {} : { changes: null }) })
     }
     const text = init.body instanceof Blob ? await new Response(init.body.stream().pipeThrough(new DecompressionStream('gzip'))).text() : String(init.body)
-    const body = JSON.parse(text) as { workspace?: Ws; trupps?: Row[]; changes?: Step[]; check?: string; base_rev: number; save?: string }
+    const body = storable(text) as { workspace?: Ws; trupps?: Row[]; changes?: Step[]; check?: string; base_rev: number; save?: string }
     const writer = (init.headers as Record<string, string>)['X-Workspace-Writer'] ?? null
     entry.sent = body.changes ? 'changes' : body.trupps ? 'trupps' : 'whole'
     if (slice === 'changes' && this.older) return answer(404, { detail: 'Not Found' })
@@ -374,6 +377,26 @@ describe('the save', () => {
     await edit(a, label('o1', 'von der ersten Person')).catch(() => {})
     expect(sent()).toEqual(['changes'])
     expect(a.sync.hasUnsynced).toBe(true) // the draft stays, for its owner
+  })
+
+  it('a text the server cleans: saved once, no conflict, and every device ends with the clean one', async () => {
+    const [a, b] = [await openPage(), await openPage()]
+    const puts = () => server.log.filter((r) => r.method === 'PUT').map((r) => [r.sent, r.status])
+    await edit(a, label('o1', 'Rauch\0 im \ud83dKeller 🔥'))
+    // the check of the changes covers the text as the device has it
+    expect(puts()).toEqual([['changes', 422], ['whole', 200]])
+    expect(labelOf(server.ws(), 'o1')).toBe('Rauch im Keller 🔥')
+    await a.sync.flush()
+    await follow(a) // only its own save: nothing to fetch, nothing to send again
+    expect([a.sync.hasUnsynced, puts().length]).toEqual([false, 2])
+    await follow(b)
+    holdsTheServersBlob(b)
+    await edit(b, label('o2', 'von b'))
+    await edit(a, label('o3', 'von a')) // behind: merges, and takes the clean text with it
+    await vi.waitFor(() => expect(a.sync.hasUnsynced).toBe(false))
+    await follow(b)
+    for (const page of [a, b]) expect(storedText(page.shown)).toBe(server.blobs.get('inc')!.text)
+    expect([labelOf(server.ws(), 'o1'), labelOf(server.ws(), 'o2'), labelOf(server.ws(), 'o3')]).toEqual(['Rauch im Keller 🔥', 'von b', 'von a'])
   })
 
   it('a save of more steps than the server takes goes whole, however small they are', async () => {

@@ -510,6 +510,31 @@ describe('JournalStore — append/flush/pull', () => {
     expect(s.display().map((r) => r.id)).toEqual(['a'])
   })
 
+  it('a row the server could not store goes through with the rows behind it once the server drops the character', async () => {
+    fakeServer()
+    apiPost.mockRejectedValue(new ApiError(500, 'Interner Fehler'))
+    const before = new JournalStore(INC, false)
+    await before.init([])
+    before.append(row('unstorable', { text: 'Rauch\0 im \ud83dKeller' }))
+    before.append(row('behind'))
+    await before.flush()
+    expect(before.pendingCount).toBe(2)
+    await vi.waitFor(async () => expect(await persistedPendingRows([INC])).toBe(2))
+    before.dispose()
+    // the app is opened again after the update of the server, which answers with the row it stored
+    const server = fakeServer()
+    const store = apiPost.getMockImplementation()!
+    apiPost.mockImplementation((path: string, body: { entries: TimelineEvent[] }) =>
+      store(path, { entries: body.entries.map((e) => ({ ...e, text: e.text.replace(/\0|\p{Surrogate}/gu, '') })) }))
+    const after = new JournalStore(INC, false)
+    await after.init([])
+    await after.flush()
+    expect(after.pendingCount).toBe(0)
+    expect(server.rows.map((r) => r.row.id)).toEqual(['unstorable', 'behind'])
+    expect(after.display().map((r) => r.text)).toEqual(['Zeile behind', 'Rauch im Keller']) // newest first, the server's text
+    after.dispose()
+  })
+
   it('a row the server rejects (422) is dead-lettered; the rest of the journal keeps flowing', async () => {
     const srv = fakeServer()
     const good = apiPost.getMockImplementation()!

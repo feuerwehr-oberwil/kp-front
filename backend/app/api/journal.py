@@ -23,8 +23,9 @@ from ..database import get_db
 from ..incident_service import INCIDENT_NOT_FOUND, happened_after_close, incident_closed, incident_lifecycle
 from ..models import Incident, JournalEntry
 from ..schemas import JournalAppendIn, JournalEntryOut, JournalPage
+from ..storable_body import StorableRoute
 
-router = APIRouter(prefix="/incidents", tags=["journal"])
+router = APIRouter(prefix="/incidents", tags=["journal"], route_class=StorableRoute)
 
 MAX_BATCH = 500
 

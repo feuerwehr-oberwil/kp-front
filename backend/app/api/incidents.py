@@ -76,6 +76,7 @@ from ..schemas import (
     WorkspaceRead,
     _scrub_drawing_props,
 )
+from ..storable_body import StorableRoute
 from ..vehicle_presence import keep_server_gps
 from ..workspace_kinds import (
     UNVERSIONED_SLICE_VERSION,
@@ -87,7 +88,7 @@ from ..workspace_kinds import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/incidents", tags=["incidents"])
+router = APIRouter(prefix="/incidents", tags=["incidents"], route_class=StorableRoute)
 
 
 #: The Einsatzdaten a correction is worth recording. Everything a reconstruction needs to say

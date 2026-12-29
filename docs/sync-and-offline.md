@@ -430,6 +430,13 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
   `lib/api/workspaceChanges · storedText`, held together by
   `backend/tests/fixtures/workspace_changes.json`. What they would write differently (a key order
   outside the BMP, a number from 1e21 up) costs a download, never an entry.
+- **A text with a zero byte or half an emoji** is stored without the character
+  (`app/storable_body`, on every UTF-8 JSON body of the Einsatz, journal, event and poster routes, and in
+  the title of a filed offline original). The
+  check of the changes covers the text as the device has it, so that save goes whole. The device
+  keeps its own text until it reads the server's. ⚠️ If it edits the same field again before that,
+  and another device saved in between, the merge reports a divergence that nobody made (its own
+  newer text wins, as always).
 - **A path that writes the blob** calls `workspace_changes.record_after_commit` beside the wake. A
   path that does not (the admin import, the demo reset) is correct, and its followers download.
 - **After a restart of the server** its record is empty: a device that is behind downloads once,

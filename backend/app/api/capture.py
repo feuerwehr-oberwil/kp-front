@@ -52,6 +52,7 @@ from ..schemas import (
     WorkspaceOut,
     WorkspacePut,
 )
+from ..storable_body import StorableRoute
 from .config import CAPTURE_PARTS, pick_parts, stored_document
 
 if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
@@ -120,7 +121,7 @@ async def _rate_limit(request: Request) -> None:
         )
 
 
-router = APIRouter(prefix="/capture", tags=["capture"], dependencies=[Depends(_rate_limit)])
+router = APIRouter(prefix="/capture", tags=["capture"], dependencies=[Depends(_rate_limit)], route_class=StorableRoute)
 
 
 # --- admin: the poster secret ---------------------------------------------------------

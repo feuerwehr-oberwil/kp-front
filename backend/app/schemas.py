@@ -763,17 +763,24 @@ class VehicleSampleOut(BaseModel):
 
 
 def _storable(value: Any) -> Any:
-    """A text, or a list of texts, without zero bytes and half emojis (lone surrogates): PostgreSQL
-    stores neither, and one of them kept the whole alarm out."""
+    """JSON data without zero bytes and half emojis (lone surrogates) in its texts and object keys:
+    PostgreSQL stores neither, and one of them kept the whole alarm or entry out."""
     if isinstance(value, str):
         return value.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
     if isinstance(value, list):
         return [_storable(inner) for inner in value]
+    if isinstance(value, dict):
+        return {_storable(key): inner if key in _NEVER_CLEANED else _storable(inner) for key, inner in value.items()}
     return value
 
 
-# Taken as sent: a cleaned identity could be that of another alarm, a cleaned position another place.
-_NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
+# Taken as sent: a cleaned identity could be that of another alarm or entry, a cleaned position
+# another place.
+_NEVER_CLEANED = {
+    *("id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id"),
+    *("client_id", "patchOf"),
+    *("lat", "lng"),
+}
 
 
 def _cut(text: str, limit: int) -> str:
@@ -794,9 +801,7 @@ class AlarmPayload(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _storable_texts(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
+        return _storable(data)
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod
