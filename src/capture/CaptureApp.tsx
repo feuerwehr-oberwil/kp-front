@@ -45,13 +45,15 @@ import {
   clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, strandedDrafts, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
+import { useLatest } from '../lib/useLatest'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection, type TextField } from './AngabenSection'
-import { GoneNotice, LostEntries, captureOpenDays, draftLine } from './GoneNotice'
+import { GoneNotice, LostEntries } from './GoneNotice'
+import { captureOpenDays, draftLine } from './goneEntries'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
 
@@ -223,8 +225,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     }))
   }
 
-  const noteGoneRef = useRef(noteGone)
-  useEffect(() => { noteGoneRef.current = noteGone }) // the poll outlives renders — call the fresh closure
+  const noteGoneRef = useLatest(noteGone) // the poll outlives renders — call the fresh closure
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
   // true), paused while the tab is hidden; a transient failure just waits for the next tick
   useEffect(() => {
@@ -239,7 +240,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     }
     const t = setInterval(() => void check(), KP_POLL_MS)
     return () => { alive = false; clearInterval(t) }
-  }, [token, incident.id, kpActive])
+  }, [token, incident.id, kpActive, noteGoneRef])
 
   // every mutation: fresh-read + apply + PUT (409-safe) via saveAction, then mirror locally.
   // Returns the saved blob so callers can toast the ACTUAL saved state, or null on failure.

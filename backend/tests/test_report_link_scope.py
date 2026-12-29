@@ -483,6 +483,18 @@ async def test_an_ambient_admin_cookie_still_lifts_the_gate_for_the_ordinary_app
 # --- the residual this fix knowingly leaves ------------------------------------------------
 
 
+async def test_view_link_does_not_read_the_name_of_the_kommandant(client, editor, incident, db_session):
+    """The configured Kommandant is one of the crew, with or without a record at this Einsatz. The
+    station's own login keeps the name: it pre-fills the signature line."""
+    db_session.add(DeploymentConfig(id=1, config_json={"identity": {"kommandant": "Muster Urs"}}))
+    await db_session.commit()
+    await _login_editor(client, editor)
+    assert (await client.get("/api/config")).json()["identity"]["kommandant"] == "Muster Urs"
+    await _open_view_link(client, editor, incident)
+    r = await client.get("/api/config")
+    assert "partial" not in r.json() and "Muster Urs" not in r.text
+
+
 async def test_a_link_reads_no_account_uuids_and_no_divera_ids(client, editor, incident, db_session):
     """A view link leaves the station: the record it reads carries no account UUID (who opened
     the Einsatz, who wrote an event) and the roster no Divera ids (RBAC audit, 22.10.2026)."""

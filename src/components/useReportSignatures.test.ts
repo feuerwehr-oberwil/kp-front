@@ -79,6 +79,13 @@ describe('useSignatureLock on a page whose crew list is cut', () => {
     const { result } = open()
     await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
   })
+  it('a new signature on the same content is checked again', async () => {
+    apiPost.mockResolvedValueOnce({ scope: null }).mockResolvedValue({ scope: 'b'.repeat(64) })
+    const { result, rerender } = renderHook(({ s }) => useSignatureLock({ el: s }, 'cut part', true, 'inc-1'), { initialProps: { s: sig({}) } })
+    await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
+    rerender({ s: sig({ id: 's2', scope: 'b'.repeat(64) }) })
+    await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+  })
   it('no answer is not «ungültig»: it stays open and asks again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

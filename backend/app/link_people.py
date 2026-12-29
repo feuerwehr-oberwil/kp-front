@@ -15,7 +15,7 @@ the absent rows back.
 """
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 from .report.signed_part import live_signatures, parse_signed_part, part_hash
 
@@ -78,7 +78,7 @@ def signed_roster(workspace: dict[str, Any], is_open: bool, active: list[dict[st
     valid = isinstance(rows, list) and all(
         isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("name"), str) for r in rows
     )
-    return rows if valid else active
+    return cast("list[dict[str, str]]", rows) if valid else active
 
 
 def reader_scope(

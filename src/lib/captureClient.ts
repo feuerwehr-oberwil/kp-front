@@ -745,7 +745,17 @@ export async function unsentLines(ws: Workspace | null, action: CaptureAction): 
   const now = serverNowIso()
   const steps = captureSteps(ws, action)
   const after = steps.reduce<Workspace>((w, step) => applyAction(w, step, now), ws ?? {})
-  return (await rowsOfChange(steps, now, ws, after)).map((row) => row.text.replace(' (QR)', ''))
+  const times = await timesOf(action)
+  return (await rowsOfChange(steps, now, ws, after)).map((row) => row.text.replace(' (QR)', '') + times)
+}
+
+/** …and the times of a correction, which its Verlauf row does not name */
+async function timesOf(action: CaptureAction): Promise<string> {
+  if (action.kind !== 'setTimes') return ''
+  const { formatDateTime } = await import('./report')
+  const C = appConfig.copy.capture
+  const parts = [action.from && `${C.von} ${formatDateTime(action.from)}`, action.to && `${C.bis} ${formatDateTime(action.to)}`].filter(Boolean)
+  return parts.length ? `: ${parts.join(' ')}` : ''
 }
 
 /** The server no longer lets this page reach the Einsatz: rapportiert, archiviert or too old

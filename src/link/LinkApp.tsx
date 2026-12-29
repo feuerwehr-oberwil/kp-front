@@ -15,6 +15,7 @@ import { LINK_AWAITING_POLL_MS, LINK_CLOSED_FOLLOW_MS, exchangeLinkToken, openIn
 import { EinsatzRow } from '../components/EinsatzRow'
 import { ListCard } from '../components/ListRow'
 import { fillTemplate, fmtWhen, hhmm } from '../lib/format'
+import { useViewLinkEnd } from '../lib/useViewLinkEnd'
 import { TERMINAL_PATH, linkKindFromToken, linkTokenFromPath } from '../lib/linkMode'
 import StandingApp from './StandingApp'
 
@@ -62,15 +63,9 @@ function ClosedCard({ closedAt }: { closedAt?: string | null }) {
   )
 }
 
-/** A Rapport link whose session was refused under the open page. The link itself knows whether its
- *  90 days are over or somebody took it back, so it is asked once. */
+/** A Rapport link whose session was refused under the open page. */
 function EndedViewLink({ token, onRetry }: { token: string; onRetry: () => void }) {
-  const [reason, setReason] = useState<LinkFailure>()
-  useEffect(() => {
-    let alive = true
-    void exchangeLinkToken(token).then((r) => { if (alive) setReason(!r.ok && r.reason === 'expired' ? 'expired' : 'invalid') })
-    return () => { alive = false }
-  }, [token])
+  const reason = useViewLinkEnd(token)
   return reason ? <LinkMessage reason={reason} onRetry={onRetry} /> : <Splash />
 }
 

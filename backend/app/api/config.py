@@ -70,7 +70,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..alarm_keywords import SHIPPED
-from ..auth.dependencies import CurrentAdmin, DeviceUser, OptionalUser, _admin_session_valid, is_link_session
+from ..auth.dependencies import CurrentAdmin, DeviceUser, OptionalUser, _admin_session_valid, is_link_session, link_kind
 from ..auth.incident_link import link_page_owns_session, read_link_session
 from ..config import settings
 from ..config_guard import (
@@ -235,6 +235,7 @@ def _projection(
     include_links: bool = True,
     include_internal: bool = True,
     include_filing: bool = True,
+    include_kommandant: bool = True,
     version: str | None = None,
     warnings: list[str] | None = None,
 ) -> DeploymentConfigOut:
@@ -277,6 +278,10 @@ def _projection(
     status name the destination's folders), so it follows ``report.links``: every PIN session,
     no link.
 
+    ``include_kommandant=False`` empties ``identity.kommandant`` for a Rapport view link: of the crew
+    it reads only the people with a record at its Einsatz (``app/link_people``). A signature the
+    Kommandant made carries the name itself.
+
     ⚠️ Withholding any of these from an ADMIN would be a data-loss bug, not a tightening: the admin UI
     does a full-document PUT (GET → draft → PUT), so a config the admin never received is a
     config the next unrelated edit silently deletes. Hence the flags rather than a blanket drop.
@@ -302,6 +307,8 @@ def _projection(
         payload["alarms"] = {**(payload.get("alarms") or {}), "webhooks": []}
         payload["sharepoint"] = {**(payload.get("sharepoint") or {}), "sources": []}
         payload["incidentArchive"] = {**(payload.get("incidentArchive") or {}), "destinations": []}
+    if not include_kommandant:
+        payload["identity"] = {**(payload.get("identity") or {}), "kommandant": None}
     if not include_filing:
         payload["objectVisits"] = {**(payload.get("objectVisits") or {}), "destinations": []}
     # As STORED: the document may hold a string past its length cap, served as it lies
@@ -390,7 +397,8 @@ async def get_config(
     is_admin = not link_page_owns_session(request) and await _admin_session_valid(admin_session)
     has_account = actor is not None and not is_link_session(actor)
     # A link session is a session: LinkApp mounts the whole app, map included.
-    if not (is_admin or has_account or read_link_session(request) is not None):
+    link = read_link_session(request)
+    if not (is_admin or has_account or link is not None):
         # The projection first, so the public demo's forced `demoMode` is in the answer too.
         everything = _projection(doc).model_dump(mode="json")
         return JSONResponse({**pick_parts(everything, PUBLIC_PARTS), "partial": True})
@@ -400,6 +408,7 @@ async def get_config(
         include_links=is_admin or has_account,
         include_internal=is_admin,
         include_filing=is_admin or has_account,
+        include_kommandant=is_admin or has_account or link is None or link_kind(link) != "view",
         version=_version(raw),
     )
 

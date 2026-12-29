@@ -61,7 +61,7 @@ def token_generation(payload: dict) -> int:
 LINK_GUEST_ID = uuid.UUID("00000000-0000-0000-0000-00000000110c")
 
 
-def _link_kind(claims: dict) -> str:
+def link_kind(claims: dict) -> str:
     """Which of the link kinds minted this session — see auth/incident_link.
 
     Read off the claim that already decides the session's liveness rule, so there is one
@@ -115,7 +115,7 @@ def _link_guest(claims: dict) -> User:
     # checker either — hence the narrow ignores rather than a model change.
     guest.link_scoped = True  # type: ignore[attr-defined]  # read by /api/auth/me
     guest.link_incident_id = incident_id  # type: ignore[attr-defined]
-    guest.link_kind = _link_kind(claims)  # type: ignore[attr-defined]
+    guest.link_kind = link_kind(claims)  # type: ignore[attr-defined]
     # which SESSION this is (the cookie's own random jti): every link holder shares the one guest
     # identity above, so a per-device owner needs this – api/presentation · _owner
     guest.link_session = str(claims.get("jti") or "")  # type: ignore[attr-defined]

@@ -203,7 +203,7 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
 - **A Rapport view link reads only the people with a record at the Einsatz** (`app/link_people`):
   Anwesenheit, Trupps, Rapport roles, a name in the Verlauf. The roster, the workspace and the
   roster inside a signature are cut the same way; the alarm, terminal and Trupps links keep the
-  active roster. The signatures still show as valid ([`rapport.md`](rapport.md)).
+  active roster. The configured Kommandant's name is left out too. The signatures still show as valid ([`rapport.md`](rapport.md)).
 - **A Rapport view link ends after 90 days** (`auth/incident_link · VIEW_LINK_TTL`), counted from
   the tap that made it. A page that is still open ends with it. Whoever holds the old address reads
   that the link ended and that the Feuerwehr can give a new one; a revoked or mistyped address

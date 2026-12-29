@@ -2,7 +2,6 @@
 
 Revision ID: c5e8f1a4b7d3
 Revises: a7e1c3d5b9f2
-Create Date: 2026-12-29 00:00:00.000000
 """
 
 from collections.abc import Sequence
