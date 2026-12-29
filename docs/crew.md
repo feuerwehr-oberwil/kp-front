@@ -14,7 +14,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Member | cookie `crew_session` (path `/api/crew`) | what is their own, nothing else |
 | Operator | an editor's login or the admin session | the list of members, invitations, who comes, ringing by hand |
 | Admin | the admin session | the station's files |
-| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
+| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms, messages without a question |
 | Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 | Writer of messages | `Authorization: Bearer` with `CREW_MESSAGES_KEY` | messages to the crew, the answers to its own |
 | Writer of notices | `Authorization: Bearer` with `CREW_NOTICES_KEY` | writes messages without a question, reads nothing |
@@ -222,8 +222,10 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
 - `choices` (2 to 10) make it a question; the answer can change until `answer_until`.
 - Unless it is `quiet`, the sender is asked to push it (kind `message`), to people with `rings` only. ⚠️ The id in
   that push is the sender's own: on a tap, open the list of messages.
-- Two keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
+- Keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
   a program that only reports, such as monitoring: a message with `choices` and every reading route answer 403.
+  The sender's `CREW_SENDER_KEY` has the same rights here, for a message it already pushed itself: with `quiet: true` it
+  only stands in the list. Each key has its own `external_ref`s.
 - A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
   under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on
   the roster has; the repeated call gets the list of the first one. While the station changes the publisher of its

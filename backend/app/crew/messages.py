@@ -66,7 +66,7 @@ async def write(db: AsyncSession, author: Member | Program, body: MessageIn) -> 
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "external_ref und person_external_ids sind für Programme"
         )
-    if program is Program.NOTICES and body.choices:
+    if program not in (None, Program.POLLS) and body.choices:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel stellt keine Fragen")
     if program is not None:
         if not body.external_ref:

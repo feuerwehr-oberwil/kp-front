@@ -201,6 +201,8 @@ class Program(StrEnum):
     POLLS = "polls"
     #: only writes notices
     NOTICES = "notices"
+    #: the alarm sender, with its own key; only writes notices too
+    SENDER = "sender"
 
 
 async def get_message_author(
@@ -213,9 +215,10 @@ async def get_message_author(
     the key alone."""
     if authorization is not None:
         await load_credentials(db)
-        key, notices = bearer(authorization), credential("crew_notices_key")
-        if notices and secret_matches(key, notices):
-            return Program.NOTICES
+        key = bearer(authorization)
+        for name, program in (("crew_notices_key", Program.NOTICES), ("crew_sender_key", Program.SENDER)):
+            if (secret := credential(name)) and secret_matches(key, secret):
+                return program
         _MESSAGES.check(credential("crew_messages_key") or None, key)
         return Program.POLLS
     member = await get_member(crew_session, db)
@@ -227,7 +230,7 @@ async def get_message_author(
 async def get_message_reader(
     author: Annotated[Member | Program, Depends(get_message_author)],
 ) -> Member | Program:
-    if author is Program.NOTICES:
+    if isinstance(author, Program) and author is not Program.POLLS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel schreibt nur Meldungen")
     return author
 
