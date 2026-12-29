@@ -95,18 +95,16 @@ describe('the wall monitor', () => {
     expect(news.filter((n) => screen.queryByText(n.title))).toHaveLength(1)
   })
 
-  it('warns when alarms may not get through, and then never says that all is quiet', async () => {
+  it('warns when alarms may not get through, and is silent when they do', async () => {
     await show(answer({ alarm_path: { state: 'down', reason: 'Kein Modem empfängt.' } }))
     expect(screen.getByRole('alert').textContent).toBe(`${C.pathDown}Kein Modem empfängt. · ${C.pathDownHint}`)
-    expect(screen.queryByText(C.idle)).toBeNull()
     cleanup()
     await show(answer({ alarm_path: { state: 'unknown', reason: null } }))
     expect(screen.getByRole('alert').textContent).toBe(C.pathUnknown)
-    expect(screen.queryByText(C.idle)).toBeNull()
     cleanup()
     await show(answer({ alarm_path: { state: 'ok', reason: null } }))
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText(C.idle)).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('shows the page of the station while nothing runs, and gives its place to a warning', async () => {
@@ -164,20 +162,12 @@ describe('the wall monitor', () => {
     expect(screen.getByText('Brand mittel')).toBeTruthy()
   })
 
-  it('does not say that all is quiet once it is not current', async () => {
-    await show(answer())
-    expect(screen.getByText(C.idle)).toBeTruthy()
-    vi.mocked(fetchMonitor).mockRejectedValue(new ApiError(0, 'offline'))
-    await act(() => vi.advanceTimersByTimeAsync(MONITOR_STALE_MS + 2_000))
-    expect(screen.queryByText(C.idle)).toBeNull()
-  })
-
   it('tells a device that is not set up what to do, and recovers by itself', async () => {
     vi.mocked(fetchMonitor).mockRejectedValueOnce(new ApiError(401, 'nein')).mockResolvedValue(answer())
     render(<MonitorApp />)
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(screen.getByText(C.notEnrolledHint)).toBeTruthy()
     await act(() => vi.advanceTimersByTimeAsync(5_000))
-    expect(screen.getByRole('status').textContent).toBe(C.idle)
+    expect(screen.queryByText(C.notEnrolledHint)).toBeNull()
   })
 })

@@ -47,7 +47,6 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     routeSource: 'Route: OpenStreetMap, without road closures',
     noMap: 'Map not available',
     restarting: 'Display is restarting …',
-    idle: 'No incident running',
     stillOpen: 'Still open in KP Front: {names}',
     feedLost: 'No connection to {source} since {time}',
     feedNever: 'No connection to {source}',

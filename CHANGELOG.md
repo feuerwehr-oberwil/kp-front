@@ -33,7 +33,8 @@ so this file – not the log – is the record of what shipped up to that point.
 ### Added
 
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
-  set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
+  set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`. The line «Kein laufender Einsatz»
+  is gone there: the clock already says it.
 - **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,
   with the call button and «Entfällt», printed in the Details box the same way. It is optional:
   an empty Verursacher does not keep the Rapport «noch offen». The bill for a Strassensperrung or
