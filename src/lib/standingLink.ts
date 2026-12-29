@@ -10,6 +10,7 @@
 // sticking while that Einsatz runs (backend/app/api/incident_link · _resolve_standing).
 
 import { ApiError, apiPost } from './api'
+import { settleSignOut } from './signOutOwed'
 
 /** One row of a «choose» answer — what the chooser can show, nothing more. */
 export interface StandingCandidate {
@@ -70,6 +71,7 @@ export async function exchangeStandingToken(token: string, incidentId?: string |
   try {
     const body: Record<string, unknown> = { token }
     if (incidentId) body.incident_id = incidentId
+    await settleSignOut() // it clears the link cookie too, so it goes first
     return parseAnswer(await apiPost<WireAnswer>('/api/incident-link/session', body))
   } catch (e) {
     return { ok: false, reason: exchangeFailure(e) }
@@ -82,6 +84,7 @@ export async function exchangeTerminalSession(incidentId?: string | null): Promi
   try {
     const body: Record<string, unknown> = {}
     if (incidentId) body.incident_id = incidentId
+    await settleSignOut()
     return parseAnswer(await apiPost<WireAnswer>('/api/incident-link/terminal-session', body))
   } catch (e) {
     return { ok: false, reason: exchangeFailure(e) }

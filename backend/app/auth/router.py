@@ -30,6 +30,7 @@ from ..schemas import (
 )
 from .client_ip import client_ip
 from .cookies import (
+    ADMIN_COOKIE,
     REFRESH_COOKIE,
     clear_auth_cookies,
     revoke_refresh_token,
@@ -309,7 +310,9 @@ async def logout(
     response: Response,
     access_token: Annotated[str | None, Cookie()] = None,
     refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+    admin_session: Annotated[str | None, Cookie(alias=ADMIN_COOKIE)] = None,
 ) -> dict:
+    await revoke_token(admin_session)
     body = await request.body()
     if body:
         try:

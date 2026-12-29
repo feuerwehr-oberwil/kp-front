@@ -11,6 +11,8 @@ vi.mock('./api', async () => {
   return { ...actual, apiGet, apiPost }
 })
 vi.mock('./idb', () => ({ idbGet: vi.fn().mockResolvedValue(null), idbSet: vi.fn(), idbDel: vi.fn() }))
+const { sweepSignedOut } = vi.hoisted(() => ({ sweepSignedOut: vi.fn(async () => undefined) }))
+vi.mock('./signOutSweep', () => ({ sweepSignedOut }))
 vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth: vi.fn() }))
 vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
 const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: vi.fn() }))
@@ -35,6 +37,7 @@ async function signedIn() {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   sent.length = 0
   apiGet.mockReset().mockResolvedValue(EDITOR_USER)
   apiPost.mockReset().mockImplementation(async (path: string) => { sent.push(`POST ${path}`); return { ok: true } })
@@ -54,7 +57,7 @@ describe('AuthProvider — «Abmelden» and this browser’s push registration',
     await act(() => app.current.logout())
 
     expect(sent).toEqual(['push cleanup', 'POST /api/auth/logout'])
-    expect(apiPost).toHaveBeenCalledWith('/api/auth/logout', native ? { token: 'phone' } : undefined)
+    expect(apiPost).toHaveBeenCalledWith('/api/auth/logout', native ? { token: 'phone' } : undefined, expect.anything())
     expect(app.current.user).toBeNull()
   })
 
@@ -100,8 +103,8 @@ describe('AuthProvider — «Abmelden» and this browser’s push registration',
   })
 })
 
-// owner pick 22.12.2026 (backlog): without network the session stays on the server, and the login
-// screen says so (LoginScreen · signOutOpen)
+// without network the session stays on the server: the sign-out is owed (lib/signOutOwed), and the
+// login screen says so (LoginScreen · signOutOpen)
 describe('AuthProvider — an «Abmelden» the server never got', () => {
   const answer = (status: number) => apiPost.mockImplementation(async (path: string) => {
     if (path === '/api/auth/logout') throw new ApiError(status, 'x')
@@ -135,5 +138,38 @@ describe('AuthProvider — an «Abmelden» the server never got', () => {
     answer(401)
     await act(() => app.current.logout())
     expect(app.current.signOutOpen).toBe(false)
+  })
+
+  it('a new start opens nothing as the last person: it sends the sign-out first, until it is through', async () => {
+    const first = await signedIn()
+    answer(0)
+    await act(() => first.current.logout())
+    cleanup() // the page goes; the cookies would still answer as the editor
+    apiGet.mockClear()
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, user: null, signOutOpen: true }))
+    expect(apiGet).not.toHaveBeenCalled()
+
+    apiPost.mockResolvedValue({ ok: true }) // the network is back
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(result.current.signOutOpen).toBe(false))
+    expect(result.current.user).toBeNull()
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('a sign-out that waited behind a sign-in is not sent: it would end the new session', async () => {
+    const app = await signedIn()
+    answer(0)
+    await act(() => app.current.logout())
+    apiPost.mockClear().mockImplementation(async (path: string) => { sent.push(path); return EDITOR_USER })
+    sent.length = 0
+    await act(() => app.current.login('ed-1', '123456'))
+    // the last person's session goes first, with their Verwaltung
+    expect(sent).toEqual(['/api/auth/logout', '/api/auth/login'])
+    apiPost.mockClear()
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(apiPost).not.toHaveBeenCalled()
+    expect(app.current.user).toEqual(EDITOR_USER)
   })
 })

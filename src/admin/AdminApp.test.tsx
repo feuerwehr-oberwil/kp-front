@@ -3,9 +3,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
 import { loadAdminCopy } from '../config/copy/admin'
+import { DENIAL_CHANNEL } from '../lib/signOutOwed'
+import { getAdminSession } from './adminAuth'
 import AdminApp from './AdminApp'
 
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ logout: vi.fn() }) }))
+vi.mock('./AdminShell', () => ({ AdminShell: () => <p>Verwaltung offen</p> }))
 vi.mock('./adminAuth', () => ({
   getAdminSession: vi.fn(async () => ({ configured: true, authenticated: false })),
   adminLogin: vi.fn(),
@@ -32,5 +35,25 @@ describe('AdminApp and a language that lands late', () => {
 
     expect(await screen.findByText('Déverrouiller l’administration')).toBeTruthy()
     await waitFor(() => expect(document.title).toBe('KP Front — Administration'))
+  })
+})
+
+describe('AdminApp and an «Abmelden» in another tab', () => {
+  it('closes only when the server ended the Verwaltung too', async () => {
+    vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: true })
+    render(<AdminApp />)
+    expect(await screen.findByText('Verwaltung offen')).toBeTruthy()
+    const other = new BroadcastChannel(DENIAL_CHANNEL)
+
+    // the login of the app ended by itself: the Verwaltung has a session of its own
+    const asked = vi.mocked(getAdminSession).mock.calls.length
+    other.postMessage('denied')
+    await waitFor(() => expect(vi.mocked(getAdminSession).mock.calls.length).toBe(asked + 1))
+    expect(screen.getByText('Verwaltung offen')).toBeTruthy()
+
+    vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: false })
+    other.postMessage('denied')
+    expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
+    other.close()
   })
 })

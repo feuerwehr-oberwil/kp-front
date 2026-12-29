@@ -5,6 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { incidentLockName } from './api/workspaceCacheOwner'
 
 /**
  * Per-incident single-editor tab lock (Web Locks API).
@@ -51,9 +52,6 @@ async function anotherClientHolds(locks: LocksAPI, name: string): Promise<boolea
     return false
   }
 }
-
-/** The lock name of Einsatz `id` – one per Einsatz, shared by every tab of the browser. */
-export const incidentLockName = (id: string) => `kp-front-incident-${id}`
 
 const captureLockName = (id: string) => `kp-front-capture-${id}`
 

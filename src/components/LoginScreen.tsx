@@ -125,7 +125,8 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
 
         {/* below the roster, so not before the roster's height is known – but a way in of its own, so
             it does not wait for a roster that hangs */}
-        {!selected && belowRoster && <MicrosoftLogin error={msError} />}
+        {/* …and not while a sign-out is owed: it would end the session Microsoft comes back with */}
+        {!selected && belowRoster && !signOutOpen && <MicrosoftLogin error={msError} />}
         {!selected && belowRoster && StationLine && <Suspense fallback={null}><StationLine /></Suspense>}
 
         {/* before the login, like KP Rück's: a picker behind a login you cannot read is none */}

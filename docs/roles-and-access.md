@@ -103,7 +103,8 @@ wording unchanged.
   and the device's own «Abmelden» **does** clear the link cookie — headerless requests (typed
   address, `<img>`, service worker) answer as the link guest otherwise. That «Abmelden» **always
   confirms** (23.09.2026, `lib/logoutConfirm`), in one card that adds the offline and the
-  unsent-entries cost when there is one. It also drops this browser's push registration
+  unsent-entries cost when there is one. It ends an open Verwaltung (`admin_session`) too, or the
+  next person on a shared tablet would use it without the secret. It also drops this browser's push registration
   (`lib/push` · `forgetPushRegistration`, beside the logout POST) without an opt-out, so the next
   sign-in registers again; a first registration still running at the sign-out can survive it.
 - **Alerts and requests per session** (RBAC audit, 22.10.2026). A due Wiedervorlage rings – tone

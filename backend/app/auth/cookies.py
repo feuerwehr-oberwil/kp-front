@@ -37,7 +37,7 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str |
 
 
 def clear_auth_cookies(response: Response) -> None:
-    """«Abmelden» sheds everything this browser is – its login AND any link session.
+    """«Abmelden» sheds everything this browser is – its login, any link session AND an open Verwaltung.
 
     The link cookie goes too, and that does not undo the decoupling. Opening a link still does
     not sign this device out, and the SPA never reads a link cookie once a page has said it is
@@ -48,10 +48,14 @@ def clear_auth_cookies(response: Response) -> None:
     the person handed the tablet back. «Abmelden» is the one gesture that means «I am done on
     this device», so it is the one place that must end that too. A link page loses nothing: it
     has no Abmelden of its own (src/App), and its token is still in its address bar.
+
+    The Verwaltung goes for the same reason: on a shared tablet the next person would use it
+    without the secret. A second tab that still shows it asks for the secret again.
     """
     response.delete_cookie(ACCESS_COOKIE, path="/")
     response.delete_cookie(REFRESH_COOKIE, path="/")
     response.delete_cookie(LINK_COOKIE, path="/")
+    clear_admin_cookie(response)
 
 
 def set_admin_cookie(response: Response, token: str) -> None:

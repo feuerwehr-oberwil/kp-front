@@ -60,6 +60,18 @@ async def test_admin_session_can_read_admin_inventory_without_kiosk_login(client
     assert reference.status_code == 200, reference.text
 
 
+async def test_signing_out_of_the_app_ends_the_verwaltung_too(client, editor, admin_login):
+    # A shared tablet: the next person must not find the Verwaltung open.
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    await admin_login(client)
+    kept = client.cookies["admin_session"]
+    assert (await client.post("/api/auth/logout")).status_code == 200
+    assert "admin_session" not in client.cookies
+    # …and a copy of the cookie opens nothing either
+    client.cookies.set("admin_session", kept)
+    assert (await client.get("/api/system")).status_code == 401
+
+
 async def test_logout_revokes_admin_session(client, admin_login):
     await admin_login(client)
     assert (await client.get("/api/system")).status_code == 200

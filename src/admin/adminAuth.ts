@@ -1,7 +1,9 @@
 // Deployment-admin auth — unlocks the /admin surface with the shared station ADMIN_SECRET,
 // separate from the incident editor PIN (see backend app/api/admin.py). The admin session is
 // an httpOnly cookie; this client only ever sees the {configured, authenticated} state.
-import { apiGet, apiPost } from '../lib/api'
+import { appConfig } from '../config/appConfig'
+import { ApiError, apiGet, apiPost } from '../lib/api'
+import { settleSignOut } from '../lib/signOutOwed'
 
 export interface AdminSessionState {
   /** Whether ADMIN_SECRET is configured on this deployment at all (false → admin disabled). */
@@ -10,9 +12,17 @@ export interface AdminSessionState {
   authenticated: boolean
 }
 
-export const getAdminSession = () => apiGet<AdminSessionState>('/api/admin/session')
+/** A sign-out still owed ends this session too, so it goes first; until then the Verwaltung is closed. */
+export async function getAdminSession(): Promise<AdminSessionState> {
+  const settled = await settleSignOut()
+  const session = await apiGet<AdminSessionState>('/api/admin/session')
+  return settled ? session : { ...session, authenticated: false }
+}
 
-export const adminLogin = (secret: string) =>
-  apiPost<{ ok: boolean }>('/api/admin/login', { secret })
+/** An owed sign-out first: sent later, it would end the session this opens. */
+export async function adminLogin(secret: string): Promise<{ ok: boolean }> {
+  if (!(await settleSignOut())) throw new ApiError(0, appConfig.copy.login.connectionFailed)
+  return apiPost<{ ok: boolean }>('/api/admin/login', { secret })
+}
 
 export const adminLogout = () => apiPost<{ ok: boolean }>('/api/admin/logout')

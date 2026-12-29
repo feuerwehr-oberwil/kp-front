@@ -29,6 +29,11 @@
 // later cannot forget to do it. The reload-proof copies are dropped there too — unless this is
 // the first call since the page loaded AND for the Einsatz they were typed on (a reload lands
 // back in the same Einsatz, which is the case they exist for).
+//
+// ⚠️ Every draft belongs to the ACCOUNT that typed it (`setDraftOwner`, called by lib/auth). On a
+// shared tablet the next person never sees it: memory is emptied when the account changes, and a
+// reload-proof copy carries its account in the key. It is not deleted at «Abmelden» – the same
+// person finds it again in the same Einsatz.
 
 import { useCallback, useState } from 'react'
 
@@ -37,10 +42,13 @@ const store = new Map<string, unknown>()
 /** The drafts that survive a reload (see the header): the composer's text – the free entry and a
  *  Meldung's per-item note – and the «Neuer Einsatz» wizard (not the correcting one). */
 const RELOADABLE = (key: string) => key === 'journal-entry' || key.startsWith('journal-note:') || key === 'einsatz-wizard:new'
-const SESSION_PREFIX = 'kp-draft:'
-/** which Einsatz the reload-proof drafts were typed on (sessionStorage, like them) */
-const SESSION_BOUND = 'kp-draft-incident'
-/** the Einsatz `clearAllDrafts` last bound the drafts to in THIS page life; `null` = not yet */
+/** the signed-in account; without one nothing is mirrored (`feedbackDraft` keys its text on it too) */
+export let draftOwner: string | null = null
+const sessionPrefix = () => `kp-draft-of:${draftOwner}:`
+/** which Einsatz this account's reload-proof drafts were typed on (sessionStorage, like them) */
+const sessionBound = () => `kp-draft-incident-of:${draftOwner}`
+/** the Einsatz `clearAllDrafts` last bound the drafts to since this account signed in on THIS page;
+ *  `null` = not yet */
 let boundTo: string | undefined | null = null
 
 const session = {
@@ -50,10 +58,20 @@ const session = {
   keys: (): string[] => { try { return Object.keys(sessionStorage) } catch { return [] } },
 }
 
+/** Another account is signed in, or none: what was typed belongs to the one before. */
+export function setDraftOwner(account: string | null): void {
+  if (account === draftOwner) return
+  store.clear()
+  boundTo = null
+  draftOwner = account
+  // drafts of an older build name no account, so they are nobody's
+  for (const k of session.keys()) if (k.startsWith('kp-draft:') || k === 'kp-draft-incident') session.remove(k)
+}
+
 /** Drop a kept draft — call when the form is submitted or deliberately abandoned. */
 export function clearDraft(key: string): void {
   store.delete(key)
-  if (RELOADABLE(key)) session.remove(SESSION_PREFIX + key)
+  if (RELOADABLE(key)) session.remove(sessionPrefix() + key)
 }
 
 /** Drop EVERY kept draft — the incident changed, and nothing typed for the old one belongs to
@@ -61,17 +79,17 @@ export function clearDraft(key: string): void {
  *  Einsatz. */
 export function clearAllDrafts(incidentId?: string): void {
   store.clear()
-  const reloadedIntoSame = boundTo === null && session.get(SESSION_BOUND) === (incidentId ?? '')
-  if (!reloadedIntoSame) for (const k of session.keys()) if (k.startsWith(SESSION_PREFIX)) session.remove(k)
+  const reloadedIntoSame = boundTo === null && session.get(sessionBound()) === (incidentId ?? '')
+  if (!reloadedIntoSame) for (const k of session.keys()) if (k.startsWith(sessionPrefix())) session.remove(k)
   boundTo = incidentId
-  session.set(SESSION_BOUND, incidentId ?? '')
+  if (draftOwner) session.set(sessionBound(), incidentId ?? '')
 }
 
 /** Read a kept draft without subscribing (for seeding several `useState`s at once). */
 export function readDraft<T>(key: string, empty: T): T {
   const v = store.get(key)
   if (v !== undefined) return v as T
-  const raw = RELOADABLE(key) ? session.get(SESSION_PREFIX + key) : null
+  const raw = RELOADABLE(key) ? session.get(sessionPrefix() + key) : null
   if (raw == null) return empty
   try { return JSON.parse(raw) as T } catch { return empty }
 }
@@ -81,7 +99,7 @@ export function readDraft<T>(key: string, empty: T): T {
  *  17.11.2026): a form keeps anything else – the wizard's picked location – outside this module. */
 export function keepDraft<T>(key: string, value: T): void {
   store.set(key, value)
-  if (RELOADABLE(key)) session.set(SESSION_PREFIX + key, JSON.stringify(value))
+  if (draftOwner && RELOADABLE(key)) session.set(sessionPrefix() + key, JSON.stringify(value))
 }
 
 /**

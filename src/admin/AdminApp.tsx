@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuth } from '../lib/auth'
+import { DENIAL_CHANNEL, signOutOwed } from '../lib/signOutOwed'
 import { AdminShell } from './AdminShell'
 import { AdminUnlock } from './AdminUnlock'
 import { adminLogout, getAdminSession } from './adminAuth'
@@ -30,7 +31,15 @@ export default function AdminApp() {
         if (!alive) return
         setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated ? 'unlocked' : 'locked')
       })
-    return () => { alive = false }
+    // «Abmelden» in another tab (lib/auth) ends the Verwaltung too: ask again, so this one closes
+    const denials = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(DENIAL_CHANNEL)
+    if (denials) {
+      denials.onmessage = () => {
+        void getAdminSession().then((s) => s.authenticated, () => !signOutOwed())
+          .then((open) => { if (alive && !open) setGate((g) => (g === 'unlocked' ? 'locked' : g)) })
+      }
+    }
+    return () => { alive = false; denials?.close() }
   }, [])
 
   useEffect(() => {

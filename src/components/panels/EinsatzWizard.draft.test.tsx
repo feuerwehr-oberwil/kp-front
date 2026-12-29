@@ -5,7 +5,7 @@ import { appConfig } from '../../config/appConfig'
 import { ApiError } from '../../lib/api'
 import { Overlays } from '../../lib/ui'
 import { defuseAutofill } from '../../lib/typingField'
-import { clearAllDrafts, keepDraft, readDraft } from '../../lib/draftKeep'
+import { clearAllDrafts, keepDraft, readDraft, setDraftOwner } from '../../lib/draftKeep'
 import type { IncidentMeta } from '../../lib/incidents'
 
 // Sweep 09.11.2026, UX.5: an outside tap, a swipe or Esc closed the sheet and everything typed
@@ -35,6 +35,7 @@ vi.mock('./_shared', async (orig) => ({
 const { EinsatzWizard } = await import('./EinsatzWizard')
 const { createIncident, geocodeSearch, getIncident, listObjects, patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
+setDraftOwner('a')
 afterEach(() => { cleanup(); clearAllDrafts() })
 
 const open = (edit?: IncidentMeta) => render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
@@ -60,7 +61,7 @@ describe('«Einsatz eröffnen» closed by an outside tap', () => {
     fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
     fireEvent.change(adresse(), { target: { value: 'Hauptstrasse 12' } })
     first.unmount()
-    const stored = JSON.parse(sessionStorage.getItem('kp-draft:einsatz-wizard:new') ?? 'null') as Record<string, unknown>
+    const stored = JSON.parse(sessionStorage.getItem('kp-draft-of:a:einsatz-wizard:new') ?? 'null') as Record<string, unknown>
     expect(stored).toMatchObject({ title: 'Kellerbrand', address: 'Hauptstrasse 12' })
     expect(Object.keys(stored)).not.toContain('coord')
   })
@@ -98,10 +99,10 @@ describe('a new Einsatz whose create failed', () => {
   afterEach(() => { vi.useRealTimers(); vi.mocked(createIncident).mockReset() })
   /** a reload: only the browser's stored copy of the draft survives (Sol r1/r2 S2) */
   const reload = () => {
-    const stored = sessionStorage.getItem('kp-draft:einsatz-wizard:new')
+    const stored = sessionStorage.getItem('kp-draft-of:a:einsatz-wizard:new')
     if (!stored) throw new Error('missing wizard draft')
     clearAllDrafts()
-    sessionStorage.setItem('kp-draft:einsatz-wizard:new', stored)
+    sessionStorage.setItem('kp-draft-of:a:einsatz-wizard:new', stored)
   }
 
   it('retries with the Alarmierungszeit the first attempt sent', async () => {
@@ -142,7 +143,7 @@ describe('a new Einsatz whose create failed', () => {
     }
     expect(await press(1)).toEqual({})
     expect(vi.mocked(createIncident).mock.calls[0][0]).toMatchObject({ lng: 7.5 })
-    expect(sessionStorage.getItem('kp-draft:einsatz-wizard:new')).not.toContain('7.5')
+    expect(sessionStorage.getItem('kp-draft-of:a:einsatz-wizard:new')).not.toContain('7.5')
     expect(await press(2)).toEqual({})
     first.unmount() // closed and opened again, the page still there: the picked place is too
     const again = open()

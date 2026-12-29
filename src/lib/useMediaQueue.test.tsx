@@ -15,7 +15,8 @@ vi.mock('./mediaUrl', async (load) => ({ ...await load<typeof import('./mediaUrl
 import { ApiError } from './api'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { enqueueMedia, listMediaQueue, __resetMediaQueueForTests } from './mediaQueue'
-import { incidentLockName, tabLockAnswers } from './tabLock'
+import { incidentLockName } from './api/workspaceCacheOwner'
+import { tabLockAnswers } from './tabLock'
 import { useMediaQueue } from './useMediaQueue'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); state.store.clear(); __resetMediaQueueForTests() })
