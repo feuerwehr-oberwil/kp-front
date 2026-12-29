@@ -499,12 +499,13 @@ final class AppUITests: XCTestCase {
         await P.setAreas({ areas: { type: 'MultiPolygon', coordinates: square } })
         await new Promise((r) => setTimeout(r, 8000))
         const door = (await (await fetch('/crew')).text()).includes('id="root"')
-        return JSON.stringify({ state: await P.state(), sounds: (await P.sounds()).sounds, door })
+        const muted = (await P.setMuted({ muted: true })).muted && !(await P.setMuted({ muted: false })).muted
+        return JSON.stringify({ muted, state: await P.state(), sounds: (await P.sounds()).sounds, door })
         """
         app.launch()
         let said = app.staticTexts["probe"]
         XCTAssert(said.waitForExistence(timeout: 90))
-        for part in [#""inside":true"#, #""loud":false"#, #""id":"pager""#, #""door":true"#] { XCTAssert(said.label.contains(part), "\(part): \(said.label)") }
+        for part in [#""inside":true"#, #""muted":true"#, #""loud":false"#, #""id":"pager""#, #""door":true"#] { XCTAssert(said.label.contains(part), "\(part): \(said.label)") }
     }
 
     /// The swipe from the left edge steps back from a page to the one before; from the right edge nothing comes.

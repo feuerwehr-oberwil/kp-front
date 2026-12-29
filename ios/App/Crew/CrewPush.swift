@@ -64,9 +64,10 @@ struct CrewPush {
 
     func old(_ now: Date = Date()) -> Bool { ts.map { now.timeIntervalSince1970 - $0 > Self.fresh } ?? false }
 
-    /// Whether this push makes the alarm's tone. `known` = what this phone holds of the same alarm.
-    func rings(_ known: CrewAlarm?, now: Date = Date()) -> Bool {
-        guard !old(now) else { return false }
+    /// Whether this push makes the alarm's tone. `known` = what this phone holds of the same alarm; `muted` = the
+    /// member switched the alarms on this phone off.
+    func rings(_ known: CrewAlarm?, muted: Bool = false, now: Date = Date()) -> Bool {
+        guard !muted, !old(now) else { return false }
         // it came late: the alarm is over by a newer word
         if let known, known.kind == .standdown, known.rev > rev { return false }
         switch kind {

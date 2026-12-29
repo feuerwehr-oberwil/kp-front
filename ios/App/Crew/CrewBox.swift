@@ -27,8 +27,8 @@ struct CrewBox {
     struct Status: Codable { var available: Bool, at: Date, sent = false }
     /// `areas`: polygons as in GeoJSON; `inside`: the last sure answer
     struct Area: Codable { var areas: [[[[Double]]]], inside: Bool? }
-    /// `signedOut`: a push that still comes makes no tone (Notify)
-    struct Setup: Codable { var deviceId: String?, sound: String?, sentToken: String?, sentChecks: [String: Bool]?, signedOut = false }
+    /// `signedOut`: a push that still comes makes no tone (Notify). `muted`: the same, by the member's own switch
+    struct Setup: Codable { var deviceId: String?, sound: String?, sentToken: String?, sentChecks: [String: Bool]?, signedOut = false, muted: Bool? }
     private struct Receipt: Codable { var alarm_id: String, rev: Int, device_id: String, received_at: String, rang: Bool }
 
     /// Older than this, nobody waits for it any more.

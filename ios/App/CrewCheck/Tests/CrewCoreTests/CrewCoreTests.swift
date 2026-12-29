@@ -51,6 +51,11 @@ final class CrewPushTests: XCTestCase {
         XCTAssertFalse(push("alarm", rev: 9).rings(held(.standdown, rang: false), now: now), "over before it came")
     }
 
+    func testMutedPhoneIsQuiet() {
+        for kind in ["alarm", "test", "update"] { XCTAssertFalse(push(kind).rings(nil, muted: true, now: now), kind) }
+        XCTAssertTrue(push("update", rev: 11).rings(held(rang: false), now: now), "on again while the alarm still runs")
+    }
+
     func testUpdateRingsOnlyWhereNothingRang() {
         XCTAssertFalse(push("update", rev: 11).rings(held(), now: now))
         XCTAssertTrue(push("update", rev: 11).rings(nil, now: now))
@@ -125,11 +130,14 @@ final class CrewBoxTests: XCTestCase {
         XCTAssertEqual(box.alarms().count, CrewBox.keepsAlarms)
         XCTAssertNil(box.alarm("0"))
         // an answer that still waits outlives its place in the list
+        box.setup.muted = true
+        XCTAssertEqual(CrewBox(box.folder).setup.muted, true, "survives a restart")
         box.save(.init(alarmId: "3", answer: "coming", at: Date()))
         box.save(CrewAlarm(id: "new", rev: 1, kind: .alarm, text: .init(), receivedAt: now.addingTimeInterval(1000), rang: true))
         XCTAssertEqual(box.unsent().map(\.alarmId), ["3"])
         box.clear()
         XCTAssertTrue(box.alarms().isEmpty)
+        XCTAssertNil(box.setup.muted, "the next member starts with alarms")
         XCTAssertTrue(box.setup.signedOut)
         XCTAssertNil(box.setup.deviceId)
     }

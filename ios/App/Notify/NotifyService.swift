@@ -23,7 +23,9 @@ final class NotifyService: UNNotificationServiceExtension {
             return finish()
         }
 
-        let text = push.open(CrewSecrets.key), known = box.alarm(push.id), rings = push.rings(known)
+        let text = push.open(CrewSecrets.key), known = box.alarm(push.id), muted = setup.muted ?? false, rings = push.rings(known, muted: muted)
+        // iOS cannot drop a push: it goes to the list without a tone. Also when the time runs out further down
+        if muted { quiet() }
         write(push, text)
         if push.kind != .message {
             box.save(.after(push, text, rang: rings, known: known))

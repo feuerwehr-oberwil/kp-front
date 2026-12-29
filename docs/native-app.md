@@ -152,7 +152,10 @@ after that sign-in, nothing of it does: no question, no push, no Google, no plac
 
 - ⚠️ **In doubt it rings.** The push itself is a visible alarm with a tone. If the extension fails, iOS shows that one;
   if the text cannot be opened, it rings with «App öffnen». Quiet are only: a push older than 10 minutes, an update
-  after the alarm rang, a stand-down, the same push twice, a phone that signed out.
+  after the alarm rang, a stand-down, the same push twice, a phone that signed out, a phone whose member switched its alarms off.
+- **«Alarme auf diesem Telefon» off** (`setMuted`). It counts on the phone at once and stays until the member switches it on or
+  signs in anew. The station then leaves the phone out; a push that still comes goes to the list without a tone, because an
+  app cannot drop it. ⚠️ Switched on without a network, `registered` stays false until the station knows it.
 - **How loud.** With `KP_ALARM = "-push"` (project.pbxproj, Release) the alarm is *time-sensitive*: it passes a Focus that
   allows it, but ⚠️ **the ring switch on silent mutes it**, and `checks.loud` is false. When Apple has approved Critical
   Alerts for the App ID, `KP_ALARM = "-critical"` is the one line to change: it takes the other entitlements file, and

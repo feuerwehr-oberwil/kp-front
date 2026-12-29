@@ -14,7 +14,7 @@ import UserNotifications
 class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     let identifier = "CrewPhone"
     let jsName = "CrewPhone"
-    let pluginMethods: [CAPPluginMethod] = ["state", "register", "ask", "alarms", "answer", "sounds", "playSound", "stopSound", "chooseSound", "setAreas", "stop"]
+    let pluginMethods: [CAPPluginMethod] = ["state", "register", "ask", "alarms", "answer", "sounds", "playSound", "stopSound", "chooseSound", "setMuted", "setAreas", "stop"]
         .map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
     private static weak var current: CrewPhone?
     private static let box = CrewBox.shared
@@ -62,6 +62,7 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         CrewSender.shared.clear()
         CrewNotices.clear()
         box.clearPerson()
+        box.setup.muted = nil
         CrewSecrets.pass = pass
         checksMayHaveChanged()
     }
@@ -131,17 +132,18 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         guard box.active, let device = box.setup.deviceId else { return }
         if CrewSecrets.key == nil { CrewSecrets.key = CrewSecrets.newKey() }
         guard let key = CrewSecrets.key else { return }
-        let token = await pushToken(), checks = await checks()
+        let token = await pushToken(), checks = await checks(), muted = box.setup.muted ?? false
         // somebody may have signed out or in meanwhile
         guard box.active, box.setup.deviceId == device else { return }
         let plist = Bundle.main.infoDictionary ?? [:]
         let body: [String: Any] = [
-            "platform": "ios", "push_token": token ?? NSNull(), "payload_key": key.base64EncodedString(), "checks": checks,
+            "platform": "ios", "push_token": token ?? NSNull(), "payload_key": key.base64EncodedString(), "checks": checks, "muted": muted,
             "app_version": "\(plist["CFBundleShortVersionString"] ?? "")+\(plist["CFBundleVersion"] ?? "")",
         ]
         let answer = await CrewSender.shared.call("PUT", "/api/crew/devices/\(device)", (try? JSONSerialization.data(withJSONObject: body)) ?? Data())
         guard box.active, box.setup.deviceId == device else { return }
-        let taken = answer.map { (200..<300).contains($0.status) } ?? false
+        // switched again meanwhile: the next call is on its way, and only that one counts
+        let taken = answer.map { (200..<300).contains($0.status) } ?? false && box.setup.muted ?? false == muted
         box.setup.sentToken = taken ? token : nil
         box.setup.sentChecks = taken ? checks : nil
         tell("state")
@@ -219,7 +221,7 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         Task {
             let setup = Self.box.setup, area = Self.box.area, checks = await Self.checks()
             call.resolve([
-                "deviceId": setup.deviceId ?? "", "registered": setup.sentToken != nil, "checks": checks, "sound": setup.sound ?? CrewAlarm.sound,
+                "deviceId": setup.deviceId ?? "", "registered": setup.sentToken != nil, "muted": setup.muted ?? false, "checks": checks, "sound": setup.sound ?? CrewAlarm.sound,
                 "area": ["on": area != nil, "inside": area?.inside.map { $0 as Any } ?? NSNull()], "waiting": Self.box.unsent().count,
             ])
         }
@@ -293,6 +295,22 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
             Self.box.setup.sound = id
             Self.tell("state")
             call.resolve()
+        }
+    }
+
+    /// Counts on this phone at once. ⚠️ Switched on again, the phone gets no alarm until the station knows it: so long
+    /// `registered` is false, and the app tells the station again whenever it comes to the front.
+    @objc func setMuted(_ call: CAPPluginCall) {
+        guard let muted = call.getBool("muted") else { return call.reject("No answer", "failed") }
+        Task { @MainActor in
+            guard Self.box.active else { return call.reject("Not signed in", "denied") }
+            Self.box.setup.muted = muted
+            Self.box.setup.sentToken = nil
+            // the app may be left right after the tap
+            let time = UIApplication.shared.beginBackgroundTask(withName: "crew.mute")
+            await Self.register()
+            UIApplication.shared.endBackgroundTask(time)
+            self.answerState(call)
         }
     }
 
