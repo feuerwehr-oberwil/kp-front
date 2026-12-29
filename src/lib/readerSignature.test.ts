@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { signedPartOf } from './reportPdfDirect'
 import { sha256Hex } from './reportSignature'
 
 // The server puts the crew back that a Rapport link does not get, and must come to the hash that
 // was signed with all of them (backend/app/link_people.py · reader_scope). Both sides are tested
 // against one example, a Rapport as the tablet signs it: backend/tests/test_link_people.py.
+// the signed part prints the times of the station's own zone
+const tz = process.env.TZ
+process.env.TZ = 'Europe/Zurich'
+afterAll(() => { process.env.TZ = tz })
+
 const example = JSON.parse(readFileSync(new URL('../../backend/tests/data/reader_signature.json', import.meta.url), 'utf-8')) as {
   roster: { id: string; name: string }[]
   recorded: string[]
