@@ -198,7 +198,7 @@
 @media (max-width: 900px) {
   .alarm { height: auto; min-height: 100%; grid-template: auto auto auto / minmax(0, 1fr); }
   .maps { flex-direction: column; }
-  .map { flex: none; height: 45vh; }
+  .map { flex: none; height: 28vh; }
   .wall { overflow: auto; }
   .waiting, .two { grid-template: none; }
   .two { height: auto; }
