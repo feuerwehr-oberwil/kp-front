@@ -57,7 +57,6 @@ export const linksCopy = {
     routeSource: 'Route: OpenStreetMap, ohne Sperrungen',
     noMap: 'Karte nicht verfügbar',
     restarting: 'Anzeige startet neu …',
-    idle: 'Kein laufender Einsatz',
     stillOpen: 'Noch offen in KP Front: {names}',
     feedLost: 'Keine Verbindung zu {source} seit {time}',
     feedNever: 'Keine Verbindung zu {source}',

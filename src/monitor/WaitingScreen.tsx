@@ -93,7 +93,7 @@ export function WaitingScreen({ data, open, now, stale, terminal }: {
   const { events, news, feed } = data
   const path = data.alarm_path && data.alarm_path.state !== 'ok' ? data.alarm_path : null
   const lost = feed && !feed.ok ? feed : null
-  // no green tick beside a warning that alarms may not arrive, or that this is not current
+  // nothing warns: alarms arrive here and this is current
   const fine = !stale && !lost && path?.state !== 'down' && path?.state !== 'unknown'
   // a warning takes the place of the page or the weather, and so does «not current»
   const embed = !path && !stale ? data.embed : null
@@ -108,13 +108,13 @@ export function WaitingScreen({ data, open, now, stale, terminal }: {
           <p className={s.brigade}>{terminal ? `${deploymentName()} · ${appConfig.copy.standingLink.terminalKicker}` : deploymentName()}</p>
           <p className={s.clock}>{formatTime(clock)}</p>
           <p className={s.date}>{formatDate(clock, DAY)}</p>
-          {(fine || lost || open.length > 0) && (
+          {(lost || open.length > 0) && (
             <p className={cx(s.state, !fine && s.bad)} role="status">
               <Icon id={fine ? 'check' : 'warn'} />
               {lost ? lost.last_success
                 ? fillTemplate(C.feedLost, { source: lost.source, time: fmtWhen(lost.last_success, { todayShort: true, now: clock }) })
                 : fillTemplate(C.feedNever, { source: lost.source })
-                : open.length > 0 ? fillTemplate(C.stillOpen, { names: open.map((a) => a.title).join(', ') }) : C.idle}
+                : fillTemplate(C.stillOpen, { names: open.map((a) => a.title).join(', ') })}
             </p>
           )}
           {/* a promise, so only while nothing says that alarms may not arrive */}
