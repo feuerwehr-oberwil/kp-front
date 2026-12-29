@@ -40,7 +40,8 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.findByName('upload')
-            minifyEnabled false
+            // R8, code only. ⚠️ Not shrinkResources: the alarm sounds are named only as text, and it drops them.
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

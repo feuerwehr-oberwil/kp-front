@@ -57,8 +57,11 @@ NATIVE = {"libsqliteJni.so", "libdatastore_shared_counter.so"}
 # The alarm of the Überwachung and the five of the crew (src/assets/crew-sounds).
 SOUNDS = 6
 
-# Above this, Google Play wants the code optimised with R8 from 15.02.2027 on (answer/18852573). It is off here.
-DEX_LIMIT = 10_000_000
+# Above this, Google Play wants the code optimised with R8 from 15.02.2027 on (answer/18852573). With R8 it is about 2 MB:
+# much more means that R8 did not run.
+DEX_LIMIT = 5_000_000
+# In the bundle: Google Play turns the names of a crash report back with it (docs/native-release.md › R8).
+MAPPING = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
 
 problems: list[str] = []
 
@@ -136,11 +139,11 @@ def check_files(archive: Path, assets: str) -> None:
     with zipfile.ZipFile(archive) as z:
         names = z.namelist()
         dex = sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
-        expect(dex < DEX_LIMIT, f"{archive.name}: {dex / 1e6:.1f} MB of DEX code, over Google Play's limit without R8")
+        expect(dex < DEX_LIMIT, f"{archive.name}: {dex / 1e6:.1f} MB of DEX code: R8 did not run")
         web = f"{assets}public/"
         expect(f"{web}index.html" in names, f"{archive.name}: no web code inside")
         expect(f"{web}sw.js" in names, f"{archive.name}: no service worker inside")
-        expect(not [n for n in names if n.endswith((".map", ".gz", ".br"))], f"{archive.name}: source maps or compressed twins inside")
+        expect(not [n for n in names if n.endswith((".map", ".gz", ".br")) and n != MAPPING], f"{archive.name}: source maps or compressed twins inside")
         for name in (n for n in names if n.endswith(".so")):
             expect(name.rsplit("/", 1)[1] in NATIVE, f"{archive.name}: a native library nobody explained: {name}")
             expect(page_size(z.read(name)) >= 16384, f"{archive.name}: {name} is not built for 16 KB pages")
@@ -172,6 +175,7 @@ def main() -> None:
 
     with zipfile.ZipFile(aab) as z:
         expect([n for n in z.namelist() if n.startswith("META-INF/") and n.endswith((".RSA", ".EC"))], "the bundle is not signed")
+        expect(MAPPING in z.namelist(), "no mapping file inside: nobody could read a crash report")
 
     for problem in problems:
         print(f"✗ {problem}")
