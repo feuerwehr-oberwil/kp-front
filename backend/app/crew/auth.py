@@ -179,7 +179,9 @@ async def redeem(db: AsyncSession, request: Request, response: Response, invite:
             .execution_options(synchronize_session=False)
         )
     ).scalar_one_or_none()
-    if person_id is None:
+    # Locked against the write that takes them off the roster: it must find this session.
+    on_roster = select(Personnel.id).where(Personnel.id == person_id, Personnel.is_active.is_(True))
+    if (await db.execute(on_roster.with_for_update(read=True))).scalar_one_or_none() is None:
         raise _bad_invite
     secret = secrets.token_urlsafe(32)
     session = CrewSession(person_id=person_id, token_hash=hash_secret(secret), expires_at=now + SESSION_TTL)

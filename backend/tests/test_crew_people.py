@@ -3,11 +3,13 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import select
 
 from app import connector_state, scheduler
 from app.crew import mail, people, snapshots
+from app.crew.auth import mint_invite
 from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
 from tests.crew_support import (
     FIXTURES,
@@ -82,6 +84,19 @@ async def test_a_person_joins_the_groups_with_the_roster(station, db_session):
         ({"groups": b"{"}, "not valid"),
         ({"groups": []}, "held"),
         ({"groups": [group("ag1", "1", "2"), group("ag2"), group("officers", "3", kind="function")]}, "held"),
+        # 1 of 6 memberships is below the limit, but the group is gone
+        ({"groups": [group("ag1", "1", "2"), group("ag2", "2", "3", "99")]}, "held"),
+        # a group of people nobody on the roster is
+        (
+            {
+                "groups": [
+                    group("ag1", "1", "2"),
+                    group("ag2", "2", "3", "99"),
+                    group("officers", "77", kind="function"),
+                ]
+            },
+            "held",
+        ),
         ({"groups": [group("ag1", "1"), group("ag2", "2", "3", "99"), group("officers")]}, "held"),
         ({"at": datetime(2020, 1, 1, tzinfo=UTC), "groups": [group("ag1", "1", "2")]}, "older"),
         ({"at": datetime.now(UTC) + timedelta(days=2), "groups": [group("ag1", "1", "2")]}, "future"),
@@ -99,6 +114,49 @@ async def test_a_broken_or_short_file_changes_nothing(station, db_session, tmp_p
     assert await _groups(db_session) == groups and await people.emails(db_session) == mails
     state = (await connector_state.states(db_session, (snapshots.CONNECTOR,)))[snapshots.CONNECTOR]
     assert why in state["lastError"] and state["lastSuccess"]
+
+
+async def test_a_file_of_another_publisher_does_not_empty_the_groups(station, db_session, tmp_path):
+    before = await _groups(db_session)
+    publish(
+        tmp_path, groups=[group("ag1", "1", "2"), group("ag2", "2", "3", "99"), group("officers", "3", kind="function")]
+    )
+    doc = json.loads((tmp_path / "groups.json").read_text())
+    publish(tmp_path, groups=json.dumps({**doc, "provider": "anderswo"}).encode())
+    assert (await snapshots.run(db_session))["groups"]["state"] == "held"
+    assert await _groups(db_session) == before
+
+
+@pytest.mark.parametrize(
+    ("target", "taken"),
+    [
+        ("https://data.example.org/station/v2/groups.json", True),
+        ("https://evil.example.org/station/groups.json", False),
+        ("http://data.example.org/station/groups.json", False),
+        ("https://data.example.org/other/groups.json", False),
+        ("https://data.example.org/station/%2e%2e/other/groups.json", False),
+        ("https://data.example.org/station-old/groups.json", False),
+    ],
+)
+async def test_a_station_file_never_redirects_out_of_its_folder(
+    client, db_session, tmp_path, monkeypatch, target, taken
+):
+    await switch_on(db_session)
+    await person(db_session, "Muster Anna", "1")
+    publish(tmp_path, groups=[group("ag1", "1")])
+    got: list[str] = []
+
+    async def _handle(self, request: httpx.Request) -> httpx.Response:
+        got.append(str(request.url))
+        if request.url.path == "/station/groups.json" and len(got) == 2:
+            return httpx.Response(302, headers={"location": target}, request=request)
+        name = request.url.path.rsplit("/", 1)[1]
+        return httpx.Response(200, content=(tmp_path / name).read_bytes(), request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _handle)
+    await set_key(db_session, "station_index_source", "https://data.example.org/station/index.json")
+    state = (await snapshots.run(db_session))["groups"]["state"]
+    assert (state == "applied", len(got)) == ((True, 3) if taken else (False, 2))
 
 
 async def test_the_reader_takes_an_exporters_files_as_they_are(client, db_session, tmp_path):
@@ -283,6 +341,22 @@ async def test_a_dead_token_goes_and_a_newer_one_stays(station, client, db_sessi
     assert (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"] == []
 
 
+async def test_the_directory_leaves_out_a_phone_whose_session_is_over(station, client, db_session, editor):
+    await set_key(db_session)
+    member = await sign_in(db_session, station["anna"])
+    await member.put("/api/crew/devices/phone-0001", json=device())
+    session = (await db_session.execute(select(CrewSession))).scalar_one()
+    session.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    assert (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"] == []
+    await login(client, editor)
+    anna = next(m for m in (await client.get("/api/crew/members")).json() if m["name"] == "Muster Anna")
+    assert anna["devices"] == [] and anna["phone_ready"] is False
+    # and they are invited with everybody who has no phone
+    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
+    assert "Muster Anna" in [m["name"] for m in made]
+
+
 # --- the operator -----------------------------------------------------------------------------
 
 
@@ -320,3 +394,35 @@ async def test_inviting_everybody_skips_who_has_a_phone_and_uses_the_mail_way(
     for body in ({}, {"person_id": str(station["beat"].id), "all_without_phone": True}):
         assert (await client.post("/api/crew/invites", json=body)).status_code == 422
     assert len((await db_session.execute(select(CrewSession.id))).all()) == 1
+
+
+async def test_the_operator_ends_a_lost_phone_or_all_of_them(station, client, db_session, editor):
+    await set_key(db_session)
+    lost, kept = await sign_in(db_session, station["anna"]), await sign_in(db_session, station["anna"])
+    beat = await sign_in(db_session, station["beat"])
+    for n, who in enumerate((lost, kept, beat)):
+        assert (await who.put(f"/api/crew/devices/phone-000{n}", json=device())).status_code == 200
+    unused = await mint_invite(db_session, station["anna"].id)
+    await db_session.commit()
+    path = f"/api/crew/members/{station['anna'].id}/phones"
+
+    async def _phones() -> list[str]:
+        return [
+            d["device_id"] for d in (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"]
+        ]
+
+    assert (await kept.delete(f"{path}/phone-0000")).status_code == 401  # a member is no operator
+    await login(client, editor)
+    assert (await client.delete(f"{path}/phone-0002")).status_code == 404  # somebody else's
+    assert (await client.delete(f"{path}/phone-0000")).status_code == 204
+    assert (await lost.get("/api/crew/me")).status_code == 401
+    assert (await lost.put("/api/crew/devices/phone-0000", json=device())).status_code == 401
+    assert (await kept.get("/api/crew/me")).status_code == 200
+    assert await _phones() == ["phone-0001", "phone-0002"]
+    assert (await lost.post("/api/crew/session", json={"invite": unused})).status_code == 401
+
+    # a browser that is signed in without a phone goes too
+    page = await sign_in(db_session, station["anna"])
+    assert (await client.delete(path)).status_code == 204
+    assert [(await who.get("/api/crew/me")).status_code for who in (kept, page, beat)] == [401, 401, 200]
+    assert await _phones() == ["phone-0002"]

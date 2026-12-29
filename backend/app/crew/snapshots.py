@@ -5,26 +5,30 @@ shared with KP Rück, so the versions this module reads are checked here.
 
 A bad file changes nothing. The last good one stays when the new one cannot be read, does not
 validate, is incomplete, is older than the last or comes from the future – and when it is short:
-it would take away more than ``roster.snapshotMaxDeactivatePct`` of what is there, or empty a group.
+it would take away more than ``roster.snapshotMaxDeactivatePct`` of what is there, or a whole group.
 A short file waits for a person (``force``, POST /api/crew/sync).
 """
 
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import connector_state, station_index
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
+from ..models import Personnel, PersonnelExternalIdentity
 from ..personnel import RosterUnreadableError
 from ..roster_snapshot import ProviderKey
 from ..roster_snapshot_ingest import FUTURE_TOLERANCE_MIN, deactivation_limit, digest
 from ..roster_snapshot_sync import roster_policy
+from . import source
 from .models import CrewSnapshot
 
 logger = logging.getLogger(__name__)
@@ -92,10 +96,15 @@ def _contacts(doc: dict[str, Any], _now: datetime) -> set[str]:
     return {p["external_id"] for p in doc["people"]}
 
 
-def _emptied_group(old: dict[str, Any], new: dict[str, Any]) -> str | None:
-    had = {g["key"] for g in old["groups"] if g["members"]}
-    empty = next((g["key"] for g in new["groups"] if g["key"] in had and not g["members"]), None)
-    return f"group {empty!r} would have nobody" if empty else None
+def _lost_group(old: dict[str, Any], new: dict[str, Any], old_ids: set[str], new_ids: set[str]) -> str | None:
+    """A group that is gone, or whose members in the file are nobody on the roster any more."""
+    members = {g["key"]: new_ids.intersection(g["members"]) for g in new["groups"]}
+    for group in old["groups"]:
+        if group["key"] not in members:
+            return f"group {group['key']!r} is not in the file"
+        if old_ids.intersection(group["members"]) and not members[group["key"]]:
+            return f"group {group['key']!r} would have nobody"
+    return None
 
 
 @dataclass(frozen=True)
@@ -105,12 +114,13 @@ class Kind:
     schema: str
     #: what must not disappear in number
     items: Callable[[dict[str, Any], datetime], set[str]]
-    #: a further reason to hold a file back
-    hold: Callable[[dict[str, Any], dict[str, Any]], str | None] = lambda _old, _new: None
+    #: A further reason to hold a file back. The sets are the ids of people on the roster, by the
+    #: old and by the new file's publisher.
+    hold: Callable[[dict[str, Any], dict[str, Any], set[str], set[str]], str | None] = lambda *_: None
 
 
 KINDS: dict[str, Kind] = {
-    "groups": Kind(GroupsSnapshot, "groups-snapshot/1", _memberships, _emptied_group),
+    "groups": Kind(GroupsSnapshot, "groups-snapshot/1", _memberships, _lost_group),
     "contacts": Kind(ContactsSnapshot, "contacts-snapshot/1", _contacts),
 }
 
@@ -133,7 +143,19 @@ def parse(kind: str, raw: bytes) -> _Snapshot:
         raise SnapshotRefusedError(f"{kind} file is not valid at {where}: {first['type']}") from None
 
 
-def check(kind: str, old: CrewSnapshot | None, new: _Snapshot, *, now: datetime, max_pct: int, force: bool) -> None:
+async def by_external_id(db: AsyncSession, provider: str) -> dict[str, uuid.UUID]:
+    """The active people one publisher knows, by its own id."""
+    rows = await db.execute(
+        select(PersonnelExternalIdentity.external_id, Personnel.id)
+        .join(Personnel, Personnel.id == PersonnelExternalIdentity.personnel_id)
+        .where(PersonnelExternalIdentity.provider == provider, Personnel.is_active.is_(True))
+    )
+    return dict(rows.tuples().all())
+
+
+async def check(
+    db: AsyncSession, kind: str, old: CrewSnapshot | None, new: _Snapshot, *, now: datetime, max_pct: int, force: bool
+) -> None:
     """Raise when ``new`` must not replace ``old``. ``force`` releases a short or an older file only."""
     if new.generated_at > now + timedelta(minutes=FUTURE_TOLERANCE_MIN):
         raise SnapshotRefusedError(f"{kind} file is from the future – check the publisher's clock")
@@ -146,7 +168,8 @@ def check(kind: str, old: CrewSnapshot | None, new: _Snapshot, *, now: datetime,
     lost = len(before - KINDS[kind].items(doc, now))
     if lost and (lost == len(before) or lost > deactivation_limit(len(before), max_pct)):
         raise SnapshotRefusedError(f"held: {kind} file would remove {lost} of {len(before)} entries", held=True)
-    if reason := KINDS[kind].hold(old.doc, doc):
+    old_ids, new_ids = [set(await by_external_id(db, p)) for p in (old.provider, new.provider)]
+    if reason := KINDS[kind].hold(old.doc, doc, old_ids, new_ids):
         raise SnapshotRefusedError(f"held: {reason}", held=True)
 
 
@@ -173,11 +196,15 @@ async def _take(
     if old is not None and old.sha256 == entry.sha256:
         return {"state": "unchanged"}
     raw = await station_index.read_kind(
-        credential("station_index_source"), index, kind, credential("station_index_token") or None
+        credential("station_index_source"),
+        index,
+        kind,
+        credential("station_index_token") or None,
+        transport=source.transport(),
     )
     assert raw is not None  # noqa: S101 – the index lists the kind
     new = parse(kind, raw)
-    check(kind, old, new, now=datetime.now(UTC), max_pct=max_pct, force=force)
+    await check(db, kind, old, new, now=datetime.now(UTC), max_pct=max_pct, force=force)
     row = old or CrewSnapshot(kind=kind)
     row.provider, row.generated_at, row.sha256 = new.provider, new.generated_at, digest(raw)
     row.doc = new.model_dump(mode="json", by_alias=True)
@@ -198,7 +225,9 @@ async def run(db: AsyncSession, *, force: bool = False) -> dict[str, Any]:
         if isinstance(policy, RosterUnreadableError):
             raise policy
         index, _sha = await station_index.read_index(
-            credential("station_index_source"), credential("station_index_token") or None
+            credential("station_index_source"),
+            credential("station_index_token") or None,
+            transport=source.transport(),
         )
         for kind in KINDS:
             try:
