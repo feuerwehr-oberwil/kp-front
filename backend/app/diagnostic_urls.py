@@ -9,7 +9,7 @@ import re
 _SECRET_QUERY_PARAM = re.compile(
     r"(?i)([?&](?:accesskey|access_key|api_key|apikey|key|secret|token|t|password|passwd|pwd))=[^&\s'\"]*"
 )
-_SECRET_LINK_PATH = re.compile(r"(/(?:e|l)/)[^/?#\s'\"]+")
+_SECRET_LINK_PATH = re.compile(r"(/(?:e|l|crew/calendar)/)[^/?#\s'\"]+")
 
 
 def redact_url_credentials(value: str) -> str:

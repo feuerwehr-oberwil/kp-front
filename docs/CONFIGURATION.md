@@ -1498,10 +1498,10 @@ the builder script are byte-identical in both repositories.
   `index.json` atomically – last, so the checksums are the files' final ones. fwo-admin, an HR
   export or a cron job all end with that one step.
 
-#### `groups` and `contacts` – read by the crew module
+#### `groups`, `contacts` and `agenda` – read by the crew module
 
 With `crew.enabled` KP Front also reads `groups` (`groups-snapshot/1`) and `contacts`
-(`contacts-snapshot/1`) from the index: [`crew.md`](crew.md#the-stations-files). They write no
+(`contacts-snapshot/1`) and `agenda` (`agenda-snapshot/1`) from the index: [`crew.md`](crew.md#the-stations-files). They write no
 station configuration; `alarms.groups` stays as it is. The status card and KP Rück still name them
 «not read by this version».
 
@@ -1648,7 +1648,9 @@ and locks the field – see the rule above).
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
 | 🔐 `CREW_SENDER_KEY` | the bearer key with which the program that sends the alarms reads the crew directory ([`crew.md`](crew.md)); ≥ 24 characters, write-only, no `Settings` field. Unset = the sender routes answer 403 |
 | 🔐 `CREW_ANSWERS_KEY` | the bearer key of a program that only reads who comes to a crew alarm; ≥ 24 characters, write-only. The sender's key works there too |
-| `CREW_DISPATCH_URL`, 🔐 `CREW_DISPATCH_KEY` | the sender's address for alarms by hand and test alarms, and its key (≥ 24 characters, write-only). `https://` only; `http://localhost` in development. Unset = both answer 503 |
+| 🔐 `CREW_MESSAGES_KEY` | the bearer key of a program that writes messages to the crew and reads the answers to its own; ≥ 24 characters, write-only |
+| 🔐 `CREW_NOTICES_KEY` | the bearer key of a program that only writes notices to the crew, without a question, and reads nothing; ≥ 24 characters, write-only |
+| `CREW_DISPATCH_URL`, 🔐 `CREW_DISPATCH_KEY` | the sender's address for alarms by hand, messages and test alarms, and its key (≥ 24 characters, write-only). `https://` only; `http://localhost` in development. Unset = both answer 503 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
 | 🔐 `STATION_INDEX_SOURCE`, `STATION_INDEX_TOKEN` | the station index ([§4d](#4d-the-station-index--one-address-for-all-station-data)): the address or absolute path of the station's `index.json`, plus an optional bearer token sent only over https (to the index and its same-host siblings). When the index lists a roster it replaces the direct roster source below. No `Settings` fields; the source is readable, the token write-only. Unset = nothing fetched |
 | 🔐 `ROSTER_SNAPSHOT_SOURCE`, `ROSTER_SNAPSHOT_TOKEN` | the station's published roster file ([§4c](#4c-snapshot--a-roster-file-somebody-else-publishes)): an `https://` address (plain `http://` only on the station's own network) or an absolute path on the server, plus an optional bearer token sent only over https. No `Settings` fields (read off the environment, normally set in the browser); the source is readable, the token write-only. Unset = nothing fetched |

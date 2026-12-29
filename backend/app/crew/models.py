@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     String,
     Text,
+    UniqueConstraint,
     delete,
     exists,
     func,
@@ -219,8 +220,58 @@ class CrewAbsence(Base):
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class CrewCalendar(Base):
+    """A member's calendar address. Only the hash of its secret is stored; a new one replaces it."""
+
+    __tablename__ = "crew_calendars"
+
+    person_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _person_fk(), primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class CrewMessage(Base):
+    """A message to some people, with or without a question. Written by an officer or a program."""
+
+    __tablename__ = "crew_messages"
+    __table_args__ = (UniqueConstraint("program", "external_ref"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    #: crew/auth.py · Program; None = an officer wrote it
+    program: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: the program's own id
+    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("personnel.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    #: what one can choose; empty = no question
+    choices: Mapped[list] = mapped_column(JSONB, nullable=False)
+    answer_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: ids the program gave that nobody had, for a call that comes again
+    unknown: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+
+class CrewMessagePerson(Base):
+    """One person a message went to: whether they read it and what they chose. Set when it is
+    written, so who joins a group later does not get its old messages."""
+
+    __tablename__ = "crew_message_people"
+
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crew_messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    person_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _person_fk(), primary_key=True, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    choice: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 #: What signs a person in or reads their data without a session. It ends with a lost phone too.
-PERSONAL_SECRETS = (CrewInvite,)
+PERSONAL_SECRETS = (CrewInvite, CrewCalendar)
 
 
 def sign_out_who_left(_mapper: Any, connection: "Connection", person: "Personnel") -> None:

@@ -5398,6 +5398,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Events */
+        get: operations["my_events_api_crew_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/events/{uid}/attachments/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Attachment */
+        get: operations["my_attachment_api_crew_events__uid__attachments__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/calendar-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Calendar
+         * @description A new address for this member's calendar. The one before stops working.
+         */
+        post: operations["new_calendar_api_crew_calendar_token_post"];
+        /**
+         * No Calendar
+         * @description Switch this member's calendar address off. There is no new one.
+         */
+        delete: operations["no_calendar_api_crew_calendar_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/calendar/{token}.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar File */
+        get: operations["calendar_file_api_crew_calendar__token__ics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Messages */
+        get: operations["my_messages_api_crew_messages_get"];
+        put?: never;
+        /** Write Message */
+        post: operations["write_message_api_crew_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/messages/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Message Groups
+         * @description The groups a message can go to.
+         */
+        get: operations["message_groups_api_crew_messages_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/dispatch/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dispatch Groups
+         * @description The groups an alarm by hand can go to.
+         */
+        get: operations["dispatch_groups_api_crew_dispatch_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/messages/{message_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Message Answers
+         * @description An officer gives the message's id, a program its own ``external_ref``.
+         */
+        get: operations["message_answers_api_crew_messages__message_id__answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/messages/{message_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Choice */
+        put: operations["put_choice_api_crew_messages__message_id__answer_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/messages/{message_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Read */
+        put: operations["put_read_api_crew_messages__message_id__read_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manifest.webmanifest": {
         parameters: {
             query?: never;
@@ -6364,6 +6551,11 @@ export interface components {
             /** East */
             east: number;
         };
+        /** CalendarOut */
+        CalendarOut: {
+            /** Url */
+            url: string;
+        };
         /**
          * CapturePersonOut
          * @description One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.
@@ -6447,6 +6639,29 @@ export interface components {
             battery?: boolean | null;
             /** Location */
             location?: boolean | null;
+        };
+        /** ChoiceIn */
+        ChoiceIn: {
+            /** Choice */
+            choice: string;
+        };
+        /** ChosenPerson */
+        ChosenPerson: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** External Id */
+            external_id: string | null;
+            /** Name */
+            name: string;
+            /** Read */
+            read: boolean;
+            /** Choice */
+            choice: string | null;
+            /** Answered At */
+            answered_at: string | null;
         };
         /**
          * ClientError
@@ -7159,40 +7374,6 @@ export interface components {
             } | null;
             /** Occurred At */
             occurred_at?: string | null;
-        };
-        /** EventOut */
-        EventOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Seq */
-            seq: number;
-            /**
-             * Occurred At
-             * Format: date-time
-             */
-            occurred_at: string;
-            /**
-             * Recorded At
-             * Format: date-time
-             */
-            recorded_at: string;
-            /** Source */
-            source: string;
-            /** User Id */
-            user_id?: string | null;
-            /** Op Type */
-            op_type: string;
-            /** Payload Json */
-            payload_json?: {
-                [key: string]: unknown;
-            } | null;
-            /** Prev Hash */
-            prev_hash?: string | null;
-            /** Hash */
-            hash: string;
         };
         /**
          * ExpectedMode
@@ -8235,6 +8416,12 @@ export interface components {
             status: components["schemas"]["StatusOut"];
             /** Alarms Open */
             alarms_open: components["schemas"]["app__crew__schemas__AlarmOut"][];
+            /** Next Events */
+            next_events: components["schemas"]["app__crew__schemas__EventOut"][];
+            /** Messages */
+            messages: components["schemas"]["MessageOut"][];
+            /** Has Calendar */
+            has_calendar: boolean;
             /** Home Area Version */
             home_area_version: string | null;
         };
@@ -8270,6 +8457,93 @@ export interface components {
             last_contact_at: string | null;
             /** Devices */
             devices: components["schemas"]["DeviceOut"][];
+        };
+        /** MessageAnswersOut */
+        MessageAnswersOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** External Ref */
+            external_ref: string | null;
+            /** Title */
+            title: string;
+            /** Choices */
+            choices: string[];
+            /** Answer Until */
+            answer_until: string | null;
+            /** People */
+            people: components["schemas"]["ChosenPerson"][];
+        };
+        /**
+         * MessageIn
+         * @description An officer gives ``group_keys``; a program also ``external_ref`` and may name people.
+         */
+        MessageIn: {
+            /** External Ref */
+            external_ref?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+            /** Group Keys */
+            group_keys?: string[];
+            /** Person External Ids */
+            person_external_ids?: string[];
+            /** Choices */
+            choices?: string[];
+            /** Answer Until */
+            answer_until?: string | null;
+            /**
+             * Quiet
+             * @default false
+             */
+            quiet?: boolean;
+        };
+        /** MessageOut */
+        MessageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Author */
+            author: string | null;
+            /** Mine */
+            mine: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Choices */
+            choices: string[];
+            /** Answer Until */
+            answer_until: string | null;
+            /** Read */
+            read: boolean;
+            /** My Choice */
+            my_choice: string | null;
+        };
+        /** MessageSentOut */
+        MessageSentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Recipients */
+            recipients: number;
+            /** Unknown */
+            unknown: string[];
         };
         /**
          * MilestoneGroup
@@ -11479,6 +11753,19 @@ export interface components {
                 [key: string]: components["schemas"]["RosterMatch"];
             };
         };
+        /** TargetGroup */
+        TargetGroup: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Short */
+            short: string | null;
+            /** Kind */
+            kind: string;
+            /** People */
+            people: number;
+        };
         /**
          * TerminalSessionIn
          * @description The poll's body — no token (the device cookie is the credential), only the incident the
@@ -11993,6 +12280,35 @@ export interface components {
             /** Next Group */
             next_group: string | null;
         };
+        /** EventOut */
+        app__crew__schemas__EventOut: {
+            /** Uid */
+            uid: string;
+            /** Title */
+            title: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** All Day */
+            all_day: boolean;
+            /** Place */
+            place: string;
+            /** Text */
+            text: string;
+            /** Cancelled */
+            cancelled: boolean;
+            /** Note */
+            note: string | null;
+            /** Attachments */
+            attachments: string[];
+        };
         app__routing__LngLat: [
             number,
             number
@@ -12006,6 +12322,40 @@ export interface components {
             incident_id: string;
             /** Created */
             created: boolean;
+        };
+        /** EventOut */
+        app__schemas__EventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Source */
+            source: string;
+            /** User Id */
+            user_id?: string | null;
+            /** Op Type */
+            op_type: string;
+            /** Payload Json */
+            payload_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Prev Hash */
+            prev_hash?: string | null;
+            /** Hash */
+            hash: string;
         };
     };
     responses: never;
@@ -18086,7 +18436,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOut"][];
+                    "application/json": components["schemas"]["app__schemas__EventOut"][];
                 };
             };
             /** @description Validation Error */
@@ -18123,7 +18473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOut"][];
+                    "application/json": components["schemas"]["app__schemas__EventOut"][];
                 };
             };
             /** @description Validation Error */
@@ -21873,6 +22223,392 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AnswersOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_events_api_crew_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__crew__schemas__EventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_attachment_api_crew_events__uid__attachments__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+                name: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_calendar_api_crew_calendar_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    no_calendar_api_crew_calendar_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calendar_file_api_crew_calendar__token__ics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_messages_api_crew_messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_message_api_crew_messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageSentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    message_groups_api_crew_messages_groups_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetGroup"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispatch_groups_api_crew_dispatch_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetGroup"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    message_answers_api_crew_messages__message_id__answers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                message_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageAnswersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_choice_api_crew_messages__message_id__answer_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_read_api_crew_messages__message_id__read_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

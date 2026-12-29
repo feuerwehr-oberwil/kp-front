@@ -789,7 +789,7 @@ async def _crew_tick() -> None:
 
     Registered unconditionally and a no-op while ``crew.enabled`` is off, without a query."""
     from .credentials import load as load_credentials
-    from .crew import alarms, auth, availability, people, snapshots
+    from .crew import alarms, auth, availability, messages, people, snapshots
 
     if not auth.maybe_on:
         return
@@ -800,6 +800,7 @@ async def _crew_tick() -> None:
             await people.clean_up(db)
             await alarms.prune(db)
             await availability.prune(db)
+            await messages.prune(db)
             await db.commit()
             await snapshots.complete(db)
             await db.commit()

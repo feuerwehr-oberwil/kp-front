@@ -53,6 +53,7 @@ async def station(client, db_session, tmp_path):
     assert {k: v["state"] for k, v in (await snapshots.run(db_session)).items()} == {
         "groups": "applied",
         "contacts": "applied",
+        "agenda": "not_listed",
     }
     return crew
 
@@ -185,7 +186,8 @@ async def test_the_reader_takes_an_exporters_files_as_they_are(client, db_sessio
     crew = {str(n): await person(db_session, f"Muster {n}", str(n)) for n in range(1, 10)}
     files = {k: (FIXTURES / f"{k}.json").read_bytes() for k in ("groups", "contacts")}
     await set_key(db_session, "station_index_source", publish(tmp_path, **files))
-    assert {v["state"] for v in (await snapshots.run(db_session)).values()} == {"applied"}
+    states = await snapshots.run(db_session)
+    assert [states[k]["state"] for k in files] == ["applied", "applied"]
     groups = {g.key: g for g in await people.groups(db_session)}
     assert groups["group-1"].codes == ["code-1"] and groups["group-3"].codes == []
     assert groups["group-1"].short == "Gr. 1" and groups["drivers"].short is None

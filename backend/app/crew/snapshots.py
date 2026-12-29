@@ -1,4 +1,4 @@
-"""The station files the crew module reads through the station index: alarm groups and contacts.
+"""The station files the crew module reads through the station index: alarm groups, contacts and Termine.
 
 The index, the token and the checksum rule are ``app.station_index``'s. ``KNOWN_KINDS`` there is
 shared with KP Rück, so the versions this module reads are checked here.
@@ -15,10 +15,10 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +38,9 @@ logger = logging.getLogger(__name__)
 
 #: The ``connector_states`` row of these files; ``detail`` has one entry per kind.
 CONNECTOR = "crew_data"
+
+#: the time stamp of a calendar without a file
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class _Snapshot(BaseModel):
@@ -95,6 +98,59 @@ class ContactsSnapshot(_Snapshot):
 Who = dict[str, uuid.UUID]
 
 
+class Attachment(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    #: relative to the index's folder, like a ``path`` in the index
+    url_path: str = Field(max_length=300, pattern=r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("url_path")
+    @classmethod
+    def _inside(cls, v: str) -> str:
+        if {".", ".."} & set(v.split("/")):
+            raise ValueError("url_path leaves the folder")
+        return v
+
+
+class Note(BaseModel):
+    external_id: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=4000)
+
+
+class Event(BaseModel):
+    uid: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=500)
+    start: AwareDatetime
+    end: AwareDatetime
+    all_day: bool
+    place: str = Field(max_length=500)
+    text: str = Field(max_length=20_000)
+    cancelled: bool
+    attachments: list[Attachment] = Field(max_length=50)
+    people: list[str] = Field(max_length=5000)
+    #: one line for one person
+    notes: list[Note] = Field(max_length=5000)
+
+    @model_validator(mode="after")
+    def _order(self) -> "Event":
+        if self.end < self.start:
+            raise ValueError("an event ends before it starts")
+        return self
+
+
+class AgendaSnapshot(_Snapshot):
+    schema_: Literal["agenda-snapshot/1"] = Field(alias="schema")
+    events: list[Event] = Field(max_length=20_000)
+
+    @model_validator(mode="after")
+    def _check(self) -> "AgendaSnapshot":
+        if self.count != len(self.events):
+            raise ValueError(f"count is {self.count}, the file has {len(self.events)} events")
+        if len({e.uid for e in self.events}) != len(self.events):
+            raise ValueError("a uid is used twice")
+        return self
+
+
 def _memberships(doc: dict[str, Any], who: Who, _now: datetime) -> set[str]:
     return {f"{g['key']}\n{who[m]}" for g in doc["groups"] for m in g["members"] if m in who}
 
@@ -114,6 +170,43 @@ def _lost_group(old: dict[str, Any], new: dict[str, Any], old_who: Who, new_who:
     return None
 
 
+def _coming_events(doc: dict[str, Any], who: Who, now: datetime) -> set[str]:
+    """Who is expected at what is still to come. Single ones may go; many at once mean a short file."""
+    coming = (e for e in doc["events"] if datetime.fromisoformat(e["end"]) > now)
+    return {f"{e['uid']}\n{who.get(p, p)}" for e in coming for p in e["people"]}
+
+
+def last_day(start: datetime, end: datetime) -> date:
+    """By the station's own offset. An end at midnight belongs to the day before, unless it is the start."""
+    return max((end - timedelta(minutes=1)).date(), start.date())
+
+
+def day_over(start: datetime, end: datetime, now: datetime) -> bool:
+    return datetime.combine(last_day(start, end) + timedelta(days=1), time.min, end.tzinfo) <= now
+
+
+def _keep_removed(
+    old: dict[str, Any], old_people: dict[str, str], new: dict[str, Any], new_people: dict[str, str], now: datetime
+) -> None:
+    """Add ``removed`` to the new agenda: who is no longer expected at what, until its day is over.
+    A calendar program only drops an entry that it sees cancelled (crew/calendar). ``persons`` are ids of
+    our own, so one entry per ``uid`` is enough whichever publisher it came from."""
+
+    def _persons(ids: list[str], people: dict[str, str]) -> set[str]:
+        return {people[i] for i in ids if i in people}
+
+    expected = {e["uid"]: _persons(e["people"], new_people) for e in new["events"]}
+    was = [({**e, "people": []}, _persons(e["people"], old_people)) for e in old["events"]]
+    gone: dict[str, dict[str, Any]] = {}
+    for event, persons in [*((e, set(e["persons"])) for e in old.get("removed", [])), *was]:
+        left = persons - expected.get(event["uid"], set())
+        start, end = datetime.fromisoformat(event["start"]), datetime.fromisoformat(event["end"])
+        if left and not day_over(start, end, now):
+            left |= set(gone.get(event["uid"], {}).get("persons", ()))
+            gone[event["uid"]] = {**event, "persons": sorted(left), "text": "", "notes": [], "attachments": []}
+    new["removed"] = list(gone.values())
+
+
 @dataclass(frozen=True)
 class Kind:
     model: type[_Snapshot]
@@ -125,6 +218,8 @@ class Kind:
     ids: Callable[[dict[str, Any]], set[str]]
     #: a further reason to hold a file back: the old and the new file, and who is who in each
     hold: Callable[[dict[str, Any], dict[str, Any], Who, Who], str | None] = lambda *_: None
+    #: What the stored file keeps of the one before: the old and the new file, each with its ``people``.
+    carry: Callable[[dict[str, Any], dict[str, str], dict[str, Any], dict[str, str], datetime], None] = lambda *_: None
 
 
 KINDS: dict[str, Kind] = {
@@ -137,6 +232,13 @@ KINDS: dict[str, Kind] = {
     ),
     "contacts": Kind(
         ContactsSnapshot, "contacts-snapshot/1", _contacts, lambda doc: {p["external_id"] for p in doc["people"]}
+    ),
+    "agenda": Kind(
+        AgendaSnapshot,
+        "agenda-snapshot/1",
+        _coming_events,
+        lambda doc: {p for e in doc["events"] for p in e["people"]},
+        carry=_keep_removed,
     ),
 }
 
@@ -159,7 +261,7 @@ def parse(kind: str, raw: bytes) -> _Snapshot:
         raise SnapshotRefusedError(f"{kind} file is not valid at {where}: {first['type']}") from None
 
 
-async def _roster_ids(db: AsyncSession, provider: str) -> dict[str, str]:
+async def roster_ids(db: AsyncSession, provider: str) -> dict[str, str]:
     """Everybody one publisher knows, by its own id, also who left."""
     rows = await db.execute(
         select(PersonnelExternalIdentity.external_id, PersonnelExternalIdentity.personnel_id).where(
@@ -181,7 +283,7 @@ async def _resolve(
     """Who is who in a new file. An id that the roster lacks right now, for example in the middle of an
     import, stays who it was in the file before."""
     before = old.people if old is not None and old.provider == provider else {}
-    known = before | await _roster_ids(db, provider)
+    known = before | await roster_ids(db, provider)
     return {e: known[e] for e in KINDS[kind].ids(doc) if e in known}
 
 
@@ -194,7 +296,7 @@ async def complete(db: AsyncSession) -> None:
             continue
         there = set((await db.execute(select(Personnel.id))).scalars())
         kept = {e: p for e, p in row.people.items() if uuid.UUID(p) in there}
-        now = await _roster_ids(db, row.provider)
+        now = await roster_ids(db, row.provider)
         row.people = {e: now[e] for e in KINDS[kind].ids(row.doc) if e in now} | kept
     await db.flush()
 
@@ -204,7 +306,7 @@ async def compare_with_roster(db: AsyncSession) -> dict[str, RosterMatch]:
     for kind in KINDS:
         if (row := await stored(db, kind)) is None:
             continue
-        now = await _roster_ids(db, row.provider)
+        now = await roster_ids(db, row.provider)
         changed = {p for e, p in (await on_roster(db, row.people)).items() if now.get(e) != str(p)}
         out[kind] = RosterMatch(changed=len(changed), unknown=len(KINDS[kind].ids(row.doc) - row.people.keys()))
     return out
@@ -271,6 +373,8 @@ async def _take(
             raise
         result["released"] = str(e)
         logger.warning("Crew files: an admin released the %s file (%s)", kind, e)
+    if old is not None:
+        KINDS[kind].carry(old.doc, old.people, doc, people, datetime.now(UTC))
     row = old or CrewSnapshot(kind=kind)
     row.provider, row.generated_at, row.sha256 = new.provider, new.generated_at, digest(raw)
     row.doc, row.people = doc, people

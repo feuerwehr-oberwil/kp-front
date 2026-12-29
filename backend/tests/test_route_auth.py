@@ -53,6 +53,7 @@ AUTH = frozenset(
         crew_auth.get_member,
         crew_auth.require_sender,
         crew_auth.require_answers_reader,
+        crew_auth.get_message_author,
     }
 )
 
@@ -86,6 +87,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/api/incident-link/terminal-session"): "authenticates on the terminal device cookie",
     ("GET", "/api/monitor"): "authenticates on the terminal device cookie; numbers, never names",
     ("POST", "/api/crew/session"): "a member's door: a personal link that works once, throttled",
+    ("GET", "/api/crew/calendar/{token}.ics"): "a calendar program: the secret address is the key, throttled",
     # --- machines with their own secret
     ("POST", "/api/divera/webhook"): _OWN_SECRET,
     ("POST", "/api/alarms"): _OWN_SECRET,

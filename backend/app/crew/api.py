@@ -1,8 +1,7 @@
 """``/api/crew`` – members on their own phone (docs/crew.md).
 
-Four kinds of callers, each with its own dependency (crew/auth): ``CurrentMember`` (a phone),
-``Operator`` (an editor or the admin), ``Admin``, and the ``Sender`` with its key. A route takes
-exactly one. ⚠️ A member's route reads and writes what belongs to ``member.person`` and nothing
+This file: sign-in, phones, the operator's list, the station's files, the sender's directory. Alarms are
+in alarm_api, Termine and messages in agenda_api. The callers and their dependencies are in auth. ⚠️ A member's route reads and writes what belongs to ``member.person`` and nothing
 else; an id from the path is always looked up together with the person.
 """
 
@@ -21,7 +20,7 @@ from ..database import dialect_insert, get_db
 from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import alarms, availability, devices, dispatch, mail, people, snapshots
+from . import agenda, alarms, availability, devices, dispatch, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
     CREW_COOKIE_PATH,
@@ -37,7 +36,7 @@ from .auth import (
     require_enabled,
     touch,
 )
-from .models import CrewDevice, CrewInvite, CrewMember, CrewSession
+from .models import CrewCalendar, CrewDevice, CrewInvite, CrewMember, CrewSession
 from .schemas import (
     DeadTokensIn,
     DeviceId,
@@ -60,6 +59,9 @@ router = APIRouter(prefix="/crew", tags=["crew"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 CrewCookie = Annotated[str | None, Cookie(alias=CREW_COOKIE)]
+
+#: How many Termine and messages the one page gets.
+ON_ONE_PAGE = 5
 
 
 # --- the phone --------------------------------------------------------------------------------
@@ -94,6 +96,9 @@ async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCook
         devices=[devices.device_out(d) for d in await devices.of_person(db, member)],
         status=await availability.of_member(db, member),
         alarms_open=await alarms.open_of_member(db, member),
+        next_events=await agenda.coming(db, member.person.id, ON_ONE_PAGE),
+        messages=await messages.of_member(db, member, ON_ONE_PAGE),
+        has_calendar=await db.get(CrewCalendar, member.person.id) is not None,
         home_area_version=availability.home_area_version((await read_config(db)).crew.homeArea),
     )
 

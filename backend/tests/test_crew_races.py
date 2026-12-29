@@ -106,7 +106,11 @@ async def _signs_out(member):
     return await member.delete("/api/crew/session")
 
 
-WRITES = [_registers, _signs_out]
+async def _makes_a_calendar(member):
+    return await member.post("/api/crew/calendar-token")
+
+
+WRITES = [_registers, _signs_out, _makes_a_calendar]
 
 
 @pytest.mark.parametrize("write", WRITES)
@@ -182,6 +186,7 @@ async def test_everything_at_once_never_blocks_itself(anna, client, db_session, 
                 ),
                 *(client.post("/api/crew/invites", json=invitation(p)) for p in (anna, beat, None)),
                 *(client.delete(f"/api/crew/members/{p.id}/phones") for p in (beat, anna)),
+                *(m.post("/api/crew/calendar-token") for m in members),
                 _expire(),
             ),
             20,
