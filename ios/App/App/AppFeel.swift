@@ -99,7 +99,7 @@ extension KpProxy {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? folder.setResourceValues(values)
-            return try KpProxy(folder: folder)
+            return try KpProxy(folder: folder, vault: .init(read: { CrewSecrets.session }, write: { CrewSecrets.session = $0 }))
         }
         if let proxy = try? open() { return proxy }
         try? files.removeItem(at: folder)

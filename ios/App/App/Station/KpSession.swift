@@ -1,4 +1,5 @@
-// The session at the station: its cookies and who they belong to. KpProxy keeps it, one per station.
+// The account's session at the station: its cookies and who they belong to. KpProxy keeps it, one per station, and
+// the member's session apart from it.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -13,8 +14,6 @@ struct KpSession: Codable {
     var user: User?
     /// The cookies that are a session. Each comes only with the answers meant for it (KpProxy).
     static let sessions: Set = ["access_token", "refresh_token", CrewCall.cookie]
-    /// The secret of a member of the crew, while it is good.
-    var crew: String? { crumbs[CrewCall.cookie].flatMap { ($0.until ?? .infinity) > Date().timeIntervalSince1970 ? $0.value : nil } }
 
     init(crumbs: [String: Crumb] = [:]) { self.crumbs = crumbs }
     init(_ text: String?) {

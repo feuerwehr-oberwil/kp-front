@@ -2,7 +2,8 @@
 // notification extension (Notify) and the Linux tests (CrewCheck).
 //
 // The rule behind all of it: in doubt it rings. A key that is missing, a text that cannot be read and
-// a file that is locked never make an alarm quiet.
+// a file that is locked never make an alarm quiet, and a push that nobody can vouch for changes nothing the
+// phone keeps.
 import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
@@ -62,11 +63,13 @@ struct CrewPush {
         return try? JSONDecoder().decode(Text.self, from: plain)
     }
 
-    func old(_ now: Date = Date()) -> Bool { ts.map { now.timeIntervalSince1970 - $0 > Self.fresh } ?? false }
+    /// `now` = the station's time (CrewClock). Not known, or no time in the push: never old.
+    func old(_ now: Date?) -> Bool { ts.flatMap { ts in now.map { $0.timeIntervalSince1970 - ts > Self.fresh } } ?? false }
 
-    /// Whether this push makes the alarm's tone. `known` = what this phone holds of the same alarm; `muted` = the
-    /// member switched the alarms on this phone off.
-    func rings(_ known: CrewAlarm?, muted: Bool = false, now: Date = Date()) -> Bool {
+    /// Whether this push makes the alarm's tone. Only for one that `open` could read: one that nobody can vouch for
+    /// always rings (NotifyService). `known` = what this phone holds of the same alarm; `muted` = the member switched
+    /// the alarms on this phone off.
+    func rings(_ known: CrewAlarm?, muted: Bool = false, now: Date?) -> Bool {
         guard !muted, !old(now) else { return false }
         // it came late: the alarm is over by a newer word
         if let known, known.kind == .standdown, known.rev > rev { return false }
@@ -76,6 +79,17 @@ struct CrewPush {
         // it can overtake its alarm, or stand for one that never came
         case .update: return !(known?.rang ?? false)
         case .standdown, .message: return false
+        }
+    }
+
+    /// The words on the lock screen. ⚠️ Of an alarm only its type and address: `text` is for the opened app.
+    func words(_ text: Text) -> (title: String, body: String) {
+        switch kind {
+        case .alarm: (text.title, text.address)
+        case .test: ("Testalarm: \(text.title)", text.address)
+        case .update: ("Neue Angaben: \(text.title)", text.address)
+        case .standdown: ("Nicht mehr einrücken", [text.title, text.address].filter { !$0.isEmpty }.joined(separator: "\n"))
+        case .message: (text.title, text.text)
         }
     }
 }
@@ -88,18 +102,54 @@ struct CrewAlarm: Codable, Equatable {
     var text: CrewPush.Text
     var receivedAt: Date
     var rang: Bool
+    /// the revisions the station has a receipt for
+    var told: [Int] = []
+
+    /// One receipt per revision; a second one only when it rang after all.
+    static func tells(_ push: CrewPush, rang: Bool, known: CrewAlarm?) -> Bool { rang || !(known?.told.contains(push.rev) ?? false) }
 
     /// With one more push: the highest `rev` has the words, and a tone that sounded stays one.
-    static func after(_ push: CrewPush, _ text: CrewPush.Text?, rang: Bool, known: CrewAlarm?, now: Date = Date()) -> CrewAlarm {
+    static func after(_ push: CrewPush, _ text: CrewPush.Text, rang: Bool, known: CrewAlarm?, now: Date = Date()) -> CrewAlarm {
         // an update is the same alarm, with better words; a test stays a test
         let kind = push.kind == .update ? known?.kind ?? .alarm : push.kind
-        guard var alarm = known else { return CrewAlarm(id: push.id, rev: push.rev, kind: kind, text: text ?? .init(), receivedAt: now, rang: rang) }
+        guard var alarm = known else { return CrewAlarm(id: push.id, rev: push.rev, kind: kind, text: text, receivedAt: now, rang: rang, told: [push.rev]) }
+        if !alarm.told.contains(push.rev) { alarm.told.append(push.rev) }
         alarm.rang = alarm.rang || rang
         if push.rev >= alarm.rev {
             alarm.rev = push.rev
             alarm.kind = kind
-            if let text { alarm.text = text }
-        } else if let text, alarm.text == .init() { alarm.text = text }
+            alarm.text = text
+        }
         return alarm
+    }
+}
+
+/// How far the phone's clock is from the station's, from the `Date` of its last answer. The phone's own clock can be
+/// wrong, and a fresh alarm must not count as old because of it.
+struct CrewClock: Codable {
+    private var ahead: Double, start: Double
+
+    init(station: Date, phone: Date = Date(), running: Double = CrewClock.running) {
+        ahead = station.timeIntervalSince(phone)
+        start = phone.timeIntervalSince1970 - running
+    }
+    /// The station's time. Nil after a restart of the phone or a change of its clock, until the station answers again.
+    func now(phone: Date = Date(), running: Double = CrewClock.running) -> Date? {
+        abs(phone.timeIntervalSince1970 - running - start) < 30 ? phone.addingTimeInterval(ahead) : nil
+    }
+    /// Seconds since the phone started; on iOS also while it sleeps.
+    fileprivate static var running: Double {
+        var time = timespec()
+        clock_gettime(CLOCK_MONOTONIC, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+    }
+
+    /// The `Date` line of an answer.
+    static func date(_ line: String?) -> Date? {
+        let reader = DateFormatter()
+        reader.locale = Locale(identifier: "en_US_POSIX")
+        reader.timeZone = TimeZone(secondsFromGMT: 0)
+        reader.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return line.flatMap(reader.date)
     }
 }

@@ -3,6 +3,9 @@
 // writes alarms and receipts, the app everything else. Every write is one atomic replacement; there is
 // no lock that a stopped process could leave behind.
 //
+// What belongs to a member lies in a folder of its sign-in (`of/…`, one device id each). Work of an older sign-in
+// that is still under way writes there, where nobody looks any more.
+//
 // The files open after the first unlock and stay out of the backup. The key of the texts and the
 // member's session are not here, they are in the keychain (CrewSecrets).
 import Foundation
@@ -17,18 +20,31 @@ struct CrewBox {
     struct Waiting: Equatable {
         /// file name, unique; also the name of its background transfer
         var name: String
+        /// the sign-in it belongs to
+        var member: String
+        /// which press it is: the station's word about an older one settles nothing
+        var count = 0
         var method: String
         var path: String
         var body: Data
         /// when it was made
         var at: Date
     }
-    struct Answer: Codable { var alarmId: String, answer: String, at: Date, sent = false }
-    struct Status: Codable { var available: Bool, at: Date, sent = false }
+    /// `refused`: the station will never take it
+    struct Answer: Codable { var alarmId: String, answer: String, at: Date, count = 0, sent = false, refused = false }
+    struct Status: Codable { var available: Bool, at: Date, count = 0, sent = false }
     /// `areas`: polygons as in GeoJSON; `inside`: the last sure answer
     struct Area: Codable { var areas: [[[[Double]]]], inside: Bool? }
     /// `signedOut`: a push that still comes makes no tone (Notify). `muted`: the same, by the member's own switch
-    struct Setup: Codable { var deviceId: String?, sound: String?, sentToken: String?, sentChecks: [String: Bool]?, signedOut = false, muted: Bool? }
+    /// `token`: the last good push token, also while Apple or Google give none. `told`: what the station has taken.
+    /// `tries`: how often it did not get through since.
+    struct Setup: Codable { var deviceId: String?, sound: String?, token: String?, told: Told?, tries: Int?, signedOut = false, muted: Bool? }
+    /// What the station knows of this phone.
+    struct Told: Codable, Equatable {
+        var token: String?
+        var muted: Bool
+        var checks: [String: Bool]
+    }
     private struct Receipt: Codable { var alarm_id: String, rev: Int, device_id: String, received_at: String, rang: Bool }
 
     /// Older than this, nobody waits for it any more.
@@ -37,98 +53,123 @@ struct CrewBox {
     static let answers = ["coming", "not_coming"]
 
     let folder: URL
-    init(_ folder: URL) { self.folder = folder }
+    /// The sign-in whose things this box holds; nil = the one that runs, whichever it is.
+    private let owner: String?
+    init(_ folder: URL, member: String? = nil) { (self.folder, owner) = (folder, member) }
+
+    var member: String { owner ?? setup.deviceId ?? "" }
+    /// For work that can outlast the sign-in: it stays with the one that runs now.
+    var mine: CrewBox { CrewBox(folder, member: member) }
+    /// A member signed in on this phone, and it is still the one of this box. Without one nothing of the crew's part runs.
+    var active: Bool { let now = setup; return now.deviceId != nil && !now.signedOut && (owner ?? now.deviceId) == now.deviceId }
+    var home: URL { folder.appendingPathComponent(place(""), isDirectory: true) }
+    private func place(_ name: String) -> String { "of/\(Self.name(member))/\(name)" }
 
     // MARK: Alarms
 
-    func alarm(_ id: String) -> CrewAlarm? { read("alarms/\(Self.name(id)).json") }
+    func alarm(_ id: String) -> CrewAlarm? { read(place("alarms/\(Self.name(id)).json")) }
     /// Newest first.
-    func alarms() -> [CrewAlarm] { names("alarms").compactMap { read("alarms/\($0)") as CrewAlarm? }.sorted { $0.receivedAt > $1.receivedAt } }
+    func alarms() -> [CrewAlarm] { names("alarms").compactMap { read(place("alarms/\($0)")) as CrewAlarm? }.sorted { $0.receivedAt > $1.receivedAt } }
     func save(_ alarm: CrewAlarm) {
-        write(alarm, "alarms/\(Self.name(alarm.id)).json")
+        write(alarm, place("alarms/\(Self.name(alarm.id)).json"))
         guard names("alarms").count > Self.keepsAlarms else { return }
         let waits = Set(unsent().map(\.alarmId))
-        for old in alarms().dropFirst(Self.keepsAlarms) where !waits.contains(old.id) { remove("alarms/\(Self.name(old.id)).json"); remove("answers/\(Self.name(old.id)).json") }
+        for old in alarms().dropFirst(Self.keepsAlarms) where !waits.contains(old.id) { remove(place("alarms/\(Self.name(old.id)).json")); remove(place("answers/\(Self.name(old.id)).json")) }
     }
 
     /// The body is one receipt in a list, as the station takes it. Its file, for the transfer.
     @discardableResult
-    func receipt(_ push: CrewPush, device: String, rang: Bool, now: Date = Date()) -> URL? {
-        let name = "receipts/\(UUID().uuidString).json"
-        write([Receipt(alarm_id: push.id, rev: push.rev, device_id: device, received_at: CrewTime.text(now), rang: rang)], name)
+    func receipt(_ push: CrewPush, rang: Bool, now: Date = Date()) -> URL? {
+        let name = place("receipts/\(UUID().uuidString).json")
+        write([Receipt(alarm_id: push.id, rev: push.rev, device_id: member, received_at: CrewTime.text(now), rang: rang)], name)
         let file = folder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 
     // MARK: Answers and status
 
-    func answer(_ id: String) -> Answer? { read("answers/\(Self.name(id)).json") }
-    /// The newest press wins, here as at the station. False when the phone could not keep it.
+    func answer(_ id: String) -> Answer? { read(place("answers/\(Self.name(id)).json")) }
+    /// The last press wins. ⚠️ The station goes by the time, so a press never looks older than the one before it, also
+    /// when the clock went back meanwhile. False when the phone could not keep it.
     @discardableResult
-    func save(_ answer: Answer) -> Bool {
-        if let before = self.answer(answer.alarmId), before.at > answer.at { return true }
-        return write(answer, "answers/\(Self.name(answer.alarmId)).json")
+    func answer(_ alarm: String, _ answer: String, at: Date) -> Bool {
+        let before = self.answer(alarm)
+        return write(Answer(alarmId: alarm, answer: answer, at: Self.after(before?.at, at), count: (before?.count ?? 0) + 1), place("answers/\(Self.name(alarm)).json"))
     }
-    var status: Status? {
-        get { read("status.json") }
-        nonmutating set { write(newValue, "status.json") }
+    var status: Status? { read(place("status.json")) }
+    func say(_ available: Bool, at: Date = Date()) {
+        let before = status
+        write(Status(available: available, at: Self.after(before?.at, at), count: (before?.count ?? 0) + 1), place("status.json"))
     }
+    private static func after(_ before: Date?, _ at: Date) -> Date { before.map { max(at, $0.addingTimeInterval(0.001)) } ?? at }
+
     var area: Area? {
-        get { read("area.json") }
-        nonmutating set { write(newValue, "area.json") }
+        get { read(place("area.json")) }
+        nonmutating set { write(newValue, place("area.json")) }
     }
     var setup: Setup {
         get { read("setup.json") ?? Setup() }
         nonmutating set { write(newValue, "setup.json") }
     }
+    var clock: CrewClock? {
+        get { read("clock.json") }
+        nonmutating set { write(newValue, "clock.json") }
+    }
 
     /// Answers that somebody gave and the station does not have, as long as it still wants them.
     func unsent(now: Date = Date()) -> [Answer] {
-        names("answers").compactMap { read("answers/\($0)") as Answer? }.filter { !$0.sent && now.timeIntervalSince($0.at) < Self.keepsWaiting }
+        names("answers").compactMap { read(place("answers/\($0)")) as Answer? }.filter { !$0.sent && !$0.refused && now.timeIntervalSince($0.at) < Self.keepsWaiting }
     }
 
     func waiting(now: Date = Date()) -> [Waiting] {
         var out: [Waiting] = []
         for answer in unsent(now: now) {
             guard let path = CrewCall.answer(answer.alarmId) else { continue }
-            out.append(Waiting(name: "answers/\(Self.name(answer.alarmId)).json", method: "PUT", path: path, body: Self.json(["answer": answer.answer, "at": CrewTime.text(answer.at)]), at: answer.at))
+            out.append(Waiting(name: "answers/\(Self.name(answer.alarmId)).json", member: member, count: answer.count, method: "PUT", path: path, body: Self.json(["answer": answer.answer, "at": CrewTime.text(answer.at)]), at: answer.at))
         }
         if let status, !status.sent {
             // ⚠️ the only thing about a place that ever leaves the phone: in (true) or out (false)
-            out.append(Waiting(name: "status.json", method: "PUT", path: "/api/crew/status",
+            out.append(Waiting(name: "status.json", member: member, count: status.count, method: "PUT", path: "/api/crew/status",
                                body: Self.json(["available": status.available, "source": "location", "at": CrewTime.text(status.at)]), at: status.at))
         }
         for file in names("receipts") {
-            guard let body = try? Data(contentsOf: folder.appendingPathComponent("receipts/\(file)")),
+            guard let body = try? Data(contentsOf: home.appendingPathComponent("receipts/\(file)")),
                   let at = (try? JSONDecoder().decode([Receipt].self, from: body))?.first.flatMap({ CrewTime.date($0.received_at) }),
-                  now.timeIntervalSince(at) < Self.keepsWaiting else { remove("receipts/\(file)"); continue }
-            out.append(Waiting(name: "receipts/\(file)", method: "POST", path: "/api/crew/receipts", body: body, at: at))
+                  now.timeIntervalSince(at) < Self.keepsWaiting else { remove(place("receipts/\(file)")); continue }
+            out.append(Waiting(name: "receipts/\(file)", member: member, method: "POST", path: "/api/crew/receipts", body: body, at: at))
         }
         return out
     }
 
-    /// The station has it, or will never take it. Something newer under the same name stays.
-    func settle(_ name: String, madeAt: Date) {
-        if name.hasPrefix("receipts/") { remove(name) }
+    /// The station has it, or (`refused`) will never take it. A newer press under the same name stays.
+    func settle(_ name: String, count: Int, refused: Bool = false) {
+        if name.hasPrefix("receipts/") { remove(place(name)) }
         else if name == "status.json" {
-            guard var now = status, Self.same(now.at, madeAt) else { return }
+            guard var now = status, now.count == count else { return }
             now.sent = true
-            status = now
-        } else if var now = read(name) as Answer?, Self.same(now.at, madeAt) {
-            now.sent = true
-            write(now, name)
+            write(now, place(name))
+        } else if var now = read(place(name)) as Answer?, now.count == count {
+            if refused { now.refused = true } else { now.sent = true }
+            write(now, place(name))
         }
     }
-    /// A time goes through text and loses its last digits; two answers are at least a millisecond apart.
-    private static func same(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 0.0005 }
 
-    /// Somebody signs in anew on the same phone: what belonged to the member goes, the device stays.
-    func clearPerson() { for part in ["alarms", "answers", "receipts", "out", "status.json", "area.json"] { remove(part) } }
+    /// A new sign-in, also of the same person: nothing of the one before stays.
+    func begin(_ device: String, sound: String?) {
+        remove("of")
+        setup = Setup(deviceId: device, sound: sound)
+    }
 
     /// Signed out: everything goes. What stays is that it was on purpose.
     func clear() {
         try? FileManager.default.removeItem(at: folder)
         setup = Setup(signedOut: true)
+    }
+
+    /// What late work of an older sign-in left behind.
+    func tidy() {
+        let own = active ? Self.name(member) : ""
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("of").path)) ?? [] where old != own { remove("of/\(old)") }
     }
 
     // MARK: Files
@@ -138,7 +179,7 @@ struct CrewBox {
     private static func json(_ value: [String: Any]) -> Data { (try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)) ?? Data() }
 
     private func names(_ part: String) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(part).path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
+        ((try? FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(part).path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
     }
     private func read<T: Decodable>(_ name: String) -> T? {
         (try? Data(contentsOf: folder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(T.self, from: $0) }

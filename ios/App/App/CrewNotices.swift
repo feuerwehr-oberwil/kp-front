@@ -40,8 +40,9 @@ final class CrewNotices: NSObject, UNUserNotificationCenterDelegate {
             tapped(response)
             return done()
         }
+        let member = response.notification.request.content.userInfo[CrewAlarm.member] as? String ?? ""
         Task { @MainActor in
-            await CrewPhone.answer(push.id, response.actionIdentifier, at: Date())
+            await CrewPhone.answer(push.id, response.actionIdentifier, at: Date(), member: member)
             done()
         }
     }

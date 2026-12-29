@@ -151,11 +151,20 @@ after that sign-in, nothing of it does: no question, no push, no Google, no plac
 | The push token | `KpPush/`, the only place that knows Firebase |
 
 - ⚠️ **In doubt it rings.** The push itself is a visible alarm with a tone. If the extension fails, iOS shows that one;
-  if the text cannot be opened, it rings with «App öffnen». Quiet are only: a push older than 10 minutes, an update
+  the extension sets the tone before it reads anything. Quiet are only: a push older than 10 minutes, an update
   after the alarm rang, a stand-down, the same push twice, a phone that signed out, a phone whose member switched its alarms off.
+- **A push that the phone's key does not open** rings with «App öffnen für die Angaben» and changes nothing that is kept: no
+  words, no stand-down, no receipt. Before the first unlock after a restart every push is like that, and iOS gives the mute
+  setting as little as the key: a muted phone can ring then.
+- **«Older than 10 minutes» goes by the station's time** (`CrewClock`): the phone keeps its difference to the `Date` of the
+  station's last answer. After a restart or a change of the clock it does not know the time until the next answer, and rings.
+- **One receipt per revision**, and one more only if the phone rang after all.
 - **«Alarme auf diesem Telefon» off** (`setMuted`). It counts on the phone at once and stays until the member switches it on or
   signs in anew. The station then leaves the phone out; a push that still comes goes to the list without a tone, because an
   app cannot drop it. ⚠️ Switched on without a network, `registered` stays false until the station knows it.
+- **This phone at the station.** `registered` is true only while the station has taken the present token, mute setting and
+  checks. A call that did not get through goes again when there is a network, also with the app closed: iOS holds a small
+  request for it and wakes the app. If Apple or Google give no token for the moment, the last good one is sent.
 - **How loud.** With `KP_ALARM = "-push"` (project.pbxproj, Release) the alarm is *time-sensitive*: it passes a Focus that
   allows it, but ⚠️ **the ring switch on silent mutes it**, and `checks.loud` is false. When Apple has approved Critical
   Alerts for the App ID, `KP_ALARM = "-critical"` is the one line to change: it takes the other entitlements file, and
@@ -165,16 +174,20 @@ after that sign-in, nothing of it does: no question, no push, no Google, no plac
   [not supported there](https://developer.apple.com/forums/thread/863185).
 - **A tone is at most 30 seconds** and plays once. iOS does not let an app ring longer or again by itself.
 - **The session.** `KpProxy` alone gets and ends the member's session (cookie `crew_session`), beside the account's and
-  independent of it. It hands a copy to the keychain of the app group: this phone only, readable after the first unlock,
-  gone with the sign-out. `CrewCall` puts it only on `/api/crew/…` of the chosen station, over HTTPS. The page never sees
+  independent of it. It lies in the keychain of the app group and in no file: this phone only, readable after the first
+  unlock, gone with the sign-out. `KpProxy` and `CrewCall` put it only on `/api/crew/…` of the chosen station, over HTTPS. The page never sees
   it. The app's own calls follow no redirect. ⚠️ What is handed to iOS to send later is different: iOS follows a redirect of the station there
   without asking, and the app ignores such an answer.
+- **One sign-in, one device id, one key.** Every kept alarm, answer, notice and transfer carries the device id of its sign-in.
+  A new sign-in, also of the same person, starts empty; what an older one left is dropped and never sent.
 - **What waits** (`CrewBox`) survives a restart. The app tries for some seconds, then iOS sends it when there is a network.
-  404 and `unknown` mean «not yet». Answers and receipts older than a day are dropped.
+  404 and `unknown` mean «not yet». Answers and receipts older than a day are dropped. An answer is `sent` only when the
+  station took it, and `refused` when it never will. The last press counts, also when the clock went back between two.
 - **Areas.** iOS wakes the app at the edge of circles only: one round each area, and one round the phone that reaches to
   the nearest edge. The app then asks for one position, checks the polygon and forgets it. Out counts from 100 m
-  past the edge. ⚠️ The station hears «available» or not; no position is stored, logged or sent.
+  past the edge, so ⚠️ somebody who stops within about 150 m outside can stay «Verfügbar». The station hears «available» or not; no position is stored, logged or sent.
 - **A build without `ios/App/App/GoogleService-Info.plist`** has no push, and `registered` stays false.
+  `check-ios-release.py` refuses it for the store. A store build without the crew alarm has `KP_ALARM = ""`.
 - **Preview builds** have no push (`debug.xcconfig`), because a free Apple ID cannot sign it.
 
 ## Build and install

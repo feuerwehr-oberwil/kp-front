@@ -2,7 +2,7 @@
 // Usage: swift build, then `node session.mjs <path of the ProxyCheck binary>`
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,7 +45,8 @@ const cookieNow = async () => { await ask('/api/incidents'); return got.at(-1).s
 const login = (id) => status(ask('/api/auth/login', { user_id: id }))
 
 const servers = [station('Wehr').listen(STATION), station('Andere').listen(OTHER)]
-const proxy = spawn(process.argv[2], [String(PORT), tmpdir(), mkdtempSync(join(tmpdir(), 'kp-'))], { stdio: 'inherit' })
+const kept = mkdtempSync(join(tmpdir(), 'kp-'))
+const proxy = spawn(process.argv[2], [String(PORT), tmpdir(), kept], { stdio: 'inherit' })
 try {
   for (let i = 0; i < 50 && await status(ask('/__kp/station')) !== 200; i++) await pause(100)
 
@@ -151,11 +152,16 @@ try {
   await pause(); go(); await pause()
   assert.equal(await cookieNow(), '-')
 
-  // the member's session stands beside the account's, and neither ends the other
+  // the member's session stands beside the account's and neither ends the other; it goes to the crew's part only
   assert.equal(await login('a'), 200)
   assert.equal(await status(ask('/api/crew/session', { invite: 'x' })), 200)
-  const both = async () => { await ask('/api/incidents'); return got.at(-1).split(' ').slice(2).join(' ') }
+  const both = async () => { await ask('/api/crew/alarms'); return got.at(-1).split(' ').slice(2).join(' ') }
   assert.equal(await both(), 'access_token=a; crew_session=m1')
+  for (const path of ['/api/incidents', '/api/crewmen', '/api/auth/me']) {
+    await ask(path)
+    assert.match(got.at(-1), / access_token=a$/, `${path} never sees it`)
+  }
+  assert.ok(!readdirSync(kept).some((file) => readFileSync(join(kept, file)).includes('crew_session')), 'and it is in no file')
   assert.equal(await status(ask('/api/other')), 200)
   assert.equal(await both(), 'access_token=a; crew_session=m1', 'only the crew’s own answers bring its session')
   assert.equal(await status(ask('/api/auth/logout', {})), 200)

@@ -76,52 +76,118 @@ final class CrewPushTests: XCTestCase {
         let better = CrewAlarm.after(push("update", rev: 12), .init(title: "Brand gross"), rang: false, known: first, now: now)
         XCTAssertEqual([better.text.title, better.kind.rawValue], ["Brand gross", "alarm"])
         XCTAssertTrue(better.rang)
-        XCTAssertEqual(CrewAlarm.after(push("update", rev: 11), .init(title: "Brand klein"), rang: false, known: better, now: now), better)
-        XCTAssertEqual(CrewAlarm.after(push("standdown", rev: 13), nil, rang: false, known: better, now: now).text.title, "Brand gross")
+        XCTAssertEqual(CrewAlarm.after(push("update", rev: 11), .init(title: "Brand klein"), rang: false, known: better, now: now).text.title, "Brand gross")
+    }
+
+    /// The station counts one result per revision; only a tone after all is news.
+    func testOneReceiptPerRevision() {
+        XCTAssertTrue(CrewAlarm.tells(push("alarm"), rang: false, known: nil))
+        let quiet = CrewAlarm.after(push("alarm"), .init(), rang: false, known: nil, now: now)
+        XCTAssertFalse(CrewAlarm.tells(push("alarm"), rang: false, known: quiet))
+        XCTAssertTrue(CrewAlarm.tells(push("alarm"), rang: true, known: quiet))
+        XCTAssertTrue(CrewAlarm.tells(push("update", rev: 11), rang: false, known: quiet))
+    }
+
+    func testLockScreenHasOnlyTypeAndAddress() {
+        let text = CrewPush.Text(title: "Brand", address: "Teststrasse 1", text: "Schlüssel beim Nachbarn", group: "Gruppe 1")
+        for kind in ["alarm", "test", "update", "standdown"] {
+            let shown = push(kind).words(text)
+            XCTAssertTrue(shown.title.contains("Brand") || shown.body.contains("Brand"), kind)
+            XCTAssertTrue(shown.body.contains("Teststrasse 1"), kind)
+            XCTAssertFalse((shown.title + shown.body).contains("Schlüssel"), kind)
+        }
+    }
+
+    /// Two hours wrong in either direction: the station's time decides.
+    func testWrongPhoneClock() throws {
+        let sent = now.timeIntervalSince1970
+        for wrong in [-7200.0, 7200] {
+            let phone = now.addingTimeInterval(wrong), clock = CrewClock(station: now, phone: phone, running: 500)
+            let later = { (s: Double) in clock.now(phone: phone.addingTimeInterval(s), running: 500 + s) }
+            XCTAssertTrue(push("alarm", ts: sent).rings(nil, now: later(300)))
+            XCTAssertFalse(push("alarm", ts: sent).rings(nil, now: later(700)))
+            XCTAssertNil(clock.now(phone: phone.addingTimeInterval(3600), running: 510), "somebody set the clock")
+            XCTAssertNil(clock.now(phone: phone.addingTimeInterval(60), running: 20), "the phone started anew")
+        }
+        XCTAssertTrue(push("alarm", ts: sent - 9999).rings(nil, now: nil), "time not known: it rings")
+        XCTAssertEqual(CrewClock.date("Tue, 29 Dec 2026 11:00:10 GMT"), now)
+        XCTAssertNil(CrewClock.date("gestern"))
     }
 }
 
 final class CrewBoxTests: XCTestCase {
     private let box = CrewBox(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    override func setUp() { box.begin("phone-0001", sound: nil) }
     private let now = Date(timeIntervalSince1970: 1_798_542_000.125)
     override func tearDown() { try? FileManager.default.removeItem(at: box.folder) }
 
     func testAnswerWaitsUntilTheStationHasIt() throws {
-        box.save(.init(alarmId: "../x/1", answer: "coming", at: now))
+        XCTAssertTrue(box.answer("../x/1", "coming", at: now))
         let first = try XCTUnwrap(box.waiting(now: now).first)
         XCTAssertEqual([first.method, first.path], ["PUT", "/api/crew/alarms/%2E%2E%2Fx%2F1/answer"])
         XCTAssertEqual(String(decoding: first.body, as: UTF8.self), #"{"answer":"coming","at":"2026-12-29T11:00:00.125Z"}"#)
 
         // changed while the first one is on its way: the late word about it does not settle the new one
-        box.save(.init(alarmId: "../x/1", answer: "not_coming", at: now.addingTimeInterval(1)))
-        box.save(.init(alarmId: "../x/1", answer: "coming", at: now))
-        box.settle(first.name, madeAt: first.at)
+        // …also when the clock went back an hour, and the station still gets a later time
+        box.answer("../x/1", "not_coming", at: now.addingTimeInterval(-3600))
+        box.settle(first.name, count: first.count)
         let second = try XCTUnwrap(box.waiting(now: now).first)
-        XCTAssertTrue(String(decoding: second.body, as: UTF8.self).contains("not_coming"))
-        box.settle(second.name, madeAt: second.at)
+        XCTAssertEqual(String(decoding: second.body, as: UTF8.self), #"{"answer":"not_coming","at":"2026-12-29T11:00:00.126Z"}"#)
+        XCTAssertEqual(box.answer("../x/1")?.sent, false)
+        box.settle(second.name, count: second.count)
+        XCTAssertEqual(box.answer("../x/1")?.sent, true)
         XCTAssertEqual(box.unsent().count, 0)
         XCTAssertEqual(box.answer("../x/1")?.answer, "not_coming", "the page still shows it")
     }
 
+    func testRefusedAnswerIsNotSentAndNotTriedAgain() throws {
+        box.answer("a", "coming", at: now)
+        box.settle(try XCTUnwrap(box.waiting(now: now).first).name, count: 1, refused: true)
+        XCTAssertTrue(box.waiting(now: now).isEmpty)
+        XCTAssertEqual([box.answer("a")?.sent, box.answer("a")?.refused], [false, true])
+        box.answer("a", "not_coming", at: now)
+        XCTAssertEqual(box.waiting(now: now).count, 1, "a new press is a new try")
+    }
+
+    /// Work that began under one sign-in ends there, also when the same person signs in again.
+    func testNothingCrossesASignIn() throws {
+        let old = box.mine
+        old.answer("a", "coming", at: now)
+        old.save(CrewAlarm(id: "a", rev: 1, kind: .alarm, text: .init(title: "Brand"), receivedAt: now, rang: true))
+        box.begin("phone-0002", sound: "horn")
+        XCTAssertFalse(old.active)
+        XCTAssertTrue(box.active)
+        // the extension and an answer button that were still at work
+        old.save(CrewAlarm(id: "b", rev: 1, kind: .alarm, text: .init(title: "Brand"), receivedAt: now, rang: true))
+        old.answer("b", "coming", at: now)
+        old.receipt(CrewPush(["v": "1", "id": "b", "rev": "1", "k": "alarm"])!, rang: true, now: now)
+        XCTAssertTrue(box.alarms().isEmpty && box.waiting(now: now).isEmpty)
+        box.tidy()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.home.path))
+        box.answer("c", "coming", at: now)
+        box.tidy()
+        XCTAssertEqual(box.waiting(now: now).map(\.member), ["phone-0002"])
+    }
+
     func testReceipt() throws {
         let push = CrewPush(["v": "1", "id": "a", "rev": "7", "k": "alarm"])!
-        XCTAssertNotNil(box.receipt(push, device: "phone-0001", rang: true, now: now))
+        XCTAssertNotNil(box.receipt(push, rang: true, now: now))
         let waiting = try XCTUnwrap(box.waiting(now: now).first)
         XCTAssertEqual(String(decoding: try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: waiting.body), options: .sortedKeys), as: UTF8.self),
                        #"[{"alarm_id":"a","device_id":"phone-0001","rang":true,"received_at":"2026-12-29T11:00:00.125Z","rev":7}]"#)
-        box.settle(waiting.name, madeAt: waiting.at)
+        box.settle(waiting.name, count: waiting.count)
         XCTAssertTrue(box.waiting(now: now).isEmpty)
     }
 
     /// Nothing but in or out may ever go to the station.
     func testStatusHasNoPlace() throws {
         box.area = .init(areas: [[[[7.5, 47.5], [7.6, 47.5], [7.6, 47.6]]]], inside: true)
-        box.status = .init(available: false, at: now)
+        box.say(false, at: now)
         XCTAssertEqual(box.waiting(now: now).map { String(decoding: $0.body, as: UTF8.self) }, [#"{"at":"2026-12-29T11:00:00.125Z","available":false,"source":"location"}"#])
     }
 
     func testOldWorkIsDropped() {
-        box.save(.init(alarmId: "a", answer: "coming", at: now))
+        box.answer("a", "coming", at: now)
         XCTAssertTrue(box.waiting(now: now.addingTimeInterval(CrewBox.keepsWaiting + 1)).isEmpty)
     }
 
@@ -132,7 +198,7 @@ final class CrewBoxTests: XCTestCase {
         // an answer that still waits outlives its place in the list
         box.setup.muted = true
         XCTAssertEqual(CrewBox(box.folder).setup.muted, true, "survives a restart")
-        box.save(.init(alarmId: "3", answer: "coming", at: Date()))
+        box.answer("3", "coming", at: Date())
         box.save(CrewAlarm(id: "new", rev: 1, kind: .alarm, text: .init(), receivedAt: now.addingTimeInterval(1000), rang: true))
         XCTAssertEqual(box.unsent().map(\.alarmId), ["3"])
         box.clear()

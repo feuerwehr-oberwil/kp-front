@@ -10,7 +10,8 @@ import Darwin
 setvbuf(stdout, nil, _IOLBF, 0)
 signal(SIGPIPE, SIG_IGN)
 let port = UInt16(CommandLine.arguments[1])!, web = CommandLine.arguments[2]
-let proxy = try KpProxy(folder: URL(fileURLWithPath: CommandLine.arguments[3]), plainHTTP: true)
+var member: Data?
+let proxy = try KpProxy(folder: URL(fileURLWithPath: CommandLine.arguments[3]), vault: .init(read: { member }, write: { member = $0 }), plainHTTP: true)
 
 func send(_ fd: Int32, _ data: Data) -> Bool {
     data.withUnsafeBytes { raw in

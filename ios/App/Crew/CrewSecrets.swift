@@ -5,14 +5,19 @@
 import Foundation
 import Security
 
+/// What one sign-in can do: open its texts and speak for its member. `member` = its device id.
+struct CrewSecret: Codable { var member: String, key: Data, pass: CrewPass }
+
 enum CrewSecrets {
-    static var key: Data? {
-        get { read("key") }
-        set { write("key", newValue) }
+    /// Of this sign-in only: work of an older one finds nothing.
+    static func of(_ member: String?) -> CrewSecret? {
+        read("member").flatMap { try? JSONDecoder().decode(CrewSecret.self, from: $0) }.flatMap { $0.member == member ? $0 : nil }
     }
-    static var pass: CrewPass? {
-        get { read("pass").flatMap { try? JSONDecoder().decode(CrewPass.self, from: $0) } }
-        set { write("pass", newValue.flatMap { try? JSONEncoder().encode($0) }) }
+    static func set(_ secret: CrewSecret?) { write("member", secret.flatMap { try? JSONEncoder().encode($0) }) }
+    /// The member's cookie as KpProxy keeps it.
+    static var session: Data? {
+        get { read("session") }
+        set { write("session", newValue) }
     }
     /// 32 random bytes; nil when the system has none, and then there is no key rather than a weak one.
     static func newKey() -> Data? {
@@ -38,14 +43,14 @@ enum CrewSecrets {
 extension CrewBox {
     /// The box that the app and the extension share.
     static let shared = CrewBox((AppGroup.folder ?? FileManager.default.temporaryDirectory).appendingPathComponent("Crew", isDirectory: true))
-    /// A member signed in on this phone. Without one nothing of the crew's part runs.
-    var active: Bool { let now = setup; return now.deviceId != nil && !now.signedOut }
 }
 
 extension CrewAlarm {
     /// The buttons «Ich komme» and «Ich komme nicht» (App/CrewNotices).
     static let category = "crew.alarm"
     static let sound = "pager"
+    /// in a notice's `userInfo`: the sign-in it was shown for
+    static let member = "member"
 }
 
 extension CrewCall {
@@ -70,6 +75,6 @@ extension CrewCall {
         task.taskDescription = mark(item)
         return task
     }
-    static func mark(_ item: CrewBox.Waiting) -> String { "\(item.at.timeIntervalSince1970)|\(item.name)" }
+    static func mark(_ item: CrewBox.Waiting) -> String { "\(item.member)|\(item.count)|\(item.name)" }
     static let receiptTransfers = "\(AppGroup.id).crew.receipt."
 }

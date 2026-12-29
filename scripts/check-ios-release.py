@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = "ch.kpfront.app"
 EXTENSIONS = {f"{APP}.widgets", f"{APP}.share", f"{APP}.notify"}
+GROUP = f"group.{APP}"
 LANGUAGES = ("de", "en", "fr", "it")
 # Each has its reason in docs/native-app.md and its words in ios/App/App/InfoPlist.xcstrings.
 ASKED = {
@@ -67,12 +68,51 @@ def check_plists(files: dict[str, bytes]) -> str:
     expect({p["CFBundleIdentifier"] for p in inside.values()} == EXTENSIONS, "the widget, the share or the notification extension is missing")
     for name, part in inside.items():
         expect((part["CFBundleShortVersionString"], part["CFBundleVersion"]) == (version, build), f"{name}: not version {version} ({build})")
-    # the crew alarm (docs/native-app.md · Crew alarm)
-    expect("pager.wav" in files, "the alarm's sound pager.wav is missing: iOS would play its short default")
-    expect(app.get("KPAlarm") in ("-push", "-critical"), "no push: KP_ALARM is empty")
     expect(app.get("FirebaseAppDelegateProxyEnabled") is False and app.get("FirebaseMessagingAutoInitEnabled") is False, "Firebase would start by itself")
     expect("PrivacyInfo.xcprivacy" in files, "no privacy manifest in the app")
     return f"ios-{version}+{build}"
+
+
+def entitlements(program: bytes) -> dict | None:
+    """What the signature of a program allows it; None = not signed."""
+    at = program.find(b"\xfa\xde\x71\x71")
+    if at < 0:
+        return None
+    return plistlib.loads(program[at + 8 : at + int.from_bytes(program[at + 4 : at + 8], "big")])
+
+
+def check_crew(files: dict[str, bytes], upload: bool) -> str:
+    """The crew alarm (docs/native-app.md · Crew alarm on the iPhone), and in words what this build has of it. An archive
+    can be unsigned and without the Firebase file; what goes to the store cannot."""
+    level = plistlib.loads(files["Info.plist"]).get("KPAlarm", "")
+    if not level:
+        return "none (KP_ALARM is empty)"
+    expect(level in ("-push", "-critical"), f"KP_ALARM is {level}, neither -push nor -critical")
+    tones = {f.name for f in (ROOT / "src/assets/crew-sounds").glob("*.wav")}
+    expect(tones and tones <= files.keys(), f"alarm sounds are missing: {', '.join(sorted(tones - files.keys()))}")
+    parts = {plistlib.loads(data)["CFBundleIdentifier"]: (name.rpartition("/")[0], plistlib.loads(data)) for name, data in files.items() if re.fullmatch(r"PlugIns/[^/]+\.appex/Info\.plist", name)}
+    if notify := parts.get(f"{APP}.notify"):
+        expect(notify[1].get("KPAlarm") == level, "the notification extension has another KP_ALARM than the app")
+
+    firebase = files.get("GoogleService-Info.plist")
+    if firebase:
+        expect(plistlib.loads(firebase).get("BUNDLE_ID") == APP, f"GoogleService-Info.plist is not for {APP}")
+    elif upload:
+        expect(False, "the Firebase file GoogleService-Info.plist is missing: no phone would ring")
+
+    app = entitlements(files.get("App", b""))
+    if app is None:
+        expect(not upload, "the app has no signed entitlements")
+    else:
+        expect(app.get("aps-environment") == "production" or (not upload and "aps-environment" in app), "the signature has no push for the store (aps-environment)")
+        expect(app.get("com.apple.developer.usernotifications.time-sensitive") is True, "the signature has no time-sensitive notices")
+        expect((app.get("com.apple.developer.usernotifications.critical-alerts") is True) == (level == "-critical"), f"critical alerts in the signature do not fit KP_ALARM {level}")
+        expect(GROUP in app.get("com.apple.security.application-groups", []), f"the app's signature lacks {GROUP}")
+        for name in ("share", "notify"):
+            folder, info = parts.get(f"{APP}.{name}", ("", {}))
+            own = entitlements(files.get(f"{folder}/{info.get('CFBundleExecutable')}", b"")) or {}
+            expect(GROUP in own.get("com.apple.security.application-groups", []), f"the signature of the {name} extension lacks {GROUP}")
+    return f"{'critical' if level == '-critical' else 'time-sensitive'}, {'with Firebase' if firebase else 'WITHOUT the Firebase file, so no push'}"
 
 
 def check_web(files: dict[str, bytes], version: str) -> None:
@@ -100,6 +140,7 @@ def main() -> None:
     check_web(files, version)
 
     upload = path.suffix == ".ipa"
+    crew = check_crew(files, upload)
     store = any(re.search(rb"apps\.apple\.com/ch/app/id\d+", data) for name, data in files.items() if name.startswith("public/assets/") and name.endswith(".js"))
     if upload:
         profile = files.get("embedded.mobileprovision", b"")
@@ -111,11 +152,11 @@ def main() -> None:
         print(f"✗ {problem}")
     if problems:
         sys.exit(1)
-    level = {"-push": "time-sensitive", "-critical": "critical"}[plistlib.loads(files["Info.plist"])["KPAlarm"]]
-    print(f"  crew alarm: {level}, {'with' if 'GoogleService-Info.plist' in files else 'WITHOUT the Firebase file, so no push'}")
+    print(f"  crew alarm: {crew}")
     print(f"✓ {version} · {path.name} · {sum(map(len, files.values())) / 1e6:.1f} MB unpacked")
     if not upload:
         print(f"  not for the upload{'' if store else '; Apple’s number is not in src/native/storePage.ts yet'}")
 
 
-main()
+if __name__ == "__main__":
+    main()
