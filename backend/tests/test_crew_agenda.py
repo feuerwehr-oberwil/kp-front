@@ -11,9 +11,10 @@ import pytest
 from sqlalchemy import select
 
 from app.crew import agenda, calendar, dispatch, messages, snapshots
-from app.crew.models import CrewMessage
+from app.crew.models import CrewMessage, CrewSnapshot
 from app.crew.schemas import EventOut
 from app.diagnostic_urls import redact_url_credentials
+from app.models import PersonnelExternalIdentity
 from tests.crew_support import FIXTURES, bearer, person, phone, publish, read_released, set_key, sign_in, switch_on
 from tests.ov_support import login
 
@@ -434,6 +435,22 @@ async def test_a_program_writes_with_its_key_and_reads_its_own_answers(crew, cli
     assert r.status_code == 404
     # the key opens nothing else
     assert (await client.get("/api/crew/sender/directory", headers=bearer(MESSAGES_KEY))).status_code in (401, 403)
+
+
+async def test_an_id_that_fits_two_people_asks_nobody(crew, client, db_session, told):
+    """The files come from two publishers for a while, and each has its own «3»."""
+    await set_key(db_session, "crew_messages_key", MESSAGES_KEY)
+    other = {"provider": "neudorf", "generated_at": datetime.now(UTC), "sha256": "0" * 64}
+    db_session.add(CrewSnapshot(kind="contacts", doc={"people": []}, people={}, **other))
+    db_session.add(PersonnelExternalIdentity(personnel_id=crew["4"].id, provider="neudorf", external_id="3"))
+    await db_session.commit()
+    ask = {"external_ref": "kurs:1", "title": "Kurs", "person_external_ids": ["3", "4"], "choices": ["Ja", "Nein"]}
+    r = await client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY))
+    assert r.status_code == 422 and r.json()["detail"].endswith(": 3")
+    assert (await db_session.execute(select(CrewMessage))).first() is None and told == []
+    # who is clear can be asked
+    alone = {**ask, "person_external_ids": ["4"]}
+    assert (await client.post("/api/crew/messages", json=alone, headers=bearer(MESSAGES_KEY))).status_code == 201
 
 
 async def test_the_key_for_notices_writes_and_reads_nothing(crew, client, db_session, told):

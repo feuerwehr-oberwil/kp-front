@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app import connector_state, scheduler
-from app.crew import mail, people, snapshots
+from app.crew import auth, devices, mail, people, snapshots
 from app.crew.auth import mint_invite
 from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
 from app.models import PersonnelExternalIdentity
@@ -25,6 +25,7 @@ from tests.crew_support import (
     read_released,
     set_key,
     sign_in,
+    statements,
     switch_on,
 )
 from tests.ov_support import login
@@ -280,13 +281,19 @@ async def test_a_new_file_during_a_half_import_keeps_everybody(station, db_sessi
 
 
 async def test_the_tick_does_nothing_while_the_module_is_off(
-    client, db_session, session_factory, tmp_path, monkeypatch
+    client, db_session, session_factory, engine, tmp_path, monkeypatch
 ):
     monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
+    monkeypatch.setattr(auth, "maybe_on", True)
     await set_key(db_session, "station_index_source", publish(tmp_path, groups=[group("ag1", "1")]))
     await scheduler._crew_tick()
     assert (await db_session.execute(select(CrewSnapshot))).first() is None
+    # it looked once after the start; from then on not even that
+    with statements(engine) as seen:
+        await scheduler._crew_tick()
+    assert seen == []
     await switch_on(db_session)
+    await client.get("/api/crew/me")  # any request of the module wakes it
     await scheduler._crew_tick()
     assert (await db_session.execute(select(CrewSnapshot.kind))).scalars().all() == ["groups"]
 
@@ -437,9 +444,38 @@ async def test_a_muted_phone_is_not_in_the_directory(station, client, db_session
     # the phone without a token could not ring anyway
     await _put("phone-0002", second, muted=True)
     assert await _seen() == ([], False, True, False, True)
-    # an app that says nothing about it is not muted
-    assert (await _put("phone-0001", first))["muted"] is False
+    # an app that says nothing about it changes nothing
+    assert (await _put("phone-0001", first))["muted"] is True
+    assert await _seen() == ([], False, True, False, True)
+    assert (await _put("phone-0001", first, muted=False))["muted"] is False
     assert await _seen() == (["phone-0001"], True, True, True, False)
+
+
+async def test_the_directory_looks_at_the_phones_once(station, db_session, engine):
+    """Two looks could show a phone beside ``rings: false`` when its member switches it on in between."""
+    with statements(engine) as seen:
+        await devices.directory(db_session)
+    assert len([s for s in seen if "FROM crew_devices" in s]) == 1
+
+
+async def test_a_phone_handed_on_does_not_stay_muted(station, db_session):
+    anna, beat = await sign_in(db_session, station["anna"]), await sign_in(db_session, station["beat"])
+    mine = device()
+    assert (await anna.put("/api/crew/devices/phone-0001", json={**mine, "muted": True})).json()["muted"] is True
+    assert (await beat.put("/api/crew/devices/phone-0001", json=mine)).json()["muted"] is False
+
+
+async def test_a_phone_says_whether_it_is_registered(station, client, db_session, editor):
+    """An iPhone that is not loud is registered and does not «ring»."""
+    await login(client, editor)
+    member = await sign_in(db_session, station["anna"])
+    quiet = device(platform="ios", checks={**GOOD_CHECKS, "loud": False})
+    await member.put("/api/crew/devices/phone-0001", json=quiet)
+    await member.put("/api/crew/devices/phone-0002", json=device(push_token=None))
+    want = {"phone-0001": (True, False), "phone-0002": (False, False)}
+    row = next(m for m in (await client.get("/api/crew/members")).json() if m["name"] == "Muster Anna")
+    for phones in (row["devices"], (await member.get("/api/crew/me")).json()["devices"]):
+        assert {d["id"]: (d["registered"], d["rings"]) for d in phones} == want
 
 
 async def test_the_directory_answers_304_until_something_changes(station, client, db_session):

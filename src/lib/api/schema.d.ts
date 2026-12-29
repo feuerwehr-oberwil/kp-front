@@ -7003,11 +7003,8 @@ export interface components {
             /** App Version */
             app_version: string;
             checks: components["schemas"]["Checks"];
-            /**
-             * Muted
-             * @default false
-             */
-            muted?: boolean;
+            /** Muted */
+            muted?: boolean | null;
         };
         /** DeviceOut */
         DeviceOut: {
@@ -7023,6 +7020,8 @@ export interface components {
             checks: components["schemas"]["Checks"];
             /** Rings */
             rings: boolean;
+            /** Registered */
+            registered: boolean;
             /** Muted */
             muted: boolean;
             /**
@@ -7101,6 +7100,11 @@ export interface components {
          * @description An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm.
          */
         DispatchIn: {
+            /**
+             * Expected Mode
+             * @enum {string}
+             */
+            expected_mode: "off" | "shadow" | "live";
             /** External Ref */
             external_ref: string;
             /** Title */
@@ -7144,9 +7148,14 @@ export interface components {
              */
             not_on_list?: number;
             /**
+             * Repeated
+             * @default false
+             */
+            repeated?: boolean;
+            /**
              * Outcome
              * @description ``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
-             *     ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.
+             *     ``not_on_list``. ``none``: sent to nobody.
              * @enum {string}
              */
             readonly outcome: "all" | "partial" | "none";
@@ -7364,6 +7373,17 @@ export interface components {
             } | null;
             /** Occurred At */
             occurred_at?: string | null;
+        };
+        /**
+         * ExpectedMode
+         * @description What the page showed when the person tapped. The sender rings only when it still runs like that.
+         */
+        ExpectedMode: {
+            /**
+             * Expected Mode
+             * @enum {string}
+             */
+            expected_mode: "off" | "shadow" | "live";
         };
         /**
          * FakeVehicleIn
@@ -21842,7 +21862,11 @@ export interface operations {
                 crew_session?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpectedMode"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

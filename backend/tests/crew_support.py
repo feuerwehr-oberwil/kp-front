@@ -4,12 +4,14 @@ import base64
 import hashlib
 import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app import credentials as creds
 from app.crew import snapshots
@@ -38,6 +40,21 @@ async def switch_on(db, **section: Any) -> None:
 async def set_key(db, name: str = "crew_sender_key", value: str = SENDER_KEY) -> None:
     await creds.set_value(db, name, value, actor_id=None)
     await db.commit()
+
+
+@contextmanager
+def statements(engine) -> Iterator[list[str]]:
+    """What reaches the database meanwhile."""
+    seen: list[str] = []
+
+    def _note(_conn, _cursor, statement, *_rest) -> None:
+        seen.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", _note)
+    try:
+        yield seen
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", _note)
 
 
 def bearer(key: str = SENDER_KEY) -> dict[str, str]:
