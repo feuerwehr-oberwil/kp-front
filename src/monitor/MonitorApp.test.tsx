@@ -52,9 +52,9 @@ describe('the wall monitor', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 offene Einsätze')
     const rows = [...screen.getAllByRole('list')[0].children].map((li) => li.textContent)
     expect(rows).toEqual([
-      '1Lindenweg 14Brand mittel · 02:54 · RauchPio vor Ort',
-      '2Dorfplatz 1Brand mittel · 03:05 · RauchAusrückenTLF, Hubretter',
-      '3Hallenrain 20Wasser · 03:13offen',
+      '1Lindenweg 1402:54 · Brand mittel · RauchPio vor Ort',
+      '2Dorfplatz 103:05 · Brand mittel · RauchAusrückenTLF, Hubretter',
+      '3Hallenrain 2003:13 · Wasseroffen',
     ])
     expect(screen.getByTestId('places').textContent).toBe('2 3')
     expect(screen.getByText('Probealarm')).toBeTruthy()

@@ -195,16 +195,19 @@ function Half({ alarm, now, answers, answersOld, mapKey }: Omit<Props, 'alarms'>
 }
 
 /** One open Einsatz: where, what, and who is there – or who goes, as long as nobody has left. */
-function PlaceRow({ place: { n, alarm, vehicles } }: { place: OpenPlace }) {
-  const { lines, order } = readAlarmText(alarm.text)
+function PlaceRow({ place: { n, alarm, vehicles, order, lines } }: { place: OpenPlace }) {
   const street = streetPart(alarm.address)
-  const what = [street && alarm.title, formatTime(new Date(alarm.alarmed_at)), lines[0]?.replace(MESSAGE, '')].filter(Boolean).join(' · ')
+  const what = [formatTime(new Date(alarm.alarmed_at)), street && alarm.title, lines[0]?.replace(MESSAGE, '')].filter(Boolean).join(' · ')
   return (
     <li className={s.card}>
       <i>{n}</i>
       <p><b>{street || alarm.title}</b><span>{what}</span></p>
       {vehicles.length > 0 ? (
-        <ul>{vehicles.map((v) => <li key={v.label} className={cx(v.state && TONE[v.state])}><b>{v.label}</b> {vehicleState({ ...v, at: null })}</li>)}</ul>
+        <ul>
+          {(['on_scene', 'left', 'back'] as const).map((state) => ({ state, labels: vehicles.filter((v) => v.state === state).map((v) => v.label) }))
+            .filter(({ labels }) => labels.length > 0)
+            .map(({ state, labels }) => <li key={state} className={cx(TONE[state])}><b>{labels.join(', ')}</b> {vehicleState({ label: '', state, at: null })}</li>)}
+        </ul>
       ) : order.length > 0 ? (
         <ul className={s.goes}><li>{appConfig.copy.monitor.order}</li><li><b>{order.join(', ')}</b></li></ul>
       ) : <ul className={s.isOpen}><li><b>{appConfig.copy.monitor.placeOpen}</b></li></ul>}

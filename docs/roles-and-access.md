@@ -298,8 +298,8 @@ monitor shows the alarm. An alarm that waits to be opened stands on both.
 - **Two alarms share the screen**, each with its map and its answers. An Übung does not take half of it
   from a real alarm.
 - **From three open Einsätze on it is a list with a map**, the oldest first, with the same numbers on the map. A place
-  shows the vehicles that were reported there last, before that its marching order, else «offen». Two columns from the
-  ninth on; above 16 the oldest stand on the map only. It knows the Einsätze of KP Front, not the ones typed into
+  shows the vehicles that were reported there last, before that the vehicles of its marching order that are not out
+  elsewhere, else «offen». Two columns from the ninth on; above 16 the oldest stand on the map only. It knows the Einsätze of KP Front, not the ones typed into
   KP Rück.
 - **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
   bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes

@@ -43,7 +43,7 @@ describe('openPlaces', () => {
   const T = Date.parse('2026-12-29T18:00:00Z')
   const at = (min: number) => new Date(T + min * 60_000).toISOString()
   const alarm = (id: number, vehicles: MonitorVehicle[] = [], is_exercise = false) =>
-    ({ id: String(id), alarmed_at: at(id), is_exercise, vehicles }) as MonitorAlarm
+    ({ id: String(id), alarmed_at: at(id), is_exercise, vehicles, text: 'Ausrückeordnung: 1. PIO → 2. TLF', lat: 47.5, lng: 7.5 }) as MonitorAlarm
 
   it('is a list from three Einsätze of one kind on, the oldest first', () => {
     expect(openPlaces([alarm(2), alarm(1), alarm(9, [], true)])).toBeNull()
@@ -54,10 +54,18 @@ describe('openPlaces', () => {
     const tlf: MonitorVehicle = { label: 'TLF', state: 'station', at: null }
     const { places } = openPlaces([alarm(3), alarm(2, [pio('left', 40), tlf]), alarm(1, [pio('on_scene', 10), tlf])])!
     expect(places.map((p) => p.vehicles.map((v) => v.state))).toEqual([[], ['left'], []])
+    expect(places[2].order).toEqual(['TLF']) // the Pio is out at another place
+    // two reports of the same minute: one place, the newer one
+    const tie = openPlaces([alarm(3), alarm(2, [pio('back', 10)]), alarm(1, [pio('left', 10)])])!.places
+    expect(tie.map((p) => p.vehicles.map((v) => v.state))).toEqual([[], ['back'], []])
+    expect(tie[2].order).toEqual(['PIO', 'TLF'])
   })
   it('has rows for the newest ones only', () => {
     const many = openPlaces(Array.from({ length: 20 }, (_, i) => alarm(i)))!
     expect([many.places.length, many.rows[0].n, many.rows.length]).toEqual([20, 5, 16])
+    // one that is not on the map keeps its row
+    const unlocated = Array.from({ length: 20 }, (_, i) => (i === 0 ? { ...alarm(0), lat: null } : alarm(i)))
+    expect(openPlaces(unlocated)!.rows.map((p) => p.n).slice(0, 2)).toEqual([1, 6])
   })
 })
 
