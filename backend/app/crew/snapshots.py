@@ -13,7 +13,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -169,18 +169,25 @@ def _lost_group(old: dict[str, Any], new: dict[str, Any], old_ids: set[str], new
     return None
 
 
+def day_over(end: datetime, now: datetime) -> bool:
+    """The day of ``end`` is over, by the station's own offset. Midnight still belongs to the day before."""
+    last = end - timedelta(minutes=1)
+    return datetime.combine(last.date() + timedelta(days=1), time.min, end.tzinfo) <= now
+
+
 def _keep_removed(old: dict[str, Any], new: dict[str, Any], now: datetime) -> None:
     """Add ``removed`` to the new agenda: who is no longer expected at what, until its day is over.
-    A calendar program only drops an entry that it sees cancelled (crew/calendar)."""
-    if old["provider"] != new["provider"]:
-        return
+    A calendar program only drops an entry that it sees cancelled (crew/calendar). Each entry keeps
+    the publisher whose ids name its people, so it outlives a change of the publisher."""
     expected = {e["uid"]: set(e["people"]) for e in new["events"]}
-    gone: dict[str, dict[str, Any]] = {}
-    for event in [*old.get("removed", []), *old["events"]]:
-        people = set(event["people"]) - expected.get(event["uid"], set())
-        if people and datetime.fromisoformat(event["end"]) > now:
-            people |= set(gone.get(event["uid"], {}).get("people", ()))
-            gone[event["uid"]] = {**event, "people": sorted(people), "text": "", "notes": [], "attachments": []}
+    gone: dict[tuple[str, str], dict[str, Any]] = {}
+    for event in [*old.get("removed", []), *({**e, "provider": old["provider"]} for e in old["events"])]:
+        key = (event["provider"], event["uid"])
+        still = expected.get(event["uid"], set()) if event["provider"] == new["provider"] else set()
+        people = set(event["people"]) - still
+        if people and not day_over(datetime.fromisoformat(event["end"]), now):
+            people |= set(gone.get(key, {}).get("people", ()))
+            gone[key] = {**event, "people": sorted(people), "text": "", "notes": [], "attachments": []}
     new["removed"] = list(gone.values())
 
 

@@ -212,6 +212,8 @@ FIELDS: tuple[CredentialField, ...] = (
     CredentialField("crew_answers_key", "crew", True, "Schlüssel für die Antworten"),
     # A program that writes messages to the crew and reads the answers to its own.
     CredentialField("crew_messages_key", "crew", True, "Schlüssel für Mitteilungen"),
+    # A program that only writes notices (monitoring). It asks nothing and reads nothing.
+    CredentialField("crew_notices_key", "crew", True, "Schlüssel für Meldungen"),
     # The other direction: where this app asks the sender to ring, and the sender's key for it.
     CredentialField("crew_dispatch_url", "crew", False, "Alarmversand-Adresse"),
     CredentialField("crew_dispatch_key", "crew", True, "Alarmversand-Schlüssel (von Hand)"),
@@ -689,6 +691,7 @@ def validate(name: str, value: str) -> str:
             "crew_sender_key",
             "crew_answers_key",
             "crew_messages_key",
+            "crew_notices_key",
             "crew_dispatch_key",
         )
         and len(v) < 24

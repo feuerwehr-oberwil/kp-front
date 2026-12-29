@@ -7,7 +7,19 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, String, Text, delete, func, inspect
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    delete,
+    func,
+    inspect,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -201,10 +213,13 @@ class CrewMessage(Base):
     """A message to some people, with or without a question. Written by an officer or a program."""
 
     __tablename__ = "crew_messages"
+    __table_args__ = (UniqueConstraint("program", "external_ref"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    #: the program's own id; None = an officer wrote it
-    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
+    #: crew/auth.py · Program; None = an officer wrote it
+    program: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: the program's own id
+    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
     author_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("personnel.id", ondelete="SET NULL"), nullable=True
     )

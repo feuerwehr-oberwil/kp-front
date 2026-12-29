@@ -19130,6 +19130,47 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "No Calendar",
+        "description": "Switch this member's calendar address off. There is no new one.",
+        "operationId": "no_calendar_api_crew_calendar_token_delete",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/crew/calendar/{token}.ics": {

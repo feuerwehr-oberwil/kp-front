@@ -213,6 +213,7 @@ services:
       # The keys of a program that only reads who comes and of one that writes messages, and where this app asks the sender to ring.
       CREW_ANSWERS_KEY: ${CREW_ANSWERS_KEY:-}
       CREW_MESSAGES_KEY: ${CREW_MESSAGES_KEY:-}
+      CREW_NOTICES_KEY: ${CREW_NOTICES_KEY:-}
       CREW_DISPATCH_URL: ${CREW_DISPATCH_URL:-}
       CREW_DISPATCH_KEY: ${CREW_DISPATCH_KEY:-}
       # Nightly encrypted off-site backup (docs/DEPLOYMENT.md §6): all six or none.

@@ -5419,7 +5419,11 @@ export interface paths {
          * @description A new address for this member's calendar. The one before stops working.
          */
         post: operations["new_calendar_api_crew_calendar_token_post"];
-        delete?: never;
+        /**
+         * No Calendar
+         * @description Switch this member's calendar address off. There is no new one.
+         */
+        delete: operations["no_calendar_api_crew_calendar_token_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -22044,6 +22048,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CalendarOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    no_calendar_api_crew_calendar_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

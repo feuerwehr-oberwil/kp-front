@@ -12,6 +12,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
@@ -157,29 +158,50 @@ _MESSAGES = SecretGate(
 )
 
 
+class Program(StrEnum):
+    """A program that writes messages, by its key."""
+
+    #: may ask questions, and reads the answers to its own
+    POLLS = "polls"
+    #: only writes notices
+    NOTICES = "notices"
+
+
 async def get_message_author(
     authorization: Annotated[str | None, Header()] = None,
     crew_session: Annotated[str | None, Cookie()] = None,
     db: AsyncSession = Depends(get_db),
     _on: None = Depends(require_enabled),
-) -> Member | None:
-    """An officer on their phone, or a program with its key (None). A request that offers a key is
-    judged by the key alone."""
+) -> Member | Program:
+    """An officer on their phone, or a program with its key. A request that offers a key is judged by
+    the key alone."""
     if authorization is not None:
         await load_credentials(db)
-        _MESSAGES.check(credential("crew_messages_key") or None, bearer(authorization))
-        return None
+        key, notices = bearer(authorization), credential("crew_notices_key")
+        if notices and secret_matches(key, notices):
+            return Program.NOTICES
+        _MESSAGES.check(credential("crew_messages_key") or None, key)
+        return Program.POLLS
     member = await get_member(crew_session, db)
     if not any(g.officers and member.person.id in g.members for g in await people.groups(db)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Offiziere schreiben Mitteilungen")
     return member
 
 
+async def get_message_reader(
+    author: Annotated[Member | Program, Depends(get_message_author)],
+) -> Member | Program:
+    if author is Program.NOTICES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel schreibt nur Meldungen")
+    return author
+
+
 CurrentMember = Annotated[Member, Depends(get_member)]
 Operator = Annotated[User | None, Depends(get_operator)]
 Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
-MessageAuthor = Annotated[Member | None, Depends(get_message_author)]
+MessageAuthor = Annotated[Member | Program, Depends(get_message_author)]
+MessageReader = Annotated[Member | Program, Depends(get_message_reader)]
 AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 

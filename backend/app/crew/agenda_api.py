@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..database import get_db
 from . import agenda, calendar, messages, people, snapshots
-from .auth import CurrentMember, MessageAuthor, Operator, require_enabled
+from .auth import CurrentMember, MessageAuthor, MessageReader, Operator, require_enabled
 from .schemas import (
     CalendarOut,
     ChoiceIn,
@@ -59,6 +59,12 @@ async def new_calendar(member: CurrentMember, db: Db) -> CalendarOut:
     return CalendarOut(url=f"{settings.public_url.strip().rstrip('/')}/api/crew/calendar/{secret}.ics")
 
 
+@router.delete("/calendar-token", status_code=status.HTTP_204_NO_CONTENT)
+async def no_calendar(member: CurrentMember, db: Db) -> None:
+    """Switch this member's calendar address off. There is no new one."""
+    await calendar.switch_off(db, member.person.id)
+
+
 @router.get("/calendar/{token}.ics", response_class=Response, dependencies=[Depends(require_enabled)])
 async def calendar_file(token: Annotated[str, Path(max_length=200)], request: Request, db: Db) -> Response:
     person_id = await calendar.owner(db, request, token)
@@ -86,7 +92,7 @@ async def write_message(body: MessageIn, author: MessageAuthor, db: Db) -> Messa
 
 
 @router.get("/messages/groups", response_model=list[TargetGroup])
-async def message_groups(author: MessageAuthor, db: Db) -> list[TargetGroup]:
+async def message_groups(_reader: MessageReader, db: Db) -> list[TargetGroup]:
     """The groups a message can go to."""
     return _targets(await people.groups(db))
 
@@ -99,7 +105,7 @@ async def dispatch_groups(_op: Operator, db: Db) -> list[TargetGroup]:
 
 @router.get("/messages/{message_id}/answers", response_model=MessageAnswersOut)
 async def message_answers(
-    message_id: Annotated[str, Path(max_length=200)], reader: MessageAuthor, db: Db
+    message_id: Annotated[str, Path(max_length=200)], reader: MessageReader, db: Db
 ) -> MessageAnswersOut:
     """An officer gives the message's id, a program its own ``external_ref``."""
     return await messages.answers(db, reader, message_id)

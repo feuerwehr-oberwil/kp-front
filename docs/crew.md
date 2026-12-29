@@ -5,7 +5,7 @@ Optional, off by default (`crew.enabled`). The server side is `backend/app/crew/
 
 ## Who is who
 
-A **member** is a person on the roster (`personnel`), never a login (`users`). Six callers, each
+A **member** is a person on the roster (`personnel`), never a login (`users`). Seven callers, each
 with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 (writing messages takes an officer or a program):
 
@@ -17,6 +17,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
 | Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 | Writer of messages | `Authorization: Bearer` with `CREW_MESSAGES_KEY` | messages to the crew, the answers to its own |
+| Writer of notices | `Authorization: Bearer` with `CREW_NOTICES_KEY` | writes messages without a question, reads nothing |
 
 Rules that must hold:
 
@@ -135,12 +136,14 @@ folder with the index's token and checks its checksum; a member who is not in th
 `POST /api/crew/calendar-token` answers with an address for calendar programs,
 `GET /api/crew/calendar/{token}.ics`. ⚠️ **It works without a session: whoever has the address reads this
 member's Termine.** It opens nothing else, is stored as a hash, stands as `<redacted>` in the log, and ends with
-a new address or when the member leaves the roster. Show it once, with a word that a new one ends the old one
+a new address, with `DELETE /api/crew/calendar-token`, when the operator ends a lost phone, or when the member
+leaves the roster. Show it once, with a word that a new one ends the old one
 (`has_calendar` in `/me`). An all-day event ends in the file at 23:59 of its last day; in the calendar `DTEND` is
 the day after.
 
 An event that is gone from the file before its day, or no longer names the member, leaves their list at once. The
-calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it.
+calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it. The same
+holds for the Termine of the old publisher when the station changes to another one.
 
 ## Messages
 
@@ -151,10 +154,13 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
 - `choices` (2 to 10) make it a question; the answer can change until `answer_until`.
 - Unless it is `quiet`, the sender is asked to push it (kind `message`), to people with `rings` only. ⚠️ The id in
   that push is the sender's own: on a tap, open the list of messages.
+- Two keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
+  a program that only reports, such as monitoring: a message with `choices` and every reading route answer 403.
 - A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
-  again changes nothing and answers with the message it made. `unknown` lists ids nobody on the roster has.
+  under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on the roster has.
 - `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
   `external_ref`. Messages are deleted after 400 days.
+
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
