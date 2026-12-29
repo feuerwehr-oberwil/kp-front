@@ -160,20 +160,22 @@ async def require_answers_reader(
     authorization: Annotated[str | None, Header()] = None,
     db: AsyncSession = Depends(get_db),
     _on: None = Depends(require_enabled),
-) -> None:
-    """A program that shows who comes: with its own key, or the sender with the sender's."""
+) -> bool:
+    """A program that shows who comes: with its own key, or the sender with the sender's. True = it may
+    read names, the sender may not."""
     await load_credentials(db)
     key = bearer(authorization)
     if (sender := credential("crew_sender_key")) and secret_matches(key, sender):
-        return
+        return False
     _ANSWERS.check(credential("crew_answers_key") or None, key)
+    return True
 
 
 CurrentMember = Annotated[Member, Depends(get_member)]
 Operator = Annotated[User | None, Depends(get_operator)]
 Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
-AnswersReader = Annotated[None, Depends(require_answers_reader)]
+AnswersReader = Annotated[bool, Depends(require_answers_reader)]
 
 
 # --- the invitation and the session it opens --------------------------------------------------

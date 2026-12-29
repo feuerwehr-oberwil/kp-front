@@ -99,6 +99,8 @@ async def _test(device_id: str, person_id: uuid.UUID) -> None:
                 "title": "Testalarm",
                 "text": "Dieses Handy empfängt Alarme.",
                 "device_ids": [device_id],
+                # The sender refuses when the phone is somebody else's by its directory.
+                "person_id": str(person_id),
             }
         )
 

@@ -5361,7 +5361,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Machine Answers */
+        /**
+         * Machine Answers
+         * @description Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names.
+         */
         get: operations["machine_answers_api_crew_sender_alarms__alarm_id__answers_get"];
         put?: never;
         post?: never;
@@ -5858,11 +5861,15 @@ export interface components {
              */
             person_id: string;
             /** Name */
-            name: string;
+            name: string | null;
             /** Answer */
             answer: ("coming" | "not_coming") | null;
             /** Answered At */
             answered_at: string | null;
+            /** Received */
+            received: boolean;
+            /** Rev */
+            rev: number | null;
             /** Received At */
             received_at: string | null;
             /** Rang */
@@ -6849,7 +6856,8 @@ export interface components {
         };
         /**
          * DispatchOut
-         * @description The sender's answer. ``mode`` other than ``live`` = no phone rings.
+         * @description To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who
+         *     confirmed it. ``mode`` other than ``live`` = no phone rings.
          */
         DispatchOut: {
             /** Alarm Id */
@@ -6861,9 +6869,14 @@ export interface components {
             /** Without Phone */
             without_phone: number;
             /**
+             * Not On List
+             * @default 0
+             */
+            not_on_list?: number;
+            /**
              * Outcome
-             * @description ``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
-             *     ``external_ref`` rang before.
+             * @description ``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
+             *     ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.
              * @enum {string}
              */
             readonly outcome: "all" | "partial" | "none";

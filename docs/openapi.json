@@ -18916,6 +18916,7 @@
           "crew"
         ],
         "summary": "Machine Answers",
+        "description": "Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names.",
         "operationId": "machine_answers_api_crew_sender_alarms__alarm_id__answers_get",
         "parameters": [
           {
@@ -19913,7 +19914,14 @@
             "title": "Person Id"
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "answer": {
@@ -19943,6 +19951,21 @@
             ],
             "title": "Answered At"
           },
+          "received": {
+            "type": "boolean",
+            "title": "Received"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rev"
+          },
           "received_at": {
             "anyOf": [
               {
@@ -19966,6 +19989,8 @@
           "name",
           "answer",
           "answered_at",
+          "received",
+          "rev",
           "received_at",
           "rang"
         ],
@@ -22478,6 +22503,11 @@
             "type": "integer",
             "title": "Without Phone"
           },
+          "not_on_list": {
+            "type": "integer",
+            "title": "Not On List",
+            "default": 0
+          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -22486,7 +22516,7 @@
               "none"
             ],
             "title": "Outcome",
-            "description": "``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this\n``external_ref`` rang before.",
+            "description": "``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and\n``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.",
             "readOnly": true
           }
         },
@@ -22499,7 +22529,7 @@
           "outcome"
         ],
         "title": "DispatchOut",
-        "description": "The sender's answer. ``mode`` other than ``live`` = no phone rings."
+        "description": "To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who\nconfirmed it. ``mode`` other than ``live`` = no phone rings."
       },
       "DiveraEmergencyOut": {
         "properties": {

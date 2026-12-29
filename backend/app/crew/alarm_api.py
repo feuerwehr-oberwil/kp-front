@@ -11,7 +11,7 @@ from ..credentials import load as load_credentials
 from ..database import get_db
 from ..deployment_config import read_config
 from ..reference_encoding import etag_matches
-from . import alarms, availability, devices, dispatch
+from . import alarms, availability, devices, dispatch, people
 from .auth import AnswersReader, CurrentMember, Operator, Sender
 from .schemas import (
     AbsenceIn,
@@ -124,7 +124,7 @@ async def delete_absence(absence_id: uuid.UUID, member: CurrentMember, db: Db) -
 
 @router.get("/alarms/{alarm_id}/answers", response_model=AnswersOut)
 async def operator_answers(alarm_id: AlarmId, _op: Operator, db: Db) -> AnswersOut:
-    return await alarms.answers(db, alarm_id)
+    return await alarms.answers(db, alarm_id, names=True)
 
 
 @router.post("/dispatch", response_model=DispatchOut)
@@ -132,7 +132,9 @@ async def dispatch_by_hand(body: DispatchIn, _op: Operator, db: Db) -> DispatchO
     """Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``."""
     await load_credentials(db)
     dispatch.require_configured()
-    return await dispatch.send({**body.model_dump(mode="json"), "kind": "alarm"})
+    left_out = await people.not_on_list(db, body.group_keys, body.person_ids)
+    sent = await dispatch.send({**body.model_dump(mode="json"), "kind": "alarm"})
+    return sent.model_copy(update={"not_on_list": left_out})
 
 
 # --- the machines -----------------------------------------------------------------------------
@@ -144,5 +146,6 @@ async def put_alarm(alarm_id: AlarmId, body: SenderAlarmIn, _sender: Sender, db:
 
 
 @router.get("/sender/alarms/{alarm_id}/answers", response_model=AnswersOut)
-async def machine_answers(alarm_id: AlarmId, _key: AnswersReader, db: Db) -> AnswersOut:
-    return await alarms.answers(db, alarm_id)
+async def machine_answers(alarm_id: AlarmId, names: AnswersReader, db: Db) -> AnswersOut:
+    """Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names."""
+    return await alarms.answers(db, alarm_id, names=names)

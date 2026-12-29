@@ -71,7 +71,7 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 - `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
   a restarted sender that names fewer takes the alarm from nobody.
 - `mode: "shadow"` is stored for the record. No phone sees it, and it adds nobody to a live alarm. When the same
-  id goes from shadow to live, its list of people starts over.
+  id goes from shadow to live, its list of people starts over. At the same `rev` live wins, whichever came first.
 - `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
 - `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
@@ -86,7 +86,8 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 - ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
   (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
-  every person with their answer and whether a phone received the alarm. An answer is never presence.
+  every person with their answer, `received` (a phone of theirs confirmed the alarm), `rev` (the newest one
+  confirmed) and `rang` (one made its tone). With the sender's key `name` is null. An answer is never presence.
 - Alarms are deleted after 400 days, with their answers and receipts.
 
 ## Ringing by hand, and the test
@@ -96,12 +97,14 @@ the key goes with it; `http://localhost` works in development only. This app nev
 crew.
 
 - `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, outcome}`. The caller makes
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, outcome}`. The caller makes
   `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
-  `outcome`, never a plain «sent»: `all`, `partial` (`without_phone` people on the list have no phone) or `none`
-  (nobody has one, the sender is not `live`, or this `external_ref` rang before).
+  `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
+  (`without_phone` people have no phone, `not_on_list` people have `rings: false` or are not on the roster) or
+  `none` (nobody has a phone, the sender is not `live`, or this `external_ref` was sent before).
 - `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
-  not on the station's list. Right before it rings, the server checks again that the phone is still theirs. A phone that hears nothing after half a minute says so.
+  not on the station's list. Right before it rings, the server checks again that the phone is still theirs, and
+  names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
 
 ## Availability
 

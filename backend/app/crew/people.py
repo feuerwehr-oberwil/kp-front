@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import execute_dml
 from ..models import Personnel
 from . import snapshots
-from .models import PERSONAL_SECRETS, CrewDevice, CrewSession
+from .models import PERSONAL_SECRETS, CrewDevice, CrewMember, CrewSession
 
 #: The group whose members may write messages.
 OFFICERS_KEY = "officers"
@@ -26,6 +26,8 @@ class CrewGroup:
     kind: str
     #: people on the roster only
     members: frozenset[uuid.UUID]
+    #: ids of members whom nobody on the roster has
+    unknown: frozenset[str]
 
     @property
     def officers(self) -> bool:
@@ -61,6 +63,7 @@ async def groups(db: AsyncSession) -> list[CrewGroup]:
             codes=g["codes"],
             kind=g["kind"],
             members=frozenset(who[m] for m in g["members"] if m in who),
+            unknown=frozenset(g["members"]) - row.people.keys(),
         )
         for g in row.doc["groups"]
     ]
@@ -73,6 +76,16 @@ async def emails(db: AsyncSession) -> dict[uuid.UUID, str]:
         return {}
     who = await snapshots.on_roster(db, row.people)
     return {who[p["external_id"]]: p["email"] for p in row.doc["people"] if p["external_id"] in who}
+
+
+async def not_on_list(db: AsyncSession, group_keys: Iterable[str], person_ids: Iterable[uuid.UUID]) -> int:
+    """How many of the people an alarm names it is not sent to, because the station does not ring them."""
+    keys = set(group_keys)
+    named = [g for g in await groups(db) if g.key in keys]
+    who = set(person_ids).union(*(g.members for g in named))
+    listed = select(CrewMember.person_id).where(CrewMember.rings.is_(True), CrewMember.person_id.in_(who))
+    unknown = frozenset[str]().union(*(g.unknown for g in named))
+    return len(who - set((await db.execute(listed)).scalars())) + len(unknown)
 
 
 def phone_rings(device: CrewDevice) -> bool:

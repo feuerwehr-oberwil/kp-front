@@ -277,12 +277,17 @@ class ReceiptsOut(BaseModel):
 
 class AnsweredPerson(BaseModel):
     person_id: uuid.UUID
-    name: str
+    #: None for the sender
+    name: str | None
     answer: Answer | None
     answered_at: datetime | None
-    #: the first receipt of one of this person's phones
+    #: one of this person's phones confirmed the alarm, at any ``rev``
+    received: bool
+    #: the newest ``rev`` one of them confirmed
+    rev: int | None
+    #: the first receipt
     received_at: datetime | None
-    #: one of them made its tone
+    #: one of them made its tone, at any ``rev``
     rang: bool
 
 
@@ -316,23 +321,26 @@ class DispatchIn(BaseModel):
 
 
 class DispatchOut(BaseModel):
-    """The sender's answer. ``mode`` other than ``live`` = no phone rings."""
+    """To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who
+    confirmed it. ``mode`` other than ``live`` = no phone rings."""
 
     alarm_id: str
     mode: str
-    #: phones it rings now
+    #: phones it is sent to now
     phones: int
     #: people it would ring who have no phone
     without_phone: int
+    #: people it names whom the station does not ring (``rings: false``), or whom the roster does not have
+    not_on_list: int = 0
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def outcome(self) -> Literal["all", "partial", "none"]:
-        """``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
-        ``external_ref`` rang before."""
+        """``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
+        ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before."""
         if self.mode != "live" or not self.phones:
             return "none"
-        return "partial" if self.without_phone else "all"
+        return "partial" if self.without_phone or self.not_on_list else "all"
 
 
 class PhoneTestOut(BaseModel):
