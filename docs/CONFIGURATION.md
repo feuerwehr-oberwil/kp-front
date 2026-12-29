@@ -1344,18 +1344,20 @@ deactivated, and the other feed goes on as before.
 without this setting it is a full one.
 
 - **Who is found:** by an id, as in step 3. By **name** only when exactly one active person has it
-  here and one entry has it in the file. A link is never moved to another person, and somebody the file no
-  longer lists keeps it.
+  here and one entry has it in the file. A link is never moved to another person, and somebody the
+  file no longer lists keeps it.
 - **Every poll looks again**, also at an unchanged file, so somebody the other feed adds later is
   linked at the next one.
 - **System › Verbindungen names** who is linked by name only (until an id in the file confirms it),
   who was not found, whose name is not unique, whose ids contradict each other, who is inactive here
   but active in the file, and who is no longer in the file. Nobody on these lists is changed.
 - **Clearing the list:** let the publisher add the person's id at the other feed to `identities`, or
-  attach the id with a CSV import (columns `provider` and `external_id`, §4b; the import also writes the row's name and makes the person
-  active).
+  attach the id with a CSV import (columns `provider` and `external_id`, §4b; the import also writes the
+  row's name and makes the person active).
 - **Going back to `full`:** the next poll applies the file in full, with the cap, even if it has not
   changed. A setting that is neither of the two values refuses the run.
+- **Going back to an older version of the app:** one that does not know the setting ignores it and
+  applies the file in full. Clear the source first.
 
 #### Producing the file
 
@@ -1479,8 +1481,8 @@ the builder script are byte-identical in both repositories.
   `STATION_INDEX_TOKEN` (bearer, https only, sent to the index and to its siblings, which always
   live on the same host). Empty = off.
 - **Which roster is read:** when the index lists a `roster`, that one – the rest of §4c applies
-  unchanged (`roster.snapshotApply`, matching, the hold, the report on System › Verbindungen, which now also says the
-  roster came «über den Stationsdaten-Index» and names listed kinds this version does not read).
+  unchanged (`roster.snapshotApply`, matching, the hold, the report on System › Verbindungen, which
+  now also says the roster came «über den Stationsdaten-Index» and names listed kinds this version does not read).
   When the index lists no roster, the **direct** `ROSTER_SNAPSHOT_SOURCE` of §4c is read as
   before – that setting stays as the fallback, and a station that set it needs to change nothing.
   An index that is set but cannot be read is an error on the card, never a silent fallback.
