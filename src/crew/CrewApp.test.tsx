@@ -65,6 +65,23 @@ it('keeps the unanswered alarm on the screen when another one arrives, and shows
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Alarm A')
 })
 
+it('says that the station refused an answer, never shows it as given, and lets the member answer again', async () => {
+  phone.alarms = [received('A', { answer: 'coming', refused: true })]
+  render(<CrewApp />)
+  await screen.findByText('Die Feuerwehr hat deine Antwort nicht angenommen. Bitte antworte nochmals.')
+  expect(screen.getByRole('button', { name: /^Ich komme(?! nicht)/ })).toHaveProperty('disabled', false)
+  expect(screen.getByRole('button', { name: /^Ich komme nicht/ })).toHaveProperty('disabled', false)
+  expect(screen.queryByText(/Noch nicht gesendet/)).toBeNull()
+})
+
+it('shows an answer that still waits as given and not sent yet', async () => {
+  Object.assign(phone, { alarms: [received('A', { answer: 'coming' })], waiting: 1 })
+  render(<CrewApp />)
+  fireEvent.click((await screen.findAllByText('Alarm A'))[0])
+  await screen.findByText(/Noch nicht gesendet/)
+  expect(screen.queryByText(/nicht angenommen/)).toBeNull()
+})
+
 it('puts a personal link first, and a refused one gives the signed-in member their page back', async () => {
   phone.alarms = [received('A')]
   setSignInMark('m')

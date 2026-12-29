@@ -22,8 +22,8 @@ const entry = (person: string, { alarmId, at }: PendingAnswer) => `${PENDING}${p
 
 /** How long the phone's part may take to say how it is. */
 const PHONE_MS = 3_000
-/** How long a new sign-in waits for the answers of before. */
-const LAST_TRY_MS = 8_000
+/** How long a new sign-in waits for the answers of before. A phone tries for up to 10 seconds. */
+const LAST_TRY_MS = 12_000
 /** One request at a time that opens or ends a session, over all tabs. */
 const SESSION_LOCK = 'kp-crew-session'
 
@@ -208,7 +208,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     if (phone) {
       await askPhone()
       if (!state.phone?.waiting) return 0
-      // on Android it sends the queue too; an iPhone sends it by itself while the app is open
+      // it sends the phone's queue too
       await withTimeout(phone.register(), LAST_TRY_MS).catch(() => undefined)
       await askPhone()
       return state.phone?.waiting ?? 0
