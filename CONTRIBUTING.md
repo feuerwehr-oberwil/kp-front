@@ -6,8 +6,13 @@ considering a contribution.
 
 The project is licensed under the **GNU Affero General Public License v3.0 or later**
 (`AGPL-3.0-or-later`, see [`LICENSE`](LICENSE)). By contributing, you agree that your
-contributions are licensed under AGPL-3.0-or-later. Please also read our
-[Code of Conduct](CODE_OF_CONDUCT.md).
+contributions are licensed under AGPL-3.0-or-later.
+
+By contributing, you also allow the maintainers to distribute your contribution as part of KP Front
+through app stores (such as the Apple App Store and Google Play), even if the store's terms add
+restrictions that the AGPL would not allow. You keep your rights, and the code stays open.
+
+Please also read our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Sign your commits (DCO)
 
