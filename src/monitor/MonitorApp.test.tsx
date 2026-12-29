@@ -169,5 +169,6 @@ describe('the wall monitor', () => {
     expect(screen.getByText(C.notEnrolledHint)).toBeTruthy()
     await act(() => vi.advanceTimersByTimeAsync(5_000))
     expect(screen.queryByText(C.notEnrolledHint)).toBeNull()
+    expect(screen.getByText('03:14')).toBeTruthy()
   })
 })
