@@ -15,6 +15,7 @@ import { noteServerTime, resetServerClock, serverNow } from '../lib/serverClock'
 import { aktivTrupp, az, druckName, firstBtn, propsFor, registerAtemschutzViewHooks } from './AtemschutzView.setup'
 import { applyLocale, getCopy } from '../config/copy'
 import s from './Atemschutz.module.css'
+import due from './DueTrupps.module.css'
 import type { Trupp } from '../types'
 
 // the view is the one component on the board that asks useIsPhone: its calls count board renders
@@ -334,11 +335,11 @@ describe('a threshold further out', () => {
     mountBoard([inside('a', 'Alpha', INTERVAL_MIN * 60 - 3.4), ready('d', 'Delta')])
     fireEvent.click(firstBtn(az.newTrupp))
     tick(2)
-    expect(document.querySelector(`.${s.pinRow}`)).toBeNull()
+    expect(document.querySelector(`.${due.row}`)).toBeNull()
     tick()
-    expect(document.querySelector(`.${s.pinRow} .${s.pinClock}`)!.textContent).toBe(fmtClock(INTERVAL_MIN * 60))
+    expect(document.querySelector(`.${due.row} .${due.clock}`)!.textContent).toBe(fmtClock(INTERVAL_MIN * 60))
     tick()
-    expect(document.querySelector(`.${s.pinRow} .${s.pinClock}`)!.textContent).toBe(fmtClock(INTERVAL_MIN * 60 + 1))
+    expect(document.querySelector(`.${due.row} .${due.clock}`)!.textContent).toBe(fmtClock(INTERVAL_MIN * 60 + 1))
   })
 
   it('rolls a Notfall banner\'s pressure age over at the minute, as a fresh drawing does', () => {

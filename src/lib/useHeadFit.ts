@@ -186,6 +186,9 @@ export function useHeadFit(
     // that would be a loop that settles on the same answer every time
     const ro = !observeSize || typeof ResizeObserver === 'undefined' || !ref.current ? null
       : new ResizeObserver(([e]) => {
+        // no room at all: the page is out of sight for a moment (the split's edge is being dragged).
+        // A fit there would end on the second row, to be taken back on the next report
+        if (!e.contentRect.width) return
         // the same box the fit measured; the observer reports after layout, so either read is free
         const w = Math.round(e.borderBoxSize?.[0]?.inlineSize ?? (e.target as HTMLElement).offsetWidth)
         if (w !== last.current?.width) on()

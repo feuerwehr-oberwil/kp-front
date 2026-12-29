@@ -110,6 +110,7 @@ import { deriveReminders } from './lib/reminders'
 import type { CloseKnown } from './lib/useAbschluss'
 import { reportBeforeNachtrag } from './lib/reportNachtrag'
 import { useRenderStorm } from './lib/useRenderStorm'
+import { OverdueTruppsContext } from './lib/dueTrupps'
 import { AtemschutzAlarmHost } from './lib/useAtemschutzAlarm'
 import { truppInNotfall, truppLogName, truppStillRegistered, type AtemschutzAlarmState, type CrewSlot } from './lib/atemschutz'
 import { freshNotfallKeys, notfallTerms } from './lib/notfall'
@@ -3427,8 +3428,14 @@ function IncidentWorkspaceView({
       />
   )
 
+  // the overdue Trupps every sheet of this workspace shows above itself (components/DueTrupps)
+  const overdue = canEditTrupps
+    ? { trupps, severities: azAlarm.severities, colors: truppColors(), intervalMin: azIntervalMin, graceSec: azGraceSec, recordContact }
+    : null
+
   return (
-    // the Meldeleiste paints INSIDE this stacking context (lib/meldeleisteHost), under the top bar
+    <OverdueTruppsContext value={overdue}>
+    {/* the Meldeleiste paints INSIDE this stacking context (lib/meldeleisteHost), under the top bar */}
     <div ref={registerMeldeleisteHost} className={`app mode-${mode}${phoneTools ? ' phone-tools' : ''}${georefActive ? ' georef-mode' : ''}${phoneGeoref ? ' phone-georef' : ''}${mapUtility ? ' map-util' : ''}${zielPick === 'picking' ? ' ziel-pick' : ''}${mapUI ? ` maptool-${tool}` : ''} ${(tool === 'symbol' && pending) || (tool === 'shape' && pendingShape) ? 'placing' : ''}`}>
       <IconSprite />
       {coverPhase !== 'off' && createPortal(
@@ -3751,5 +3758,6 @@ function IncidentWorkspaceView({
       {/* «Ziel für den Trupp» – the prompt and the way back while the form's Ziel is picked on a surface */}
       {zielPick === 'picking' && (mode === 'map' || mode === 'plans') && <ZielPickBar />}
     </div>
+    </OverdueTruppsContext>
   )
 }

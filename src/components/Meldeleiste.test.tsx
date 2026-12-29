@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs'
 import { Meldeleiste } from './Meldeleiste'
 import { useMeldung } from '../lib/useMeldung'
 import type { Meldung } from '../lib/meldungen'
+import { useIsPhone } from '../lib/useIsPhone'
+
+vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 
 // What variant B promises, and nothing else: every pending message is a row of the same kind, in
 // rank order, each carrying its own buttons — and the row BODY is inert, which is the complaint
@@ -224,6 +227,20 @@ describe('the count the Tafel folds the rest into', () => {
     expect(rows().map((r) => r.querySelector('.ml-title')!.textContent)).toEqual([ask.title, update.title])
     expect(document.querySelectorAll('.ml .ml-line')).toHaveLength(1)
     expect(screen.getByRole('button', { name: '+1 weitere Meldung' })).toBeTruthy()
+  })
+
+  it('on a phone a map message under an Atemschutz alarm is one line, and the line is its action', () => {
+    const open = vi.fn()
+    const map: Meldung = { id: 'basemap', kind: 'basemap', tone: 'warn', icon: 'layers', title: 'Keine Basiskarte für diesen Ausschnitt gespeichert', brief: 'Offline – keine Basiskarte hier', actions: [{ label: 'Was offline da ist', onClick: open }] }
+    const az: Meldung = { id: 'az', kind: 'atemschutz', tone: 'alarm', icon: 'gauge', title: 'Atemschutz überfällig' }
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const { unmount } = render(<Host items={[map]} />)
+    expect(document.querySelector('.ml-line')).toBeNull()
+    unmount()
+    render(<Host items={[map, az]} />)
+    fireEvent.click(screen.getByRole('button', { name: `${map.brief} · Was offline da ist` }))
+    expect(open).toHaveBeenCalledTimes(1)
+    vi.mocked(useIsPhone).mockReturnValue(false)
   })
 
   it('is not there for a single row, and the strip publishes its height while it stands', () => {

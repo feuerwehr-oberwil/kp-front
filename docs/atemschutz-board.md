@@ -337,11 +337,14 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   sit inline in the form, and the «Standard: … — Ändern» fold is gone. The low-Eingangsdruck
   «Ändern» opens the Druck sheet; the lock after the Austritt and «Gleiche / Neue Flasche» are
   unchanged. The form's ± steppers are gone — do not bring them back.
-- *The Trupp form is a bottom sheet there, with the due clocks above it* (D1 ⑥): at most two
-  due/overdue Trupps, most urgent first, each with a live «Kontakt» that confirms without
-  leaving the form. The pinned set holds 4 s after a tap and the row just confirmed reads
-  «✓ Bestätigt», disabled — it stays under the finger. The rows sit INSIDE the popup (under the
-  scrim they would be outside presses). Grab bar + swipe-to-close, which is «not now».
+- *The due clocks stand above every form that covers the board* (`components/DueTrupps`): at most
+  two Trupps, most urgent first, each with a live «Kontakt» that confirms without leaving the
+  form. Over the Trupp form due and overdue ones, at every width; over the Eintrag and the symbol
+  palette only overdue ones (`OverdueAbove`). The rows hold 4 s after a tap and the one just
+  confirmed reads «✓ Bestätigt», disabled — it stays under the finger, and a text field keeps its
+  caret. They sit INSIDE the popup (under the scrim they would be outside presses), last in the
+  DOM so the form's first field takes the focus; the frame gives them their height (`--due-h`).
+- *The Trupp form is a bottom sheet on a phone*. Grab bar + swipe-to-close, which is «not now».
 - *A kept draft belongs to ONE state of the Trupp* (`draftKeep`, every width): only «Abbrechen»
   and a save the board CONFIRMED drop it (a «Zurück» on any question in front of the save
   returns to a filled form), but an edit / re-entry draft is keyed on the Trupp as the form

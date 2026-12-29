@@ -298,6 +298,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       oneOpen: 'One item is open',
       manyOpen: '{n} items are open',
       allFine: 'Everything is running',
+      fineOneOpen: 'Running – one item open',
+      fineManyOpen: 'Running – {n} items open',
       unread: 'The status could not be read completely',
       oneStep: 'One step left to the first incident',
       manySteps: '{n} steps left to the first incident',

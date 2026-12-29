@@ -156,6 +156,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     dueAtLabel: 'scade {t}',
     overdueLabel: 'scaduto',
     markDoneTitle: 'Segna come fatto',
+    againLabel: 'Ricordamelo tra:',
     againChip: '{mins} min',
     againTitle: 'Ricordamelo di nuovo tra {mins} minuti',
     againSet: '↻ impostato tra {mins} min',

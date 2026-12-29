@@ -330,13 +330,14 @@ export const JournalRow = memo(function JournalRow({
               </span>
             ) : (
               <span className="jr-again">
+                <span className="jr-again-label">{C.againLabel}</span>
                 {[30, 60].map((m) => (
                   <button
                     key={m} type="button" className="jr-again-btn"
                     title={fillTemplate(C.againTitle, { mins: String(m) })}
                     aria-label={fillTemplate(C.againTitle, { mins: String(m) })}
                     onClick={(ev) => { ev.stopPropagation(); onReminderAgain(e.reminder!.id, m) }}
-                  >↻ {fillTemplate(C.againChip, { mins: String(m) })}</button>
+                  >{fillTemplate(C.againChip, { mins: String(m) })}</button>
                 ))}
               </span>
             ))}

@@ -97,6 +97,7 @@ export const mapCopy: Localizable<Pick<Copy, Keys>> = {
     glLostHint: 'The device released the map’s graphics context. Your entries are saved.',
     glLostAction: 'Rebuild map',
     noTilesTitle: 'No base map saved for this area',
+    noTilesBrief: 'Offline – no base map here',
     noTilesSub: 'Offline – objects and lines are shown without a map',
     noTilesAction: 'Available offline',
     noTilesDismiss: 'Hide',

@@ -1,9 +1,11 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
 import { Chip } from './Chip'
+import { OverdueAbove } from './DueTrupps'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { pointAtField } from '../lib/pointAtField'
 import { scrollBehavior } from '../lib/reducedMotion'
+import { softHyphenate } from '../lib/symbolWrap'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { Icon } from '../lib/icons'
@@ -1103,18 +1105,17 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                     className={`useg-btn jc-chip jc-type-${t}${entryType === t ? ' on' : ''}`}
                     aria-pressed={entryType === t}
                     // ⚠️ The WORD is the accessible name on every screen — the phone shows the
-                    // initial alone, and «I» is not something anybody can be asked to tap.
+                    // others' initial alone, and «I» is not something anybody can be asked to tap.
                     title={C.entryTypes[t]}
                     aria-label={C.entryTypes[t]}
                     onClick={() => pickEntryType(t)}
                   >
                     {/* the word on a tablet or desktop (the 560px card holds «Sofortmassnahme» on one
                         line beside ⏱ □ and the clip) … */}
-                    <span className="jc-chip-word">{C.entryTypes[t]}</span>
-                    {/* …and the single letter on a phone (owner, 19.11.2026: «on mobile … just with
-                        I/A/S»; 15-mobile.css). Taken off the LOCALE's own label, so it is «I · A · S»
-                        in German and whatever the other three read in theirs. The selected tone
-                        (blue Info, amber Auftrag, red Sofort) and the name carry the rest. */}
+                    <span className="jc-chip-word">{softHyphenate(C.entryTypes[t])}</span>
+                    {/* …and on a phone the single letter, with the word on the chosen one only
+                        (15-mobile.css). Taken off the LOCALE's own label, so it is «I · A · S» in
+                        German and whatever the other three read in theirs. */}
                     <span className="jc-chip-letter" aria-hidden>{C.entryTypes[t].charAt(0)}</span>
                   </button>
                 ))}
@@ -1307,6 +1308,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           }}
         />
       )}
+      <OverdueAbove />
     </Overlay>
   )
 }

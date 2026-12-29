@@ -153,6 +153,9 @@ export interface Meldung {
   /** the short count this row ends with while it stands as ONE line under the open handover
    *  question (Meldeleiste · `asLine`) – «3 drin» for «3 Trupps drin» */
   lineEnd?: string
+  /** the title this row shrinks to on a phone while an Atemschutz alarm or a Notfall stands above it:
+   *  ONE line, the whole of it the way to the row's first action (Meldeleiste · MeldungBrief) */
+  brief?: string
   actions?: MeldungAction[]
   /** Where this message LEADS — and, if it is set, the row's title becomes the way there.
    *  The title only: the sub-line, the glyph and the space beside them stay dead, because a row

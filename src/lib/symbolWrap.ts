@@ -103,6 +103,8 @@ const SEAMS: Record<string, string> = {
   // `.de-pick`); at 124px «Wasserabwurfzone» broke as «Wasserabwurfzon / e». Every other Linienart
   // and Linienende name fits whole.
   Wasserabwurfzone: 'Wasser­abwurfzone',
+  // ── the chosen entry type on a phone (JournalComposer) ──
+  Sofortmassnahme: 'Sofort\u00ADmassnahme',
 }
 
 /** The label with soft hyphens at its compound seams — for display in a narrow cell only. */

@@ -72,7 +72,9 @@ Atemschutz card. The Verlauf rows and the Rapport spell the number out as «Trup
   (`TruppCard · crewLine`, owner pick A3, 05.11.2026): a line of names only, each a nowrap span,
   so « · » is both the separator and the place it wraps («Widmer Lukas · Wyss Urs»,
   [`atemschutz-board.md`](atemschutz-board.md)). The code is the source (ENT.15, 17.11.2026).
-  Comma stays reserved for role lists («Unter AS: …»).
+  Comma stays reserved for lists that stand apart from a sentence: role lists («Unter AS: …»)
+  and the crews in the question before «Abschliessen» («Müller Hans (Trupp 1)» – «Meier Anna,
+  Brunner Thomas», `lib/abschlussOpen`).
 - The journal vocabulary term is **`Trupp 1`** (deviation from the first draft's
   `Trupp 1 (Meier Anna)`: terms match whole substrings, and that form would never match a
   safety row's `Trupp 1 (Meier Anna / Dürring Jan)`). The crew behind it is marked as the people

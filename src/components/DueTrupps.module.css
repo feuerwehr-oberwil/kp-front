@@ -1,0 +1,40 @@
+/* The overdue Trupps above a sheet (DueTrupps.tsx). Where they hang over a frame, and how the frame
+   gives the room back: 13-incident.css · `.due-over`. */
+.rows { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
+
+/* `--row-tone` is the edge and the wash, `--row-ink` the same tone as text (its -strong tier) */
+.row { --row-tone: var(--amber); --row-ink: var(--amber-strong);
+  box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2);
+  min-height: 64px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+  border-left: 5px solid var(--row-tone); border-radius: var(--r-ctl); background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border-soft), var(--e4); font-family: var(--body); }
+.warn { background: color-mix(in srgb, var(--amber) 6%, var(--surface)); }
+.crit { --row-tone: var(--red); --row-ink: var(--red-strong); }
+.done { --row-tone: var(--green); --row-ink: var(--green-strong); }
+
+/* the NAME gets the elastic column and may take two lines – a long surname lost the first name at
+   360px; the state word rides under the clock instead, where it is about the clock */
+.name { min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-3); font-weight: var(--fw-heavy); color: var(--ink); }
+.dot { flex: none; width: 11px; height: 11px; border-radius: var(--r-pill); background: currentColor; }
+.nameTxt { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2; }
+.time { display: flex; flex-direction: column; align-items: flex-end; }
+.clock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--row-ink); }
+.state { font-size: var(--fs-1); font-weight: var(--fw-bold); color: var(--row-ink); margin-top: var(--sp-1); white-space: nowrap; }
+
+/* the board's «Kontakt» in the row's tone (Atemschutz.module.css · `.kontaktBtn`) */
+.kontakt { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 48px; padding: 0 var(--sp-4);
+  border: none; border-radius: var(--r-ctl); cursor: pointer; font: var(--fw-heavy) var(--fs-2) var(--body); color: var(--row-ink);
+  background: color-mix(in srgb, var(--row-tone) 15%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--row-tone) 45%, transparent); }
+.kontakt :global(.i) { width: 16px; height: 16px; }
+@media (hover: hover) { .kontakt:hover:not(:disabled) { background: color-mix(in srgb, var(--row-tone) 24%, var(--surface)); } }
+.kontakt:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+/* just confirmed: the green of a fresh clock, and visibly not a button any more */
+.kontaktDone, .kontaktDone:disabled { opacity: 1; cursor: default; color: var(--green-strong); box-shadow: none;
+  background: color-mix(in srgb, var(--green) 10%, var(--surface)); }
+
+/* with the keyboard up the band above it is short: the rows give back their air, never a row */
+:global(.is-kb) > .rows { gap: var(--sp-1); padding-bottom: var(--sp-1); }
+:global(.is-kb) > .rows > .row { min-height: 52px; }
+:global(.is-kb) > .rows .kontakt { min-height: var(--tap); }

@@ -47,6 +47,7 @@ import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { beginTransformChrome, endTransformChrome } from '../lib/transformChrome'
+import { useBesideChips } from '../lib/useBesideChips'
 import { useRailLabels } from '../lib/useDevicePrefs'
 
 /** Streamed like every other direct-manipulation gesture in the app: 'start' snapshots for undo,
@@ -126,6 +127,8 @@ export function SelectionBar({ onMove, onRotate, onClose, onGrab, armed = null, 
   // the Kroki, and wrong for a drag on this bar's own grip: the finger is on the button, and a
   // control that travels 300px away from the hand holding it is not a control.
   const [grabbing, setGrabbing] = useState(false)
+  const bar = useRef<HTMLDivElement>(null)
+  useBesideChips(bar)
   const C = appConfig.copy.drawingEditor
   // the dock's rule: every tile worded with «Beschriftung» on, every tile bare off – never a mix
   const worded = useRailLabels() === 'short'
@@ -180,7 +183,7 @@ export function SelectionBar({ onMove, onRotate, onClose, onGrab, armed = null, 
     // deselects the very thing the bar is about to move
     // `data-arm-exempt`: the armed mode owns every press on the surface EXCEPT the ones on this
     // bar, which is how ✥ keeps its own drag and how the mode can be tapped off again
-    <div className={`sel-bar${worded ? ' worded' : ''}${grabbing ? ' grabbing' : ''}`} role="toolbar" aria-label={C.selectionBar} data-arm-exempt
+    <div ref={bar} className={`sel-bar${worded ? ' worded' : ''}${grabbing ? ' grabbing' : ''}`} role="toolbar" aria-label={C.selectionBar} data-arm-exempt
       onPointerDown={(e) => e.stopPropagation()}>
       <button className={`sel-bar-act${armed === 'move' ? ' on' : ''}`} aria-pressed={armed === 'move'}
         title={armed === 'move' ? C.moveArmed : C.move} aria-label={armed === 'move' ? C.moveArmed : C.move} data-holdaction

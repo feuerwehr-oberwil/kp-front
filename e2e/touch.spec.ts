@@ -103,8 +103,10 @@ test('composer one row: I · A · S, «Pendenz» and the clip on one line, each 
     for (const t of hits) expect(Math.abs(t.top - hits[0].top), `${state}: ${t.name} on the row`).toBeLessThanOrEqual(3)
   }
   await expectTargets('idle')
-  await expect(row.locator('.jc-chip-letter').first()).toHaveText('I')
-  await expect(row.locator('.jc-chip-word').first()).toBeHidden()
+  // the chosen type reads as its word, the others as their letter
+  await expect(row.locator('.jc-type-info .jc-chip-word')).toBeVisible()
+  await expect(row.locator('.jc-type-auftrag .jc-chip-letter')).toHaveText('A')
+  await expect(row.locator('.jc-type-auftrag .jc-chip-word')).toBeHidden()
   // the pick's point is the word: the row never buys its 44px back by hiding it
   await expect(row.locator('.jc-open-word')).toBeVisible()
   await row.getByRole('button', { name: 'Anhang' }).tap()
