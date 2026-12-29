@@ -797,6 +797,8 @@ async def _crew_tick() -> None:
                 return
             await people.clean_up(db)
             await db.commit()
+            await snapshots.complete(db)
+            await db.commit()
             await load_credentials(db)
             if snapshots.configured() and await snapshots.due(db):
                 await snapshots.run(db)

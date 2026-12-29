@@ -71,11 +71,21 @@ redirect to another address or folder is refused. Each file has `schema`, `gener
   group with the key `officers`.
 - `contacts`, `contacts-snapshot/1`: `people: [{external_id, email}]`, only for the invitation.
 
-A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
-one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
-held. A group is taken away when the file does not name it, or when none of its members is on the roster any
-more (another publisher, other ids). The last good file stays in both cases. `GET /api/crew/sync` says what happened,
-`POST /api/crew/sync {force: true}` takes a held file.
+A file that cannot be read, is incomplete or comes from the future is refused. One that is older than the
+last, would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
+held. A group is taken away when the file does not name it, or when none of its members is on the roster.
+The last good file stays in both cases.
+
+⚠️ **Who an `external_id` is gets decided when the file is taken, and is stored with it.** Later changes of the
+ids on the roster (another provider, half an import) take nobody out of a group; only who left the roster
+falls out. An id that nobody had is filled in within a minute after the person came. While the roster lacks an
+id that the file before had, the person stays who they were.
+
+`GET /api/crew/sync` (admin) says what happened: `files` per kind `{state, reason?, count?, sha256?, released?}`,
+and `roster` per kind `{changed, unknown}`. `changed` above 0 is a fault: the roster knows that many people of
+the file by other ids now; it stands in `last_error` too. `unknown` = ids nobody on the roster has.
+`POST /api/crew/sync {release: {kind, sha256}}` takes the one held file with this checksum. Another kind, or a
+newer file, stays held. The answer says in `released` why it was held.
 
 ## For the operator
 
@@ -86,6 +96,10 @@ A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs th
 `DELETE /api/crew/members/{person_id}/phones` everything the member is signed in on. The session, the push
 token and the text key are gone at once, and so is an invitation nobody used yet. The sender stops ringing the
 phone when it next reads the directory.
+
+⚠️ Everything that gives or takes access (sign-in, phone, invitation, ending a phone, leaving the roster)
+first locks the person's row (`crew/people.py` · `lock`), and then checks again that the person is on the
+roster and the session still exists. New code of this kind does the same, before any other lock.
 
 ## For the sender
 

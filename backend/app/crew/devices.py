@@ -3,23 +3,26 @@
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import execute_dml
 from ..models import Personnel, PersonnelExternalIdentity
 from . import people
-from .auth import Member
+from .auth import Member, hold
 from .models import CrewDevice, CrewMember
-from .schemas import DeviceIn, DeviceOut
+from .schemas import DeadToken, DeviceIn, DeviceOut
 
 #: More phones than anybody carries; the bound keeps one session from filling the table.
 MAX_DEVICES = 10
+
+_again = HTTPException(status.HTTP_409_CONFLICT, "Bitte nochmals versuchen")
 
 
 def device_out(device: CrewDevice) -> DeviceOut:
@@ -51,7 +54,13 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
     A phone somebody else is signed in on is only taken over by whoever holds its push token, i.e. by
     the phone itself; knowing its id is not enough to silence another member.
     """
-    device = await db.get(CrewDevice, device_id, with_for_update=True, populate_existing=True)
+    this = CrewDevice.id == device_id
+    owners = select(CrewDevice.person_id).where(or_(this, CrewDevice.push_token == body.push_token))
+    held = {member.person.id, *(await db.execute(owners)).scalars()}
+    await hold(db, member, *held)
+    if set((await db.execute(owners)).scalars()) - held:
+        raise _again  # another person's phone since the first look
+    device = await db.get(CrewDevice, device_id, populate_existing=True)
     itself = device is not None and device.push_token is not None and device.push_token == body.push_token
     if device is not None and device.person_id != member.person.id and not itself:
         raise HTTPException(status.HTTP_409_CONFLICT, "Dieses Gerät gehört zu einer anderen Anmeldung")
@@ -77,19 +86,22 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
         await db.flush()
     except IntegrityError as e:
         # The same phone or token registered at the same moment. The app registers at every start.
-        raise HTTPException(status.HTTP_409_CONFLICT, "Bitte nochmals versuchen") from e
+        raise _again from e
     return device
 
 
-async def forget_token(db: AsyncSession, device_id: str, push_token: str) -> None:
-    """The push service called this token dead. A newer token of the same phone stays."""
-    await execute_dml(
-        db,
-        update(CrewDevice)
-        .where(CrewDevice.id == device_id, CrewDevice.push_token == push_token)
-        .values(push_token=None)
-        .execution_options(synchronize_session=False),
-    )
+async def forget_tokens(db: AsyncSession, dead: Sequence[DeadToken]) -> None:
+    """The push service called these dead. A newer token of the same phone stays."""
+    owners = select(CrewDevice.person_id).where(CrewDevice.id.in_([d.device_id for d in dead]))
+    await people.lock(db, (await db.execute(owners)).scalars().all())
+    for d in dead:
+        await execute_dml(
+            db,
+            update(CrewDevice)
+            .where(CrewDevice.id == d.device_id, CrewDevice.push_token == d.push_token)
+            .values(push_token=None)
+            .execution_options(synchronize_session=False),
+        )
 
 
 async def directory(db: AsyncSession) -> dict[str, Any]:

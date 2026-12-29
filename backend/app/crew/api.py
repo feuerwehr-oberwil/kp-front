@@ -29,6 +29,7 @@ from .auth import (
     Operator,
     Sender,
     end_session,
+    hold,
     mint_invite,
     redeem,
     require_enabled,
@@ -73,13 +74,14 @@ async def open_session(
 
 @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 async def close_session(member: CurrentMember, response: Response, db: Db) -> None:
+    await hold(db, member)
     await end_session(db, member.session.id)
     response.delete_cookie(CREW_COOKIE, path="/")
 
 
 @router.get("/me", response_model=MeOut)
 async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCookie = None) -> MeOut:
-    touch(member, response, cookie)
+    await touch(db, member, response, cookie)
     mine = [g for g in await people.groups(db) if member.person.id in g.members]
     row = await db.get(CrewMember, member.person.id)
     return MeOut(
@@ -152,16 +154,14 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
     ]
 
 
-async def _person_on_roster(db: AsyncSession, person_id: uuid.UUID) -> Personnel:
-    person = await db.get(Personnel, person_id)
-    if person is None or not person.is_active:
+async def _lock_person(db: AsyncSession, person_id: uuid.UUID) -> None:
+    if person_id not in await people.lock(db, [person_id]):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Person nicht gefunden")
-    return person
 
 
 @router.put("/members/{person_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db) -> None:
-    await _person_on_roster(db, person_id)
+    await _lock_person(db, person_id)
     stmt = dialect_insert(db)(CrewMember).values(person_id=person_id, rings=body.rings)
     await db.execute(stmt.on_conflict_do_update(index_elements=["person_id"], set_={"rings": body.rings}))
 
@@ -169,7 +169,7 @@ async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db
 @router.delete("/members/{person_id}/phones", status_code=status.HTTP_204_NO_CONTENT)
 async def end_all_phones(person_id: uuid.UUID, _op: Operator, db: Db) -> None:
     """Sign this member out everywhere. They need a new invitation."""
-    await _person_on_roster(db, person_id)
+    await _lock_person(db, person_id)
     await people.end_phones(db, person_id)
 
 
@@ -184,18 +184,15 @@ async def end_one_phone(person_id: uuid.UUID, device_id: DeviceId, _op: Operator
 async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
     """Make personal links and send them where the station has a mail way (crew/mail)."""
     if body.person_id is not None:
-        who = [await _person_on_roster(db, body.person_id)]
+        await _lock_person(db, body.person_id)
+        wanted = select(Personnel).where(Personnel.id == body.person_id)
     else:
         with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
-        who = list(
-            (
-                await db.execute(
-                    select(Personnel)
-                    .where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
-                    .order_by(Personnel.display_name)
-                )
-            ).scalars()
-        )
+        wanted = select(Personnel).where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
+        locked = await people.lock(db, (await db.execute(wanted.with_only_columns(Personnel.id))).scalars().all())
+        # asked again: somebody may have signed in while this call waited
+        wanted = wanted.where(Personnel.id.in_(locked)).order_by(Personnel.display_name)
+    who = (await db.execute(wanted)).scalars().all()
     addresses = await people.emails(db) if mail.available() else {}
     out: list[InviteOut] = []
     for person in who:
@@ -222,6 +219,7 @@ async def _sync_state(db: AsyncSession) -> SyncOut:
         last_success=state["lastSuccess"],
         last_error=state["lastError"],
         files=state["counts"] or {},
+        roster=await snapshots.compare_with_roster(db),
     )
 
 
@@ -232,9 +230,9 @@ async def sync_state(_admin: Admin, db: Db) -> SyncOut:
 
 @router.post("/sync", response_model=SyncOut)
 async def sync_now(body: SyncIn, _admin: Admin, db: Db) -> SyncOut:
-    """Read the station's files now. ``force`` takes one that was held back."""
+    """Read the station's files now. ``release`` takes one file that was held back, and only that one."""
     try:
-        await snapshots.run(db, force=body.force)
+        await snapshots.run(db, release=body.release)
     except ValueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "Kein Stationsdaten-Index eingerichtet") from e
     return await _sync_state(db)
@@ -258,5 +256,4 @@ async def sender_directory(
 @router.post("/sender/dead-tokens", status_code=status.HTTP_204_NO_CONTENT)
 async def dead_tokens(body: DeadTokensIn, _sender: Sender, db: Db) -> None:
     """The push service refused these for good. Such a phone counts as «rings not» until its next start."""
-    for dead in body.devices:
-        await devices.forget_token(db, dead.device_id, dead.push_token)
+    await devices.forget_tokens(db, body.devices)

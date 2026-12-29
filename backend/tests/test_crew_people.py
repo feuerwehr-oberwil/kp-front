@@ -11,10 +11,12 @@ from app import connector_state, scheduler
 from app.crew import mail, people, snapshots
 from app.crew.auth import mint_invite
 from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
+from app.models import PersonnelExternalIdentity
 from tests.crew_support import (
     FIXTURES,
     GOOD_CHECKS,
     PAYLOAD_KEY,
+    PROVIDER,
     bearer,
     device,
     group,
@@ -75,7 +77,10 @@ async def test_a_person_joins_the_groups_with_the_roster(station, db_session):
         "officers": {station["cleo"].id},
     }
     late = await person(db_session, "Muster Dora", "99")
+    assert (await snapshots.compare_with_roster(db_session))["groups"].unknown == 1
+    await snapshots.complete(db_session)
     assert late.id in (await _groups(db_session))["ag2"]
+    assert (await snapshots.compare_with_roster(db_session))["groups"].unknown == 0
 
 
 @pytest.mark.parametrize(
@@ -196,9 +201,67 @@ async def test_one_bad_file_does_not_stop_the_other_and_a_person_releases_a_held
     )
     files = (await client.post("/api/crew/sync", json={})).json()["files"]
     assert (files["groups"]["state"], files["contacts"]["state"]) == ("held", "applied")
-    r = (await client.post("/api/crew/sync", json={"force": True})).json()
-    assert r["files"]["groups"]["state"] == "applied" and r["last_error"] is None
+    held = files["groups"]["sha256"]
+    # an admin releases the file they looked at, not a newer one and not another kind
+    for release in ({"kind": "contacts", "sha256": held}, {"kind": "groups", "sha256": "0" * 64}):
+        r = (await client.post("/api/crew/sync", json={"release": release})).json()
+        assert r["files"]["groups"]["state"] == "held"
+    publish(tmp_path, groups=[group("ag1", "1")], contacts=[{"external_id": "1", "email": "p1@example.org"}])
+    held = (await client.post("/api/crew/sync", json={})).json()["files"]["groups"]["sha256"]
+    r = (await client.post("/api/crew/sync", json={"release": {"kind": "groups", "sha256": held}})).json()
+    assert r["files"]["groups"]["state"] == "applied" and r["files"]["groups"]["released"].startswith("held: ")
+    assert r["files"]["contacts"]["state"] == "held"
     assert await _groups(db_session) == {"ag1": {station["anna"].id}}
+    assert len(await people.emails(db_session)) == 3
+
+
+async def _new_ids(db, crew, **ids: str) -> None:
+    for name, external_id in ids.items():
+        row = (
+            await db.execute(
+                select(PersonnelExternalIdentity).where(
+                    PersonnelExternalIdentity.personnel_id == crew[name].id,
+                    PersonnelExternalIdentity.provider == PROVIDER,
+                )
+            )
+        ).scalar_one()
+        row.external_id = external_id
+    await db.commit()
+
+
+async def test_other_ids_on_the_roster_take_nobody_out_of_a_group(station, client, db_session, admin_login):
+    """Also not when the person's old id is somebody else's by then."""
+    await admin_login(client)
+    before = await _groups(db_session)
+    await _new_ids(db_session, station, beat="502")
+    await _new_ids(db_session, station, cleo="2")
+    await snapshots.complete(db_session)
+    await db_session.commit()
+    assert await _groups(db_session) == before
+    assert (await people.emails(db_session))[station["beat"].id] == "p2@example.org"
+    state = (await client.get("/api/crew/sync")).json()
+    assert state["roster"]["groups"] == {"changed": 2, "unknown": 1}
+    r = (await client.post("/api/crew/sync", json={})).json()
+    assert r["files"]["groups"]["state"] == "unchanged" and "other ids" in r["last_error"]
+    # only who left the roster falls out
+    station["beat"].is_active = False
+    await db_session.commit()
+    assert await _groups(db_session) == {k: v - {station["beat"].id} for k, v in before.items()}
+
+
+async def test_a_new_file_during_a_half_import_keeps_everybody(station, db_session, tmp_path):
+    before = await _groups(db_session)
+    await _new_ids(db_session, station, beat="502")
+    files = [group("ag1", "1", "2"), group("ag2", "2", "3"), group("officers", "3", kind="function")]
+    publish(tmp_path, groups=files)
+    assert (await snapshots.run(db_session))["groups"]["state"] == "applied"
+    assert await _groups(db_session) == before
+    # and the file with the new ids is the same people
+    files = [group("ag1", "1", "502"), group("ag2", "502", "3"), group("officers", "3", kind="function")]
+    publish(tmp_path, groups=files)
+    assert (await snapshots.run(db_session))["groups"]["state"] == "applied"
+    assert await _groups(db_session) == before
+    assert (await snapshots.compare_with_roster(db_session))["groups"].changed == 0
 
 
 async def test_the_tick_does_nothing_while_the_module_is_off(

@@ -1,10 +1,11 @@
 """People and groups as the crew module sees them: the roster plus the station's published files."""
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, delete, select
+from sqlalchemy import Select, delete, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import execute_dml
@@ -31,11 +32,27 @@ class CrewGroup:
         return self.kind == "function" and self.key == OFFICERS_KEY
 
 
+async def lock(db: AsyncSession, person_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Lock these people's rows and return who of them is on the roster.
+
+    Everything that gives or takes access starts here, before any other lock, and then looks again
+    at what it relies on. One statement in one order, so two calls wait and never block each other.
+    """
+    rows = await db.execute(
+        select(Personnel.id, Personnel.is_active)
+        .where(Personnel.id.in_(set(person_ids)))
+        .order_by(Personnel.id)
+        # key_share: a new row that only points to the person does not have to wait
+        .with_for_update(key_share=True)
+    )
+    return {person_id for person_id, active in rows.tuples() if active}
+
+
 async def groups(db: AsyncSession) -> list[CrewGroup]:
     row = await snapshots.stored(db, "groups")
     if row is None:
         return []
-    people = await snapshots.by_external_id(db, row.provider)
+    who = await snapshots.on_roster(db, row.people)
     return [
         CrewGroup(
             key=g["key"],
@@ -43,7 +60,7 @@ async def groups(db: AsyncSession) -> list[CrewGroup]:
             short=g["short"],
             codes=g["codes"],
             kind=g["kind"],
-            members=frozenset(people[m] for m in g["members"] if m in people),
+            members=frozenset(who[m] for m in g["members"] if m in who),
         )
         for g in row.doc["groups"]
     ]
@@ -54,8 +71,8 @@ async def emails(db: AsyncSession) -> dict[uuid.UUID, str]:
     row = await snapshots.stored(db, "contacts")
     if row is None:
         return {}
-    people = await snapshots.by_external_id(db, row.provider)
-    return {people[p["external_id"]]: p["email"] for p in row.doc["people"] if p["external_id"] in people}
+    who = await snapshots.on_roster(db, row.people)
+    return {who[p["external_id"]]: p["email"] for p in row.doc["people"] if p["external_id"] in who}
 
 
 def phone_rings(device: CrewDevice) -> bool:
@@ -78,6 +95,7 @@ async def end_phones(db: AsyncSession, person_id: uuid.UUID, device_id: str | No
     token and text key. The rest that a lost phone may hold goes in both cases (``PERSONAL_SECRETS``).
     False = this person has no such phone.
     """
+    await lock(db, [person_id])
     sessions = delete(CrewSession).where(CrewSession.person_id == person_id)
     if device_id is not None:
         phone = select(CrewDevice.session_id).where(CrewDevice.id == device_id, CrewDevice.person_id == person_id)
@@ -96,14 +114,17 @@ async def clean_up(db: AsyncSession) -> None:
     """Remove the sessions that ran out, with their phones. For who left the roster it repeats what
     their change already did (crew/models · ``sign_out_who_left``). The caller commits.
     """
-    await execute_dml(
-        db,
-        delete(CrewSession)
-        .where(CrewSession.expires_at <= datetime.now(UTC))
-        .execution_options(synchronize_session=False),
-    )
-    left = select(Personnel.id).where(Personnel.is_active.is_(False)).scalar_subquery()
-    for table in (CrewSession, *PERSONAL_SECRETS):
-        await execute_dml(
-            db, delete(table).where(table.person_id.in_(left)).execution_options(synchronize_session=False)
-        )
+    now = datetime.now(UTC)
+    old = select(CrewSession.person_id).where(CrewSession.expires_at <= now)
+    left = select(Personnel.id).where(Personnel.is_active.is_(False))
+    tables = (CrewSession, *PERSONAL_SECRETS)
+    those = union(old, *(select(t.person_id).where(t.person_id.in_(left)) for t in tables))
+    who = (await db.execute(those)).scalars().all()
+    if not who:
+        return
+    gone = set(who) - await lock(db, who)
+    for stmt in (
+        delete(CrewSession).where(CrewSession.person_id.in_(who), CrewSession.expires_at <= now),
+        *(delete(t).where(t.person_id.in_(gone)) for t in tables),
+    ):
+        await execute_dml(db, stmt.execution_options(synchronize_session=False))
