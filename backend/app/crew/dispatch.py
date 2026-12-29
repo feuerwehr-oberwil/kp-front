@@ -13,9 +13,16 @@ from typing import Any
 
 import httpx
 from fastapi import HTTPException, status
+from sqlalchemy import select
 
 from ..auth.capture_limiter import CaptureLimiter
 from ..credentials import get as credential
+from ..credentials import key_may_go_to
+from ..database import async_session_maker
+from ..deployment_config import read_config
+from ..models import Personnel
+from . import people
+from .models import CrewDevice
 from .schemas import DispatchOut
 
 logger = logging.getLogger(__name__)
@@ -34,7 +41,8 @@ _unreachable = HTTPException(status.HTTP_502_BAD_GATEWAY, "Der Alarmversand antw
 
 
 def configured() -> bool:
-    return bool(credential("crew_dispatch_url") and credential("crew_dispatch_key"))
+    """The key goes over https only, so another address counts as none."""
+    return bool(credential("crew_dispatch_key") and key_may_go_to(credential("crew_dispatch_url")))
 
 
 def require_configured() -> None:
@@ -83,16 +91,39 @@ def in_background(body: dict[str, Any], *, delays: Sequence[float]) -> None:
     task.add_done_callback(_inflight.discard)
 
 
-def ring_test(device_id: str) -> None:
-    """Ring this one phone in ``TEST_DELAY_S`` seconds. A failure is not tried again: the phone
-    notices that no test came."""
-    in_background(
-        {
-            "external_ref": f"test:{uuid.uuid4()}",
-            "kind": "test",
-            "title": "Testalarm",
-            "text": "Dieses Handy empfängt Alarme.",
-            "device_ids": [device_id],
-        },
-        delays=(TEST_DELAY_S,),
-    )
+async def _still_theirs(device_id: str, person_id: uuid.UUID) -> bool:
+    """The module is on and this phone is signed in as this person."""
+    async with async_session_maker() as db:
+        if not (await read_config(db)).crew.enabled:
+            return False
+        phone = people.live_phones().where(
+            CrewDevice.id == device_id,
+            CrewDevice.person_id == person_id,
+            CrewDevice.push_token.is_not(None),
+            CrewDevice.person_id.in_(select(Personnel.id).where(Personnel.is_active.is_(True))),
+        )
+        return (await db.execute(phone)).first() is not None
+
+
+async def _test(device_id: str, person_id: uuid.UUID) -> None:
+    await asyncio.sleep(TEST_DELAY_S)
+    if not await _still_theirs(device_id, person_id):
+        return
+    # logged in send; the phone notices that no test came
+    with contextlib.suppress(HTTPException):
+        await send(
+            {
+                "external_ref": f"test:{uuid.uuid4()}",
+                "kind": "test",
+                "title": "Testalarm",
+                "text": "Dieses Handy empfängt Alarme.",
+                "device_ids": [device_id],
+            }
+        )
+
+
+def ring_test(device_id: str, person_id: uuid.UUID) -> None:
+    """Ring this one phone in ``TEST_DELAY_S`` seconds, if it is still this person's by then."""
+    task = asyncio.create_task(_test(device_id, person_id))
+    _inflight.add(task)
+    task.add_done_callback(_inflight.discard)

@@ -17639,6 +17639,154 @@
         }
       }
     },
+    "/api/crew/members/{person_id}/phones": {
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "End All Phones",
+        "description": "Sign this member out everywhere. They need a new invitation.",
+        "operationId": "end_all_phones_api_crew_members__person_id__phones_delete",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/members/{person_id}/phones/{device_id}": {
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "End One Phone",
+        "description": "A lost phone: it stops ringing and is signed out. The member's other phones stay.",
+        "operationId": "end_one_phone_api_crew_members__person_id__phones__device_id__delete",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/crew/invites": {
       "post": {
         "tags": [
@@ -23072,6 +23220,17 @@
           "without_phone": {
             "type": "integer",
             "title": "Without Phone"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "all",
+              "partial",
+              "none"
+            ],
+            "title": "Outcome",
+            "description": "``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this\n``external_ref`` rang before.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -23079,7 +23238,8 @@
           "alarm_id",
           "mode",
           "phones",
-          "without_phone"
+          "without_phone",
+          "outcome"
         ],
         "title": "DispatchOut",
         "description": "The sender's answer. ``mode`` other than ``live`` = no phone rings."
@@ -32764,12 +32924,20 @@
             },
             "type": "array",
             "title": "Unknown"
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refused"
           }
         },
         "type": "object",
         "required": [
           "stored",
-          "unknown"
+          "unknown",
+          "refused"
         ],
         "title": "ReceiptsOut"
       },

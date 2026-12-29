@@ -16,7 +16,7 @@ from ..auth.capture_limiter import CaptureLimiter
 from ..database import execute_dml
 from ..models import Personnel, PersonnelExternalIdentity
 from ..transaction_hooks import after_commit
-from . import dispatch, people
+from . import dispatch, people, snapshots
 from .auth import Member
 from .models import CrewMessage, CrewMessagePerson, CrewSnapshot
 from .schemas import ChosenPerson, MessageAnswersOut, MessageIn, MessageOut, MessageSentOut
@@ -39,7 +39,7 @@ async def _recipients(db: AsyncSession, body: MessageIn) -> tuple[set[uuid.UUID]
     if body.person_external_ids:
         # The ids of the publisher of the station's files, as in those files.
         for provider in (await db.execute(select(CrewSnapshot.provider).distinct())).scalars().all():
-            found |= await people.by_external_id(db, provider)
+            found |= await snapshots.by_external_id(db, provider)
     unknown = [e for e in body.person_external_ids if e not in found]
     return who | {found[e] for e in body.person_external_ids if e in found}, unknown
 

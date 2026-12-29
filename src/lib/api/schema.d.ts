@@ -4998,6 +4998,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/members/{person_id}/phones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End All Phones
+         * @description Sign this member out everywhere. They need a new invitation.
+         */
+        delete: operations["end_all_phones_api_crew_members__person_id__phones_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/members/{person_id}/phones/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End One Phone
+         * @description A lost phone: it stops ringing and is signed out. The member's other phones stay.
+         */
+        delete: operations["end_one_phone_api_crew_members__person_id__phones__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/crew/invites": {
         parameters: {
             query?: never;
@@ -7031,6 +7071,13 @@ export interface components {
             phones: number;
             /** Without Phone */
             without_phone: number;
+            /**
+             * Outcome
+             * @description ``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
+             *     ``external_ref`` rang before.
+             * @enum {string}
+             */
+            readonly outcome: "all" | "partial" | "none";
         };
         /** DiveraEmergencyOut */
         DiveraEmergencyOut: {
@@ -10660,6 +10707,8 @@ export interface components {
             stored: number;
             /** Unknown */
             unknown: string[];
+            /** Refused */
+            refused: string[];
         };
         /** ReferenceDatasetOut */
         ReferenceDatasetOut: {
@@ -21174,6 +21223,71 @@ export interface operations {
                 "application/json": components["schemas"]["MemberIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_all_phones_api_crew_members__person_id__phones_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_one_phone_api_crew_members__person_id__phones__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+                device_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

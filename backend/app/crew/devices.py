@@ -34,9 +34,7 @@ def device_out(device: CrewDevice) -> DeviceOut:
 
 
 async def of_person(db: AsyncSession, member: Member) -> list[CrewDevice]:
-    rows = await db.execute(
-        select(CrewDevice).where(CrewDevice.person_id == member.person.id).order_by(CrewDevice.created_at)
-    )
+    rows = await db.execute(people.live_phones().where(CrewDevice.person_id == member.person.id))
     return list(rows.scalars())
 
 
@@ -108,8 +106,9 @@ async def directory(db: AsyncSession) -> dict[str, Any]:
             identities[row.personnel_id][row.provider] = row.external_id
     devices = (
         await db.execute(
-            select(CrewDevice)
+            people.live_phones()
             .where(CrewDevice.push_token.is_not(None), CrewDevice.person_id.in_(active))
+            .order_by(None)
             .order_by(CrewDevice.id)
         )
     ).scalars()
