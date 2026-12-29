@@ -9,17 +9,14 @@ export interface Chosen { groups: readonly string[]; people: readonly string[] }
 
 type Phone = Member['devices'][number]
 
-/** The member's own switch, on a phone and for all phones that could ring. A station that does not know
- *  the switch leaves the field out. */
-const isMuted = (of: Phone | Member) => 'muted' in of && of.muted === true
 /** An iPhone that rings while its ring switch is on; the station's own `rings` means loud as well. */
-const ringsWithSound = (d: Phone) => d.platform === 'ios' && !isMuted(d) && d.checks.notifications && d.checks.battery && !d.checks.loud
+const ringsWithSound = (d: Phone) => d.platform === 'ios' && !d.muted && d.checks.notifications && d.checks.battery && !d.checks.loud
 
 /** What the operator's list says about a person's phones; the best one counts. */
 export function phoneWord(m: Member): 'off' | 'muted' | 'ready' | 'withSound' | 'silent' | 'invited' | 'noPhone' {
   if (!m.devices.length) return m.invite_open_until ? 'invited' : 'noPhone'
   if (!m.rings) return 'off'
-  if (isMuted(m)) return 'muted'
+  if (m.muted) return 'muted'
   if (m.phone_ready) return 'ready'
   return m.devices.some(ringsWithSound) ? 'withSound' : 'silent'
 }
@@ -28,8 +25,8 @@ export function phoneWord(m: Member): 'off' | 'muted' | 'ready' | 'withSound' | 
  *  people are left out (no phone, or not switched on for alarms, by the station or by themselves). */
 export function reach(members: readonly Member[], chosen: Chosen) {
   const meant = members.filter((m) => chosen.people.includes(m.person_id) || m.groups.some((g) => chosen.groups.includes(g)))
-  const on = meant.filter((m) => m.rings && !isMuted(m))
-  const phones = on.map((m) => m.devices.filter((d) => d.platform !== 'web' && !isMuted(d)).length)
+  const on = meant.filter((m) => m.rings && !m.muted)
+  const phones = on.map((m) => m.devices.filter((d) => d.platform !== 'web' && !d.muted).length)
   return {
     phones: phones.reduce((a, n) => a + n, 0),
     withoutPhone: phones.filter((n) => n === 0).length,

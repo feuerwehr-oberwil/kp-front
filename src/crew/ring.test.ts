@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { alarmOf, outcomeKey, phoneWord, reach, type Member, type StationAlarm } from './ring'
 
 const member = (id: string, groups: string[], rings: boolean, ...platforms: ('android' | 'ios' | 'web')[]): Member => ({
-  person_id: id, name: id, groups, rings, has_email: false, phone_ready: platforms.length > 0, available: true,
+  person_id: id, name: id, groups, rings, muted: false, has_email: false, phone_ready: platforms.length > 0, available: true,
   invite_open_until: null, last_contact_at: null,
   devices: platforms.map((platform, i) => ({
-    id: `${id}${i}`, platform, app_version: '1', rings: true, last_seen_at: '2030-01-01T00:00:00Z',
+    id: `${id}${i}`, platform, app_version: '1', rings: true, muted: false, last_seen_at: '2030-01-01T00:00:00Z',
     checks: { notifications: true, loud: true, battery: true, location: true },
   })),
 })
