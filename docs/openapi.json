@@ -17645,7 +17645,7 @@
           "crew"
         ],
         "summary": "Invite",
-        "description": "Make personal links and send them where the station has a mail way (crew/mail).",
+        "description": "Make personal links, and mail them where the station has a mail service (crew/mail). The\noperator gets each link too, for the QR code.",
         "operationId": "invite_api_crew_invites_post",
         "parameters": [
           {
@@ -25968,19 +25968,18 @@
             "type": "string",
             "title": "Name"
           },
-          "sent": {
-            "type": "boolean",
-            "title": "Sent"
+          "mail": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "no_address",
+              "not_sent",
+              "off"
+            ],
+            "title": "Mail"
           },
           "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Url"
           },
           "expires_at": {
@@ -25993,7 +25992,7 @@
         "required": [
           "person_id",
           "name",
-          "sent",
+          "mail",
           "url",
           "expires_at"
         ],

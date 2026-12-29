@@ -23,7 +23,6 @@ from ..reference_encoding import etag_matches
 from . import agenda, alarms, availability, devices, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
-    INVITE_TTL,
     Admin,
     CurrentMember,
     Operator,
@@ -181,7 +180,8 @@ async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db
 
 @router.post("/invites", response_model=list[InviteOut])
 async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
-    """Make personal links and send them where the station has a mail way (crew/mail)."""
+    """Make personal links, and mail them where the station has a mail service (crew/mail). The
+    operator gets each link too, for the QR code."""
     if body.person_id is not None:
         who = [await _person_on_roster(db, body.person_id)]
     else:
@@ -195,22 +195,32 @@ async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
                 )
             ).scalars()
         )
-    addresses = await people.emails(db) if mail.available() else {}
+    mail_way = mail.available()
+    addresses = await people.emails(db) if mail_way else {}
     out: list[InviteOut] = []
+    mails: dict[uuid.UUID, mail.Mail] = {}
     for person in who:
+        made = await mint_invite(db, person.id)
         # After the «#», so that the secret reaches no server log on the way.
-        url = f"{settings.public_url.strip().rstrip('/')}/crew#{await mint_invite(db, person.id)}"
-        address = addresses.get(person.id)
-        sent = await mail.send_invite(address, url) if address else False
+        url = f"{settings.public_url.strip().rstrip('/')}/crew#{made.secret}"
+        if address := addresses.get(person.id):
+            mails[person.id] = mail.Mail(f"invite:{made.id}", address, person.display_name, url, made.expires_at)
         out.append(
             InviteOut(
                 person_id=person.id,
                 name=person.display_name,
-                sent=sent,
-                url=None if sent and body.all_without_phone else url,
-                expires_at=datetime.now(UTC) + INVITE_TTL,
+                mail="no_address" if mail_way else "off",
+                url=url,
+                expires_at=made.expires_at,
             )
         )
+    if mails:
+        # A mail must not carry a link that is not stored, and no lock waits for the mail service.
+        await db.commit()
+        taken = await mail.send(list(mails.values()))
+        for row in out:
+            if letter := mails.get(row.person_id):
+                row.mail = "sent" if letter.external_ref in taken else "not_sent"
     return out
 
 

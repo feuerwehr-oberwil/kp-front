@@ -1,14 +1,19 @@
 """Groups, contacts, phones and the sender's directory (docs/crew.md)."""
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app import connector_state, scheduler
+from app import connector_state, credentials, scheduler
+from app.config import settings
 from app.crew import mail, people, snapshots
-from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
+from app.crew.auth import hash_secret
+from app.crew.models import CrewDevice, CrewInvite, CrewSession, CrewSnapshot
 from tests.crew_support import (
     FIXTURES,
     GOOD_CHECKS,
@@ -23,6 +28,8 @@ from tests.crew_support import (
     switch_on,
 )
 from tests.ov_support import login
+
+MAIL_KEY = "mail-key-0123456789-abcdefghijk"  # gitleaks:allow
 
 
 @pytest.fixture
@@ -299,26 +306,125 @@ async def test_the_list_says_who_has_a_phone_that_rings(station, client, db_sess
     assert not beat["phone_ready"] and beat["last_contact_at"] is None and beat["has_email"]
 
 
-async def test_inviting_everybody_skips_who_has_a_phone_and_uses_the_mail_way(
-    station, client, db_session, editor, monkeypatch
-):
+async def test_inviting_everybody_skips_who_has_a_phone(station, client, db_session, editor):
     await login(client, editor)
     member = await sign_in(db_session, station["anna"])
     await member.put("/api/crew/devices/phone-0001", json=device())
     made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
-    assert [m["name"] for m in made] == ["Muster Beat", "Muster Cleo"] and all(m["url"] for m in made)
-
-    sent: dict[str, str] = {}
-
-    async def _send(to: str, url: str) -> bool:
-        sent[to] = url
-        return to != "p3@example.org"
-
-    monkeypatch.setattr(mail, "available", lambda: True)
-    monkeypatch.setattr(mail, "send_invite", _send)
-    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
-    assert [(m["sent"], m["url"] is None) for m in made] == [(True, True), (False, False)]
-    assert set(sent) == {"p2@example.org", "p3@example.org"}
+    assert [(m["name"], m["mail"]) for m in made] == [("Muster Beat", "off"), ("Muster Cleo", "off")]
+    assert all(m["url"] for m in made)
     for body in ({}, {"person_id": str(station["beat"].id), "all_without_phone": True}):
         assert (await client.post("/api/crew/invites", json=body)).status_code == 422
     assert len((await db_session.execute(select(CrewSession.id))).all()) == 1
+
+
+# --- the station's mail service ---------------------------------------------------------------
+
+
+@pytest.fixture
+async def mail_service(station, db_session, monkeypatch):
+    """The station's mail service, as answers from memory: ``answers[address]``, otherwise 202."""
+
+    class Service:
+        answers: dict[str, list[httpx.Response | Exception]]
+        got: list[httpx.Request]
+
+    Service.answers, Service.got = {}, []
+
+    async def _handle(request: httpx.Request) -> httpx.Response:
+        Service.got.append(request)
+        body = json.loads(request.content)
+        # The link is stored before the mail goes out: a quick tap must find it.
+        async with async_sessionmaker(db_session.bind)() as other:
+            secret = body["link"].partition("#")[2]
+            assert await other.scalar(select(CrewInvite.id).where(CrewInvite.token_hash == hash_secret(secret)))
+        answer = (Service.answers.get(body["to"]) or [httpx.Response(202)]).pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mail.httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(_handle)))
+    monkeypatch.setattr(settings, "public_url", "https://front.example.org/")
+    await set_key(db_session, "crew_mail_url", "https://mail.example.org/invitation")
+    await set_key(db_session, "crew_mail_key", MAIL_KEY)
+    return Service
+
+
+async def test_each_invitation_goes_to_the_mail_service(station, client, db_session, editor, mail_service):
+    await person(db_session, "Muster Dora", "4")  # no address
+    await login(client, editor)
+    mail_service.answers = {
+        "p2@example.org": [httpx.ReadTimeout("slow"), httpx.Response(200)],
+        "p3@example.org": [httpx.Response(503), httpx.Response(503)],
+    }
+    made = {m["name"]: m for m in (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()}
+    assert {n: m["mail"] for n, m in made.items()} == {
+        "Muster Anna": "sent",
+        "Muster Beat": "sent",
+        "Muster Cleo": "not_sent",
+        "Muster Dora": "no_address",
+    }
+    assert all(m["url"].startswith("https://front.example.org/crew#") for m in made.values())
+
+    bodies = [json.loads(r.content) for r in mail_service.got]
+    assert {r.headers["authorization"] for r in mail_service.got} == {f"Bearer {MAIL_KEY}"}
+    (anna,) = [b for b in bodies if b["to"] == "p1@example.org"]
+    assert anna == {
+        "external_ref": anna["external_ref"],
+        "to": "p1@example.org",
+        "name": "Muster Anna",
+        "link": made["Muster Anna"]["url"],
+        "expires_at": anna["expires_at"],
+    }
+    assert datetime.fromisoformat(anna["expires_at"]) > datetime.now(UTC) + timedelta(days=13)
+    # A second try is the same mail, another person is another one.
+    first, second = [b for b in bodies if b["to"] == "p2@example.org"]
+    assert first == second
+    assert len({b["external_ref"] for b in bodies}) == 3
+    assert not any(b["external_ref"] in b["link"] for b in bodies)
+
+
+async def test_a_refused_mail_names_no_address_and_no_link(station, client, editor, mail_service, caplog):
+    await login(client, editor)
+    evil = httpx.Response(302, headers={"location": "https://evil.example.org"})
+    for answer, tries in (
+        ([evil], 1),
+        ([httpx.Response(422, text="p1@example.org is unknown")], 1),
+        ([httpx.ConnectError("p1@example.org")] * 2, 2),
+    ):
+        mail_service.got.clear()
+        mail_service.answers = {"p1@example.org": answer}
+        r = await client.post("/api/crew/invites", json={"person_id": str(station["anna"].id)})
+        (made,) = r.json()
+        assert r.status_code == 200 and made["mail"] == "not_sent"
+        assert [q.url.host for q in mail_service.got] == ["mail.example.org"] * tries
+        assert made["url"].partition("#")[2] not in caplog.text
+    assert "HTTP 422" in caplog.text and "ConnectError" in caplog.text
+    assert "@example.org" not in caplog.text and MAIL_KEY not in caplog.text
+
+
+async def test_a_slow_mail_service_does_not_hold_the_operator(station, client, editor, monkeypatch, mail_service):
+    async def _hang(*_: object) -> bool:
+        await asyncio.Event().wait()
+        return True
+
+    monkeypatch.setattr(mail, "_send", _hang)
+    monkeypatch.setattr(mail, "TOTAL_S", 0.05)
+    await login(client, editor)
+    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
+    assert [m["mail"] for m in made] == ["not_sent"] * 3 and all(m["url"] for m in made)
+
+
+async def test_the_mail_service_is_https_only(db_session, station, monkeypatch):
+    with pytest.raises(credentials.CredentialRefusedError):
+        credentials.validate("crew_mail_url", "http://localhost:8080/invitation")
+    # From the environment a value is not checked when it is set.
+    values = {"crew_mail_url": "http://localhost:8080", "crew_mail_key": MAIL_KEY}
+    monkeypatch.setattr(mail, "credential", values.__getitem__)
+    monkeypatch.setattr(settings, "public_url", "https://front.example.org")
+    assert not mail.available()
+    values["crew_mail_url"] = "https://mail.example.org"
+    assert mail.available()
+    monkeypatch.setattr(settings, "public_url", "")
+    assert not mail.available()

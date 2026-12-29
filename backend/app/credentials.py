@@ -215,6 +215,9 @@ FIELDS: tuple[CredentialField, ...] = (
     # The other direction: where this app asks the sender to ring, and the sender's key for it.
     CredentialField("crew_dispatch_url", "crew", False, "Alarmversand-Adresse"),
     CredentialField("crew_dispatch_key", "crew", True, "Alarmversand-Schlüssel (von Hand)"),
+    # The station's own service that mails the personal links (crew/mail).
+    CredentialField("crew_mail_url", "crew", False, "Maildienst-Adresse"),
+    CredentialField("crew_mail_key", "crew", True, "Maildienst-Schlüssel"),
     # --- Station index (docs/CONFIGURATION.md §4d) -------------------------------------
     # ONE address for all the station's published data (owner decision X6/X7): an index.json
     # listing roster/vehicles/… by kind with checksums. Same rules as the roster source below,
@@ -614,6 +617,9 @@ def validate(name: str, value: str) -> str:
         )
     if name == "crew_dispatch_url":
         v = _require_url(name, v, https_only=False, message="Die Adresse des Alarmversands muss mit https:// beginnen.")
+    if name == "crew_mail_url":
+        # https also in the own network: the body signs a person in.
+        v = _require_url(name, v, https_only=True, message="Die Adresse des Maildiensts muss mit https:// beginnen.")
     if name == "stt_base_url":
         v = _require_url(name, v, https_only=False, message="Die STT-Adresse muss mit https:// beginnen.")
         if v.endswith("/v1"):
@@ -678,6 +684,7 @@ def validate(name: str, value: str) -> str:
             "crew_answers_key",
             "crew_messages_key",
             "crew_dispatch_key",
+            "crew_mail_key",
         )
         and len(v) < 24
     ):

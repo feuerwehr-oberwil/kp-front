@@ -12,7 +12,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
@@ -186,15 +186,27 @@ AnswersReader = Annotated[None, Depends(require_answers_reader)]
 # --- the invitation and the session it opens --------------------------------------------------
 
 
-async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> str:
-    """A new link secret for this person. An older link that nobody used stops working."""
+class MintedInvite(NamedTuple):
+    id: uuid.UUID
+    secret: str
+    expires_at: datetime
+
+
+async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> MintedInvite:
+    """A new link for this person; the secret exists only here. An older link that nobody used stops working."""
     # Two calls for one person take turns, so the second finds the link of the first.
     await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
     await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
     secret = secrets.token_urlsafe(32)
-    db.add(CrewInvite(person_id=person_id, token_hash=hash_secret(secret), expires_at=datetime.now(UTC) + INVITE_TTL))
+    invite = CrewInvite(
+        id=uuid.uuid4(),
+        person_id=person_id,
+        token_hash=hash_secret(secret),
+        expires_at=datetime.now(UTC) + INVITE_TTL,
+    )
+    db.add(invite)
     await db.flush()
-    return secret
+    return MintedInvite(invite.id, secret, invite.expires_at)
 
 
 def _set_cookie(response: Response, secret: str) -> None:

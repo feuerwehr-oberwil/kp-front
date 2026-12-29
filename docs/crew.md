@@ -44,8 +44,23 @@ as a QR code or passes it on.
 does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
 `GET /api/crew/me` renews it. `DELETE /api/crew/session` signs out and removes the phone.
 
-KP Front has no way to send mail. `backend/app/crew/mail.py` is the one place to plug one in: with it,
-`POST /api/crew/invites` sends each link to the address in the station's `contacts` file.
+### Invitations by e-mail
+
+KP Front sends no mail itself. With `CREW_MAIL_URL` and `CREW_MAIL_KEY` it hands each invitation to a
+service of the station, for the address in the `contacts` file:
+
+`POST <CREW_MAIL_URL>`, `Authorization: Bearer <CREW_MAIL_KEY>`,
+`{external_ref, to, name, link, expires_at}`
+
+- Any 2xx means «taken over»: the service writes the mail and sends it, also later. It answers within
+  8 seconds. A redirect is not followed.
+- After a timeout or a 5xx the same request comes once more. The same `external_ref` is the same mail:
+  send it once.
+- ⚠️ `link` signs the person in. The service keeps `to` and `link` out of its logs.
+
+`POST /api/crew/invites` answers per person `mail`: `sent`, `no_address`, `not_sent`, or `off` without a
+mail service. It always returns the link too, for the QR code. One call waits 45 seconds at most; what is
+not taken over by then is `not_sent`.
 
 ## Phones
 

@@ -96,11 +96,10 @@ class InviteIn(BaseModel):
 class InviteOut(BaseModel):
     person_id: uuid.UUID
     name: str
-    #: the link went out by e-mail
-    sent: bool
-    #: The personal link, for the QR code or another way. Shown this once. None after an e-mail to
-    #: many: nobody needs it then.
-    url: str | None
+    #: ``sent``: the station's mail service took it. ``off``: there is no mail service.
+    mail: Literal["sent", "no_address", "not_sent", "off"]
+    #: The personal link, for the QR code or another way. Shown this once.
+    url: str
     expires_at: datetime
 
 

@@ -87,7 +87,7 @@ async def test_a_viewer_is_no_operator(client, db_session):
 
 async def test_everything_is_off_until_the_station_switches_it_on(client, db_session, editor):
     who = await person(db_session, "Muster Anna", "1")
-    secret = await mint_invite(db_session, who.id)
+    secret = (await mint_invite(db_session, who.id)).secret
     await db_session.commit()
     await set_key(db_session)
     await login(client, editor)
@@ -105,7 +105,7 @@ async def test_one_invitation_works_once(client, db_session, editor):
     who = await person(db_session, "Muster Anna", "1")
     await login(client, editor)
     [made] = (await client.post("/api/crew/invites", json={"person_id": str(who.id)})).json()
-    assert made["name"] == "Muster Anna" and made["sent"] is False
+    assert made["name"] == "Muster Anna" and made["mail"] == "off"
     secret = made["url"].split("/crew#")[1]
     stored = (await db_session.execute(select(CrewInvite))).scalar_one()
     assert secret not in stored.token_hash
@@ -122,8 +122,8 @@ async def test_one_invitation_works_once(client, db_session, editor):
 async def test_an_old_and_a_replaced_invitation_are_refused(client, db_session):
     await switch_on(db_session)
     who = await person(db_session, "Muster Anna", "1")
-    replaced = await mint_invite(db_session, who.id)
-    late = await mint_invite(db_session, who.id)
+    replaced = (await mint_invite(db_session, who.id)).secret
+    late = (await mint_invite(db_session, who.id)).secret
     row = (await db_session.execute(select(CrewInvite))).scalar_one()
     row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db_session.commit()
@@ -136,7 +136,7 @@ async def test_who_leaves_the_roster_is_out_at_once_and_stays_out(client, db_ses
     who = await person(db_session, "Muster Anna", "1")
     member = await sign_in(db_session, who)
     assert (await member.put("/api/crew/devices/phone-0001", json=device())).status_code == 200
-    unused = await mint_invite(db_session, who.id)
+    unused = (await mint_invite(db_session, who.id)).secret
     who.is_active = False
     await db_session.commit()
     assert (await member.get("/api/crew/me")).status_code == 401
@@ -167,7 +167,7 @@ async def test_the_same_phone_signs_in_again(client, db_session):
     member = await sign_in(db_session, anna)
     await member.put("/api/crew/devices/phone-0001", json=device())
     for who, phones in ((anna, 1), (beat, 0)):
-        secret = await mint_invite(db_session, who.id)
+        secret = (await mint_invite(db_session, who.id)).secret
         await db_session.commit()
         assert (await member.post("/api/crew/session", json={"invite": secret})).status_code == 204
         me = (await member.get("/api/crew/me")).json()

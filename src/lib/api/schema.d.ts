@@ -5009,7 +5009,8 @@ export interface paths {
         put?: never;
         /**
          * Invite
-         * @description Make personal links and send them where the station has a mail way (crew/mail).
+         * @description Make personal links, and mail them where the station has a mail service (crew/mail). The
+         *     operator gets each link too, for the QR code.
          */
         post: operations["invite_api_crew_invites_post"];
         delete?: never;
@@ -8078,10 +8079,13 @@ export interface components {
             person_id: string;
             /** Name */
             name: string;
-            /** Sent */
-            sent: boolean;
+            /**
+             * Mail
+             * @enum {string}
+             */
+            mail: "sent" | "no_address" | "not_sent" | "off";
             /** Url */
-            url: string | null;
+            url: string;
             /**
              * Expires At
              * Format: date-time

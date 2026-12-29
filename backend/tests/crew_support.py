@@ -58,7 +58,7 @@ def phone() -> AsyncClient:
 
 
 async def sign_in(db, who: Personnel) -> AsyncClient:
-    secret = await mint_invite(db, who.id)
+    secret = (await mint_invite(db, who.id)).secret
     await db.commit()
     c = phone()
     r = await c.post("/api/crew/session", json={"invite": secret})
