@@ -91,8 +91,12 @@ it runs before a member signed in and the page called `register`.
   «Ich komme», «Ich komme nicht» and «Ton aus» there and on the notification, without unlocking. After an answer, «Ton aus» or
   60 s it is a silent notification with the same answers. A channel of Android keeps its first sound for ever, so each sound
   has its own channel and only the chosen one exists.
+- **Switch** (`setMuted`). The member can switch this phone off: no ring and no notification, also for a push that still arrives.
+  Alarms and messages stand in the app. It holds over a restart, the station hears of it, and a new sign-in starts switched on.
+  «Abwesend» never silences a phone.
 - **To the station** (`CrewSync.kt`). Answers, receipts, the phone itself and «in» or «out» wait on the phone until the station
-  has them, for 24 hours. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along.
+  has them, for 24 hours; only what the station calls wrong (400, 409, 422) goes at once. After a sign-out at the station they
+  wait for the next sign-in of the page. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along.
 - **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border.
 - **Checks** (`CrewChecks`). `notifications`: allowed, also over the lock screen. `loud`: the channel makes a sound, «Wecker und
   Erinnerungen» and «Bitte nicht stören» are allowed, and the phone is not on total silence now. `battery`: no battery saving for the app.
@@ -264,7 +268,7 @@ a healthy alarm, a complete plan copy, full station raster coverage and the conf
   session survives. Close the app, switch on airplane mode, open it and open the last Einsatz. Open
   a copied PDF from the system's file app while the app is closed.
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
-- [ ] As a member of the crew, on a phone that is locked, silent and an hour untouched: a test alarm rings over the lock
+- [ ] Android: as a member of the crew, on a phone that is locked, silent and an hour untouched: a test alarm rings over the lock
   screen, «Ich komme» works without unlocking, and the station has the answer. Again with «Bitte nicht stören».
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).

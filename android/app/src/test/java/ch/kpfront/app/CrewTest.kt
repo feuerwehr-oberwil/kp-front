@@ -146,6 +146,77 @@ class CrewTest {
         assertNull(CrewStore.alarm(context, "a")?.answer)
     }
 
+    @Test fun `a phone its member switched off stays silent, keeps what arrives, and tells the station`() {
+        receive(push(id = "a"))
+        assertTrue(rang())
+        CrewAlarms.mute(context, true)
+        assertNull("the ring ends", CrewStore.ringing(context))
+        assertNull(notice("a"))
+        receive(push(id = "b", title = "Ölspur"))
+        receive(push("standdown", id = "a", rev = 101))
+        receive(push("message", id = "m"))
+        assertFalse(rang())
+        assertEquals(0, shadowOf(manager).size())
+        assertEquals("Ölspur", CrewStore.alarm(context, "b")!!.title)
+        fun receipts() = asked.filter { it.second == "receipts" }.flatMap { sent -> JSONArray(sent.third).let { all -> (0 until all.length()).map(all::getJSONObject) } }
+        waitFor { receipts().any { it.getString("alarm_id") == "b" } }
+        assertTrue("without a ring", receipts().filter { it.getString("alarm_id") == "b" }.none { it.getBoolean("rang") })
+        CrewStore.say(context, "device:", JSONObject())
+        assertTrue(CrewSync.round(context))
+        assertTrue(asked.last { it.second.startsWith("devices/") }.body().getBoolean("muted"))
+        assertFalse(CrewSync.outdated(context))
+        CrewAlarms.mute(context, false)
+        assertTrue("the station has to hear it", CrewSync.outdated(context))
+        receive(push(id = "c"))
+        assertTrue(rang())
+        // whoever signs in next starts with a phone that rings
+        CrewAlarms.mute(context, true)
+        CrewPhone.clear(context)
+        CrewStore.identity(context)
+        assertFalse(CrewStore.muted(context))
+    }
+
+    @Test fun `an alarm nobody could hear or see rings with its update once that is allowed`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        shadowOf(context).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(manager).setNotificationsEnabled(false)
+        receive(push())
+        assertNull(CrewStore.alarm(context, "a")!!.rangAt)
+        assertNull(CrewStore.ringing(context))
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(manager).setNotificationsEnabled(true)
+        receive(push("update", rev = 101))
+        assertTrue(rang())
+    }
+
+    @Test fun `an update changes the words of the notice that rings`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        receive(push())
+        receive(push("update", rev = 101, title = "Brand gross"))
+        val note = shadowOf(manager).getNotification(null, 81)
+        assertEquals("Brand gross", note.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue("without a second start of the sound", note.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test fun `the volume goes back although Android ended the app during the ring`() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
+        CrewStore.volume(context, 1)
+        CrewStore.ringing(context, "a")
+        CrewReceiver().onReceive(context, Intent(CrewAlarms.QUIET))
+        assertEquals(1, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+        assertNull(CrewStore.volume(context))
+    }
+
+    @Test fun `the words of one member never go out in the name of the next`() {
+        for (id in listOf("a", "b")) CrewStore.say(context, "answer:$id", JSONObject().put("answer", "coming"))
+        reply = { if (asked.size == 1) { CrewPhone.clear(context); CrewStore.identity(context) }; CrewReply(200) }
+        CrewSync.round(context)
+        assertEquals(listOf("alarms/a/answer"), asked.map { it.second })
+        assertNull(CrewStore.confirmed(context))
+    }
+
     @Test fun `a stand-down ends the ring and leaves no answers to give`() {
         receive(push())
         receive(push("standdown", rev = 101))
@@ -275,6 +346,7 @@ class CrewTest {
 
     @Test fun `a place is in any of the areas, and not in a hole`() {
         val area = CrewArea.read(square)!!
+        assertNull("not on the earth", CrewArea.read("[[[[7.0,91.0],[7.1,47.0],[7.1,47.1]]]]"))
         assertTrue(area.depth(47.002, 7.002) > 100)
         assertTrue(area.depth(47.005, 7.0075) < 0)
         assertTrue(area.depth(47.0015, 8.002) > 100)

@@ -22,7 +22,6 @@ class CrewScreen : Activity() {
         super.onCreate(state)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.crew_alarm)
         findViewById<View>(R.id.crew_coming).setOnClickListener { answer(CrewStore.COMING) }
         findViewById<View>(R.id.crew_not_coming).setOnClickListener { answer(CrewStore.NOT_COMING) }
@@ -49,6 +48,8 @@ class CrewScreen : Activity() {
         val open = !done && now.kind != "standdown"
         for (button in intArrayOf(R.id.crew_coming, R.id.crew_not_coming)) findViewById<View>(button).visibility = if (open) View.VISIBLE else View.GONE
         findViewById<View>(R.id.crew_quiet).visibility = if (rings == now.id) View.VISIBLE else View.GONE
+        // after the ring the phone goes dark as usual
+        if (rings == now.id) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     private fun say(id: Int, text: String) = findViewById<TextView>(id).run { this.text = text; visibility = if (text.isBlank()) View.GONE else View.VISIBLE }
 

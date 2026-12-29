@@ -110,6 +110,14 @@ object CrewStore {
     fun sound(context: Context) = prefs(context).getString("sound", null)?.takeIf { it in CrewSounds.files } ?: CrewSounds.FIRST
     fun sound(context: Context, id: String) { prefs(context).edit().putString("sound", id).commit() }
 
+    /** The member switched the alarms of this phone off. */
+    fun muted(context: Context) = prefs(context).getBoolean("muted", false)
+    fun muted(context: Context, yes: Boolean) { prefs(context).edit().putBoolean("muted", yes).commit() }
+
+    /** The alarm volume before a ring raised it, null = not raised. On the disk: Android may end the app while it rings. */
+    fun volume(context: Context) = prefs(context).getInt("volume", -1).takeIf { it >= 0 }
+    fun volume(context: Context, before: Int?) { prefs(context).edit().putInt("volume", before ?: -1).commit() }
+
     /** What the station last confirmed about this phone (CrewSync.kt), null = nothing. */
     fun confirmed(context: Context) = prefs(context).getString("confirmed", null)
     fun confirmed(context: Context, what: String?) { prefs(context).edit().putString("confirmed", what).commit() }

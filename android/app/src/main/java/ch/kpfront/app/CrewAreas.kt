@@ -77,6 +77,8 @@ class CrewArea(private val areas: List<List<List<DoubleArray>>>) {
             fun <T> JSONArray.all(read: (JSONArray) -> T) = (0 until length()).map { read(getJSONArray(it)) }
             val areas = JSONArray(coordinates).all { area -> area.all { ring -> ring.all { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } } }
             require(areas.isNotEmpty() && areas.all { it.isNotEmpty() && it.first().size >= 3 })
+            // Android's fences throw for a place that is not on the earth
+            require(areas.all { area -> area.all { ring -> ring.all { (lng, lat) -> lng in -180.0..180.0 && lat in -90.0..90.0 } } })
             CrewArea(areas)
         }.getOrNull()
 
@@ -125,10 +127,15 @@ object CrewAreas {
 
     /** Sets the fences and looks. After a restart, an update and each start of the app: Android forgets them. */
     fun arm(context: Context, done: () -> Unit = {}) {
+        if (CrewStore.areas(context) != null && CrewStore.active(context)) context.getSystemService(JobScheduler::class.java)
+            .schedule(JobInfo.Builder(JOB, ComponentName(context, CrewJob::class.java)).setPeriodic(EVERY_MS).setPersisted(true).build())
+        check(context, done)
+    }
+
+    /** The same without the job, for the job itself: scheduled again, Android would stop the one that runs. */
+    fun check(context: Context, done: () -> Unit) {
         val area = CrewStore.areas(context)?.let(CrewArea::read)
         if (area == null || !CrewStore.active(context)) return done()
-        context.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(JOB, ComponentName(context, CrewJob::class.java))
-            .setPeriodic(EVERY_MS).setPersisted(true).build())
         if (!CrewChecks.place(context) || !CrewChecks.background(context) || !CrewChecks.locationOn(context)) return done()
         fence(context, area.circles())
         look(context, null, done)
@@ -199,7 +206,7 @@ class CrewFenceReceiver : BroadcastReceiver() {
 class CrewJob : JobService() {
     override fun onStartJob(job: JobParameters): Boolean {
         if (CrewStore.active(this) && CrewSync.outdated(this)) CrewSync.register(this)
-        CrewAreas.arm(this) { jobFinished(job, false) }
+        CrewAreas.check(this) { jobFinished(job, false) }
         return true
     }
     override fun onStopJob(job: JobParameters) = false

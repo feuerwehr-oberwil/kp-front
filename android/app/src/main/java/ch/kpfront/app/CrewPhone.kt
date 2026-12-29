@@ -70,10 +70,13 @@ object CrewChecks {
 ])
 class CrewPhone : Plugin() {
     private var trial: MediaPlayer? = null
+    /** the page is on the screen: no sound is tried out behind it */
+    private var open = false
 
     override fun load() { page = this }
     override fun handleOnDestroy() { hush(); if (page === this) page = null }
-    override fun handleOnStop() = hush()
+    override fun handleOnStart() { synchronized(this) { open = true } }
+    override fun handleOnStop() { synchronized(this) { open = false; hush() } }
 
     @PluginMethod fun state(call: PluginCall) {
         // a permission that was given or taken in the settings: the station's list shows whether this phone rings
@@ -87,7 +90,7 @@ class CrewPhone : Plugin() {
         .put("deviceId", CrewStore.device(context)).put("registered", CrewSync.registered(context))
         // without a member no channel is made, so nothing is looked at
         .put("checks", if (CrewStore.active(context)) CrewChecks.all(context) else JSONObject().put("notifications", false).put("loud", false).put("battery", false).put("location", false))
-        .put("sound", CrewStore.sound(context))
+        .put("sound", CrewStore.sound(context)).put("muted", CrewStore.muted(context))
         .put("area", JSObject().put("on", CrewStore.areas(context) != null).put("inside", CrewStore.inside(context) ?: JSONObject.NULL))
         .put("waiting", CrewStore.words(context).count { it.key.startsWith("answer:") }))
 
@@ -175,8 +178,10 @@ class CrewPhone : Plugin() {
     @PluginMethod fun sounds(call: PluginCall) = call.resolve(JSObject().put("sounds", JSArray(CrewSounds.names.map { (id, name) -> JSObject().put("id", id).put("name", context.getString(name)) })))
     @PluginMethod fun playSound(call: PluginCall) {
         val id = call.getString("id").takeIf { it in CrewSounds.files } ?: return call.reject("No such sound")
-        hush()
-        trial = CrewSounds.player(context, id)?.apply { setOnCompletionListener { hush() }; start() }
+        synchronized(this) {
+            hush()
+            if (open) trial = CrewSounds.player(context, id)?.apply { setOnCompletionListener { hush() }; start() }
+        }
         call.resolve()
     }
     @PluginMethod fun stopSound(call: PluginCall) { hush(); call.resolve() }
@@ -187,6 +192,15 @@ class CrewPhone : Plugin() {
         call.resolve()
     }
     @Synchronized private fun hush() { trial?.release(); trial = null }
+
+    /** The member's switch for the alarms and messages of this phone. A sign-out forgets it. */
+    @PluginMethod fun setMuted(call: PluginCall) {
+        val muted = call.getBoolean("muted") ?: return call.reject("muted is missing")
+        if (!CrewStore.active(context)) return call.reject("No member")
+        CrewAlarms.mute(context, muted)
+        CrewSync.register(context)
+        answerState(call)
+    }
 
     @PluginMethod fun setAreas(call: PluginCall) {
         val shape = call.getObject("areas")
@@ -217,11 +231,12 @@ class CrewPhone : Plugin() {
         fun answered(id: String, answer: String, sent: Boolean) { page?.notifyListeners("answer", JSObject().put("alarmId", id).put("answer", answer).put("sent", sent)) }
 
         /** The member is out: key, alarms, queue, areas and fences go. Whether all of it is gone. */
-        fun clear(context: Context): Boolean {
+        fun clear(context: Context): Boolean = synchronized(CrewAlarms) {
+            // not between two steps of a push that arrives now
             CrewAreas.clear(context)
             CrewAlarms.clear(context)
             WhenOnline.CREW.cancel(context)
-            return CrewStore.clear(context)
+            CrewStore.clear(context)
         }
     }
 }
