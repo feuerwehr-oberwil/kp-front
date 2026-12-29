@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
@@ -23,6 +23,9 @@ import { ChecklistsView } from './ChecklistsView'
 import { ObjectVisitsView } from './ObjectVisitsView'
 import { BoardTemplatesView } from './BoardTemplatesView'
 import { VehiclePhotosView } from './VehiclePhotosView'
+
+// only a station with the crew module opens it
+const CrewView = lazy(() => import('./CrewView').then((m) => ({ default: m.CrewView })))
 
 /** A nav entry's resolved label/title/lede/tip from the active locale's copy catalogue.
  *  ⚠️ The lede is OPTIONAL: a page whose surfaces already say what they are (Objektpläne) drops
@@ -55,6 +58,7 @@ function renderSection(id: SectionId, go: (target: string) => void) {
     case 'sicherung': return <BackupView />
     case 'system': return <SystemView onNavigate={go} />
     case 'mannschaft': return <RosterView />
+    case 'telefone': return <Suspense><CrewView /></Suspense>
     case 'mitglieder': return <MembersView />
     case 'verbindungen': return <ConnectionsView onNavigate={go} />
     case 'objektplaene': return <ModulesSection />
@@ -93,7 +97,10 @@ export function AdminShell() {
   const appName = getDeploymentConfig().identity?.appName ?? 'KP Front'
   // Local route state; stable paths and popstate give every page refresh/Back support. Navigation
   // changes only the page: the one ConfigProvider stays mounted, preserving its draft and guards.
-  const [section, setSection] = useState<SectionId>(initialSection)
+  const [asked, setSection] = useState<SectionId>(initialSection)
+  // the crew module's page only where the module is on (docs/crew.md), also for its bare address
+  const crewOn = !!getDeploymentConfig().crew?.enabled
+  const section = asked === 'telefone' && !crewOn ? 'mannschaft' : asked
   const mainRef = useRef<HTMLElement>(null)
   // Mobile drawer open state — desktop ignores this (sidebar is always shown).
   const [navOpen, setNavOpen] = useState(false)
@@ -126,6 +133,7 @@ export function AdminShell() {
 
   const activeCopy = navCopy(section)
   const area = adminAreaOf(section)
+  const tabs = area.entries.filter((id) => id !== 'telefone' || crewOn)
   const isConfig = CONFIG_SECTIONS.has(section)
 
   const select = (id: SectionId, hash = '') => {
@@ -242,9 +250,9 @@ export function AdminShell() {
 
           <main className="adm-main" ref={mainRef}>
             <div className="adm-col">
-              {area.entries.length > 1 && (
+              {tabs.length > 1 && (
                 <nav className="adm-tabs" aria-label={C.nav[area.heading]}>
-                  {area.entries.map((id) => (
+                  {tabs.map((id) => (
                     <a key={id} className={id === section ? 'on' : undefined} href={adminSectionHref(id)}
                       aria-current={id === section ? 'page' : undefined} onClick={(event) => follow(event, id)}>
                       {navCopy(id).label}

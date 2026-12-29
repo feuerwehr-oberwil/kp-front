@@ -1,15 +1,10 @@
-// «Meine Seite» as a chunk of its own, with its own text (docs/crew.md). The start file loads it
-// only for a station with `crew.enabled` – ./start · opensCrew.
+// The crew module's parts as the app mounts them (docs/crew.md). The start file holds only these doors
+// and opens them only for a station with `crew.enabled` – ./start · opensCrew.
 import { lazy } from 'react'
 
-const withCopy = async <T>(load: Promise<T>): Promise<T> => {
-  const [part, { loadCrewCopy }] = await Promise.all([load, import('../config/copy/crew')])
-  await loadCrewCopy()
-  return part
-}
+const parts = () => import('./parts')
 
-export const AlarmBar = lazy(() => withCopy(import('./AlarmBar')))
-export const CrewApp = lazy(async () => {
-  if (import.meta.env.DEV && location.search.includes('telefon')) (await import('./standIn')).installCrewPhone()
-  return withCopy(import('./CrewApp'))
-})
+export const AlarmBar = lazy(() => parts().then((p) => p.alarmBar()))
+export const RingSheet = lazy(() => parts().then((p) => p.ringSheet()))
+export const CrewCount = lazy(() => parts().then((p) => p.crewCount()))
+export const CrewApp = lazy(() => parts().then((p) => p.crewApp()))

@@ -1,5 +1,8 @@
 import { openOfflineScreen } from '../../lib/openOfflineScreen'
-import { memo, useEffect, useRef, useState } from 'react'
+import { CrewCount } from '../../crew/lazy'
+import type { StationAlarm } from '../../crew/ring'
+import { getDeploymentConfig } from '../../lib/deploymentConfig'
+import { memo, Suspense, useEffect, useRef, useState } from 'react'
 import { useLayer } from '../../lib/overlays/layer'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
 import { Icon } from '../../lib/icons'
@@ -73,7 +76,7 @@ function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
  *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
-  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
+  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onRing, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null, nextRapport = null, reviewPending = false,
 }: {
   active: IncidentMeta | null
@@ -100,6 +103,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   onObjectVisits?: () => void
   /** «Geräte» (App · overlay) — absent for a link session */
   onInventory?: () => void
+  /** «Mannschaft alarmieren»; with an alarm, who comes to it */
+  onRing?: (alarm?: StationAlarm) => void
   /** «Einsatz verlassen» — to «Karte & Objekte», this Einsatz running on behind it (App ·
    *  enterKarte). Absent for an Einsatz-Link session. */
   onKarte?: () => void
@@ -522,6 +527,9 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
               {/* the Alarmmeldung, read-only (owner pick UX journeys B3·4, 25.11.2026): one tap on
                   the title answers «is someone in danger?» – also after «Passt» retired the
                   review row that showed it first */}
+              {!closed && isEditor && onRing && active.source_ref && getDeploymentConfig().crew?.enabled && (
+                <Suspense><CrewCount sourceRef={active.source_ref} onOpen={(alarm) => { setOpen(false); onRing(alarm) }} /></Suspense>
+              )}
               <CardAlarmMessage id={active.id} updatedAt={active.updated_at} />
               {/* a closed Einsatz's exits, where a running one has its acts: «Wieder öffnen» first and
                   wider. Offline it stays (useOnline is a hint, never a gate) but says it needs the server. */}
@@ -621,6 +629,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             onCreate={onDivera}
             onObjectVisits={onObjectVisits && (() => { setOpen(false); onObjectVisits() })}
             onInventory={onInventory && (() => { setOpen(false); onInventory() })}
+            onRing={onRing && (() => { setOpen(false); onRing() })}
             onOffline={() => { setOpen(false); openOfflineScreen() }}
             onDevice={onSettings}
             onHelp={onHelp}

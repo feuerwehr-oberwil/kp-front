@@ -37,7 +37,8 @@ so this file – not the log – is the record of what shipped up to that point.
   large answer buttons, who comes, their availability with planned absences, the next Termine (also in their own
   calendar program), messages with polls, a check of whether this phone rings, and a switch that turns its alarms off. The program that sends the alarms
   reads the phones and groups with its own key. The names of who comes go to officers only, and a member never gets an
-  operator right. [`docs/crew.md`](docs/crew.md).
+  operator right. In the Verwaltung, Leute › Telefone lists whose phone rings, invites members and ends a lost phone;
+  «Mannschaft alarmieren» in the menu rings groups or people by hand and shows who comes. [`docs/crew.md`](docs/crew.md).
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
   set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
 - **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,
