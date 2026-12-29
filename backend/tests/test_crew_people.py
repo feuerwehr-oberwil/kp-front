@@ -1,0 +1,286 @@
+"""Groups, contacts, phones and the sender's directory (docs/crew.md)."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app import connector_state, scheduler
+from app.crew import mail, people, snapshots
+from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
+from tests.crew_support import (
+    GOOD_CHECKS,
+    PAYLOAD_KEY,
+    bearer,
+    device,
+    group,
+    person,
+    publish,
+    set_key,
+    sign_in,
+    switch_on,
+)
+from tests.ov_support import login
+
+
+@pytest.fixture
+async def station(client, db_session, tmp_path):
+    """Three people, two alarm groups, the officers – published and read."""
+    await switch_on(db_session)
+    crew = {
+        "anna": await person(db_session, "Muster Anna", "1", divera="4711"),
+        "beat": await person(db_session, "Muster Beat", "2"),
+        "cleo": await person(db_session, "Muster Cleo", "3"),
+    }
+    source = publish(
+        tmp_path,
+        groups=[
+            group("ag1", "1", "2", codes=["RIC-A"]),
+            group("ag2", "2", "3", "99"),
+            group("officers", "3", kind="function"),
+        ],
+        contacts=[{"external_id": e, "email": f"p{e}@example.org"} for e in ("1", "2", "3")],
+    )
+    await set_key(db_session, "station_index_source", source)
+    assert {k: v["state"] for k, v in (await snapshots.run(db_session)).items()} == {
+        "groups": "applied",
+        "contacts": "applied",
+    }
+    return crew
+
+
+async def _groups(db) -> dict[str, set]:
+    for row in (await db.execute(select(CrewSnapshot))).scalars():
+        await db.refresh(row)
+    return {g.key: set(g.members) for g in await people.groups(db)}
+
+
+async def test_me_shows_the_own_groups(station, db_session):
+    cleo = await sign_in(db_session, station["cleo"])
+    me = (await cleo.get("/api/crew/me")).json()
+    assert [g["key"] for g in me["groups"]] == ["ag2", "officers"] and me["officer"] is True
+    beat = (await (await sign_in(db_session, station["beat"])).get("/api/crew/me")).json()
+    assert [g["key"] for g in beat["groups"]] == ["ag1", "ag2"] and beat["officer"] is False
+    assert "example.org" not in json.dumps(me) + json.dumps(beat)
+
+
+async def test_a_person_joins_the_groups_with_the_roster(station, db_session):
+    assert await _groups(db_session) == {
+        "ag1": {station["anna"].id, station["beat"].id},
+        "ag2": {station["beat"].id, station["cleo"].id},
+        "officers": {station["cleo"].id},
+    }
+    late = await person(db_session, "Muster Dora", "99")
+    assert late.id in (await _groups(db_session))["ag2"]
+
+
+@pytest.mark.parametrize(
+    ("files", "why"),
+    [
+        ({"groups": b"{"}, "not valid"),
+        ({"groups": []}, "held"),
+        ({"groups": [group("ag1", "1", "2"), group("ag2"), group("officers", "3", kind="function")]}, "held"),
+        ({"groups": [group("ag1", "1"), group("ag2", "2", "3", "99"), group("officers")]}, "held"),
+        ({"at": datetime(2020, 1, 1, tzinfo=UTC), "groups": [group("ag1", "1", "2")]}, "older"),
+        ({"at": datetime.now(UTC) + timedelta(days=2), "groups": [group("ag1", "1", "2")]}, "future"),
+        ({"groups": [group("ag1", "1")], "schemas": {"groups": "groups-snapshot/2"}}, "this version reads"),
+        ({"contacts": [{"external_id": "1", "email": "not-an-address"}]}, "not valid"),
+        ({"contacts": [{"external_id": "1", "email": "p1@example.org"}]}, "held"),
+    ],
+)
+async def test_a_broken_or_short_file_changes_nothing(station, db_session, tmp_path, files, why):
+    groups, mails = await _groups(db_session), await people.emails(db_session)
+    publish(tmp_path, **files)
+    detail = await snapshots.run(db_session)
+    assert why in json.dumps(detail)
+    assert "not-an-address" not in json.dumps(detail)
+    assert await _groups(db_session) == groups and await people.emails(db_session) == mails
+    state = (await connector_state.states(db_session, (snapshots.CONNECTOR,)))[snapshots.CONNECTOR]
+    assert why in state["lastError"] and state["lastSuccess"]
+
+
+async def test_a_partial_or_miscounted_file_is_refused(station, db_session, tmp_path):
+    before = await _groups(db_session)
+    for change in ({"complete": False}, {"count": 7}):
+        publish(tmp_path, groups=[group("ag1", "1", "2")])
+        doc = json.loads((tmp_path / "groups.json").read_text())
+        publish(tmp_path, groups=json.dumps({**doc, **change}).encode())
+        assert (await snapshots.run(db_session))["groups"]["state"] == "refused"
+    assert await _groups(db_session) == before
+
+
+async def test_one_bad_file_does_not_stop_the_other_and_a_person_releases_a_held_one(
+    station, client, db_session, tmp_path, admin_login
+):
+    await admin_login(client)
+    publish(
+        tmp_path,
+        groups=[group("ag1", "1")],
+        contacts=[{"external_id": e, "email": f"new{e}@example.org"} for e in ("1", "2", "3")],
+    )
+    files = (await client.post("/api/crew/sync", json={})).json()["files"]
+    assert (files["groups"]["state"], files["contacts"]["state"]) == ("held", "applied")
+    r = (await client.post("/api/crew/sync", json={"force": True})).json()
+    assert r["files"]["groups"]["state"] == "applied" and r["last_error"] is None
+    assert await _groups(db_session) == {"ag1": {station["anna"].id}}
+
+
+async def test_the_tick_does_nothing_while_the_module_is_off(
+    client, db_session, session_factory, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
+    await set_key(db_session, "station_index_source", publish(tmp_path, groups=[group("ag1", "1")]))
+    await scheduler._crew_tick()
+    assert (await db_session.execute(select(CrewSnapshot))).first() is None
+    await switch_on(db_session)
+    await scheduler._crew_tick()
+    assert (await db_session.execute(select(CrewSnapshot.kind))).scalars().all() == ["groups"]
+
+
+# --- phones -----------------------------------------------------------------------------------
+
+
+async def test_a_phone_says_whether_it_rings_and_hides_its_secrets(station, db_session):
+    member = await sign_in(db_session, station["anna"])
+    r = await member.put("/api/crew/devices/phone-0001", json=device())
+    assert r.status_code == 200 and r.json()["rings"] is True
+    mute = {**GOOD_CHECKS, "loud": False}
+    assert (await member.put("/api/crew/devices/phone-0001", json=device(checks=mute))).json()["rings"] is False
+    assert (await member.put("/api/crew/devices/phone-0001", json=device(push_token=None))).json()["rings"] is False
+    assert (await member.put("/api/crew/devices/phone-0001", json=device(push_token="secret-token"))).status_code == 200
+    me = await member.get("/api/crew/me")
+    assert len(me.json()["devices"]) == 1
+    assert "secret-token" not in me.text and PAYLOAD_KEY not in me.text
+
+
+@pytest.mark.parametrize("key", ["", "AAAA", "not base64!", PAYLOAD_KEY + "AAAA"])
+async def test_a_payload_key_is_32_bytes(station, db_session, key):
+    member = await sign_in(db_session, station["anna"])
+    r = await member.put("/api/crew/devices/phone-0001", json=device(payload_key=key))
+    assert r.status_code == 422
+
+
+async def test_another_member_cannot_take_a_phone_by_its_id(station, db_session):
+    anna = await sign_in(db_session, station["anna"])
+    beat = await sign_in(db_session, station["beat"])
+    mine = device()
+    await anna.put("/api/crew/devices/phone-0001", json=mine)
+    assert (await beat.put("/api/crew/devices/phone-0001", json=device())).status_code == 409
+    assert (await beat.put("/api/crew/devices/phone-0001", json=device(push_token=None))).status_code == 409
+    # the phone itself, handed on: it holds the token
+    assert (await beat.put("/api/crew/devices/phone-0001", json=mine)).status_code == 200
+    assert (await anna.get("/api/crew/me")).json()["devices"] == []
+
+
+async def test_a_new_install_replaces_the_old_entry_of_the_same_token(station, db_session):
+    member = await sign_in(db_session, station["anna"])
+    mine = device()
+    await member.put("/api/crew/devices/phone-0001", json=mine)
+    await member.put("/api/crew/devices/phone-0002", json=mine)
+    assert [d["id"] for d in (await member.get("/api/crew/me")).json()["devices"]] == ["phone-0002"]
+
+
+# --- the sender's directory -------------------------------------------------------------------
+
+
+async def test_the_directory_names_nobody(station, client, db_session, editor):
+    await set_key(db_session)
+    await login(client, editor)
+    member = await sign_in(db_session, station["anna"])
+    mine = device()
+    await member.put("/api/crew/devices/phone-0001", json=mine)
+    r = await client.put(f"/api/crew/members/{station['anna'].id}", json={"rings": True})
+    assert r.status_code == 204
+
+    r = await client.get("/api/crew/sender/directory", headers=bearer())
+    doc = r.json()
+    assert "Muster" not in r.text and "@" not in r.text
+    assert [g["codes"] for g in doc["groups"]] == [["RIC-A"], [], []]
+    people_by_id = {p["id"]: p for p in doc["people"]}
+    assert people_by_id[str(station["anna"].id)] == {
+        "id": str(station["anna"].id),
+        "rings": True,
+        "identities": {"musterdorf": "1", "divera": "4711"},
+    }
+    assert people_by_id[str(station["beat"].id)]["rings"] is False
+    assert doc["devices"] == [
+        {
+            "device_id": "phone-0001",
+            "person_id": str(station["anna"].id),
+            "platform": "android",
+            "push_token": mine["push_token"],
+            "payload_key": PAYLOAD_KEY,
+        }
+    ]
+
+
+async def test_the_directory_answers_304_until_something_changes(station, client, db_session):
+    await set_key(db_session)
+    etag = (await client.get("/api/crew/sender/directory", headers=bearer())).headers["etag"]
+    same = await client.get("/api/crew/sender/directory", headers={**bearer(), "If-None-Match": f"W/{etag}"})
+    assert same.status_code == 304 and same.content == b""
+    station["anna"].is_active = False
+    await db_session.commit()
+    r = await client.get("/api/crew/sender/directory", headers={**bearer(), "If-None-Match": etag})
+    assert r.status_code == 200 and str(station["anna"].id) not in r.text
+
+
+async def test_the_directory_needs_its_key(station, client, db_session):
+    assert (await client.get("/api/crew/sender/directory", headers=bearer())).status_code == 403
+    await set_key(db_session)
+    assert (await client.get("/api/crew/sender/directory")).status_code == 401
+    assert (await client.get("/api/crew/sender/directory", headers=bearer("x" * 30))).status_code == 401
+
+
+async def test_a_dead_token_goes_and_a_newer_one_stays(station, client, db_session):
+    await set_key(db_session)
+    member = await sign_in(db_session, station["anna"])
+    old, new = device(), device()
+    await member.put("/api/crew/devices/phone-0001", json=new)
+    for token, left in ((old["push_token"], new["push_token"]), (new["push_token"], None)):
+        r = await client.post(
+            "/api/crew/sender/devices/phone-0001/dead-token", json={"push_token": token}, headers=bearer()
+        )
+        assert r.status_code == 204
+        assert (await db_session.execute(select(CrewDevice.push_token))).scalar_one() == left
+    assert (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"] == []
+
+
+# --- the operator -----------------------------------------------------------------------------
+
+
+async def test_the_list_says_who_has_a_phone_that_rings(station, client, db_session, editor):
+    await login(client, editor)
+    member = await sign_in(db_session, station["anna"])
+    await member.put("/api/crew/devices/phone-0001", json=device())
+    rows = {r["name"]: r for r in (await client.get("/api/crew/members")).json()}
+    anna, beat = rows["Muster Anna"], rows["Muster Beat"]
+    assert anna["phone_ready"] and anna["last_contact_at"] and anna["groups"] == ["ag1"]
+    assert anna["rings"] is False  # nobody is on the pilot list until a person puts them there
+    assert not beat["phone_ready"] and beat["last_contact_at"] is None and beat["has_email"]
+
+
+async def test_inviting_everybody_skips_who_has_a_phone_and_uses_the_mail_way(
+    station, client, db_session, editor, monkeypatch
+):
+    await login(client, editor)
+    member = await sign_in(db_session, station["anna"])
+    await member.put("/api/crew/devices/phone-0001", json=device())
+    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
+    assert [m["name"] for m in made] == ["Muster Beat", "Muster Cleo"] and all(m["url"] for m in made)
+
+    sent: dict[str, str] = {}
+
+    async def _send(to: str, url: str) -> bool:
+        sent[to] = url
+        return to != "p3@example.org"
+
+    monkeypatch.setattr(mail, "available", lambda: True)
+    monkeypatch.setattr(mail, "send_invite", _send)
+    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
+    assert [(m["sent"], m["url"] is None) for m in made] == [(True, True), (False, False)]
+    assert set(sent) == {"p2@example.org", "p3@example.org"}
+    for body in ({}, {"person_id": str(station["beat"].id), "all_without_phone": True}):
+        assert (await client.post("/api/crew/invites", json=body)).status_code == 422
+    assert len((await db_session.execute(select(CrewSession.id))).all()) == 1

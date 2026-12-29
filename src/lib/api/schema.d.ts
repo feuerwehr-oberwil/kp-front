@@ -4905,6 +4905,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Session
+         * @description Exchange a personal link for a session. The page asks for a tap first: a mail scanner that
+         *     only opens the link must not use it up.
+         */
+        post: operations["open_session_api_crew_session_post"];
+        /** Close Session */
+        delete: operations["close_session_api_crew_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me */
+        get: operations["me_api_crew_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Device */
+        put: operations["put_device_api_crew_devices__device_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Members
+         * @description Everybody on the roster: who has a phone that rings, and when it was last heard.
+         */
+        get: operations["list_members_api_crew_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/members/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Member */
+        put: operations["put_member_api_crew_members__person_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite
+         * @description Make personal links and send them where the station has a mail way (crew/mail).
+         */
+        post: operations["invite_api_crew_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync State */
+        get: operations["sync_state_api_crew_sync_get"];
+        put?: never;
+        /**
+         * Sync Now
+         * @description Read the station's files now. ``force`` takes one that was held back.
+         */
+        post: operations["sync_now_api_crew_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/sender/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sender Directory */
+        get: operations["sender_directory_api_crew_sender_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/sender/devices/{device_id}/dead-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dead Token
+         * @description The push service refused this token for good. The phone counts as «rings not» until its next start.
+         */
+        post: operations["dead_token_api_crew_sender_devices__device_id__dead_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manifest.webmanifest": {
         parameters: {
             query?: never;
@@ -5800,6 +5971,20 @@ export interface components {
             undoable?: boolean;
         };
         /**
+         * Checks
+         * @description What the phone found out about itself. None = not known.
+         */
+        Checks: {
+            /** Notifications */
+            notifications?: boolean | null;
+            /** Loud */
+            loud?: boolean | null;
+            /** Battery */
+            battery?: boolean | null;
+            /** Location */
+            location?: boolean | null;
+        };
+        /**
          * ClientError
          * @description A bounded report of a frontend error. All fields optional/length-capped.
          */
@@ -5970,6 +6155,24 @@ export interface components {
             updatedByName?: string | null;
         };
         /**
+         * CrewConfig
+         * @description The optional crew module (docs/crew.md): members of the brigade sign in on their own phone.
+         *     Off unless switched on; every route of it answers 404 then.
+         */
+        CrewConfig: {
+            /**
+             * Enabled
+             * @description Switches the members' own access on.
+             * @default false
+             */
+            enabled?: boolean;
+        };
+        /** DeadTokenIn */
+        DeadTokenIn: {
+            /** Push Token */
+            push_token: string;
+        };
+        /**
          * DeploymentConfigIn
          * @description The full config document an admin PUTs. All sections optional → `{}` is valid.
          *
@@ -6018,6 +6221,8 @@ export interface components {
             access?: components["schemas"]["AccessConfig"];
             /** @description Optional: file closed Einsätze in SharePoint. */
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            /** @description Optional module: members on their own phone. */
+            crew?: components["schemas"]["CrewConfig"];
             /** @description Wall monitor in the fire station. */
             monitor?: components["schemas"]["MonitorConfig"];
         };
@@ -6068,6 +6273,8 @@ export interface components {
             access?: components["schemas"]["AccessConfig"];
             /** @description Optional: file closed Einsätze in SharePoint. */
             incidentArchive?: components["schemas"]["IncidentArchiveConfig"];
+            /** @description Optional module: members on their own phone. */
+            crew?: components["schemas"]["CrewConfig"];
             /** @description Wall monitor in the fire station. */
             monitor?: components["schemas"]["MonitorConfig"];
             integrations?: components["schemas"]["ConfigIntegrations"];
@@ -6086,6 +6293,106 @@ export interface components {
             dataVersion?: number | null;
             /** Warnings */
             warnings?: string[];
+        };
+        /** DeviceIn */
+        DeviceIn: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "android" | "ios" | "web";
+            /** Push Token */
+            push_token?: string | null;
+            /** Payload Key */
+            payload_key: string;
+            /** App Version */
+            app_version: string;
+            checks: components["schemas"]["Checks"];
+        };
+        /** DeviceOut */
+        DeviceOut: {
+            /** Id */
+            id: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "android" | "ios" | "web";
+            /** App Version */
+            app_version: string;
+            checks: components["schemas"]["Checks"];
+            /** Rings */
+            rings: boolean;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+        };
+        /** DirectoryDevice */
+        DirectoryDevice: {
+            /** Device Id */
+            device_id: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "android" | "ios" | "web";
+            /** Push Token */
+            push_token: string;
+            /** Payload Key */
+            payload_key: string;
+        };
+        /** DirectoryGroup */
+        DirectoryGroup: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Codes */
+            codes: string[];
+            /** Kind */
+            kind: string;
+            /** Members */
+            members: string[];
+        };
+        /**
+         * DirectoryOut
+         * @description Whom the sender rings. No names of people and no e-mail addresses.
+         */
+        DirectoryOut: {
+            /** Version */
+            version: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Groups */
+            groups: components["schemas"]["DirectoryGroup"][];
+            /** People */
+            people: components["schemas"]["DirectoryPerson"][];
+            /** Devices */
+            devices: components["schemas"]["DirectoryDevice"][];
+        };
+        /** DirectoryPerson */
+        DirectoryPerson: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rings */
+            rings: boolean;
+            /** Identities */
+            identities: {
+                [key: string]: string;
+            };
         };
         /** DiveraEmergencyOut */
         DiveraEmergencyOut: {
@@ -6620,6 +6927,17 @@ export interface components {
             /** Kind */
             kind?: ("gesetzt" | "korrigiert" | "auto") | null;
         };
+        /** GroupOut */
+        GroupOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Short */
+            short: string | null;
+            /** Kind */
+            kind: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -7113,6 +7431,38 @@ export interface components {
             ] | null;
         };
         /**
+         * InviteIn
+         * @description One person, or everybody who has no phone yet.
+         */
+        InviteIn: {
+            /** Person Id */
+            person_id?: string | null;
+            /**
+             * All Without Phone
+             * @default false
+             */
+            all_without_phone?: boolean;
+        };
+        /** InviteOut */
+        InviteOut: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Name */
+            name: string;
+            /** Sent */
+            sent: boolean;
+            /** Url */
+            url: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
          * JournalAppendIn
          * @description Batch of Verlauf rows (frontend TimelineEvent dicts, stored verbatim). The row's
          *     own `id` is the idempotency key; a 32 KB per-row cap keeps a bad client from turning
@@ -7282,6 +7632,50 @@ export interface components {
              * @description BFS numbers of the municipalities whose underground buildings the map draws.
              */
             municipalities?: number[];
+        };
+        /**
+         * MeOut
+         * @description Everything the member's one page shows.
+         */
+        MeOut: {
+            person: components["schemas"]["PersonOut"];
+            /** Groups */
+            groups: components["schemas"]["GroupOut"][];
+            /** Officer */
+            officer: boolean;
+            /** Rings */
+            rings: boolean;
+            /** Devices */
+            devices: components["schemas"]["DeviceOut"][];
+        };
+        /** MemberIn */
+        MemberIn: {
+            /** Rings */
+            rings: boolean;
+        };
+        /** MemberOut */
+        MemberOut: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Name */
+            name: string;
+            /** Groups */
+            groups: string[];
+            /** Rings */
+            rings: boolean;
+            /** Has Email */
+            has_email: boolean;
+            /** Phone Ready */
+            phone_ready: boolean;
+            /** Invite Open Until */
+            invite_open_until: string | null;
+            /** Last Contact At */
+            last_contact_at: string | null;
+            /** Devices */
+            devices: components["schemas"]["DeviceOut"][];
         };
         /**
          * MilestoneGroup
@@ -8766,6 +9160,16 @@ export interface components {
             /** Places */
             places: components["schemas"]["ParsedPlace"][];
         };
+        /** PersonOut */
+        PersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * PersonnelCreate
          * @description Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
@@ -10002,6 +10406,11 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /** SessionIn */
+        SessionIn: {
+            /** Invite */
+            invite: string;
+        };
         /**
          * SettingChange
          * @description One setting: ``was``/``now``, or for a list what came, went and was edited.
@@ -10195,6 +10604,27 @@ export interface components {
             p256dh: string;
             /** Auth */
             auth: string;
+        };
+        /** SyncIn */
+        SyncIn: {
+            /**
+             * Force
+             * @default false
+             */
+            force?: boolean;
+        };
+        /** SyncOut */
+        SyncOut: {
+            /** Last Attempt */
+            last_attempt: string | null;
+            /** Last Success */
+            last_success: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Files */
+            files: {
+                [key: string]: unknown;
+            };
         };
         /**
          * TerminalSessionIn
@@ -19580,6 +20010,380 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentArchiveRetried"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_session_api_crew_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_session_api_crew_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_api_crew_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_device_api_crew_devices__device_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_members_api_crew_members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_member_api_crew_members__person_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_api_crew_invites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_state_api_crew_sync_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_now_api_crew_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sender_directory_api_crew_sender_directory_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryOut"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dead_token_api_crew_sender_devices__device_id__dead_token_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeadTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -3093,6 +3093,14 @@ class IncidentArchiveConfig(BaseModel):
         return self
 
 
+class CrewConfig(BaseModel):
+    """The optional crew module (docs/crew.md): members of the brigade sign in on their own phone.
+    Off unless switched on; every route of it answers 404 then."""
+
+    model_config = ConfigDict(extra="ignore")
+    enabled: bool = Field(default=False, description="Switches the members' own access on.")
+
+
 class AccessConfig(BaseModel):
     """How much of the record each account reads (docs/roles-and-access.md)."""
 
@@ -3234,6 +3242,8 @@ class DeploymentConfigIn(BaseModel):
     incidentArchive: IncidentArchiveConfig = Field(
         default_factory=IncidentArchiveConfig, description="Optional: file closed Einsätze in SharePoint."
     )
+    # The optional crew module – declared here for the same reason as the above.
+    crew: CrewConfig = Field(default_factory=CrewConfig, description="Optional module: members on their own phone.")
     # The wall monitor – declared here for the same reason as the above.
     monitor: MonitorConfig = Field(default_factory=MonitorConfig, description="Wall monitor in the fire station.")
     # Accepted on input but not authoritative (kept loose; not echoed from the document).

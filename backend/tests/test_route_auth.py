@@ -28,6 +28,7 @@ from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 
 from app.api import capture, integrations, object_visits, station_reference
 from app.auth import dependencies as auth
+from app.crew import auth as crew_auth
 from app.main import app
 
 #: The callables that refuse a caller who has no session, token or secret.
@@ -48,6 +49,9 @@ AUTH = frozenset(
         station_reference.get_station_reader,
         # the organizer integration's bearer key
         integrations.require_organizer,
+        # a member's own phone, and the alarm sender's bearer key
+        crew_auth.get_member,
+        crew_auth.require_sender,
     }
 )
 
@@ -80,6 +84,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/api/incident-link/session"): "checks a signed link token or a link secret before it opens a session",
     ("POST", "/api/incident-link/terminal-session"): "authenticates on the terminal device cookie",
     ("GET", "/api/monitor"): "authenticates on the terminal device cookie; numbers, never names",
+    ("POST", "/api/crew/session"): "a member's door: a personal link that works once, throttled",
     # --- machines with their own secret
     ("POST", "/api/divera/webhook"): _OWN_SECRET,
     ("POST", "/api/alarms"): _OWN_SECRET,

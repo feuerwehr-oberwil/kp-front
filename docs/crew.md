@@ -1,0 +1,83 @@
+# Crew module – members on their own phone
+
+Optional, off by default (`crew.enabled`). The server side is `backend/app/crew/`, everything under
+`/api/crew`. While it is off, every route answers 404 and nothing is read or stored.
+
+## Who is who
+
+A **member** is a person on the roster (`personnel`), never a login (`users`). Four callers, each
+with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one:
+
+| Caller | Proof | Opens |
+|---|---|---|
+| Member | cookie `crew_session` | what is their own, nothing else |
+| Operator | an editor's login or the admin session | the list of members, invitations |
+| Admin | the admin session | the station's files |
+| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones |
+
+Rules that must hold:
+
+- ⚠️ **A crew session opens no other route.** The cookie holds a random secret whose hash is a row in
+  `crew_sessions`, not a token the app signs, so no other dependency can read it as a login.
+  `tests/test_crew_access.py` walks every mounted route and proves it. A new route outside
+  `/api/crew` is covered without further work.
+- ⚠️ **A member reads only what is theirs.** An id from the path is always looked up together with
+  the person of the session. What does not belong to them answers 404, like what does not exist.
+- **Who leaves the roster is out with the next request.** The scheduler then removes the session, the
+  phones and open links, so somebody who comes back needs a new invitation.
+- Links, push tokens, text keys and e-mail addresses never reach a log. Links and sessions are stored
+  as hashes.
+- A page or app that uses a crew session sends `X-Incident-Link: off`, as the app does. Without it a
+  leftover incident link in the same browser narrows the request and it is refused.
+
+## Sign-in
+
+`POST /api/crew/invites` makes a personal link `<PUBLIC_URL>/crew#<secret>` for one person, or for
+everybody without a phone. It works once and for 14 days; a new link replaces an unused older one.
+The secret stands after the `#`, so it reaches no server log on the way. The operator shows the link
+as a QR code or passes it on.
+
+`POST /api/crew/session {invite}` exchanges it for the session. ⚠️ The page asks for a tap before it
+does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
+`GET /api/crew/me` renews it. `DELETE /api/crew/session` signs out and removes the phone.
+
+KP Front has no way to send mail. `backend/app/crew/mail.py` is the one place to plug one in: with it,
+`POST /api/crew/invites` sends each link to the address in the station's `contacts` file.
+
+## Phones
+
+`PUT /api/crew/devices/{device_id}` at every start of the app. `payload_key` is 32 random bytes made on
+the phone (base64); the sender encrypts the alarm text with it, so the push services cannot read it.
+`checks` is what the phone found out about itself. A phone **rings** when it has a push token and says
+that notifications are allowed and loud.
+
+A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
+with the same push token, i.e. as the phone itself.
+
+## The station's files
+
+Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
+at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`, `generated_at`, `provider`,
+`complete: true` and `count`. People are named by the `external_id` of the roster file.
+
+- `groups`, `groups-snapshot/1`: `groups: [{key, name, short?, codes, kind, members}]`. `codes` are the
+  names an alarm source uses; `kind` is `alarm`, `function` or `test`. The officers are the `function`
+  group with the key `officers`.
+- `contacts`, `contacts-snapshot/1`: `people: [{external_id, email}]`, only for the invitation.
+
+A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
+one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or empty a group, is
+held. The last good file stays in both cases. `GET /api/crew/sync` says what happened,
+`POST /api/crew/sync {force: true}` takes a held file.
+
+## For the operator
+
+`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
+
+## For the sender
+
+`GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
+`rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
+`POST /api/crew/sender/devices/{device_id}/dead-token {push_token}` when the push service refused a
+token for good; a newer token of the same phone stays.

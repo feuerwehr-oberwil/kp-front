@@ -107,6 +107,7 @@ from .auth.microsoft import router as microsoft_login_router
 from .auth.router import router as auth_router
 from .auth.token_blocklist import token_blocklist
 from .config import settings
+from .crew.auth import CREW_COOKIE
 from .csp import csp_for
 from .database import Base, engine
 from .i18n import set_locale, translate_detail
@@ -483,9 +484,9 @@ async def api_json_no_store(request: Request, call_next):
 #: Unsafe methods — the ones a cross-origin page could use to CHANGE something.
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-#: Every cookie in this app that authenticates something (auth/cookies · auth/incident_link).
-#: One of these riding along is what makes a request worth stealing.
-_SESSION_COOKIES = (ACCESS_COOKIE, REFRESH_COOKIE, ADMIN_COOKIE, LINK_COOKIE)
+#: Every cookie in this app that authenticates something (auth/cookies · auth/incident_link ·
+#: crew/auth). One of these riding along is what makes a request worth stealing.
+_SESSION_COOKIES = (ACCESS_COOKIE, REFRESH_COOKIE, ADMIN_COOKIE, LINK_COOKIE, CREW_COOKIE)
 
 #: The explicit non-cookie credentials, as the routes that read them spell them (api/capture,
 #: api/divera, api/alarms, api/firehub, api/traccar, api/stats, api/print_relay).
@@ -764,6 +765,7 @@ def _register_optional_routers() -> None:
         ("app.api.integrations", "router"),
         ("app.api.object_visits_admin", "router"),
         ("app.api.incident_archive_admin", "router"),
+        ("app.crew.api", "router"),
     ]:
         try:
             mod = __import__(module_name, fromlist=[attr])
