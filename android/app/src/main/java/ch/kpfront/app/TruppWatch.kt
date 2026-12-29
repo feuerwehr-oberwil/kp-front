@@ -431,7 +431,7 @@ object AlarmSound {
         poll(HEAR_MS, { sounding(context) > 0 }) { if (it) heard() else play() }
     }
     /** How many sounds play at the alarm volume now, of all apps. */
-    private fun sounding(context: Context) = if (Build.VERSION.SDK_INT < 26) 0 else context.getSystemService(AudioManager::class.java)
+    internal fun sounding(context: Context) = if (Build.VERSION.SDK_INT < 26) 0 else context.getSystemService(AudioManager::class.java)
         .activePlaybackConfigurations.count { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
     private fun player(context: Context) = MediaPlayer.create(context, R.raw.kp_alarm, TruppWatch.LOUD, AudioManager.AUDIO_SESSION_ID_GENERATE)
 

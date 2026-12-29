@@ -1,0 +1,82 @@
+// The alarm over the lock screen (the full-screen intent of CrewAlarms): what, where, and two big answers that need
+// no unlocking. It shows only what this phone holds, so it is there at once. «App öffnen» leads to the page.
+package ch.kpfront.app
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.format.DateFormat
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
+import java.util.Date
+
+class CrewScreen : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private var alarm: CrewAlarm? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContentView(R.layout.crew_alarm)
+        findViewById<View>(R.id.crew_coming).setOnClickListener { answer(CrewStore.COMING) }
+        findViewById<View>(R.id.crew_not_coming).setOnClickListener { answer(CrewStore.NOT_COMING) }
+        findViewById<View>(R.id.crew_quiet).setOnClickListener { CrewAlarms.quiet(this) }
+        findViewById<View>(R.id.crew_app).setOnClickListener { open() }
+        shown = this
+        draw()
+    }
+
+    /** The alarm that rings, else the one shown until now. */
+    private fun draw() {
+        val rings = CrewStore.ringing(this)
+        val now = (rings ?: alarm?.id)?.let { CrewStore.alarm(this, it) } ?: return finish()
+        if (now.id != alarm?.id) main.removeCallbacksAndMessages(null)
+        alarm = now
+        say(R.id.crew_kind, getString(when (now.kind) { "test" -> R.string.crew_test; "standdown" -> R.string.crew_standdown; else -> R.string.crew_alarm }))
+        say(R.id.crew_group, now.group)
+        say(R.id.crew_time, DateFormat.getTimeFormat(this).format(Date(now.receivedAt)))
+        say(R.id.crew_title, now.title)
+        say(R.id.crew_address, now.address)
+        say(R.id.crew_text, now.text)
+        val done = now.answer != null && rings != now.id
+        say(R.id.crew_said, if (done) getString(if (now.answer == CrewStore.COMING) R.string.crew_you_come else R.string.crew_you_do_not) else "")
+        val open = !done && now.kind != "standdown"
+        for (button in intArrayOf(R.id.crew_coming, R.id.crew_not_coming)) findViewById<View>(button).visibility = if (open) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.crew_quiet).visibility = if (rings == now.id) View.VISIBLE else View.GONE
+    }
+    private fun say(id: Int, text: String) = findViewById<TextView>(id).run { this.text = text; visibility = if (text.isBlank()) View.GONE else View.VISIBLE }
+
+    private fun answer(answer: String) {
+        val id = alarm?.id ?: return
+        CrewAlarms.answer(this, id, answer, CrewStore.iso(System.currentTimeMillis()))
+        CrewSync.now(this)
+        // the word is said; the phone goes dark again, unless the next alarm rings meanwhile
+        main.postDelayed(::finish, 6_000)
+    }
+
+    private fun open() {
+        val id = alarm?.id ?: return
+        val go = { startActivity(CrewAlarms.openIntent(this, id)); finish() }
+        val lock = getSystemService(KeyguardManager::class.java)
+        if (Build.VERSION.SDK_INT < 26 || !lock.isKeyguardLocked) go()
+        else lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { go() } })
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        main.removeCallbacksAndMessages(null)
+        if (shown === this) shown = null
+    }
+
+    companion object {
+        private var shown: CrewScreen? = null
+        /** Something about the alarms changed. */
+        fun renew() { shown?.let { it.runOnUiThread { if (!it.isFinishing) it.draw() } } }
+    }
+}

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <queries>
         <intent>
@@ -90,6 +90,36 @@
         <receiver android:name=".UnsentReceiver" android:exported="false" />
         <service android:name=".OnlineJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- the alarm of the crew (CrewAlarms.kt); nothing of it runs without a signed-in member -->
+        <activity
+            android:name=".CrewScreen"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/CrewScreen"
+            android:turnScreenOn="true"
+            tools:targetApi="27" />
+        <service android:name=".CrewRing" android:exported="false" android:foregroundServiceType="systemExempted" />
+        <receiver android:name=".CrewReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- «Im Dorf» (CrewAreas.kt) -->
+        <receiver android:name=".CrewFenceReceiver" android:exported="false" />
+        <service android:name=".CrewJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- every push (CrewPush.kt), in place of the push plugin's own service: Firebase knows only one -->
+        <service android:name=".PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:ignore="MissingClass" tools:node="remove" />
+
         <receiver android:name=".DoorWidget" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -133,6 +163,16 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- only for a member of the crew, asked when they switch the function on (CrewPhone.kt) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- a tablet without camera or GPS runs it as well -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />

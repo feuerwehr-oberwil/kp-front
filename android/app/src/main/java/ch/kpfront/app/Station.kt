@@ -256,7 +256,7 @@ object StationWipe {
 
     /** Alarms, notices, shares and the plan folder. Whether all of it is gone; one that fails does not stop the others. */
     fun ownData(context: Context) = listOf(
-        TruppWatch::clear, Notices::clear, Unsent::clear, AppLock::clear, PlanFolder::forget, Inbox::clear,
+        CrewPhone::clear, TruppWatch::clear, Notices::clear, Unsent::clear, AppLock::clear, PlanFolder::forget, Inbox::clear,
         { NotificationManagerCompat.from(it).cancelAll(); true },
     ).map { runCatching { it(context) }.getOrDefault(false) }.all { it }
 

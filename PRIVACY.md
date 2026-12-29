@@ -127,9 +127,11 @@ no advertising and no tracking. What the phone adds stays between the phone and 
 | | |
 |---|---|
 | Camera | Photos you take for an Einsatz, and the QR code of your station. A photo goes to your own server when you add it to an Einsatz. |
-| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open. |
+| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open. One exception, below. |
 | Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
 | Notifications | The alarm and the running clock of the Atemschutz-Überwachung, open Wiedervorlagen when their time comes, and how many entries are not sent yet when you leave the app. The phone makes them itself. They show the Trupp's name, the Einsatz and the text of a Wiedervorlage on the lock screen. |
+| The alarm on a member's own phone | Only if your Wehr uses the members' access and you sign in with your own link. The alarm comes through Google or Apple, encrypted so that only your phone can read it; they see that a message goes to this phone, and when. It shows the kind of Einsatz and the address on the lock screen. Your server gets your answer, when the alarm arrived and whether the phone rang. |
+| «Im Dorf» | Off until you switch it on. The phone then watches, also with the app closed, whether you are in the area that you chose. The area and your place stay on the phone. Your server gets only «in» or «out», with the time. |
 | Face, finger or phone code | Only if you switch it on in the app's settings: it uncovers the app. The phone checks it and tells the app yes or no; the app never sees your face, finger or code. |
 | Map of the station area | The app loads the map of your station's whole area once, from your own server, so that it works without a network. |
 | Files you share into the app | They wait in the app's own folder until you choose an Einsatz or discard them. |
