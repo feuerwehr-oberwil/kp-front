@@ -15,12 +15,15 @@ from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import dialect_insert, execute_dml
+from ..deployment_config import read_config
 from ..models import Personnel
-from . import devices, people, press
+from . import availability, devices, people, press
 from .auth import Member
 from .models import CrewAlarm, CrewAlarmPerson, CrewReceipt
+from .next_group import next_group
 from .schemas import (
     AlarmCounts,
+    AlarmGroupOut,
     AlarmOut,
     AnsweredPerson,
     AnswerIn,
@@ -110,6 +113,40 @@ def _counts(rows: Sequence[tuple[CrewAlarmPerson, str]]) -> AlarmCounts:
     return AlarmCounts(coming=answers.count("coming"), not_coming=answers.count("not_coming"), open=answers.count(None))
 
 
+def _running(alarm: CrewAlarm, now: datetime) -> bool:
+    return alarm.closed_at is None and alarm.dispatched_at > now - OPEN_FOR[alarm.kind]
+
+
+async def _call_out(db: AsyncSession, alarms: Iterable[CrewAlarm]) -> dict[str, tuple[list[AlarmGroupOut], str | None]]:
+    """⚠️ For an officer only: per running alarm, who could still be called and whom the station would
+    call next."""
+    now = datetime.now(UTC)
+    running = [a for a in alarms if a.kind == "alarm" and _running(a, now)]
+    if not running:
+        return {}
+    groups = [g for g in await people.groups(db) if g.kind == "alarm"]
+    _status, word = await availability.words(db, list({p for g in groups for p in g.members}))
+    available = {g.key: sum(word[p] is True for p in g.members) for g in groups}
+    rule = (await read_config(db)).crew.nextGroup
+    return {
+        a.id: (
+            [
+                AlarmGroupOut(
+                    key=g.key,
+                    name=g.name,
+                    short=g.short,
+                    available=available[g.key],
+                    total=len(g.members),
+                    alarmed=g.key in a.group_keys,
+                )
+                for g in groups
+            ],
+            next_group(rule, available, a.group_keys, now),
+        )
+        for a in running
+    }
+
+
 async def _out(db: AsyncSession, member: Member, alarms: Sequence[CrewAlarm]) -> list[AlarmOut]:
     if not alarms:
         return []
@@ -117,6 +154,8 @@ async def _out(db: AsyncSession, member: Member, alarms: Sequence[CrewAlarm]) ->
     groups = await people.groups(db)
     names = {g.key: g.name for g in groups}
     officer = any(g.officers and member.person.id in g.members for g in groups)
+    call_out = await _call_out(db, alarms) if officer else {}
+    nothing: tuple[None, None] = (None, None)
     return [
         AlarmOut(
             id=a.id,
@@ -133,6 +172,8 @@ async def _out(db: AsyncSession, member: Member, alarms: Sequence[CrewAlarm]) ->
             my_answer=next(r.answer for r, _name in rows[a.id] if r.person_id == member.person.id),  # type: ignore[misc]
             counts=_counts(rows[a.id]),
             coming=[name for r, name in rows[a.id] if r.answer == "coming"] if officer else None,
+            alarm_groups=call_out.get(a.id, nothing)[0],
+            next_group=call_out.get(a.id, nothing)[1],
         )
         for a in alarms
     ]
@@ -185,11 +226,15 @@ async def answer(db: AsyncSession, member: Member, alarm_id: str, body: AnswerIn
 
 async def receive(db: AsyncSession, member: Member, receipts: Sequence[ReceiptIn]) -> ReceiptsOut:
     """Store what this person's own phones report about revisions the sender told of. A receipt that
-    came before its alarm or revision is handed back in ``unknown``."""
+    came before its alarm or revision is handed back in ``unknown``.
+
+    One row per phone and revision, with the time of the first word. That the phone rang is final: it
+    replaces an earlier «did not ring», never the other way round."""
     phones = {d.id for d in await devices.of_person(db, member)}
     known = {a.id: a.revs for a in (await db.execute(_own(member))).scalars()}
     stored, unknown, refused = 0, set(), set()
-    for r in receipts:
+    # one order for all calls, so two of them never wait for each other
+    for r in sorted(receipts, key=lambda r: (r.alarm_id, r.device_id, r.rev)):
         if r.device_id not in phones:
             refused.add(r.device_id)
         elif r.rev not in known.get(r.alarm_id, ()):
@@ -200,7 +245,13 @@ async def receive(db: AsyncSession, member: Member, receipts: Sequence[ReceiptIn
                 person_id=member.person.id,
                 received_at=min(r.received_at, datetime.now(UTC)),
             )
-            await db.execute(stmt.on_conflict_do_nothing())
+            await db.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[CrewReceipt.alarm_id, CrewReceipt.device_id, CrewReceipt.rev],
+                    set_={"rang": True},
+                    where=stmt.excluded.rang & (CrewReceipt.person_id == stmt.excluded.person_id),
+                )
+            )
             stored += 1
     return ReceiptsOut(stored=stored, unknown=sorted(unknown), refused=sorted(refused))
 
@@ -229,6 +280,7 @@ async def answers(db: AsyncSession, alarm_id: str, *, names: bool) -> AnswersOut
                 rev=max((r.rev for r in receipts[row.person_id]), default=None),
                 received_at=min((r.received_at for r in receipts[row.person_id]), default=None),
                 rang=any(r.rang for r in receipts[row.person_id]),
+                rang_rev=max((r.rev for r in receipts[row.person_id] if r.rang), default=None),
             )
             for row, name in rows
         ],

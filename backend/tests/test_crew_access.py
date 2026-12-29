@@ -55,9 +55,10 @@ async def test_every_other_route_refuses_a_crew_session(client, db_session):
 async def test_an_open_route_answers_a_crew_session_like_a_stranger(client, db_session):
     await switch_on(db_session)
     member = await sign_in(db_session, await person(db_session, "Muster Anna", "1"))
+    cookie = {"Cookie": f"{CREW_COOKIE}={member.cookies[CREW_COOKIE]}"}
     async with phone() as stranger:
         for path in ("/api/config", "/api/auth/roster", "/api/admin/session", "/api/monitor"):
-            assert (await member.get(path)).json() == (await stranger.get(path)).json(), path
+            assert (await phone().get(path, headers=cookie)).json() == (await stranger.get(path)).json(), path
 
 
 async def test_member_routes_refuse_an_operator_and_operator_routes_a_member(client, db_session, editor, admin_login):
@@ -113,7 +114,7 @@ async def test_one_invitation_works_once(client, db_session, editor):
     r = await first.post("/api/crew/session", json={"invite": secret})
     assert r.status_code == 204
     cookie = r.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=lax" in cookie
+    assert "httponly" in cookie and "samesite=lax" in cookie and "path=/api/crew;" in f"{cookie};"
     assert (await second.post("/api/crew/session", json={"invite": secret})).status_code == 401
     assert (await second.get("/api/crew/me")).status_code == 401
     assert (await first.get("/api/crew/me")).json()["person"] == {"id": str(who.id), "name": "Muster Anna"}
@@ -154,7 +155,9 @@ async def test_signing_out_ends_the_session_and_its_phone(client, db_session):
     member = await sign_in(db_session, await person(db_session, "Muster Anna", "1"))
     await member.put("/api/crew/devices/phone-0001", json=device())
     kept = member.cookies[CREW_COOKIE]
-    assert (await member.delete("/api/crew/session")).status_code == 204
+    r = await member.delete("/api/crew/session")
+    assert r.status_code == 204 and "path=/api/crew;" in f"{r.headers['set-cookie'].lower()};"
+    assert CREW_COOKIE not in member.cookies
     assert (await phone().get("/api/crew/me", headers={"Cookie": f"{CREW_COOKIE}={kept}"})).status_code == 401
     assert (await db_session.execute(select(CrewDevice))).first() is None
 
@@ -197,7 +200,8 @@ async def test_a_session_ends_after_its_time_and_use_renews_it(client, db_sessio
     row = (await db_session.execute(select(CrewSession))).scalar_one()
     row.expires_at = datetime.now(UTC) + timedelta(days=30)
     await db_session.commit()
-    assert CREW_COOKIE in (await member.get("/api/crew/me")).headers["set-cookie"]
+    renewed = (await member.get("/api/crew/me")).headers["set-cookie"].lower()
+    assert CREW_COOKIE in renewed and "path=/api/crew;" in f"{renewed};"
     await db_session.refresh(row)
     assert row.expires_at > datetime.now(UTC) + timedelta(days=399)
     row.expires_at = datetime.now(UTC) - timedelta(seconds=1)

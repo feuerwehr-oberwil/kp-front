@@ -7,7 +7,7 @@ const T = Date.parse('2026-01-10T02:00:00Z')
 const iso = (min: number) => new Date(T + min * 60_000).toISOString()
 const server = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
   id: 'a', rev: 5, kind: 'alarm', title: 'Brand', address: 'Lindenweg 14', text: '', lat: 47, lng: 8, groups: ['Gruppe 1'], dispatched_at: iso(0), closed_at: null,
-  my_answer: null, counts: { coming: 1, not_coming: 0, open: 3 }, coming: null, ...more,
+  my_answer: null, counts: { coming: 1, not_coming: 0, open: 3 }, coming: null, alarm_groups: null, next_group: null, ...more,
 })
 const phone = (more: Partial<CrewPhoneAlarm> = {}): CrewPhoneAlarm => ({
   id: 'a', rev: 5, kind: 'alarm', title: 'Brand', address: 'Lindenweg 14', text: '', group: 'Gruppe 1', lat: null, lng: null, received_at: iso(1), rang: true, ...more,

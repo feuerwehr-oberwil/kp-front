@@ -81,6 +81,7 @@ def upgrade() -> None:
         sa.Column("payload_key", sa.String(64), nullable=False),
         sa.Column("app_version", sa.String(32), nullable=False),
         sa.Column("checks", postgresql.JSONB(), nullable=False),
+        sa.Column("muted", sa.Boolean(), server_default="false", nullable=False),
         _now("created_at"),
         _now("last_seen_at"),
     )

@@ -164,9 +164,9 @@ def _lost_group(old: dict[str, Any], new: dict[str, Any], old_who: Who, new_who:
     members = {g["key"]: new_who.keys() & g["members"] for g in new["groups"]}
     for group in old["groups"]:
         if group["key"] not in members:
-            return f"group {group['key']!r} is not in the file"
+            return f"group «{group['name']}» ({group['key']}) is not in the file"
         if old_who.keys() & group["members"] and not members[group["key"]]:
-            return f"group {group['key']!r} would have nobody"
+            return f"group «{group['name']}» ({group['key']}) would have no member on the roster"
     return None
 
 
@@ -324,12 +324,12 @@ async def check(
         raise SnapshotRefusedError(f"held: {kind} file is older than the one in use", held=True)
     doc = new.model_dump(mode="json", by_alias=True)
     old_who = await on_roster(db, old.people)
+    if reason := KINDS[kind].hold(old.doc, doc, old_who, who):
+        raise SnapshotRefusedError(f"held: {reason}", held=True)
     before = KINDS[kind].items(old.doc, old_who, now)
     lost = len(before - KINDS[kind].items(doc, who, now))
     if lost and (lost == len(before) or lost > deactivation_limit(len(before), max_pct)):
         raise SnapshotRefusedError(f"held: {kind} file would remove {lost} of {len(before)} entries", held=True)
-    if reason := KINDS[kind].hold(old.doc, doc, old_who, who):
-        raise SnapshotRefusedError(f"held: {reason}", held=True)
 
 
 def configured() -> bool:
