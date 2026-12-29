@@ -196,6 +196,11 @@ code. A browser shows none of it, and you have nothing to set up.
 - **Less behind a tap.** The top bar names the number of persons and of open points in the Rapport, and says
   from when the data is when a device is cut off. The start map shows the running Einsatz. A set point names
   its dangers, and the Zeitplan always shows its count.
+- **An overdue Trupp stays in view** above «Trupp anmelden», «Neuer Eintrag» and the symbol list, and you can
+  confirm the Kontakt there. On the phone its clock names the Trupp. The question before «Abschliessen» says
+  who is inside under Atemschutz and who is only at work.
+- **The bar of a selected Trupp** no longer covers the number of persons on a tablet. «Name dieses Geräts» is
+  asked only at a start without a running Einsatz.
 - **Trupps on the phone** open and close each on its own. The list no longer jumps, and the open Trupp you
   last used stays fully in view.
 - **Faster:** the login, and a pan or a drag on the Karte.
