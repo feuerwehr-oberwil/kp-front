@@ -34,7 +34,7 @@
 .pin { display: block; width: max(44px, 3.6vw); overflow: visible; filter: drop-shadow(0 2px 5px var(--ink-tint-strong)); }
 .pin path { fill: var(--red-fill); stroke: var(--on-fill); stroke-width: 3; }
 .pin circle, .pin text { fill: var(--on-fill); }
-.pin text { font: var(--fw-bold) 23px var(--mono); text-anchor: middle; }
+.pin text { font-family: var(--mono); font-weight: var(--fw-bold); text-anchor: middle; }
 
 .hydrant { display: grid; place-items: center; width: max(24px, 2vw); height: max(24px, 2vw); border: 3px solid var(--on-accent-ink); border-radius: 50%;
   background: var(--blue); color: var(--on-fill); font-size: max(var(--fs-2), min(1.1vw, 2vh)); font-weight: var(--fw-bold); }

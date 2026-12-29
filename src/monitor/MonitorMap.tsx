@@ -54,7 +54,7 @@ function Pin({ lng, lat, n }: { lng: number; lat: number; n?: string }) {
     <Marker longitude={lng} latitude={lat} anchor="bottom">
       <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
         <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" />
-        {n === undefined ? <circle cx="24" cy="23.5" r="8" /> : <text x="24" y="31.5" textLength={n.length > 2 ? 36 : undefined} lengthAdjust="spacingAndGlyphs">{n}</text>}
+        {n === undefined ? <circle cx="24" cy="23.5" r="8" /> : <text x="24" y="31.5" fontSize="23" textLength={n.length > 2 ? 36 : undefined} lengthAdjust="spacingAndGlyphs">{n}</text>}
       </svg>
     </Marker>
   )
