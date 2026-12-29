@@ -149,11 +149,20 @@ export async function createOrKeep(body: IncidentCreate, changed: Partial<Incide
     created_by: author, created_at: at, updated_at: at, details_json: body.details_json ?? null, map_workspace_json: null,
   }
   const receipt: Receipt = { meta, body: withId, ...(body.id && { changed }) }
-  if (!await idbUpdate<Receipt[]>(key(author), rows => [...(rows ?? []), receipt])) {
+  // The form can send twice before either answer is lost: one receipt per id. The attempt with the
+  // person's changes stands, in whichever order the two fail.
+  let kept: Receipt | undefined
+  if (!await idbUpdate<Receipt[]>(key(author), rows => {
+    kept = rows?.find(r => r.meta.id === id)
+    if (kept && (kept.review || !Object.keys(changed).length)) return
+    kept = undefined
+    return [...(rows ?? []).filter(r => r.meta.id !== id), receipt]
+  })) {
     throw new ApiError(507, appConfig.copy.incidentSwitcher.badgeStorage)
   }
   if (author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
-  share([...receipts, receipt])
+  if (kept) return earlier(kept.meta)
+  share([...receipts.filter(r => r.meta.id !== id), receipt])
   return meta
 }
 
