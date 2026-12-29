@@ -118,7 +118,11 @@ const FONTS = ['@fontsource-variable/sora', '@fontsource-variable/spline-sans-mo
 const APACHE = 'Apache-2.0 (text under pdfjs-dist)'
 /** What the phone project adds to the packages of the web code. */
 const NATIVE_PARTS = {
-  ios: [['@capacitor/ios'], [`Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-ios`]],
+  ios: [['@capacitor/ios'], [
+    `Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-ios`,
+    `Firebase Cloud Messaging, Google Data Transport, Google Utilities, Promises – ${APACHE} – https://github.com/firebase/firebase-ios-sdk`,
+    'nanopb – zlib licence, Copyright (c) 2011 Petteri Aimonen – https://github.com/nanopb/nanopb',
+  ]],
   // the service worker is a build of its own (vite-plugin-pwa): Workbox is one repository, one licence
   android: [['@capacitor/android', '@capacitor/filesystem', '.pnpm/node_modules/workbox-core'], [
     `Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-android`,

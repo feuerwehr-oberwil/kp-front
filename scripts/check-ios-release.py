@@ -16,19 +16,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = "ch.kpfront.app"
-EXTENSIONS = {f"{APP}.widgets", f"{APP}.share"}
+EXTENSIONS = {f"{APP}.widgets", f"{APP}.share", f"{APP}.notify"}
 LANGUAGES = ("de", "en", "fr", "it")
 # Each has its reason in docs/native-app.md and its words in ios/App/App/InfoPlist.xcstrings.
 ASKED = {
     "NSAlarmKitUsageDescription",
     "NSCameraUsageDescription",
     "NSFaceIDUsageDescription",
+    "NSLocationAlwaysAndWhenInUseUsageDescription",
     "NSLocationWhenInUseUsageDescription",
     "NSMicrophoneUsageDescription",
     "NSSpeechRecognitionUsageDescription",
 }
 # What a library or a merge must not bring in: each needs an answer in App Store Connect first.
-FORBIDDEN = {"UIBackgroundModes", "NSAppTransportSecurity", "NSLocationAlwaysAndWhenInUseUsageDescription", "NSUserTrackingUsageDescription"}
+FORBIDDEN = {"UIBackgroundModes", "NSAppTransportSecurity", "NSUserTrackingUsageDescription"}
 
 problems: list[str] = []
 
@@ -63,9 +64,13 @@ def check_plists(files: dict[str, bytes]) -> str:
         expect(ASKED <= words.keys(), f"permission texts are missing in {language}")
 
     inside = {name: plistlib.loads(data) for name, data in files.items() if re.fullmatch(r"PlugIns/[^/]+\.appex/Info\.plist", name)}
-    expect({p["CFBundleIdentifier"] for p in inside.values()} == EXTENSIONS, "the widget or the share extension is missing")
+    expect({p["CFBundleIdentifier"] for p in inside.values()} == EXTENSIONS, "the widget, the share or the notification extension is missing")
     for name, part in inside.items():
         expect((part["CFBundleShortVersionString"], part["CFBundleVersion"]) == (version, build), f"{name}: not version {version} ({build})")
+    # the crew alarm (docs/native-app.md · Crew alarm)
+    expect("pager.wav" in files, "the alarm's sound pager.wav is missing: iOS would play its short default")
+    expect(app.get("KPAlarm") in ("-push", "-critical"), "no push: KP_ALARM is empty")
+    expect(app.get("FirebaseAppDelegateProxyEnabled") is False and app.get("FirebaseMessagingAutoInitEnabled") is False, "Firebase would start by itself")
     expect("PrivacyInfo.xcprivacy" in files, "no privacy manifest in the app")
     return f"ios-{version}+{build}"
 
@@ -106,6 +111,8 @@ def main() -> None:
         print(f"✗ {problem}")
     if problems:
         sys.exit(1)
+    level = {"-push": "time-sensitive", "-critical": "critical"}[plistlib.loads(files["Info.plist"])["KPAlarm"]]
+    print(f"  crew alarm: {level}, {'with' if 'GoogleService-Info.plist' in files else 'WITHOUT the Firebase file, so no push'}")
     print(f"✓ {version} · {path.name} · {sum(map(len, files.values())) / 1e6:.1f} MB unpacked")
     if not upload:
         print(f"  not for the upload{'' if store else '; Apple’s number is not in src/native/storePage.ts yet'}")

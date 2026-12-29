@@ -489,6 +489,25 @@ final class AppUITests: XCTestCase {
         XCTAssertFalse(said.label.contains("READ"), "the page reads a file of the app")
     }
 
+    /// The phone's part for an invented member of the crew: its state, its sounds, an area with the phone in it, and
+    /// the page a personal link starts at. Before: `xcrun simctl privacy booted grant location-always ch.kpfront.vorschau`.
+    func testCrewPhone() {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5, longitude: 7.5))
+        app.launchEnvironment["KP_CREW"] = "1"
+        app.launchEnvironment["KP_PROBE"] = """
+        while (!window.Capacitor?.Plugins?.CrewPhone) await new Promise((r) => setTimeout(r, 200))
+        const P = Capacitor.Plugins.CrewPhone, square = [[[[7.49, 47.49], [7.51, 47.49], [7.51, 47.51], [7.49, 47.51], [7.49, 47.49]]]]
+        await P.setAreas({ areas: { type: 'MultiPolygon', coordinates: square } })
+        await new Promise((r) => setTimeout(r, 8000))
+        const door = (await (await fetch('/crew')).text()).includes('id="root"')
+        return JSON.stringify({ state: await P.state(), sounds: (await P.sounds()).sounds, door })
+        """
+        app.launch()
+        let said = app.staticTexts["probe"]
+        XCTAssert(said.waitForExistence(timeout: 90))
+        for part in [#""inside":true"#, #""loud":false"#, #""id":"pager""#, #""door":true"#] { XCTAssert(said.label.contains(part), "\(part): \(said.label)") }
+    }
+
     /// The swipe from the left edge steps back from a page to the one before; from the right edge nothing comes.
     func testSwipeBack() {
         enter()

@@ -1,0 +1,14 @@
+{
+ "note": "The key is the bytes 0 to 31. c = ciphertext followed by the 16-byte tag",
+ "aad": "test-0001|2|alarm|1798542000",
+ "plaintext": "{\"title\":\"Brand mittel, Teststrasse 37\",\"address\":\"Musterdorf, Teststrasse 37\",\"text\":\"Rauch aus Dachstock – Übung\",\"group\":\"Alarmgruppe 1\",\"lat\":47.5,\"lng\":7.5}",
+ "payload": {
+  "v": "1",
+  "id": "test-0001",
+  "rev": "2",
+  "k": "alarm",
+  "ts": "1798542000",
+  "n": "AAECAwQFBgcICQoL",
+  "c": "PCCicrGJpzm3Y9X50IccTe6/80CVF3NcbAKW8W4dctNyY8vcnPYwtFbFG4n64ltLzGNCwC+l179N80Vrfs/VupVPsgmno0cSbzGKXditIspM77EWVFlxOpyI/aRYkcz+67w4hcwyvHX9dx5QyOYBvCYFF8WE5wm4Ko04uPLEVCz6PmG02bC5JniRLYEM+GDgWpWXFw8lpGS5c8oblLXL1KS5q2iiBVZxcdKR3Ep/T8IYIfeE"
+ }
+}

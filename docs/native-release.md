@@ -21,7 +21,7 @@ The apps never load code from a server: both stores forbid it, and an Einsatz mu
 | | Name | Build number |
 | --- | --- | --- |
 | Android, `android/app/build.gradle` | `versionName` | `versionCode` |
-| iPhone, `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION`, 8 times | `CURRENT_PROJECT_VERSION`, 8 times |
+| iPhone, `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION`, 10 times | `CURRENT_PROJECT_VERSION`, 10 times |
 
 The web code inside reads them at the build (`scripts/native-build.ts` · `storeVersion`) and stops if the
 places differ. The app shows «1.0.1 (2)» in its menu.
@@ -30,7 +30,7 @@ places differ. The app shows «1.0.1 (2)» in its menu.
 
 | | Lowest | Where | Why |
 | --- | --- | --- | --- |
-| iPhone, iPad | iOS 17.0, on for example the iPhone XR, XS and SE (2nd generation) and the iPad 6th generation | `project.pbxproj` · `IPHONEOS_DEPLOYMENT_TARGET`, 10 times | the oldest that Xcode 27 simulates, so each version can be tried on it |
+| iPhone, iPad | iOS 17.0, on for example the iPhone XR, XS and SE (2nd generation) and the iPad 6th generation | `project.pbxproj` · `IPHONEOS_DEPLOYMENT_TARGET`, 12 times | the oldest that Xcode 27 simulates, so each version can be tried on it |
 | Android | Android 7; WebView 111 for the right colours | `variables.gradle` · `minSdkVersion`, `capacitor.config.ts` · `minWebViewVersion` | `color-mix` came with WebView 111; below it the app runs and says so at each start |
 
 ## Build: one command per app
@@ -147,7 +147,7 @@ Everything else in the web goes out at once, as before.
 
 ## What stays the same for ever
 
-- the IDs `ch.kpfront.app`, `.widgets`, `.share`, and the shared folder of the iPhone app;
+- the IDs `ch.kpfront.app`, `.widgets`, `.share`, `.notify`, and the shared folder of the iPhone app;
 - Android's upload key, the Apple team;
 - the paths of the API that a store version uses, and the shape of `appsMin` in `GET /api/config`;
 - https://kp-front.ch/app-datenschutz/ with `#regeln`: both stores and every installed app link to it.

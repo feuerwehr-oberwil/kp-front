@@ -10,14 +10,9 @@ enum ShareBox {
     static let slip = "share.json"
     /// The Einsatz the app has open; the share sheet names it. Written by the app (Inbox.expect).
     struct Target: Codable { var id: String, name: String }
-    private static let group: String = {
-        var id = Bundle.main.bundleIdentifier ?? ""
-        // the extension's ID is the app's plus one part
-        if Bundle.main.bundlePath.hasSuffix(".appex") { id = id.split(separator: ".").dropLast().joined(separator: ".") }
-        return "group.\(id)"
-    }()
+    private static let group = AppGroup.id
     static var folder: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("Inbox", isDirectory: true)
+        AppGroup.folder?.appendingPathComponent("Inbox", isDirectory: true)
     }
 
     static var target: Target? {

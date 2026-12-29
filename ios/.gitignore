@@ -16,3 +16,4 @@ App/App/config.xml
 
 # Signing team of this machine
 local.xcconfig
+App/App/GoogleService-Info.plist

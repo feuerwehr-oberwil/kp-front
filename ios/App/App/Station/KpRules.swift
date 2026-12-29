@@ -44,6 +44,9 @@ enum KpRules {
     static func signsIn(_ path: String) -> Bool { plain(path) == "/api/auth/login" }
     /// What begins, renews or ends a session.
     static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", "/api/auth/refresh", signOut].contains(plain(path)) }
+    /// The part of the crew's members, and how one of them signs out there.
+    static func isCrew(_ path: String) -> Bool { plain(path).hasPrefix("/api/crew/") }
+    static func endsCrew(_ method: String, _ path: String) -> Bool { method == "DELETE" && plain(path) == "/api/crew/session" }
     /// The other answer that says who is signed in.
     static func saysWho(_ method: String, _ path: String) -> Bool { method == "GET" && plain(path) == "/api/auth/me" }
     /// The names and the station's logo on the login screen: the same for everybody, and asked while a
@@ -75,6 +78,8 @@ enum KpRules {
 
     /// `path` with its query, as the page asked.
     static func rule(for path: String, ranged: Bool) -> KpRule {
+        // what belongs to one member: never kept, also not by the system
+        if isCrew(path) { return .network(keep: false) }
         // a part with an encoded «/» may be another address for the station: never kept
         if path.range(of: "%2f", options: .caseInsensitive) != nil { return .network(keep: false) }
         if path.hasPrefix("/api/media/") {

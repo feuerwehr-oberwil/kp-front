@@ -9,6 +9,7 @@ on:
       - 'src/lib/native/**'
       - 'scripts/native-build.ts'
       - 'src/native/**'
+      - 'src/assets/crew-sounds/**'
       - 'scripts/check-ios-release.py'
       - 'justfile'
       - 'package.json'
@@ -48,6 +49,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps
       - uses: ./.github/actions/setup-just
+      - run: swift test --package-path ios/App/CrewCheck
       - run: just _ios-archive
         env:
           # GitHub's Mac has 7 GB, and Node gives itself too little of it for the type check

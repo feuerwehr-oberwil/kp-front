@@ -45,6 +45,25 @@
 		1AB026000000000000000281 /* SwipeBack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000280 /* SwipeBack.swift */; };
 		1AB026000000000000000115 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000106 /* ShareViewController.swift */; };
 		1AB026000000000000000128 /* KpShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000127 /* KpShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1AB026000000000000000721 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000701 /* AppGroup.swift */; };
+		1AB026000000000000000731 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000701 /* AppGroup.swift */; };
+		1AB026000000000000000741 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000701 /* AppGroup.swift */; };
+		1AB026000000000000000722 /* CrewPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000702 /* CrewPush.swift */; };
+		1AB026000000000000000742 /* CrewPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000702 /* CrewPush.swift */; };
+		1AB026000000000000000723 /* CrewBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000703 /* CrewBox.swift */; };
+		1AB026000000000000000743 /* CrewBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000703 /* CrewBox.swift */; };
+		1AB026000000000000000724 /* CrewCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000704 /* CrewCall.swift */; };
+		1AB026000000000000000744 /* CrewCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000704 /* CrewCall.swift */; };
+		1AB026000000000000000725 /* CrewArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000705 /* CrewArea.swift */; };
+		1AB026000000000000000726 /* CrewSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000706 /* CrewSecrets.swift */; };
+		1AB026000000000000000746 /* CrewSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000706 /* CrewSecrets.swift */; };
+		1AB026000000000000000727 /* CrewSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000707 /* CrewSender.swift */; };
+		1AB026000000000000000728 /* CrewNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000708 /* CrewNotices.swift */; };
+		1AB026000000000000000729 /* CrewFence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000709 /* CrewFence.swift */; };
+		1AB02600000000000000072A /* CrewPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB02600000000000000070A /* CrewPhone.swift */; };
+		1AB02600000000000000074B /* NotifyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB02600000000000000070B /* NotifyService.swift */; };
+		1AB026000000000000000762 /* KpNotify.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000760 /* KpNotify.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1AB026000000000000000761 /* KpPush in Frameworks */ = {isa = PBXBuildFile; productRef = 1AB026000000000000000764 /* KpPush */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +88,13 @@
 			remoteGlobalIDString = 1AB026000000000000000121;
 			remoteInfo = KpShare;
 		};
+		1AB026000000000000000770 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1AB026000000000000000772;
+			remoteInfo = KpNotify;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -80,6 +106,7 @@
 			files = (
 				1AB026000000000000000015 /* KpWidgets.appex in Embed Foundation Extensions */,
 				1AB026000000000000000128 /* KpShare.appex in Embed Foundation Extensions */,
+				1AB026000000000000000762 /* KpNotify.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -128,6 +155,21 @@
 		1AB026000000000000000107 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		1AB026000000000000000108 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1AB026000000000000000127 /* KpShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KpShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1AB026000000000000000701 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
+		1AB026000000000000000702 /* CrewPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewPush.swift; sourceTree = "<group>"; };
+		1AB026000000000000000703 /* CrewBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewBox.swift; sourceTree = "<group>"; };
+		1AB026000000000000000704 /* CrewCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewCall.swift; sourceTree = "<group>"; };
+		1AB026000000000000000705 /* CrewArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewArea.swift; sourceTree = "<group>"; };
+		1AB026000000000000000706 /* CrewSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewSecrets.swift; sourceTree = "<group>"; };
+		1AB026000000000000000707 /* CrewSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewSender.swift; sourceTree = "<group>"; };
+		1AB026000000000000000708 /* CrewNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewNotices.swift; sourceTree = "<group>"; };
+		1AB026000000000000000709 /* CrewFence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewFence.swift; sourceTree = "<group>"; };
+		1AB02600000000000000070A /* CrewPhone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrewPhone.swift; sourceTree = "<group>"; };
+		1AB02600000000000000070B /* NotifyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotifyService.swift; sourceTree = "<group>"; };
+		1AB026000000000000000760 /* KpNotify.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KpNotify.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1AB026000000000000000763 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1AB026000000000000000765 /* App-push.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "App-push.entitlements"; sourceTree = "<group>"; };
+		1AB026000000000000000766 /* App-critical.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "App-critical.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -136,6 +178,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				1AB026000000000000000761 /* KpPush in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +226,8 @@
 				504EC3061FED79650016851F /* App */,
 				1AB026000000000000000031 /* Widgets */,
 				1AB026000000000000000120 /* Share */,
+				1AB026000000000000000773 /* Notify */,
+				1AB026000000000000000774 /* Crew */,
 				1AB026000000000000000405 /* UITests */,
 				504EC3051FED79650016851F /* Products */,
 			);
@@ -194,6 +239,7 @@
 				504EC3041FED79650016851F /* App.app */,
 				1AB026000000000000000005 /* KpWidgets.appex */,
 				1AB026000000000000000127 /* KpShare.appex */,
+				1AB026000000000000000760 /* KpNotify.appex */,
 				1AB026000000000000000403 /* AppUITests.xctest */,
 			);
 			name = Products;
@@ -217,6 +263,13 @@
 				1AB026000000000000000101 /* AppFeel.swift */,
 				1AB026000000000000000280 /* SwipeBack.swift */,
 				1AB026000000000000000107 /* App.entitlements */,
+				1AB026000000000000000765 /* App-push.entitlements */,
+				1AB026000000000000000766 /* App-critical.entitlements */,
+				1AB026000000000000000701 /* AppGroup.swift */,
+				1AB026000000000000000707 /* CrewSender.swift */,
+				1AB026000000000000000708 /* CrewNotices.swift */,
+				1AB026000000000000000709 /* CrewFence.swift */,
+				1AB02600000000000000070A /* CrewPhone.swift */,
 				1AB026000000000000000001 /* TruppActivity.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -251,6 +304,27 @@
 			path = Share;
 			sourceTree = "<group>";
 		};
+		1AB026000000000000000773 /* Notify */ = {
+			isa = PBXGroup;
+			children = (
+				1AB02600000000000000070B /* NotifyService.swift */,
+				1AB026000000000000000763 /* Info.plist */,
+			);
+			path = Notify;
+			sourceTree = "<group>";
+		};
+		1AB026000000000000000774 /* Crew */ = {
+			isa = PBXGroup;
+			children = (
+				1AB026000000000000000702 /* CrewPush.swift */,
+				1AB026000000000000000703 /* CrewBox.swift */,
+				1AB026000000000000000704 /* CrewCall.swift */,
+				1AB026000000000000000705 /* CrewArea.swift */,
+				1AB026000000000000000706 /* CrewSecrets.swift */,
+			);
+			path = Crew;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -278,16 +352,19 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				1AB026000000000000000024 /* Embed Foundation Extensions */,
+				1AB026000000000000000775 /* Crew files */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				1AB026000000000000000033 /* PBXTargetDependency */,
 				1AB026000000000000000122 /* PBXTargetDependency */,
+				1AB026000000000000000771 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				1AB026000000000000000764 /* KpPush */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -327,6 +404,21 @@
 			productReference = 1AB026000000000000000127 /* KpShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		1AB026000000000000000772 /* KpNotify */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1AB026000000000000000777 /* Build configuration list for PBXNativeTarget "KpNotify" */;
+			buildPhases = (
+				1AB026000000000000000776 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KpNotify;
+			productName = KpNotify;
+			productReference = 1AB026000000000000000760 /* KpNotify.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -346,6 +438,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					1AB026000000000000000121 = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
+					1AB026000000000000000772 = {
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
 					};
@@ -370,6 +466,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				1AB02600000000000000077A /* XCLocalSwiftPackageReference "KpPush" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -378,6 +475,7 @@
 				504EC3031FED79650016851F /* App */,
 				1AB026000000000000000032 /* KpWidgets */,
 				1AB026000000000000000121 /* KpShare */,
+				1AB026000000000000000772 /* KpNotify */,
 				1AB026000000000000000406 /* AppUITests */,
 			);
 		};
@@ -416,6 +514,20 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		1AB026000000000000000775 /* Crew files */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			name = "Crew files";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The alarm sounds, the same files as on Android, and the station's Firebase file where there is one.\nset -e\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\ncp \"$SRCROOT\"/../../src/assets/crew-sounds/*.wav \"$to/\"\nfile=\"$SRCROOT/App/GoogleService-Info.plist\"\nif [ -f \"$file\" ]; then cp \"$file\" \"$to/\"; else rm -f \"$to/GoogleService-Info.plist\"; fi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		1AB026000000000000000408 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -430,6 +542,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				1AB026000000000000000721 /* AppGroup.swift in Sources */,
+				1AB026000000000000000722 /* CrewPush.swift in Sources */,
+				1AB026000000000000000723 /* CrewBox.swift in Sources */,
+				1AB026000000000000000724 /* CrewCall.swift in Sources */,
+				1AB026000000000000000725 /* CrewArea.swift in Sources */,
+				1AB026000000000000000726 /* CrewSecrets.swift in Sources */,
+				1AB026000000000000000727 /* CrewSender.swift in Sources */,
+				1AB026000000000000000728 /* CrewNotices.swift in Sources */,
+				1AB026000000000000000729 /* CrewFence.swift in Sources */,
+				1AB02600000000000000072A /* CrewPhone.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				B571A6832FE993A70072D4E8 /* PlanFolder.swift in Sources */,
 				1AB026000000000000000310 /* ShareBox.swift in Sources */,
@@ -467,7 +589,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				1AB026000000000000000115 /* ShareViewController.swift in Sources */,
+				1AB026000000000000000731 /* AppGroup.swift in Sources */,
 				1AB026000000000000000311 /* ShareBox.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1AB026000000000000000776 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1AB026000000000000000741 /* AppGroup.swift in Sources */,
+				1AB026000000000000000742 /* CrewPush.swift in Sources */,
+				1AB026000000000000000743 /* CrewBox.swift in Sources */,
+				1AB026000000000000000744 /* CrewCall.swift in Sources */,
+				1AB026000000000000000746 /* CrewSecrets.swift in Sources */,
+				1AB02600000000000000074B /* NotifyService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -488,6 +624,11 @@
 			isa = PBXTargetDependency;
 			target = 1AB026000000000000000121 /* KpShare */;
 			targetProxy = 1AB026000000000000000123 /* PBXContainerItemProxy */;
+		};
+		1AB026000000000000000771 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1AB026000000000000000772 /* KpNotify */;
+			targetProxy = 1AB026000000000000000770 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -644,6 +785,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				KP_ALARM = "-push";
 				KP_BASE_ID = ch.kpfront.app;
 				KP_DISPLAY_NAME = "KP Front";
 				MTL_ENABLE_DEBUG_INFO = NO;
@@ -659,7 +801,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "App/App$(KP_ALARM).entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -682,7 +824,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "App/App$(KP_ALARM).entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -794,6 +936,54 @@
 			};
 			name = Release;
 		};
+		1AB026000000000000000778 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Notify/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).notify";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1AB026000000000000000779 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Notify/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).notify";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -842,12 +1032,25 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		1AB026000000000000000777 /* Build configuration list for PBXNativeTarget "KpNotify" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1AB026000000000000000778 /* Debug */,
+				1AB026000000000000000779 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
 		D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "CapApp-SPM";
+		};
+		1AB02600000000000000077A /* XCLocalSwiftPackageReference "KpPush" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = KpPush;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -856,6 +1059,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		1AB026000000000000000764 /* KpPush */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1AB02600000000000000077A /* XCLocalSwiftPackageReference "KpPush" */;
+			productName = KpPush;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

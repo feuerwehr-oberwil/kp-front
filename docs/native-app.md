@@ -132,7 +132,47 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 | Plans in «Dateien» | copied on their own (below) | – |
 
 A permission is asked at the first use of its function. After a refusal the message leads to the
-settings page.
+settings page. The location is asked for in the background only when a member turns «Im Dorf» on, in
+two steps: while the app is used, then always.
+
+### Crew alarm on the iPhone
+
+For a member of the crew who signed in on their own phone ([`crew.md`](crew.md)). Until `CrewPhone.register` runs
+after that sign-in, nothing of it does: no question, no push, no Google, no place.
+
+| Part | File |
+| --- | --- |
+| Opens each push with the phone's key and gives it words, tone and buttons, also with the app closed | `Notify/NotifyService.swift`, an extension |
+| The rules: what rings, the areas, what waits for the station. Tested on Linux and macOS (`swift test --package-path ios/App/CrewCheck`) | `Crew/` |
+| Buttons on the lock screen, taps | `App/CrewNotices.swift` |
+| Answers, receipts and status to the station | `App/CrewSender.swift` |
+| «Im Dorf» | `App/CrewFence.swift` |
+| What the page calls (`CrewPhone`) | `App/CrewPhone.swift` |
+| The push token | `KpPush/`, the only place that knows Firebase |
+
+- ⚠️ **In doubt it rings.** The push itself is a visible alarm with a tone. If the extension fails, iOS shows that one;
+  if the text cannot be opened, it rings with «App öffnen». Quiet are only: a push older than 10 minutes, an update
+  after the alarm rang, a stand-down, the same push twice, a phone that signed out.
+- **How loud.** With `KP_ALARM = "-push"` (project.pbxproj, Release) the alarm is *time-sensitive*: it passes a Focus that
+  allows it, but ⚠️ **the ring switch on silent mutes it**, and `checks.loud` is false. When Apple has approved Critical
+  Alerts for the App ID, `KP_ALARM = "-critical"` is the one line to change: it takes the other entitlements file, and
+  the app then asks for the permission. Without Apple's approval such a build cannot be signed.
+- **AlarmKit is no way round that.** It rings on silent, but it is made for alarms that a person sets. A push reaches
+  a closed app only in the extension, and Apple's engineers say AlarmKit is
+  [not supported there](https://developer.apple.com/forums/thread/863185).
+- **A tone is at most 30 seconds** and plays once. iOS does not let an app ring longer or again by itself.
+- **The session.** `KpProxy` alone gets and ends the member's session (cookie `crew_session`), beside the account's and
+  independent of it. It hands a copy to the keychain of the app group: this phone only, readable after the first unlock,
+  gone with the sign-out. `CrewCall` puts it only on `/api/crew/…` of the chosen station, over HTTPS. The page never sees
+  it. The app's own calls follow no redirect. ⚠️ What is handed to iOS to send later is different: iOS follows a redirect of the station there
+  without asking, and the app ignores such an answer.
+- **What waits** (`CrewBox`) survives a restart. The app tries for some seconds, then iOS sends it when there is a network.
+  404 and `unknown` mean «not yet». Answers and receipts older than a day are dropped.
+- **Areas.** iOS wakes the app at the edge of circles only: one round each area, and one round the phone that reaches to
+  the nearest edge. The app then asks for one position, checks the polygon and forgets it. Out counts from 100 m
+  past the edge. ⚠️ The station hears «available» or not; no position is stored, logged or sent.
+- **A build without `ios/App/App/GoogleService-Info.plist`** has no push, and `registered` stays false.
+- **Preview builds** have no push (`debug.xcconfig`), because a free Apple ID cannot sign it.
 
 ## Build and install
 
@@ -172,7 +212,9 @@ New dispatches and test alarms use the high-importance **Alarm** channel with vi
 Each station deploying the open-source app needs its own Firebase project and matching Android client configuration.
 The station keeps the sender's service-account key on its backend.
 A distribution using a shared push relay can replace the sender at `app.fcm.send`.
-For iOS, register the future iOS client in the same project and provision APNs separately.
+
+**iPhone, for the crew alarm:** register the app `ch.kpfront.app` in the same project, upload an APNs key of the Apple
+team there, and put the client file into `ios/App/App/GoogleService-Info.plist` before the build. It is not in the repository.
 
 ## Offline and shared files
 
@@ -227,11 +269,14 @@ a healthy alarm, a complete plan copy, full station raster coverage and the conf
   session survives. Close the app, switch on airplane mode, open it and open the last Einsatz. Open
   a copied PDF from the system's file app while the app is closed.
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
+- [ ] iPhone, as a member of the crew, locked and an hour untouched, the app swiped away: a test alarm shows its address and
+  sounds; again with the ring switch on silent (without Critical Alerts it stays quiet). «Ich komme» on the lock screen
+  reaches the station, also after flight mode. Walk out of the area and back.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
 - [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position.
 - [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
-  its two extensions (`.share`, `.widgets`) and the app group `group.ch.kpfront.app`, configure
+  its three extensions (`.share`, `.widgets`, `.notify`), the capabilities Push Notifications and Time Sensitive Notifications for the app, and the app group `group.ch.kpfront.app`, configure
   signing in Xcode and create the App Store Connect record. Increment the build number (the same in
-  all three targets), archive for a physical device and upload. Complete the privacy disclosures and
+  all four targets), archive for a physical device and upload. Complete the privacy disclosures and
   submit for review. The app is public in the store: any fire station with its own server can use it.

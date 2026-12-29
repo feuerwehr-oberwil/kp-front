@@ -24,10 +24,17 @@ const station = (name) => createServer(async (req, res) => {
   if (req.url === '/api/config') return res.end(JSON.stringify({ identity: { appName: name } }))
   if (path === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
   if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
+  // a member of the crew: a session of their own, renewed by «me»
+  if (path.startsWith('/api/crew/')) {
+    if (req.method === 'POST' && path === '/api/crew/session') res.setHeader('Set-Cookie', ['crew_session=m1; Path=/; HttpOnly', 'access_token=stray; Path=/'])
+    else if (!/crew_session=m1/.test(req.headers.cookie ?? '')) res.statusCode = 401
+    else if (path === '/api/crew/me') res.setHeader('Set-Cookie', ['crew_session=m1; Path=/; Max-Age=1000'])
+    return res.end('{}')
+  }
   if (path === '/api/auth/roster' || path.startsWith('/api/branding/file/')) return res.end('[]')
   if (!who) { res.statusCode = 401; return res.end('{}') }
   if (path === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
-  if (path === '/api/other') res.setHeader('Set-Cookie', ['access_token=stray; Path=/'])
+  if (path === '/api/other') res.setHeader('Set-Cookie', ['access_token=stray; Path=/', 'crew_session=stray; Path=/'])
   if (path === '/api/auth/me') return res.end(user(who.replace(/2$/, '')))
   res.end('{}')
 })
@@ -143,6 +150,37 @@ try {
   assert.equal(await status(ask('/api/auth/login', { user_id: 'a' }, { signal: AbortSignal.timeout(100) })), 'none')
   await pause(); go(); await pause()
   assert.equal(await cookieNow(), '-')
+
+  // the member's session stands beside the account's, and neither ends the other
+  assert.equal(await login('a'), 200)
+  assert.equal(await status(ask('/api/crew/session', { invite: 'x' })), 200)
+  const both = async () => { await ask('/api/incidents'); return got.at(-1).split(' ').slice(2).join(' ') }
+  assert.equal(await both(), 'access_token=a; crew_session=m1')
+  assert.equal(await status(ask('/api/other')), 200)
+  assert.equal(await both(), 'access_token=a; crew_session=m1', 'only the crew’s own answers bring its session')
+  assert.equal(await status(ask('/api/auth/logout', {})), 200)
+  assert.equal(await status(ask('/__kp/session', { kind: 'logged-out' })), 200)
+  assert.equal(await both(), 'crew_session=m1')
+
+  // the account signs out while the member's page loads: the member gets the answer
+  go = hold('/api/crew/me')
+  const mine = status(ask('/api/crew/me')); await pause()
+  await status(ask('/api/auth/logout', {}))
+  go()
+  assert.equal(await mine, 200)
+
+  // the member's sign-out counts at once, also when the page gives up, and a late renewal brings nothing back
+  assert.equal(await login('a'), 200)
+  go = hold('/api/crew/me')
+  const old = status(ask('/api/crew/me')); await pause()
+  const end = hold('/api/crew/session')
+  assert.equal(await status(ask('/api/crew/session', undefined, { method: 'DELETE', signal: AbortSignal.timeout(100) })), 'none')
+  assert.match(got.at(-1), /^DELETE .*crew_session=m1/, 'the station hears which session ends')
+  assert.equal(await both(), 'access_token=a')
+  go(); end()
+  assert.equal(await old, 'none'); await pause()
+  assert.equal(await both(), 'access_token=a')
+
   // a server that sleeps is asked again after 3 s, but not once a station is taken
   await fetch(`${app}/__kp/station`, { method: 'DELETE' })
   asleep.add('Andere')

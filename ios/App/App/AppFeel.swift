@@ -6,9 +6,10 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), Unsent(), AppLock()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), Unsent(), AppLock(), CrewPhone()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
+        CrewPhone.bridged(bridge?.notificationRouter)
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
