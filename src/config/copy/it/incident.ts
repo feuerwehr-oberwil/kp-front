@@ -228,6 +228,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     crewStatusUnknownBody: 'Impossibile leggere la tabella di sorveglianza dei portatori di autorespiratori. Alcune squadre potrebbero essere ancora all’interno. Chiudendo l’intervento si interrompe la sorveglianza su tutti i dispositivi.',
     checkCrewsAgain: 'Ricontrolla le squadre',
     insideTitle: 'Squadre ancora dentro',
+    insidePlainTitle: 'Squadre ancora in intervento',
     boardNotYours: 'Solo chi gestisce le squadre può annunciarne l’uscita.',
     watchEnds: 'La chiusura termina la sorveglianza di queste squadre su tutti i dispositivi.',
     confirmBack: 'Indietro',

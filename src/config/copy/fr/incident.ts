@@ -228,6 +228,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     crewStatusUnknownBody: 'Le tableau de surveillance respiratoire est inaccessible. Des équipes peuvent encore être engagées. Clôturer l’intervention arrête leur surveillance sur tous les appareils.',
     checkCrewsAgain: 'Revérifier les équipes',
     insideTitle: 'Équipes encore engagées',
+    insidePlainTitle: 'Équipes encore engagées',
     boardNotYours: 'Seule la personne qui tient les équipes peut annoncer leur sortie.',
     watchEnds: 'La clôture met fin à la surveillance de ces équipes sur tous les appareils.',
     confirmBack: 'Retour',

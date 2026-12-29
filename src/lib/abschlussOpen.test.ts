@@ -139,15 +139,16 @@ describe('insideAbschlussSpec — the crews still out there, one line each', () 
   })
   it('names the Gruppenführer first, then the Trupp and its crew', () => {
     expect(insideAbschlussSpec([t({ no: 1, members: ['Graf Eva', 'Frei Nora'] })]))
-      .toEqual({ message: '1 Trupp unter Atemschutz drin:', items: [{ head: 'Muster Leo (Trupp 1)', text: 'Graf Eva, Frei Nora' }] })
+      .toEqual({ title: 'Trupps noch drin', message: '1 Trupp unter Atemschutz drin:', items: [{ head: 'Muster Leo (Trupp 1)', text: 'Graf Eva, Frei Nora' }] })
   })
   it('counts a crew without Atemschutz apart, after those inside', () => {
     const plain = t({ id: 'p', no: 1, name: 'Bieri Lukas', kind: 'einfach' })
     expect(insideAbschlussSpec([plain, t({ no: 2 }), t({ id: 'y', name: 'Frei Nora' })])).toEqual({
+      title: 'Trupps noch drin',
       message: '2 Trupps unter Atemschutz drin, 1 weiterer Trupp im Einsatz:',
       items: [{ head: 'Muster Leo (Trupp 2)', text: '' }, { head: 'Frei Nora', text: '' }, { head: 'Bieri Lukas (Trupp 1)', text: '' }],
     })
-    expect(insideAbschlussSpec([plain]).message).toBe('1 Trupp im Einsatz:')
+    expect(insideAbschlussSpec([plain])).toMatchObject({ title: 'Trupps noch im Einsatz', message: '1 Trupp im Einsatz:' })
   })
 })
 

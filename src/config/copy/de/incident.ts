@@ -320,6 +320,8 @@ export const incidentCopy = {
     crewStatusUnknownBody: 'Die Atemschutztafel konnte nicht gelesen werden. Es können noch Trupps drin sein. Mit dem Abschluss endet ihre Überwachung auf allen Geräten.',
     checkCrewsAgain: 'Truppstatus erneut prüfen',
     insideTitle: 'Trupps noch drin',
+    // …ohne einen Trupp unter Atemschutz (Verkehr, Pikett)
+    insidePlainTitle: 'Trupps noch im Einsatz',
     // …für wen die Trupps nicht schreibbar sind (Rolle el): kein «Zu den Trupps», dafür wer raus meldet
     boardNotYours: 'Raus melden kann nur, wer die Trupps führt.',
     watchEnds: 'Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.',

@@ -54,9 +54,11 @@ export function DueTruppRows({ due, trupps, alarmOf, colors, onContact, floating
   const contact = (id: string) => {
     // off at once (a double tap lands in the same frame); «Bestätigt» only once it is written
     setHeld({ ids: shown.map((x) => x.id), tapped: [...(held?.tapped ?? []), id], done: held?.done ?? [] })
-    void onContact(id).then((ok) => setHeld((h) => h && (ok
-      ? { ...h, done: [...h.done, id] }
-      : { ...h, tapped: h.tapped.filter((x) => x !== id) })))
+    void onContact(id).then((ok) => setHeld((h) => {
+      if (!h || ok) return h && { ...h, done: [...h.done, id] }
+      const tapped = h.tapped.filter((x) => x !== id)
+      return tapped.length ? { ...h, tapped } : null
+    }))
   }
   return (
     <div className={cx(s.rows, floating && 'due-over')} role="region" aria-label={appConfig.copy.atemschutz.pinnedLabel} data-swipe-ignore="">

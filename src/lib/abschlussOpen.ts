@@ -206,11 +206,12 @@ export function controlChipLabel(open: number, hints: number): string {
  * The Gruppenführer leads, because that is who is called; the whole crew follows, because who is in
  * the building is the one thing this question is for.
  */
-export function insideAbschlussSpec(trupps: readonly Trupp[]): { message: string; items: ConfirmLine[] } {
+export function insideAbschlussSpec(trupps: readonly Trupp[]): { title: string; message: string; items: ConfirmLine[] } {
   const A = appConfig.copy.abschluss
   const inside = trupps.filter(isAtemschutzTrupp), others = trupps.filter((t) => !isAtemschutzTrupp(t))
   const count = (n: number, one: string, many: string) => (n === 0 ? '' : n === 1 ? one : fillTemplate(many, { n }))
   return {
+    title: inside.length ? A.insideTitle : A.insidePlainTitle,
     message: `${[
       count(inside.length, A.insideOne, A.insideMany),
       inside.length ? count(others.length, A.insideOtherOne, A.insideOtherMany) : count(others.length, A.insidePlainOne, A.insidePlainMany),

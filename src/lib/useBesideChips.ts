@@ -4,7 +4,7 @@ const GAP = 8
 
 /** Where a bottom-centre bar goes when the chips at the bottom left («Personen · 2 nicht gerettet»)
  *  reach into its place: `shift` px to the right, or – where the view bar leaves no room there –
- *  `raise`, one line up. All x in screen px. */
+ *  `raise`, above them. All x in screen px. */
 export function besideChips(centre: number, width: number, chipsRight: number, limit: number): { shift: number; raise: boolean } {
   const over = chipsRight + GAP - (centre - width / 2)
   if (over <= 0) return { shift: 0, raise: false }
@@ -12,7 +12,7 @@ export function besideChips(centre: number, width: number, chipsRight: number, l
 }
 
 /** Keeps the action bar of a selection (SelectionBar, TwinTeamPill's dock) off the chip row, from
- *  tablet width up: writes `--beside-x` and `data-raised` on the bar (11-measure.css). On the DOM,
+ *  tablet width up: writes `--beside-x`, or `data-raised` and `--beside-y`, on the bar (11-measure.css). On the DOM,
  *  not as state: the answer needs the layout of both. A phone has the chips step aside instead. */
 export function useBesideChips(bar: RefObject<HTMLElement | null>, key: unknown = null) {
   useLayoutEffect(() => {
@@ -28,6 +28,8 @@ export function useBesideChips(bar: RefObject<HTMLElement | null>, key: unknown 
         ? besideChips(centre, el.offsetWidth, Math.max(...chips.map((b) => b.right)), Math.min(window.innerWidth, ...right.map((b) => b.left)))
         : { shift: 0, raise: false }
       el.style.setProperty('--beside-x', `${shift}px`)
+      // the chips may stand on two lines
+      if (raise) el.style.setProperty('--beside-y', `${window.innerHeight - Math.min(...chips.map((b) => b.top)) + GAP}px`)
       el.toggleAttribute('data-raised', raise)
     }
     fit()

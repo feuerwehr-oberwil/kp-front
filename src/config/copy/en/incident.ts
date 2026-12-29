@@ -226,6 +226,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     crewStatusUnknownBody: 'The breathing apparatus board could not be read. Teams may still be inside. Closing the incident ends monitoring on every device.',
     checkCrewsAgain: 'Check crews again',
     insideTitle: 'Teams still inside',
+    insidePlainTitle: 'Teams still deployed',
     boardNotYours: 'Only whoever runs the teams can report them out.',
     watchEnds: 'Closing ends the monitoring of these teams on every device.',
     confirmBack: 'Back',

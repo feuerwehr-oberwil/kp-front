@@ -118,7 +118,7 @@ unchanged.
   dock them too (owner pick A «✥ ⟳ twin», same day): the bar in the ✥ ⟳ bar's bottom-centre slot,
   the card on top of it (09-whiteboard · `.wb-pill-dock`); nothing steps aside there. Where the
   bottom-left chips reach under the bar it moves right of them, and where the view bar leaves no
-  room for that it stands one line up (`lib/useBesideChips`, measured).
+  room for that it stands above them (`lib/useBesideChips`, measured).
 - *The phone's floating row is TILES* (button round 17.11.2026, owner pick 12C + follow-up: «the
   whole phone floating row = tiles»): the Plan's building / Objekt chip (street or «Gebäude», the
   facts lamp at the tile's top-right corner), the Gebäude-Info («Info», or ⚠ over the hazard words
