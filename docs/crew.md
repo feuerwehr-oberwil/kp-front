@@ -158,7 +158,9 @@ crew.
 
 - `POST /api/crew/dispatch {expected_mode, external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
   passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, repeated, outcome}`. The caller makes
-  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice: it gives the first result with `repeated: true`. ⚠️ Show the
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice: it gives the first result with `repeated: true`.
+  With other groups or people it answers 409 (`detail: {code: "crew_other_target", message}`) and sends nothing: each
+  further group needs its own `external_ref`. ⚠️ Show the
   `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
   (`without_phone` people have no phone, `not_on_list` people have `rings: false`, switched all their phones off, or are not on the roster) or
   `none` (nobody has a phone, or the sender is not `live`). `not_on_list` is the larger of the sender's number and ours.
