@@ -27,6 +27,10 @@ import { test, expect, ensureIncidentOpen, expectNoCrash, login } from './helper
 
 test.skip(!process.env.E2E_WORKFLOWS, 'workflow e2e is opt-in (E2E_WORKFLOWS=1): it writes to the open incident — run it on a private stack')
 
+// `page.route` does not see every request of a page the service worker controls: the stand-in answer
+// is then skipped and the real server answers. No flow here needs the worker.
+test.use({ serviceWorkers: 'block' })
+
 test.beforeEach(async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'workflow e2e runs on chromium only')
   const config = await page.request.get('/api/config')

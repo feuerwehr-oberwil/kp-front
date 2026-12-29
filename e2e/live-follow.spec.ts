@@ -80,27 +80,32 @@ async function serverTrupps(): Promise<{ id: string; name: string; lastContactTi
   return (await res.json()).workspace.trupps
 }
 
-test('after an uncached Einsatz fails to open, the on-screen Trupp can still send a Kontakt', async ({ page }) => {
-  const title = `Wechselübung ${Date.now().toString(36)}`
-  const created = await station.post('/api/incidents', { data: { title, is_exercise: true } })
-  expect(created.status()).toBe(201)
-  const { id } = await created.json()
-  try {
-    await openOnTrupps(page, new URL(created.url()).origin)
-    const detail = 'Einsatz derzeit nicht erreichbar'
-    await page.route(`**/api/incidents/${id}/workspace*`, (route) => route.fulfill({ status: 503, json: { detail } }))
-    await page.locator('.ip-switch-btn').click()
-    await page.locator('.ip-menu').getByRole('button').filter({ hasText: title }).click()
-    await expect(page.getByText(detail, { exact: true })).toBeVisible()
-    await expect(page.locator('.ip-switch-btn')).toContainText(seeded.title)
-    const name = seeded.trupps[0]
-    const previous = Date.parse((await serverTrupps()).find((t) => t.name === name)?.lastContactTime ?? '')
-    await card(page, name).getByRole('button', { name: 'Kontakt', exact: true }).click()
-    await expect.poll(async () => Date.parse((await serverTrupps()).find((t) => t.name === name)?.lastContactTime ?? ''))
-      .toBeGreaterThan(previous)
-  } finally {
-    await retire(station, id)
-  }
+test.describe('with a stand-in answer', () => {
+  // `page.route` does not see every request of a page the service worker controls
+  test.use({ serviceWorkers: 'block' })
+
+  test('after an uncached Einsatz fails to open, the on-screen Trupp can still send a Kontakt', async ({ page }) => {
+    const title = `Wechselübung ${Date.now().toString(36)}`
+    const created = await station.post('/api/incidents', { data: { title, is_exercise: true } })
+    expect(created.status()).toBe(201)
+    const { id } = await created.json()
+    try {
+      await openOnTrupps(page, new URL(created.url()).origin)
+      const detail = 'Einsatz derzeit nicht erreichbar'
+      await page.route(`**/api/incidents/${id}/workspace*`, (route) => route.fulfill({ status: 503, json: { detail } }))
+      await page.locator('.ip-switch-btn').click()
+      await page.locator('.ip-menu').getByRole('button').filter({ hasText: title }).click()
+      await expect(page.getByText(detail, { exact: true })).toBeVisible()
+      await expect(page.locator('.ip-switch-btn')).toContainText(seeded.title)
+      const name = seeded.trupps[0]
+      const previous = Date.parse((await serverTrupps()).find((t) => t.name === name)?.lastContactTime ?? '')
+      await card(page, name).getByRole('button', { name: 'Kontakt', exact: true }).click()
+      await expect.poll(async () => Date.parse((await serverTrupps()).find((t) => t.name === name)?.lastContactTime ?? ''))
+        .toBeGreaterThan(previous)
+    } finally {
+      await retire(station, id)
+    }
+  })
 })
 
 test('a device downloads nothing of its own saves on the live follow', async ({ page, baseURL }) => {
