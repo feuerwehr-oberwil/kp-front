@@ -17,7 +17,7 @@ from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..models import PersonnelExternalIdentity
 from ..roster_snapshot_ingest import digest, read_source
-from . import snapshots
+from . import snapshots, source
 from .schemas import EventOut
 
 if TYPE_CHECKING:
@@ -30,21 +30,22 @@ async def _mine(db: AsyncSession, person_id: uuid.UUID, part: str = "events") ->
     file: CrewSnapshot | None = await snapshots.stored(db, "agenda")
     if file is None:
         return []
-    ids = set(
+    ids = dict(
         (
             await db.execute(
-                select(PersonnelExternalIdentity.external_id).where(
-                    PersonnelExternalIdentity.personnel_id == person_id,
-                    PersonnelExternalIdentity.provider == file.provider,
+                select(PersonnelExternalIdentity.provider, PersonnelExternalIdentity.external_id).where(
+                    PersonnelExternalIdentity.personnel_id == person_id
                 )
             )
-        ).scalars()
+        )
+        .tuples()
+        .all()
     )
-    mine = [
-        (event, "\n".join(n["text"] for n in event["notes"] if n["external_id"] in ids))
-        for event in file.doc.get(part, [])
-        if ids.intersection(event["people"])
-    ]
+    mine = []
+    for event in file.doc.get(part, []):
+        me = ids.get(event.get("provider", file.provider))
+        if me in event["people"]:
+            mine.append((event, "\n".join(n["text"] for n in event["notes"] if n["external_id"] == me)))
     return sorted(mine, key=lambda e: datetime.fromisoformat(e[0]["start"]))
 
 
@@ -69,11 +70,14 @@ async def of_person(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]:
 
 
 async def for_calendar(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]:
-    """``of_person``, and what they are no longer expected at as cancelled."""
+    """``of_person``, and what they are no longer expected at as cancelled. A cancelled one goes when
+    its day is over, also when the station's file did not change since."""
     events = await of_person(db, person_id)
     listed = {e.uid for e in events}
     removed = [_out({**event, "cancelled": True}, "") for event, _note in await _mine(db, person_id, "removed")]
-    return events + [e for e in removed if e.uid not in listed]
+    now = datetime.now(UTC)
+    everything = events + [e for e in removed if e.uid not in listed]
+    return [e for e in everything if not (e.cancelled and snapshots.day_over(e.end, now))]
 
 
 async def coming(db: AsyncSession, person_id: uuid.UUID, limit: int) -> list[EventOut]:
@@ -97,9 +101,11 @@ async def attachment(db: AsyncSession, person_id: uuid.UUID, uid: str, name: str
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Anhang nicht gefunden")
     await load_credentials(db)
     try:
-        source = credential("station_index_source")
+        index = credential("station_index_source")
         raw = await read_source(
-            station_index.resolve(source, found["url_path"]), credential("station_index_token") or None
+            station_index.resolve(index, found["url_path"]),
+            credential("station_index_token") or None,
+            transport=source.transport(),
         )
         if digest(raw) != found["sha256"]:
             raise ValueError("checksum")

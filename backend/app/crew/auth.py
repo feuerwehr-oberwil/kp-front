@@ -7,12 +7,15 @@ dependency can read it as a login, and deleting the row ends it with the next re
 A session is good while its person is on the roster. The check runs on every request.
 """
 
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from enum import StrEnum
+from typing import Annotated, Literal, NamedTuple
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
@@ -23,6 +26,7 @@ from ..auth.client_ip import client_ip
 from ..auth.cookies import _set_session_cookie
 from ..auth.dependencies import get_current_admin, get_editor_or_admin
 from ..auth.secret_token import SecretGate, secret_matches
+from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
@@ -157,44 +161,117 @@ _MESSAGES = SecretGate(
 )
 
 
+class Program(StrEnum):
+    """A program that writes messages, by its key."""
+
+    #: may ask questions, and reads the answers to its own
+    POLLS = "polls"
+    #: only writes notices
+    NOTICES = "notices"
+
+
 async def get_message_author(
     authorization: Annotated[str | None, Header()] = None,
     crew_session: Annotated[str | None, Cookie()] = None,
     db: AsyncSession = Depends(get_db),
     _on: None = Depends(require_enabled),
-) -> Member | None:
-    """An officer on their phone, or a program with its key (None). A request that offers a key is
-    judged by the key alone."""
+) -> Member | Program:
+    """An officer on their phone, or a program with its key. A request that offers a key is judged by
+    the key alone."""
     if authorization is not None:
         await load_credentials(db)
-        _MESSAGES.check(credential("crew_messages_key") or None, bearer(authorization))
-        return None
+        key, notices = bearer(authorization), credential("crew_notices_key")
+        if notices and secret_matches(key, notices):
+            return Program.NOTICES
+        _MESSAGES.check(credential("crew_messages_key") or None, key)
+        return Program.POLLS
     member = await get_member(crew_session, db)
     if not any(g.officers and member.person.id in g.members for g in await people.groups(db)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Offiziere schreiben Mitteilungen")
     return member
 
 
+async def get_message_reader(
+    author: Annotated[Member | Program, Depends(get_message_author)],
+) -> Member | Program:
+    if author is Program.NOTICES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel schreibt nur Meldungen")
+    return author
+
+
 CurrentMember = Annotated[Member, Depends(get_member)]
 Operator = Annotated[User | None, Depends(get_operator)]
 Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
-MessageAuthor = Annotated[Member | None, Depends(get_message_author)]
+MessageAuthor = Annotated[Member | Program, Depends(get_message_author)]
+MessageReader = Annotated[Member | Program, Depends(get_message_reader)]
 AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 
 # --- the invitation and the session it opens --------------------------------------------------
 
 
-async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> str:
-    """A new link secret for this person. An older link that nobody used stops working."""
-    # Two calls for one person take turns, so the second finds the link of the first.
-    await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
-    await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
-    secret = secrets.token_urlsafe(32)
-    db.add(CrewInvite(person_id=person_id, token_hash=hash_secret(secret), expires_at=datetime.now(UTC) + INVITE_TTL))
+class Invitation(NamedTuple):
+    id: uuid.UUID
+    #: None = the link was used
+    secret: str | None
+    expires_at: datetime
+    state: Literal["new", "open", "used"]
+
+
+def _invite_secret(invite_id: uuid.UUID) -> str:
+    """Made from the server's own key, so that a link that is still open can be shown again. The table
+    has only its hash."""
+    digest = hmac.new(settings.secret_key.encode(), f"crew-invite:{invite_id}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+async def mint_invite(db: AsyncSession, person_id: uuid.UUID, operation_id: uuid.UUID | None = None) -> Invitation:
+    """A new link for this person. An older one that nobody used stops working."""
+    now = datetime.now(UTC)
+    await execute_dml(
+        db,
+        update(CrewInvite)
+        .where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None), CrewInvite.expires_at > now)
+        .values(expires_at=now)
+        .execution_options(synchronize_session=False),
+    )
+    invite_id = uuid.uuid4()
+    secret, expires_at = _invite_secret(invite_id), now + INVITE_TTL
+    db.add(
+        CrewInvite(
+            id=invite_id,
+            person_id=person_id,
+            token_hash=hash_secret(secret),
+            expires_at=expires_at,
+            operation_id=operation_id,
+        )
+    )
     await db.flush()
-    return secret
+    return Invitation(invite_id, secret, expires_at, "new")
+
+
+async def invite(
+    db: AsyncSession, person_id: uuid.UUID, operation_id: uuid.UUID, replaces: uuid.UUID | None
+) -> Invitation:
+    """The person's open link, or a new one if they have none.
+
+    ``operation_id`` = one click: sent again it gives the link it gave before. ``replaces`` names the
+    open link that a new one shall end; if that is no longer the open one, the open one stays.
+    """
+    # Two operators take turns, so the second finds the link of the first.
+    await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
+    rows = (await db.execute(select(CrewInvite).where(CrewInvite.person_id == person_id))).scalars().all()
+    same = next((r for r in rows if r.operation_id == operation_id), None)
+    if same is not None and same.used_at is not None:
+        return Invitation(same.id, None, same.expires_at, "used")
+    for row in rows:
+        secret = _invite_secret(row.id)
+        # A link made under another server key cannot be shown any more.
+        shown = row.used_at is None and row.expires_at > datetime.now(UTC) and row.token_hash == hash_secret(secret)
+        if shown and row.id != replaces:
+            return Invitation(row.id, secret, row.expires_at, "new" if row is same else "open")
+    return await mint_invite(db, person_id, operation_id)
 
 
 def _set_cookie(response: Response, secret: str) -> None:
@@ -225,7 +302,9 @@ async def redeem(db: AsyncSession, request: Request, response: Response, invite:
             .execution_options(synchronize_session=False)
         )
     ).scalar_one_or_none()
-    if person_id is None:
+    # Locked against the write that takes them off the roster: it must find this session.
+    on_roster = select(Personnel.id).where(Personnel.id == person_id, Personnel.is_active.is_(True))
+    if (await db.execute(on_roster.with_for_update(read=True))).scalar_one_or_none() is None:
         raise _bad_invite
     secret = secrets.token_urlsafe(32)
     session = CrewSession(person_id=person_id, token_hash=hash_secret(secret), expires_at=now + SESSION_TTL)

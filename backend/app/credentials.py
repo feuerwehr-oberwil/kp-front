@@ -92,7 +92,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .agent_context import current_agent
-from .config import Settings, settings
+from .config import Settings, is_production, settings
 
 logger = logging.getLogger(__name__)
 
@@ -212,9 +212,14 @@ FIELDS: tuple[CredentialField, ...] = (
     CredentialField("crew_answers_key", "crew", True, "Schlüssel für die Antworten"),
     # A program that writes messages to the crew and reads the answers to its own.
     CredentialField("crew_messages_key", "crew", True, "Schlüssel für Mitteilungen"),
+    # A program that only writes notices (monitoring). It asks nothing and reads nothing.
+    CredentialField("crew_notices_key", "crew", True, "Schlüssel für Meldungen"),
     # The other direction: where this app asks the sender to ring, and the sender's key for it.
     CredentialField("crew_dispatch_url", "crew", False, "Alarmversand-Adresse"),
     CredentialField("crew_dispatch_key", "crew", True, "Alarmversand-Schlüssel (von Hand)"),
+    # The station's own service that mails the personal links (crew/mail).
+    CredentialField("crew_mail_url", "crew", False, "Maildienst-Adresse"),
+    CredentialField("crew_mail_key", "crew", True, "Maildienst-Schlüssel"),
     # --- Station index (docs/CONFIGURATION.md §4d) -------------------------------------
     # ONE address for all the station's published data (owner decision X6/X7): an index.json
     # listing roster/vehicles/… by kind with checksums. Same rules as the roster source below,
@@ -586,6 +591,16 @@ def _require_url(name: str, v: str, *, https_only: bool, message: str) -> str:
     return v.rstrip("/")
 
 
+def key_may_go_to(url: str) -> bool:
+    """https. In development also this machine itself."""
+    from urllib.parse import urlsplit
+
+    if url.startswith("https://"):
+        return True
+    local = urlsplit(url).hostname in ("localhost", "127.0.0.1", "::1")
+    return url.startswith("http://") and local and not is_production()
+
+
 def validate(name: str, value: str) -> str:
     """Normalise + sanity-check one value. Raises :class:`CredentialRefusedError` with a message
     an operator can act on.
@@ -613,7 +628,12 @@ def validate(name: str, value: str) -> str:
             message="Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.",
         )
     if name == "crew_dispatch_url":
-        v = _require_url(name, v, https_only=False, message="Die Adresse des Alarmversands muss mit https:// beginnen.")
+        v = v.rstrip("/")
+        if not key_may_go_to(v):
+            raise CredentialRefusedError("Die Adresse des Alarmversands muss mit https:// beginnen.")
+    if name == "crew_mail_url":
+        # https also in the own network: the body signs a person in.
+        v = _require_url(name, v, https_only=True, message="Die Adresse des Maildiensts muss mit https:// beginnen.")
     if name == "stt_base_url":
         v = _require_url(name, v, https_only=False, message="Die STT-Adresse muss mit https:// beginnen.")
         if v.endswith("/v1"):
@@ -677,7 +697,9 @@ def validate(name: str, value: str) -> str:
             "crew_sender_key",
             "crew_answers_key",
             "crew_messages_key",
+            "crew_notices_key",
             "crew_dispatch_key",
+            "crew_mail_key",
         )
         and len(v) < 24
     ):

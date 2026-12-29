@@ -40,6 +40,7 @@ def upgrade() -> None:
         "crew_alarms",
         sa.Column("id", sa.String(100), primary_key=True),
         sa.Column("rev", sa.BigInteger(), nullable=False),
+        sa.Column("revs", postgresql.JSONB(), nullable=False),
         sa.Column("kind", sa.String(16), nullable=False),
         sa.Column("mode", sa.String(16), nullable=False),
         sa.Column("title", sa.Text(), nullable=False),
@@ -58,6 +59,7 @@ def upgrade() -> None:
         _person(primary_key=True),
         sa.Column("answer", sa.String(16), nullable=True),
         _time("answered_at", nullable=True),
+        sa.Column("early", postgresql.JSONB(), server_default="[]", nullable=False),
     )
     op.create_index("ix_crew_alarm_people_person_id", "crew_alarm_people", ["person_id"])
     op.create_table(
@@ -78,6 +80,7 @@ def upgrade() -> None:
         _time("manual_at", nullable=True),
         sa.Column("location", sa.Boolean(), nullable=True),
         _time("location_at", nullable=True),
+        sa.Column("early", postgresql.JSONB(), server_default="[]", nullable=False),
     )
     op.create_table(
         "crew_absences",

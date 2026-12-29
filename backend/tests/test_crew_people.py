@@ -1,14 +1,20 @@
 """Groups, contacts, phones and the sender's directory (docs/crew.md)."""
 
+import asyncio
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app import connector_state, scheduler
+from app import connector_state, credentials, scheduler
+from app.config import settings
 from app.crew import mail, people, snapshots
-from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
+from app.crew.auth import hash_secret, mint_invite
+from app.crew.models import CrewDevice, CrewInvite, CrewSession, CrewSnapshot
 from tests.crew_support import (
     FIXTURES,
     GOOD_CHECKS,
@@ -16,13 +22,17 @@ from tests.crew_support import (
     bearer,
     device,
     group,
+    invitation,
     person,
+    phone,
     publish,
     set_key,
     sign_in,
     switch_on,
 )
 from tests.ov_support import login
+
+MAIL_KEY = "mail-key-0123456789-abcdefghijk"  # gitleaks:allow
 
 
 @pytest.fixture
@@ -83,6 +93,19 @@ async def test_a_person_joins_the_groups_with_the_roster(station, db_session):
         ({"groups": b"{"}, "not valid"),
         ({"groups": []}, "held"),
         ({"groups": [group("ag1", "1", "2"), group("ag2"), group("officers", "3", kind="function")]}, "held"),
+        # 1 of 6 memberships is below the limit, but the group is gone
+        ({"groups": [group("ag1", "1", "2"), group("ag2", "2", "3", "99")]}, "held"),
+        # a group of people nobody on the roster is
+        (
+            {
+                "groups": [
+                    group("ag1", "1", "2"),
+                    group("ag2", "2", "3", "99"),
+                    group("officers", "77", kind="function"),
+                ]
+            },
+            "held",
+        ),
         ({"groups": [group("ag1", "1"), group("ag2", "2", "3", "99"), group("officers")]}, "held"),
         ({"at": datetime(2020, 1, 1, tzinfo=UTC), "groups": [group("ag1", "1", "2")]}, "older"),
         ({"at": datetime.now(UTC) + timedelta(days=2), "groups": [group("ag1", "1", "2")]}, "future"),
@@ -100,6 +123,49 @@ async def test_a_broken_or_short_file_changes_nothing(station, db_session, tmp_p
     assert await _groups(db_session) == groups and await people.emails(db_session) == mails
     state = (await connector_state.states(db_session, (snapshots.CONNECTOR,)))[snapshots.CONNECTOR]
     assert why in state["lastError"] and state["lastSuccess"]
+
+
+async def test_a_file_of_another_publisher_does_not_empty_the_groups(station, db_session, tmp_path):
+    before = await _groups(db_session)
+    publish(
+        tmp_path, groups=[group("ag1", "1", "2"), group("ag2", "2", "3", "99"), group("officers", "3", kind="function")]
+    )
+    doc = json.loads((tmp_path / "groups.json").read_text())
+    publish(tmp_path, groups=json.dumps({**doc, "provider": "anderswo"}).encode())
+    assert (await snapshots.run(db_session))["groups"]["state"] == "held"
+    assert await _groups(db_session) == before
+
+
+@pytest.mark.parametrize(
+    ("target", "taken"),
+    [
+        ("https://data.example.org/station/v2/groups.json", True),
+        ("https://evil.example.org/station/groups.json", False),
+        ("http://data.example.org/station/groups.json", False),
+        ("https://data.example.org/other/groups.json", False),
+        ("https://data.example.org/station/%2e%2e/other/groups.json", False),
+        ("https://data.example.org/station-old/groups.json", False),
+    ],
+)
+async def test_a_station_file_never_redirects_out_of_its_folder(
+    client, db_session, tmp_path, monkeypatch, target, taken
+):
+    await switch_on(db_session)
+    await person(db_session, "Muster Anna", "1")
+    publish(tmp_path, groups=[group("ag1", "1")])
+    got: list[str] = []
+
+    async def _handle(self, request: httpx.Request) -> httpx.Response:
+        got.append(str(request.url))
+        if request.url.path == "/station/groups.json" and len(got) == 2:
+            return httpx.Response(302, headers={"location": target}, request=request)
+        name = request.url.path.rsplit("/", 1)[1]
+        return httpx.Response(200, content=(tmp_path / name).read_bytes(), request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _handle)
+    await set_key(db_session, "station_index_source", "https://data.example.org/station/index.json")
+    state = (await snapshots.run(db_session))["groups"]["state"]
+    assert (state == "applied", len(got)) == ((True, 3) if taken else (False, 2))
 
 
 async def test_the_reader_takes_an_exporters_files_as_they_are(client, db_session, tmp_path):
@@ -285,6 +351,22 @@ async def test_a_dead_token_goes_and_a_newer_one_stays(station, client, db_sessi
     assert (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"] == []
 
 
+async def test_the_directory_leaves_out_a_phone_whose_session_is_over(station, client, db_session, editor):
+    await set_key(db_session)
+    member = await sign_in(db_session, station["anna"])
+    await member.put("/api/crew/devices/phone-0001", json=device())
+    session = (await db_session.execute(select(CrewSession))).scalar_one()
+    session.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    assert (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"] == []
+    await login(client, editor)
+    anna = next(m for m in (await client.get("/api/crew/members")).json() if m["name"] == "Muster Anna")
+    assert anna["devices"] == [] and anna["phone_ready"] is False
+    # and they are invited with everybody who has no phone
+    made = (await client.post("/api/crew/invites", json=invitation())).json()
+    assert "Muster Anna" in [m["name"] for m in made]
+
+
 # --- the operator -----------------------------------------------------------------------------
 
 
@@ -299,26 +381,231 @@ async def test_the_list_says_who_has_a_phone_that_rings(station, client, db_sess
     assert not beat["phone_ready"] and beat["last_contact_at"] is None and beat["has_email"]
 
 
-async def test_inviting_everybody_skips_who_has_a_phone_and_uses_the_mail_way(
-    station, client, db_session, editor, monkeypatch
-):
+async def test_inviting_everybody_skips_who_has_a_phone(station, client, db_session, editor):
     await login(client, editor)
     member = await sign_in(db_session, station["anna"])
     await member.put("/api/crew/devices/phone-0001", json=device())
-    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
-    assert [m["name"] for m in made] == ["Muster Beat", "Muster Cleo"] and all(m["url"] for m in made)
-
-    sent: dict[str, str] = {}
-
-    async def _send(to: str, url: str) -> bool:
-        sent[to] = url
-        return to != "p3@example.org"
-
-    monkeypatch.setattr(mail, "available", lambda: True)
-    monkeypatch.setattr(mail, "send_invite", _send)
-    made = (await client.post("/api/crew/invites", json={"all_without_phone": True})).json()
-    assert [(m["sent"], m["url"] is None) for m in made] == [(True, True), (False, False)]
-    assert set(sent) == {"p2@example.org", "p3@example.org"}
-    for body in ({}, {"person_id": str(station["beat"].id), "all_without_phone": True}):
+    made = (await client.post("/api/crew/invites", json=invitation())).json()
+    assert [(m["name"], m["mail"]) for m in made] == [("Muster Beat", "off"), ("Muster Cleo", "off")]
+    assert all(m["url"] for m in made)
+    beat, op = str(station["beat"].id), str(uuid.uuid4())
+    for body in (
+        {"operation_id": op},
+        {"operation_id": op, "person_id": beat, "all_without_phone": True},
+        {"person_id": beat},
+        {"operation_id": op, "all_without_phone": True, "replaces": op},
+    ):
         assert (await client.post("/api/crew/invites", json=body)).status_code == 422
     assert len((await db_session.execute(select(CrewSession.id))).all()) == 1
+
+
+async def test_the_operator_ends_a_lost_phone_or_all_of_them(station, client, db_session, editor):
+    await set_key(db_session)
+    lost, kept = await sign_in(db_session, station["anna"]), await sign_in(db_session, station["anna"])
+    beat = await sign_in(db_session, station["beat"])
+    for n, who in enumerate((lost, kept, beat)):
+        assert (await who.put(f"/api/crew/devices/phone-000{n}", json=device())).status_code == 200
+    unused = (await mint_invite(db_session, station["anna"].id)).secret
+    await db_session.commit()
+    path = f"/api/crew/members/{station['anna'].id}/phones"
+
+    async def _phones() -> list[str]:
+        return [
+            d["device_id"] for d in (await client.get("/api/crew/sender/directory", headers=bearer())).json()["devices"]
+        ]
+
+    assert (await kept.delete(f"{path}/phone-0000")).status_code == 401  # a member is no operator
+    await login(client, editor)
+    assert (await client.delete(f"{path}/phone-0002")).status_code == 404  # somebody else's
+    assert (await client.delete(f"{path}/phone-0000")).status_code == 204
+    assert (await lost.get("/api/crew/me")).status_code == 401
+    assert (await lost.put("/api/crew/devices/phone-0000", json=device())).status_code == 401
+    assert (await kept.get("/api/crew/me")).status_code == 200
+    assert await _phones() == ["phone-0001", "phone-0002"]
+    assert (await lost.post("/api/crew/session", json={"invite": unused})).status_code == 401
+
+    # a browser that is signed in without a phone goes too
+    page = await sign_in(db_session, station["anna"])
+    assert (await client.delete(path)).status_code == 204
+    assert [(await who.get("/api/crew/me")).status_code for who in (kept, page, beat)] == [401, 401, 200]
+    assert await _phones() == ["phone-0002"]
+
+
+async def _click(client, body: dict) -> dict:
+    r = await client.post("/api/crew/invites", json=body)
+    assert r.status_code == 200, r.text
+    (made,) = r.json()
+    return made
+
+
+async def _opens(who, made: dict) -> int:
+    return (await who.post("/api/crew/session", json={"invite": made["url"].partition("#")[2]})).status_code
+
+
+async def test_the_same_click_again_gives_the_same_link(station, client, editor):
+    await login(client, editor)
+    click = invitation(station["anna"])
+    first, again = await _click(client, click), await _click(client, click)
+    assert first == again and first["state"] == "new"
+    assert await _opens(phone(), first) == 204
+    # the answer was lost and the member was quicker: no second link
+    late = await _click(client, click)
+    assert (late["invite_id"], late["state"], late["url"]) == (first["invite_id"], "used", None)
+    # a later click is for another phone
+    assert (await _click(client, invitation(station["anna"])))["invite_id"] != first["invite_id"]
+
+
+async def test_a_second_operator_gets_the_open_link(station, client, db_session, editor):
+    if db_session.get_bind().dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row locks and independent transactions")
+    await login(client, editor)
+    first, second = await asyncio.gather(*(_click(client, invitation(station["anna"])) for _ in range(2)))
+    assert first["url"] == second["url"] and {first["state"], second["state"]} == {"new", "open"}
+    assert await _opens(phone(), first) == 204
+
+
+async def test_a_new_link_is_asked_for_by_name(station, client, editor):
+    await login(client, editor)
+    first = await _click(client, invitation(station["anna"]))
+    click = invitation(station["anna"], replaces=first["invite_id"])
+    new = await _click(client, click)
+    assert new["state"] == "new" and new["url"] != first["url"]
+    assert await _click(client, click) == new
+    # the other operator asked at the same moment: the first one's new link stays
+    other = await _click(client, invitation(station["anna"], replaces=first["invite_id"]))
+    assert (other["url"], other["state"]) == (new["url"], "open")
+    assert await _opens(phone(), first) == 401
+    assert await _opens(phone(), new) == 204
+
+
+async def test_a_link_from_before_a_new_server_key_is_replaced(station, client, db_session, editor):
+    """The server can no longer show it."""
+    await login(client, editor)
+    first = await _click(client, invitation(station["anna"]))
+    row = (await db_session.execute(select(CrewInvite))).scalar_one()
+    row.token_hash = hash_secret("made under another key")
+    await db_session.commit()
+    again = await _click(client, invitation(station["anna"]))
+    assert again["invite_id"] != first["invite_id"] and await _opens(phone(), again) == 204
+
+
+# --- the station's mail service ---------------------------------------------------------------
+
+
+@pytest.fixture
+async def mail_service(station, db_session, monkeypatch):
+    """The station's mail service, as answers from memory: ``answers[address]``, otherwise 202."""
+
+    class Service:
+        answers: dict[str, list[httpx.Response | Exception]]
+        got: list[httpx.Request]
+
+    Service.answers, Service.got = {}, []
+
+    async def _handle(request: httpx.Request) -> httpx.Response:
+        Service.got.append(request)
+        body = json.loads(request.content)
+        # The link is stored before the mail goes out: a quick tap must find it.
+        async with async_sessionmaker(db_session.bind)() as other:
+            secret = body["link"].partition("#")[2]
+            assert await other.scalar(select(CrewInvite.id).where(CrewInvite.token_hash == hash_secret(secret)))
+        answer = (Service.answers.get(body["to"]) or [httpx.Response(202)]).pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mail.httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(_handle)))
+    monkeypatch.setattr(settings, "public_url", "https://front.example.org/")
+    await set_key(db_session, "crew_mail_url", "https://mail.example.org/invitation")
+    await set_key(db_session, "crew_mail_key", MAIL_KEY)
+    return Service
+
+
+async def test_each_invitation_goes_to_the_mail_service(station, client, db_session, editor, mail_service):
+    await person(db_session, "Muster Dora", "4")  # no address
+    await login(client, editor)
+    mail_service.answers = {
+        "p2@example.org": [httpx.ReadTimeout("slow"), httpx.Response(200)],
+        "p3@example.org": [httpx.Response(503), httpx.Response(503)],
+    }
+    made = {m["name"]: m for m in (await client.post("/api/crew/invites", json=invitation())).json()}
+    assert {n: m["mail"] for n, m in made.items()} == {
+        "Muster Anna": "sent",
+        "Muster Beat": "sent",
+        "Muster Cleo": "not_sent",
+        "Muster Dora": "no_address",
+    }
+    assert all(m["url"].startswith("https://front.example.org/crew#") for m in made.values())
+
+    bodies = [json.loads(r.content) for r in mail_service.got]
+    assert {r.headers["authorization"] for r in mail_service.got} == {f"Bearer {MAIL_KEY}"}
+    (anna,) = [b for b in bodies if b["to"] == "p1@example.org"]
+    assert anna == {
+        "external_ref": anna["external_ref"],
+        "to": "p1@example.org",
+        "name": "Muster Anna",
+        "link": made["Muster Anna"]["url"],
+        "expires_at": anna["expires_at"],
+    }
+    assert datetime.fromisoformat(anna["expires_at"]) > datetime.now(UTC) + timedelta(days=13)
+    # A second try is the same mail, another person is another one.
+    first, second = [b for b in bodies if b["to"] == "p2@example.org"]
+    assert first == second
+    assert len({b["external_ref"] for b in bodies}) == 3
+    assert not any(b["external_ref"] in b["link"] for b in bodies)
+
+
+async def test_the_same_invitation_is_the_same_mail(station, client, editor, mail_service):
+    await login(client, editor)
+    click = invitation(station["anna"])
+    for body in (click, click, invitation(station["anna"])):
+        assert (await _click(client, body))["mail"] == "sent"
+    refs = [json.loads(r.content)["external_ref"] for r in mail_service.got]
+    assert len(refs) == 3 and len(set(refs)) == 1
+
+
+async def test_a_refused_mail_names_no_address_and_no_link(station, client, editor, mail_service, caplog):
+    await login(client, editor)
+    evil = httpx.Response(302, headers={"location": "https://evil.example.org"})
+    for answer, tries in (
+        ([evil], 1),
+        ([httpx.Response(422, text="p1@example.org is unknown")], 1),
+        ([httpx.ConnectError("p1@example.org")] * 2, 2),
+    ):
+        mail_service.got.clear()
+        mail_service.answers = {"p1@example.org": answer}
+        r = await client.post("/api/crew/invites", json=invitation(station["anna"]))
+        (made,) = r.json()
+        assert r.status_code == 200 and made["mail"] == "not_sent"
+        assert [q.url.host for q in mail_service.got] == ["mail.example.org"] * tries
+        assert made["url"].partition("#")[2] not in caplog.text
+    assert "HTTP 422" in caplog.text and "ConnectError" in caplog.text
+    assert "@example.org" not in caplog.text and MAIL_KEY not in caplog.text
+
+
+async def test_a_slow_mail_service_does_not_hold_the_operator(station, client, editor, monkeypatch, mail_service):
+    async def _hang(*_: object) -> bool:
+        await asyncio.Event().wait()
+        return True
+
+    monkeypatch.setattr(mail, "_send", _hang)
+    monkeypatch.setattr(mail, "TOTAL_S", 0.05)
+    await login(client, editor)
+    made = (await client.post("/api/crew/invites", json=invitation())).json()
+    assert [m["mail"] for m in made] == ["not_sent"] * 3 and all(m["url"] for m in made)
+
+
+async def test_the_mail_service_is_https_only(db_session, station, monkeypatch):
+    with pytest.raises(credentials.CredentialRefusedError):
+        credentials.validate("crew_mail_url", "http://localhost:8080/invitation")
+    # From the environment a value is not checked when it is set.
+    values = {"crew_mail_url": "http://localhost:8080", "crew_mail_key": MAIL_KEY}
+    monkeypatch.setattr(mail, "credential", values.__getitem__)
+    monkeypatch.setattr(settings, "public_url", "https://front.example.org")
+    assert not mail.available()
+    values["crew_mail_url"] = "https://mail.example.org"
+    assert mail.available()
+    for elsewhere in ("", "http://front.example.org"):
+        monkeypatch.setattr(settings, "public_url", elsewhere)
+        assert not mail.available()

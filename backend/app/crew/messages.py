@@ -13,11 +13,11 @@ from sqlalchemy import delete, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.capture_limiter import CaptureLimiter
-from ..database import execute_dml
+from ..database import dialect_insert, execute_dml
 from ..models import Personnel, PersonnelExternalIdentity
 from ..transaction_hooks import after_commit
-from . import dispatch, people
-from .auth import Member
+from . import dispatch, people, snapshots
+from .auth import Member, Program
 from .models import CrewMessage, CrewMessagePerson, CrewSnapshot
 from .schemas import ChosenPerson, MessageAnswersOut, MessageIn, MessageOut, MessageSentOut
 
@@ -39,58 +39,72 @@ async def _recipients(db: AsyncSession, body: MessageIn) -> tuple[set[uuid.UUID]
     if body.person_external_ids:
         # The ids of the publisher of the station's files, as in those files.
         for provider in (await db.execute(select(CrewSnapshot.provider).distinct())).scalars().all():
-            found |= await people.by_external_id(db, provider)
+            found |= await snapshots.by_external_id(db, provider)
     unknown = [e for e in body.person_external_ids if e not in found]
     return who | {found[e] for e in body.person_external_ids if e in found}, unknown
 
 
-async def write(db: AsyncSession, author: Member | None, body: MessageIn) -> MessageSentOut:
+async def write(db: AsyncSession, author: Member | Program, body: MessageIn) -> MessageSentOut:
     """Store a message and, unless it is ``quiet``, ask the sender to tell the phones.
-    ``author`` None = a program. Its ``external_ref`` again gives the message it already made."""
-    if author is not None and (body.external_ref or body.person_external_ids):
+    A program's ``external_ref`` again gives the message it already made, also for two calls at once."""
+    program = author if isinstance(author, Program) else None
+    writer = author.person.id if isinstance(author, Member) else None
+    if program is None and (body.external_ref or body.person_external_ids):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "external_ref und person_external_ids sind für Programme"
         )
-    if author is None:
+    if program is Program.NOTICES and body.choices:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel stellt keine Fragen")
+    if program is not None:
         if not body.external_ref:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "external_ref fehlt")
-        if done := await _by_ref(db, body.external_ref):
-            count = len((await _rows(db, done.id)).all())
-            return MessageSentOut(id=done.id, recipients=count, unknown=[])
-    elif wait := write_limiter.check(str(author.person.id)):
+        if done := await _by_ref(db, program, body.external_ref):
+            return await _made_before(db, done)
+    elif wait := write_limiter.check(str(writer)):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, "Zu viele Mitteilungen", headers={"Retry-After": str(wait)}
         )
     who, unknown = await _recipients(db, body)
     if not who:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Niemand empfängt diese Mitteilung")
-    message = CrewMessage(
-        id=uuid.uuid4(),
+    message_id = uuid.uuid4()
+    stmt = dialect_insert(db)(CrewMessage).values(
+        id=message_id,
+        program=program,
         external_ref=body.external_ref,
-        author_id=author.person.id if author else None,
+        author_id=writer,
         title=body.title,
         text=body.text,
         choices=body.choices,
         answer_until=body.answer_until,
     )
-    db.add(message)
-    await db.flush()
-    await db.execute(insert(CrewMessagePerson), [{"message_id": message.id, "person_id": p} for p in sorted(who)])
-    tell = who - {author.person.id} if author else who
+    made = await db.execute(stmt.on_conflict_do_nothing().returning(CrewMessage.id))
+    if made.scalar_one_or_none() is None:
+        # A call with the same reference was faster. The insert waited for its end.
+        done = await _by_ref(db, program, body.external_ref)
+        assert done is not None  # noqa: S101 – nothing else can conflict
+        return await _made_before(db, done)
+    await db.execute(insert(CrewMessagePerson), [{"message_id": message_id, "person_id": p} for p in sorted(who)])
+    tell = who - {writer}
     if not body.quiet and tell and dispatch.configured():
         order = {
-            "external_ref": f"message:{message.id}",
+            "external_ref": f"message:{message_id}",
             "kind": "message",
             "title": body.title,
             "text": body.text,
             "person_ids": sorted(map(str, tell)),
         }
         after_commit(db, lambda: dispatch.in_background(order, delays=dispatch.MESSAGE_DELAYS_S))
-    return MessageSentOut(id=message.id, recipients=len(who), unknown=unknown)
+    return MessageSentOut(id=message_id, recipients=len(who), unknown=unknown)
 
 
-async def _by_ref(db: AsyncSession, external_ref: str) -> CrewMessage | None:
-    return (await db.execute(select(CrewMessage).where(CrewMessage.external_ref == external_ref))).scalar_one_or_none()
+async def _by_ref(db: AsyncSession, program: Program | None, external_ref: str | None) -> CrewMessage | None:
+    mine = select(CrewMessage).where(CrewMessage.program == program, CrewMessage.external_ref == external_ref)
+    return (await db.execute(mine)).scalar_one_or_none()
+
+
+async def _made_before(db: AsyncSession, message: CrewMessage) -> MessageSentOut:
+    return MessageSentOut(id=message.id, recipients=len((await _rows(db, message.id)).all()), unknown=[])
 
 
 async def _rows(db: AsyncSession, message_id: uuid.UUID):
@@ -158,21 +172,21 @@ async def choose(db: AsyncSession, member: Member, message_id: uuid.UUID, choice
     row.read_at = row.read_at or now
 
 
-async def answers(db: AsyncSession, reader: Member | None, ref: str) -> MessageAnswersOut:
+async def answers(db: AsyncSession, reader: Member | Program, ref: str) -> MessageAnswersOut:
     """Who chose what. A program names its ``external_ref``, an officer the id of a message an
     officer wrote."""
     message: CrewMessage | None = None
-    if reader is None:
-        message = await _by_ref(db, ref)
+    if isinstance(reader, Program):
+        message = await _by_ref(db, reader, ref)
     else:
         with contextlib.suppress(ValueError):
             message = await db.get(CrewMessage, uuid.UUID(ref))
-        if message is not None and message.external_ref is not None:
+        if message is not None and message.program is not None:
             message = None
     if message is None:
         raise _not_found
     ids: dict[uuid.UUID, str] = {}
-    if reader is None:
+    if isinstance(reader, Program):
         for provider in (await db.execute(select(CrewSnapshot.provider).distinct())).scalars().all():
             ids |= dict(
                 (

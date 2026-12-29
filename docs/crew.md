@@ -7,7 +7,7 @@ The member's screens are `src/crew/` (below, «The member's screens»).
 
 ## Who is who
 
-A **member** is a person on the roster (`personnel`), never a login (`users`). Six callers, each
+A **member** is a person on the roster (`personnel`), never a login (`users`). Seven callers, each
 with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 (writing messages takes an officer or a program):
 
@@ -19,6 +19,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
 | Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 | Writer of messages | `Authorization: Bearer` with `CREW_MESSAGES_KEY` | messages to the crew, the answers to its own |
+| Writer of notices | `Authorization: Bearer` with `CREW_NOTICES_KEY` | writes messages without a question, reads nothing |
 
 Rules that must hold:
 
@@ -28,8 +29,9 @@ Rules that must hold:
   `/api/crew` is covered without further work.
 - ⚠️ **A member reads only what is theirs.** An id from the path is always looked up together with
   the person of the session. What does not belong to them answers 404, like what does not exist.
-- **Who leaves the roster is out with the next request.** The scheduler then removes the session, the
-  phones and open links, so somebody who comes back needs a new invitation.
+- **Who leaves the roster is out at once.** The write that takes them off the roster also removes their
+  sessions, phones and open links, whoever makes it (`crew/models.py` · `sign_out_who_left`). Somebody
+  who comes back needs a new invitation.
 - Links, push tokens, text keys and e-mail addresses never reach a log. Links and sessions are stored
   as hashes.
 - A page or app that uses a crew session sends `X-Incident-Link: off`, as the app does. Without it a
@@ -38,16 +40,41 @@ Rules that must hold:
 ## Sign-in
 
 `POST /api/crew/invites` makes a personal link `<PUBLIC_URL>/crew#<secret>` for one person, or for
-everybody without a phone. It works once and for 14 days; a new link replaces an unused older one.
-The secret stands after the `#`, so it reaches no server log on the way. The operator shows the link
-as a QR code or passes it on.
+everybody without a phone. It works once and for 14 days. The secret stands after the `#`, so it
+reaches no server log on the way. The operator shows the link as a QR code or passes it on.
+
+- `operation_id` (a UUID, required): the page makes one per click. The same one again gives the same
+  link and the same mail.
+- A person has one open link. Whoever asks next, also a second operator, gets that one.
+- `replaces: <invite_id>`, only with `person_id`, is the action «Neuer Link»: it ends that link and
+  makes a new one. When it is no longer the open one, the open one is the answer.
+
+The answer per person: `invite_id`, `state`, `url`, `mail`, `expires_at`. `state` is `new` (made by this
+click), `open` (they had one that still works) or `used` (made by this click, and they are signed in with
+it; then `url` and `mail` are null). The secret is made from the server's `SECRET_KEY` and the
+`invite_id`, and only its hash is stored. After a change of that key the next click makes a new link.
 
 `POST /api/crew/session {invite}` exchanges it for the session. ⚠️ The page asks for a tap before it
 does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
 `GET /api/crew/me` renews it. `DELETE /api/crew/session` signs out and removes the phone.
 
-KP Front has no way to send mail. `backend/app/crew/mail.py` is the one place to plug one in: with it,
-`POST /api/crew/invites` sends each link to the address in the station's `contacts` file.
+### Invitations by e-mail
+
+KP Front sends no mail itself. With `CREW_MAIL_URL` and `CREW_MAIL_KEY`, and a `PUBLIC_URL` that starts
+with `https://`, it hands each invitation to a service of the station, for the address in the `contacts` file:
+
+`POST <CREW_MAIL_URL>`, `Authorization: Bearer <CREW_MAIL_KEY>`,
+`{external_ref, to, name, link, expires_at}`
+
+- Any 2xx means «taken over»: the service writes the mail and sends it, also later. It answers within
+  8 seconds. A redirect is not followed.
+- After a timeout or a 5xx the same request comes once more. The same `external_ref` is the same mail:
+  send it once.
+- ⚠️ `link` signs the person in. The service keeps `to` and `link` out of its logs.
+
+`POST /api/crew/invites` answers per person `mail`: `sent`, `no_address`, `not_sent`, or `off` without a
+mail service. It returns the link too, for the QR code. One call waits 45 seconds at most; what is
+not taken over by then is `not_sent`.
 
 ## Phones
 
@@ -57,7 +84,11 @@ the phone (base64); the sender encrypts the alarm text with it, so the push serv
 that notifications are allowed and loud.
 
 A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
-with the same push token, i.e. as the phone itself.
+with the same push token, i.e. as the phone itself. The token is a sound proof because nobody gets to see
+it: no answer to a member or an operator contains it, no log does, and only the sender reads it.
+
+A phone counts while its session is good. When the session ran out or was ended, the phone is not in the
+directory and not in the operator's list.
 
 ## Alarms and answers
 
@@ -65,15 +96,23 @@ The sender decides who rings; this app shows the alarm and collects the answers.
 module **opens no Einsatz** and changes nothing in the incident intake.
 
 - The sender writes `PUT /api/crew/sender/alarms/{alarm_id}` with its own id and a `rev` that only grows
-  (it may be a time stamp). The higher `rev` wins; an equal or lower one changes no text.
+  (it may be a time stamp). The higher `rev` wins; an equal one changes no text, a lower one
+  nothing at all.
 - `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
   a restarted sender that names fewer takes the alarm from nobody.
-- `mode: "shadow"` is stored for the record. No phone sees it.
+- `mode: "shadow"` is stored for the record. No phone sees it, and it adds nobody to a live alarm. When the same
+  id goes from shadow to live, its list of people starts over.
 - `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
 - `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
   the alarm. The phone keeps the answer and tries again.
-- `POST /api/crew/receipts` takes up to 200 at once. `unknown` in its answer lists alarms to send again.
+- A phone's clock that runs ahead counts as the moment its press first arrived, also when the phone sends it
+  again. Two answers of the same moment: «not coming» holds. The same rules hold for `PUT /api/crew/status`
+  («away» holds).
+- `POST /api/crew/receipts` takes up to 200 at once. A receipt counts only for a phone of this member and a `rev`
+  the sender told of. `unknown` in the answer lists alarms to send again: not here yet, or not at this `rev`.
+  The phone gives up after a day, because a `rev` that was replaced quickly may never arrive here. `refused` lists
+  phones that are not this member's; do not send these again.
 - ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
   (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
@@ -82,15 +121,17 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 
 ## Ringing by hand, and the test
 
-`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. This app never talks to a
-push service for the crew.
+`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. The address must be `https://`, because
+the key goes with it; `http://localhost` works in development only. This app never talks to a push service for the
+crew.
 
 - `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone}`. The caller makes
-  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ With a `mode`
-  other than `live` no phone rings: show that.
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, outcome}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
+  `outcome`, never a plain «sent»: `all`, `partial` (`without_phone` people on the list have no phone) or `none`
+  (nobody has one, the sender is not `live`, or this `external_ref` rang before).
 - `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
-  not on the station's list. A phone that hears nothing after half a minute says so.
+  not on the station's list. Right before it rings, the server checks again that the phone is still theirs. A phone that hears nothing after half a minute says so.
 
 ## Availability
 
@@ -122,12 +163,14 @@ folder with the index's token and checks its checksum; a member who is not in th
 `POST /api/crew/calendar-token` answers with an address for calendar programs,
 `GET /api/crew/calendar/{token}.ics`. ⚠️ **It works without a session: whoever has the address reads this
 member's Termine.** It opens nothing else, is stored as a hash, stands as `<redacted>` in the log, and ends with
-a new address or when the member leaves the roster. Show it once, with a word that a new one ends the old one
+a new address, with `DELETE /api/crew/calendar-token`, when the operator ends a lost phone, or when the member
+leaves the roster. Show it once, with a word that a new one ends the old one
 (`has_calendar` in `/me`). An all-day event ends in the file at 23:59 of its last day; in the calendar `DTEND` is
 the day after.
 
 An event that is gone from the file before its day, or no longer names the member, leaves their list at once. The
-calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it.
+calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it. The same
+holds for the Termine of the old publisher when the station changes to another one.
 
 ## Messages
 
@@ -138,14 +181,18 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
 - `choices` (2 to 10) make it a question; the answer can change until `answer_until`.
 - Unless it is `quiet`, the sender is asked to push it (kind `message`), to people with `rings` only. ⚠️ The id in
   that push is the sender's own: on a tap, open the list of messages.
+- Two keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
+  a program that only reports, such as monitoring: a message with `choices` and every reading route answer 403.
 - A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
-  again changes nothing and answers with the message it made. `unknown` lists ids nobody on the roster has.
+  under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on the roster has.
 - `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
   `external_ref`. Messages are deleted after 400 days.
+
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
-at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`, `generated_at`, `provider`,
+at the roster's interval (`roster.snapshotIntervalMin`). ⚠️ Only from the folder of the index: a
+redirect to another address or folder is refused. Each file has `schema`, `generated_at`, `provider`,
 `complete: true` and `count`. People are named by the `external_id` of the roster file.
 
 - `groups`, `groups-snapshot/1`: `groups: [{key, name, short?, codes, kind, members}]`. `codes` are the
@@ -158,14 +205,20 @@ at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`,
   counts as removed – unless so many are gone at once that the file is held (below).
 
 A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
-one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or empty a group, is
-held. The last good file stays in both cases. `GET /api/crew/sync` says what happened,
+one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
+held. A group is taken away when the file does not name it, or when none of its members is on the roster any
+more (another publisher, other ids). The last good file stays in both cases. `GET /api/crew/sync` says what happened,
 `POST /api/crew/sync {force: true}` takes a held file.
 
 ## For the operator
 
 `GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
+
+A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs this phone out,
+`DELETE /api/crew/members/{person_id}/phones` everything the member is signed in on. The session, the push
+token and the text key are gone at once, and so is an invitation nobody used yet. The sender stops ringing the
+phone when it next reads the directory.
 
 ## For the sender
 

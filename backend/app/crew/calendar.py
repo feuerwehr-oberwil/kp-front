@@ -10,12 +10,12 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.capture_limiter import CaptureLimiter
 from ..auth.client_ip import client_ip
-from ..database import dialect_insert
+from ..database import dialect_insert, execute_dml
 from ..models import Personnel
 from .auth import hash_secret
 from .models import CrewCalendar
@@ -32,6 +32,10 @@ async def new_secret(db: AsyncSession, person_id: uuid.UUID) -> str:
     stmt = dialect_insert(db)(CrewCalendar).values(person_id=person_id, token_hash=hash_secret(secret))
     await db.execute(stmt.on_conflict_do_update(index_elements=["person_id"], set_={"token_hash": hash_secret(secret)}))
     return secret
+
+
+async def switch_off(db: AsyncSession, person_id: uuid.UUID) -> None:
+    await execute_dml(db, delete(CrewCalendar).where(CrewCalendar.person_id == person_id))
 
 
 async def owner(db: AsyncSession, request: Request, secret: str) -> uuid.UUID:
@@ -81,7 +85,7 @@ def _event(event: EventOut, stamp: datetime) -> list[str]:
     if event.all_day:
         # DTEND is the first day that is no longer part of it. The file ends at 23:59 of the last
         # day; one that ends at midnight means the same.
-        last = (event.end - timedelta(minutes=1)).date()
+        last = max((event.end - timedelta(minutes=1)).date(), event.start.date())
         times = [f"DTSTART;VALUE=DATE:{_day(event.start.date())}", f"DTEND;VALUE=DATE:{_day(last + timedelta(days=1))}"]
     else:
         times = [f"DTSTART:{_utc(event.start)}", f"DTEND:{_utc(event.end)}"]

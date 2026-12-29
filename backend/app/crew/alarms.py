@@ -11,14 +11,14 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, delete, or_, select, update
+from sqlalchemy import Select, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import dialect_insert, execute_dml
 from ..models import Personnel
-from . import people
+from . import devices, people, press
 from .auth import Member
-from .models import CrewAlarm, CrewAlarmPerson, CrewDevice, CrewReceipt
+from .models import CrewAlarm, CrewAlarmPerson, CrewReceipt
 from .schemas import (
     AlarmCounts,
     AlarmOut,
@@ -44,12 +44,31 @@ _not_found = HTTPException(status.HTTP_404_NOT_FOUND, "Alarm nicht gefunden")
 
 
 async def put(db: AsyncSession, alarm_id: str, body: SenderAlarmIn) -> None:
-    """Store the alarm at this revision; an older one only adds its people."""
+    """Store the alarm at this revision.
+
+    A live alarm takes nothing from a shadow copy, and an older revision changes nothing. A live
+    revision after a shadow one starts over: whoever the test run named did not get this alarm.
+    """
     values = body.model_dump(exclude={"person_ids"})
-    stmt = dialect_insert(db)(CrewAlarm).values(id=alarm_id, **values)
-    await db.execute(
-        stmt.on_conflict_do_update(index_elements=["id"], set_=values, where=CrewAlarm.rev < stmt.excluded.rev)
-    )
+    stmt = dialect_insert(db)(CrewAlarm).values(id=alarm_id, revs=[body.rev], **values)
+    await db.execute(stmt.on_conflict_do_nothing())
+    alarm = await db.get_one(CrewAlarm, alarm_id, with_for_update=True, populate_existing=True)
+    if alarm.mode == "live" and body.mode == "shadow":
+        return
+    if alarm.mode == "shadow" and body.mode == "live" and body.rev > alarm.rev:
+        for table in (CrewAlarmPerson, CrewReceipt):
+            await execute_dml(
+                db, delete(table).where(table.alarm_id == alarm_id).execution_options(synchronize_session=False)
+            )
+        alarm.revs = []
+    if alarm.mode == body.mode or body.rev > alarm.rev:
+        alarm.revs = sorted({*alarm.revs, body.rev})
+    if body.rev > alarm.rev:
+        for name, value in values.items():
+            setattr(alarm, name, value)
+    await db.flush()
+    if body.rev < alarm.rev or body.mode != alarm.mode:
+        return
     known = (await db.execute(select(Personnel.id).where(Personnel.id.in_(body.person_ids)))).scalars().all()
     if known:
         await db.execute(
@@ -141,32 +160,36 @@ async def one_of_member(db: AsyncSession, member: Member, alarm_id: str) -> Alar
 
 
 async def answer(db: AsyncSession, member: Member, alarm_id: str, body: AnswerIn) -> None:
-    """Store this person's answer. The newest press wins, whatever order the phones deliver in; a
-    clock that runs ahead counts as now, so it cannot block a later change."""
-    at = min(body.at, datetime.now(UTC))
+    """Store this person's answer if it is the newest press (crew/press.py)."""
     visible = select(CrewAlarm.id).where(CrewAlarm.id == alarm_id, CrewAlarm.mode == "live")
-    mine = (CrewAlarmPerson.alarm_id.in_(visible), CrewAlarmPerson.person_id == member.person.id)
-    if (await db.execute(select(CrewAlarmPerson.person_id).where(*mine))).scalar_one_or_none() is None:
+    row = (
+        await db.execute(
+            select(CrewAlarmPerson)
+            .where(CrewAlarmPerson.alarm_id.in_(visible), CrewAlarmPerson.person_id == member.person.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if row is None:
         raise _not_found
-    await execute_dml(
-        db,
-        update(CrewAlarmPerson)
-        .where(*mine, or_(CrewAlarmPerson.answered_at.is_(None), CrewAlarmPerson.answered_at <= at))
-        .values(answer=body.answer, answered_at=at)
-        .execution_options(synchronize_session=False),
-    )
+    at, row.early = press.moment(row.early, body.answer, body.at, datetime.now(UTC))
+    if press.wins(at, body.answer == "coming", row.answered_at, row.answer == "coming"):
+        row.answer, row.answered_at = body.answer, at
+    await db.flush()
 
 
 async def receive(db: AsyncSession, member: Member, receipts: Sequence[ReceiptIn]) -> ReceiptsOut:
-    """Store what this person's own phones report. A receipt that came before its alarm is handed
-    back in ``unknown``."""
-    phones = set((await db.execute(select(CrewDevice.id).where(CrewDevice.person_id == member.person.id))).scalars())
-    known = set((await db.execute(_own(member).with_only_columns(CrewAlarm.id))).scalars())
-    stored, unknown = 0, set()
+    """Store what this person's own phones report about revisions the sender told of. A receipt that
+    came before its alarm or revision is handed back in ``unknown``."""
+    phones = {d.id for d in await devices.of_person(db, member)}
+    known = {a.id: a.revs for a in (await db.execute(_own(member))).scalars()}
+    stored, unknown, refused = 0, set(), set()
     for r in receipts:
-        if r.alarm_id not in known:
+        if r.device_id not in phones:
+            refused.add(r.device_id)
+        elif r.rev not in known.get(r.alarm_id, ()):
             unknown.add(r.alarm_id)
-        elif r.device_id in phones:
+        else:
             stmt = dialect_insert(db)(CrewReceipt).values(
                 **r.model_dump(exclude={"received_at"}),
                 person_id=member.person.id,
@@ -174,7 +197,7 @@ async def receive(db: AsyncSession, member: Member, receipts: Sequence[ReceiptIn
             )
             await db.execute(stmt.on_conflict_do_nothing())
             stored += 1
-    return ReceiptsOut(stored=stored, unknown=sorted(unknown))
+    return ReceiptsOut(stored=stored, unknown=sorted(unknown), refused=sorted(refused))
 
 
 async def answers(db: AsyncSession, alarm_id: str) -> AnswersOut:

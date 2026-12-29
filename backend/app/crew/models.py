@@ -5,12 +5,30 @@ A member is a ``personnel`` row, never a ``users`` row: nothing here gives an op
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    delete,
+    func,
+    inspect,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
+
+if TYPE_CHECKING:
+    from sqlalchemy import Connection
+
+    from ..models import Personnel
 
 
 def _person_fk() -> ForeignKey:
@@ -54,6 +72,8 @@ class CrewInvite(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: the operator's click that made it (crew/auth.py · invite)
+    operation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class CrewSession(Base):
@@ -110,6 +130,8 @@ class CrewAlarm(Base):
     id: Mapped[str] = mapped_column(String(100), primary_key=True)
     #: The sender counts up; the higher one wins. It may be a time stamp.
     rev: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    #: Every revision the sender told of. A receipt of any other one is not counted.
+    revs: Mapped[list] = mapped_column(JSONB, nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     #: ``shadow`` = only for the record, no phone sees it
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -132,8 +154,10 @@ class CrewAlarmPerson(Base):
     person_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _person_fk(), primary_key=True, index=True)
     #: coming | not_coming
     answer: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: when they pressed it, by the phone's clock
+    #: when they pressed it (crew/press.py)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: crew/press.py · Early
+    early: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class CrewReceipt(Base):
@@ -163,6 +187,8 @@ class CrewStatus(Base):
     #: ⚠️ in or out, never a place
     location: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     location_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: crew/press.py · Early
+    early: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class CrewAbsence(Base):
@@ -189,10 +215,13 @@ class CrewMessage(Base):
     """A message to some people, with or without a question. Written by an officer or a program."""
 
     __tablename__ = "crew_messages"
+    __table_args__ = (UniqueConstraint("program", "external_ref"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    #: the program's own id; None = an officer wrote it
-    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
+    #: crew/auth.py · Program; None = an officer wrote it
+    program: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: the program's own id
+    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
     author_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("personnel.id", ondelete="SET NULL"), nullable=True
     )
@@ -219,3 +248,16 @@ class CrewMessagePerson(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     choice: Mapped[str | None] = mapped_column(Text, nullable=True)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+#: What signs a person in or reads their data without a session. It ends with a lost phone too.
+PERSONAL_SECRETS = (CrewInvite, CrewCalendar)
+
+
+def sign_out_who_left(_mapper: Any, connection: "Connection", person: "Personnel") -> None:
+    """End a person's sessions, phones and links in the same transaction that takes them off the
+    roster, whoever writes it. So somebody who comes back needs a new invitation. Registered on
+    ``Personnel`` in ``app.models``."""
+    if not person.is_active and inspect(person).attrs.is_active.history.has_changes():
+        for table in (CrewSession, *PERSONAL_SECRETS):
+            connection.execute(delete(table).where(table.person_id == person.id))
