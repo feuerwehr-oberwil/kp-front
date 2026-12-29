@@ -60,7 +60,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 - **A new Einsatz sent again after a restart stays one Einsatz.** The form keeps the id of its first
   attempt with the draft (`EinsatzWizard · sent`). The server answers a used id with 409, and
   `createOrKeep` then opens the Einsatz that attempt made, as other devices corrected it since. Only
-  what the person changed in the form after the first attempt goes up as an edit.
+  what the person changed in the form after the first attempt goes up as an edit. Two attempts whose
+  answers are both lost leave one create on the device. Every case: `EinsatzWizard.lostAnswer.test.tsx`
+  and `backend/tests/test_incident_create_retry.py`.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
@@ -428,6 +430,13 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
   `lib/api/workspaceChanges · storedText`, held together by
   `backend/tests/fixtures/workspace_changes.json`. What they would write differently (a key order
   outside the BMP, a number from 1e21 up) costs a download, never an entry.
+- **A text with a zero byte or half an emoji** is stored without the character
+  (`app/storable_body`, on every UTF-8 JSON body of the Einsatz, journal, event and poster routes, and in
+  the title of a filed offline original). The
+  check of the changes covers the text as the device has it, so that save goes whole. The device
+  keeps its own text until it reads the server's. ⚠️ If it edits the same field again before that,
+  and another device saved in between, the merge reports a divergence that nobody made (its own
+  newer text wins, as always).
 - **A path that writes the blob** calls `workspace_changes.record_after_commit` beside the wake. A
   path that does not (the admin import, the demo reset) is correct, and its followers download.
 - **After a restart of the server** its record is empty: a device that is behind downloads once,

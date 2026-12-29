@@ -194,6 +194,9 @@ Longitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-180, le
 #: The longest alarm text («Meldung») an Einsatz holds. A person or `POST /api/alarms` is told when
 #: a text is longer (422); an alarm from Divera is cut to it instead (`DiveraWebhookPayload`).
 ALARM_TEXT_MAX = 10_000
+#: The same for its title and address: `POST /api/alarms` refuses, FireHub is cut.
+ALARM_TITLE_MAX = 1000
+ALARM_ADDRESS_MAX = 255
 
 
 class _IncidentInput(BaseModel):
@@ -760,17 +763,28 @@ class VehicleSampleOut(BaseModel):
 
 
 def _storable(value: Any) -> Any:
-    """A text, or a list of texts, without zero bytes and half emojis (lone surrogates): PostgreSQL
-    stores neither, and one of them kept the whole alarm out."""
+    """JSON data without zero bytes and half emojis (lone surrogates) in its texts and object keys:
+    PostgreSQL stores neither, and one of them kept the whole alarm or entry out."""
     if isinstance(value, str):
         return value.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
     if isinstance(value, list):
         return [_storable(inner) for inner in value]
+    if isinstance(value, dict):
+        return {_storable(key): inner if key in _NEVER_CLEANED else _storable(inner) for key, inner in value.items()}
     return value
 
 
-# Taken as sent: a cleaned identity could be that of another alarm, a cleaned position another place.
-_NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
+# Taken as sent: a cleaned identity could be that of another alarm or entry, a cleaned position
+# another place.
+_NEVER_CLEANED = {
+    *("id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id"),
+    *("client_id", "patchOf"),
+    *("lat", "lng"),
+}
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 class AlarmPayload(BaseModel):
@@ -787,9 +801,7 @@ class AlarmPayload(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _storable_texts(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
+        return _storable(data)
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod
@@ -833,7 +845,7 @@ class DiveraWebhookPayload(AlarmPayload):
     def _cut_long_text(cls, v: str | None) -> str | None:
         """A text past the limit is CUT, never refused: the alarm must come in whatever it says.
         Both ways in build this payload, the webhook and the poll (`divera.parse_alarms_response`)."""
-        return v if v is None or len(v) <= ALARM_TEXT_MAX else v[: ALARM_TEXT_MAX - 1] + "…"
+        return v if v is None else _cut(v, ALARM_TEXT_MAX)
 
 
 class DiveraEmergencyOut(BaseModel):
@@ -901,9 +913,9 @@ class AlarmIn(AlarmPayload):
     # recorded divergence from KP Rück, so tightening to 255 is a coordinated corpus change,
     # not a one-sided edit. 1000 still stops megabyte-scale garbage. Text is real dispatch
     # prose and legitimately long, so its cap is generous.
-    title: str = Field(min_length=1, max_length=1000)
+    title: str = Field(min_length=1, max_length=ALARM_TITLE_MAX)
     text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
-    address: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=ALARM_ADDRESS_MAX)
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
@@ -976,7 +988,8 @@ class FireHubOperation(AlarmPayload):
     ops_id: int = Field(alias="opsID")
     ops_number: int | None = Field(default=None, alias="opsNumber")
     category: str | None = None
-    title: str = Field(min_length=1, max_length=255)
+    # Any text: a blank or endless one must not keep the alarm out (`FireHubWebhook.to_alarm`).
+    title: str | None = None
     street: str | None = None
     # Tercero is adding ``city`` globally (a payload-wide change, not per-webhook). Optional
     # because it ships slightly after this adapter — older payloads omit it — so the address is
@@ -1015,14 +1028,17 @@ class FireHubWebhook(BaseModel):
         German title ("Oberwil: Feueralarm") already carries the keyword our type inference
         reads. ``number`` (opsNumber) is set for cross-app parity with KP Rück's pool reference,
         but KP Front's intake accepts-and-ignores it (an Einsatz here has no such field).
+
+        FireHub's texts are made to fit `AlarmIn` here: what it refuses would be a lost alarm.
         """
         op = self.operation
-        address = ", ".join(part for part in (op.street, op.city) if part) or None
+        parts = [part.strip() for part in (op.street, op.city) if part]
+        address = ", ".join(part for part in parts if part) or None
         return AlarmIn(
             source="firehub",
             source_id=str(op.ops_id),
-            title=op.title,
-            address=address,
+            title=_cut((op.title or "").strip(), ALARM_TITLE_MAX) or "(ohne Titel)",
+            address=address and _cut(address, ALARM_ADDRESS_MAX),
             lat=op.lat,
             lng=op.lng,
             number=str(op.ops_number) if op.ops_number is not None else None,

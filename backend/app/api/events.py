@@ -24,8 +24,9 @@ from ..database import get_db
 from ..incident_service import INCIDENT_NOT_FOUND, happened_after_close, incident_closed, incident_lifecycle
 from ..models import Incident, IncidentEvent, WorkspaceSnapshot
 from ..schemas import EventBatchIn, EventOut, SnapshotOut, VehicleSampleOut
+from ..storable_body import StorableRoute
 
-router = APIRouter(prefix="/incidents", tags=["events"])
+router = APIRouter(prefix="/incidents", tags=["events"], route_class=StorableRoute)
 
 # Same batch bound as the journal twin (api/journal · MAX_BATCH): the chain is appended row
 # by row inside one transaction, so an unbounded batch holds the incident lock for its whole

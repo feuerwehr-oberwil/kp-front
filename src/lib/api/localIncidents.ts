@@ -149,11 +149,21 @@ export async function createOrKeep(body: IncidentCreate, changed: Partial<Incide
     created_by: author, created_at: at, updated_at: at, details_json: body.details_json ?? null, map_workspace_json: null,
   }
   const receipt: Receipt = { meta, body: withId, ...(body.id && { changed }) }
-  if (!await idbUpdate<Receipt[]>(key(author), rows => [...(rows ?? []), receipt])) {
+  // The form can send twice before either answer is lost: one receipt per id. The attempt with the
+  // person's changes stands, in whichever order the two fail, with the question it may wait for.
+  let kept: Receipt | undefined, next = receipt
+  if (!await idbUpdate<Receipt[]>(key(author), rows => {
+    kept = rows?.find(r => r.meta.id === id)
+    if (kept && (kept.review?.attachingTo || !Object.keys(changed).length)) return
+    next = kept?.review ? { ...receipt, review: kept.review } : receipt
+    kept = undefined
+    return [...(rows ?? []).filter(r => r.meta.id !== id), next]
+  })) {
     throw new ApiError(507, appConfig.copy.incidentSwitcher.badgeStorage)
   }
   if (author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
-  share([...receipts, receipt])
+  if (kept) return earlier(kept.meta)
+  share([...receipts.filter(r => r.meta.id !== id), next])
   return meta
 }
 
@@ -193,8 +203,15 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
       try { await apiPatch(`/api/incidents/${id}`, receipt.changed) } finally { made.delete(id) }
     })
     if (author !== owner) return 'refused'
-    if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
+    // the form can store a corrected attempt while this one is on its way: that one is still owed
+    const sent = JSON.stringify(receipt.body)
+    let corrected = false
+    if (await idbUpdate<Receipt[]>(key(author), rows => {
+      corrected = !!rows?.some(r => r.meta.id === id && JSON.stringify(r.body) !== sent)
+      return corrected ? undefined : rows?.filter(r => r.meta.id !== id) ?? null
+    })) {
       if (author !== owner) return 'refused'
+      if (corrected) return 'published'
       errors.delete(id)
       share(receipts.filter(r => r.meta.id !== id), id)
     }
@@ -214,6 +231,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
           next = existing
           return
         }
+        next = { ...existing, review: { matches } }
         return rows?.map(r => r === existing ? next : r)
       })
       if (owner !== author) return 'refused'
