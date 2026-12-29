@@ -31,6 +31,26 @@ export function splitAlarms(alarms: MonitorAlarm[], now: number): { shown: Monit
 /** Two alarms get half of the screen each. An Übung leaves the whole one to a real alarm. */
 export const sharesTheWall = ([first, second]: MonitorAlarm[]): boolean => second !== undefined && first.is_exercise === second.is_exercise
 
+/** From this many open Einsätze of one kind on, the wall is a list with a map: a way to one address no longer
+ *  helps. */
+const MANY = 3
+/** More rows than this nobody reads from across the room; the map has them all. */
+const ROWS = 16
+
+export type OpenPlace = { n: number; alarm: MonitorAlarm; vehicles: MonitorVehicle[] }
+
+/** The open Einsätze as numbered places, the oldest first so that a new one renumbers none, or null while they
+ *  are few. A vehicle stands at the place it was reported at last. `rows` are the newest ones. */
+export function openPlaces(alarms: MonitorAlarm[]): { places: OpenPlace[]; rows: OpenPlace[] } | null {
+  const same = alarms.filter((a) => a.is_exercise === alarms[0].is_exercise)
+  if (same.length < MANY) return null
+  const last = new Map<string, number>()
+  for (const v of same.flatMap((a) => a.vehicles)) if (v.at) last.set(v.label, Math.max(last.get(v.label) ?? 0, Date.parse(v.at)))
+  const places = same.sort((a, b) => Date.parse(a.alarmed_at) - Date.parse(b.alarmed_at))
+    .map((alarm, i) => ({ n: i + 1, alarm, vehicles: alarm.vehicles.filter((v) => v.at && Date.parse(v.at) === last.get(v.label)) }))
+  return { places, rows: places.slice(-ROWS) }
+}
+
 /** What fits on the wall at once, in characters. A line break costs as much as a full line. */
 const PAGE_CHARS = 420
 export const SHORT_PAGE_CHARS = 200

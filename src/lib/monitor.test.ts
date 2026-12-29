@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newsPages, readAlarmText, routeBounds, vehicleLines, waitingCard, type MonitorData, type MonitorVehicle } from './monitor'
+import { newsPages, readAlarmText, openPlaces, routeBounds, vehicleLines, waitingCard, type MonitorAlarm, type MonitorData, type MonitorVehicle } from './monitor'
 
 it('frames the way together with the place', () => {
   expect(routeBounds([[7.5, 47.5], [7.6, 47.4]], [7.7, 47.6])).toEqual([7.5, 47.4, 7.7, 47.6])
@@ -36,6 +36,28 @@ describe('vehicleLines', () => {
   })
   it('then adds the others below, and the order keeps its places', () => {
     expect(shown(['TLF', 'Hubretter'], [v('Pio', 'left'), v('TLF')])).toEqual([[1, 'TLF', null], [2, 'Hubretter', undefined], [null, 'Pio', 'left']])
+  })
+})
+
+describe('openPlaces', () => {
+  const T = Date.parse('2026-12-29T18:00:00Z')
+  const at = (min: number) => new Date(T + min * 60_000).toISOString()
+  const alarm = (id: number, vehicles: MonitorVehicle[] = [], is_exercise = false) =>
+    ({ id: String(id), alarmed_at: at(id), is_exercise, vehicles }) as MonitorAlarm
+
+  it('is a list from three Einsätze of one kind on, the oldest first', () => {
+    expect(openPlaces([alarm(2), alarm(1), alarm(9, [], true)])).toBeNull()
+    expect(openPlaces([alarm(3), alarm(2), alarm(1), alarm(9, [], true)])?.places.map((p) => [p.n, p.alarm.id])).toEqual([[1, '1'], [2, '2'], [3, '3']])
+  })
+  it('puts a vehicle where it was reported last, and only there', () => {
+    const pio = (state: MonitorVehicle['state'], min: number): MonitorVehicle => ({ label: 'Pio', state, at: at(min) })
+    const tlf: MonitorVehicle = { label: 'TLF', state: 'station', at: null }
+    const { places } = openPlaces([alarm(3), alarm(2, [pio('left', 40), tlf]), alarm(1, [pio('on_scene', 10), tlf])])!
+    expect(places.map((p) => p.vehicles.map((v) => v.state))).toEqual([[], ['left'], []])
+  })
+  it('has rows for the newest ones only', () => {
+    const many = openPlaces(Array.from({ length: 20 }, (_, i) => alarm(i)))!
+    expect([many.places.length, many.rows[0].n, many.rows.length]).toEqual([20, 5, 16])
   })
 })
 

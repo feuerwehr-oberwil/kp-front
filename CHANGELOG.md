@@ -35,6 +35,7 @@ so this file – not the log – is the record of what shipped up to that point.
 - **The wall monitor follows the alarm.** The street and the marching order are the largest things on it. Once the
   first vehicle has left, every vehicle has a line: left, on scene, back, at the station, or not known. A close-up
   beside the route shows the houses and the hydrants around the Einsatzort.
+- **Three or more open Einsätze are a list with a map on the wall monitor.** Each place shows who is there, or who goes.
 - **The waiting wall monitor shows what matters now:** a Termin from two hours before it starts, strong wind in the
   next 24 hours, and from 23:00 to 06:00 a dark screen with the clock.
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people

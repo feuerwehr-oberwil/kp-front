@@ -1,10 +1,10 @@
 // The wall monitor while an alarm runs. Nobody can switch between two alarms here, so both are on the
-// screen with all they need (lib/monitor · sharesTheWall).
+// screen with all they need (lib/monitor · sharesTheWall); more of them are a list with a map (openPlaces).
 import { Suspense, lazy } from 'react'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { fillTemplate, fmtWhen, formatTime, streetPart } from '../lib/format'
-import { readAlarmText, sharesTheWall, vehicleLines, type MonitorAlarm, type MonitorVehicle } from '../lib/monitor'
+import { openPlaces, readAlarmText, sharesTheWall, type OpenPlace, vehicleLines, type MonitorAlarm, type MonitorVehicle } from '../lib/monitor'
 import { MonitorBoundary } from './MonitorBoundary'
 import s from './Monitor.module.css'
 
@@ -13,6 +13,7 @@ import s from './Monitor.module.css'
 const mapChunk = import('./MonitorMap')
 mapChunk.catch(() => { /* MonitorBoundary shows it at the alarm */ })
 const MonitorMap = lazy(() => mapChunk)
+const PlacesMap = lazy(() => mapChunk.then((m) => ({ default: m.PlacesMap })))
 
 /** From here on a title or a text is set smaller: nobody can scroll to the rest of it. */
 const LONG_TITLE = 36
@@ -193,7 +194,57 @@ function Half({ alarm, now, answers, answersOld, mapKey }: Omit<Props, 'alarms'>
   )
 }
 
+/** One open Einsatz: where, what, and who is there – or who goes, as long as nobody has left. */
+function PlaceRow({ place: { n, alarm, vehicles } }: { place: OpenPlace }) {
+  const { lines, order } = readAlarmText(alarm.text)
+  const street = streetPart(alarm.address)
+  const what = [street && alarm.title, formatTime(new Date(alarm.alarmed_at)), lines[0]?.replace(MESSAGE, '')].filter(Boolean).join(' · ')
+  return (
+    <li className={s.card}>
+      <i>{n}</i>
+      <p><b>{street || alarm.title}</b><span>{what}</span></p>
+      {vehicles.length > 0 ? (
+        <ul>{vehicles.map((v) => <li key={v.label} className={cx(v.state && TONE[v.state])}><b>{v.label}</b> {vehicleState({ ...v, at: null })}</li>)}</ul>
+      ) : order.length > 0 ? (
+        <ul className={s.goes}><li>{appConfig.copy.monitor.order}</li><li><b>{order.join(', ')}</b></li></ul>
+      ) : <ul className={s.isOpen}><li><b>{appConfig.copy.monitor.placeOpen}</b></li></ul>}
+    </li>
+  )
+}
+
+function ManyPlaces({ places, rows, others, now, mapKey }: { places: OpenPlace[]; rows: OpenPlace[]; others: MonitorAlarm[]; now: number; mapKey: string | null }) {
+  const C = appConfig.copy.monitor
+  const newest = places[places.length - 1].alarm
+  const hidden = places.length - rows.length
+  const located = places.flatMap(({ n, alarm: { lng, lat } }) => (lng === null || lat === null ? [] : [{ n, lng, lat }]))
+  return (
+    <main className={cx(s.alarm, s.many)}>
+      <header className={s.head}>
+        <div className={s.where}>
+          {newest.is_exercise && <span className={s.exercise}>{C.exercise}</span>}
+          <h1>{fillTemplate(C.openPlaces, { n: places.length })}</h1>
+          <p><b>{sinceAlarm(newest, now)}</b><span> · {[streetPart(newest.address), newest.title].filter(Boolean).join(' · ')}</span></p>
+        </div>
+        <div className={s.time}><b>{formatTime(new Date(now))}</b>{hidden > 0 && <span>{fillTemplate(C.olderPlaces, { n: hidden })}</span>}</div>
+      </header>
+      <div className={s.place}>
+        <ol className={cx(s.places, rows.length > 8 && s.twoColumns)}>{rows.map((p) => <PlaceRow key={p.alarm.id} place={p} />)}</ol>
+        <Others alarms={others} />
+      </div>
+      <section className={s.map}>
+        {located.length > 0 ? (
+          <MonitorBoundary fallback={<p className={s.quiet}>{C.noMap}</p>}>
+            <Suspense fallback={null}><PlacesMap places={located} mapKey={mapKey} /></Suspense>
+          </MonitorBoundary>
+        ) : <p className={s.quiet}>{C.noPlace}</p>}
+      </section>
+    </main>
+  )
+}
+
 export function AlarmScreen({ alarms, ...rest }: Props) {
+  const many = openPlaces(alarms)
+  if (many) return <ManyPlaces {...many} others={alarms.filter((a) => a.is_exercise !== alarms[0].is_exercise)} now={rest.now} mapKey={rest.mapKey} />
   if (!sharesTheWall(alarms)) return <OneAlarm alarms={alarms} {...rest} />
   return (
     <main className={s.two}>
