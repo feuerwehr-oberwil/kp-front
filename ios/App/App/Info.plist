@@ -22,6 +22,17 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>ch.kpfront.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kpfront</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Mit der Kamera machst du Fotos für den Verlauf, scannst Dokumente und liest QR-Codes.</string>
 	<key>NSMicrophoneUsageDescription</key>

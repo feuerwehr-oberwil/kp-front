@@ -130,6 +130,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 | Files from other apps | share sheet → KP Front, filed in the open Einsatz (`useSharedIn`) | «Anhang» |
 | Way into the app on the home screen and in Control Center | widget, control; they show no data | – |
 | Plans in «Dateien» | copied on their own (below) | – |
+| Another app can open KP Front | `kpfront://` (`Info.plist`), without data: KP Front opens as it was left. KP Alarm uses it for «Einsatz öffnen» | the station's address in the browser |
 
 A permission is asked at the first use of its function. After a refusal the message leads to the
 settings page.

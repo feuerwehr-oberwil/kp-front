@@ -43,6 +43,7 @@ so this file – not the log – is the record of what shipped up to that point.
   the station setting `map.geocoder.defaultLocality`). The Kommandant's line gets the place only
   («Oberwil, ____») – he may sign days later. A reprint on another day does not break an
   on-screen signature.
+- iPhone: another app on the phone, for example KP Alarm, can open KP Front with `kpfront://`.
 
 ### Changed
 
