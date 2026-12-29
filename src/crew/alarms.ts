@@ -1,0 +1,61 @@
+// One alarm out of its two sources: what the phone received (there at once, without the station) and
+// what the station says (who comes, and what another phone of this member answered).
+import type { CrewAnswer, CrewPhoneAlarm } from '../lib/native/crewPhone'
+import type { ServerAlarm } from './api'
+
+/** An answer given in a browser that the station has not taken yet. The phone app has a queue of its own. */
+export interface PendingAnswer { alarmId: string; answer: CrewAnswer; at: string }
+
+export interface CrewAlarm {
+  id: string
+  test: boolean
+  title: string
+  address: string
+  text: string
+  groups: string[]
+  place: [number, number] | null
+  at: string
+  /** the station ended it */
+  closed: boolean
+  answer: CrewAnswer | null
+  /** the answer is on this phone only */
+  unsent: boolean
+  /** null = the station has not told yet */
+  counts: ServerAlarm['counts'] | null
+  /** names, for an officer only */
+  coming: string[] | null
+}
+
+/** As long as the station waits for an answer when nobody ends the alarm (docs/crew.md). */
+const OPEN_MS = { alarm: 6 * 3_600_000, test: 10 * 60_000 }
+
+export const isOpen = (a: CrewAlarm, now: number) => !a.closed && now - Date.parse(a.at) < OPEN_MS[a.test ? 'test' : 'alarm']
+
+/** The alarm that must be on the screen: open and without an answer, the newest first. */
+export const asking = (alarms: readonly CrewAlarm[], now: number) => alarms.filter((a) => isOpen(a, now) && !a.answer)
+
+/** Newest first. `waiting`: the phone still holds answers the station has not taken. */
+export function mergeAlarms(server: readonly ServerAlarm[], phone: readonly CrewPhoneAlarm[], pending: readonly PendingAnswer[], waiting: boolean): CrewAlarm[] {
+  const one = (s: ServerAlarm | undefined, p: CrewPhoneAlarm | undefined): CrewAlarm | null => {
+    // ⚠️ the texts and the end come from the higher `rev`: a push may be ahead of the station or behind it
+    const text = s && p ? (s.rev >= p.rev ? s : p) : s ?? p
+    if (!text) return null
+    const kept = pending.find((a) => a.alarmId === text.id)?.answer ?? (waiting && p?.answer !== s?.my_answer ? p?.answer : undefined)
+    return {
+      id: text.id,
+      test: s?.kind === 'test' || p?.kind === 'test',
+      title: text.title, address: text.address, text: text.text,
+      groups: s?.groups ?? (p?.group ? [p.group] : []),
+      place: text.lat !== null && text.lng !== null ? [text.lng, text.lat] : null,
+      at: s?.dispatched_at ?? p?.received_at ?? '',
+      closed: text.kind === 'standdown' || !!s?.closed_at,
+      answer: kept ?? s?.my_answer ?? p?.answer ?? null,
+      unsent: !!kept,
+      counts: s?.counts ?? null,
+      coming: s?.coming ?? null,
+    }
+  }
+  const ids = new Set([...server, ...phone].map((a) => a.id))
+  return [...ids].flatMap((id) => one(server.find((a) => a.id === id), phone.find((a) => a.id === id)) ?? [])
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}

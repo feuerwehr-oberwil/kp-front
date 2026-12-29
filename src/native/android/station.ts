@@ -7,7 +7,8 @@ import type { StationAnswer } from '../station'
 
 const plugin = registerPlugin<{
   current(): Promise<{ url: string | null; name: string | null }>
-  choose(o: { url: string; take: boolean }): Promise<StationAnswer>
+  /** `path`: where the page starts. An app that does not know it starts at «/». */
+  choose(o: { url: string; take: boolean; path?: string }): Promise<StationAnswer>
   /** The app starts again right after the answer. */
   leave(): Promise<void>
   signedIn(o: { yes: boolean }): Promise<void>
@@ -15,7 +16,7 @@ const plugin = registerPlugin<{
 
 export const currentStation: typeof Shared.currentStation = async () => (await plugin.current()).url
 export const askStation: typeof Shared.askStation = (url) => plugin.choose({ url, take: false })
-export const takeStation: typeof Shared.takeStation = (url) => plugin.choose({ url, take: true })
+export const takeStation: typeof Shared.takeStation = (url, path) => plugin.choose({ url, take: true, path })
 /** What waits on the phone for one person (shares, notices) needs it: after a sign-out without a network the
  *  cookies still name the account. */
 export const noteSignedIn: typeof Shared.noteSignedIn = (yes) => plugin.signedIn({ yes }).catch(() => undefined)

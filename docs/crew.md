@@ -3,6 +3,8 @@
 Optional, off by default (`crew.enabled`). The server side is `backend/app/crew/`, everything under
 `/api/crew`. While it is off, every route answers 404 and nothing is read or stored.
 
+The member's screens are `src/crew/` (below, «The member's screens»).
+
 ## Who is who
 
 A **member** is a person on the roster (`personnel`), never a login (`users`). Six callers, each
@@ -171,3 +173,29 @@ held. The last good file stays in both cases. `GET /api/crew/sync` says what hap
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
 `POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused
 tokens for good; a newer token of the same phone stays.
+
+## The member's screens
+
+`src/crew/` is a chunk of its own with its own copy (`src/config/copy/crew.ts`). The start file loads it
+only while `crew.enabled` is on (`src/crew/start.ts · opensCrew`): at `/crew`, and at `/` on a phone where
+a member signed in. Every other device opens the Einsätze as before.
+
+- **The phone does the ringing.** `src/lib/native/crewPhone.ts` is the interface both apps implement:
+  text key, push token, queue of answers, areas. In a browser it is absent, the page says that a
+  browser does not ring and still works.
+- **An alarm shows at once** from the phone's own list and from what the page kept (`store.ts`); the
+  station fills in counts and names. The higher `rev` wins (`alarms.ts`).
+- ⚠️ **An answer is never lost.** On a phone it goes through the phone's queue, in a browser the page
+  keeps it. A 404 means «not yet» (the station may know the alarm later than the phone): it stays and is
+  sent again. The screen says «Noch nicht gesendet» until the station has it.
+- **A 401 ends the member's part on this phone**: what the page kept goes, and `stop()` clears the
+  phone's part. No other refusal does that.
+- ⚠️ **The member's own area stays on the phone** (`myArea.ts`, editor `AreaEditor.tsx`); the station's boundary is
+  only its start. Switching the area off lets the phone say «available» once more.
+- **A link tapped in a mail opens the browser**, not the app. The app takes the personal link itself,
+  pasted or from the QR code (`Door.tsx`, and the app's first screen for a phone without a station).
+- The `alarm` event with an id the page does not know is a tap on a message: it opens the Mitteilungen.
+
+To work on it without a phone or a station with members: the dev server at `/crew?telefon` runs with a
+stand-in phone (`src/crew/standIn.ts`; `crewAlarm({…})` in the console rings one). The visual states use
+the same one on a canned station (`e2e/visual/crew.ts`).

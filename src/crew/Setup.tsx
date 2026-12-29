@@ -1,0 +1,56 @@
+// After the sign-in: one step for each thing the phone must allow, then a test alarm. A step that is
+// in order already is not shown. «Später» goes on; «Meine Seite» keeps saying what is missing.
+import { useState } from 'react'
+import { Button } from '../components/Button'
+import { crewText } from '../config/copy/crew'
+import { fillTemplate } from '../lib/format'
+import { Icon } from '../lib/icons'
+import type { CrewCheck } from '../lib/native/crewPhone'
+import { CHECKS } from './phoneReady'
+import { attempt, useCrew } from './context'
+import { TestAlarm } from './TestAlarm'
+import { turnAreaOn } from './areaSwitch'
+import s from './Crew.module.css'
+
+export function Setup({ onDone }: { onDone: () => void }) {
+  const { state, store, phone, api } = useCrew()
+  // the steps of this visit, fixed at its start: an allowed one must not renumber the others
+  const [steps] = useState(() => CHECKS.filter((c) => !state.phone?.checks[c.id]))
+  const [at, setAt] = useState(0)
+  const C = crewText()
+  if (!phone || !state.phone) return null
+  const step = steps[at]
+  const total = steps.length + 1
+
+  const allow = async (what: CrewCheck) => {
+    const ok = await attempt(async () => {
+      const now = await phone.ask({ what })
+      store.setPhone(now)
+      if (what === 'location' && now.checks.location) await turnAreaOn({ api, phone, store }, state.me?.home_area_version ?? null)
+    })
+    if (ok && store.get().phone?.checks[what]) setAt((n) => n + 1)
+  }
+  return (
+    <main className={s.door}>
+      <p className="eyebrow">{fillTemplate(C.setup.step, { n: at + 1, total })}</p>
+      {step ? (
+        <>
+          <span className={s.bigIcon}><Icon id={step.icon} /></span>
+          <h1 className={s.pageTitle}>{C.setup.steps[step.id].title}</h1>
+          <p className={s.lead}>{C.setup.steps[step.id].text}</p>
+          <div className={s.foot}>
+            <Button variant="primary" size="lg" block onClick={() => void allow(step.id)}>{C.setup.allow}</Button>
+            <Button size="lg" block onClick={() => setAt(at + 1)}>{C.setup.later}</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <span className={s.bigIcon}><Icon id="bell" /></span>
+          <h1 className={s.pageTitle}>{C.test.title}</h1>
+          <TestAlarm phone={state.phone} />
+          <div className={s.foot}><Button size="lg" block onClick={onDone}>{C.setup.done}</Button></div>
+        </>
+      )}
+    </main>
+  )
+}

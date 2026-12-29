@@ -9,6 +9,7 @@ import type { VehicleInventory } from '../src/lib/inventory'
 import type { ReportMeta } from '../src/lib/workspace'
 import type { AttendanceEntry, MittelEntry } from '../src/types'
 import { seedIncident, signIn, waitForWorkspace } from './perf/harness'
+import { crewAlarm, crewMe, onPhone, openCrew, type CrewStation } from './visual/crew'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -239,6 +240,43 @@ for (const state of STATES) {
     } finally {
       await closeFrozen(context)
       if (seeded) await retireIncident(baseURL!, seeded.id)
+    }
+  })
+}
+
+/** The member's part on their own phone (docs/crew.md), on a canned station with a stand-in phone. */
+const tap = (name: string | RegExp) => (page: Page) => page.getByRole('button', { name }).first().click()
+const NAMES = ['Brunner Luca', 'Frei Jonas', 'Graf Mia', 'Huber Nina', 'Keller Sven', 'Meier Anna', 'Roth Elia', 'Suter Lena', 'Zbinden Pascal']
+const CREW_STATES: { name: string; path?: string; station?: CrewStation; then?: (page: Page) => Promise<void> }[] = [
+  { name: 'crew-home-phone' },
+  // the phone does not ring: said on top, with what is missing
+  { name: 'crew-home-silent-day-phone', station: { theme: 'day', phone: { state: { checks: { notifications: true, loud: false, battery: false, location: true } } } } },
+  { name: 'crew-alarm-phone', station: { alarms: [crewAlarm()], phone: { alarms: [onPhone(crewAlarm())] } } },
+  { name: 'crew-alarm-day-phone', station: { theme: 'day', alarms: [crewAlarm()] } },
+  // the names of who comes are an officer's; the crew sees counts and a larger map
+  { name: 'crew-coming-phone', station: { alarms: [crewAlarm()] }, then: tap(/Ich komme in/) },
+  { name: 'crew-coming-officer-phone', station: { me: crewMe({ officer: true }), alarms: [crewAlarm({ coming: NAMES })] }, then: tap(/Ich komme in/) },
+  { name: 'crew-away-phone', then: tap('Abwesend …') },
+  { name: 'crew-setup-phone', path: '/crew#einladung-einladung-einladung', station: { signedOut: true, phone: { state: { checks: { notifications: false, loud: false, battery: false, location: false } } } }, then: tap('Anmelden') },
+  { name: 'crew-settings-phone', then: tap('Einstellungen') },
+  { name: 'crew-area-phone', then: async (page) => { await tap('Einstellungen')(page); await tap('Gebiet anpassen')(page); await page.locator('canvas.maplibregl-canvas').waitFor() } },
+]
+
+for (const state of CREW_STATES) {
+  test(state.name, async ({ browser, baseURL, clientErrorSink }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await openFrozen(browser, baseURL, { name: state.name, device: PHONE }, clientErrorSink)
+    const page = await context.newPage()
+    try {
+      await startClock(page)
+      const unplanned = await openCrew(page, state.path ?? '/crew', state.station)
+      await page.locator('main').first().waitFor()
+      await state.then?.(page)
+      await settled(page)
+      await expect(page).toHaveScreenshot(`${state.name}.png`)
+      expect(unplanned).toEqual([])
+    } finally {
+      await closeFrozen(context)
     }
   })
 }

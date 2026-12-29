@@ -7,7 +7,7 @@
 // What it renders, top to bottom: the «Einsätze» group (the running ones as rows, the alarms
 // waiting to be opened, a hidden «Alarm aktualisiert» – `FoldedRow` –,
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
-// the «App» group (Objektbesuche, «Geräte», «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
+// the «App» group («Meine Seite» on a member's phone, Objektbesuche, «Geräte», «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
 // Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
 // Installieren, in the phone apps «Station wechseln»), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
@@ -27,7 +27,8 @@ import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
 import { getInstallPlatform } from '../../lib/installPrompt'
 import { appConfig } from '../../config/appConfig'
-import { shortAddress } from '../../lib/deploymentConfig'
+import { isMemberPhone, openMyPage } from '../../crew/start'
+import { getDeploymentConfig, shortAddress } from '../../lib/deploymentConfig'
 import { runningOthers } from '../../lib/switcherLists'
 import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
@@ -264,6 +265,9 @@ export function AppMenuRows({
           unconditional — so the label never heads an empty group the way «Einsätze» can. */}
       <div className="ip-menu-label">{cp.app}</div>
       {/* Objektbesuche is no Einsatz, so it is not under «Einsätze»: it is the app's other job. */}
+      {isMemberPhone() && getDeploymentConfig().crew?.enabled && (
+        <button type="button" className="ip-menu-act" onClick={openMyPage}><Icon id="person" /><ActLabel>{cp.myPage}</ActLabel></button>
+      )}
       {onObjectVisits && (
         <button type="button" className="ip-menu-act" onClick={onObjectVisits}>
           <Icon id="clipboard" /><ActLabel>{appConfig.copy.objectVisits.launcher}</ActLabel>

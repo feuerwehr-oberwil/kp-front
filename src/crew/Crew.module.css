@@ -1,0 +1,136 @@
+/* The member's part on their own phone (CrewApp). One column that scrolls inside the app's fixed
+   shell; on a wider screen it stays a phone's width in the middle. */
+.page, .home, .door, .alarm {
+  position: fixed; inset: 0; width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box;
+  display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain;
+  color: var(--ink); font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body);
+}
+.page { padding: var(--safe-top) 0 calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.body { display: flex; flex-direction: column; gap: var(--sp-4); padding: 0 var(--head-pad-x); }
+.pageTitle { margin: 0; font: var(--fw-heavy) var(--fs-5)/var(--lh-5) var(--body); overflow-wrap: break-word; hyphens: auto; }
+.lead { margin: 0; font-size: var(--fs-3); line-height: var(--lh-3); color: var(--ink-dim); overflow-wrap: break-word; }
+.stack { display: flex; flex-direction: column; gap: var(--sp-3); }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.pad { padding: var(--sp-3) var(--sp-4); }
+.good { color: var(--green-strong); font-weight: var(--fw-bold); }
+.bad { color: var(--red-strong); font-weight: var(--fw-bold); }
+
+/* ── the way in and the set-up ─────────────────────────────────────────────────────────────── */
+.door { gap: var(--sp-4); padding: calc(var(--safe-top) + var(--sp-7)) var(--sp-5) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.steps { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-3); line-height: 1.8; }
+.bigIcon { width: 72px; height: 72px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--surface); box-shadow: var(--e3); }
+.bigIcon svg { width: 36px; height: 36px; }
+.foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* ── «Meine Seite» ─────────────────────────────────────────────────────────────────────────── */
+/* the town with the status over it; the wash keeps the words readable on any map */
+.town { position: relative; flex: none; height: clamp(300px, 46dvh, 400px); overflow: hidden; background: var(--map-bg); }
+.town::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(color-mix(in srgb, var(--surface) 78%, transparent), transparent 34%, transparent 48%, var(--surface) 92%);
+}
+.townAway { filter: saturate(.4); }
+.townHead, .townFoot { position: absolute; z-index: 1; left: var(--head-pad-x); right: var(--head-pad-x); display: flex; gap: var(--sp-2); }
+.townHead { top: calc(var(--safe-top) + var(--sp-3)); align-items: center; }
+.townFoot { bottom: var(--sp-4); align-items: flex-end; justify-content: space-between; }
+.townFoot > button { flex: none; }
+.townFoot > div { flex: 1; min-width: 0; }
+.name { flex: 1; min-width: 0; font: var(--fw-bold) var(--fs-3)/1.3 var(--body); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; min-height: 32px; padding: 0 var(--sp-3); border-radius: var(--r-pill);
+  background: var(--surface); font: var(--fw-bold) var(--fs-1) var(--body); }
+.pill svg { width: 16px; height: 16px; }
+.pillOk { color: var(--green-strong); }
+.pillBad { background: var(--red-fill); color: var(--on-fill); }
+.status { margin: 0; font: var(--fw-heavy) var(--fs-6)/var(--lh-6) var(--body); }
+.cards { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-4) var(--head-pad-x) calc(var(--sp-5) + env(safe-area-inset-bottom)); background: var(--surface); flex: 1 0 auto; }
+.age { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--sp-2); margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.age svg { width: 16px; height: 16px; }
+
+.call, .other, .phoneCard { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 64px; padding: var(--sp-3) var(--sp-4); border: 0;
+  border-radius: var(--r-sm); background: var(--fill-soft); color: inherit; text-align: left; font: inherit; }
+.call > span, .other > span, .phoneCard > span { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: break-word; }
+.call > svg, .other > svg, .phoneCard > svg { flex: none; width: 22px; height: 22px; }
+.call strong, .phoneCard strong { font: var(--fw-bold) var(--fs-3)/1.3 var(--body); }
+.callLive, .other { background: var(--red-fill); color: var(--on-fill); }
+.phoneBad { box-shadow: inset 0 0 0 2px var(--red); }
+
+/* a Termin's tile: weekday, day, month */
+.date { width: 48px; padding: var(--sp-1) 0; border-radius: var(--r-xs); display: grid; justify-items: center; background: var(--fill-soft); color: var(--ink); line-height: 1.15; }
+.date small { font-size: var(--fs-micro); color: var(--ink-dim); }
+.date b { font: var(--fw-heavy) var(--fs-4)/1.15 var(--body); }
+.mine { display: block; color: var(--amber-strong); font-weight: var(--fw-bold); }
+.cancelled { opacity: .8; }
+.more { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-3); }
+.more p { margin: 0; white-space: pre-line; overflow-wrap: break-word; }
+
+.message + .message { box-shadow: inset 0 1px 0 var(--border-soft); }
+.message { padding-bottom: var(--sp-3); }
+.message .text, .byline, .choices, .answersDoor { margin: 0 var(--sp-4); }
+.text { white-space: pre-line; overflow-wrap: break-word; user-select: text; }
+.byline { font-size: var(--fs-1); color: var(--ink-dim); }
+.choices { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.message .choices { margin-top: var(--sp-2); }
+.message .choices > * { flex: 1 1 40%; justify-content: center; }
+.answersDoor { margin-top: var(--sp-2); }
+.stack > .choices { margin: 0; }
+.unread { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+
+.span { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); }
+.span label { display: flex; flex-direction: column; gap: var(--sp-1); font: var(--field-label); color: var(--ink-dim); }
+.url { overflow-wrap: anywhere; user-select: all; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--mono); }
+
+/* ── the alarm ─────────────────────────────────────────────────────────────────────────────── */
+/* head and foot stand, the middle scrolls: the two answers are at the thumb on every phone */
+.alarm { overflow: hidden; background: var(--app-bg); padding-top: var(--safe-top); }
+.alarmLive { box-shadow: inset 0 6px 0 var(--red-fill); }
+.alarmHead { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-1) var(--sp-1); }
+.tag { flex: none; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-xs); background: var(--fill-soft); font: var(--fw-heavy) var(--fs-1)/1.3 var(--body); text-transform: uppercase; }
+.tagLive { background: var(--red-fill); color: var(--on-fill); }
+.groups { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--ink-dim); font-weight: var(--fw-bold); }
+.clock { flex: none; font: var(--fw-heavy) var(--fs-3) var(--body); font-variant-numeric: tabular-nums; }
+.other { flex: none; width: auto; margin: 0 var(--sp-4) var(--sp-2); }
+.alarmBody { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4) var(--sp-3); }
+.alarmTitle { margin: 0; font: var(--fw-heavy) var(--fs-6)/var(--lh-6) var(--body); overflow-wrap: break-word; hyphens: auto; }
+.address { margin: var(--sp-1) 0; font: var(--fw-bold) var(--fs-4)/var(--lh-4) var(--body); overflow-wrap: break-word; user-select: text; }
+.note { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--fill-soft); font-size: var(--fs-3); }
+.place { position: relative; flex: 1 0 140px; border-radius: var(--r-sm); overflow: hidden; background: var(--map-bg); }
+/* no bar of the field app stands over these maps, so the ⓘ needs no room for one */
+.town :global(.maplibregl-ctrl-bottom-right), .place :global(.maplibregl-ctrl-bottom-right) { margin-bottom: 0; }
+.placeSmall { flex: 0 0 140px; }
+.pin { display: block; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--red-fill) 30%, transparent); border: 3px solid var(--red-fill); }
+.comes { min-height: var(--tap); }
+.comes svg { color: var(--green-strong); }
+.alarmFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
+.counts { margin: 0; font-size: var(--fs-3); color: var(--ink-dim); }
+.counts strong { color: var(--ink); }
+.answer { width: 100%; min-height: 64px; border: 0; border-radius: var(--r-sm); font: var(--fw-heavy) var(--fs-4)/1.25 var(--body); touch-action: manipulation; }
+.answer small { display: block; font: var(--fw-medium) var(--fs-2)/1.3 var(--body); }
+.answer:active { background-image: linear-gradient(var(--press), var(--press)); }
+.coming { min-height: 92px; background: var(--green-fill); color: var(--on-fill); font-size: var(--fs-5); }
+.notComing { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink-tint-strong); }
+.said { display: flex; align-items: center; gap: var(--sp-3); min-height: 72px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink-tint-strong); }
+.said > svg { flex: none; width: 24px; height: 24px; }
+.said > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.said strong { font: var(--fw-heavy) var(--fs-4)/1.25 var(--body); }
+.saidComing { box-shadow: inset 0 0 0 2px var(--green); }
+.saidComing > svg, .saidComing strong { color: var(--green-strong); }
+
+/* ── «Mein Gebiet» ─────────────────────────────────────────────────────────────────────────── */
+/* the map takes what the foot leaves; it owns every finger on it, so the page never scrolls */
+.editor { position: fixed; inset: 0; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; padding-top: var(--safe-top);
+  background: var(--surface); color: var(--ink); font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); }
+.editorMap { position: relative; flex: 1; min-height: 0; background: var(--map-bg); }
+.editorMap :global(.maplibregl-ctrl-bottom-right) { margin-bottom: 0; }
+.editorUndo { position: absolute; top: var(--sp-3); right: var(--sp-3); }
+.editorFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--head-pad-x) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
+.editorTitle { margin: 0; font: var(--fw-heavy) var(--fs-4)/var(--lh-4) var(--body); }
+.pair { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.pair > * { flex: 1 1 40%; }
+/* a finger's target around a dot it does not hide */
+.grip { width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--green-strong); touch-action: none; cursor: grab; }
+.grip i { width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 3px solid var(--green); }
+.grip svg { width: 20px; height: 20px; }
+.gripPlace { border-radius: 50%; background: var(--surface); }
+.gripOn i { background: var(--green); }
+.gripOn.gripPlace { background: var(--green-fill); color: var(--on-fill); }

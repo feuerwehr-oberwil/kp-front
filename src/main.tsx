@@ -11,6 +11,8 @@ import { installGlobalErrorReporting } from './lib/reportError'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './fonts.css'
 import './app.css'
+import { CrewApp } from './crew/lazy'
+import { opensCrew } from './crew/start'
 import { onAccountKnown } from './lib/accountKnown'
 import { hasCachedUser } from './lib/userCache'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -21,7 +23,7 @@ import { Splash } from './components/Splash'
 import { lockChromeZoom } from './lib/lockZoom'
 import { installPressRelease } from './lib/pressRelease'
 import { loadPrefs, applyTheme, resolveTheme } from './lib/prefs'
-import { bootDeploymentConfig, applyDeploymentBranding, deploymentName } from './lib/deploymentConfig'
+import { bootDeploymentConfig, applyDeploymentBranding, deploymentName, getDeploymentConfig } from './lib/deploymentConfig'
 import { loadStationPlanScales, refreshStationPlanScales } from './lib/stationPlanScale'
 import { migrateLocalStorageToIdb } from './lib/storageMigration'
 import { requestPersistentStorage } from './lib/idb'
@@ -249,6 +251,8 @@ void (async () => {
           <Suspense fallback={<Splash />}><MonitorApp /></Suspense>
         ) : isLink ? (
           <Suspense fallback={<Splash />}><LinkApp /></Suspense>
+        ) : opensCrew(getDeploymentConfig().crew?.enabled === true, window.location) ? (
+          <Suspense fallback={<Splash />}><CrewApp /></Suspense>
         ) : (
           <AuthProvider>
             {isAdmin
