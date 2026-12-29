@@ -37,18 +37,47 @@ export function restoreDraft(store: PrefStorage, incidentId: string, field: stri
   return draft !== null && draft !== saved ? draft : saved
 }
 
-/** Texts typed for an Einsatz the poster no longer lists (`listed` = the ids it does): they never
- *  reached the server, and no form shows them again. */
-export function strandedDrafts(store: Storage, listed: ReadonlySet<string>): { incidentId: string; field: string; text: string }[] {
+/** The typed texts this phone still holds, of the Einsätze `of` picks: none of them reached the server. */
+export function keptDrafts(store: Storage, of: (incidentId: string) => boolean): { incidentId: string; field: string; text: string }[] {
   const out: { incidentId: string; field: string; text: string }[] = []
   try {
     for (let i = 0; i < store.length; i++) {
       const m = /^kp\.capture\.draft\.([^.]+)\.(.+)$/.exec(store.key(i) ?? '')
-      const text = m && !listed.has(m[1]) ? loadDraft(store, m[1], m[2])?.trim() : ''
+      const text = m && of(m[1]) ? loadDraft(store, m[1], m[2])?.trim() : ''
       if (m && text) out.push({ incidentId: m[1], field: m[2], text })
     }
   } catch { /* no storage, nothing kept */ }
   return out
+}
+
+// The title of each Einsatz opened here, so a text kept for it still says where it belongs once the
+// list no longer names it.
+const titles = (store: PrefStorage) => incidentPrefStore<string>({
+  key: (incidentId) => `kp.capture.title.${incidentId}`,
+  parse: (t) => (typeof t === 'string' ? t : undefined),
+  storage: () => store,
+})
+export const noteTitle = (store: PrefStorage, incidentId: string, title: string): void => titles(store).write(incidentId, title)
+export const titleOf = (store: PrefStorage, incidentId: string): string | undefined => titles(store).read(incidentId)
+
+/** An entry the server did not take because its Einsatz left the poster. */
+export interface LostEntry { incidentId: string; title: string; text: string }
+const LOST_KEY = 'kp.capture.lost'
+const isLost = (e: unknown): e is LostEntry => typeof e === 'object' && e !== null
+  && 'incidentId' in e && typeof e.incidentId === 'string' && 'title' in e && typeof e.title === 'string' && 'text' in e && typeof e.text === 'string'
+
+/** The lost entries outlive a reload (a phone drops a page in the background) until «Erledigt». */
+export function loadLost(store: PrefStorage): LostEntry[] {
+  try {
+    const kept: unknown = JSON.parse(store.getItem(LOST_KEY) ?? '[]')
+    return Array.isArray(kept) ? kept.filter(isLost) : []
+  } catch { return [] }
+}
+export function saveLost(store: PrefStorage, lost: readonly LostEntry[]): void {
+  try {
+    if (lost.length) store.setItem(LOST_KEY, JSON.stringify(lost))
+    else store.removeItem(LOST_KEY)
+  } catch { /* best-effort */ }
 }
 
 export interface DebouncedFlush<T> {

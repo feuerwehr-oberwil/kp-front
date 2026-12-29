@@ -133,6 +133,10 @@ describe('applyAction', () => {
     expect(line).toContain(`von ${formatDateTime(ALARM)} bis ${formatDateTime(LATER)}`)
   })
 
+  it('unsentLines names the vehicle the material came from', async () => {
+    expect((await unsentLines({}, { kind: 'setMittel', label: 'Lüfter', unit: 'Stk', sourceId: 'tlf', sourceLabel: 'TLF', menge: 2 }))[0]).toMatch(/Lüfter.*\(TLF\)$/)
+  })
+
   it('setTimes refines an existing entry and never creates one', () => {
     const ws = { attendance: { p1: { status: 'left', checkedInAt: NOW, leftAt: NOW, displayNameSnapshot: 'Meier' } } }
     const next = applyAction(ws, { kind: 'setTimes', personId: 'p1', to: '2026-07-08T15:30:00Z' }, NOW)

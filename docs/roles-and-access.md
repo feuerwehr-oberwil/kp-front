@@ -205,12 +205,12 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   roster inside a signature are cut the same way; the alarm, terminal and Trupps links keep the
   active roster. The configured Kommandant's name is left out too. The signatures still show as valid ([`rapport.md`](rapport.md)).
 - **A Rapport view link ends after 90 days** (`auth/incident_link · VIEW_LINK_TTL`), counted from
-  the tap that made it. A page that is still open ends with it. Whoever holds the old address reads
-  that the link ended and that the Feuerwehr can give a new one; a revoked or mistyped address
+  the tap that made it, or for a link older than this rule from the update that brought it. A page
+  that is still open ends with it. Whoever holds the old address reads that the link ended and that the Feuerwehr can give a new one; a revoked or mistyped address
   reads «ungültig», and neither says anything about the Einsatz.
 - **The Erfassungs-Poster shows an Einsatz without a finished Rapport for 14 days** from its start
-  (`alarms.captureOpenDays`), one with a finished Rapport for 12 hours (`captureWindowHours`). A
-  phone with an entry that did not arrive in time shows that entry, so somebody can add it at the
+  (`alarms.captureOpenDays`), one with a finished Rapport for 12 hours (`captureWindowHours`);
+  both are defaults that a station can change. A phone with an entry that did not arrive in time shows that entry, so somebody can add it at the
   KP tablet.
 - **A secret is compared as bytes** (`secret_token · secret_matches`): a non-ASCII token is the
   uniform 401, never a 500. The Microsoft login matches the Entra object id only

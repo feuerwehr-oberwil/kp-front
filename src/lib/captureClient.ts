@@ -745,11 +745,12 @@ export async function unsentLines(ws: Workspace | null, action: CaptureAction): 
   const now = serverNowIso()
   const steps = captureSteps(ws, action)
   const after = steps.reduce<Workspace>((w, step) => applyAction(w, step, now), ws ?? {})
-  const times = await timesOf(action)
-  return (await rowsOfChange(steps, now, ws, after)).map((row) => row.text.replace(' (QR)', '') + times)
+  // a Verlauf row names neither a correction's times nor where the material came from
+  const more = action.kind === 'setMittel' && action.sourceLabel ? ` (${action.sourceLabel})` : await timesOf(action)
+  return (await rowsOfChange(steps, now, ws, after)).map((row) => row.text.replace(' (QR)', '') + more)
 }
 
-/** …and the times of a correction, which its Verlauf row does not name */
+/** the times of a correction, in words */
 async function timesOf(action: CaptureAction): Promise<string> {
   if (action.kind !== 'setTimes') return ''
   const { formatDateTime } = await import('./report')

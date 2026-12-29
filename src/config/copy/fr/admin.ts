@@ -484,7 +484,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posterHint: 'Pas de connexion, pas d’application. Tout est enregistré immédiatement.',
       posterFoot: 'Le matériel, les heures et le bref rapport sont complétés ensuite par la direction de l’intervention.',
       failed: 'Échec de l’action',
-      hint: 'Le lien couvre les interventions sans rapport terminé, pendant 14 jours au plus dès leur début (alarms.captureOpenDays) ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
+      hint: 'Le lien couvre les interventions sans rapport terminé, pendant un nombre de jours fixe dès leur début (14 par défaut, alarms.captureOpenDays) ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
       linkWarn: 'Ce lien EST la clé de l’affiche : quiconque l’a peut saisir. Après l’avoir envoyé (test, exercice), renouvelle le lien et réimprime l’affiche.',
     },
     statistik: {

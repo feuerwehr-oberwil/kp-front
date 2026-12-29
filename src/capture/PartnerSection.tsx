@@ -7,7 +7,6 @@
 // list, free text allowed) and one free line for whatever is worth saying. It rides
 // `reportMeta`, which the poster already reads and writes — nothing new is exposed.
 
-import type { Dispatch, SetStateAction } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
@@ -30,7 +29,7 @@ type Props = Shell & {
   /** the station's list, ticked or not, then anything recorded that is not on it (`i` = index in partners, −1 = unticked) */
   partnerRows: { org: string; i: number; custom: boolean }[]
   partnerDraft: string
-  setPartnerDraft: Dispatch<SetStateAction<string>>
+  setPartnerDraft: (text: string) => void
   commitPartner: () => void
   savePartner: (i: number, over: Partial<PartnerContact>) => void
   removePartner: (i: number) => void

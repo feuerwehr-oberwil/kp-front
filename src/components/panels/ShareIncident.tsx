@@ -1,6 +1,7 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { useMinuteTick } from '../../lib/minuteClock'
 import { fillTemplate, hhmm } from '../../lib/format'
 import { formatDay } from '../../lib/report'
 import { afterPaint } from '../../lib/idle'
@@ -247,7 +248,10 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
      actually orphan anything — POST hands back the existing secret, api/incidents · idempotent —
      but it is still an answer the sheet has no business inventing.) */
   const [failed, setFailed] = useState<Partial<Record<ShareLinkKind, boolean>>>({})
-  const link = links[kind] ?? null
+  const known = links[kind] ?? null
+  // a link that runs out while this sheet is open reads as ended, not as one to hand out
+  const now = useMinuteTick(!!known?.enabled && !!known.expires_at)
+  const link = known?.enabled && known.expires_at && Date.parse(known.expires_at) <= now ? { ...known, enabled: false } : known
   // ⚠️ «Noch nicht gefragt» and «gibt es keinen» are two different states, and collapsing them
   // into one `null` is what made this sheet flash. See the pending branch below.
   const pending = links[kind] === undefined && !failed[kind]

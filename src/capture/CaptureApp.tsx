@@ -42,7 +42,8 @@ import {
 import { isRefusedStatus } from '../lib/api'
 import { withTimeout } from '../lib/withTimeout'
 import {
-  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, strandedDrafts, type DebouncedFlush,
+  clearDraft, keptDrafts, loadDraft, loadLost, makeDebouncedFlush, noteTitle, saveDraft, saveLost, serverSkewMinutes, titleOf,
+  type DebouncedFlush, type LostEntry,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -67,6 +68,8 @@ const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
 type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
 const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
+/** the draft of an Organisation that was typed but not added yet */
+const PARTNER_FIELD = 'partner'
 type FailedSave = {
   action: CaptureAction
   reason: 'offline' | 'error'
@@ -112,7 +115,7 @@ const loadError = (e: unknown): LoadError => {
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
  *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
-function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLost, onBack }: {
+function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLost, onGone, onBack }: {
   token: string
   incident: IncidentMeta
   ws: Workspace | null
@@ -123,6 +126,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   /** the entries of this Einsatz that did not arrive; the page keeps them, also after this form is gone */
   lost: string[]
   addLost: (lines: string[]) => void
+  /** the poster no longer reaches this Einsatz, whatever the list read before says */
+  onGone: () => void
   onBack: () => void
 }) {
   const C = appConfig.copy.capture
@@ -148,6 +153,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     const cause = e instanceof UnconfirmedSave ? e.cause : e
     if (!isBeyondPoster(cause)) return false
     setGone(true)
+    onGone()
     for (const a of [...failures.map((f) => f.action), ...(action ? [action] : [])]) void unsentLines(ws, a).then(addLost)
     return true
   }
@@ -161,7 +167,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   // rows. A checkmark toggle beside the search box, ANDed with it like the tablet's facets.
   const [onlyRecorded, setOnlyRecorded] = useState(false)
   const [matSearch, setMatSearch] = useState('')
-  const [partnerDraft, setPartnerDraft] = useState('')
+  const [partnerDraft, setPartnerText] = useState(() => loadDraft(sessionStorage, incident.id, PARTNER_FIELD) ?? '')
+  const setPartnerDraft = (text: string) => {
+    setPartnerText(text)
+    if (text) saveDraft(sessionStorage, incident.id, PARTNER_FIELD, text)
+    else clearDraft(sessionStorage, incident.id, PARTNER_FIELD)
+  }
   // Pin the search or expanded section just below the variable-height incident header.
   useEffect(() => {
     const head = document.querySelector<HTMLElement>('.cv-head')
@@ -798,11 +809,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     </div>
   )
   if (gone) {
-    const texts = TEXT_FIELDS.flatMap((f) => {
-      const text = loadDraft(sessionStorage, incident.id, f)?.trim()
-      return text ? [draftLine(f, text)] : []
-    })
-    return <><GoneNotice lines={[...lost, ...texts]} onBack={onBack} /><Overlays /></>
+    const texts = keptDrafts(sessionStorage, (id) => id === incident.id)
+    return <><GoneNotice lines={[...lost, ...texts.map((d) => draftLine(d.field, d.text))]} onBack={onBack} /><Overlays /></>
   }
   return (
     <div className={cx('cv-shell cv-form', wide && 'cv-wide', keyboard > 0 && 'cv-typing')}
@@ -964,8 +972,6 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
 }
 
 /** The poster page (/e/<token>): the list of Einsätze, then the form of the one picked. */
-interface LostEntry { incident: IncidentMeta; text: string }
-
 export default function CaptureApp() {
   const C = appConfig.copy.capture
   // the shared stylesheet locks body scroll for the map app; this page is a plain
@@ -985,7 +991,14 @@ export default function CaptureApp() {
   const [opening, setOpening] = useState(false)
   // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
   /** entries the server did not take because their Einsatz left the poster – shown until «Erledigt» */
-  const [lost, setLost] = useState<LostEntry[]>([])
+  const [lost, setLostState] = useState(() => loadLost(sessionStorage))
+  const setLost = (change: (old: LostEntry[]) => LostEntry[]) => setLostState((old) => {
+    const next = change(old)
+    saveLost(sessionStorage, next)
+    return next
+  })
+  /** Einsätze that left the poster since the list was read: their kept texts show under the list */
+  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set())
   const [skewMin, setSkewMin] = useState<number | null>(null)
 
   /** the list on screen was read while the tab was visible – only such a list may auto-open */
@@ -1074,6 +1087,8 @@ export default function CaptureApp() {
     setOpening(true) // splash while the workspace fetches — a tapped row must react at once
     try {
       const { workspace } = await captureApi.workspace(token, i.id)
+      noteTitle(sessionStorage, i.id, i.title)
+      setGoneIds((old) => new Set([...old].filter((id) => id !== i.id)))
       setOpened({ incident: i, workspace })
       window.scrollTo(0, 0)
     } catch (e) { setError(loadError(e)) }
@@ -1118,7 +1133,7 @@ export default function CaptureApp() {
   // --- screen 1: incident picker ---
   if (!opened || !token) {
     const listHint = fillTemplate(C.noIncidentsHint, { days: captureOpenDays() })
-    const stranded = strandedDrafts(sessionStorage, new Set(incidents.map((i) => i.id)))
+    const stranded = keptDrafts(sessionStorage, (id) => goneIds.has(id) || !incidents.some((i) => i.id === id))
     return (
       <div className="cv-shell"><IconSprite /><Overlays />
         <header className="cv-head"><h1>{C.title}</h1></header>
@@ -1154,10 +1169,11 @@ export default function CaptureApp() {
         {incidents.length > 0 && <p className="cv-hint cv-list-hint">{listHint}</p>}
         {stranded.length + lost.length > 0 && (
           <div className="cv-card">
-            <LostEntries lines={[...lost.map((l) => `${l.incident.title}: ${l.text}`), ...stranded.map((d) => draftLine(d.field, d.text))]} />
+            <LostEntries lines={[...lost, ...stranded.map((d) => ({ title: titleOf(sessionStorage, d.incidentId), text: draftLine(d.field, d.text) }))]
+              .map((l) => (l.title ? `${l.title}: ${l.text}` : l.text))} />
             <Button onClick={() => {
               for (const d of stranded) clearDraft(sessionStorage, d.incidentId, d.field)
-              setLost([]) // …which also reads the drafts again
+              setLost(() => []) // …which also reads the drafts again
             }}>{C.lostDone}</Button>
           </div>
         )}
@@ -1170,11 +1186,13 @@ export default function CaptureApp() {
     <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} ws={opened.workspace}
       setWs={(workspace) => setOpened((now) => now?.incident.id === opened.incident.id ? { ...now, workspace } : now)}
       roster={roster} skewLine={skewLine}
-      lost={lost.flatMap((l) => l.incident.id === opened.incident.id ? [l.text] : [])}
+      lost={lost.flatMap((l) => l.incidentId === opened.incident.id ? [l.text] : [])}
       addLost={(lines) => setLost((old) => [
         ...old,
-        ...lines.filter((text) => !old.some((l) => l.incident.id === opened.incident.id && l.text === text)).map((text) => ({ incident: opened.incident, text })),
+        ...lines.filter((text) => !old.some((l) => l.incidentId === opened.incident.id && l.text === text))
+          .map((text) => ({ incidentId: opened.incident.id, title: opened.incident.title, text })),
       ])}
+      onGone={() => setGoneIds((old) => new Set(old).add(opened.incident.id))}
       onBack={() => setOpened(null)} />
   )
 }

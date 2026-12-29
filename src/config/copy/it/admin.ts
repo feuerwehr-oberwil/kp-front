@@ -484,7 +484,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posterHint: 'Nessun login, nessuna app. Tutto viene salvato subito.',
       posterFoot: 'Materiale, orari e breve rapporto vengono completati in seguito dalla direzione dell\'intervento.',
       failed: 'Azione non riuscita',
-      hint: 'Il link copre gli interventi senza rapporto concluso, per 14 giorni al massimo dall’inizio (alarms.captureOpenDays); quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
+      hint: 'Il link copre gli interventi senza rapporto concluso, per un numero fisso di giorni dall’inizio (14 di default, alarms.captureOpenDays); quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
       linkWarn: 'Questo link È la chiave del poster: chi ce l\'ha può registrare. Dopo averlo inviato (test, esercitazione), rinnova il link e ristampa il poster.',
     },
     statistik: {

@@ -3,6 +3,8 @@ import { ApiError, apiPost, isDenial } from './api'
 
 /** How long a reader's page waits before it asks again: its copy was behind, or no answer came. */
 const RECHECK_MS = 10_000
+/** …and after an answer: the people missing on this page can change without a change it would see. */
+const REPEAT_MS = 60_000
 
 /**
  * The signature check for a page whose crew list is cut (a Rapport link): its own hash of `part`
@@ -23,7 +25,11 @@ export function useServerScope(incidentId: string | undefined, part: string, sig
     let timer: number | undefined
     const ask = () => {
       void apiPost<{ scope: string | null }>(`/api/incidents/${incidentId}/signature-check`, { signed_part: part }).then(
-        ({ scope }) => { if (alive) setChecked({ asked, scope: scope ?? '' }) },
+        ({ scope }) => {
+          if (!alive) return
+          setChecked({ asked, scope: scope ?? '' })
+          timer = window.setTimeout(ask, REPEAT_MS)
+        },
         (e) => {
           if (!alive || isDenial(e)) return
           if (e instanceof ApiError && e.status === 409) behind()

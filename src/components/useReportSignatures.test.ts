@@ -86,6 +86,16 @@ describe('useSignatureLock on a page whose crew list is cut', () => {
     rerender({ s: sig({ id: 's2', scope: 'b'.repeat(64) }) })
     await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
   })
+  it('asks again by itself: people this page does not have can change', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      apiPost.mockResolvedValueOnce({ scope: live.el.scope }).mockResolvedValue({ scope: null })
+      const { result } = open()
+      await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+      await vi.advanceTimersByTimeAsync(61_000)
+      await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
+    } finally { vi.useRealTimers() }
+  })
   it('no answer is not «ungültig»: it stays open and asks again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

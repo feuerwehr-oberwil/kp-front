@@ -94,6 +94,18 @@ describe('«Einsatz · lesen»', () => {
     expect(screen.queryByText(/01\.12\.2026/)).toBeNull()
   })
 
+  it('a link that runs out while the sheet is open is no longer handed out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2027-03-29T09:58:00Z') })
+    try {
+      vi.mocked(fetchShareLink).mockResolvedValue(on)
+      render(<ShareIncident incidentId="i1" />)
+      await screen.findByText(/\/l\/tok123$/)
+      await act(() => vi.advanceTimersByTimeAsync(180_000))
+      expect(screen.queryByText(/\/l\/tok123$/)).toBeNull()
+      expect(screen.getByText(C.shareCreate)).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+
   it('offers the full selected address when automatic copying fails', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" />)

@@ -10,7 +10,8 @@ pagers). KP Front core stays printer- and vendor-agnostic; everything here is co
 alerting system ──POST /api/alarms──► KP Front ──alarms.webhooks──► your adapter (printer/bot/…)
       (or Divera webhook/poll)           │
       │                                  └── auto-opens the incident; the Erfassungs-Poster
-      │                                      (/e/<token>) reaches it until its Rapport is done, 14 days at most
+      │                                      (/e/<token>) reaches it for 14 days from its start,
+      │                                      with a finished Rapport for 12 h (both are defaults)
       └── puts /l/<token> in the alert ──► responder's phone: that one incident, read-only
 ```
 
