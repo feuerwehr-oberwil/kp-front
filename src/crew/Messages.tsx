@@ -41,11 +41,10 @@ export function MessageRow({ message, onChanged, onAnswers }: { message: CrewMes
   const until = message.answer_until && fillTemplate(ended ? C.ended : C.until, { when: when(message.answer_until, now) })
   return (
     <div className={s.message}>
-      <ListRow lead={<Icon id={message.choices.length ? 'checklist' : 'mail'} />} title={message.title} chevron={false} aria-expanded={open} onClick={show}
-        className={cx(open && s.messageOpen)} sub={open ? undefined : message.text}
+      <ListRow lead={<span className={s.tile}><Icon id={message.choices.length ? 'checklist' : 'mail'} /></span>} title={message.title} chevron={false} aria-expanded={open} onClick={show}
+        className={cx(open && s.messageOpen)} sub={<><span className={s.byline}>{[message.author, when(message.created_at, now), until].filter(Boolean).join(' · ')}</span>{!open && message.text}</>}
         end={message.read ? undefined : <span className={s.unread} />} />
       {open && message.text && <p className={s.text}>{message.text}</p>}
-      <p className={s.byline}>{[message.author, when(message.created_at, now), until].filter(Boolean).join(' · ')}</p>
       {message.choices.length > 0 && (
         <div className={s.choices}>
           {message.choices.map((choice) => (

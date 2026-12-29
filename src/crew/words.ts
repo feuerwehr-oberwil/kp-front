@@ -13,11 +13,13 @@ export function when(at: string, now: number): string {
   return d.toDateString() === new Date(now).toDateString() ? clock : `${weekday(d)} ${localeDate(d, { day: '2-digit', month: '2-digit' })} ${clock}`
 }
 
-/** ⚠️ The day comes from the text itself: an all-day event must not move with the phone's zone. */
-export const eventDay = (iso: string) => {
+/** A date tile's words; the month only when it is not the present one. ⚠️ The day comes from the text itself: an all-day event must not move with the phone's zone. */
+export const eventDay = (iso: string, now: number) => {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
   const day = new Date(y, m - 1, d)
-  return { weekday: weekday(day), day: String(d), month: formatDate(day, { month: 'short' }).replace('.', '') }
+  const today = new Date(now)
+  const other = y !== today.getFullYear() || m - 1 !== today.getMonth()
+  return { weekday: weekday(day), day: String(d), month: other ? formatDate(day, { month: 'short' }).replace('.', '') : null }
 }
 
 export function eventLine(e: CrewEvent): string {
