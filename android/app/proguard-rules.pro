@@ -1,21 +1,8 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# What R8 may not rename or drop in the release build (docs/native-release.md › R8). Capacitor brings the rules for the
+# plugins and their methods, the libraries of Google and SQLite theirs, and Android those for the manifest.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# A build without a Firebase key leaves Firebase out; PushToken and PushService expect that. With a key it is there.
+-dontwarn com.google.android.gms.cloudmessaging.**
+# A crash report names lines; the mapping file turns them back into the source.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

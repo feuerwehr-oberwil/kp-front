@@ -53,11 +53,14 @@ places differ. The app shows «1.0.1 (2)» in its menu.
   upload key on request.
 - **Signatures.** Google Play signs again with its own key. An APK from this build, a build from Google Play and
   a debug build do not install over each other: uninstall first, which deletes entries that are not sent.
-- **R8** is off; without it Google Play takes at most 10 MB of DEX code from 15.02.2027 on (the check stops
-  above that). A comparison build with R8 needed one rule for a class that the app leaves out
-  (`-dontwarn com.google.android.gms.cloudmessaging.**`) and dropped the alarm sound `raw/kp_alarm`, which the
-  app names only as text (add a `tools:keep`). R8 renames classes that Capacitor finds by name: test every phone
-  part on a phone before it goes on.
+- **R8** shrinks the code of the release build, about 11 MB to 2 MB with a Firebase key. The debug build runs without it, so an
+  error of R8 shows only in the release build: try each phone part in that one. A class that is found by its name needs a
+  rule in `android/app/proguard-rules.pro`; Capacitor's plugins have theirs. Resources are not shrunk: the alarm sounds are named
+  only as text, and `shrinkResources` drops them.
+- **Mapping file.** R8 renames classes, and the mapping file turns a crash report back. It lies in the bundle, so Google Play shows
+  readable reports. Keep the `.aab` of each upload: a report from elsewhere needs its file
+  `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` (`retrace proguard.map report.txt`, from the Android
+  command-line tools). The one of the last build on this computer: `android/app/build/outputs/mapping/release/mapping.txt`.
 
 ### iPhone
 
