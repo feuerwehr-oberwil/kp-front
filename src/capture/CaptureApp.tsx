@@ -3,7 +3,7 @@
 // sidebar and phone dock share navigation. Only Rapport has collapsible groups.
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
@@ -45,7 +45,6 @@ import {
   clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, strandedDrafts, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
-import { useLatest } from '../lib/useLatest'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { useResumingPoll } from '../lib/useResumingPoll'
@@ -226,7 +225,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     }))
   }
 
-  const noteGoneRef = useLatest(noteGone) // the poll outlives renders — call the fresh closure
+  const pollGone = useEffectEvent(noteGone) // the poll outlives renders
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
   // true), paused while the tab is hidden; a transient failure just waits for the next tick
   useEffect(() => {
@@ -237,11 +236,11 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       try {
         const { kp_active } = await captureApi.status(token, incident.id)
         if (alive && kp_active) setKpActive(true)
-      } catch (e) { if (alive) noteGoneRef.current(e) /* else transient — the next tick retries */ }
+      } catch (e) { if (alive) pollGone(e) /* else transient — the next tick retries */ }
     }
     const t = setInterval(() => void check(), KP_POLL_MS)
     return () => { alive = false; clearInterval(t) }
-  }, [token, incident.id, kpActive, noteGoneRef])
+  }, [token, incident.id, kpActive])
 
   // every mutation: fresh-read + apply + PUT (409-safe) via saveAction, then mirror locally.
   // Returns the saved blob so callers can toast the ACTUAL saved state, or null on failure.
