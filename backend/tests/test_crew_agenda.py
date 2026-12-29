@@ -11,10 +11,22 @@ import pytest
 from sqlalchemy import select
 
 from app.crew import agenda, calendar, dispatch, messages, snapshots
-from app.crew.models import CrewMessage
+from app.crew.models import CrewMessage, CrewSnapshot
 from app.crew.schemas import EventOut
 from app.diagnostic_urls import redact_url_credentials
-from tests.crew_support import FIXTURES, bearer, person, phone, publish, read_released, set_key, sign_in, switch_on
+from app.models import PersonnelExternalIdentity
+from tests.crew_support import (
+    FIXTURES,
+    SENDER_KEY,
+    bearer,
+    person,
+    phone,
+    publish,
+    read_released,
+    set_key,
+    sign_in,
+    switch_on,
+)
 from tests.ov_support import login
 
 NOTICES_KEY = "notices-key-0123456789-abcdefghi"  # gitleaks:allow
@@ -436,11 +448,28 @@ async def test_a_program_writes_with_its_key_and_reads_its_own_answers(crew, cli
     assert (await client.get("/api/crew/sender/directory", headers=bearer(MESSAGES_KEY))).status_code in (401, 403)
 
 
-async def test_the_key_for_notices_writes_and_reads_nothing(crew, client, db_session, told):
-    await set_key(db_session, "crew_notices_key", NOTICES_KEY)
+async def test_an_id_that_fits_two_people_asks_nobody(crew, client, db_session, told):
+    """The files come from two publishers for a while, and each has its own «3»."""
+    await set_key(db_session, "crew_messages_key", MESSAGES_KEY)
+    other = {"provider": "neudorf", "generated_at": datetime.now(UTC), "sha256": "0" * 64}
+    db_session.add(CrewSnapshot(kind="contacts", doc={"people": []}, people={}, **other))
+    db_session.add(PersonnelExternalIdentity(personnel_id=crew["4"].id, provider="neudorf", external_id="3"))
+    await db_session.commit()
+    ask = {"external_ref": "kurs:1", "title": "Kurs", "person_external_ids": ["3", "4"], "choices": ["Ja", "Nein"]}
+    r = await client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY))
+    assert r.status_code == 422 and r.json()["detail"].endswith(": 3")
+    assert (await db_session.execute(select(CrewMessage))).first() is None and told == []
+    # who is clear can be asked
+    alone = {**ask, "person_external_ids": ["4"]}
+    assert (await client.post("/api/crew/messages", json=alone, headers=bearer(MESSAGES_KEY))).status_code == 201
+
+
+@pytest.mark.parametrize(("name", "secret"), [("crew_notices_key", NOTICES_KEY), ("crew_sender_key", SENDER_KEY)])
+async def test_a_key_for_notices_writes_and_reads_nothing(crew, client, db_session, told, name, secret):
+    await set_key(db_session, name, secret)
     await set_key(db_session, "crew_messages_key", MESSAGES_KEY)
     notice = {"external_ref": "wache:1", "title": "Störung", "group_keys": ["group-7"]}
-    key, polls = bearer(NOTICES_KEY), bearer(MESSAGES_KEY)
+    key, polls = bearer(secret), bearer(MESSAGES_KEY)
     sent = await client.post("/api/crew/messages", json=notice, headers=key)
     assert sent.status_code == 201 and len(told) == 1
     asking = await client.post("/api/crew/messages", json={**notice, "choices": ["Ja", "Nein"]}, headers=key)
@@ -451,7 +480,21 @@ async def test_the_key_for_notices_writes_and_reads_nothing(crew, client, db_ses
     assert (await client.get("/api/crew/messages/wache:1/answers", headers=polls)).status_code == 404
     other = await client.post("/api/crew/messages", json=notice, headers=polls)
     assert other.json()["id"] != sent.json()["id"]
-    assert (await client.get("/api/crew/sender/directory", headers=key)).status_code in (401, 403)
+    if name == "crew_notices_key":
+        assert (await client.get("/api/crew/sender/directory", headers=key)).status_code in (401, 403)
+
+
+async def test_what_the_sender_pushed_itself_only_stands_in_the_list(crew, client, db_session, told):
+    await set_key(db_session, "crew_notices_key", NOTICES_KEY)
+    await set_key(db_session)
+    notice = {"external_ref": "sms:1", "title": "Einsatzabbruch", "group_keys": ["group-7"], "quiet": True}
+    first, again = [(await client.post("/api/crew/messages", json=notice, headers=bearer())).json() for _ in range(2)]
+    assert first == again and told == []
+    three = await sign_in(db_session, crew["3"])
+    assert [m["title"] for m in (await three.get("/api/crew/messages")).json()] == ["Einsatzabbruch"]
+    # the same reference of the other writer of notices is another message
+    other = (await client.post("/api/crew/messages", json=notice, headers=bearer(NOTICES_KEY))).json()
+    assert other["id"] != first["id"]
 
 
 async def test_two_calls_with_one_reference_at_once_make_one_message(crew, client, db_session, told, monkeypatch):

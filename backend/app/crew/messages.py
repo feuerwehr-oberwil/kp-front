@@ -6,6 +6,7 @@ them or that they wrote; anything else answers 404. A program reads the answers 
 
 import contextlib
 import uuid
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
@@ -30,16 +31,28 @@ _not_found = HTTPException(status.HTTP_404_NOT_FOUND, "Mitteilung nicht gefunden
 
 
 async def _recipients(db: AsyncSession, body: MessageIn) -> tuple[set[uuid.UUID], list[str]]:
-    """The people of the groups and ids, and the ids nobody on the roster has."""
+    """The people of the groups and ids, and the ids nobody on the roster has.
+
+    While the station changes its publisher, two of them can use one id for different people. Then nobody
+    is asked, rather than the wrong person."""
     groups = {g.key: g for g in await people.groups(db)}
     if missing := sorted(set(body.group_keys) - set(groups)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unbekannte Gruppe: {', '.join(missing)}")
     who = {p for key in body.group_keys for p in groups[key].members}
     found: dict[str, uuid.UUID] = {}
     if body.person_external_ids:
+        owners: dict[str, set[str]] = defaultdict(set)
         # The ids of the publisher of the station's files, as in those files.
         for provider in (await db.execute(select(CrewSnapshot.provider).distinct())).scalars().all():
-            found |= await snapshots.on_roster(db, await snapshots.roster_ids(db, provider))
+            ids = await snapshots.roster_ids(db, provider)
+            for e in body.person_external_ids:
+                if e in ids:
+                    owners[e].add(ids[e])
+        if several := sorted(e for e, of in owners.items() if len(of) > 1):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"Kennung passt auf mehrere Personen: {', '.join(several)}"
+            )
+        found = await snapshots.on_roster(db, {e: person_id for e, (person_id,) in owners.items()})
     unknown = [e for e in body.person_external_ids if e not in found]
     return who | {found[e] for e in body.person_external_ids if e in found}, unknown
 
@@ -53,7 +66,7 @@ async def write(db: AsyncSession, author: Member | Program, body: MessageIn) -> 
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "external_ref und person_external_ids sind für Programme"
         )
-    if program is Program.NOTICES and body.choices:
+    if program not in (None, Program.POLLS) and body.choices:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieser Schlüssel stellt keine Fragen")
     if program is not None:
         if not body.external_ref:

@@ -19,7 +19,7 @@ from ..deployment_config import read_config
 from ..models import Personnel
 from . import availability, devices, people, press
 from .auth import Member
-from .models import CrewAlarm, CrewAlarmPerson, CrewReceipt
+from .models import CrewAlarm, CrewAlarmPerson, CrewDispatch, CrewReceipt
 from .next_group import next_group
 from .schemas import (
     AlarmCounts,
@@ -320,10 +320,10 @@ async def of_station(db: AsyncSession, days: int) -> list[StationAlarm]:
 
 
 async def prune(db: AsyncSession) -> None:
-    """Delete alarms past ``KEEP``; answers and receipts go with them. The caller commits."""
-    await execute_dml(
-        db,
-        delete(CrewAlarm)
-        .where(CrewAlarm.dispatched_at < datetime.now(UTC) - KEEP)
-        .execution_options(synchronize_session=False),
-    )
+    """Delete alarms and orders by hand past ``KEEP``; answers and receipts go with them. The caller commits."""
+    old = datetime.now(UTC) - KEEP
+    for stmt in (
+        delete(CrewAlarm).where(CrewAlarm.dispatched_at < old),
+        delete(CrewDispatch).where(CrewDispatch.created_at < old),
+    ):
+        await execute_dml(db, stmt.execution_options(synchronize_session=False))

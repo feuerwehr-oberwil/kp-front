@@ -16,7 +16,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Member | cookie `crew_session` (path `/api/crew`) | what is their own, nothing else |
 | Operator | an editor's login or the admin session | the list of members, invitations, who comes, ringing by hand |
 | Admin | the admin session | the station's files |
-| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
+| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms, messages without a question |
 | Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 | Writer of messages | `Authorization: Bearer` with `CREW_MESSAGES_KEY` | messages to the crew, the answers to its own |
 | Writer of notices | `Authorization: Bearer` with `CREW_NOTICES_KEY` | writes messages without a question, reads nothing |
@@ -89,7 +89,8 @@ that notifications are allowed and loud.
 `push_token: null`, or none, keeps the token the server has: the phone could not read it this time. A token goes when
 the phone signs out, an operator ends it, or the push service refuses it.
 
-`muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
+`muted: true` = the member switched the alarms off on this phone. Left out: a new phone is not muted, a known one
+stays as it is; for another member it starts as not muted. The directory leaves
 the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
 in the directory with `rings: false`; the station's own switch stays as it is.
 
@@ -157,15 +158,22 @@ A key that the `groups` file does not have is skipped.
 the key goes with it; `http://localhost` works in development only. This app never talks to a push service for the
 crew.
 
-- `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, outcome}`. The caller makes
-  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
+- `POST /api/crew/dispatch {expected_mode, external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, repeated, outcome}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice: it gives the first result with `repeated: true`.
+  With other groups or people it answers 409 (`detail: {code: "crew_other_target", message}`) and sends nothing: each
+  further group needs its own `external_ref`. ⚠️ Show the
   `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
   (`without_phone` people have no phone, `not_on_list` people have `rings: false`, switched all their phones off, or are not on the roster) or
-  `none` (nobody has a phone, the sender is not `live`, or this `external_ref` was sent before).
-- `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
+  `none` (nobody has a phone, or the sender is not `live`). `not_on_list` is the larger of the sender's number and ours.
+- `expected_mode` (`off`, `shadow`, `live`; required here and for the test) is the mode the page showed. The sender
+  compares it with its own. When it differs, the answer is 409 with `detail: {code: "crew_sender_mode", message, mode}`,
+  `mode` being the present one, and nothing was sent.
+- `POST /api/crew/devices/{device_id}/test {expected_mode}` rings the member's own phone 10 seconds later, also when they are
   not on the station's list. A muted phone answers 409. Right before it rings, the server checks again that the phone is still theirs, and
   names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
+  The 409 for another mode comes from what the sender last said (`X-Crew-Mode`), because the order leaves only after
+  the answer. The order carries `expected_mode` too, so the sender still refuses a change in between.
 
 ## Availability
 
@@ -216,11 +224,14 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
 - `choices` (2 to 10) make it a question; the answer can change until `answer_until`.
 - Unless it is `quiet`, the sender is asked to push it (kind `message`), to people with `rings` only. ⚠️ The id in
   that push is the sender's own: on a tap, open the list of messages.
-- Two keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
+- Keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
   a program that only reports, such as monitoring: a message with `choices` and every reading route answer 403.
+  The sender's `CREW_SENDER_KEY` has the same rights here, for a message it already pushed itself: with `quiet: true` it
+  only stands in the list. Each key has its own `external_ref`s.
 - A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
   under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on
-  the roster has; the repeated call gets the list of the first one.
+  the roster has; the repeated call gets the list of the first one. While the station changes the publisher of its
+  files, an id can fit several people: the call answers 422, names it, and writes nothing.
 - `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
   `external_ref`. Messages are deleted after 400 days.
 
@@ -259,7 +270,8 @@ newer file, stays held. The answer says in `released` why it was held.
 
 ## For the operator
 
-`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`. Per phone, `registered` =
+it has a push token.
 `muted` (per phone and per person) = switched off by the member; `phone_ready` is false then.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
 
