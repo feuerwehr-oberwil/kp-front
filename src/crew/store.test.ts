@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../lib/api'
-import { __resetIdbForTests, idbDel } from '../lib/idb'
+import { __resetIdbForTests, idbDel, idbKeys } from '../lib/idb'
 import type { CrewPhoneAlarm, CrewPhonePlugin, CrewPhoneState } from '../lib/native/crewPhone'
 import { serverNowIso } from '../lib/serverClock'
+import { FakeLocks } from '../lib/webLocks.test-utils'
 import type { CrewApi, Me, ServerAlarm } from './api'
 import { CHANGING, isMemberPhone, setSignInMark, SIGN_IN, signInMark } from './start'
 import { createCrewStore } from './store'
@@ -28,10 +29,21 @@ function phonePart(more: Partial<CrewPhonePlugin> = {}) {
   return { part: part as unknown as CrewPhonePlugin & typeof part, heard }
 }
 
+const queued = async () => { const keys = await idbKeys('crew.pending.'); return (keys.ok && keys.value) || [] }
+const hangs = () => new Promise<never>(() => undefined)
+const listened = vi.spyOn(window, 'addEventListener')
+
 beforeEach(async () => {
   localStorage.clear()
-  await Promise.all(['crew.kept', 'crew.pending'].map(idbDel))
+  await Promise.all(['crew.kept', ...await queued()].map(idbDel))
   __resetIdbForTests()
+})
+// each store stands for a tab: those of the test before are closed
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  for (const [event, listener] of listened.mock.calls) if (event === 'storage') window.removeEventListener(event, listener as EventListener)
+  listened.mockClear()
 })
 
 describe('what the member\'s part knows', () => {
@@ -163,6 +175,119 @@ describe('what the member\'s part knows', () => {
     await store.refresh()
     expect(answer).toHaveBeenCalledOnce()
     expect(store.get()).toMatchObject({ me: other, alarms: [{ answer: null }] })
+  })
+
+  it('keeps the answer that another tab put there, and takes away only the one the station took', async () => {
+    let answer: CrewApi['answer'] = unreached
+    const api = station({ alarms: async () => [alarm(), alarm({ id: 'b' })], answer: (...a) => answer(...a) })
+    const old = createCrewStore(api, null), tab = createCrewStore(api, null)
+    await old.refresh()
+    await tab.refresh()
+    await tab.answer('a', 'coming')
+    await old.answer('b', 'not_coming')
+    expect(await queued()).toHaveLength(2)
+    answer = async (id) => { if (id === 'b') throw new ApiError(0, ''); return alarm({ my_answer: 'coming' }) }
+    await old.refresh()
+    expect(await queued()).toEqual([expect.stringContaining('.b.')])
+  })
+
+  it('leaves the new sign-in of another tab alone when a refusal of before comes late', async () => {
+    let refuse = (_: ApiError) => {}
+    const api = station()
+    const store = createCrewStore(api, null)
+    await store.refresh()
+    let asked = false
+    api.me = () => new Promise((_, reject) => { asked = true; refuse = reject })
+    const old = store.refresh()
+    await vi.waitFor(() => expect(asked).toBe(true))
+    setSignInMark('next')
+    refuse(new ApiError(401, ''))
+    await old
+    expect(signInMark()).toBe('next')
+  })
+
+  it.each(['this tab', 'another tab'])('ends the old session once, and before the next sign-in (%s)', async (where) => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: new FakeLocks() }))
+    const done: string[] = []
+    let ended = () => {}
+    const signOut = vi.fn(() => new Promise<Response>((ok) => { ended = () => { done.push('ended'); ok(new Response()) } }))
+    const api = station({ signOut, signIn: async () => { done.push('signIn'); return new Response() } })
+    const store = createCrewStore(api, null), tab = where === 'this tab' ? store : createCrewStore(api, null)
+    await store.refresh()
+    const out = store.signOut()
+    await vi.waitFor(() => expect(signOut).toHaveBeenCalled())
+    const retry = store.refresh(), next = tab.signIn('invite')
+    await new Promise((go) => setTimeout(go, 20))
+    expect([signOut.mock.calls.length, done]).toEqual([1, []])
+    ended()
+    await Promise.all([out, retry, next])
+    expect([signOut.mock.calls.length, done]).toEqual([1, ['ended', 'signIn']])
+    expect(tab.get()).toMatchObject({ out: false, me })
+  })
+
+  it('says how many answers wait before it uses an invite, and the same member keeps them in a browser', async () => {
+    let answer: CrewApi['answer'] = unreached
+    const signIn = vi.fn(async () => new Response())
+    const store = createCrewStore(station({ signIn, answer: (...a) => answer(...a) }), null)
+    await store.refresh()
+    await store.answer('a', 'coming')
+    expect(await store.signIn('invite')).toBe(1)
+    expect(signIn).not.toHaveBeenCalled()
+    expect(await store.signIn('invite', true)).toBe(0)
+    expect(store.get().alarms[0]).toMatchObject({ answer: 'coming', unsent: true })
+    const sent = vi.fn(async () => alarm({ my_answer: 'coming' }))
+    answer = sent
+    await store.refresh()
+    expect(sent).toHaveBeenCalledOnce()
+    expect(await queued()).toEqual([])
+  })
+
+  it('gives the answers of the member before to nobody else', async () => {
+    const answer = vi.fn(unreached)
+    const api = station({ answer, signIn: async () => { api.me = async () => other; return new Response() } })
+    const store = createCrewStore(api, null)
+    await store.refresh()
+    await store.answer('a', 'coming')
+    const before = answer.mock.calls.length
+    await store.signIn('invite', true)
+    expect([answer.mock.calls.length, await queued()]).toEqual([before, []])
+  })
+
+  it('on a phone lets its queue go out before the invite, and says what is left', async () => {
+    let waiting = 1
+    const { part } = phonePart({ state: async () => ({ ...PHONE, waiting }) })
+    const signIn = vi.fn(async () => new Response())
+    const store = createCrewStore(station({ signIn }), part)
+    await store.refresh()
+    expect(await store.signIn('invite')).toBe(1)
+    expect(part.stop).not.toHaveBeenCalled()
+    expect(signIn).not.toHaveBeenCalled()
+    part.register = async () => { waiting = 0 }
+    expect(await store.signIn('invite')).toBe(0)
+    expect(signIn).toHaveBeenCalledOnce()
+  })
+
+  it.each(['at the start', 'later'])('shows the station\'s alarms while the phone\'s part hangs (%s)', async (when) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { part } = phonePart({ alarms: async () => ({ alarms: [] }) })
+    const api = station({ alarms: async () => [] })
+    const store = createCrewStore(api, part)
+    if (when === 'later') await store.refresh()
+    Object.assign(part, { state: hangs, alarms: hangs })
+    api.alarms = async () => [alarm()]
+    void store.refresh()
+    await vi.waitFor(async () => { await vi.advanceTimersByTimeAsync(3_000); expect(store.get()).toMatchObject({ ready: true, phoneRead: false, alarms: [{ id: 'a' }] }) })
+  })
+
+  it('has asked for the alarms only once the station gave them', async () => {
+    const api = station({ alarms: unreached }), asked = vi.fn()
+    const store = createCrewStore(api, null)
+    void store.asked().then(asked)
+    await store.refresh()
+    expect(asked).not.toHaveBeenCalled()
+    api.alarms = async () => [alarm()]
+    await store.refresh()
+    expect(asked).toHaveBeenCalledOnce()
   })
 
   it('lets go when another tab signs in, also while that one waits for the station', async () => {

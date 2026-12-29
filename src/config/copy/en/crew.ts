@@ -14,6 +14,8 @@ export const crewCopy: Localizable<CrewCopy> = {
       text: 'One tap makes this phone yours. The link works once.',
       signIn: 'Sign in',
       signingIn: 'Signing in …',
+      waitingAsk: 'Answers your fire brigade does not have yet: {n}. They may be lost with the new sign-in.',
+      waitingGo: 'Sign in anyway',
       appTitle: 'Alarms only ring in the app',
       appSteps: ['Install KP Front', 'Copy this link', 'Paste it in the app'],
       copyLink: 'Copy link',

@@ -11,11 +11,11 @@ import { setInvite, setSignInMark } from './start'
 
 const CHECKS = vi.hoisted(() => ({ notifications: true, loud: true, battery: true, location: true }))
 /** what this phone received and allows, and what the page called on it */
-const phone = vi.hoisted(() => ({ heard: {} as Record<string, (data: unknown) => void>, alarms: [] as unknown[], checks: {}, watched: false, asked: [] as string[] }))
+const phone = vi.hoisted(() => ({ heard: {} as Record<string, (data: unknown) => void>, alarms: [] as unknown[], checks: {}, watched: false, waiting: 0, asked: [] as string[] }))
 const api = vi.hoisted(() => ({ alarms: vi.fn(async (): Promise<unknown[]> => []), signIn: vi.fn(), testAlarm: vi.fn(), homeArea: vi.fn() }))
 vi.mock('../lib/native/crewPhone', async (original) => {
   // like Android: the place is in order only once an area is watched
-  const state = async () => ({ deviceId: 'd', registered: true, checks: { ...phone.checks, location: phone.watched }, sound: 'pager', area: { on: phone.watched, inside: null }, waiting: 0, muted: false })
+  const state = async () => ({ deviceId: 'd', registered: true, checks: { ...phone.checks, location: phone.watched }, sound: 'pager', area: { on: phone.watched, inside: null }, waiting: phone.waiting, muted: false })
   return {
     ...await original<typeof import('../lib/native/crewPhone')>(),
     crewPhone: () => ({
@@ -40,9 +40,9 @@ const home = () => screen.findByRole('heading', { name: 'Verfügbar' })
 beforeAll(loadCrewCopy)
 beforeEach(async () => {
   api.alarms.mockResolvedValue([])
-  Object.assign(phone, { alarms: [], checks: CHECKS, watched: true, asked: [] })
+  Object.assign(phone, { alarms: [], checks: CHECKS, watched: true, waiting: 0, asked: [] })
   api.homeArea.mockResolvedValue({ version: 'v', area: { type: 'Polygon', coordinates: [[[8, 47], [8.1, 47], [8.1, 47.1], [8, 47]]] } })
-  await Promise.all(['crew.kept', 'crew.pending', 'crew.homeArea'].map(idbDel))
+  await Promise.all(['crew.kept', 'crew.homeArea'].map(idbDel))
 })
 afterEach(() => { cleanup(); setInvite(''); setSignInMark(null) })
 
@@ -74,6 +74,19 @@ it('puts a personal link first, and a refused one gives the signed-in member the
   fireEvent.click(await screen.findByRole('button', { name: 'Anmelden' }))
   await screen.findByRole('heading', { name: 'Alarm A' })
   expect(api.signIn).toHaveBeenCalledWith('einladung')
+})
+
+it('asks before a new sign-in costs an answer that still waits, and uses no invite after a no', async () => {
+  phone.waiting = 1
+  setSignInMark('m')
+  setInvite('einladung')
+  api.signIn.mockReset()
+  render(<CrewApp />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Anmelden' }))
+  await screen.findByText(/noch nicht bei der Feuerwehr sind: 1/)
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Anmelden' })).toHaveProperty('disabled', false))
+  expect(api.signIn).not.toHaveBeenCalled()
 })
 
 it.each([

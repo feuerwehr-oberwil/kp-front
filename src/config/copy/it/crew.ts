@@ -14,6 +14,8 @@ export const crewCopy: Localizable<CrewCopy> = {
       text: 'Un tocco e questo telefono è tuo. Il link vale una volta sola.',
       signIn: 'Accedi',
       signingIn: 'Accesso …',
+      waitingAsk: 'Risposte che i tuoi pompieri non hanno ancora: {n}. Con il nuovo accesso possono andare perse.',
+      waitingGo: 'Accedi comunque',
       appTitle: 'Gli allarmi suonano solo nell’app',
       appSteps: ['Installa KP Front', 'Copia questo link', 'Incollalo nell’app'],
       copyLink: 'Copia il link',
