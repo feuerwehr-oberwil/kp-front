@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import dialect_insert, execute_dml
 from ..models import Personnel
 from ..schemas import HomeArea
-from . import people
+from . import people, press
 from .auth import Member
 from .models import CrewAbsence, CrewDevice, CrewStatus
 from .schemas import (
@@ -81,7 +81,7 @@ async def of_people(db: AsyncSession, person_ids: list[uuid.UUID]) -> dict[uuid.
     absences: dict[uuid.UUID, list[CrewAbsence]] = defaultdict(list)
     for a in (await db.execute(select(CrewAbsence).where(CrewAbsence.person_id.in_(person_ids)))).scalars():
         absences[a.person_id].append(a)
-    phones = (await db.execute(select(CrewDevice).where(CrewDevice.person_id.in_(person_ids)))).scalars()
+    phones = (await db.execute(people.live_phones().where(CrewDevice.person_id.in_(person_ids)))).scalars()
     fenced = {d.person_id for d in phones if d.checks.get("location")}
     now = datetime.now(UTC)
     return {p: resolve(rows.get(p), absences[p], fence=p in fenced, now=now) for p in person_ids}
@@ -108,7 +108,7 @@ async def overview(db: AsyncSession, member: Member) -> AvailabilityOut:
         .tuples()
         .all()
     )
-    phones = set((await db.execute(select(CrewDevice.person_id))).scalars())
+    phones = {d.person_id for d in (await db.execute(people.live_phones())).scalars()}
     status_of = await of_people(db, list(roster))
     word = {p: s.available if s.source != "default" or p in phones else None for p, s in status_of.items()}
     groups = await people.groups(db)
@@ -144,12 +144,13 @@ async def put(db: AsyncSession, member: Member, body: StatusIn) -> None:
     """Store one source's word. An older one that arrives late changes nothing."""
     # The tap and the fence can write their first word at the same moment.
     await db.execute(dialect_insert(db)(CrewStatus).values(person_id=member.person.id).on_conflict_do_nothing())
-    row = await db.get_one(CrewStatus, member.person.id, with_for_update=True)
-    at = min(body.at, datetime.now(UTC))
+    row = await db.get_one(CrewStatus, member.person.id, with_for_update=True, populate_existing=True)
+    what = f"{body.source} {body.available} {body.until}"
+    at, row.early = press.moment(row.early, what, body.at, datetime.now(UTC))
     if body.source == "manual":
-        if row.manual_at is None or row.manual_at <= at:
+        if press.wins(at, body.available, row.manual_at, row.manual):
             row.manual, row.manual_until, row.manual_at = body.available, body.until, at
-    elif row.location_at is None or row.location_at <= at:
+    elif press.wins(at, body.available, row.location_at, row.location):
         row.location, row.location_at = body.available, at
     await db.flush()
 

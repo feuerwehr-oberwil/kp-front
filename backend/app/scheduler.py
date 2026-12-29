@@ -796,7 +796,7 @@ async def _crew_tick() -> None:
         try:
             if not (await read_config(db)).crew.enabled:
                 return
-            await people.sign_out_left(db)
+            await people.clean_up(db)
             await alarms.prune(db)
             await availability.prune(db)
             await messages.prune(db)
