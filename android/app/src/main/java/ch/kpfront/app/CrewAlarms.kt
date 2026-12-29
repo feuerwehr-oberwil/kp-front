@@ -94,6 +94,8 @@ object CrewAlarms {
         // the one that rang until now stays as a notice
         CrewStore.ringing(context)?.takeIf { it != alarm.id }?.let { CrewStore.alarm(context, it) }?.let { show(context, it) }
         CrewStore.ringing(context, alarm.id)
+        // still open from the alarm before: Android does not start it again, and its buttons must answer this one
+        CrewScreen.renew()
         channels(context)
         // ends the ring also when Android ends this app meanwhile
         val alarms = context.getSystemService(AlarmManager::class.java)

@@ -70,6 +70,19 @@ object StationAddress {
     }
 }
 
+/**
+ * Where the next page starts, once: a member's personal link given at the choice of the station (`/crew#…`).
+ * ⚠️ The link is a sign-in, so it stays in memory: an app that dies in between starts at «/».
+ */
+object StationStart {
+    private var next: String? = null
+    /** Only the page's own addresses: never «/api», which has no page. */
+    @Synchronized fun at(origin: String, path: String?) {
+        next = path?.takeIf { it.startsWith("/") && StationRoutes.source(origin, origin + it, true) == Source.SHELL }
+    }
+    @Synchronized fun take(): String? = next.also { next = null }
+}
+
 /** Who answers a request of the page. */
 enum class Source { NETWORK, CAPACITOR, SHELL, FILE, REFUSED }
 
@@ -172,7 +185,7 @@ class Station : Plugin() {
     @PluginMethod fun current(call: PluginCall) = call.resolve(
         JSObject().put("url", StationAddress.chosen(context) ?: JSONObject.NULL).put("name", StationAddress.name(context) ?: JSONObject.NULL))
 
-    /** Whether a KP Front answers at `url`. `take`: the app belongs to it from now on and starts there. */
+    /** Whether a KP Front answers at `url`. `take`: the app belongs to it from now on and starts there, at `path`. */
     @PluginMethod fun choose(call: PluginCall) {
         val url = StationAddress.origin(call.getString("url").orEmpty())
             ?: return call.resolve(JSObject().put("ok", false).put("reason", "address"))
@@ -188,6 +201,7 @@ class Station : Plugin() {
                     return@execute call.reject("Leave the station first")
                 }
                 StationAddress.save(context, url, name)
+                StationStart.at(url, call.getString("path"))
                 restart()
             }
             call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))

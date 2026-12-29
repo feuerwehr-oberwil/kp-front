@@ -9,7 +9,12 @@ import android.content.Intent
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.util.Base64
+import android.view.View
+import android.widget.TextView
 import java.time.Duration
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -27,9 +32,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowMediaPlayer
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
 class CrewTest {
@@ -131,6 +133,17 @@ class CrewTest {
         assertTrue(rang())
         assertEquals("b", CrewStore.ringing(context))
         assertEquals(listOf("Ich komme", "Ich komme nicht"), notice("a")!!.actions.map { it.title })
+    }
+
+    @Test fun `the open page turns to the alarm that rings now, so an answer is never for the one before`() {
+        receive(push(id = "a"))
+        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
+        receive(push(id = "b", title = "Ölspur"))
+        shadowOf(context.mainLooper).idle()
+        assertEquals("Ölspur", page.findViewById<TextView>(R.id.crew_title).text.toString())
+        page.findViewById<View>(R.id.crew_coming).performClick()
+        assertEquals("coming", CrewStore.alarm(context, "b")?.answer)
+        assertNull(CrewStore.alarm(context, "a")?.answer)
     }
 
     @Test fun `a stand-down ends the ring and leaves no answers to give`() {

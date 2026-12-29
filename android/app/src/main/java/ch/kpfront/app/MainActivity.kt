@@ -55,7 +55,8 @@ class MainActivity : BridgeActivity() {
     /** The bundled configuration, with the page at the station's own address (Station.kt). */
     private fun pageConfig(): CapConfig {
         val file = assets.open("capacitor.config.json").use { JSONObject(it.reader().readText()) }
-        file.put("server", JSONObject().put("hostname", origin.removePrefix("https://")).put("androidScheme", "https"))
+        file.put("server", JSONObject().put("hostname", origin.removePrefix("https://")).put("androidScheme", "https")
+            .put("appStartPath", StationStart.take()))
         val android = file.optJSONObject("android") ?: JSONObject().also { file.put("android", it) }
         android.put("webContentsDebuggingEnabled", BuildConfig.DEBUG)
         @Suppress("DEPRECATION") return CapConfig(assets, file)
