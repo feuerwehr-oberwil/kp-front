@@ -266,7 +266,7 @@ def _projection(
     link carries its own cookie and never an ``access_token``. ``/api/config`` is on the link
     allowlist for this exact reason (auth/incident_link · «the map is useless without it»).
 
-    ``include_internal=False`` empties ``crew.homeArea`` (large, and read from /api/crew only),
+    ``include_internal=False`` empties ``crew.homeArea`` and ``crew.nextGroup`` (read by the crew module only),
     ``alarms.webhooks``, ``sharepoint.sources`` (RBAC audit
     S3, 22.10.2026) and ``incidentArchive.destinations`` (no client but /admin reads them). Both are addresses the SERVER talks to, and a webhook URL is often a
     capability (a Power Automate ``sig=``, a Teams hook, a ``?secret=``): whoever has it can post
@@ -302,8 +302,9 @@ def _projection(
         payload["alarms"] = {**(payload.get("alarms") or {}), "webhooks": []}
         payload["sharepoint"] = {**(payload.get("sharepoint") or {}), "sources": []}
         payload["incidentArchive"] = {**(payload.get("incidentArchive") or {}), "destinations": []}
-        # Thousands of numbers that only a member's phone uses, and it has its own route.
-        payload["crew"] = {**(payload.get("crew") or {}), "homeArea": None}
+        # Thousands of numbers that only a member's phone uses, and it has its own route; the call-out
+        # rule is for officers.
+        payload["crew"] = {**(payload.get("crew") or {}), "homeArea": None, "nextGroup": None}
     if not include_filing:
         payload["objectVisits"] = {**(payload.get("objectVisits") or {}), "destinations": []}
     # As STORED: the document may hold a string past its length cap, served as it lies

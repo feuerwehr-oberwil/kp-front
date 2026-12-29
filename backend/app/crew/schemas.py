@@ -41,6 +41,7 @@ class Checks(BaseModel):
 class DeviceIn(BaseModel):
     platform: Platform
     #: None = this phone has none, e.g. without the permission
+    #: None = the phone has none to tell; the stored one stays
     push_token: str | None = Field(default=None, min_length=1, max_length=2000)
     #: 32 random bytes made on the phone, base64
     payload_key: str
@@ -238,6 +239,19 @@ class AlarmCounts(BaseModel):
     open: int
 
 
+class AlarmGroupOut(BaseModel):
+    """An alarm group on the page of a running alarm."""
+
+    key: str
+    name: str
+    short: str | None
+    available: int
+    #: everybody in the group, also who never said a word
+    total: int
+    #: this alarm went to the group
+    alarmed: bool
+
+
 class AlarmOut(BaseModel):
     """An alarm as the member's phone shows it."""
 
@@ -257,6 +271,11 @@ class AlarmOut(BaseModel):
     counts: AlarmCounts
     #: names of who comes, for an officer; None for everybody else, who gets the counts
     coming: list[str] | None
+    #: every alarm group, for an officer while the alarm runs; else None
+    alarm_groups: list[AlarmGroupOut] | None
+    #: Key of the group the station would call next (``crew.nextGroup``), under the same condition. A
+    #: hint; None also when the station has no rule or nobody is left to call.
+    next_group: str | None
 
 
 class AnswerIn(BaseModel):
