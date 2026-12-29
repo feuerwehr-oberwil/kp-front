@@ -1,0 +1,152 @@
+{
+ "schema": "groups-snapshot/1",
+ "generated_at": "2026-12-29T10:00:00+01:00",
+ "provider": "musterdorf",
+ "complete": true,
+ "count": 12,
+ "groups": [
+  {
+   "key": "group-1",
+   "name": "Gruppe 1 Leitung",
+   "short": "Gr. 1",
+   "codes": [
+    "code-1"
+   ],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2"
+   ]
+  },
+  {
+   "key": "group-2",
+   "name": "Gruppe 2 Nord",
+   "short": "Gr. 2",
+   "codes": [
+    "code-2"
+   ],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
+  },
+  {
+   "key": "group-3",
+   "name": "Gruppe 3 Süd",
+   "short": "Gr. 3",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2",
+    "5"
+   ]
+  },
+  {
+   "key": "group-4",
+   "name": "Gruppe 4 Ost",
+   "short": "Gr. 4",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2",
+    "6"
+   ]
+  },
+  {
+   "key": "group-5",
+   "name": "Gruppe 5 West",
+   "short": "Gr. 5",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2",
+    "7",
+    "8"
+   ]
+  },
+  {
+   "key": "group-6",
+   "name": "Gruppe 6 Alle",
+   "short": "Gr. 6",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8"
+   ]
+  },
+  {
+   "key": "group-7",
+   "name": "Gruppe 7 Leiter",
+   "short": "Gr. 7",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "3"
+   ]
+  },
+  {
+   "key": "group-8",
+   "name": "Gruppe 8 Technik",
+   "short": "Gr. 8",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "4"
+   ]
+  },
+  {
+   "key": "group-9",
+   "name": "Gruppe 9 Tag",
+   "short": "Gr. 9",
+   "codes": [],
+   "kind": "alarm",
+   "members": [
+    "5",
+    "7"
+   ]
+  },
+  {
+   "key": "officers",
+   "name": "Offiziere",
+   "codes": [],
+   "kind": "function",
+   "members": [
+    "1"
+   ]
+  },
+  {
+   "key": "drivers",
+   "name": "Fahrer",
+   "codes": [],
+   "kind": "function",
+   "members": [
+    "3",
+    "6"
+   ]
+  },
+  {
+   "key": "test-1",
+   "name": "Test 1",
+   "codes": [
+    "code-t1"
+   ],
+   "members": [
+    "3"
+   ],
+   "kind": "test"
+  }
+ ]
+}

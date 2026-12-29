@@ -10,6 +10,7 @@ from app import connector_state, scheduler
 from app.crew import mail, people, snapshots
 from app.crew.models import CrewDevice, CrewSession, CrewSnapshot
 from tests.crew_support import (
+    FIXTURES,
     GOOD_CHECKS,
     PAYLOAD_KEY,
     bearer,
@@ -98,6 +99,22 @@ async def test_a_broken_or_short_file_changes_nothing(station, db_session, tmp_p
     assert await _groups(db_session) == groups and await people.emails(db_session) == mails
     state = (await connector_state.states(db_session, (snapshots.CONNECTOR,)))[snapshots.CONNECTOR]
     assert why in state["lastError"] and state["lastSuccess"]
+
+
+async def test_the_reader_takes_an_exporters_files_as_they_are(client, db_session, tmp_path):
+    """The fixtures have an old ``generated_at``, groups without codes or a short name, and a member
+    without an address."""
+    await switch_on(db_session)
+    crew = {str(n): await person(db_session, f"Muster {n}", str(n)) for n in range(1, 10)}
+    files = {k: (FIXTURES / f"{k}.json").read_bytes() for k in ("groups", "contacts")}
+    await set_key(db_session, "station_index_source", publish(tmp_path, **files))
+    assert {v["state"] for v in (await snapshots.run(db_session)).values()} == {"applied"}
+    groups = {g.key: g for g in await people.groups(db_session)}
+    assert groups["group-1"].codes == ["code-1"] and groups["group-3"].codes == []
+    assert groups["group-1"].short == "Gr. 1" and groups["drivers"].short is None
+    assert groups["officers"].officers and groups["officers"].members == {crew["1"].id}
+    mails = await people.emails(db_session)
+    assert mails[crew["1"].id] == "Person1@example.org" and crew["8"].id not in mails
 
 
 async def test_a_partial_or_miscounted_file_is_refused(station, db_session, tmp_path):

@@ -905,6 +905,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       fieldSetup: 'Mise en service',
       fieldAccess: 'Comptes en lecture – historique',
       fieldMonitor: 'Écran de la caserne',
+      fieldCrew: 'Accès de l’équipe',
       importFailed: 'Échec de l’import',
       histTitle: 'Dernières modifications',
       histCaption: 'Chaque modification de la configuration est conservée. « Restaurer » réécrit cet état – ce qui est également réversible.',

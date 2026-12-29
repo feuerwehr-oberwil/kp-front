@@ -16,6 +16,7 @@ from app.crew.auth import mint_invite
 from app.main import app
 from app.models import DeploymentConfig, Personnel, PersonnelExternalIdentity
 
+FIXTURES = Path(__file__).parent / "fixtures" / "crew"
 PROVIDER = "musterdorf"
 SENDER_KEY = "sender-key-0123456789-abcdefghijk"  # gitleaks:allow
 PAYLOAD_KEY = base64.b64encode(bytes(range(32))).decode()

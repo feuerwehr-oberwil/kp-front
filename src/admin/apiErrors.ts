@@ -74,6 +74,7 @@ export function rejectedFieldLabel(path: string): string {
     'sharepoint': { field: A.system.sharepoint, page: P.verbindungen.title },
     'access': { field: A.backup.fieldAccess, page: A.backup.fieldAccess },
     'monitor': { field: A.backup.fieldMonitor, page: A.backup.fieldMonitor },
+    'crew': { field: A.backup.fieldCrew, page: A.backup.fieldCrew },
     // the «Einrichtung» card's hand ticks («Abhaken», setupSteps) – the one of the four a page writes
     'setup': { field: A.backup.fieldSetup, page: P.status.title },
   }
