@@ -246,7 +246,7 @@ Payload sent (as of 2026-08):
     not own the Einsatzrapport, so its `end` only records an audit-log note; KP Front owns the
     Rapport, so its `end` stamps the Einsatzende there. Start behaviour, the field mapping, the
     source slug and the auth are identical between the two.
-- **A bad text never keeps the Einsatz out:** a blank title becomes «(ohne Titel)», a title over 1,000
+- **A bad text never keeps the Einsatz out** (KP Rück answers 422 to a blank title): it becomes «(ohne Titel)», a title over 1,000
   and an address over 255 characters are cut.
 - **Limits today:** FireHub sends **no coordinates** – the map pin is geocoded from the
   composed `street` + `city` address (the `lat`/`lng` field aliases are already wired for the
