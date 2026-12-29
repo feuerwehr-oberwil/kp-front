@@ -209,9 +209,10 @@ code. A browser shows none of it, and you have nothing to set up.
   was off at that moment. A device whose clock is ahead no longer silences the alarm of the others.
 - **Alarms.** One faulty Divera alarm no longer holds up the others, and one with a very long text comes in
   too. An alarm with a broken character or an unusable position now comes in from every source; without a
-  usable position the address sets the pin. A KP Rück hand-over that names its Divera alarm shares one Einsatz
-  with it, whichever comes first. A real alarm during an Übung no longer joins the drill by default. A phone
-  that only receives alarms stays signed in: each alarm renews a login that is still valid for 90 more days.
+  usable position the address sets the pin. A FireHub alarm with a missing title or a very long title or
+  address opens its Einsatz too. A KP Rück hand-over that names its Divera alarm shares one Einsatz with it,
+  whichever comes first. A real alarm during an Übung no longer joins the drill by default. A phone that only
+  receives alarms stays signed in: each alarm renews a login that is still valid for 90 more days.
 - **Two tablets.** Both can change different fields of the same symbol, and both values stay. A change that
   was taken back stays taken back, also after a lost connection. A corrected address reaches the other devices
   and brings the plans of the new building.
@@ -223,9 +224,11 @@ code. A browser shows none of it, and you have nothing to set up.
 - **Photos and voice memos** are no longer lost during the upload, and the app asks before a recording is
   dropped. On iPhone, iPad and Mac, a picture that waited for the network could be lost for good. A voice memo
   from Chrome or Android did not reach the server.
-- **Entries.** A quick photo keeps its entry in the Verlauf when you leave the Einsatz within the same second.
-  A new Einsatz that is sent again after a restart no longer becomes two. After a renewed login nothing goes
-  out in the name of another account.
+- **Entries.** A broken character in a text, for example half an emoji, is dropped; it used to hold back every
+  later entry of that device. A quick photo keeps its entry in the Verlauf when you leave the Einsatz within
+  the same second. A new Einsatz that is sent again after a restart no longer becomes two. A second tap on
+  «Eröffnen» on a bad connection no longer lists it twice. After a renewed login nothing goes out in the name
+  of another account.
 - **A device with a wrong clock** no longer puts wrong times on entries, photos, Anwesenheit, Material,
   Checklisten and the Rapport. *It needs to have reached the server once.*
 - **Checklisten.** After one failed load, a new device showed the example list for up to five minutes. It now
