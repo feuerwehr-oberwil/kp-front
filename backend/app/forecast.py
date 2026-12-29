@@ -28,6 +28,9 @@ MAX_AGE_SECONDS = 60 * 60
 STEP_HOURS = 3
 STEPS = 6
 DAYS = 4
+#: The strongest gusts of the day ahead, for the storm card: 12 steps of 2 hours.
+GUST_STEP_HOURS = 2
+GUST_STEPS = 12
 #: From here on a WMO code means something falls; 95 and up is a thunderstorm.
 _WET, _THUNDER = 51, 95
 _OVERCAST = 3
@@ -67,10 +70,17 @@ class WeatherDay(BaseModel):
     code: int
 
 
+class WeatherGust(BaseModel):
+    #: the start of a step of two hours
+    at: datetime
+    gust: float
+
+
 class MonitorWeather(BaseModel):
     now: WeatherNow
     hours: list[WeatherHour]
     days: list[WeatherDay]
+    gusts: list[WeatherGust]
 
 
 _last: tuple[float, LngLat, MonitorWeather] | None = None
@@ -132,7 +142,14 @@ def parse(data: dict) -> MonitorWeather:
         code=cur["weather_code"],
         is_day=bool(cur["is_day"]),
     )
-    return MonitorWeather(now=now, hours=hours, days=days)
+    first = next(i for i, at in enumerate(h["time"]) if at + 3600 > cur["time"])
+    gusts = [
+        WeatherGust(
+            at=datetime.fromtimestamp(h["time"][i], UTC), gust=max(h["wind_gusts_10m"][i + 1 : i + 1 + GUST_STEP_HOURS])
+        )
+        for i in range(first, first + GUST_STEPS * GUST_STEP_HOURS, GUST_STEP_HOURS)
+    ]
+    return MonitorWeather(now=now, hours=hours, days=days, gusts=gusts)
 
 
 async def _ask(place: LngLat) -> None:

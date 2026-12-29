@@ -7586,6 +7586,10 @@ export interface components {
             /** Categories */
             categories: components["schemas"]["MonitorCategory"][];
             route: components["schemas"]["MonitorRoute"] | null;
+            /** Vehicles */
+            vehicles: components["schemas"]["MonitorVehicle"][];
+            /** Hydrants */
+            hydrants: components["schemas"]["app__routing__LngLat"][];
         };
         /** MonitorAlarmPath */
         MonitorAlarmPath: {
@@ -7747,6 +7751,15 @@ export interface components {
             /** Line */
             line: components["schemas"]["app__routing__LngLat"][];
         };
+        /** MonitorVehicle */
+        MonitorVehicle: {
+            /** Label */
+            label: string;
+            /** State */
+            state: ("left" | "on_scene" | "back" | "station") | null;
+            /** At */
+            at: string | null;
+        };
         /** MonitorWeather */
         MonitorWeather: {
             now: components["schemas"]["WeatherNow"];
@@ -7754,6 +7767,8 @@ export interface components {
             hours: components["schemas"]["WeatherHour"][];
             /** Days */
             days: components["schemas"]["WeatherDay"][];
+            /** Gusts */
+            gusts: components["schemas"]["WeatherGust"][];
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -10490,6 +10505,16 @@ export interface components {
             gust: number;
             /** Code */
             code: number;
+        };
+        /** WeatherGust */
+        WeatherGust: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Gust */
+            gust: number;
         };
         /** WeatherHour */
         WeatherHour: {

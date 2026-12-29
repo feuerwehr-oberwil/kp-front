@@ -210,7 +210,7 @@ def _utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def _parse(raw: object) -> datetime | None:
+def parse_time(raw: object) -> datetime | None:
     if not isinstance(raw, str) or not raw:
         return None
     try:
@@ -239,12 +239,12 @@ def state_from_event(payload: dict, *, departure_logged: bool) -> Presence | Non
     zone = payload.get("zone")
     if zone not in ("scene", "away"):
         return None
-    last_departure = _parse(payload.get("last_departure"))
+    last_departure = parse_time(payload.get("last_departure"))
     return Presence(
         zone=zone,
         n=int(payload.get("n") or 0),
         fahrten=int(payload.get("fahrten") or 0),
-        first_arrival=_parse(payload.get("first_arrival")),
+        first_arrival=parse_time(payload.get("first_arrival")),
         last_departure=last_departure,
         departure_owed=last_departure if zone == "away" and not departure_logged and last_departure else None,
     )
@@ -638,7 +638,7 @@ async def _close_out(db: AsyncSession, inc_id: uuid.UUID, fleet: list, *, still_
     geofence: bool | None = None
     rows: list[dict] = []
     for device_id, ev in sorted(latest.items()):
-        left = _parse(ev.get("last_departure"))
+        left = parse_time(ev.get("last_departure"))
         if ev.get("zone") != "away" or left is None:
             continue
         rid = row_id(int(ev.get("n") or 0), "away", device_id)

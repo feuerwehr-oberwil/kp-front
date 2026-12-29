@@ -10,12 +10,14 @@ import { appConfig } from '../config/appConfig'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
 import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { routeBounds, type MonitorRoute } from '../lib/monitor'
+import { routeBounds, type MonitorAlarm, type MonitorRoute } from '../lib/monitor'
 import s from './Monitor.module.css'
 
 // ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
 // level and drew the other, which left a blank strip.
 const ZOOM = 16.7
+/** The street of the Einsatzort with the houses and hydrants around it. */
+const CLOSE_ZOOM = 17.3
 
 /** Street names for somebody who stands across the room. */
 const NAMES = labelLayers('names', 'names', true, 2.4)
@@ -46,20 +48,23 @@ const FREE_STYLE: StyleSpecification = {
 
 const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
 
-export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
+export default function MonitorMap({ lng, lat, route, mapKey, hydrants, half = false }: {
   lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null
+  /** the close-up: the place and these hydrants instead of the whole way */
+  hydrants?: MonitorAlarm['hydrants']
   /** two alarms share the screen: less room around the way */
   half?: boolean
 }) {
   const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
   // the names stay readable on top of the route
   const under = mapKey ? NAMES[0].id : undefined
-  // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way.
-  const view = route
-    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? 60 : 90, maxZoom: ZOOM } }
-    : { longitude: lng, latitude: lat, zoom: ZOOM }
+  // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way, or a
+  // corrected place.
+  const view = route && !hydrants
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: 92, bottom: 50, left: 60, right: 60 } : { top: 130, bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
+    : { longitude: lng, latitude: lat, zoom: hydrants ? CLOSE_ZOOM : ZOOM }
   return (
-    <Map key={route ? 'route' : 'place'} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
+    <Map key={`${route ? 'route' : 'place'} ${lng} ${lat}`} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
       mapStyle={style} initialViewState={view} style={{ position: 'absolute', inset: 0 }}>
       <QuietAttributionControl />
       {route && (
@@ -73,6 +78,7 @@ export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
           </Marker>
         </>
       )}
+      {hydrants?.map(([x, y]) => <Marker key={`${x} ${y}`} longitude={x} latitude={y} anchor="center"><span className={s.hydrant}>H</span></Marker>)}
       <Marker longitude={lng} latitude={lat} anchor="bottom">
         <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
           <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" /><circle cx="24" cy="23.5" r="8" />
