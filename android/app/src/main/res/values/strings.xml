@@ -46,6 +46,7 @@
     <string name="crew_standdown">Nicht mehr einrücken</string>
     <string name="crew_message">Mitteilung</string>
     <string name="crew_unreadable">Alarm – App öffnen</string>
+    <string name="crew_more">Weiterer Alarm: %1$s</string>
     <string name="crew_coming">Ich komme</string>
     <string name="crew_coming_long">Ich komme\n<small>in unter 15 Minuten</small></string>
     <string name="crew_not_coming">Ich komme nicht</string>

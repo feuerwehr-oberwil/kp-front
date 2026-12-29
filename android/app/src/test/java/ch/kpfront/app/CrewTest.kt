@@ -218,6 +218,34 @@ class CrewTest {
         assertNull(CrewStore.alarm(context, "a")?.answer)
     }
 
+    @Test fun `an alarm without an answer has its turn on the page before that closes`() {
+        CrewStore.keep(context, CrewAlarm("old", 1, "alarm", "Vorbei", receivedAt = now - 7 * 3600_000))
+        CrewStore.keep(context, CrewAlarm("test", 1, "test", "Probe", receivedAt = now - 11 * 60_000))
+        receive(push(id = "a"))
+        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
+        fun line(id: Int) = page.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) it.text.toString() else "" }
+        assertEquals("the old ones are over", "", line(R.id.crew_more))
+        receive(push(id = "b", title = "Ölspur"))
+        shadowOf(context.mainLooper).idle()
+        assertEquals("Weiterer Alarm: Brand mittel, Lindenweg 14", line(R.id.crew_more))
+        // the ring ends: the one that rang last stays in front
+        CrewAlarms.quiet(context)
+        pass(10_000)
+        assertEquals("Ölspur", line(R.id.crew_title))
+        page.findViewById<View>(R.id.crew_coming).performClick()
+        shadowOf(context.mainLooper).idle()
+        assertEquals("Ölspur", line(R.id.crew_title))
+        assertEquals("Du kommst", line(R.id.crew_said))
+        pass(6_100)
+        assertEquals("Brand mittel", line(R.id.crew_title))
+        assertEquals("", line(R.id.crew_said) + line(R.id.crew_more))
+        assertFalse(page.isFinishing)
+        page.findViewById<View>(R.id.crew_not_coming).performClick()
+        pass(6_100)
+        assertEquals("not_coming", alarm("a")!!.answer)
+        assertTrue(page.isFinishing)
+    }
+
     @Test fun `a phone its member switched off stays silent, keeps what arrives, and tells the station`() {
         receive(push(id = "a"))
         assertTrue(rang())

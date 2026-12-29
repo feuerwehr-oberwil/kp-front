@@ -92,6 +92,8 @@ it runs before a member signed in and the page called `register`.
 - **Ring** (`CrewAlarms.kt`, `CrewScreen.kt`). Alarm volume, raised to 70 % for the minute, on silent too, over the lock screen, with
   «Ich komme», «Ich komme nicht» and «Ton aus» there and on the notification, without unlocking. After an answer, «Ton aus» or
   60 s it is a silent notification with the same answers. The locked screen shows what and where, not the further text or the group.
+  With two alarms open the page shows the one that rang last and a line «Weiterer Alarm»; after the answer comes the other one, and
+  the page closes when none is left without an answer (for 6 hours, a test for 10 minutes).
   The service plays the sound itself and its notification is on the silent channel `crew-screen`. Where the service may not run
   or alarms are muted, the notification rings instead, on the channel of the chosen sound: Android keeps the first sound of a
   channel for ever, so each sound has its own and only the chosen one exists. An alarm counts as rung only when one of the two

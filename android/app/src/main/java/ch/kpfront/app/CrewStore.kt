@@ -112,6 +112,10 @@ object CrewStore {
 
     @Synchronized fun alarms(context: Context): List<CrewAlarm> = list(prefs(context).getString("alarms", null)).mapNotNull { runCatching { CrewAlarm.read(it) }.getOrNull() }
     fun alarm(context: Context, id: String) = alarms(context).firstOrNull { it.id == id }
+    /** Without an answer, as long as the station takes one: 6 hours, a test 10 minutes (docs/crew.md). None before the first unlock. */
+    fun open(context: Context, now: Long): List<CrewAlarm> = if (!unlocked(context)) emptyList() else alarms(context).filter {
+        it.answer == null && it.kind != "standdown" && now - it.receivedAt < if (it.kind == "test") 10 * 60_000L else 6 * 3600_000L
+    }
     /** In its old place when the phone knows it, else on top. */
     @Synchronized fun keep(context: Context, alarm: CrewAlarm) {
         val all = alarms(context)
