@@ -1,5 +1,9 @@
 /* Leute › Telefone (CrewView) */
 .adm-crew-groups { display: block; color: var(--ink-dim); font-size: var(--fs-1); }
+/* a stacked row (admin.css) on a phone: the state is long here («eingeladen bis …»), so it gets a line of its own under name and groups */
+@container adm-table (max-width: 480px) {
+  .adm-table:not(.adm-table-scroll):not(.adm-rankmap) > tbody > tr > td.adm-c-side.adm-crew-state { order: 3; flex: 1 1 100%; }
+}
 .adm-crew-invites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
 .adm-crew-invite { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
 .adm-crew-invite-head { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--ink-dim); }

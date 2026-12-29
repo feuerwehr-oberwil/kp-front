@@ -92,7 +92,7 @@ export function CrewView() {
                     <Fragment key={m.person_id}>
                       <tr>
                         <td><strong>{m.name}</strong>{m.groups.length > 0 && <small className="adm-crew-groups">{m.groups.map(groupName).join(' · ')}</small>}</td>
-                        <td className="adm-c-side"><PhoneState member={m} /></td>
+                        <td className="adm-c-side adm-crew-state"><PhoneState member={m} /></td>
                         <td>{m.last_contact_at ? fmtRelTime(m.last_contact_at) : '–'}</td>
                         <td>
                           <input className="adm-set-check" type="checkbox" aria-label={fillTemplate(C.ringsFor, { name: m.name })} checked={m.rings} disabled={busy}
