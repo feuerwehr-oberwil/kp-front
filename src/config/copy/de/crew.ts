@@ -13,6 +13,8 @@ export const crewCopy = {
       text: 'Mit einem Tipp gehört dieses Telefon zu dir. Der Link gilt einmal.',
       signIn: 'Anmelden',
       signingIn: 'Anmelden …',
+      waitingAsk: 'Antworten, die noch nicht bei der Feuerwehr sind: {n}. Mit der neuen Anmeldung können sie verloren gehen.',
+      waitingGo: 'Trotzdem anmelden',
       appTitle: 'Alarme klingeln nur in der App',
       appSteps: ['KP Front installieren', 'Diesen Link kopieren', 'In der App einfügen'],
       copyLink: 'Link kopieren',
