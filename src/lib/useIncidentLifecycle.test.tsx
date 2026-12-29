@@ -200,7 +200,7 @@ describe('useCloseReopen · archiveFromList', () => {
     expect(getWorkspace).toHaveBeenCalledWith('inc-2')
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({
       title: appConfig.copy.abschluss.insideTitle,
-      message: appConfig.copy.abschluss.insideOne,
+      message: `${appConfig.copy.abschluss.insideOne}:`,
       confirmLabel: appConfig.copy.abschluss.insideClose,
     }))
   })

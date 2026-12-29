@@ -165,7 +165,8 @@ export function TruppForm({
    *  it is a real bottom sheet now (docs/ui-conventions.md · Overlays), and closing it that way is «not now»:
    *  every entry is kept (draftKeep) until «Abbrechen» or the save – an edit saves (`dismiss`). */
   sheet?: boolean
-  /** the due / overdue Trupps pinned ABOVE the sheet (AtemschutzView · pinnedRows), or nothing */
+  /** the due / overdue Trupps above the form (AtemschutzView · pinnedRows): in the phone sheet's
+   *  column, over the frame's top edge everywhere else */
   pinned?: ReactNode
   /** where the «Karte» button beside the Ziel takes the operator – the Karte, or the Plan they came
    *  from (lib/zielPick). Absent with `onPickZiel` on a session that has no surface to pick on. */
@@ -1011,7 +1012,7 @@ export function TruppForm({
             {formBody}
           </div>
         </>
-      ) : formBody}
+      ) : <>{formBody}{pinned}</>}
     </Overlay>
   )
 }

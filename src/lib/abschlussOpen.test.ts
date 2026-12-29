@@ -133,15 +133,21 @@ describe('registeredAbschlussMessage — who is still angemeldet', () => {
   })
 })
 
-describe('insideAbschlussSpec — the crews still inside, one line each', () => {
+describe('insideAbschlussSpec — the crews still out there, one line each', () => {
   const t = (over: Partial<Trupp>): Trupp => ({
     id: 'x', name: 'Muster Leo', entryPressureBar: 300, entryTime: '2026-09-25T10:00:00Z', lastContactTime: '', status: 'aktiv', ...over,
   })
-  it('names each Trupp by its number, then its whole crew', () => {
-    expect(insideAbschlussSpec([t({ no: 1, members: ['Graf Eva'] })]))
-      .toEqual({ message: '1 Trupp ist noch drin:', items: [{ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' }] })
-    expect(insideAbschlussSpec([t({ no: 1 }), t({ id: 'y', name: 'Frei Nora' })]))
-      .toEqual({ message: '2 Trupps sind noch drin:', items: [{ head: 'Trupp 1', text: 'Muster Leo' }, { head: undefined, text: 'Frei Nora' }] })
+  it('names the Gruppenführer first, then the Trupp and its crew', () => {
+    expect(insideAbschlussSpec([t({ no: 1, members: ['Graf Eva', 'Frei Nora'] })]))
+      .toEqual({ message: '1 Trupp unter Atemschutz drin:', items: [{ head: 'Muster Leo (Trupp 1)', text: 'Graf Eva, Frei Nora' }] })
+  })
+  it('counts a crew without Atemschutz apart, after those inside', () => {
+    const plain = t({ id: 'p', no: 1, name: 'Bieri Lukas', kind: 'einfach' })
+    expect(insideAbschlussSpec([plain, t({ no: 2 }), t({ id: 'y', name: 'Frei Nora' })])).toEqual({
+      message: '2 Trupps unter Atemschutz drin, 1 weiterer Trupp im Einsatz:',
+      items: [{ head: 'Muster Leo (Trupp 2)', text: '' }, { head: 'Frei Nora', text: '' }, { head: 'Bieri Lukas (Trupp 1)', text: '' }],
+    })
+    expect(insideAbschlussSpec([plain]).message).toBe('1 Trupp im Einsatz:')
   })
 })
 

@@ -302,6 +302,7 @@ export const journalCopy = {
     overdueLabel: 'überfällig',
     markDoneTitle: 'Als erledigt markieren',
     // «wieder in …» auf der Erledigt-Zeile — legt eine NEUE Wiedervorlage mit gleichem Text an
+    againLabel: 'Nochmals erinnern in:',
     againChip: '{mins} min',
     againTitle: 'In {mins} Minuten wieder daran erinnern',
     againSet: '↻ in {mins} min gesetzt',

@@ -21,6 +21,7 @@ export function NoBasemapMeldung({ onOpenOffline, onDismiss, sub, actionLabel }:
     tone: 'warn',
     icon: 'layers',
     title: C.noTilesTitle,
+    brief: C.noTilesBrief,
     sub: sub ?? C.noTilesSub,
     actions: [{ label: actionLabel ?? C.noTilesAction, onClick: onOpenOffline }],
     dismiss: { label: C.noTilesDismiss, onClick: onDismiss },

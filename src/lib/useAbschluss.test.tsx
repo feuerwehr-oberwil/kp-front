@@ -297,8 +297,8 @@ describe('useAbschluss', () => {
       const a = args({ trupps: [inside], standDownTrupps: vi.fn() })
       await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(false)
       expect(ask.mock.calls[0][0]).toMatchObject({
-        message: '1 Trupp ist noch drin:',
-        items: expect.arrayContaining([expect.objectContaining({ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' })]),
+        message: '1 Trupp unter Atemschutz drin:',
+        items: expect.arrayContaining([expect.objectContaining({ head: 'Muster Leo (Trupp 1)', text: 'Graf Eva' })]),
         altLabel: appConfig.copy.abschluss.registeredToBoard,
         confirmLabel: appConfig.copy.abschluss.insideClose,
         safeAnswer: 'alt',
@@ -332,8 +332,8 @@ describe('useAbschluss', () => {
       const A = appConfig.copy.abschluss
       const spec = ask.mock.calls[0][0]
       expect(spec.items?.slice(0, 2)).toEqual([
-        { head: 'Trupp 1', text: 'Muster Leo / Graf Eva' },
-        { head: 'Trupp 2', text: 'Graf Eva' },
+        { head: 'Muster Leo (Trupp 1)', text: 'Graf Eva' },
+        { head: 'Graf Eva (Trupp 2)', text: '' },
       ])
       // …and because this question IS the confirm, the open Mindestangaben follow the crews as the
       // same link rows the dropped confirm showed (lead review of FLOW.4)
@@ -350,7 +350,7 @@ describe('useAbschluss', () => {
       const A = appConfig.copy.abschluss
       expect(ask.mock.calls.map((c) => [c[0].noteLead, c[0].note])).toEqual([[A.watchEnds, undefined], [A.watchEnds, A.confirmMsg]])
       // …and the second lists the crew plainly, like any other (no red mark — owner, 13.11.2026)
-      expect(ask.mock.calls[1][0].items?.[0]).toEqual({ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' })
+      expect(ask.mock.calls[1][0].items?.[0]).toEqual({ head: 'Muster Leo (Trupp 1)', text: 'Graf Eva' })
       // the first question is not the confirm: it lists the crews only
       expect(ask.mock.calls[0][0].items).toBeUndefined()
     })

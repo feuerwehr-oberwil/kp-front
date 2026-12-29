@@ -463,7 +463,7 @@
 /* ⚠️ The SHEET scrolls its body, not itself — the same build as .ip-sheet (styles/13-incident).
    With `overflow-y: auto` on the frame the head scrolled away with the content, so on a long
    form the title and the ✕ were simply gone. Head and foot pin; only .modalBody moves. */
-.modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: var(--z-dialog);
+.modal { position: fixed; top: calc(50% + var(--due-h, 0px) / 2); left: 50%; transform: translate(-50%, -50%); z-index: var(--z-dialog);
   /* A HEIGHT, not just a ceiling: the Mannschaftsliste is the one thing here that should take
      whatever room is left (a ten-person Trupp is a real Trupp), and «what is left» does not
      exist while the frame shrink-wraps its content. 760px is head + foot + what the Auftrag
@@ -474,12 +474,13 @@
      Standard-row the columns carry less, and the extra width goes to the two things that
      scale with it — the Mannschaftsliste and the Auftrag tiles. Still inside an iPad's
      1024px landscape with air around it. */
-  width: min(820px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); overflow: hidden;
+  width: min(820px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px - var(--due-h, 0px))); overflow: hidden;
   background: var(--glass); backdrop-filter: var(--float-blur); border-radius: var(--r-hero); box-shadow: var(--e4);
   display: flex; flex-direction: column; }
 /* The full app's form (not the handed-over Tafel's): from 901px of screen height it takes all of it
    but 70px above and below, so the Mannschaftsliste shows as many names as the screen has room for. */
-.modalTall { height: max(min(760px, calc(100dvh - 32px)), calc(100dvh - 140px)); }
+/* (`--due-h`: the overdue Trupps standing above the form, 13-incident.css · `.due-over`) */
+.modalTall { height: max(min(760px, calc(100dvh - 32px - var(--due-h, 0px))), calc(100dvh - 140px - var(--due-h, 0px))); }
 /* Keyboard up (Overlay · useKeyboardInset) — same signal, same shape of fix `.ip-sheet` already
    uses (13-incident.css `.is-kb`): ride up to a fixed top instead of a vertical centre (whose
    translateY would otherwise centre the frame on a viewport the keyboard has made shorter, i.e.
@@ -492,8 +493,8 @@
    ⚠️ It was DELETED once (7a2605c) as unused CSS, which it truthfully was — dead for exactly the
    reason fixed here. Restored rather than left out: without it the centred tablet dialog keeps
    centring itself on a viewport the keyboard has halved, which is the complaint it answers. */
-.modal:global(.is-kb) { top: calc(max(12px, env(safe-area-inset-top)) + var(--vv-pan, 0px)); transform: translateX(-50%);
-  height: min(760px, calc(100dvh - 24px - var(--kb-inset, 0px))); }
+.modal:global(.is-kb) { top: calc(max(12px, env(safe-area-inset-top)) + var(--vv-pan, 0px) + var(--due-h, 0px)); transform: translateX(-50%);
+  height: min(760px, calc(100dvh - 24px - var(--kb-inset, 0px) - var(--due-h, 0px))); }
 /* THE sheet head (.ip-head): 16 from the top, 24 from the side, the title centred on its 36px ✕
    (r35, 06.11.2026 – it stood 12 from the top, 4px tighter than every other sheet, to buy room for
    the form's growing Leitungen row; one head for every sheet won). */
@@ -2256,7 +2257,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 /* ── Phone board, second round (24.09.2026, D1 ⑥ ⑦ ⑧a, item 2) ──────────────────────────────── */
 
 /* The Trupp form as a BOTTOM SHEET on the phone board, the due clocks pinned above it (D1 ⑥).
-   The popup is a transparent column flush with the bottom edge: `.formPinned` on top, `.sheetFrame`
+   The popup is a transparent column flush with the bottom edge: the due rows (components/DueTrupps) on top, `.sheetFrame`
    below taking the rest. It keeps ≥ 24px of headroom — that is what `swipeDismiss` measures a
    bottom sheet by, and what shows the board is still there. `top` + `bottom: 0` and no height, so
    the keyboard lift (Overlay · keyboardLift, an inline `margin-bottom`) shortens the column from
@@ -2281,40 +2282,6 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
      top of the screen (30.09.2026, see 13-incident.css · `.is-kb`) */
   .modal.modalSheet:global(.is-kb) { top: calc(max(24px, calc(env(safe-area-inset-top) + 8px)) + var(--vv-pan, 0px)); }
 }
-
-/* the pinned due Trupps — one line each, over the scrim, above the sheet's top edge */
-.formPinned { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
-/* ⚠️ Width and style only: the COLOUR of the left edge is the tier's (`.trowWarn`/`.trowCrit`,
-   declared earlier in this file), and a shorthand here would paint over it. */
-.pinRow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2);
-  --trow-dot: 11px;
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border-left-width: 5px; border-left-style: solid; border-radius: var(--r-ctl);
-  box-shadow: 0 0 0 1px var(--border-soft), var(--e4); font-family: var(--body); }
-/* the NAME gets the elastic column and may take two lines — a long surname lost the first name at
-   360px; the state word rides under the clock instead, where it is about the clock */
-.pinName { min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-3); font-weight: var(--fw-heavy); color: var(--ink); }
-.pinNameTxt { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2; }
-.pinTime { display: flex; flex-direction: column; align-items: flex-end; }
-.pinState { font-size: var(--fs-1); font-weight: var(--fw-bold); color: var(--ink-dim); margin-top: var(--sp-1); white-space: nowrap; }
-.trowWarn .pinState { color: var(--amber-strong); }
-.trowCrit .pinState { color: var(--red-strong); }
-.pinClock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--green-strong); }
-.trowWarn .pinClock { color: var(--amber-strong); }   /* a hue as TEXT is its -strong tier: plain amber was 2.5:1 by day (sweep 09.11.2026, UI.2) */
-.trowCrit .pinClock { color: var(--red-strong); }
-.pinKontakt { min-height: 48px; padding: 0 var(--sp-4); border-radius: var(--r-ctl); font-size: var(--fs-2); }
-.pinKontakt :global(.i) { width: 16px; height: 16px; }
-/* confirmed during the hold: the calm tone of a fresh clock (PinnedRow · done) */
-.pinRowDone { border-left-color: var(--green); background: var(--surface); }
-.pinRowDone .pinClock { color: var(--green-strong); }
-.pinRowDone .pinState { color: var(--green-strong); }
-/* just confirmed: the green of a fresh clock, and visibly not a button any more */
-.pinDone, .pinDone:disabled { opacity: 1; cursor: default; background: color-mix(in srgb, var(--green) 10%, var(--surface));
-  color: var(--green-strong); }
-/* with the keyboard up the band above it is short: the rows give back their air, never a row */
-.modalSheet:global(.is-kb) .formPinned { gap: var(--sp-1); padding-bottom: var(--sp-1); }
-.modalSheet:global(.is-kb) .pinRow { padding-block: var(--sp-1); }
-.modalSheet:global(.is-kb) .pinKontakt { min-height: var(--tap); }
 
 /* The locked Eingangsdruck of a Trupp that is out (item 2): the value, the lock and its reason
    in one quiet line where the stepper stood — a readout, visibly not a control. */

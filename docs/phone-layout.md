@@ -116,7 +116,9 @@ unchanged.
   On the surface only the ringed name (and its storey) stays. Karte and Plan alike – both draw
   the one `components/TwinTeamPill`, which portals the two into the surface. Tablet and desktop
   dock them too (owner pick A «✥ ⟳ twin», same day): the bar in the ✥ ⟳ bar's bottom-centre slot,
-  the card on top of it (09-whiteboard · `.wb-pill-dock`); nothing steps aside there.
+  the card on top of it (09-whiteboard · `.wb-pill-dock`); nothing steps aside there. Where the
+  bottom-left chips reach under the bar it moves right of them, and where the view bar leaves no
+  room for that it stands one line up (`lib/useBesideChips`, measured).
 - *The phone's floating row is TILES* (button round 17.11.2026, owner pick 12C + follow-up: «the
   whole phone floating row = tiles»): the Plan's building / Objekt chip (street or «Gebäude», the
   facts lamp at the tile's top-right corner), the Gebäude-Info («Info», or ⚠ over the hazard words
@@ -156,6 +158,10 @@ unchanged.
   label (round 2b, 13.11.2026; the tablet bar's clock names itself on a tap, «Einsatzdauer · seit
   14:02»). An Übung adds the hatched «Ü». Tablet: the same street (no clock line), beside the
   «ÜBUNG» tag.
+- *The Atemschutz chip on a phone is the leader's surname over the clock*; a long name is cut, the
+  clock never. Below 360 px the glyph stands alone.
+- *The Eintrag's types are letters, the chosen one its word* («I · Auftrag · S»); below 360 px a
+  chosen «Sofortmassnahme» stays its letter.
 - *The time of the next Rapport rides the clock line while there is room* (owner picks
   24.12.2026): a two-persons glyph and «02:30 Uhr» between the Einsatzuhr and «Nur ansehen», on a
   tablet beside the Einsatzuhr. It is the FIRST step of the bar's ladder (`lib/useHeadFit` ·

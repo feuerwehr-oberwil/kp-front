@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState } from 'react'
 import type { SymbolsApi } from '../lib/useSymbols'
 import type { ShapeKind } from '../types'
 import { Icon } from '../lib/icons'
+import { OverdueAbove } from './DueTrupps'
 import { SearchField } from './SearchField'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, formatSymbolName } from '../lib/format'
@@ -226,6 +227,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
           </div>
         )}
       </div>
+      <OverdueAbove />
     </Overlay>
   )
 }

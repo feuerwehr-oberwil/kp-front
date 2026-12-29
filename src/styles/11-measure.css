@@ -360,6 +360,12 @@
    the Gebäude the ✥ ⟳ bar and Einpassen · Norden read as one bottom line; the phone sets it on
    the dock row's place (15-mobile). */
 .sel-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: var(--z-chrome); animation: pop .16s var(--ease); }
+/* …beside the chip row where that reaches into its place, or one line up where the view bar leaves
+   no room for it: «Personen · 2 nicht gerettet» stays in view (lib/useBesideChips measures) */
+@media (--not-phone) {
+  :is(.sel-bar, .wb-pill-dock) { transform: translateX(calc(-50% + var(--beside-x, 0px))); }
+  :is(.sel-bar, .wb-pill-dock)[data-raised] { bottom: calc(16px + var(--line-h) + var(--float-gap)); }
+}
 /* ── a ROW of bar tiles ── the ✥ ⟳ bar: the floating glass of every bar, the view
    bar's tile (07-toolrail · .view-bar .vrail-nbtn) – a bare 46px square with its 22px glyph, and
    with «Beschriftung» on (`.worded`, components read `useRailLabels`) the glyph over its word in

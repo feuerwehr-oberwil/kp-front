@@ -351,6 +351,8 @@ export const adminCopy = {
       oneOpen: 'Ein Punkt ist offen',
       manyOpen: '{n} Punkte sind offen',
       allFine: 'Alles läuft',
+      fineOneOpen: 'Läuft – ein Punkt offen',
+      fineManyOpen: 'Läuft – {n} Punkte offen',
       unread: 'Der Zustand liess sich nicht ganz lesen',
       oneStep: 'Noch ein Schritt bis zum ersten Einsatz',
       manySteps: 'Noch {n} Schritte bis zum ersten Einsatz',

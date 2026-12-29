@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { AtemschutzView } from './AtemschutzView'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
+import due from './DueTrupps.module.css'
 import { Overlays } from '../lib/ui'
 import { fillTemplate } from '../lib/format'
 import type { Trupp, TruppReading } from '../types'
@@ -27,7 +28,7 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     ...aktivTrupp(), id, name, lastContactTime: iso(contactAgoMin * 60_000),
   })
   const openCreate = () => fireEvent.click(firstBtn(az.newTrupp))
-  const pinnedNames = () => Array.from(document.querySelectorAll(`.${s.formPinned} .${s.pinNameTxt}`)).map((el) => el.textContent)
+  const pinnedNames = () => Array.from(document.querySelectorAll(`.${due.rows} .${due.nameTxt}`)).map((el) => el.textContent)
 
   it('pins the due and overdue Trupps above the sheet — the most urgent first, at most two', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
@@ -52,7 +53,7 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     expect(screen.getByText('Neu Nina')).toBeTruthy()
   })
 
-  it('pins nothing when nobody is due — and nothing at all on the tablet', () => {
+  it('pins nothing when nobody is due — and on the tablet the rows stand over the form, after it in the tab order', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [inField('f', 'Fresh Fritz', 1)] })
     openCreate()
@@ -61,8 +62,11 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     vi.mocked(useIsPhone).mockReturnValue(false)
     mount({ trupps: [inField('o', 'Over Otto', 7)] })
     openCreate()
-    expect(screen.queryByRole('region', { name: az.pinnedLabel })).toBeNull()
     expect(document.querySelector(`.${s.modalSheet}`)).toBeNull()
+    const rows = screen.getByRole('region', { name: az.pinnedLabel })
+    // last in the dialog, or its initial focus lands on «Kontakt» and Return books one
+    expect(screen.getByRole('dialog', { name: az.formCreateTitle }).lastElementChild).toBe(rows)
+    expect(within(rows).getByRole('button', { name: `${az.actContact}: Over Otto` })).toBeTruthy()
   })
 
   it('keeps the Kanal when the sheet is put away — only «Abbrechen» drops it', () => {

@@ -25,8 +25,8 @@ import { Menu, Overlay, Popover } from '../lib/overlays'
 import type { TruppWatchSwitch } from '../lib/native/useTruppWatch'
 import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type SafetyActProps } from './AtemschutzNotfall'
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
-import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
-import { foreignContactAgo } from '../lib/contactEcho'
+import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
+import { askContactEcho } from '../lib/askContactEcho'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { isPresent } from '../lib/attendanceIntervals'
 import { ortOf } from '../lib/attendanceOrt'
@@ -48,6 +48,7 @@ import { truppOrderKey } from '../lib/useTruppActions'
 import s from './Atemschutz.module.css'
 import { readsStrip } from '../lib/laneVars'
 import { AuftragSheet, KanalSheet, PressureSheet, TruppSheet } from './TruppSheets'
+import { DueTruppRows } from './DueTrupps'
 import { ClockVal, RowEnter, TruppCard, TruppRow, TruppTicking } from './TruppCard'
 import { tabState, tierMark } from './truppCardText'
 import { notfallStrips } from '../lib/notfall'
@@ -874,31 +875,12 @@ export function AtemschutzView({
     }))
   }
 
-  /* ── A Kontakt another device confirmed a moment ago ASKS first (24.09.2026, D1 ⑧a) ──────────
-   * On 23.09. the iPad and the phone both answered T1 and the record got two contacts 21 s apart.
-   * The synced log says when the last confirmation was and whether this device wrote it
-   * (lib/contactEcho); a foreign one under 60 s old turns the tap into «Kontakt wurde vor 21 s
-   * schon bestätigt (anderes Gerät). Nochmals / OK». «OK» — and every way of dismissing the
-   * question — writes nothing. A second tap on the SAME device is unchanged (no question, the
-   * 4 s order freeze).
-   * ⚠️ On EVERY board — tablet grid, phone board and the handed-over Tafel (25.09.2026): it guards
-   * the ACT, not a layout, and the 23.09. case was an iPad and a phone. «OK» is the default
-   * (filled, focused — `ConfirmSpec · safeAnswer`): a reflex tap or an Enter writes nothing. */
+  // A Kontakt another device confirmed a moment ago asks first – on every board, the handed-over
+  // Tafel included (lib/askContactEcho).
   const contactTap = async (id: string): Promise<boolean> => {
     const t = trupps.find((x) => x.id === id)
-    const ago = t ? foreignContactAgo(t, serverNow()) : null
-    if (t && ago != null) {
-      /* Recognition over reading (owner review 26.09.2026): a TITLE that states the fact, one
-         short line for which crew and when, the verbs on the buttons. */
-      const again = await confirmDialog({
-        title: az.contactEchoTitle,
-        message: fillTemplate(az.contactEchoMsg, { name: typeof t.no === 'number' ? fillTemplate(az.contactEchoWho, { n: t.no }) : t.name, s: ago }),
-        confirmLabel: az.contactEchoAgain,
-        cancelLabel: az.contactEchoOk,
-        safeAnswer: 'cancel',
-      })
-      if (!again) return false
-    }
+    const go = t ? askContactEcho(t) : true
+    if (go !== true && !await go) return false
     freezeOrder()
     recordContact(id)
     return true
@@ -1432,40 +1414,13 @@ export function AtemschutzView({
   )})
   }
   const gridClass = cx(s.grid, wall && s.wallGrid)
-  /* ── The due clocks stay in view while a Trupp is being registered (24.09.2026, D1 ⑥) ──────────
-   * On 23.09. T4 and T5 were registered on a full-screen form while T3, T1 and T2 went überfällig
-   * one after the other behind it. On the phone board the form is a bottom sheet now, and ABOVE
-   * it stand the Trupps that are due or overdue — at most two, the most urgent first (the «Drin»
-   * order), each with its live clock and a live «Kontakt» that confirms without leaving the form.
-   * Nothing due ⇒ nothing pinned. After a tap the pinned set holds for the same 4 s the board's
-   * order does: the tapped row drops out of «due» the instant its clock resets, and the row below
-   * would otherwise slide up under the finger that is about to tap again. */
-  // …and the row just confirmed shows «✓ Bestätigt», disabled, for that hold (review 25.09.2026):
-  // it stays under the finger, and a second tap on it was a second Kontakt from the same device
-  const [pinHeld, setPinHeld] = useState<{ ids: string[]; done: string[] } | null>(null)
-  useEffect(() => {
-    if (!pinHeld) return
-    const h = window.setTimeout(() => setPinHeld(null), FREEZE_MS)
-    return () => window.clearTimeout(h)
-  }, [pinHeld])
-  const pinnedDue: Trupp[] = !phoneMode || !form ? []
-    : pinHeld ? pinHeld.ids.map((id) => trupps.find((t) => t.id === id)).filter((t): t is Trupp => !!t && truppInside(t))
-    : phoneIn.filter((t) => isAtemschutzTrupp(t) && sevOf(t.id) >= 1).slice(0, 2)
-  const pinnedRows = pinnedDue.length > 0 ? (
-    <div className={s.formPinned} role="region" aria-label={az.pinnedLabel} data-swipe-ignore="">
-      {pinnedDue.map((t) => (
-        <PinnedRow key={t.id} t={t} alarm={alarms.get(t.id)!} color={truppColors[t.id]}
-          confirmed={!!pinHeld?.done.includes(t.id)}
-          onContact={(id) => {
-            // marked at once (a double tap lands in the same frame), taken back if the double-contact
-            // question was answered «OK» and nothing was written
-            setPinHeld({ ids: pinnedDue.map((x) => x.id), done: [...(pinHeld?.done ?? []), id] })
-            void contactTap(id).then((ok) => {
-              if (!ok) setPinHeld((h) => (h ? { ...h, done: h.done.filter((x) => x !== id) } : h))
-            })
-          }} />
-      ))}
-    </div>
+  /* The due clocks stay in view while the form covers the board: at most two rows, the most urgent
+   * first, each with a live «Kontakt» (components/DueTrupps). On the phone board they stand in the
+   * bottom sheet's column, on a wider screen over the form's top edge. Not on the handed-over
+   * Tafel's phone board, whose form is full-screen. */
+  const pinnedRows = form && !(compact && lite) ? (
+    <DueTruppRows floating={!phoneMode} due={phoneIn.filter((t) => sevOf(t.id) >= 1)} trupps={trupps}
+      alarmOf={(t) => alarms.get(t.id)!} colors={truppColors} onContact={contactTap} />
   ) : null
 
   /* «Bestimmen» at the SICHERUNGSTRUPP head (24.09.2026, D1 ⑦; a section head like DRIN /
@@ -2523,50 +2478,4 @@ function fieldNow(t: Trupp, g: TruppFieldGroup): string {
     case 'kind': return isAtemschutzTrupp(t) ? az.kindAtemschutz : az.kindPlain
     case 'equipment': return truppEquipmentLabels(t.equipment).join(', ') || '–'
   }
-}
-
-/** A due or overdue Trupp pinned ABOVE the phone's Trupp form (24.09.2026, D1 ⑥): name and state,
- *  the live clock, and a worded «Kontakt» that confirms without leaving the form. ONE line, not
- *  the board row's two: the form needs the height, and these rows carry exactly one action. Not a
- *  button as a whole — opening a card from here would close the form over a half-typed Trupp. */
-function PinnedRow({ t, alarm, color, confirmed, onContact }: {
-  t: Trupp; alarm: TruppAlarm; color?: string
-  /** confirmed a moment ago on this form — the button says so and takes no second tap */
-  confirmed: boolean
-  onContact: (id: string) => void
-}) {
-  const az = appConfig.copy.atemschutz
-  const sev = alarm.sev
-  // ⚠️ Confirmed a moment ago, the row says only THAT (staging walk-through 25.09.2026): «✓
-  // Bestätigt» beside an amber «0:01 Kontakt fällig» — the tier the hold kept from before the
-  // tap — read as two answers at once. A pressure alarm is not answered by a Kontakt and stays.
-  const done = confirmed && alarm.reason !== 'pressure'
-  const word = done ? az.clockOk : alarm.reason === 'notfall' ? az.notfall.title : alarm.reason === 'pressure' ? az.clockAlarmPressure : sev >= 2 ? az.clockOverdue : az.clockWarn
-  // ⚠️ «Überfällig» / «Kontakt fällig» are not SHOWN (owner, 29.09.2026: «red is already pretty
-  // obvious» — the same call as the card's state line): the row's red or amber and its Kontakt say
-  // it; the word stays for a screen reader. «Alarmdruck» and «Bestätigt» stay: colour can't say those.
-  const tierOnly = !done && alarm.reason !== 'pressure' && alarm.reason !== 'notfall'
-  return (
-    <div className={cx(s.pinRow, done ? s.pinRowDone : sev >= 2 ? s.trowCrit : s.trowWarn)}>
-      <span className={s.pinName}>
-        {color && <span className={s.trowDot} style={{ color }} aria-hidden />}
-        <span className={s.pinNameTxt}>{t.name}</span>
-      </span>
-      <span className={s.pinTime}>
-        <span className={s.pinClock}><TruppTicking t={t} keyOf={(l) => fmtClock(l.sinceContactSec)}>{(l) => fmtClock(l.sinceContactSec)}</TruppTicking></span>
-        <span className={tierOnly ? 'sr-only' : s.pinState}>{word}</span>
-      </span>
-      {confirmed ? (
-        <button type="button" className={cx(s.kontaktBtn, s.pinKontakt, s.pinDone)} disabled
-          aria-label={`${az.contactDone}: ${t.name}`}>
-          <Icon id="check" /><span>{az.contactDone}</span>
-        </button>
-      ) : (
-        <button type="button" className={cx(s.kontaktBtn, s.pinKontakt, sev === 1 && s.kontaktWarn, sev >= 2 && s.kontaktCrit)}
-          onClick={() => onContact(t.id)} aria-label={`${az.actContact}: ${t.name}`}>
-          <Icon id="radio" /><span>{az.actContact}</span>
-        </button>
-      )}
-    </div>
-  )
 }

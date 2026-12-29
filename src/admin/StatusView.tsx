@@ -115,7 +115,9 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
   const heading = todos.length ? fillTemplate(todos.length === 1 ? C.oneOpen : C.manyOpen, { n: todos.length })
     : unread ? C.unread
       : first.length ? fillTemplate(first.length === 1 ? C.oneStep : C.manySteps, { n: first.length })
-        : C.allFine
+        // the works run; the title still counts what «later» lists below
+        : later.length ? fillTemplate(later.length === 1 ? C.fineOneOpen : C.fineManyOpen, { n: later.length })
+          : C.allFine
 
   const running = (['divera_alarms', 'divera_personnel', 'roster_snapshot', 'traccar'] as const).flatMap((id) => {
     const conn = system.connectors?.find((c) => c.id === id && c.configured)

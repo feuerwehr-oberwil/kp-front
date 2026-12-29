@@ -10,6 +10,7 @@ import type { Incident, MapCamera, WeatherData } from '../types'
 import { condition } from '../lib/weatherCondition'
 import { appConfig } from '../config/appConfig'
 import { useEinsatzuhr } from '../lib/einsatzuhr'
+import { surnameOf } from '../lib/personnel'
 import { useIsPhone } from '../lib/useIsPhone'
 import { PANEL_KEY } from '../lib/hotkeys'
 import { useHoldEntry } from '../lib/useHoldEntry'
@@ -388,7 +389,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
             : crit ? appConfig.copy.atemschutz.clockOverdue : appConfig.copy.atemschutz.clockWarn
           return (
             <button
-              className={`tb-az ${crit ? 'crit' : 'warn'}`}
+              className={`tb-az ${crit ? 'crit' : 'warn'}${u.reason === 'contact' ? ' contact' : ''}`}
               // the chip names ONE Trupp, so the tap lands on that Trupp's card
               onClick={() => onOpenAtemschutz?.(u.id)}
               title={appConfig.copy.atemschutz.chipHint}
@@ -396,12 +397,15 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
             >
               {/* the Manometer for the Alarmdruck (26.09.2026): the droplet it wore said water */}
               <Icon id={notfall ? 'warn' : lowPressure ? 'manometer' : 'gauge'} />
-              <span className="tb-az-name">{notfall ? `${appConfig.copy.atemschutz.notfall.title} · ${u.name}` : u.name}</span>
+              {/* a phone has room for the surname, over the time: who to call, and for how long */}
+              <span className="tb-az-txt">
+              <span className="tb-az-name">{isPhone ? surnameOf(u.name) : notfall ? `${appConfig.copy.atemschutz.notfall.title} · ${u.name}` : u.name}</span>
               {/* the clock ticks in its own leaf — the alarm state object stays reference-stable
                   between tier/Trupp transitions (App must not re-render per second), and the bar
                   does not either. A pressure alarm has no clock to tick: it shows the number. */}
               <span className="tb-az-clock">
                 {lowPressure ? `${u.bar} bar` : <SecondsSince since={u.contactAt} format={fmtClock} />}
+              </span>
               </span>
             </button>
           )
