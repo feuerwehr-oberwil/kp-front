@@ -64,7 +64,7 @@ describe('the standing waiting screen', () => {
   it('asks for the Einsatz at once when an alarm comes in, and shows the alarm until there is one', async () => {
     vi.mocked(fetchMonitor).mockResolvedValue({ ...nothing, alarms: [{
       id: 'a', title: 'Brand mittel', address: null, text: null, lat: null, lng: null, alarmed_at: new Date().toISOString(),
-      is_exercise: false, coming: null, not_coming: null, categories: [], route: null,
+      is_exercise: false, coming: null, not_coming: null, categories: [], route: null, vehicles: [], hydrants: [],
     }] })
     vi.mocked(exchangeTerminalSession).mockClear()
     render(<StandingApp token={null} />)

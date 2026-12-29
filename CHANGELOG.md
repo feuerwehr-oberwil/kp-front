@@ -35,6 +35,12 @@ so this file – not the log – is the record of what shipped up to that point.
 - **KP Alarm can say who comes, and ring the crew by hand.** A station with its own alarm server enters its address
   and key under Verbindungen. «Anrückend» then shows the answers of KP Alarm with the alarm groups and the one to
   call next, and the menu gets «Mannschaft alarmieren». Off until both are set ([`docs/alarm-server.md`](docs/alarm-server.md)).
+- **The wall monitor follows the alarm.** The street and the marching order are the largest things on it. Once the
+  first vehicle has left, every vehicle has a line: left, on scene, back, at the station, or not known. A close-up
+  beside the route shows the houses and the hydrants around the Einsatzort.
+- **Three or more open Einsätze are a list with a map on the wall monitor.** Each place shows who is there, or who goes.
+- **The waiting wall monitor shows what matters now:** a Termin from two hours before it starts, strong wind in the
+  next 24 hours, and from 23:00 to 06:00 a dark screen with the clock.
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
   set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
 - **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,
@@ -46,6 +52,12 @@ so this file – not the log – is the record of what shipped up to that point.
   the station setting `map.geocoder.defaultLocality`). The Kommandant's line gets the place only
   («Oberwil, ____») – he may sign days later. A reprint on another day does not break an
   on-screen signature.
+
+### Fixed
+
+- **The wall monitor no longer shows old answers as current.** When the alerting system stops answering during an
+  alarm, a bar says since when, and the number of people who are coming is gone. An order of one vehicle is
+  shown as an order too.
 
 ### Changed
 
