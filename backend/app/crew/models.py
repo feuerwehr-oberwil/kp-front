@@ -5,12 +5,18 @@ A member is a ``personnel`` row, never a ``users`` row: nothing here gives an op
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, String, Text, delete, func, inspect
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
+
+if TYPE_CHECKING:
+    from sqlalchemy import Connection
+
+    from ..models import Personnel
 
 
 def _person_fk() -> ForeignKey:
@@ -174,3 +180,16 @@ class CrewAbsence(Base):
     person_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _person_fk(), nullable=False, index=True)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+#: What signs a person in or reads their data without a session. It ends with a lost phone too.
+PERSONAL_SECRETS = (CrewInvite,)
+
+
+def sign_out_who_left(_mapper: Any, connection: "Connection", person: "Personnel") -> None:
+    """End a person's sessions, phones and links in the same transaction that takes them off the
+    roster, whoever writes it. So somebody who comes back needs a new invitation. Registered on
+    ``Personnel`` in ``app.models``."""
+    if not person.is_active and inspect(person).attrs.is_active.history.has_changes():
+        for table in (CrewSession, *PERSONAL_SECRETS):
+            connection.execute(delete(table).where(table.person_id == person.id))

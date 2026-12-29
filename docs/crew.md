@@ -24,8 +24,9 @@ Rules that must hold:
   `/api/crew` is covered without further work.
 - ⚠️ **A member reads only what is theirs.** An id from the path is always looked up together with
   the person of the session. What does not belong to them answers 404, like what does not exist.
-- **Who leaves the roster is out with the next request.** The scheduler then removes the session, the
-  phones and open links, so somebody who comes back needs a new invitation.
+- **Who leaves the roster is out at once.** The write that takes them off the roster also removes their
+  sessions, phones and open links, whoever makes it (`crew/models.py` · `sign_out_who_left`). Somebody
+  who comes back needs a new invitation.
 - Links, push tokens, text keys and e-mail addresses never reach a log. Links and sessions are stored
   as hashes.
 - A page or app that uses a crew session sends `X-Incident-Link: off`, as the app does. Without it a
@@ -53,7 +54,11 @@ the phone (base64); the sender encrypts the alarm text with it, so the push serv
 that notifications are allowed and loud.
 
 A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
-with the same push token, i.e. as the phone itself.
+with the same push token, i.e. as the phone itself. The token is a sound proof because nobody gets to see
+it: no answer to a member or an operator contains it, no log does, and only the sender reads it.
+
+A phone counts while its session is good. When the session ran out or was ended, the phone is not in the
+directory and not in the operator's list.
 
 ## Alarms and answers
 
@@ -112,7 +117,8 @@ watching sends `available: true` once more, so that its last «out» does not st
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
-at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`, `generated_at`, `provider`,
+at the roster's interval (`roster.snapshotIntervalMin`). ⚠️ Only from the folder of the index: a
+redirect to another address or folder is refused. Each file has `schema`, `generated_at`, `provider`,
 `complete: true` and `count`. People are named by the `external_id` of the roster file.
 
 - `groups`, `groups-snapshot/1`: `groups: [{key, name, short?, codes, kind, members}]`. `codes` are the
@@ -121,14 +127,20 @@ at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`,
 - `contacts`, `contacts-snapshot/1`: `people: [{external_id, email}]`, only for the invitation.
 
 A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
-one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or empty a group, is
-held. The last good file stays in both cases. `GET /api/crew/sync` says what happened,
+one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
+held. A group is taken away when the file does not name it, or when none of its members is on the roster any
+more (another publisher, other ids). The last good file stays in both cases. `GET /api/crew/sync` says what happened,
 `POST /api/crew/sync {force: true}` takes a held file.
 
 ## For the operator
 
 `GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
+
+A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs this phone out,
+`DELETE /api/crew/members/{person_id}/phones` everything the member is signed in on. The session, the push
+token and the text key are gone at once, and so is an invitation nobody used yet. The sender stops ringing the
+phone when it next reads the directory.
 
 ## For the sender
 

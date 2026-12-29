@@ -119,7 +119,7 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
         for person_id in group.members:
             in_groups[person_id].append(group.key)
     phones: dict[uuid.UUID, list[CrewDevice]] = defaultdict(list)
-    for device in (await db.execute(select(CrewDevice).order_by(CrewDevice.created_at))).scalars():
+    for device in (await db.execute(people.live_phones())).scalars():
         phones[device.person_id].append(device)
     seen = dict(
         (
@@ -174,13 +174,27 @@ async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db
     await db.execute(stmt.on_conflict_do_update(index_elements=["person_id"], set_={"rings": body.rings}))
 
 
+@router.delete("/members/{person_id}/phones", status_code=status.HTTP_204_NO_CONTENT)
+async def end_all_phones(person_id: uuid.UUID, _op: Operator, db: Db) -> None:
+    """Sign this member out everywhere. They need a new invitation."""
+    await _person_on_roster(db, person_id)
+    await people.end_phones(db, person_id)
+
+
+@router.delete("/members/{person_id}/phones/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def end_one_phone(person_id: uuid.UUID, device_id: DeviceId, _op: Operator, db: Db) -> None:
+    """A lost phone: it stops ringing and is signed out. The member's other phones stay."""
+    if not await people.end_phones(db, person_id, device_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gerät nicht gefunden")
+
+
 @router.post("/invites", response_model=list[InviteOut])
 async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
     """Make personal links and send them where the station has a mail way (crew/mail)."""
     if body.person_id is not None:
         who = [await _person_on_roster(db, body.person_id)]
     else:
-        with_phone = select(CrewDevice.person_id)
+        with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
         who = list(
             (
                 await db.execute(

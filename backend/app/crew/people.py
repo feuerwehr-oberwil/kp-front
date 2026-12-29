@@ -2,14 +2,15 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import execute_dml
-from ..models import Personnel, PersonnelExternalIdentity
+from ..models import Personnel
 from . import snapshots
-from .models import CrewDevice, CrewInvite, CrewSession
+from .models import PERSONAL_SECRETS, CrewDevice, CrewSession
 
 #: The group whose members may write messages.
 OFFICERS_KEY = "officers"
@@ -30,21 +31,11 @@ class CrewGroup:
         return self.kind == "function" and self.key == OFFICERS_KEY
 
 
-async def by_external_id(db: AsyncSession, provider: str) -> dict[str, uuid.UUID]:
-    """The active people one publisher knows, by its own id."""
-    rows = await db.execute(
-        select(PersonnelExternalIdentity.external_id, Personnel.id)
-        .join(Personnel, Personnel.id == PersonnelExternalIdentity.personnel_id)
-        .where(PersonnelExternalIdentity.provider == provider, Personnel.is_active.is_(True))
-    )
-    return dict(rows.tuples().all())
-
-
 async def groups(db: AsyncSession) -> list[CrewGroup]:
     row = await snapshots.stored(db, "groups")
     if row is None:
         return []
-    people = await by_external_id(db, row.provider)
+    people = await snapshots.by_external_id(db, row.provider)
     return [
         CrewGroup(
             key=g["key"],
@@ -63,7 +54,7 @@ async def emails(db: AsyncSession) -> dict[uuid.UUID, str]:
     row = await snapshots.stored(db, "contacts")
     if row is None:
         return {}
-    people = await by_external_id(db, row.provider)
+    people = await snapshots.by_external_id(db, row.provider)
     return {people[p["external_id"]]: p["email"] for p in row.doc["people"] if p["external_id"] in people}
 
 
@@ -72,14 +63,47 @@ def phone_rings(device: CrewDevice) -> bool:
     return bool(device.push_token and device.checks.get("notifications") and device.checks.get("loud"))
 
 
-async def sign_out_left(db: AsyncSession) -> None:
-    """Remove the sessions, phones and open links of people who left the roster.
+def live_phones() -> Select[tuple[CrewDevice]]:
+    """The phones whose session is still good. A phone without one shows its member nothing."""
+    return (
+        select(CrewDevice)
+        .join(CrewSession, CrewSession.id == CrewDevice.session_id)
+        .where(CrewSession.expires_at > datetime.now(UTC))
+        .order_by(CrewDevice.created_at)
+    )
 
-    ``auth.get_member`` refuses them at once; this makes it final, so a person who comes back needs a
-    new invitation. The caller commits.
+
+async def end_phones(db: AsyncSession, person_id: uuid.UUID, device_id: str | None = None) -> bool:
+    """End one phone of this person, or everything they are signed in on: the session with its push
+    token and text key. The rest that a lost phone may hold goes in both cases (``PERSONAL_SECRETS``).
+    False = this person has no such phone.
     """
+    sessions = delete(CrewSession).where(CrewSession.person_id == person_id)
+    if device_id is not None:
+        phone = select(CrewDevice.session_id).where(CrewDevice.id == device_id, CrewDevice.person_id == person_id)
+        sessions = sessions.where(CrewSession.id.in_(phone.scalar_subquery()))
+    done = await execute_dml(db, sessions.execution_options(synchronize_session=False))
+    if device_id is not None and not done.rowcount:
+        return False
+    for table in PERSONAL_SECRETS:
+        await execute_dml(
+            db, delete(table).where(table.person_id == person_id).execution_options(synchronize_session=False)
+        )
+    return True
+
+
+async def clean_up(db: AsyncSession) -> None:
+    """Remove the sessions that ran out, with their phones. For who left the roster it repeats what
+    their change already did (crew/models · ``sign_out_who_left``). The caller commits.
+    """
+    await execute_dml(
+        db,
+        delete(CrewSession)
+        .where(CrewSession.expires_at <= datetime.now(UTC))
+        .execution_options(synchronize_session=False),
+    )
     left = select(Personnel.id).where(Personnel.is_active.is_(False)).scalar_subquery()
-    for table in (CrewSession, CrewInvite):
+    for table in (CrewSession, *PERSONAL_SECRETS):
         await execute_dml(
             db, delete(table).where(table.person_id.in_(left)).execution_options(synchronize_session=False)
         )
