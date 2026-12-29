@@ -50,7 +50,7 @@ export const crewMe = (more: Partial<Me> = {}): Me => ({
   person: { id: '00000000-0000-4000-8000-000000000001', name: 'Brunner Luca' },
   groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', kind: 'alarm' }],
   officer: false, rings: true, has_calendar: false, home_area_version: HOME.version, alarms_open: [], status: OUR_STATUS,
-  devices: [{ id: 'stand-in-phone', platform: 'android', app_version: '0.14.0', checks: { notifications: true, loud: true, battery: true, location: true }, rings: true, muted: false, last_seen_at: at(-2) }],
+  devices: [{ id: 'stand-in-phone', platform: 'android', app_version: '0.14.0', checks: { notifications: true, loud: true, battery: true, location: true }, registered: true, rings: true, muted: false, last_seen_at: at(-2) }],
   next_events: [
     event(1, 1, 'Übung Atemschutz'),
     event(2, 9, 'Fahrschule', { note: 'Du fährst das TLF um 20:15', text: 'Treffpunkt vor der Halle. Führerausweis mitnehmen.', attachments: ['Route.pdf'] }),

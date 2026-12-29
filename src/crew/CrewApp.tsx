@@ -1,7 +1,7 @@
 // The member's part on their own phone (docs/crew.md): an alarm that waits for an answer first,
 // whatever was open, otherwise «Meine Seite» and what hangs on it. One screen at a time; the state
 // is ./store. A chunk of its own, no tablet loads it.
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import { Splash } from '../components/Splash'
 import { deploymentDefaultCenter } from '../lib/deploymentConfig'
 import { crewPhone } from '../lib/native/crewPhone'
@@ -24,6 +24,7 @@ import { MessagesScreen } from './Messages'
 import { PeopleScreen } from './People'
 import { SettingsScreen } from './Settings'
 import { Setup } from './Setup'
+import { incomingInvite, onInvite, opensMessages, setInvite } from './start'
 import { createCrewStore } from './store'
 
 const AreaEditor = lazy(() => import('./AreaEditor'))
@@ -51,8 +52,10 @@ export default function CrewApp() {
 const POLL = { alarm: 10_000, quiet: 60_000 }
 
 function Screens() {
-  const { state, store } = useCrew()
-  const [page, setPage] = useState<Page>('home')
+  const { state, store, phone } = useCrew()
+  const [page, setPage] = useState<Page>(() => (opensMessages() ? 'messages' : 'home'))
+  /** of a personal link: it comes before everything else, whoever is signed in */
+  const invite = useSyncExternalStore(onInvite, incomingInvite)
   /** the alarm somebody looks at, and the ones they put aside without an answer */
   const [looking, setLooking] = useState<string | null>(null)
   const [aside, setAside] = useState<readonly string[]>([])
@@ -64,20 +67,17 @@ function Screens() {
 
   const waiting = asking(alarms, now)
   const looked = alarms.find((a) => a.id === looking)
-  // The phone says that an alarm came or was tapped. It takes the screen, except from an alarm that
-  // still waits for its answer; that one shows it as «Weiterer Alarm».
+  // The phone says that an alarm came or was tapped, or a message (id null). An alarm that still waits for its
+  // answer keeps the screen: another one stands above it as «Weiterer Alarm», the messages wait under it.
   if (called && called.n !== heard) {
     setHeard(called.n)
-    const busy = looked && looked.id !== called.id && waiting.includes(looked)
-    if (!busy) {
-      if (called.id && alarms.some((a) => a.id === called.id)) setLooking(called.id)
-      // ⚠️ the id of a message push is the sender's own (docs/crew.md): what is no alarm here is one
-      else { setLooking(null); setPage('messages') }
-    }
+    if (called.id === null) setPage('messages')
+    if (!looked || !waiting.includes(looked)) setLooking(called.id)
   }
   const alarm = looked ?? waiting.find((a) => !aside.includes(a.id))
+  if (alarm && !looked && (called?.n ?? 0) === heard) setLooking(alarm.id)
 
-  useResumingPoll(state.ready && !state.out, async () => { await Promise.all([store.refresh(), einsatz.reload()]) }, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
+  useResumingPoll(state.ready && (!state.out || state.ending), async () => { await Promise.all([store.refresh(), einsatz.reload()]) }, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
   const closeArea = () => { setDrawn(false); setPage('settings') }
   const leave = async () => {
     if (alarm) { setAside((old) => [...old, alarm.id]); setLooking(null); return }
@@ -89,7 +89,7 @@ function Screens() {
   useScreenBack(alarm || page !== 'home' ? () => void leave() : undefined)
 
   if (!state.ready) return <Splash />
-  if (!state.me && !alarm) return <Door onIn={() => setPage('setup')} />
+  if (invite || (!state.me && !alarm)) return <Door invite={invite} onInvite={setInvite} onIn={() => setPage(phone ? 'setup' : 'home')} />
   const Screen = page === 'home' || page === 'settings' || page === 'area' || page === 'setup' || !state.me ? null
     : { events: EventsScreen, messages: MessagesScreen, people: PeopleScreen }[page]
   return (

@@ -60,6 +60,7 @@ export function AlarmScreen({ alarm, other, onOther, onBack, onAnswer }: {
           {alarm.test && open && <p className={s.lead}>{C.testText}</p>}
         </div>
         {!open && <p className={s.note} role="status">{alarm.closed ? C.closedText : C.overText}</p>}
+        {alarm.refused && <p className={cx(s.note, 'form-warn')} role="alert">{open ? C.refused : C.refusedOver}</p>}
         {alarm.place && (
           <div className={cx(s.place, names && s.placeSmall)}>
             <Suspense><PlaceMap at={alarm.place} /></Suspense>

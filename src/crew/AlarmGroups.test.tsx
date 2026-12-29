@@ -8,7 +8,7 @@ import { CrewContext, type Crew } from './context'
 
 const alarm: CrewAlarm = {
   id: 'a', test: false, title: 'Brand', address: '', text: '', place: null, groups: ['Alarmgruppe 1'], at: new Date().toISOString(), closed: false,
-  answer: 'coming', unsent: false, counts: { coming: 1, not_coming: 0, open: 4 }, coming: null, alarmGroups: null, nextGroup: null,
+  answer: 'coming', unsent: false, refused: false, received: null, counts: { coming: 1, not_coming: 0, open: 4 }, coming: null, alarmGroups: null, nextGroup: null,
 }
 const alarmGroups = [
   { key: 'g1', name: 'Alarmgruppe 1', short: null, available: 3, total: 5, alarmed: true }, { key: 'g2', name: 'Alarmgruppe 2', short: null, available: 2, total: 2, alarmed: false },
