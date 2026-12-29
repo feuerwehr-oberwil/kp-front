@@ -321,9 +321,14 @@ a member signed in. Every other device opens the Einsätze as before.
   shows as given: the screen says so, and an alarm that runs asks again.
 - **An unanswered alarm keeps the screen.** Another one stands above it as «Weiterer Alarm».
 - ⚠️ **Everything kept belongs to one sign-in** (`start.ts · SIGN_IN`, the same for every tab). A tab that finds another
-  one drops what it holds. A waiting answer goes out only after `/me` said that the same member is still signed in.
-- **A new sign-in** (`store.ts · signIn`): the phone lets go first, and without that no invite is used. When the invite fails, `/me`
-  decides whose phone it is; only the confirmed member before gets their switch and area back.
+  one drops what it holds, and an error counts only for the sign-in that asked.
+- **A browser's waiting answers belong to the member**, one storage entry each: only the one the station took goes. They go
+  out after `/me` named that member, also after a new sign-in or a 401, and end with «Abmelden» or another member's sign-in.
+- **A new sign-in** (`store.ts · signIn`) first tries for 8 seconds to send what waits, and asks the member when something is left:
+  the phone's queue does not outlive it. Then the phone lets go, and without that no invite is used. When the invite fails,
+  `/me` decides whose phone it is; only the confirmed member before gets their switch and area back.
+- ⚠️ **One request at a time opens or ends a session**, over all tabs (a Web Lock): `DELETE /api/crew/session` ends the
+  session of its cookie, so it may never leave after a new sign-in.
 - **Signing out counts at once on the phone**, also without a network. The station and the phone's part hear it as soon as
   they can, and until then nobody can sign in.
 - **A 401 ends the member's part on this phone**: what the page kept goes, and `stop()` clears the

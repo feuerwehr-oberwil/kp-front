@@ -1,23 +1,33 @@
 // What the member's part knows, in one place outside React: the phone's word first (at once,
 // without the station), then the station's. Kept on the device, so the page opens without a network
 // and says how old it is.
-// ⚠️ All of it belongs to one sign-in (./start · SIGN_IN). A tab that finds another one drops what it
-// holds, and an answer goes out only after the station said that the same member is still signed in.
+// ⚠️ All of it belongs to one sign-in (./start · SIGN_IN), and a tab that finds another one drops what it
+// holds. A browser's waiting answers belong to the member instead: they stay over a new sign-in of the same
+// one, and go out only after the station said that this member is signed in.
 import { ApiError, isRefusedStatus } from '../lib/api'
-import { idbDel, idbGet, idbSet } from '../lib/idb'
+import { idbDel, idbGet, idbKeys, idbSet } from '../lib/idb'
 import { newId } from '../lib/ids'
 import type { CrewAnswer, CrewPhoneAlarm, CrewPhonePlugin, CrewPhoneState } from '../lib/native/crewPhone'
 import { serverNow, serverNowIso } from '../lib/serverClock'
+import { withTimeout } from '../lib/withTimeout'
 import { mergeAlarms, type CrewAlarm, type PendingAnswer } from './alarms'
 import type { CrewApi, CrewStatus, Me, ServerAlarm } from './api'
 import { forgetArea, readArea, watched } from './myArea'
 import { CHANGING, ENDING, isMemberPhone, setSignInMark, SIGN_IN, signInMark } from './start'
 
 const KEPT = 'crew.kept'
-const PENDING = 'crew.pending'
+/** One entry per answer, so that two tabs never write over each other's. */
+const PENDING = 'crew.pending.'
+const entry = (person: string, { alarmId, at }: PendingAnswer) => `${PENDING}${person}.${alarmId}.${at}`
+
+/** How long the phone's part may take to say how it is. */
+const PHONE_MS = 3_000
+/** How long a new sign-in waits for the answers of before. */
+const LAST_TRY_MS = 8_000
+/** One request at a time that opens or ends a session, over all tabs. */
+const SESSION_LOCK = 'kp-crew-session'
 
 interface Kept { signIn: string; me: Me; alarms: ServerAlarm[]; at: number }
-interface Waiting { signIn: string; answers: PendingAnswer[] }
 
 /** The station calls the answer itself wrong. A 404 can mean «not yet»: the push was faster than the station. */
 const isRefusal = (e: unknown) => e instanceof ApiError && [400, 409, 422].includes(e.status)
@@ -52,6 +62,8 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   /** Answers this page gave that the station does not show yet. In a browser they are the queue; beside
    *  a phone they only hold the screen until the phone's queue is through. */
   let pending: PendingAnswer[] = []
+  /** those of them that the device does not hold (yet) */
+  const unkept = new Set<PendingAnswer>()
   /** ids of the alarms whose last answer the station refused */
   let refusedAnswers: string[] = []
   /** the sign-in that everything above belongs to */
@@ -74,13 +86,37 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   const ours = () => signInMark() === mark
   const sign = (as: string | null) => { mark = as; setSignInMark(as) }
   const keep = () => (state.me && mark && ours() ? idbSet(KEPT, { signIn: mark, me: state.me, alarms: server, at: state.at } satisfies Kept) : undefined)
-  const keepPending = () => idbSet(PENDING, { signIn: mark ?? '', answers: pending } satisfies Waiting)
 
-  /** The phone's own word. A part that fails leaves the page with the station's. */
+  /** The queue as the device has it, also what another tab put there. The last word per alarm counts. */
+  async function readQueue(person: string) {
+    const mine = session
+    const keys = await idbKeys(`${PENDING}${person}.`)
+    if (!keys.ok || !keys.value) return
+    const found = await Promise.all(keys.value.map(async (key) => pending.find((p) => entry(person, p) === key) ?? idbGet<PendingAnswer>(key)))
+    if (mine !== session) return
+    const all = [...found.filter((p) => p !== null), ...pending.filter((p) => unkept.has(p))].sort((a, b) => (a.at < b.at ? 1 : -1))
+    pending = all.filter((p, i) => all.findIndex((q) => q.alarmId === p.alarmId) === i)
+    await Promise.all(all.filter((p) => !pending.includes(p)).map((p) => idbDel(entry(person, p))))
+  }
+  /** `but`: the member whose answers stay. */
+  async function dropQueue(but?: string) {
+    const keys = await idbKeys(PENDING)
+    if (keys.ok) await Promise.all((keys.value ?? []).filter((key) => !but || !key.startsWith(`${PENDING}${but}.`)).map(idbDel))
+  }
+
+  let line: Promise<unknown> = Promise.resolve()
+  function alone<T>(run: () => Promise<T>): Promise<T> {
+    if ('locks' in navigator) return navigator.locks.request(SESSION_LOCK, run)
+    const next = line.then(run)
+    line = next.catch(() => undefined)
+    return next
+  }
+
+  /** The phone's own word. A part that fails or hangs leaves the page with the station's. */
   async function askPhone() {
     if (!phone || state.ending) return
     const mine = session
-    const [now, list] = await Promise.all([phone.state().catch(() => null), phone.alarms().catch(() => null)])
+    const [now, list] = await Promise.all([withTimeout(phone.state(), PHONE_MS).catch(() => null), withTimeout(phone.alarms(), PHONE_MS).catch(() => null)])
     if (mine !== session) return
     if (list) onPhone = list.alarms
     set({ phone: now ?? state.phone, phoneRead: !!now })
@@ -96,20 +132,27 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   function empty(then: Partial<CrewState>) {
     session++
     server = []; onPhone = []; pending = []; refusedAnswers = []
+    unkept.clear()
     told = false; owed = null
     set({ ...EMPTY, ready: true, ...then })
   }
-  const wipe = () => Promise.all([idbDel(KEPT), idbDel(PENDING), forgetArea()])
+  const wipe = () => Promise.all([idbDel(KEPT), forgetArea()])
 
-  /** The member is out, on this device at once. `known`: the station said so itself. */
+  /** The member is out, on this device at once. `known`: the station said so itself; then a browser keeps the
+   *  answers that wait, for a new sign-in of the same member. */
   async function end(known: boolean) {
     sign(ENDING)
     empty({ out: true, ending: true })
-    await wipe()
+    await Promise.all([wipe(), !known && dropQueue()])
     await settleEnd(known)
   }
-  /** False = the phone's part or the station has not taken the sign-out yet. */
-  async function settleEnd(known = false): Promise<boolean> {
+  let settling: Promise<boolean> | null = null
+  const settleEnd = (known = false) => (settling ??= alone(() => settle(known)).finally(() => { settling = null }))
+  /** ⚠️ Only under the lock: the request that ends the session names it by its cookie alone, so no new
+   *  sign-in may come before it. False = the phone's part or the station has not taken the sign-out yet. */
+  async function settle(known = false): Promise<boolean> {
+    if (!state.ending) return true
+    if (!ours()) return false
     const mine = session
     try {
       await phone?.stop()
@@ -145,16 +188,35 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     set({})
   }
 
-  async function sendPending() {
+  async function sendPending(person: string) {
     const mine = session
     for (const p of [...pending]) {
       const done = await api.answer(p.alarmId, { answer: p.answer, at: p.at }).catch((e: unknown) => (isRefusal(e) ? null : undefined))
       if (mine !== session || !ours()) return
-      if (done === undefined || !pending.includes(p)) continue
+      if (done === undefined) continue
+      unkept.delete(p)
+      await idbDel(entry(person, p))
+      if (mine !== session) return
+      if (!pending.includes(p)) continue
       if (done) { server = [done, ...server.filter((a) => a.id !== done.id)]; pending = pending.filter((x) => x !== p) }
       else refuse(p.alarmId)
     }
-    await keepPending()
+  }
+
+  /** The invite of a new sign-in waits for this: how many answers the station has not taken after one more try. */
+  async function lastTry(): Promise<number> {
+    if (phone) {
+      await askPhone()
+      if (!state.phone?.waiting) return 0
+      // it sends the phone's whole queue too
+      await withTimeout(phone.register(), LAST_TRY_MS).catch(() => undefined)
+      await askPhone()
+      return state.phone?.waiting ?? 0
+    }
+    const left = async () => { const keys = await idbKeys(PENDING); return Math.max((keys.ok && keys.value?.length) || 0, unkept.size) }
+    if (!await left()) return 0
+    if (state.me) await withTimeout(refresh(), LAST_TRY_MS).catch(() => undefined)
+    return left()
   }
 
   async function refresh(): Promise<void> {
@@ -166,8 +228,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     const mine = session
     try {
       if (phone && !state.phone?.waiting) pending = []
-      const sends = !phone && pending.length > 0
-      const [me, first] = await Promise.all([api.me(), sends ? null : api.alarms()])
+      let [me, alarms] = await Promise.all([api.me(), api.alarms()])
       if (mine !== session || !ours()) return
       if (state.me && state.me.person.id !== me.person.id) {
         // another member has the session by now: nothing kept here is theirs
@@ -176,28 +237,34 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
         empty({})
         return await refresh()
       }
-      if (sends) await sendPending()
-      const alarms = first ?? await api.alarms()
+      if (!phone) {
+        if (!state.me) await dropQueue(me.person.id)
+        await readQueue(me.person.id)
+        if (mine !== session || !ours()) return
+        if (pending.length) { await sendPending(me.person.id); alarms = await api.alarms() }
+      }
       if (mine !== session || !ours()) return
       if (!isMemberPhone()) sign(newId('signin'))
       server = alarms
       set({ me, at: serverNow(), reached: true })
+      looked()
       await keep()
       if (owed) await takeUp(owed).catch(() => undefined)
       // not waited for: it may take a while, and an alarm must show at once
       else if (phone && !told) { told = true; void phone.register().then(askPhone, () => { told = false }) }
-    } catch (e) { if (mine === session) await refused(e) }
+    } catch (e) { if (mine === session && ours()) await refused(e) }
   }
 
   async function start() {
     mark = signInMark()
     if (mark === ENDING) return set({ ready: true, out: true, ending: true })
     const mine = session
-    const [kept, left] = await Promise.all([idbGet<Kept>(KEPT), idbGet<Waiting>(PENDING)])
+    const kept = await idbGet<Kept>(KEPT)
     if (mine !== session) return
     if (mark && kept?.signIn === mark) {
       server = kept.alarms
-      pending = left?.signIn === mark ? left.answers : []
+      if (!phone) await readQueue(kept.me.person.id)
+      if (mine !== session) return
       set({ me: kept.me, at: kept.at })
     }
     await askPhone()
@@ -206,7 +273,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
 
   let started: Promise<void> | null = null
   let looked: () => void
-  /** the first round is over, whatever it brought */
+  /** the station gave its alarms for the first time */
   const asked = new Promise<void>((done) => { looked = done })
   const call = (id: string | null) => askPhone().then(() => { set({ called: { id, n: (state.called?.n ?? 0) + 1 } }); return refresh() })
   if (phone) {
@@ -226,23 +293,32 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     },
     /** After it the page has what the phone and the device know. */
     ready: () => (started ??= start()),
-    /** After it the station was asked once as well. */
+    /** After it the station has said once which alarms there are. An error does not count. */
     asked: () => asked,
     /** One round: the phone, then the station. `useResumingPoll` runs it. */
-    refresh: async () => { await (started ??= start()); await refresh().finally(looked) },
-    async signIn(invite: string) {
+    refresh: async () => { await (started ??= start()); await refresh() },
+    /** 0 = signed in. Else so many answers of before wait for the station: nothing happened yet, and `anyway` says
+     *  that the member accepts their loss. */
+    async signIn(invite: string, anyway = false): Promise<number> {
       await (started ??= start())
-      if (state.ending && !await settleEnd()) throw new ApiError(0, '')
-      const before = isMemberPhone() ? { mark, phone: state.phone, person: state.me?.person.id } : null
-      session++
-      signing = true
-      sign(CHANGING)
+      const left = anyway ? 0 : await lastTry()
+      if (left) return left
+      let before = null as { mark: string | null; phone: CrewPhoneState | null; person?: string } | null
       try {
-        // ⚠️ the phone lets go of whoever was signed in before the new session is there: with the new
-        // cookie it would send their answers and their area in the name of the new member
-        await phone?.stop()
-        await api.signIn(invite)
+        await alone(async () => {
+          if (!ours()) await follow()
+          if (state.ending && !await settle()) throw new ApiError(0, '')
+          if (isMemberPhone()) before = { mark, phone: state.phone, person: state.me?.person.id }
+          session++
+          signing = true
+          sign(CHANGING)
+          // ⚠️ the phone lets go of whoever was signed in before the new session is there: with the new
+          // cookie it would send their answers and their area in the name of the new member
+          await phone?.stop()
+          await api.signIn(invite)
+        })
       } catch (e) {
+        if (!signing) throw e
         signing = false
         sign(before?.mark ?? null)
         owed = before?.phone ?? null
@@ -250,7 +326,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
         // the station may have taken it although its answer got lost: it says whose phone this is now
         set({ out: false })
         await refresh()
-        if (state.me && state.me.person.id !== before?.person) return
+        if (state.me && state.me.person.id !== before?.person) return 0
         throw e
       }
       await wipe()
@@ -259,17 +335,23 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       empty({})
       await phone?.register().then(() => { told = true }, () => undefined)
       await refresh()
+      return 0
     },
     /** At once here, also without a network; the station hears it as soon as it can. */
     signOut: () => end(false),
     /** Shown at once. It goes out through the phone's queue, in a browser through ours. */
     async answer(alarmId: string, answer: CrewAnswer) {
-      const at = serverNowIso(), mine = session
-      pending = [...pending.filter((p) => p.alarmId !== alarmId), { alarmId, answer, at }]
+      const at = serverNowIso(), mine = session, given: PendingAnswer = { alarmId, answer, at }
+      const older = pending.filter((p) => p.alarmId === alarmId && p.at !== at)
+      pending = [...pending.filter((p) => p.alarmId !== alarmId), given]
       refusedAnswers = refusedAnswers.filter((id) => id !== alarmId)
+      if (!phone) unkept.add(given)
       set({})
-      if (!phone) await keepPending()
-      else {
+      if (!phone) {
+        const person = state.me?.person.id ?? ''
+        if (await idbSet(entry(person, given), given)) unkept.delete(given)
+        await Promise.all(older.map((p) => idbDel(entry(person, p))))
+      } else {
         const said = await phone.answer({ alarmId, answer, at }).catch((e: unknown) => {
           // the phone did not even keep it: the question stands again
           if (mine === session) { pending = pending.filter((p) => p.at !== at); set({}) }

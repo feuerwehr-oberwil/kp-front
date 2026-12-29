@@ -8,8 +8,9 @@ import { appConfig } from '../config/appConfig'
 import { crewText } from '../config/copy/crew'
 import { ApiError, isRefusedStatus } from '../lib/api'
 import { deploymentLogo, deploymentName } from '../lib/deploymentConfig'
+import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { toast } from '../lib/ui'
+import { confirmDialog, toast } from '../lib/ui'
 import { STORE_PAGE as APPLE_PAGE } from '../native/storePage'
 import { STORE_PAGE as ANDROID_PAGE } from '../native/android/storePage'
 import { attempt, useCrew } from './context'
@@ -43,7 +44,11 @@ export function Door({ invite, onInvite, onIn }: { invite: string; onInvite: (in
     setBusy(true)
     setProblem('')
     try {
-      await store.signIn(invite)
+      const left = await store.signIn(invite)
+      if (left) {
+        if (!await confirmDialog({ message: fillTemplate(C.door.waitingAsk, { n: left }), confirmLabel: C.door.waitingGo, danger: true })) return setBusy(false)
+        await store.signIn(invite, true)
+      }
       onInvite('')
       onIn()
     } catch (e) {
