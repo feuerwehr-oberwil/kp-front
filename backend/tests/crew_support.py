@@ -12,7 +12,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app import credentials as creds
+from app.crew import snapshots
 from app.crew.auth import mint_invite
+from app.crew.schemas import Release
 from app.main import app
 from app.models import DeploymentConfig, Personnel, PersonnelExternalIdentity
 
@@ -103,3 +105,17 @@ def publish(folder: Path, *, at: datetime | None = None, schemas: dict[str, str]
     index = {"schema": "station-index/1", "generated_at": stamp, "provider": PROVIDER, "files": files}
     (folder / "index.json").write_text(json.dumps(index))
     return str(folder / "index.json")
+
+
+def invitation(who: Personnel | None = None) -> dict[str, Any]:
+    """The body of one click on «Einladen»: one person, or everybody without a phone."""
+    return {"person_id": str(who.id)} if who else {"all_without_phone": True}
+
+
+async def read_released(db) -> dict[str, Any]:
+    """Read the station's files as an admin who releases each one that is held."""
+    detail = await snapshots.run(db)
+    for kind, seen in detail.items():
+        if seen["state"] == "held":
+            detail = await snapshots.run(db, release=Release(kind=kind, sha256=seen["sha256"]))
+    return detail

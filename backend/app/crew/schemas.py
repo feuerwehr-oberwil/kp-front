@@ -125,17 +125,37 @@ class MemberIn(BaseModel):
     rings: bool
 
 
+class Release(BaseModel):
+    """The held file an admin looked at. A newer one of the same kind is held again."""
+
+    kind: str = Field(max_length=32)
+    #: as ``files[kind].sha256`` gave it
+    sha256: str = Field(max_length=64)
+
+
 class SyncIn(BaseModel):
-    #: take a file that was held back
-    force: bool = False
+    release: Release | None = None
+
+
+class RosterMatch(BaseModel):
+    """A file in use beside the roster of now."""
+
+    #: ⚠️ People in the file whom the roster knows by another id by now, or whose id is somebody else's.
+    #: They stay in their groups; the roster and the file no longer belong together.
+    changed: int
+    #: ids in the file that nobody on the roster has
+    unknown: int
 
 
 class SyncOut(BaseModel):
     last_attempt: str | None
     last_success: str | None
     last_error: str | None
-    #: per kind: {state, reason?, count?}
+    #: Per kind: {state, reason?, count?, sha256?, released?}. ``sha256`` names a held file, ``released`` is
+    #: why the file was held that this call released.
     files: dict[str, Any]
+    #: per kind that names people
+    roster: dict[str, RosterMatch]
 
 
 class DirectoryGroup(BaseModel):
@@ -257,12 +277,17 @@ class ReceiptsOut(BaseModel):
 
 class AnsweredPerson(BaseModel):
     person_id: uuid.UUID
-    name: str
+    #: None for the sender
+    name: str | None
     answer: Answer | None
     answered_at: datetime | None
-    #: the first receipt of one of this person's phones
+    #: one of this person's phones confirmed the alarm, at any ``rev``
+    received: bool
+    #: the newest ``rev`` one of them confirmed
+    rev: int | None
+    #: the first receipt
     received_at: datetime | None
-    #: one of them made its tone
+    #: one of them made its tone, at any ``rev``
     rang: bool
 
 
@@ -296,23 +321,26 @@ class DispatchIn(BaseModel):
 
 
 class DispatchOut(BaseModel):
-    """The sender's answer. ``mode`` other than ``live`` = no phone rings."""
+    """To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who
+    confirmed it. ``mode`` other than ``live`` = no phone rings."""
 
     alarm_id: str
     mode: str
-    #: phones it rings now
+    #: phones it is sent to now
     phones: int
     #: people it would ring who have no phone
     without_phone: int
+    #: people it names whom the station does not ring (``rings: false``), or whom the roster does not have
+    not_on_list: int = 0
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def outcome(self) -> Literal["all", "partial", "none"]:
-        """``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
-        ``external_ref`` rang before."""
+        """``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
+        ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before."""
         if self.mode != "live" or not self.phones:
             return "none"
-        return "partial" if self.without_phone else "all"
+        return "partial" if self.without_phone or self.not_on_list else "all"
 
 
 class PhoneTestOut(BaseModel):

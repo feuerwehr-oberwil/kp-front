@@ -38,8 +38,9 @@ def _person_fk() -> ForeignKey:
 class CrewSnapshot(Base):
     """The last good file of one kind the station publishes, whole (crew/snapshots.py).
 
-    ``doc`` names people by the publisher's ``external_id``. They are resolved to ``personnel`` when
-    read, so a person who arrives with the next roster is in their groups at once.
+    ``doc`` names people by the publisher's ``external_id``. Who that is was decided when the file was
+    taken and stands in ``people``, so a later change of the ids on the roster takes nobody out of a
+    group. Only an id that nobody had is filled in later (crew/snapshots.py · ``complete``).
     """
 
     __tablename__ = "crew_snapshots"
@@ -49,6 +50,8 @@ class CrewSnapshot(Base):
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     doc: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    #: ``external_id`` → ``personnel.id``
+    people: Mapped[dict] = mapped_column(JSONB, nullable=False)
 
 
 class CrewMember(Base):
@@ -228,6 +231,8 @@ class CrewMessage(Base):
     #: what one can choose; empty = no question
     choices: Mapped[list] = mapped_column(JSONB, nullable=False)
     answer_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: ids the program gave that nobody had, for a call that comes again
+    unknown: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
@@ -255,7 +260,7 @@ PERSONAL_SECRETS = (CrewInvite, CrewCalendar)
 def sign_out_who_left(_mapper: Any, connection: "Connection", person: "Personnel") -> None:
     """End a person's sessions, phones and links in the same transaction that takes them off the
     roster, whoever writes it. So somebody who comes back needs a new invitation. Registered on
-    ``Personnel`` in ``app.models``."""
+    ``Personnel`` in ``app.models``. The UPDATE of the row is the lock of crew/people.py · ``lock``."""
     if not person.is_active and inspect(person).attrs.is_active.history.has_changes():
         for table in (CrewSession, *PERSONAL_SECRETS):
             connection.execute(delete(table).where(table.person_id == person.id))

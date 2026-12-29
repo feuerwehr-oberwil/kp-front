@@ -801,6 +801,8 @@ async def _crew_tick() -> None:
             await availability.prune(db)
             await messages.prune(db)
             await db.commit()
+            await snapshots.complete(db)
+            await db.commit()
             await load_credentials(db)
             if snapshots.configured() and await snapshots.due(db):
                 await snapshots.run(db)
