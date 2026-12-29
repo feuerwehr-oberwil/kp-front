@@ -13,6 +13,7 @@ from pydantic import (
     Field,
     FiniteFloat,
     StringConstraints,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -246,8 +247,11 @@ class ReceiptIn(BaseModel):
 
 class ReceiptsOut(BaseModel):
     stored: int
-    #: Alarms the server does not have for this person (yet): keep these and send them again.
+    #: Alarms the server does not have for this person, or not at this revision (yet): keep these and
+    #: send them again.
     unknown: list[str]
+    #: phones that are not this member's; their receipts are dropped
+    refused: list[str]
 
 
 class AnsweredPerson(BaseModel):
@@ -299,6 +303,15 @@ class DispatchOut(BaseModel):
     phones: int
     #: people it would ring who have no phone
     without_phone: int
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def outcome(self) -> Literal["all", "partial", "none"]:
+        """``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
+        ``external_ref`` rang before."""
+        if self.mode != "live" or not self.phones:
+            return "none"
+        return "partial" if self.without_phone else "all"
 
 
 class PhoneTestOut(BaseModel):

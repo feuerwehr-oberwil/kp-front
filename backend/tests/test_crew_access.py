@@ -141,7 +141,7 @@ async def test_who_leaves_the_roster_is_out_at_once_and_stays_out(client, db_ses
     await db_session.commit()
     assert (await member.get("/api/crew/me")).status_code == 401
     assert (await client.post("/api/crew/session", json={"invite": unused})).status_code == 401
-    await people.sign_out_left(db_session)
+    await people.clean_up(db_session)
     who.is_active = True
     await db_session.commit()
     assert (await member.get("/api/crew/me")).status_code == 401
@@ -157,6 +157,22 @@ async def test_signing_out_ends_the_session_and_its_phone(client, db_session):
     assert (await member.delete("/api/crew/session")).status_code == 204
     assert (await phone().get("/api/crew/me", headers={"Cookie": f"{CREW_COOKIE}={kept}"})).status_code == 401
     assert (await db_session.execute(select(CrewDevice))).first() is None
+
+
+async def test_out_of_the_roster_and_back_in_needs_a_new_invitation(client, db_session, editor):
+    """Without the minute job in between."""
+    await switch_on(db_session)
+    who = await person(db_session, "Muster Anna", "1")
+    member = await sign_in(db_session, who)
+    unused = (await mint_invite(db_session, who.id)).secret
+    await db_session.commit()
+    await login(client, editor)
+    assert (await client.delete(f"/api/personnel/{who.id}")).status_code == 200
+    await db_session.refresh(who)
+    who.is_active = True
+    await db_session.commit()
+    assert (await member.get("/api/crew/me")).status_code == 401
+    assert (await member.post("/api/crew/session", json={"invite": unused})).status_code == 401
 
 
 async def test_the_same_phone_signs_in_again(client, db_session):

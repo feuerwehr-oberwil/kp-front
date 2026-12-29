@@ -1,20 +1,23 @@
 """Termine, their calendar and messages (docs/crew.md)."""
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from sqlalchemy import select
 
-from app.crew import calendar, dispatch, messages, snapshots
+from app.crew import agenda, calendar, dispatch, messages, snapshots
 from app.crew.models import CrewMessage
 from app.crew.schemas import EventOut
 from app.diagnostic_urls import redact_url_credentials
 from tests.crew_support import FIXTURES, bearer, person, phone, publish, set_key, sign_in, switch_on
 from tests.ov_support import login
 
+NOTICES_KEY = "notices-key-0123456789-abcdefghi"  # gitleaks:allow
 MESSAGES_KEY = "messages-key-0123456789-abcdefgh"  # gitleaks:allow
 PDF = b"%PDF-1.4 Musterdorf\n"
 ZURICH = ZoneInfo("Europe/Zurich")
@@ -84,6 +87,23 @@ async def test_an_attachment_opens_for_who_is_invited(crew, db_session, tmp_path
     assert (await one.get(path + "x")).status_code == 404
     next(tmp_path.glob("aufgebot-*")).write_bytes(PDF + b"changed")
     assert (await one.get(path)).status_code == 502
+
+
+async def test_an_attachment_never_redirects_out_of_the_folder(crew, db_session, monkeypatch):
+    one = await sign_in(db_session, crew["1"])
+    event = (await one.get("/api/crew/events")).json()[0]
+    asked: list[str] = []
+
+    async def _handle(self, request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if len(asked) > 1:
+            return httpx.Response(200, content=PDF, request=request)
+        return httpx.Response(302, headers={"location": "https://evil.example.org/x.pdf"}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _handle)
+    await set_key(db_session, "station_index_source", "https://data.example.org/station/index.json")
+    path = f"/api/crew/events/{event['uid']}/attachments/{event['attachments'][0]}"
+    assert (await one.get(path)).status_code == 502 and asked == ["data.example.org"]
 
 
 @pytest.mark.parametrize("path", ["../secret.pdf", "/etc/passwd", "https://evil.example.org/x.pdf", "a/../../b", ".."])
@@ -195,6 +215,73 @@ async def test_a_termin_that_is_gone_is_cancelled_in_the_calendar_until_its_day(
     assert await _read(many) == ([everything] * 2, [set()] * 2)
 
 
+async def _calendar_states(client, url: str) -> dict[str, str]:
+    lines = _unfold((await client.get(url[url.index("/api/") :])).text)
+    uids = [line[4:] for line in lines if line.startswith("UID:")]
+    return dict(zip(uids, [line[7:] for line in lines if line.startswith("STATUS:")], strict=True))
+
+
+async def test_a_new_publisher_cancels_the_old_termine_in_the_calendar(client, db_session, tmp_path):
+    await switch_on(db_session)
+    member = await sign_in(db_session, await person(db_session, "Muster Anna", "1", anderswo="a-77"))
+    url = (await member.post("/api/crew/calendar-token")).json()["url"]
+
+    async def _read(provider: str, *events: dict) -> dict[str, str]:
+        publish(tmp_path, agenda=list(events))
+        doc = json.loads((tmp_path / "agenda.json").read_text())
+        raw = json.dumps({**doc, "provider": provider}).encode()
+        await set_key(db_session, "station_index_source", publish(tmp_path, agenda=raw))
+        assert (await snapshots.run(db_session, force=True))["agenda"]["state"] == "applied"
+        return await _calendar_states(client, url)
+
+    assert await _read("musterdorf", _event("alt", "1")) == {"alt": "CONFIRMED"}
+    changed = {"alt": "CANCELLED", "neu": "CONFIRMED"}
+    assert await _read("anderswo", _event("neu", "a-77")) == changed
+    # it stays so with the next file of the new publisher
+    assert await _read("anderswo", _event("neu", "a-77", title="Neu")) == changed
+
+
+async def test_a_cancelled_termin_leaves_the_calendar_when_its_day_is_over(client, db_session, tmp_path, monkeypatch):
+    await switch_on(db_session)
+    member = await sign_in(db_session, await person(db_session, "Muster Anna", "1"))
+    url = (await member.post("/api/crew/calendar-token")).json()["url"]
+    day = (datetime.now(ZURICH) + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+    gone = _event("weg", "1", start=day.isoformat(), end=(day + timedelta(hours=1)).isoformat())
+    for events in ([gone, _event("da", "1")], [_event("da", "1")]):
+        await set_key(db_session, "station_index_source", publish(tmp_path, agenda=events))
+        await snapshots.run(db_session, force=True)
+
+    class Clock(datetime):
+        shown = datetime.now(UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.shown.astimezone(tz)
+
+    monkeypatch.setattr(agenda, "datetime", Clock)
+    Clock.shown = day + timedelta(hours=5)  # over, but still the same day
+    assert await _calendar_states(client, url) == {"weg": "CANCELLED", "da": "CONFIRMED"}
+    Clock.shown = day + timedelta(hours=15, minutes=1)
+    assert await _calendar_states(client, url) == {"da": "CONFIRMED"}
+
+
+async def test_the_member_switches_the_calendar_address_off(crew, client, db_session):
+    three = await sign_in(db_session, crew["3"])
+    url = (await three.post("/api/crew/calendar-token")).json()["url"]
+    assert (await three.delete("/api/crew/calendar-token")).status_code == 204
+    assert (await client.get(url[url.index("/api/") :])).status_code == 404
+    assert (await three.get("/api/crew/me")).json()["has_calendar"] is False
+    assert (await three.delete("/api/crew/calendar-token")).status_code == 204
+
+
+async def test_a_lost_phone_takes_the_calendar_address_with_it(crew, client, db_session, editor):
+    three = await sign_in(db_session, crew["3"])
+    url = (await three.post("/api/crew/calendar-token")).json()["url"]
+    await login(client, editor)
+    assert (await client.delete(f"/api/crew/members/{crew['3'].id}/phones")).status_code == 204
+    assert (await client.get(url[url.index("/api/") :])).status_code == 404
+
+
 def test_what_is_over_is_not_kept_as_removed():
     old = {"provider": "a", "events": [_event("alt", "1", days=-2), _event("neu", "1")]}
     new: dict[str, Any] = {"provider": "a", "events": []}
@@ -219,6 +306,12 @@ def _ics(**over: Any) -> list[str]:
 def test_an_all_day_termin_ends_the_day_after(end):
     lines = _ics(all_day=True, start="2027-03-27T00:00:00+01:00", end=end)
     assert "DTSTART;VALUE=DATE:20270327" in lines and "DTEND;VALUE=DATE:20270329" in lines
+
+
+def test_an_all_day_termin_with_equal_times_is_one_day():
+    at = "2027-03-27T00:00:00+01:00"
+    lines = _ics(all_day=True, start=at, end=at)
+    assert "DTSTART;VALUE=DATE:20270327" in lines and "DTEND;VALUE=DATE:20270328" in lines
 
 
 def test_the_calendar_text_is_escaped_and_folded():
@@ -315,6 +408,42 @@ async def test_a_program_writes_with_its_key_and_reads_its_own_answers(crew, cli
     assert r.status_code == 404
     # the key opens nothing else
     assert (await client.get("/api/crew/sender/directory", headers=bearer(MESSAGES_KEY))).status_code in (401, 403)
+
+
+async def test_the_key_for_notices_writes_and_reads_nothing(crew, client, db_session, told):
+    await set_key(db_session, "crew_notices_key", NOTICES_KEY)
+    await set_key(db_session, "crew_messages_key", MESSAGES_KEY)
+    notice = {"external_ref": "wache:1", "title": "Störung", "group_keys": ["group-7"]}
+    key, polls = bearer(NOTICES_KEY), bearer(MESSAGES_KEY)
+    sent = await client.post("/api/crew/messages", json=notice, headers=key)
+    assert sent.status_code == 201 and len(told) == 1
+    asking = await client.post("/api/crew/messages", json={**notice, "choices": ["Ja", "Nein"]}, headers=key)
+    assert asking.status_code == 403
+    for path in ("/api/crew/messages/groups", "/api/crew/messages/wache:1/answers"):
+        assert (await client.get(path, headers=key)).status_code == 403
+    # nor does the other key read it, and the same reference there is another message
+    assert (await client.get("/api/crew/messages/wache:1/answers", headers=polls)).status_code == 404
+    other = await client.post("/api/crew/messages", json=notice, headers=polls)
+    assert other.json()["id"] != sent.json()["id"]
+    assert (await client.get("/api/crew/sender/directory", headers=key)).status_code in (401, 403)
+
+
+async def test_two_calls_with_one_reference_at_once_make_one_message(crew, client, db_session, told, monkeypatch):
+    await set_key(db_session, "crew_messages_key", MESSAGES_KEY)
+    both, recipients = asyncio.Barrier(2), messages._recipients
+
+    async def _together(*args):
+        found = await recipients(*args)
+        await both.wait()  # neither has written yet
+        return found
+
+    monkeypatch.setattr(messages, "_recipients", _together)
+    ask = {"external_ref": "kurs:1", "title": "Kurs", "group_keys": ["group-7"]}
+    first, second = await asyncio.gather(
+        *(client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY)) for _ in range(2))
+    )
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert first.json() == second.json() and len(told) == 1
 
 
 async def test_the_station_and_an_officer_see_all_groups(crew, client, db_session, editor):

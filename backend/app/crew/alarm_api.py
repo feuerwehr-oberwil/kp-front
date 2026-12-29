@@ -75,7 +75,7 @@ async def test_device(device_id: DeviceId, member: CurrentMember, db: Db) -> Pho
     dispatch.require_configured()
     if wait := dispatch.test_limiter.check(str(member.person.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Bitte kurz warten", headers={"Retry-After": str(wait)})
-    dispatch.ring_test(device.id)
+    dispatch.ring_test(device.id, member.person.id)
     return PhoneTestOut(in_seconds=dispatch.TEST_DELAY_S)
 
 

@@ -39,7 +39,8 @@ def upgrade() -> None:
     op.create_table(
         "crew_messages",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("external_ref", sa.String(200), nullable=True, unique=True),
+        sa.Column("program", sa.String(16), nullable=True),
+        sa.Column("external_ref", sa.String(200), nullable=True),
         sa.Column(
             "author_id",
             postgresql.UUID(as_uuid=True),
@@ -51,6 +52,7 @@ def upgrade() -> None:
         sa.Column("choices", postgresql.JSONB(), nullable=False),
         _time("answer_until"),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.UniqueConstraint("program", "external_ref"),
     )
     op.create_index("ix_crew_messages_created_at", "crew_messages", ["created_at"])
     op.create_table(
