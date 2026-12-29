@@ -21,6 +21,9 @@ Front's own is here and nothing else: where the source is configured, how a ``Pe
 is written, and that the last report is kept in ``connector_states`` (row
 ``roster_snapshot``), served on ``GET /api/system``.
 
+**Only the ids, on request.** ``roster.snapshotApply: "identities"`` attaches the file's ids to the
+people it can place and writes nothing else (:mod:`app.roster_identities`, :func:`run_identities`).
+
 Read-only towards the source, additive towards the roster: rows are created, renamed, re-ranked,
 deactivated and re-activated, never deleted, and an existing identity link is never rewritten.
 """
@@ -30,6 +33,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -42,9 +46,12 @@ from .credentials import get as credential
 from .credentials import load as load_credentials
 from .models import ConnectorState, Incident, Personnel, PersonnelExternalIdentity
 from .personnel import RosterUnreadableError, attach_external_identity, load_roster_ranks, raw_roster
+from .roster_identities import plan_links
+from .roster_snapshot import RosterOutcome
 from .roster_snapshot_ingest import (
     DEFAULT_INTERVAL_MIN,
     DEFAULT_MAX_DEACTIVATE_PCT,
+    STATUS_UNMATCHED_MAX,
     LastGood,
     LocalPerson,
     Reconciliation,
@@ -99,6 +106,18 @@ async def roster_policy(db: AsyncSession) -> tuple[int, int] | RosterUnreadableE
     if not (type(pct) is int and 0 <= pct <= 100):
         return RosterUnreadableError("roster.snapshotMaxDeactivatePct")
     return interval, pct
+
+
+async def apply_mode(db: AsyncSession) -> Literal["full", "identities"]:
+    """``roster.snapshotApply`` (unset → full). Raw like :func:`roster_policy`: a station that asked
+    for the ids alone must never get the full run because its document cannot be read."""
+    roster = await raw_roster(db)
+    if roster is None:
+        raise RosterUnreadableError("roster")
+    mode = roster.get("snapshotApply", "full")
+    if mode not in ("full", "identities"):
+        raise RosterUnreadableError("roster.snapshotApply")
+    return mode
 
 
 async def _row(db: AsyncSession) -> ConnectorState | None:
@@ -165,6 +184,65 @@ async def apply(db: AsyncSession, rec: Reconciliation, rows: dict[str, Personnel
     await db.flush()
 
 
+async def run_identities(
+    db: AsyncSession, raw: bytes, *, trigger: str, force: bool, last_good: LastGood | None, applied_at: str | None
+) -> tuple[Reconciliation, dict[str, Any]]:
+    """Attach the file's ids to the people :func:`plan_links` finds, and nothing else: no
+    ``personnel`` row is written. Never skipped for an unchanged file, because somebody the other
+    feed added since may have their entry in it. Flushes, never commits."""
+    now = datetime.now(UTC)
+    # With nobody to reconcile this is the shared checks of the file itself: contract, age, clock.
+    rec = reconcile(raw, [], known_ranks=None, last_good=last_good, force=force, now=now)
+    snap = rec.snapshot
+    if rec.refused is not None or snap is None:
+        return rec, {
+            **status_json(rec, trigger=trigger, last_good=last_good, applied_at=applied_at),
+            "mode": "identities",
+        }
+    provider = snap.provider
+    people, rows = await load_people(db)
+    own = (
+        await db.execute(select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.provider == provider))
+    ).scalars()
+    linked_by_name = {str(i.personnel_id) for i in own if (i.metadata_json or {}).get("matched_by") == "name"}
+    plan = plan_links(snap, people, linked_by_name)
+    # Added, never `attach_external_identity`: that one moves an id that somebody else holds.
+    db.add_all(
+        PersonnelExternalIdentity(
+            personnel_id=rows[link.person_id].id,
+            provider=provider,
+            external_id=link.external_id,
+            metadata_json={"matched_by": link.matched_by},
+        )
+        for link in plan.links
+    )
+    await db.flush()
+    rec = Reconciliation(
+        outcome=RosterOutcome(
+            schema="roster-snapshot-outcome/1",
+            provider=provider,
+            snapshot_generated_at=snap.generated_at,
+            matched=plan.matched,
+            updated=len(plan.links),
+            unmatched=plan.unmatched,
+        ),
+        snapshot=snap,
+        sha256=rec.sha256,
+        stale=rec.stale,
+    )
+    status = status_json(rec, trigger=trigger, last_good=last_good, applied_at=applied_at)
+    # No checksum: the roster does not reflect this file, so the first full run after a switch
+    # back must not take it for unchanged.
+    status["lastGood"] = replace(good, sha256="").as_json() if (good := rec.last_good) else None
+    return rec, {
+        **status,
+        "mode": "identities",
+        "listed": snap.count,
+        "nameOnly": plan.name_only[:STATUS_UNMATCHED_MAX],
+        "inactiveHere": plan.inactive_here[:STATUS_UNMATCHED_MAX],
+    }
+
+
 async def run(
     db: AsyncSession,
     *,
@@ -205,31 +283,37 @@ async def run(
         policy = await roster_policy(db)
         if isinstance(policy, RosterUnreadableError):  # a failed run below: nothing written, the card says why
             raise policy
-        _interval, max_pct = policy
-        people, rows = await load_people(db)
-        ranks = await load_roster_ranks(db)
-        if ranks is None:
-            raise RosterUnreadableError("roster.ranks")
-        rec = reconcile(
-            raw,
-            people,
-            known_ranks=[r["key"] for r in ranks if r.get("key")],
-            max_deactivate_pct=max_pct,
-            last_good=last_good,
-            force=force,
-            # A run that postponed somebody must look again even when the file has not moved —
-            # the person it waited for may be free now.
-            skip_unchanged=skip_unchanged and not previous.get("postponed"),
-            now=datetime.now(UTC),
-            busy_ids=await busy_person_ids(db, [p.id for p in people]),
-            keep_names_for=names_owned_elsewhere(),
-        )
-        applied_at = previous.get("appliedAt")
-        if rec.refused is None and not rec.unchanged:
-            await apply(db, rec, rows)
-            applied_at = datetime.now(UTC).isoformat()
+        if await apply_mode(db) == "identities":
+            rec, report = await run_identities(
+                db, raw, trigger=trigger, force=force, last_good=last_good, applied_at=previous.get("appliedAt")
+            )
+        else:
+            _interval, max_pct = policy
+            people, rows = await load_people(db)
+            ranks = await load_roster_ranks(db)
+            if ranks is None:
+                raise RosterUnreadableError("roster.ranks")
+            rec = reconcile(
+                raw,
+                people,
+                known_ranks=[r["key"] for r in ranks if r.get("key")],
+                max_deactivate_pct=max_pct,
+                last_good=last_good,
+                force=force,
+                # A run that postponed somebody must look again even when the file has not moved —
+                # the person it waited for may be free now.
+                skip_unchanged=skip_unchanged and not previous.get("postponed"),
+                now=datetime.now(UTC),
+                busy_ids=await busy_person_ids(db, [p.id for p in people]),
+                keep_names_for=names_owned_elsewhere(),
+            )
+            applied_at = previous.get("appliedAt")
+            if rec.refused is None and not rec.unchanged:
+                await apply(db, rec, rows)
+                applied_at = datetime.now(UTC).isoformat()
+            report = status_json(rec, trigger=trigger, last_good=last_good, applied_at=applied_at)
         status = {
-            **status_json(rec, trigger=trigger, last_good=last_good, applied_at=applied_at),
+            **report,
             "via": via,
             "index": index_summary,
         }

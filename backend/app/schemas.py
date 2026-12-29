@@ -2633,6 +2633,13 @@ class RosterConfig(BaseModel):
         le=100,
         description="A roster file that would deactivate more than this percentage waits for a person.",
     )
+    # "identities" = the roster file only tells who is whom: its ids are attached to the people
+    # found here, nobody is created, renamed, re-ranked, activated or deactivated. For a station
+    # whose people come from another feed while other station files name them by the file's ids.
+    snapshotApply: Literal["full", "identities"] = Field(
+        default="full",
+        description="What a roster file changes: full, or identities (only its ids are attached to people found here).",
+    )
 
 
 class MittelStockEntry(BaseModel):

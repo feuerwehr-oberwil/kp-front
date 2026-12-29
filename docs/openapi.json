@@ -29926,6 +29926,16 @@
             "title": "Snapshotmaxdeactivatepct",
             "description": "A roster file that would deactivate more than this percentage waits for a person.",
             "default": 20
+          },
+          "snapshotApply": {
+            "type": "string",
+            "enum": [
+              "full",
+              "identities"
+            ],
+            "title": "Snapshotapply",
+            "description": "What a roster file changes: full, or identities (only its ids are attached to people found here).",
+            "default": "full"
           }
         },
         "type": "object",

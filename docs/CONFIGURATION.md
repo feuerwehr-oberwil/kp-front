@@ -1281,6 +1281,7 @@ way.
 | a bearer token, sent as `Authorization: Bearer …` and **only over https** | same card, or `ROSTER_SNAPSHOT_TOKEN` | none |
 | how often to poll (minutes, 5–1440) | `roster.snapshotIntervalMin` (config document, §1) | `60` |
 | the deactivation cap (% of the active people one run may deactivate) | `roster.snapshotMaxDeactivatePct` | `20` |
+| what a run changes – everything below (`full`), or only the ids ([`identities`](#only-the-ids-rostersnapshotapply-identities)) | `roster.snapshotApply` | `full` |
 
 The source is a credential rather than a config field because the config document is public
 (`GET /api/config`) and travels in the Sicherung export; the address is readable on the card so
@@ -1331,6 +1332,30 @@ On demand: **«Jetzt abrufen»** on that card, or `POST /api/personnel/snapshot/
 (`{"force": true}` releases a held run, and also overrides the «older than applied» guard – the
 way out when a publisher's wrong clock left a last-good from the future). Both need the admin
 session.
+
+#### Only the ids: `roster.snapshotApply: "identities"`
+
+For a station whose people come from another feed (Divera, CSV, hand entry) and whose **other
+station files name people by the roster file's ids**. A run then attaches the file's `external_id`
+to the person it finds and does nothing else: nobody is created, renamed, re-ranked, activated or
+deactivated, and the other feed goes on as before.
+
+**Set it before the source.** The first run comes within five minutes of a source being set, and
+without this setting it is a full one.
+
+- **Who is found:** by an id, as in step 3. By **name** only when exactly one active person has it
+  here and one entry has it in the file. A link is never moved to another person, and somebody the file no
+  longer lists keeps it.
+- **Every poll looks again**, also at an unchanged file, so somebody the other feed adds later is
+  linked at the next one.
+- **System › Verbindungen names** who is linked by name only (until an id in the file confirms it),
+  who was not found, whose name is not unique, whose ids contradict each other, who is inactive here
+  but active in the file, and who is no longer in the file. Nobody on these lists is changed.
+- **Clearing the list:** let the publisher add the person's id at the other feed to `identities`, or
+  attach the id with a CSV import (columns `provider` and `external_id`, §4b; the import also writes the row's name and makes the person
+  active).
+- **Going back to `full`:** the next poll applies the file in full, with the cap, even if it has not
+  changed. A setting that is neither of the two values refuses the run.
 
 #### Producing the file
 
@@ -1454,7 +1479,7 @@ the builder script are byte-identical in both repositories.
   `STATION_INDEX_TOKEN` (bearer, https only, sent to the index and to its siblings, which always
   live on the same host). Empty = off.
 - **Which roster is read:** when the index lists a `roster`, that one – the rest of §4c applies
-  unchanged (matching, the hold, the report on System › Verbindungen, which now also says the
+  unchanged (`roster.snapshotApply`, matching, the hold, the report on System › Verbindungen, which now also says the
   roster came «über den Stationsdaten-Index» and names listed kinds this version does not read).
   When the index lists no roster, the **direct** `ROSTER_SNAPSHOT_SOURCE` of §4c is read as
   before – that setting stays as the fallback, and a station that set it needs to change nothing.

@@ -57,6 +57,40 @@ describe('RosterSnapshotDetail', () => {
     expect(apiPost.mock.calls[0][1]).toEqual({ force: false })
   })
 
+  it('an identities-only run says what it left alone and names everybody to look at', () => {
+    render(
+      <RosterSnapshotDetail
+        counts={{
+          mode: 'identities',
+          listed: 9,
+          nameOnly: ['Muster Hans'],
+          inactiveHere: ['Alt Karl'],
+          outcome: {
+            matched: 5,
+            updated: 2,
+            unmatched: [
+              ...['Eins A', 'Zwei B', 'Drei C', 'Vier D', 'Fünf E', 'Sechs F'].map((display_name) => ({ display_name, reason: 'no_identity_match' })),
+              { display_name: 'Meier Peter', reason: 'ambiguous_name' },
+              { display_name: 'Beispiel Anna', reason: 'conflicting_identity' },
+              { display_name: 'Weg Willi', reason: 'absent_from_snapshot' },
+            ],
+          },
+        }}
+        onReload={vi.fn()}
+      />,
+    )
+    for (const [text, values] of [
+      [C.snapIdSummary, { matched: 5, total: 9, linked: 2 }],
+      [C.snapIdNameOnly, { n: 1, names: 'Muster Hans' }],
+      [C.snapIdNotFound, { n: 6, names: 'Eins A, Zwei B, Drei C, Vier D, Fünf E, Sechs F' }],
+      [C.snapIdAmbiguous, { n: 1, names: 'Meier Peter' }],
+      [C.snapIdConflict, { n: 1, names: 'Beispiel Anna' }],
+      [C.snapIdInactiveHere, { n: 1, names: 'Alt Karl' }],
+      [C.snapIdAbsent, { n: 1, names: 'Weg Willi' }],
+    ] as const) expect(screen.getByText(fillTemplate(text, values))).toBeTruthy()
+    expect(screen.queryByText(fillTemplate(C.snapSummary, { created: 0, updated: 2, deactivated: 0 }))).toBeNull()
+  })
+
   it('a normal run reads as counts, names who it could not place and the unknown ranks', () => {
     render(
       <RosterSnapshotDetail
