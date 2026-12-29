@@ -23,6 +23,7 @@ from ..reference_encoding import etag_matches
 from . import devices, mail, people, snapshots
 from .auth import (
     CREW_COOKIE,
+    CREW_COOKIE_PATH,
     INVITE_TTL,
     Admin,
     CurrentMember,
@@ -76,7 +77,7 @@ async def open_session(
 async def close_session(member: CurrentMember, response: Response, db: Db) -> None:
     await hold(db, member)
     await end_session(db, member.session.id)
-    response.delete_cookie(CREW_COOKIE, path="/")
+    response.delete_cookie(CREW_COOKIE, path=CREW_COOKIE_PATH)
 
 
 @router.get("/me", response_model=MeOut)

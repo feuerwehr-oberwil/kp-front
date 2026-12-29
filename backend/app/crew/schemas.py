@@ -29,6 +29,7 @@ class Checks(BaseModel):
 class DeviceIn(BaseModel):
     platform: Platform
     #: None = this phone has none, e.g. without the permission
+    #: None = the phone has none to tell; the stored one stays
     push_token: str | None = Field(default=None, min_length=1, max_length=2000)
     #: 32 random bytes made on the phone, base64
     payload_key: str

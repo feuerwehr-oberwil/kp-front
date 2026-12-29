@@ -10,7 +10,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 
 | Caller | Proof | Opens |
 |---|---|---|
-| Member | cookie `crew_session` | what is their own, nothing else |
+| Member | cookie `crew_session` (path `/api/crew`) | what is their own, nothing else |
 | Operator | an editor's login or the admin session | the list of members, invitations |
 | Admin | the admin session | the station's files |
 | Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones |
@@ -51,6 +51,9 @@ KP Front has no way to send mail. `backend/app/crew/mail.py` is the one place to
 the phone (base64); the sender encrypts the alarm text with it, so the push services cannot read it.
 `checks` is what the phone found out about itself. A phone **rings** when it has a push token and says
 that notifications are allowed and loud.
+
+`push_token: null`, or none, keeps the token the server has: the phone could not read it this time. A token goes when
+the phone signs out, an operator ends it, or the push service refuses it.
 
 `muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
 the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
