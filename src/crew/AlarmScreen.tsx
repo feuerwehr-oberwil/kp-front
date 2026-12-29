@@ -10,6 +10,7 @@ import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import type { CrewAnswer } from '../lib/native/crewPhone'
 import { isOpen, type CrewAlarm } from './alarms'
+import { AlarmGroups } from './AlarmGroups'
 import { attempt, useCrew } from './context'
 import { when } from './words'
 import s from './Crew.module.css'
@@ -69,6 +70,7 @@ export function AlarmScreen({ alarm, other, onOther, onBack, onAnswer }: {
             {names.map((name, i) => <ListRow key={`${name}${i}`} className={s.comes} lead={<Icon id="check" />} title={name} />)}
           </ListCard>
         )}
+        {open && !ask && !alarm.test && state.me?.officer && <AlarmGroups called={alarm.groups} />}
       </div>
       <footer className={s.alarmFoot}>
         {!alarm.test && comes && <p className={s.counts} role="status"><strong>{comes}</strong> {rest}</p>}

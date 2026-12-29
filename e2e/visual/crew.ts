@@ -55,7 +55,7 @@ export const crewMe = (more: Partial<Me> = {}): Me => ({
 })
 
 const AVAILABILITY: Availability = {
-  groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', available: 14, away: 6, unknown: 2 }, { key: 'g2', name: 'Alarmgruppe 2', short: 'AG 2', available: 9, away: 11, unknown: 1 }],
+  groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', available: 14, away: 6, unknown: 2 }, { key: 'g2', name: 'Alarmgruppe 2', short: 'AG 2', available: 9, away: 11, unknown: 1 }, { key: 'g3', name: 'Alarmgruppe 3', short: 'AG 3', available: 12, away: 5, unknown: 0 }],
   people: null,
 }
 
