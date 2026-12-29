@@ -330,6 +330,20 @@ class CrewTest {
         assertTrue(rang())
     }
 
+    @Test fun `where only the notice can ring an update is silent after an answer, and a new call rings`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        receive(push())
+        CrewAlarms.quiet(context)
+        receive(push("update", rev = 101))
+        assertEquals("nobody answered yet", "a", ringing())
+        CrewAlarms.answer(context, "a", CrewStore.COMING)
+        receive(push("update", rev = 102, title = "Brand gross"))
+        assertNull(ringing())
+        assertEquals("Brand gross", notice("a")!!.extras.getString(Notification.EXTRA_TITLE))
+        receive(push(rev = 103))
+        assertEquals("a", ringing())
+    }
+
     @Test fun `one receipt for each revision, the certain one`() {
         receive(push())
         receive(push())

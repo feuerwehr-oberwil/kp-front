@@ -85,7 +85,7 @@ it runs before a member signed in and the page called `register`.
 
 - **Push** (`CrewPush.kt`). `PushService` takes every push of the app: a message with `v` and `k` or `c` is the crew's, the
   others go to Capacitor's push plugin as before. The text is encrypted with a key made on this phone and kept under a
-  key of the Android Keystore. ⚠️ In doubt it rings: an unknown kind, an update of an alarm that never sounded here, a time it
+  key of the Android Keystore. ⚠️ In doubt it rings: an unknown kind, an update of an alarm that never sounded and was not answered here, a time it
   cannot judge. A push that is damaged or not readable rings as the **general alarm** «Alarm – App öffnen»: without answer
   buttons, and nothing the phone knows changes. A push older than ten minutes by the station's time is shown and does not ring;
   the phone takes that time from the station's answers since its last start, not from its own clock, and rings when it has none yet.
@@ -98,7 +98,7 @@ it runs before a member signed in and the page called `register`.
   The service plays the sound itself and its notification is on the silent channel `crew-screen`. Where the service may not run
   or alarms are muted, the notification rings instead, on the channel of the chosen sound: Android keeps the first sound of a
   channel for ever, so each sound has its own and only the chosen one exists. An alarm counts as rung only when
-  the service's own player plays: nobody can tell whether Android plays the notification. Otherwise the next push rings again,
+  the service's own player plays: nobody can tell whether Android plays the notification. Otherwise the next push rings again, but no update after an answer,
   and the station's receipt says «not rung». Each revision has its own receipt. A ring ends by its own answer, «Ton aus» or opening, by a
   newer ring, a stand-down or after its minute, never by the first unlock.
 - **Before the first unlock** after a restart Android keeps the member's key closed, so each push of the crew rings as the general

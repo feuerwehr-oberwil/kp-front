@@ -1,7 +1,7 @@
 // The push of an alarm for the crew: what is in it, and what the phone does with it. The sender encrypts
 // the text with this phone's key, so Google sees only the id, a number and the kind.
 //
-// ⚠️ In doubt it rings: an unknown kind, an update of an alarm this phone never rang for, a time it cannot judge.
+// ⚠️ In doubt it rings: an unknown kind, an update of an alarm that never sounded and nobody answered here, a time it cannot judge.
 // A push it cannot open rings with a general text, and none of its words counts: neither id, number nor kind.
 package ch.kpfront.app
 
@@ -30,7 +30,8 @@ data class CrewPush(val id: String, val rev: Long, val kind: String, val at: Lon
         kind == "standdown" -> Move.STAND_DOWN
         // late: somebody who hears it now would drive to an Einsatz that is over
         server != null && at != null && server - at > LATE_MS -> Move.SHOW
-        kind == "update" && known?.rangAt != null -> Move.SHOW
+        // it sounded here, or the member answered here: they know
+        kind == "update" && (known?.rangAt != null || known?.answer != null) -> Move.SHOW
         else -> Move.RING
     }
 
