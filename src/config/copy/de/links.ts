@@ -61,6 +61,7 @@ export const linksCopy = {
     stillOpen: 'Noch offen in KP Front: {names}',
     feedLost: 'Keine Verbindung zu {source} seit {time}',
     feedNever: 'Keine Verbindung zu {source}',
+    ready: 'von {total} einsatzbereit',
     news: 'Mitteilungen',
     newsOf: 'Mitteilung {n} von {total}',
     pathDown: 'Alarmierung gestört: Alarme kommen hier vielleicht nicht an',

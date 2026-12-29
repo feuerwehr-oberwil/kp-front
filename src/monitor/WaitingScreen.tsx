@@ -40,6 +40,25 @@ function News({ news, now, chars }: { news: MonitorData['news']; now: number; ch
   )
 }
 
+/** How many people could come now, by the status they set for themselves. */
+function Ready({ ready }: { ready: NonNullable<MonitorData['ready']> }) {
+  return (
+    <section className={s.ready}>
+      <p><b>{ready.ready}</b> {fillTemplate(appConfig.copy.monitor.ready, { total: ready.total })}</p>
+      {/* read down the first column, then the second */}
+      <ul style={{ gridTemplateRows: `repeat(${Math.ceil(ready.groups.length / 2)}, auto)` }}>
+        {ready.groups.map((g) => (
+          <li key={g.label}>
+            <span>{g.label}</span>
+            <i aria-hidden="true"><i className={cx(g.color && s[g.color])} style={{ width: `${g.total ? (100 * g.ready) / g.total : 0}%` }} /></i>
+            <b>{g.ready}<small>/{g.total}</small></b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** The station's own page (monitor.embed). Loaded again every hour: it runs for months, and a page that
  *  failed once would stay an error. */
 function Embed({ url, now }: { url: string; now: number }) {
@@ -79,7 +98,9 @@ export function WaitingScreen({ data, open, now, stale, terminal }: {
   // a warning takes the place of the page or the weather, and so does «not current»
   const embed = !path && !stale ? data.embed : null
   const weather = !path && !stale && !embed ? data.weather : null
-  const low = embed || weather
+  // old numbers are worse than none
+  const ready = !stale && !lost ? data.ready : null
+  const low = embed || weather || ready
   return (
     <>
       <main className={cx(s.waiting, events.length + news.length === 0 && s.alone, low && s.low)}>
@@ -98,6 +119,7 @@ export function WaitingScreen({ data, open, now, stale, terminal }: {
           )}
           {/* a promise, so only while nothing says that alarms may not arrive */}
           {terminal && fine && <p className={s.hint}>{appConfig.copy.standingLink.idleHintTerminal}</p>}
+          {ready && <Ready ready={ready} />}
         </div>
         {events.length + news.length > 0 && (
           <div className={s.lists}>

@@ -51,6 +51,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     stillOpen: 'Still open in KP Front: {names}',
     feedLost: 'No connection to {source} since {time}',
     feedNever: 'No connection to {source}',
+    ready: 'of {total} ready to respond',
     news: 'Messages',
     newsOf: 'Message {n} of {total}',
     pathDown: 'Alerting is down: alerts may not arrive here',

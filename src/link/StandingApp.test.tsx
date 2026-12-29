@@ -37,7 +37,7 @@ vi.mock('../lib/swUpdate', () => ({
   onUpdateAvailable: (cb: (available: boolean) => void) => { cb(true); return () => {} },
 }))
 
-const nothing: MonitorData = { alarms: [], events: [], news: [], feed: null, alarm_path: null, embed: null, weather: null, map_key: null }
+const nothing: MonitorData = { alarms: [], events: [], news: [], feed: null, alarm_path: null, ready: null, embed: null, weather: null, map_key: null }
 beforeEach(() => { vi.mocked(fetchMonitor).mockResolvedValue(nothing) })
 afterEach(cleanup)
 

@@ -90,6 +90,20 @@
 .wall .hint { max-width: 40ch; margin-top: 2vh; font-size: max(var(--fs-2), min(1.2vw, 2.1vh)); line-height: 1.5; color: var(--ink-dim); }
 .bad { color: var(--amber-strong); }
 .bad svg { color: inherit; }
+.ready { margin-top: 2.6vh; font-size: max(var(--fs-2), min(1.2vw, 2.1vh)); }
+.ready > p { font-size: max(var(--fs-3), min(1.4vw, 2.5vh)); color: var(--ink-dim); }
+.ready > p b { font: var(--fw-bold) 1.6em/1 var(--mono); color: var(--ink); }
+.ready ul { margin: 1.4vh 0 0; padding: 0; list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.1vh 2.4vw; }
+.ready li { display: grid; grid-template-columns: 6em 1fr 3.4em; align-items: center; gap: .6em; }
+.ready li span { min-width: 0; line-height: 1.15; overflow-wrap: anywhere; }
+.ready li b { font: var(--fw-bold) 1.1em/1 var(--mono); text-align: right; white-space: nowrap; }
+.ready small { font-size: .7em; font-weight: var(--fw-medium); color: var(--ink-dim); }
+.ready li > i { height: .5em; border-radius: 1em; overflow: hidden; background: var(--ink-28); }
+.ready i i { display: block; height: 100%; background: var(--ink); }
+.ready .red { background: var(--red); }
+.ready .green { background: var(--green); }
+.ready .blue { background: var(--blue); }
+.ready .amber { background: var(--amber); }
 .lists { display: grid; gap: max(var(--sp-5), 4vh); }
 .item { padding: max(var(--sp-4), 2vh) 0; border-bottom: 1px solid var(--border); }
 .item b { display: block; font-size: max(var(--fs-5), min(2vw, 3.6vh)); font-weight: var(--fw-bold); line-height: 1.25; }

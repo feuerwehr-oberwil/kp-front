@@ -278,6 +278,11 @@ monitor shows the alarm. An alarm that waits to be opened stands on both.
   the one that exists. A station without it sees the Einsätze, the map and the route.
 - **The people categories** (in Divera the Qualifikationen) are counted on the server among those who are
   coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
+- **It can count who is ready** while no alarm runs: the total, and one bar for each alarm group in
+  `monitor.groups` (`group` = its name in the alerting system, `label` and `color` = how the monitor shows it). A person
+  counts in each of their groups. The numbers are the status people set for themselves, read every 5 minutes, and only
+  when the list is not empty. In Divera this needs a key that may see people (`DIVERA_PERSONNEL_ACCESS_KEY`). Numbers
+  older than 15 minutes are not shown.
 - **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
   the street of the address. It knows no closed road and no fire engine, so the monitor names its
   source and shows no driving time.

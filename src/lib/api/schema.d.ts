@@ -7625,6 +7625,11 @@ export interface components {
              */
             categories?: string[];
             /**
+             * Groups
+             * @description Alarm groups whose ready people the waiting monitor counts, in this order.
+             */
+            groups?: components["schemas"]["MonitorGroup"][];
+            /**
              * Embed
              * @description https page shown while no alarm runs.
              */
@@ -7664,6 +7669,27 @@ export interface components {
             /** Last Success */
             last_success: string | null;
         };
+        /**
+         * MonitorGroup
+         * @description One alarm group on the waiting wall monitor.
+         */
+        MonitorGroup: {
+            /**
+             * Group
+             * @description The group's name in the alerting system.
+             */
+            group: string;
+            /**
+             * Label
+             * @description What the monitor calls it. Empty = its name.
+             */
+            label?: string | null;
+            /**
+             * Color
+             * @description Colour of its bar.
+             */
+            color?: ("red" | "green" | "blue" | "amber") | null;
+        };
         /** MonitorNews */
         MonitorNews: {
             /** Title */
@@ -7685,12 +7711,36 @@ export interface components {
             /** News */
             news: components["schemas"]["MonitorNews"][];
             feed: components["schemas"]["MonitorFeed"] | null;
+            ready: components["schemas"]["MonitorReady"] | null;
             /** Embed */
             embed: string | null;
             weather: components["schemas"]["MonitorWeather"] | null;
             alarm_path: components["schemas"]["MonitorAlarmPath"] | null;
             /** Map Key */
             map_key: string | null;
+        };
+        /**
+         * MonitorReady
+         * @description How many people could come now. One person counts in each of their groups.
+         */
+        MonitorReady: {
+            /** Ready */
+            ready: number;
+            /** Total */
+            total: number;
+            /** Groups */
+            groups: components["schemas"]["MonitorReadyGroup"][];
+        };
+        /** MonitorReadyGroup */
+        MonitorReadyGroup: {
+            /** Label */
+            label: string;
+            /** Color */
+            color: ("red" | "green" | "blue" | "amber") | null;
+            /** Ready */
+            ready: number;
+            /** Total */
+            total: number;
         };
         /** MonitorRoute */
         MonitorRoute: {

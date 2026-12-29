@@ -12,6 +12,10 @@ everybody in the room, so :func:`_for_the_station` drops every private one and e
 addressed to fewer than :data:`MIN_PEOPLE` named people. Recipients and answers never leave this
 module.
 
+Who is «einsatzbereit» comes from ``GET /api/users``: every member with the status they set for
+themselves. It needs the personnel key's right to see people. The alarm groups come from ``/pull/all``.
+Both stay in memory and leave this module as counts.
+
 The monitor never waits for Divera: the readers answer from memory and start a refresh in the
 background when the copy is old.
 """
@@ -21,6 +25,7 @@ import logging
 import time
 import uuid
 from collections import Counter
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -33,9 +38,17 @@ from .config import settings
 from .connector_state import DIVERA_ALARMS
 from .credentials import get as credential
 from .divera import DiveraApiError, alarm_time, check_response, incident_answers, person_by_ucr
-from .divera_responses import cached_qualifications, summarise
+from .divera_responses import (
+    cached_catalogue,
+    cached_qualifications,
+    classify,
+    normalise_overrides,
+    remember_catalogue,
+    summarise,
+)
 from .models import ConnectorState, DiveraEmergency
-from .wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, WaitingAlarm
+from .personnel import DIVERA_PULL_BASE_URL, load_divera_response_kinds
+from .wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, Ready, WaitingAlarm
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +57,10 @@ RETRY_SECONDS = 2 * 60
 #: After this long without a good answer a list is not shown: a cancelled Übung must not stand on the
 #: wall for days.
 MAX_AGE_SECONDS = 24 * 3600
+#: The status people set changes during the day: older numbers are not shown.
+CREW_MAX_AGE_SECONDS = 15 * 60
+#: Who is in which group changes a few times a year.
+GROUPS_REFRESH_SECONDS = 3600
 TIMEOUT_SECONDS = 10.0
 #: What is addressed to selected people counts as «for the station» from this many on.
 MIN_PEOPLE = 8
@@ -63,12 +80,19 @@ _events: tuple[float, list[MonitorEvent]] | None = None
 _news: tuple[float, list[MonitorNews]] | None = None
 _tried_at: float | None = None
 _running: asyncio.Task[None] | None = None
+#: Divera user id → the id of the status that person set
+_crew: tuple[float, dict[str, str]] | None = None
+#: the group's name → the Divera user ids in it
+_groups: tuple[float, dict[str, frozenset[str]]] | None = None
+_crew_tried_at: float | None = None
+_crew_running: asyncio.Task[None] | None = None
 
 
 def reset() -> None:
     """Forget everything (tests)."""
-    global _events, _news, _tried_at, _running
+    global _events, _news, _tried_at, _running, _crew, _groups, _crew_tried_at, _crew_running
     _events = _news = _tried_at = _running = None
+    _crew = _groups = _crew_tried_at = _crew_running = None
 
 
 def _when(value: Any) -> datetime | None:
@@ -127,14 +151,13 @@ def parse_news(data: Any) -> list[MonitorNews]:
     return sorted(out, key=lambda n: n.at, reverse=True)
 
 
-async def _fetch(what: str) -> Any:
-    """One list from Divera, or None. Never raises: the monitor does not depend on it."""
-    url = f"{settings.divera_api_url}/{what}"
+async def _fetch(url: str, key: str) -> Any:
+    """One answer from Divera, or None. Never raises: the monitor does not depend on it."""
     try:
         if urlsplit(url).scheme != "https":
             raise DiveraApiError("Divera-API-Adresse ist nicht https")
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
-            r = await client.get(url, params={"accesskey": credential("divera_access_key")})
+            r = await client.get(url, params={"accesskey": key})
             check_response(r)
             data = r.json()
         if not isinstance(data, dict) or not data.get("success"):
@@ -142,7 +165,9 @@ async def _fetch(what: str) -> Any:
         return data
     except Exception as e:  # noqa: BLE001
         # An httpx error can carry the request URL, and the URL carries the key.
-        logger.warning("Divera %s fetch failed: %s", what, e if isinstance(e, DiveraApiError) else type(e).__name__)
+        logger.warning(
+            "Divera %s fetch failed: %s", urlsplit(url).path, e if isinstance(e, DiveraApiError) else type(e).__name__
+        )
         return None
 
 
@@ -150,7 +175,9 @@ async def refresh() -> None:
     """Ask Divera once for both. Without an answer the last list stands until it is too old."""
     global _events, _news, _tried_at
     _tried_at = time.monotonic()
-    events, news = await asyncio.gather(_fetch("events"), _fetch("news"))
+    events, news = await asyncio.gather(
+        *(_fetch(f"{settings.divera_api_url}/{what}", credential("divera_access_key")) for what in ("events", "news"))
+    )
     if events is not None:
         _events = (time.monotonic(), parse_events(events))
     if news is not None:
@@ -177,6 +204,81 @@ def for_the_wall(now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
     return (
         [e for e in events if (e.end or e.start) >= now][:EVENTS_SHOWN],
         [n for n in news if now - NEWS_MAX_AGE <= n.at <= now][:NEWS_SHOWN],
+    )
+
+
+def parse_crew(data: Any) -> dict[str, str]:
+    """``/api/users`` → who set which status. Names in the answer are not kept."""
+    people = data.get("data") if isinstance(data, dict) else None
+    return {
+        str(p["user_cluster_relation_id"]): str(p.get("status_id"))
+        for p in (people if isinstance(people, list) else [])
+        if isinstance(p, dict) and p.get("user_cluster_relation_id")
+    }
+
+
+def parse_groups(pull_all: Any) -> dict[str, frozenset[str]]:
+    """``/pull/all`` → who is in which group."""
+    cluster = (pull_all.get("data") or {}).get("cluster") or {}
+    groups, consumer = cluster.get("group"), cluster.get("consumer")
+    if not isinstance(groups, dict) or not isinstance(consumer, dict):
+        return {}
+    held = {
+        str(ucr): {str(g) for g in info["groups"]}
+        for ucr, info in consumer.items()
+        if isinstance(info, dict) and isinstance(info.get("groups"), list)
+    }
+    return {
+        str(g.get("name") or "").strip(): frozenset(ucr for ucr, ids in held.items() if str(gid) in ids)
+        for gid, g in groups.items()
+        if isinstance(g, dict)
+    }
+
+
+async def refresh_crew() -> None:
+    """Ask Divera who set which status, and once an hour who is in which group."""
+    global _crew, _groups, _crew_tried_at
+    clock = _crew_tried_at = time.monotonic()
+    key = credential("divera_personnel_access_key") or credential("divera_access_key")
+    if _groups is None or clock - _groups[0] >= GROUPS_REFRESH_SECONDS:
+        pull_all = await _fetch(f"{DIVERA_PULL_BASE_URL}/pull/all", key)
+        if pull_all is not None and (groups := parse_groups(pull_all)):
+            remember_catalogue(pull_all)
+            _groups = (time.monotonic(), groups)
+    # the list of people is in the first version of the API only
+    crew = parse_crew(await _fetch(f"{settings.divera_api_url.removesuffix('/v2')}/users", key))
+    if crew:
+        _crew = (time.monotonic(), crew)
+
+
+def _refresh_crew_if_old() -> None:
+    global _crew_running
+    clock = time.monotonic()
+    old = _crew is None or _groups is None or clock - _crew[0] >= REFRESH_SECONDS
+    rested = _crew_tried_at is None or clock - _crew_tried_at >= RETRY_SECONDS
+    if old and rested and (_crew_running is None or _crew_running.done()):
+        _crew_running = asyncio.create_task(refresh_crew())
+
+
+def ready_now(overrides: Mapping[str, str]) -> Ready | None:
+    """Who is ready, as far as it is known: a status that would mean «kommt» as an answer
+    («einsatzbereit»), read by the same rules (divera_responses · classify). «Ich komme» counts too:
+    who is on the way is available."""
+    if not (credential("divera_personnel_access_key") or credential("divera_access_key")):
+        return None
+    _refresh_crew_if_old()
+    status = (cached_catalogue() or {}).get("status")
+    clock = time.monotonic()
+    if not _crew or not _groups or not status:
+        return None
+    if clock - _crew[0] > CREW_MAX_AGE_SECONDS or clock - _groups[0] > MAX_AGE_SECONDS:
+        return None
+    crew, rules = _crew[1], normalise_overrides(overrides)
+    ready = {ucr for ucr, sid in crew.items() if classify(sid, status.get(sid), rules) == "coming"}
+    return Ready(
+        ready=len(ready),
+        total=len(crew),
+        groups={name: (len(ready & people), len(crew.keys() & people)) for name, people in _groups[1].items()},
     )
 
 
@@ -234,6 +336,10 @@ class _Divera:
     def categories(self) -> Categories | None:
         known = cached_qualifications()
         return Categories(names=known.names, short=known.short) if known else None
+
+    async def ready(self, db: AsyncSession) -> Ready | None:
+        overrides = await load_divera_response_kinds(db)
+        return None if overrides is None else ready_now(overrides)
 
     def board(self, now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
         return for_the_wall(now)
