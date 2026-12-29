@@ -54,9 +54,14 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
 
     A phone somebody else is signed in on is only taken over by whoever holds its push token, i.e. by
     the phone itself; knowing its id is not enough to silence another member.
+
+    Without a token the stored one stays: the phone could not read it this time, and the old one may
+    well ring. It goes when the phone signs out, an operator ends it, or the push service refuses it.
     """
     this = CrewDevice.id == device_id
-    owners = select(CrewDevice.person_id).where(or_(this, CrewDevice.push_token == body.push_token))
+    owners = select(CrewDevice.person_id).where(
+        or_(this, CrewDevice.push_token == body.push_token) if body.push_token else this
+    )
     held = {member.person.id, *(await db.execute(owners)).scalars()}
     await hold(db, member, *held)
     if set((await db.execute(owners)).scalars()) - held:
@@ -80,7 +85,7 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
         db.add(device)
     device.person_id, device.session_id = member.person.id, member.session.id
     device.platform, device.app_version = body.platform, body.app_version
-    device.push_token, device.payload_key = body.push_token, body.payload_key
+    device.push_token, device.payload_key = body.push_token or device.push_token, body.payload_key
     device.checks, device.muted = body.checks.model_dump(), body.muted
     device.last_seen_at = datetime.now(UTC)
     try:

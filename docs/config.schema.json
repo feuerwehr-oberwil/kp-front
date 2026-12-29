@@ -400,6 +400,33 @@
           "default": null,
           "description": "Where «at home» is, for the automatic status: a GeoJSON Polygon or MultiPolygon. None = no automatic status until the member draws an area.",
           "title": "Homearea"
+        },
+        "nextGroup": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "available": "#/$defs/NextByAvailable",
+                  "order": "#/$defs/NextByOrder"
+                },
+                "propertyName": "system"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/NextByOrder"
+                },
+                {
+                  "$ref": "#/$defs/NextByAvailable"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which alarm group officers see marked as the next to call. A hint, it alarms nobody. None = no mark.",
+          "title": "Nextgroup"
         }
       },
       "title": "CrewConfig",
@@ -1825,6 +1852,123 @@
         "group"
       ],
       "title": "MonitorGroup",
+      "type": "object"
+    },
+    "NextByAvailable": {
+      "description": "The group with the most people available.",
+      "properties": {
+        "system": {
+          "const": "available",
+          "description": "The group with the most people available.",
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "title": "NextByAvailable",
+      "type": "object"
+    },
+    "NextByOrder": {
+      "description": "The groups take turns.",
+      "properties": {
+        "system": {
+          "const": "order",
+          "description": "One group after the other.",
+          "title": "System",
+          "type": "string"
+        },
+        "order": {
+          "description": "Keys of alarm groups, first to last.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Order",
+          "type": "array"
+        },
+        "everybody": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The group of everybody: called when the whole order has the alarm.",
+          "title": "Everybody"
+        },
+        "windows": {
+          "description": "Hours in which one group goes first.",
+          "items": {
+            "$ref": "#/$defs/NextGroupWindow"
+          },
+          "maxItems": 20,
+          "title": "Windows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "system",
+        "order"
+      ],
+      "title": "NextByOrder",
+      "type": "object"
+    },
+    "NextGroupWindow": {
+      "description": "Hours of the week in which one group is called first.",
+      "properties": {
+        "key": {
+          "description": "The alarm group.",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "days": {
+          "description": "The days on which the window starts.",
+          "items": {
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "type": "string"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "from": {
+          "description": "Start, HH:MM in the station's time zone.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "description": "End, not included. Not after `from` = the next day.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "days",
+        "from",
+        "to"
+      ],
+      "title": "NextGroupWindow",
       "type": "object"
     },
     "ObjectCategoryConfig": {

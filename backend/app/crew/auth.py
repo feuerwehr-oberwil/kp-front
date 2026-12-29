@@ -36,6 +36,8 @@ from . import people
 from .models import CrewDevice, CrewInvite, CrewInviteClick, CrewSession
 
 CREW_COOKIE = "crew_session"
+#: No route outside reads the cookie, so the browser sends it nowhere else.
+CREW_COOKIE_PATH = "/api/crew"
 #: The longest a browser keeps a cookie. Each day of use starts it again (``touch``).
 SESSION_TTL = timedelta(days=400)
 INVITE_TTL = timedelta(days=14)
@@ -301,7 +303,7 @@ async def made_before(db: AsyncSession, row: CrewInviteClick) -> dict[uuid.UUID,
 
 
 def _set_cookie(response: Response, secret: str) -> None:
-    _set_session_cookie(response, CREW_COOKIE, secret, int(SESSION_TTL.total_seconds()))
+    _set_session_cookie(response, CREW_COOKIE, secret, int(SESSION_TTL.total_seconds()), path=CREW_COOKIE_PATH)
 
 
 async def redeem(db: AsyncSession, request: Request, response: Response, invite: str, old_cookie: str | None) -> None:
