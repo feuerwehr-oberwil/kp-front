@@ -3,6 +3,8 @@
 Optional, off by default (`crew.enabled`). The server side is `backend/app/crew/`, everything under
 `/api/crew`. While it is off, every route answers 404 and nothing is read or stored.
 
+The member's screens are `src/crew/` (below, «The member's screens»).
+
 ## Who is who
 
 A **member** is a person on the roster (`personnel`), never a login (`users`). Seven callers, each
@@ -289,3 +291,57 @@ The header `X-Crew-Mode: off|shadow|live` is optional and says how the sender ru
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
 `POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused
 tokens for good; a newer token of the same phone stays.
+
+## The member's screens
+
+`src/crew/` is a chunk of its own with its own copy (`src/config/copy/crew.ts`). The start file loads it
+only while `crew.enabled` is on (`src/crew/start.ts · opensCrew`): at `/crew`, and at `/` on a phone where
+a member signed in. Every other device opens the Einsätze as before.
+
+- **The phone does the ringing.** `src/lib/native/crewPhone.ts` is the interface both apps implement:
+  text key, push token, queue of answers, areas. In a browser it is absent, the page says that a
+  browser does not ring and still works.
+- **Alarms off on one phone** (`mute.ts`): the member's own switch, asked once. No alarm and no push for a
+  message there; both still stand in the app, and «Meine Seite» says it in red until it is on again.
+  «Abwesend» never does this: such a phone rings.
+- **An iPhone without Apple's permission for critical alerts** (`checks.loud` false) rings only while its ring
+  switch is on. That is amber, «klingelt nur, wenn der Ton an ist», and never «klingelt nicht». A phone with
+  `registered` false, by its own word or the station's, always says «klingelt nicht».
+- **«nicht geprüft»** (`phoneReady.ts`): nothing speaks against it, but the phone's part or the station did not confirm it
+  in the last five minutes, or the station does not list this phone. Never «klingelt» on a guess.
+- **A test counts only with this phone's own receipt**, not when the station lists it, and the page says whether the tone sounded.
+- **Officers see the alarm groups** under the names of who comes (`AlarmGroups.tsx`): available of total, the
+  called ones and the one to call next marked. All of it comes with the alarm, for officers only; the page
+  works nothing out, and the mark is a hint: it alarms nobody.
+- **An alarm shows at once** from the phone's own list and from what the page kept (`store.ts`); the
+  station fills in counts and names. The higher `rev` wins (`alarms.ts`).
+- ⚠️ **An answer is never lost.** On a phone it goes through the phone's queue, in a browser the page
+  keeps it. A 404 means «not yet» (the station may know the alarm later than the phone): it stays and is
+  sent again. The screen says «Noch nicht gesendet» until the station has it. What the station refuses (400, 409, 422) never
+  shows as given: the screen says so, and an alarm that runs asks again.
+- **An unanswered alarm keeps the screen.** Another one stands above it as «Weiterer Alarm».
+- ⚠️ **Everything kept belongs to one sign-in** (`start.ts · SIGN_IN`, the same for every tab). A tab that finds another
+  one drops what it holds, and an error counts only for the sign-in that asked.
+- **A browser's waiting answers belong to the member**, one storage entry each: only the one the station took goes. They go
+  out after `/me` named that member, also after a new sign-in or a 401, and end with «Abmelden» or another member's sign-in.
+- **A new sign-in** (`store.ts · signIn`) first tries for up to 12 seconds to send what waits, and asks the member when something is left:
+  the phone's queue does not outlive it. The station must answer, or nothing changes. Then the phone lets go, and without that no invite is used. When the invite fails,
+  `/me` decides whose phone it is; only the confirmed member before gets their switch, tone and area back, also when the app was closed in between.
+- ⚠️ **One request at a time opens or ends a session**, over all tabs (a Web Lock): `DELETE /api/crew/session` ends the
+  session of its cookie, so it may never leave after a new sign-in.
+- **Signing out counts at once on the phone**, also without a network. The station and the phone's part hear it as soon as
+  they can, and until then nobody can sign in.
+- ⚠️ **Only the station's own «Nicht angemeldet» from `/me` ends the member's part on this phone** (`store.ts · isSignedOut`):
+  what the page kept goes, and `stop()` clears the phone's part. A 401 with other words is a proxy's: like no connection.
+- ⚠️ **The member's own area stays on the phone** (`myArea.ts`, editor `AreaEditor.tsx`); the station's boundary is
+  only its start. Switching the area off lets the phone say «available» once more.
+- **A link tapped in a mail opens the browser**, not the app. The app takes the personal link itself,
+  pasted or from the QR code (`Door.tsx`, and the app's first screen for a phone without a station). An opened link comes
+  before everything else, and its invite leaves the address before the first screen.
+- The `message` event, a tap on a message, opens the Mitteilungen.
+- The files of this part are in the offline copy of every device, also with the module off: the alarm page must open without
+  a network. No page loads them then.
+
+To work on it without a phone or a station with members: the dev server at `/crew?telefon` runs with a
+stand-in phone (`src/crew/standIn.ts`; `crewAlarm({…})` in the console rings one). The visual states use
+the same one on a canned station (`e2e/visual/crew.ts`).

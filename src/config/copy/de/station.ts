@@ -31,6 +31,8 @@ export const stationCopy = {
     other: 'Unter {host} läuft kein KP Front.',
   },
   current: 'Verbunden mit {host}',
+  crew: 'Alarme auf dein Telefon',
+  crewIn: 'Persönlicher Link',
   change: 'Station wechseln',
   changeTitle: 'Station wechseln?',
   changeBody: 'Du wirst abgemeldet. Alles, was die App von {host} auf diesem Gerät gespeichert hat, wird gelöscht.',

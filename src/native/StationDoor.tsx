@@ -2,17 +2,18 @@
 // somebody taps «QR-Code scannen».
 import { useState } from 'react'
 import '../app.css'
-import { Button, IconButton } from '../components/Button'
+import { Button } from '../components/Button'
 import { PRIVACY_URL, stationCopy as C } from '../config/copy/de/station'
 import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
-import { useQrCamera } from '../lib/useQrCamera'
 import { RulesLine } from './RulesLine'
+import { CREW_PATH, inviteIn } from '../crew/start'
+import { StationScan } from './StationScan'
 import { askStation, DEMO_STATION, stationAddress, takeStation, type StationAnswer } from './station'
 import s from './station.module.css'
 
 type Step = { at: 'doors' } | { at: 'type'; text: string; problem?: string } | { at: 'scan' } | { at: 'searching'; url: string }
-  | { at: 'found'; url: string; name: string | null }
+  | { at: 'found'; url: string; name: string | null; path: string }
 const host = (url: string) => new URL(url).host
 
 export function StationDoor() {
@@ -25,15 +26,16 @@ export function StationDoor() {
     if (!url) return problem('address', text)
     setStep({ at: 'searching', url })
     const answer = await askStation(url).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
-    if (answer.ok) setStep({ at: 'found', url: answer.url, name: answer.name })
+    const invite = inviteIn(text)
+    if (answer.ok) setStep({ at: 'found', url: answer.url, name: answer.name, path: invite ? `${CREW_PATH}#${invite}` : '/' })
     else problem(answer.reason, host(url))
   }
-  const connect = async (url: string) => {
-    const answer = await takeStation(url).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
+  const connect = async (url: string, path: string) => {
+    const answer = await takeStation(url, path).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
     if (!answer.ok) problem(answer.reason, host(url))
   }
 
-  if (step.at === 'scan') return <><IconSprite /><StationScan onCode={(text) => void search(text)} onBack={() => setStep({ at: 'doors' })} /></>
+  if (step.at === 'scan') return <><IconSprite /><StationScan accepts={(text) => !!stationAddress(text)} onCode={(text) => void search(text)} onBack={() => setStep({ at: 'doors' })} /></>
   return (
     <div className="login">
       <IconSprite />
@@ -73,7 +75,7 @@ export function StationDoor() {
               <span>{host(step.url)}</span>
             </div>
             <RulesLine before={C.rulesConnect} />
-            <Button variant="primary" size="lg" block onClick={() => void connect(step.url)}>{C.connect}</Button>
+            <Button variant="primary" size="lg" block onClick={() => void connect(step.url, step.path)}>{C.connect}</Button>
             <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.other}</Button>
           </div>
         )}
@@ -89,24 +91,5 @@ function Door({ icon, title, sub, onClick }: { icon: Parameters<typeof Icon>[0][
       <span><strong>{title}</strong><small>{sub}</small></span>
       <Icon id="chevron" />
     </button>
-  )
-}
-
-/** Any code with a link of the station: the poster, a shared Einsatz, the QR on its website. */
-function StationScan({ onCode, onBack }: { onCode: (text: string) => void; onBack: () => void }) {
-  const { videoRef, phase } = useQrCamera((texts) => {
-    const link = texts.find((text) => /^https?:\/\//i.test(text) && stationAddress(text))
-    if (link) onCode(link)
-  })
-  const state = phase === 'starting' ? C.scanStarting : phase === 'denied' ? C.scanDenied : phase === 'nocam' ? C.scanNoCamera : ''
-  return (
-    <div className={s.scan}>
-      <div className={s.scanHead}>
-        <IconButton label={C.back} variant="secondary" onClick={onBack}><Icon id="chevron-left" /></IconButton>
-        <h1 className={s.title}>{C.scanTitle}</h1>
-      </div>
-      <video ref={videoRef} className={s.video} playsInline muted />
-      <p className={s.scanText} role="status">{state || C.scanHint}</p>
-    </div>
   )
 }

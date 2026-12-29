@@ -8,9 +8,13 @@ import { helpCopy as enHelp } from './en/help'
 import { helpCopy as frHelp } from './fr/help'
 import { helpCopy as itHelp } from './it/help'
 import { adminCopy as deAdmin } from './de/admin'
+import { crewCopy as deCrew } from './de/crew'
 import { adminCopy as enAdmin } from './en/admin'
+import { crewCopy as enCrew } from './en/crew'
 import { adminCopy as frAdmin } from './fr/admin'
+import { crewCopy as frCrew } from './fr/crew'
 import { adminCopy as itAdmin } from './it/admin'
+import { crewCopy as itCrew } from './it/crew'
 
 // The i18n contract has two halves. copy.test.ts pins the first — a missing key falls back to
 // German, so a half-translated locale is always COMPLETE. This file pins the second: no locale
@@ -103,11 +107,11 @@ function compare(base: Any, over: Any | undefined, path: string, out: Findings):
 }
 
 describe('every locale is fully in sync with the German base', () => {
-  // the parts (./admin.ts, ./help.ts) are held to the same contract as the field catalogue
+  // the parts (./admin.ts, ./help.ts, ./crew.ts) are held to the same contract as the field catalogue
   for (const [name, overlay] of [
-    ['en', { ...en, ...enHelp, ...enAdmin }], ['fr', { ...fr, ...frHelp, ...frAdmin }], ['it', { ...itLoc, ...itHelp, ...itAdmin }],
+    ['en', { ...en, ...enHelp, ...enAdmin, ...enCrew }], ['fr', { ...fr, ...frHelp, ...frAdmin, ...frCrew }], ['it', { ...itLoc, ...itHelp, ...itAdmin, ...itCrew }],
   ] as const) {
-    const found = compare({ ...de, ...deHelp, ...deAdmin } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
+    const found = compare({ ...de, ...deHelp, ...deAdmin, ...deCrew } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
     // the messages name the offenders — a bare «expected 12 to be 0» would send you hunting
     it(`${name} leaves nothing to fall back to German`, () => {
       expect(found.missing).toEqual([])

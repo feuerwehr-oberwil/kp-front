@@ -9,10 +9,10 @@ export type StationAnswer = { ok: true; url: string; name: string | null } | { o
 export const currentStation = async () => (await proxy.station()).url
 /** Whether a KP Front answers there. */
 export const askStation = (url: string) => proxy.choose(url, false)
-/** The app belongs to it from now on; starts it on success. */
-export async function takeStation(url: string): Promise<StationAnswer> {
+/** The app belongs to it from now on; starts it on success, at `path`: a member's personal link opens there. */
+export async function takeStation(url: string, path = '/'): Promise<StationAnswer> {
   const answer = await proxy.choose(url, true)
-  if (answer.ok) location.replace('/')
+  if (answer.ok) location.replace(path)
   return answer
 }
 

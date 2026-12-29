@@ -5,6 +5,7 @@
 export const incidentCopy = {
   // TopBar incident switcher dropdown
   incidentSwitcher: {
+    myPage: 'Meine Seite',
     noIncident: 'Kein Einsatz',
     savedAt: 'Synchronisiert um {t}',
     // the card's clock pill (27.09.2026, slim sweep · mockup 10): the glyph is the label, the

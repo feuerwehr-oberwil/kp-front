@@ -669,6 +669,13 @@ export default defineConfig(({ mode }) => {
                 name: 'wall-shared', includeDependenciesRecursively: false,
                 test: /\/src\/(lib\/(basemapLabels|offlineTiles|carto|useWakeLock|useResumingPoll|weatherCondition)\.ts|data\/cartoLabelLayers\.json)$/,
               },
+              // The same for small parts the crew's screens (src/crew) share with the field app, and a
+              // few more of the field app's own. No crew code is in it. ⚠️ Only parts the entry never
+              // loads and without a stylesheet: one that breaks this splits the entry.
+              {
+                name: 'small-shared', includeDependenciesRecursively: false,
+                test: /\/src\/(components\/(ListRow|SearchField|CoordHitRow|EinsatzRow)\.tsx|lib\/(smartHyphens|search|themeToken|pickerBaseStyle|useNightTheme|haptics|rank|incidentRunning|incidentClosed|download|useSteadyFns|pollBackoff|coordParse|historyGroups|useDevicePrefs|useAutoTheme|alarmzeiten|mittel)\.ts)$|\/@capacitor\/core\/dist\/index\.js$/,
+              },
             ],
           },
         },

@@ -9,6 +9,7 @@ type Keys =
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   incidentSwitcher: {
+    myPage: 'My page',
     noIncident: 'No incident',
     savedAt: 'Synced at {t}',
     startedRow: '{t} · {d}',

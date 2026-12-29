@@ -6,7 +6,7 @@ An error the app reports while a state is open (`e2e/guard.ts`) does fail it, si
 does a state that was not shot, since 2026-12-25
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots thirty-five frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots forty-five frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that

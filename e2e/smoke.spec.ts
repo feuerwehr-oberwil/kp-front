@@ -52,6 +52,18 @@ test('core surfaces render and survive reload', async ({ page }) => {
   await expectNoCrash(page, 'after reload')
 })
 
+// The crew module is off on this stack (docs/crew.md): its address is the app as ever, and no device
+// loads the member's part.
+test('without the crew module nothing of it is there', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => { asked.push(new URL(r.url()).pathname) })
+  for (const path of ['/', '/crew']) {
+    await page.goto(path)
+    await expect(page.locator('.roster-tile').first()).toBeVisible()
+  }
+  expect(asked.filter((path) => /\/api\/crew|CrewApp|\/crew-/.test(path))).toEqual([])
+})
+
 // «Karte & Objekte» – the home every launch without an Einsatz lands on (docs/karte-objekte.md).
 // Until 09.11.2026 the specs only clicked its menu on the way to an Einsatz, so a white Karte home
 // passed the gate. One object of this test's own goes in through the admin API (a fresh stack has
