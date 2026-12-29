@@ -114,6 +114,7 @@ export const crewCopy: Localizable<CrewCopy> = {
     alarm: {
       alarmGroups: 'Gruppi d’allarme · disponibili / totale',
       groupCalled: 'allarmato',
+      groupNext: 'il prossimo',
       groupCount: '{here} / {all}',
       groupCountLong: '{here} su {all} disponibili',
       alarm: 'Allarme',

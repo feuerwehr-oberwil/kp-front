@@ -77,6 +77,26 @@ describe('what the member\'s part knows', () => {
     expect(store.get()).toMatchObject({ out: false, me })
   })
 
+  it('lets the phone go before the next member signs in, and registers it after', async () => {
+    const done: string[] = []
+    const note = (what: string) => async () => { done.push(what) }
+    const { part } = phonePart({ stop: note('stop'), register: note('register') })
+    await createCrewStore(station({ signIn: note('signIn') as never }), part).signIn('invite')
+    expect(done).toEqual(['stop', 'signIn', 'register'])
+  })
+
+  it('takes the phone up again as it was when the link of another member is refused', async () => {
+    noteMemberPhone()
+    const register = vi.fn(async () => undefined), setMuted = vi.fn(async () => PHONE)
+    const { part } = phonePart({ state: async () => ({ ...PHONE, muted: true }), register, setMuted })
+    const store = createCrewStore(station({ signIn: async () => { throw new ApiError(410, '') } }), part)
+    await store.refresh()
+    await expect(store.signIn('used')).rejects.toThrow()
+    expect(register).toHaveBeenCalledOnce()
+    expect(setMuted).toHaveBeenCalledWith({ muted: true })
+    expect(store.get()).toMatchObject({ out: false, me })
+  })
+
   it('in a browser an answer waits until the station takes it, over a 404 that means «not yet»', async () => {
     let answer: CrewApi['answer'] = async () => { throw new ApiError(404, '') }
     const api = station({ answer: (...a) => answer(...a) })

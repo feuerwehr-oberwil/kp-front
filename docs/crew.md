@@ -270,7 +270,8 @@ a member signed in. Every other device opens the Einsätze as before.
   switch is on. That is amber, «klingelt nur, wenn der Ton an ist», and never «klingelt nicht». A phone with
   `registered` false always says «klingelt nicht».
 - **Officers see the alarm groups** under the names of who comes (`AlarmGroups.tsx`): available of total, the
-  called ones marked. It reads `GET /api/crew/availability`, only on an officer's phone.
+  called ones and the one to call next marked. All of it comes with the alarm, for officers only; the page
+  works nothing out, and the mark is a hint: it alarms nobody.
 - **An alarm shows at once** from the phone's own list and from what the page kept (`store.ts`); the
   station fills in counts and names. The higher `rev` wins (`alarms.ts`).
 - ⚠️ **An answer is never lost.** On a phone it goes through the phone's queue, in a browser the page

@@ -113,6 +113,7 @@ export const crewCopy = {
     alarm: {
       alarmGroups: 'Alarmgruppen · verfügbar / gesamt',
       groupCalled: 'alarmiert',
+      groupNext: 'als Nächstes',
       groupCount: '{here} / {all}',
       groupCountLong: '{here} von {all} verfügbar',
       alarm: 'Alarm',

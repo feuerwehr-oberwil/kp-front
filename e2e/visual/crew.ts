@@ -33,6 +33,15 @@ export const crewAlarm = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
   lat: CREW_PLACE[1], lng: CREW_PLACE[0], groups: ['Alarmgruppe 1'], dispatched_at: at(-1), closed_at: null, my_answer: null,
   counts: { coming: 9, not_coming: 2, open: 11 }, coming: null, ...more,
 })
+/** what an officer's phone gets beside the names */
+export const FOR_OFFICERS: Pick<ServerAlarm, 'alarm_groups' | 'next_group'> = {
+  alarm_groups: [
+    { key: 'g1', name: 'Alarmgruppe 1', available: 14, total: 22, alarmed: true },
+    { key: 'g2', name: 'Alarmgruppe 2', available: 9, total: 21, alarmed: false },
+    { key: 'g3', name: 'Alarmgruppe 3', available: 12, total: 17, alarmed: false },
+  ],
+  next_group: 'g2',
+}
 export const onPhone = (a: ServerAlarm): CrewPhoneAlarm => ({
   id: a.id, rev: a.rev, kind: a.kind, title: a.title, address: a.address, text: a.text, group: a.groups[0] ?? '', lat: a.lat, lng: a.lng, received_at: a.dispatched_at, rang: true,
 })
@@ -55,7 +64,7 @@ export const crewMe = (more: Partial<Me> = {}): Me => ({
 })
 
 const AVAILABILITY: Availability = {
-  groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', available: 14, away: 6, unknown: 2 }, { key: 'g2', name: 'Alarmgruppe 2', short: 'AG 2', available: 9, away: 11, unknown: 1 }, { key: 'g3', name: 'Alarmgruppe 3', short: 'AG 3', available: 12, away: 5, unknown: 0 }],
+  groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', available: 14, away: 6, unknown: 2 }, { key: 'g2', name: 'Alarmgruppe 2', short: 'AG 2', available: 9, away: 11, unknown: 1 }],
   people: null,
 }
 
