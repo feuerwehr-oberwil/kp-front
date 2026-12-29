@@ -189,6 +189,12 @@ object CrewAlarms {
         CrewScreen.renew()
     }
 
+    /** The app is open: the general alarm said what it had to say. */
+    @Synchronized fun opened(context: Context) {
+        CrewStore.ringing(context)?.takeIf { it.id.isEmpty() }?.let { end(context, it.token, false) }
+        NotificationManagerCompat.from(context).cancel("", OPEN_ID)
+    }
+
     /** The member's word, from the page or the lock screen. It ends the ring and goes to the station. */
     @Synchronized fun answer(context: Context, id: String, answer: String, at: String) {
         val alarm = CrewStore.alarm(context, id)?.copy(answer = answer)

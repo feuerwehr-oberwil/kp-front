@@ -86,10 +86,10 @@ class CrewPhone : Plugin() {
 
     override fun load() { page = this }
     override fun handleOnDestroy() { hush(); if (page === this) page = null }
-    override fun handleOnStart() { 
+    override fun handleOnStart() {
         synchronized(this) { open = true }
         // awake and in the app, where the alarm stands
-        CrewStore.ringing(context)?.takeIf { it.id.isEmpty() }?.let { CrewAlarms.quiet(context, it.token) }
+        CrewAlarms.opened(context)
     }
     override fun handleOnStop() { synchronized(this) { open = false; hush() } }
 
@@ -186,7 +186,7 @@ class CrewPhone : Plugin() {
         val at = call.getString("at")
         if (id.isNullOrEmpty() || at.isNullOrEmpty() || answer != CrewStore.COMING && answer != CrewStore.NOT_COMING) return call.reject("Not an answer")
         CrewAlarms.answer(context, id, answer!!, at)
-        CrewSync.now(context) { 
+        CrewSync.now(context) {
             val outcome = CrewSync.outcome(id, at)
             call.resolve(JSObject().put("sent", outcome == true).put("refused", outcome == false))
         }

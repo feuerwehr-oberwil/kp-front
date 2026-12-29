@@ -152,6 +152,9 @@ class CrewTest {
             CrewAlarms.quiet(context)
         }
         assertTrue("not the station's either", receipts().all { it.getString("alarm_id") == "a" && it.getLong("rev") == 100L })
+        assertNotNull(notice(""))
+        CrewAlarms.opened(context)
+        assertNull("the app is open now", notice(""))
         // the same alarm, readable
         receive(push(rev = 200))
         assertTrue(rang())
