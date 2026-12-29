@@ -202,7 +202,7 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
         feed=await wall.feed(db, now) if wall else None,
         ready=count_ready(await wall.ready(db), config.groups) if wall and config.groups else None,
         embed=config.embed,
-        weather=forecast.forecast(config.station) if config.weather and not config.embed else None,
+        weather=forecast.forecast(config.station) if config.weather else None,
         alarm_path=alarm_path.state(),
         map_key=credential("carto_api_key") or None,
     )

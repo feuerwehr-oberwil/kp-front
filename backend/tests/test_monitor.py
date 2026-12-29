@@ -202,7 +202,7 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
         "/events": {
             "1": _event(),
             "2": _event(title="Vorbei", start=past, end=past),
-            "3": _event(title="Beginnt", start=now - 600, end=0),
+            "3": _event(title="Beginnt", start=now - 600, end=now - 60),
         },
         "/news": {"1": {"title": "Neu", "date": now - 60}, "2": {"title": "Vergessen", "date": past}},
     }

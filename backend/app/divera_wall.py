@@ -57,7 +57,7 @@ RETRY_SECONDS = 2 * 60
 #: After this long without a good answer a list is not shown: a cancelled Übung must not stand on the
 #: wall for days.
 MAX_AGE_SECONDS = 24 * 3600
-#: A Termin without an end stays this long after its start: people still arrive.
+#: A Termin stays at least this long after its start: people still arrive.
 BEGUN = timedelta(minutes=15)
 #: The status people set changes during the day: older numbers are not shown.
 CREW_MAX_AGE_SECONDS = 15 * 60
@@ -204,7 +204,7 @@ def for_the_wall(now: datetime) -> tuple[list[MonitorEvent], list[MonitorNews]]:
     events = _events[1] if _events and _events[0] > alive else []
     news = _news[1] if _news and _news[0] > alive else []
     return (
-        [e for e in events if (e.end or e.start + BEGUN) >= now][:EVENTS_SHOWN],
+        [e for e in events if max(e.end or e.start, e.start + BEGUN) >= now][:EVENTS_SHOWN],
         [n for n in news if now - NEWS_MAX_AGE <= n.at <= now][:NEWS_SHOWN],
     )
 
