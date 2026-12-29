@@ -78,8 +78,8 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   downstream consumer mistakes your delivery time for an alarm time. The Divera integration
   does the same thing with the alarm's own `ts_create`.
 - **A long text never keeps the Einsatz out.** A `title` over 1000 characters, a `text` over 10 000 and
-  an `address` over 255 are shortened to that length, with «…» as the last character. This holds for
-  every way in: Divera, `POST /api/alarms` and FireHub. An identity (`source`, `source_id`,
+  an `address` over 255 are shortened to at most that length, with «…» as the last character, here and
+  from FireHub. Of a Divera alarm only the text is. An identity (`source`, `source_id`,
   `upstream_source`, `upstream_id`) is never shortened, since two alarms could then look like one: a
   longer one is refused with `422`.
 - `source` is a short slug naming the upstream (`leitstelle`, `pager`, …). Seven are reserved and

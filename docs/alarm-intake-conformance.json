@@ -159,7 +159,7 @@
     },
     {
       "name": "address longer than 255",
-      "why": "Both take the alarm. KP Front shortens the address to 255 characters, KP Rück stores up to 500.",
+      "why": "Both take the alarm. KP Front shortens the address to at most 255 characters, KP Rück stores up to 500.",
       "accept": true,
       "payload": { "title": "Test", "address": "Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Oberwil" }
     }

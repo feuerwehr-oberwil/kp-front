@@ -193,8 +193,10 @@ Latitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-90, le=9
 Longitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-180, le=180)]
 
 #: The longest alarm text («Meldung») an Einsatz holds. A person is told when a text is longer (422);
-#: an alarm is cut to it instead, like its title and address (`AlarmPayload`).
+#: an alarm is cut to it instead.
 ALARM_TEXT_MAX = 10_000
+#: The same for the title and address of an alarm from `POST /api/alarms` and FireHub (`AlarmIn`).
+#: Divera's stay whole: its later deliveries and its pin are matched by the address as sent.
 ALARM_TITLE_MAX = 1000
 ALARM_ADDRESS_MAX = 255
 
@@ -776,10 +778,6 @@ def _storable(value: Any) -> Any:
 _NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
 
 
-#: How long the texts of an alarm may be; a longer one is cut.
-_ALARM_LIMITS = {"title": ALARM_TITLE_MAX, "text": ALARM_TEXT_MAX, "address": ALARM_ADDRESS_MAX}
-
-
 def _joined(before: str, after: str) -> bool:
     """Whether a reader sees these two neighbours as one character: an accent of its own, the parts
     and variants of an emoji, the two letters of a flag."""
@@ -787,6 +785,7 @@ def _joined(before: str, after: str) -> bool:
         unicodedata.category(after).startswith("M")
         or "\u200d" in (before, after)
         or "🏻" <= after <= "🏿"
+        or "\U000e0020" <= after <= "\U000e007f"
         or ("🇦" <= before <= "🇿" and "🇦" <= after <= "🇿")
     )
 
@@ -802,9 +801,7 @@ def _cut(text: str, limit: int) -> str:
 
 class AlarmPayload(BaseModel):
     """What every alarm sender's payload has in common (Divera, `POST /api/alarms`, FireHub): the alarm
-    comes in whatever stands in one field. Texts lose what no database stores (`_storable`), then a
-    title, text or address past its limit is cut, never refused. An identity stays as sent: two
-    alarms could look like one.
+    comes in whatever stands in one field. Texts lose what no database stores (`_storable`).
 
     A position that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position:
     its address sets the pin. Refused or passed on to the database, it kept the alarm out.
@@ -819,11 +816,6 @@ class AlarmPayload(BaseModel):
         if not isinstance(data, dict):
             return data
         return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
-
-    @field_validator("title", "text", "address", check_fields=False)
-    @classmethod
-    def _cut_long_text(cls, v: str | None, info: ValidationInfo) -> str | None:
-        return v if v is None or info.field_name is None else _cut(v, _ALARM_LIMITS[info.field_name])
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod
@@ -861,6 +853,13 @@ class DiveraWebhookPayload(AlarmPayload):
         # Island and the weather picked the nearest Swiss station to the Gulf of Guinea
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
+
+    @field_validator("text")
+    @classmethod
+    def _cut_long_text(cls, v: str | None) -> str | None:
+        """A text past the limit is CUT, never refused: the alarm must come in whatever it says.
+        Both ways in build this payload, the webhook and the poll (`divera.parse_alarms_response`)."""
+        return v if v is None else _cut(v, ALARM_TEXT_MAX)
 
 
 class DiveraEmergencyOut(BaseModel):
@@ -924,7 +923,7 @@ class AlarmIn(AlarmPayload):
     # Without it there is nothing to dedupe on, so a redelivery creates a second incident;
     # that is the sender's trade to make, and it is the same trade KP Rück offers.
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
-    # Cut to their limits by `AlarmPayload`: they flow into the incident and the printed Rapport.
+    # Cut to their limits (`_cut_long`): they flow into the incident and the printed Rapport.
     title: str = Field(min_length=1)
     text: str | None = None
     address: str | None = None
@@ -962,6 +961,14 @@ class AlarmIn(AlarmPayload):
         if not isinstance(v, str):
             return v
         return v.strip() or None
+
+    @field_validator("title", "text", "address")
+    @classmethod
+    def _cut_long(cls, v: str | None, info: ValidationInfo) -> str | None:
+        """Cut, never refused: a long text must not keep the alarm out. An identity stays as sent –
+        cut, two alarms could look like one."""
+        limits = {"title": ALARM_TITLE_MAX, "text": ALARM_TEXT_MAX, "address": ALARM_ADDRESS_MAX}
+        return v if v is None or info.field_name is None else _cut(v, limits[info.field_name])
 
     @model_validator(mode="after")
     def upstream_pair(self) -> "AlarmIn":

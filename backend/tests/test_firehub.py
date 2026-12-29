@@ -87,6 +87,7 @@ async def test_firehub_rejects_wrong_secret(client, alarm_secret):
     [
         ({"title": "   "}, "(ohne Titel)", "Teststrasse 112, Oberwil"),
         ({"title": None}, "(ohne Titel)", "Teststrasse 112, Oberwil"),
+        ({"title": " " * 1001 + "Brand"}, "Brand", "Teststrasse 112, Oberwil"),
         ({"title": "F" * 1200}, "F" * 999 + "…", "Teststrasse 112, Oberwil"),
         ({"street": "S" * 300}, "Oberwil: Feueralarm", "S" * 254 + "…"),
         ({"street": "  ", "city": " "}, "Oberwil: Feueralarm", None),

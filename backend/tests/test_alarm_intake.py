@@ -21,7 +21,6 @@ import pytest
 from sqlalchemy import select
 
 from app import connector_state
-from app import divera as divera_mod
 from app.alarms import auto_archive_sweep
 from app.config import settings
 from app.geocode import _parse
@@ -427,44 +426,31 @@ async def test_intake_without_source_id_cannot_dedupe_and_says_so_by_creating_tw
     assert len((await db_session.execute(select(Incident))).scalars().all()) == 2
 
 
-@pytest.mark.parametrize("way", ["intake", "divera", "poll", "firehub"])
+@pytest.mark.parametrize("way", ["intake", "firehub"])
 @pytest.mark.parametrize(("field", "limit"), [("title", 1000), ("text", 10_000), ("address", 255)])
 async def test_a_text_past_its_limit_is_cut_and_the_einsatz_still_opens(
-    client, alarm_secret, db_session, monkeypatch, way, field, limit
+    client, alarm_secret, db_session, way, field, limit
 ):
-    """Every way in, at the limit and one character over it."""
+    """At the limit and one character over it. Divera's text: test_divera_poll."""
     if way == "firehub" and field == "text":
         pytest.skip("FireHub sends no text")
-    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
     opened = []
     for number, length in enumerate((limit, limit + 1), start=1):
         alarm = {"title": "Brand", field: "x" * length}
-        if way == "poll":
-            for payload in divera_mod.parse_alarms_response(
-                {"success": True, "data": {"items": {"1": {"id": number, **alarm}}}}
-            ):
-                await divera_mod.upsert_emergency(db_session, payload)
-            await db_session.commit()
-        elif way == "intake":
-            await client.post(INTAKE, json={"source": "leitstelle", "source_id": str(number), **alarm})
-        elif way == "divera":
-            hook = {"X-Webhook-Secret": "hook-secret-123"}
-            assert (
-                await client.post("/api/divera/webhook", json={"id": number, **alarm}, headers=hook)
-            ).status_code == 200
+        if way == "intake":
+            r = await client.post(INTAKE, json={"source": "leitstelle", "source_id": str(number), **alarm})
         else:
             sent = {"street" if key == "address" else key: value for key, value in alarm.items()}
             start = {"operation": {"opsID": number, **sent}, "trigger": {"type": "operation", "action": "start"}}
-            await client.post("/api/firehub/webhook?secret=alarm-secret-123", json=start)
-        # A second Divera alarm waits in the pool while the first one's Einsatz is open.
-        where = DiveraEmergency.divera_id == number if way in ("divera", "poll") else Incident.source_ref == str(number)
-        opened.append(
-            await db_session.scalar(select(DiveraEmergency if way in ("divera", "poll") else Incident).where(where))
-        )
+            r = await client.post("/api/firehub/webhook?secret=alarm-secret-123", json=start)
+        assert r.status_code in (200, 201), r.text
+        opened.append(await db_session.scalar(select(Incident).where(Incident.source_ref == str(number))))
     assert [getattr(row, field) for row in opened] == ["x" * limit, "x" * (limit - 1) + "…"]
 
 
-@pytest.mark.parametrize("one", ["👨\u200d👩\u200d👧", "👍🏽", "🇨🇭", "❤\ufe0f", "a\u0308"])
+@pytest.mark.parametrize(
+    "one", ["👨\u200d👩\u200d👧", "👍🏽", "🇨🇭", "❤\ufe0f", "a\u0308", "🏴\U000e0067\U000e0062\U000e007f"]
+)
 async def test_a_text_is_never_cut_inside_one_character(one):
     """An emoji of several parts, a flag, an accent of its own: it stays whole or goes."""
     for before in range(255 - len(one), 256):
