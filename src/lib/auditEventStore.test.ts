@@ -49,6 +49,22 @@ describe('audit outbox recovery and lifecycle', () => {
     expect(store.getRecoveryData().pending).toEqual([])
   })
 
+  it('delivers an entry the server could not store, and those behind it, once the server drops the character', async () => {
+    const waiting = [{ ...event('unstorable'), payload: { text: 'Rauch\0 im \ud83dKeller' } }, event('behind')]
+    ingestEvents.mockRejectedValue(new ApiError(500, 'Interner Fehler'))
+    const before = open()
+    waiting.forEach((e) => before.append(e))
+    await before.flush()
+    expect([before.pendingCount, before.status]).toEqual([2, 'error'])
+    before.stop()
+    // the app is opened again after the update of the server
+    ingestEvents.mockReset().mockResolvedValue([])
+    const after = open()
+    await after.flush()
+    expect(ingestEvents.mock.calls).toEqual([['incident', waiting]]) // as typed: cleaning is the server's
+    expect([after.pendingCount, after.rejectedCount, after.status]).toEqual([0, 0, 'synced'])
+  })
+
   it('keeps parked, rejected and pending identities in separate recovery buckets after hydration', async () => {
     await idb.idbSet('kp-audit-incident:editor', {
       pending: [event('rejected'), event('refused'), event('closed'), event('pending')],
