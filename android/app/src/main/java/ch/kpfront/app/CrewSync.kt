@@ -103,14 +103,13 @@ object CrewSync {
             }
             return reply
         }
-        // somebody presses a button and waits: the answers first
-        val words = CrewStore.words(context).sortedBy { listOf("answer", "device", "status", "receipt").indexOf(it.key.substringBefore(':')) }
+        // Somebody presses a button and waits: the answers first. The phone itself last: it may wait for Google.
+        val words = CrewStore.words(context).sortedBy { listOf("answer", "status", "receipt", "device").indexOf(it.key.substringBefore(':')) }
         val receipts = words.filter { it.key.startsWith("receipt:") }.take(200)
         for (word in words) {
             val status = when (word.key.substringBefore(':')) {
                 "answer" -> ask("PUT", "alarms/${URLEncoder.encode(word.alarm, "UTF-8").replace("+", "%20")}/answer", word.body.toString()).status
                 "status" -> ask("PUT", "status", word.body.toString()).status
-                "device" -> device(context, phone, ::ask)
                 else -> continue
             }
             if (status == 401 || status == NOT_OURS) return true
@@ -128,6 +127,11 @@ object CrewSync {
                 JSONObject(reply.body).getJSONArray("unknown").let { all -> (0 until all.length()).map(all::getString).toSet() }
             }.getOrDefault(emptySet())
             receipts.forEach { settled(context, it, if (it.body.getString("alarm_id") in unknown) 404 else reply.status) }
+        }
+        words.firstOrNull { it.key == "device:" }?.let {
+            val status = device(context, phone, ::ask)
+            if (status == 401 || status == NOT_OURS) return true
+            settled(context, it, status)
         }
         CrewPhone.tell("state")
         return CrewStore.words(context).isEmpty()
@@ -148,7 +152,8 @@ object CrewSync {
         var token: String? = null
         val answered = CountDownLatch(1)
         PushToken.current(context) { token = it; answered.countDown() }
-        if (!answered.await(15, TimeUnit.SECONDS) || token == null) return 0
+        // an answer may wait behind this; what Google gives later is there at the next try
+        if (!answered.await(5, TimeUnit.SECONDS) || token == null) return 0
         val muted = CrewStore.muted(context)
         // not while the member signs out: this would make a key and channels again
         val (key, checks) = synchronized(CrewAlarms) {

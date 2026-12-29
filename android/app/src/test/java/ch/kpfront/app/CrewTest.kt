@@ -506,6 +506,15 @@ class CrewTest {
         assertTrue(alarm.rangAt == null)
     }
 
+    @Test fun `answers and receipts do not wait for Google's push address`() {
+        PushToken.ask = { it(null); assertEquals(listOf("alarms/a/answer", "receipts"), asked.map { sent -> sent.second }) }
+        CrewStore.say(context, "device:", JSONObject())
+        CrewStore.say(context, "receipt:a:1", JSONObject().put("alarm_id", "a"))
+        CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", "x"))
+        assertFalse(CrewSync.round(context))
+        assertEquals(listOf("device:"), CrewStore.words(context).map { it.key })
+    }
+
     @Test fun `the phone registers with its token, key and checks`() {
         CrewStore.say(context, "device:", JSONObject())
         assertFalse(CrewSync.registered(context))
