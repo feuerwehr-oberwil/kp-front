@@ -60,6 +60,7 @@
    never vanishes: a bare timer that names nobody is useless when two Trupps are inside */
 .tb-az-name { flex: 0 1 auto; min-width: 4.5rem; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-az-clock { flex: none; }
+.tb-az-txt { display: contents; }
 .tb-az-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 /* An ÜBERFÄLLIGER Trupp outranks the weather readout for the width. The chip only exists while
    somebody is overdue, so this trade only happens exactly when it should. */
@@ -638,8 +639,9 @@
    ⚠️ NEUTRAL, not amber (hill climb r11, 04.11.2026): amber is the colour of an OPEN Pendenz (the
    block, the open ring), and amber chips under a finished item made the done row read as still
    open. The framed --surface / --glass-edge recipe of the small framed buttons, in the secondary
-   ink; the ↻ and the minutes say what it does. */
-.jr-again { display: inline-flex; gap: var(--sp-1); flex: none; }
+   ink; «Nochmals erinnern in:» in front of the two says what they do. */
+.jr-again { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
+.jr-again-label { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); margin-right: var(--sp-1); }
 .jr-again-btn { border: 1px solid var(--glass-edge);
   background: var(--surface); border-radius: var(--r-xs); padding: var(--sp-1) var(--sp-2); cursor: pointer;
   font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); white-space: nowrap; }   /* 12.5px: the interactive-text floor (was 11.5, UI sweep 07.10.2026); --tap under a finger: 20-touch-floors */
@@ -686,11 +688,11 @@
    the field and the whole predictive band gone, the rows below sitting comfortably. Measured at
    1180×820 with a 380px keyboard: 35px of the card under it, and at 740×620 with 260px: 93px.
    `min()` of the two, so with no keyboard the number is exactly the old one and nothing moves. */
-.journal-composer { position: fixed; left: 50%; top: 11vh; transform: translateX(-50%); z-index: var(--z-dialog);
+.journal-composer { position: fixed; left: 50%; top: max(11vh, calc(12px + var(--due-h, 0px))); transform: translateX(-50%); z-index: var(--z-dialog);
   /* 560, not 460 (owner pick B «One row», 19.11.2026): the width where «Sofortmassnahme» stays on
      one line beside ⏱ □ and the clip – at 460 it hyphenated */
   width: min(560px, 92vw); overflow: hidden;
-  max-height: min(calc(88dvh - 11vh), calc(100dvh - 11vh - 12px - var(--jc-kb, 0px)));
+  max-height: min(calc(88dvh - 11vh), calc(100dvh - max(11vh, 12px + var(--due-h, 0px)) - 12px - var(--jc-kb, 0px)));
   /* THE sheet material (13-incident · .ip-sheet, hill climb r35, 06.11.2026): --glass + --float-blur,
      no edge, --e4. It was opaque --surface (#fff / #232c3a) with a --glass-line edge and NO blur –
      at night a lighter slate than every sheet beside it. (The blur was dropped once as half of a
@@ -774,10 +776,10 @@
    does NOT shrink for the keyboard (iOS never did; Android since `overlays-content`), so dvh
    alone cannot see it. Phones keep the bottom-sheet rule below (they lift by margin instead). */
 @media (pointer: coarse) and (min-width: 601px) and (min-height: 521px), (pointer: coarse) and (min-width: 1001px) {
-  .journal-composer { top: max(12px, env(safe-area-inset-top));
-    max-height: calc(100dvh - 24px - var(--jc-kb, 0px)); }
+  .journal-composer { top: calc(max(12px, env(safe-area-inset-top)) + var(--due-h, 0px));
+    max-height: calc(100dvh - 24px - var(--jc-kb, 0px) - var(--due-h, 0px)); }
   /* …in the VISIBLE band: + iOS's pan while the keyboard is up (13-incident.css · `.is-kb`, 30.09.2026) */
-  .journal-composer.is-kb { top: calc(max(12px, env(safe-area-inset-top)) + var(--vv-pan, 0px)); }
+  .journal-composer.is-kb { top: calc(max(12px, env(safe-area-inset-top)) + var(--vv-pan, 0px) + var(--due-h, 0px)); }
 }
 /* (.jc-head / .jc-title are gone — the mode tabs name this sheet, and the ✕ sits with them.
    See JournalComposer.) */

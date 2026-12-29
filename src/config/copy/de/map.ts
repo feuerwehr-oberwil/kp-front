@@ -149,6 +149,7 @@ export const mapCopy = {
     // offline with no cached basemap for this view: the map is a flat colour with symbols on it,
     // and nothing said why. One Meldeleiste row per Einsatz, gone the moment the link is back.
     noTilesTitle: 'Keine Basiskarte für diesen Ausschnitt gespeichert',
+    noTilesBrief: 'Offline – keine Basiskarte hier',
     noTilesSub: 'Offline – Objekte und Linien werden ohne Karte gezeigt',
     noTilesAction: 'Was offline da ist',
     noTilesDismiss: 'Ausblenden',

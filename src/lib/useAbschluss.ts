@@ -291,7 +291,6 @@ export function useAbschluss({
     }
     if (inside.length > 0) {
       const answer = await askCrew('inside', {
-        title: A.insideTitle,
         ...insideAbschlussSpec(inside),
         confirmLabel: A.insideClose,
       })

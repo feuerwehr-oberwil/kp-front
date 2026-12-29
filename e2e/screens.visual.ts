@@ -220,10 +220,7 @@ const STATES: State[] = [
     await mapDrawn(page)
     await page.locator('.ip-switch-btn').click()
     await page.getByRole('button', { name: /Einsatz verlassen/ }).click()
-    // the home asks this unnamed device for its name once (lib/deviceName) – answered «Später»
-    const naming = page.getByRole('dialog', { name: 'Name dieses Geräts' })
-    await naming.getByRole('button', { name: 'Später' }).click()
-    await naming.waitFor({ state: 'detached' })
+    // (no question for the device's name: an Einsatz is running)
     await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp' }).waitFor()
     await mapDrawn(page)
   } },

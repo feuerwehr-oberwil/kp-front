@@ -1,6 +1,6 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore, type ComponentPropsWithRef, type MouseEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import { readsDock, stripFoot, stripHeight, useReaderRef } from '../lib/laneVars'
@@ -10,7 +10,7 @@ import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
 import { splitMapLeft, useStripPlace } from '../lib/stripPlace'
-import { useMediaQuery } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
 import { WIDE_QUERY } from '../lib/breakpoints'
 import { useLate } from '../lib/useLate'
 import { canFold, foldMeldungen, getFolded, getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
@@ -87,6 +87,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const [box, attachBox] = useReaderRef<HTMLDivElement>(readsDock)
   // a wide screen: beside the bar where it fits, and over the Karte where that stands beside a page (lib/stripPlace)
   const wide = useMediaQuery(WIDE_QUERY)
+  const phone = useIsPhone()
   useStripPlace(wide, box, host, `${all ? 'all' : ''}${rows.map((m) => m.id + sentence(m) + (m.actions ?? []).map((a) => a.label).join()).join('|')}`)
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
   // the controls under the top bar …) – published onto those readers, never onto <html>
@@ -129,12 +130,13 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   // The first row's arrow stands in it too, unless that row has a ✕ of its own.
   const column = foldable || rows.some((m) => m.dismiss != null)
   const line = asLine(rows)
-  // what the Tafel folds away: every row but the first, and but the one that stands as a line
-  const folded = rows.length - (line ? 2 : 1)
+  const brief = (m: Meldung) => phone && !!m.brief && (rows[0].kind === 'atemschutz' || rows[0].kind === 'notfall')
+  // what the Tafel folds away: every row but the first, and but those that stand as a line
+  const folded = rows.length - 1 - (line ? 1 : 0) - rows.filter(brief).length
 
   const strip = (
     <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="region" aria-label={C.region} {...swipe}>
-      {rows.map((m, i) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
+      {rows.map((m, i) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : brief(m) ? <MeldungBrief key={m.id} m={m} /> : (
         <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.short ? ' short' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
           {m.icon && <Icon id={m.icon} className="ml-ic" />}
           <span className="ml-txt">
@@ -207,16 +209,25 @@ const asLine = ([first, m]: readonly Meldung[]): { m: Meldung; a: MeldungAction 
 }
 
 function MeldungLine({ m, a }: { m: Meldung; a: MeldungAction }) {
+  return <ActionMenu m={m} a={a} trigger={<LineButton m={m} title={m.title} end={m.lineEnd} does={a.label} />} />
+}
+
+/** the one line itself: glyph, words, › (08-toasts · .ml-line) */
+function LineButton({ m, title, end, does, ...rest }: Omit<ComponentPropsWithRef<'button'>, 'title'> & { m: Meldung; title: string; end?: string; does?: string }) {
   return (
-    <ActionMenu m={m} a={a} trigger={
-      <button type="button" className={`ml-line t-${m.tone}`} aria-label={[m.title, m.lineEnd, a.label].filter(Boolean).join(' · ')}>
-        {m.icon && <Icon id={m.icon} className="ml-ic" />}
-        <span className="ml-title">{m.title}</span>
-        <span className="ml-line-end">{m.lineEnd}</span>
-        <Icon id="chevron" className="ml-line-go" />
-      </button>
-    } />
+    <button type="button" className={`ml-line t-${m.tone}`} aria-label={[title, end, does].filter(Boolean).join(' · ')} {...rest}>
+      {m.icon && <Icon id={m.icon} className="ml-ic" />}
+      <span className="ml-title">{title}</span>
+      <span className="ml-line-end">{end}</span>
+      <Icon id="chevron" className="ml-line-go" />
+    </button>
   )
+}
+
+/** A row about the map while somebody's air or radio contact is at stake: its short title, and the
+ *  whole line is its first action. */
+function MeldungBrief({ m }: { m: Meldung }) {
+  return <LineButton m={m} title={m.brief ?? m.title} does={m.actions?.[0]?.label} onClick={tap(m, (x) => x.actions?.[0]?.onClick)} />
 }
 
 /** A button that opens the row's own choice (MeldungAction · menu) – the app's menu skin. */

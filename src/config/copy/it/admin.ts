@@ -298,6 +298,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       oneOpen: 'Un punto è aperto',
       manyOpen: '{n} punti sono aperti',
       allFine: 'Tutto funziona',
+      fineOneOpen: 'Funziona – un punto aperto',
+      fineManyOpen: 'Funziona – {n} punti aperti',
       unread: 'Lo stato non si è potuto leggere del tutto',
       oneStep: 'Ancora un passo al primo intervento',
       manySteps: 'Ancora {n} passi al primo intervento',

@@ -346,10 +346,10 @@
 /* the Eintrag/Erinnerung composer is top-anchored on tablet/desktop so its mode toggle keeps
    the same vertical position when the two modes differ in height (centred, it jumped). On
    phones it stays a bottom sheet (see the ≤600px rule). */
-.sym-modal { width: min(760px, 92vw); height: min(620px, 86dvh); display: flex; flex-direction: column; gap: 12px;
+.sym-modal { width: min(760px, 92vw); height: min(620px, 86dvh - var(--due-h, 0px)); display: flex; flex-direction: column; gap: 12px;
   /* the scrim is its SIBLING (Palette.tsx), so the sheet centres itself – `inset: 0` + auto
      margins on a sized box, never a translate (the swipe-down writes `transform`) */
-  position: fixed; inset: 0; margin: auto; z-index: var(--z-dialog);
+  position: fixed; inset: var(--due-h, 0px) 0 0; margin: auto; z-index: var(--z-dialog);
   /* THE sheet tone, no edge, --e4 (r35, 06.11.2026 – it was --surface with a --glass-line edge and
      the --e5 lift, at night a #232c3a slab beside the #141a24 sheets). Laid OPAQUE over --surface,
      the Verlauf's recipe (10-journal): the section heads are sticky and must cover the cells that
@@ -381,13 +381,13 @@
 .sym-close .i { width: 18px; height: 18px; }
 /* the iPad's on-screen keyboard: the Overlay's margin lifts the centred card, the height leaves the
    keys their share (scroll sweep 15.11.2026 #5; the phone's sheet: 15-mobile) */
-.sym-modal.is-kb { height: min(620px, calc(100dvh - var(--kb-inset, 0px) - 24px)); }
+.sym-modal.is-kb { height: min(620px, calc(100dvh - var(--kb-inset, 0px) - 24px - var(--due-h, 0px))); }
 .sym-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; }
 /* A wide monitor has the room for every symbol at once: a larger window, its categories in three
    columns read top to bottom, left to right (the DOM order). They stand on an inner box, because a
    column set inside the scroller's own fixed height would overflow sideways. */
 @media (min-width: 1920px) {
-  .sym-modal:not(.is-kb) { width: min(1760px, 94vw); height: min(1180px, 100dvh - 48px); }
+  .sym-modal:not(.is-kb) { width: min(1760px, 94vw); height: min(1180px, 100dvh - 48px - var(--due-h, 0px)); }
   .sym-all { columns: 3; column-gap: var(--sp-6); }
   .sym-all > section { break-inside: avoid; }
 }

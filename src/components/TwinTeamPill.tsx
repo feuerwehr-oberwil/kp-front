@@ -37,6 +37,7 @@ import { floorBadge } from '../lib/symbolRender'
 import { floorLabel } from '../lib/whiteboard'
 import type { LineTone, TeamLineBadge } from '../lib/truppLines'
 import { truppStateWord } from './truppCardText'
+import { useBesideChips } from '../lib/useBesideChips'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import type { Trupp } from '../types'
 import { truppOut } from '../lib/truppPhase'
@@ -194,6 +195,8 @@ export function TwinTeamPill({ name, time, color, raus, truppId, floor, tone = '
     if (host) setDockHost(host)
   }, [])
   const docked = !!dockHost
+  const dock = useRef<HTMLDivElement>(null)
+  useBesideChips(dock, dockHost)
   const renaming = renamingProp ?? selfRenaming
   /* The field is CONTROLLED since 18.09.2026, for the ✕ beside it: a `defaultValue` input cannot
      be emptied from the outside, and «Trupp Nord 2» is exactly the kind of free-text name that
@@ -353,7 +356,7 @@ export function TwinTeamPill({ name, time, color, raus, truppId, floor, tone = '
         // ⚠️ React bubbles a portal's events up its COMPONENT tree – into the marker's press
         // (select / hold-drag) and the Plan anno's double tap. The card stops them at its edge,
         // as the bar always has.
-        <div className="wb-pill-dock">
+        <div ref={dock} className="wb-pill-dock">
           <div className="wb-pill-card" onPointerDown={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}>
             {pillOf(false)}
             {onClose && (

@@ -180,6 +180,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     dueAtLabel: 'due {t}',
     overdueLabel: 'overdue',
     markDoneTitle: 'Mark as done',
+    againLabel: 'Remind again in:',
     againChip: '{mins} min',
     againTitle: 'Remind again in {mins} minutes',
     againSet: '↻ set for {mins} min',

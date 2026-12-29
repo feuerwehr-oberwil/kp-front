@@ -26,8 +26,8 @@ export function DeviceNameField() {
 }
 
 /** The ask at the first login on a device: the name, or «Später» – either way never again (the
- *  Einstellungen still set it). Renders nothing once answered. Mounted by App on home only, never
- *  over an open Einsatz: a fresh tablet picked up for an alarm is not stopped by a form.
+ *  Einstellungen still set it). Renders nothing once answered. Mounted by App on home only and
+ *  while no Einsatz runs: a fresh tablet picked up for an alarm is not stopped by a form.
  *  Any close – ✕, a tap beside, Esc, back – saves a typed name, and is «Später» with none
  *  (UX pattern sweep 29.11.2026: a tap beside dropped the name and the ask for good). */
 export function DeviceNameAsk() {

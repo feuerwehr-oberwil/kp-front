@@ -599,6 +599,25 @@
    r35 and taken back. */
 .ui-backdrop, .modal-backdrop, .mp-backdrop, .help-scrim {
   background: rgba(20,28,40,.32); backdrop-filter: blur(2px); }
+/* The overdue Trupps over a sheet's top edge (components/DueTrupps · `floating`): above the scrim, so
+   the alarm stays sharp and its «Kontakt» stays in reach. The rows hang outside the frame, so the
+   frame must not clip; `--due-h` is the room they take, and every frame that carries them subtracts
+   it (Atemschutz.module · `.modal`, 10-journal · `.journal-composer`, 07-toolrail · `.sym-modal`,
+   15-mobile). Two rows stand side by side from tablet width up, one under the other on a phone. */
+[role='dialog']:has(> .due-over) { --due-h: 72px; overflow: visible; }
+.due-over { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); width: 100%; box-sizing: border-box; }
+.due-over.due-over { flex-direction: row; padding-inline: 0; }
+.due-over > * { flex: 1 1 0; min-width: 0; }
+/* a frame narrower than the Trupp form lends its two rows the form's width */
+.due-over:has(> :nth-child(2)) { width: max(100%, min(820px, 100vw - 32px)); }
+@media (--phone) {
+  [role='dialog']:has(> .due-over > :nth-child(2)) { --due-h: 144px; }
+  [role='dialog'].is-kb:has(> .due-over) { --due-h: 56px; }
+  [role='dialog'].is-kb:has(> .due-over > :nth-child(2)) { --due-h: 112px; }
+  .due-over.due-over { flex-direction: column; padding-inline: var(--sp-2); }
+  .due-over > * { flex: none; }
+  .due-over:has(> :nth-child(2)) { width: 100%; }
+}
 .ip-sheet.ui-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: var(--z-dialog); }
 /* Keyboard up — `is-kb` + `--kb-inset` come from lib/overlays (useKeyboardInset), and only then,
    so without a keyboard nothing here applies. The layout viewport does NOT shrink for the

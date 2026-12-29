@@ -98,6 +98,7 @@ export const mapCopy: Localizable<Pick<Copy, Keys>> = {
     glLostHint: 'L’appareil a libéré le contexte graphique de la carte. Tes saisies sont enregistrées.',
     glLostAction: 'Reconstruire la carte',
     noTilesTitle: 'Aucun fond de carte enregistré pour cette zone',
+    noTilesBrief: 'Hors ligne – pas de fond de carte ici',
     noTilesSub: 'Hors ligne – objets et lignes affichés sans carte',
     noTilesAction: 'Disponible hors ligne',
     noTilesDismiss: 'Masquer',

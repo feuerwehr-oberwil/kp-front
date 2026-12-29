@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { AtemschutzView } from './AtemschutzView'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
+import due from './DueTrupps.module.css'
 import { Overlays } from '../lib/ui'
 import { fillTemplate } from '../lib/format'
 import type { Trupp, TruppReading } from '../types'
@@ -27,7 +28,7 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     ...aktivTrupp(), id, name, lastContactTime: iso(contactAgoMin * 60_000),
   })
   const openCreate = () => fireEvent.click(firstBtn(az.newTrupp))
-  const pinnedNames = () => Array.from(document.querySelectorAll(`.${s.formPinned} .${s.pinNameTxt}`)).map((el) => el.textContent)
+  const pinnedNames = () => Array.from(document.querySelectorAll(`.${due.rows} .${due.nameTxt}`)).map((el) => el.textContent)
 
   it('pins the due and overdue Trupps above the sheet — the most urgent first, at most two', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
@@ -52,7 +53,7 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     expect(screen.getByText('Neu Nina')).toBeTruthy()
   })
 
-  it('pins nothing when nobody is due — and nothing at all on the tablet', () => {
+  it('pins nothing when nobody is due — and on the tablet the rows stand over the form, after it in the tab order', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [inField('f', 'Fresh Fritz', 1)] })
     openCreate()
@@ -61,8 +62,11 @@ describe('the phone Trupp form keeps the due clocks in view', () => {
     vi.mocked(useIsPhone).mockReturnValue(false)
     mount({ trupps: [inField('o', 'Over Otto', 7)] })
     openCreate()
-    expect(screen.queryByRole('region', { name: az.pinnedLabel })).toBeNull()
     expect(document.querySelector(`.${s.modalSheet}`)).toBeNull()
+    const rows = screen.getByRole('region', { name: az.pinnedLabel })
+    // last in the dialog, or its initial focus lands on «Kontakt» and Return books one
+    expect(screen.getByRole('dialog', { name: az.formCreateTitle }).lastElementChild).toBe(rows)
+    expect(within(rows).getByRole('button', { name: `${az.actContact}: Over Otto` })).toBeTruthy()
   })
 
   it('keeps the Kanal when the sheet is put away — only «Abbrechen» drops it', () => {
@@ -379,13 +383,13 @@ describe('drafts belong to one state of the Trupp', () => {
 describe('the phone board\'s pinned row and Sicherungstrupp slot', () => {
   afterEach(() => { vi.mocked(useIsPhone).mockReturnValue(false) })
 
-  it('a pinned row just confirmed says «Bestätigt» and takes no second tap', () => {
+  it('a pinned row just confirmed says «Bestätigt» and takes no second tap', async () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     const props = mount({ trupps: [{ ...aktivTrupp(), id: 'o', name: 'Over Otto', lastContactTime: iso(7 * 60_000) }] })
     fireEvent.click(firstBtn(az.newTrupp))
     const pinned = screen.getByRole('region', { name: az.pinnedLabel })
     fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Over Otto` }))
-    const done = within(pinned).getByRole('button', { name: `${az.contactDone}: Over Otto` }) as HTMLButtonElement
+    const done = await within(pinned).findByRole('button', { name: `${az.contactDone}: Over Otto` }) as HTMLButtonElement
     expect(done.disabled).toBe(true)
     fireEvent.click(done)
     expect(props.recordContact).toHaveBeenCalledTimes(1)
@@ -608,14 +612,24 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
     expect(within(row).queryByText('SiTr')).toBeNull()
   })
 
-  it('while held, a confirmed pinned row says «Kontakt ok» — no due wording left beside it', () => {
+  it('while held, a confirmed pinned row says «Kontakt ok» — no due wording left beside it', async () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [{ ...aktivTrupp(), id: 'w', name: 'Warn Wanda', lastContactTime: iso(5.5 * 60_000) }] })
     fireEvent.click(firstBtn(az.newTrupp))
     const pinned = screen.getByRole('region', { name: az.pinnedLabel })
     fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Warn Wanda` }))
-    expect(within(pinned).getByText(az.clockOk)).toBeTruthy()
+    expect(await within(pinned).findByText(az.clockOk)).toBeTruthy()
     expect(within(pinned).queryByText(az.clockWarn)).toBeNull()
+  })
+
+  it('a Notfall stays a Notfall after its «Kontakt»', async () => {
+    mount({ trupps: [{ ...aktivTrupp(), id: 'n', name: 'Not Nora', notfallAt: iso(60_000) }] })
+    fireEvent.click(firstBtn(az.newTrupp))
+    const pinned = screen.getByRole('region', { name: az.pinnedLabel })
+    fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Not Nora` }))
+    expect(await within(pinned).findByRole('button', { name: `${az.contactDone}: Not Nora` })).toBeTruthy()
+    expect(within(pinned).getByText(az.notfall.title)).toBeTruthy()
+    expect(within(pinned).queryByText(az.clockOk)).toBeNull()
   })
 })
 

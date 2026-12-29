@@ -558,7 +558,6 @@
      its right edge, so a chip that came last pushed ↶ and «Verlauf» 76px to the left – under the
      thumb that was on its way to them. The Einsatz pill gives the room instead. */
   .tb-az { margin-right: 0; order: -1; }
-  .tb-az-name { min-width: 3.5rem; }
   /* tighten the right cluster (wind · locate/fit · Verlauf) so it reads as one group —
      the vertical separators are dropped entirely: on a bar this narrow they read as
      clutter, and the grouping is clear from the icons alone */
@@ -574,14 +573,11 @@
   /* the weather pop anchors near the top bar; reserve the two bottom bars so a tall readout
      scrolls internally instead of spilling over them (matches the compass/views menu) */
   .tb-weather-pop { max-height: calc(100dvh - 90px - var(--rail-h) * 2 - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  /* Atemschutz überfällig-chip on a phone. The name goes — «wie lange schon» is the number you act
-     on, and the Trupp is one tap away on the AS board. The CLOCK stays.
-     It used to go too, because the chip still overflowed the bar with only the clock in it. That
-     diagnosis was off by one step: the chip was not too wide, it was the only thing in the row
-     ALLOWED to get narrower. Undo, redo and Verlauf each hold a hard 44px gloved tap target, so
-     the flex algorithm took every missing pixel out of the one item with room to give — squashing
-     the chip to 14px and pushing its own 15px gauge out through the pill's right edge. Icon-only
-     did not fix that; it just made the thing that overflowed smaller.
+  /* Atemschutz chip on a phone: the Trupp leader's SURNAME over the clock – who to call, and for how
+     long. A long name is cut, the clock never. The glyph goes for a contact clock; the Alarmdruck's
+     manometer and the Notfall's sign stay, they say what the number is about.
+     ⚠️ Undo, redo and Verlauf each hold a hard 44px gloved tap target, so the flex algorithm takes
+     every missing pixel out of the one item with room to give – the chip must not be that item.
      So something else steps aside instead. It used to be undo/redo, and that was the wrong 88px
      (15.09.2026, Feldmeldung): «ich hab aus Versehen meine Leitung gelöscht, Undo-Pfeil ging
      nicht, da mein Trupp überfällig war» — the operator then confirmed the Funkkontakt to get the
@@ -592,8 +588,11 @@
      The EINSATZUHR yields instead, and buys back ~80px: how long the Einsatz has been running is
      the one readout on this bar that nobody acts on in the next minute, it is a tap away in the
      bar's own menu the moment the alarm ends, and the chip beside it is itself a ticking clock. */
-  .tb-az-name { display: none; }
-  .tb-az { gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+  .tb-az { flex: none; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+  .tb-az-txt { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .tb-az-name { min-width: 0; max-width: 64px; line-height: 1.3; }
+  .tb-az-clock { font-size: var(--fs-2); font-weight: var(--fw-heavy); line-height: 1.2; }
+  .tb-az.contact > .i { display: none; }
   /* (the Einsatzuhr yields by MEASURE now, not by rule — lib/useHeadFit, step 3: on a 390 px
      phone it left the bar the moment a chip came up although there was room) */
 
@@ -831,18 +830,26 @@
   .journal-composer { left: 0; right: 0; bottom: 0; top: auto; transform: none;
     width: 100%; max-width: none;
     border-radius: var(--r-hero) var(--r-hero) 0 0;
-    max-height: min(86dvh, calc(100dvh - var(--jc-kb, 0px) - 10px - env(safe-area-inset-top))); }
+    max-height: min(86dvh, calc(100dvh - var(--jc-kb, 0px) - 10px - env(safe-area-inset-top) - var(--due-h, 0px))); }
   /* the home indicator's inset is the pinned foot's last padding (10-journal · .jc-foot), the
      frame pays none – «Erfassen» stands clear of the indicator (scroll sweep 15.11.2026 #6) */
   .journal-composer > .jc-foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 
-  /* ── the Art as «I · A · S» (owner, 19.11.2026: «on mobile do the same but just with I/A/S») ──
+  /* ── the Art as «I · A · S», the chosen one as its word ──
      The one row (10-journal · .jc-row) has no room for three words beside «Pendenz» and the clip on a
-     phone, so each Art option shows its initial, three equal thirds of the track, big enough to
-     read at arm's length with a glove on. The word stays the button's name and title. */
-  .journal-composer .jc-art > .jc-chip { flex: 1 1 0; padding: var(--sp-1) 2px; font-size: var(--fs-3); }
-  .journal-composer .jc-art .jc-chip-word { display: none; }
-  .journal-composer .jc-art .jc-chip-letter { display: block; }
+     phone, so each Art option shows its initial, big enough to read at arm's length with a glove
+     on, and the CHOSEN one its word: that is the one that says what will be recorded. The letters
+     take a tap's width, the word the rest. The word stays every button's name and title. */
+  .journal-composer .jc-art > .jc-chip { flex: 1 0 var(--tap); min-width: 0; padding: var(--sp-1) 2px; font-size: var(--fs-3); }
+  .journal-composer .jc-art > .jc-chip.on { flex: 4 1 auto; min-width: var(--tap); font-size: var(--fs-2); }
+  /* a long word breaks at its seam («Sofort-massnahme») instead of ending in «…» */
+  .journal-composer .jc-art > .jc-chip.on .jc-chip-word { white-space: normal; line-height: 1.1;
+    hyphens: manual; -webkit-hyphens: manual; }
+  .journal-composer .jc-art > .jc-type-sofort.on .jc-chip-word { font-size: var(--fs-micro); }
+  .journal-composer .jc-art > .jc-chip:not(.on) .jc-chip-word { display: none; }
+  .journal-composer .jc-art > .jc-chip:not(.on) .jc-chip-letter { display: block; }
+  /* «Pendenz» gives its side padding to the chosen type's word */
+  .journal-composer .jc-when .useg-btn { padding-inline: var(--sp-1); gap: var(--sp-1); }
   /* …and the stop control in the clip's own 44px square, ■ over the seconds (Sol review, PR #704).
      Side by side it grew with the count – 61px at «0s», 77 at «120s» – and took it from the Art:
      34px options at 320 while recording. Stacked, the row does not move when a recording starts. */
@@ -966,11 +973,11 @@
   /* symbol search → bottom sheet (the grid is tall; bottom-aligning keeps the search
      field + close reachable). Symbol picking is editor-only so this is rare on a phone.
      The sheet places itself (its scrim is a sibling since r35, Palette.tsx): flush with the foot. */
-  .sym-modal { inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; height: 92dvh;
+  .sym-modal { inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; height: calc(92dvh - var(--due-h, 0px));
     border-radius: var(--r-hero) var(--r-hero) 0 0; padding-bottom: 0; }
   /* the keyboard (scroll sweep 15.11.2026 #5): lifted by the Overlay's margin, so the height gives
      the keys their share – the `.ip-sheet.is-kb` cap – and the grid scrolls above them */
-  .sym-modal.is-kb { height: min(92dvh, calc(100dvh - var(--kb-inset, 0px) - 10px - env(safe-area-inset-top))); }
+  .sym-modal.is-kb { height: min(92dvh, calc(100dvh - var(--kb-inset, 0px) - 10px - env(safe-area-inset-top) - var(--due-h, 0px))); }
   /* the last row scrolls clear of the home indicator: the grid pays the inset, the frame none
      (#3 – it ended 16px off the foot, inside the indicator's band); the keys cover the indicator */
   .sym-scroll { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
@@ -1415,7 +1422,8 @@
    stayed a vertical sidebar on every phone. A media query in the middle of a block is a scissor.
    The cut is THE narrow phone, `--narrow-phone` (lib/breakpoints). */
 @media (--narrow-phone) {
-  .tb-az-clock { display: none; }
+  .tb-az-txt { display: none; }
+  .tb-az.contact > .i { display: block; }
   /* …and a trade of the same shape: below 360px the bar's three gloved 44px actions leave the
      identity pill ~90px, which is less than the Einsatzname's marker and its dropdown arrow need
      — so the ÜBUNG marker shrank to an amber «…». undo/redo step aside and hand back 88px;
@@ -1425,16 +1433,14 @@
      It is therefore also the one condition `topBarUndoHidden` describes (IncidentWorkspace →
      AnwesenheitView): where the bar has no pair, the surface being tapped offers its own. */
   .topbar .tb-act-history { display: none; }
-  /* …and «Neuer Eintrag»'s one row (10-journal · .jc-row): at 16px of gutter and 8px of gap the
-     three Art options were 39.7px wide at 320 (Sol review, PR #704). 12 + 4 hand back 16px.
-     The worded «Pendenz» button (UX pick B2·40, 25.11.2026) is 14px wider than the ⏱ □ pair it
-     replaced – at its 12px sides the options were 39.3px again. 4px sides and a 4px ring–word gap
-     hand back 20px: each option is 46px beside «Pendenz» and the clip (or the stop square in its
-     place), measured by e2e/touch.spec.ts. */
+  /* …and «Neuer Eintrag»'s one row (10-journal · .jc-row): 12px of gutter and 4px of gap keep
+     every target 44px wide at 320, measured by e2e/touch.spec.ts. */
   .journal-composer { padding-inline: 12px; }
   .journal-composer > .jc-body { margin-inline: -12px; padding-inline: 12px; }
   .journal-composer .jc-row { gap: 4px; }
-  .journal-composer .jc-when .useg-btn { padding-inline: var(--sp-1); gap: var(--sp-1); }
+  /* the longest type has no room for its word here even on two lines: its letter stays */
+  .journal-composer .jc-art > .jc-type-sofort.on .jc-chip-word { display: none; }
+  .journal-composer .jc-art > .jc-type-sofort.on .jc-chip-letter { display: block; font-size: var(--fs-3); }
 }
 
 /* The narrower phones' bar words (29.09.2026; on the type scale since 08.10.2026). The words are on

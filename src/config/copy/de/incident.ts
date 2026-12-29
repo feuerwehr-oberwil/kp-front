@@ -308,14 +308,20 @@ export const incidentCopy = {
     // 25.11.2026 – «Als «nicht eingesetzt» schliessen» read as closing the Einsatz)
     registeredStandDown: '{who} nicht eingesetzt – weiter',
     // Trupps, die beim Abschluss noch DRIN sind: eine eigene, erste Frage
-    insideOne: '1 Trupp ist noch drin:',
-    insideMany: '{n} Trupps sind noch drin:',
+    insideOne: '1 Trupp unter Atemschutz drin',
+    insideMany: '{n} Trupps unter Atemschutz drin',
+    insidePlainOne: '1 Trupp im Einsatz',
+    insidePlainMany: '{n} Trupps im Einsatz',
+    insideOtherOne: '1 weiterer Trupp im Einsatz',
+    insideOtherMany: '{n} weitere Trupps im Einsatz',
     insideTrupp: 'Trupp {no}',
     insideClose: 'Trotzdem abschliessen',
     crewStatusUnknown: 'Truppstatus unbekannt',
     crewStatusUnknownBody: 'Die Atemschutztafel konnte nicht gelesen werden. Es können noch Trupps drin sein. Mit dem Abschluss endet ihre Überwachung auf allen Geräten.',
     checkCrewsAgain: 'Truppstatus erneut prüfen',
     insideTitle: 'Trupps noch drin',
+    // …ohne einen Trupp unter Atemschutz (Verkehr, Pikett)
+    insidePlainTitle: 'Trupps noch im Einsatz',
     // …für wen die Trupps nicht schreibbar sind (Rolle el): kein «Zu den Trupps», dafür wer raus meldet
     boardNotYours: 'Raus melden kann nur, wer die Trupps führt.',
     watchEnds: 'Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.',

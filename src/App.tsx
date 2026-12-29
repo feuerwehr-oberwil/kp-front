@@ -177,6 +177,9 @@ function IncidentApp() {
   // card spins and locks meanwhile, the way `taking` does for a Divera take, so a slow open on
   // a bad link (up to 20 s) is not mistaken for a dead tap
   const [opening, setOpening] = useState<string | null>(null)
+  // was no Einsatz running when this session's first list came? Decides «Name dieses Geräts» once
+  const [startedIdle, setStartedIdle] = useState<boolean | null>(null)
+  if (startedIdle === null && incidents !== null) setStartedIdle(!incidents.some((i) => !i.is_archived && isIncidentRunning(i)))
   // the boot auto-open is running and nothing is on screen yet: hold the Splash instead of
   // flashing the launcher, whose card would only start a second, silent open of the same Einsatz
   const [bootOpening, setBootOpening] = useState(false)
@@ -1096,8 +1099,9 @@ function IncidentApp() {
           installing the demo as their command app. */}
       {screen !== 'einsatz' && !asLink && !isDemoMode() && <InstallBanner onOpenGuide={() => setLandingSheet('install')} />}
       {/* «Name dieses Geräts», asked once at the first login on a device (B3·47, components/
-          DeviceName) – on home only, and never over another sheet or a link's single surface */}
-      {screen !== 'einsatz' && !linkScoped && !isDemoMode() && !landingSheet && !feedbackFor && !overlay && !showWelcome && <DeviceNameAsk />}
+          DeviceName) – on home only, never over another sheet or a link's single surface, and only at
+          a start without a running Einsatz: it would cover that Einsatz's alarm. */}
+      {screen !== 'einsatz' && !linkScoped && !isDemoMode() && !landingSheet && !feedbackFor && !overlay && !showWelcome && startedIdle && runningNow.length === 0 && <DeviceNameAsk />}
       {screen !== 'einsatz' && feedbackFor && (
         <FeedbackSheet
           trouble={feedbackFor === 'plain' ? undefined : feedbackFor}

@@ -208,11 +208,16 @@ export const presentCount = (attendance: AttendanceState): number =>
  *  hand this function «Müller Hans» while it assumed «Hans Müller», and the hose tag said
  *  «Hans M.». Single-token or empty strings pass through unchanged. */
 export function abbreviateName(full: string): string {
+  const { surname, given } = splitName(full)
+  return given ? `${surname} ${given[0].toUpperCase()}.` : surname
+}
+
+/** The surname alone («Müller», «Von Arx») – the phone's Atemschutz clock, where nothing else fits. */
+export const surnameOf = (full: string): string => splitName(full).surname
+
+function splitName(full: string): { surname: string; given: string } {
   const parts = full.trim().split(/\s+/)
-  if (parts.length < 2 || !parts[0]) return full.trim()
   const givenIdx = rosterNameOrder() === 'first-last' ? 0 : parts.length - 1
-  const given = parts[givenIdx]
-  const surname = parts.filter((_, i) => i !== givenIdx).join(' ')
-  if (!given || !surname) return full.trim()
-  return `${surname} ${given[0].toUpperCase()}.`
+  return parts.length < 2 ? { surname: full.trim(), given: '' }
+    : { surname: parts.filter((_, i) => i !== givenIdx).join(' '), given: parts[givenIdx] }
 }

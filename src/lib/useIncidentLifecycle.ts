@@ -43,7 +43,7 @@ async function confirmListClose(incident: IncidentMeta, isSessionCurrent: () => 
     }).catch(() => null)
     if (!isSessionCurrent()) return false
     if (inside !== null) return confirmDialog(inside.length ? {
-      title: abschluss.insideTitle, ...insideAbschlussSpec(inside), subject,
+      ...insideAbschlussSpec(inside), subject,
       confirmLabel: abschluss.insideClose, cancelLabel: cancel, danger: true,
     } : {
       title: history.archiveConfirmTitle, message: history.archiveConfirmMsg, subject,

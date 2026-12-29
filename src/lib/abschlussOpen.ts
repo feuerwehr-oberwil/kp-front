@@ -3,7 +3,7 @@ import { fillTemplate, formatTime } from './format'
 import type { AbschlussStep } from './abschluss'
 import type { ConfirmItem, ConfirmLine } from './overlays/ConfirmCard'
 import type { Trupp } from '../types'
-import { truppLogName } from './atemschutz'
+import { isAtemschutzTrupp } from './atemschutz'
 
 /**
  * The still-open points of «Einsatz abschliessen», as things you can TAP.
@@ -200,21 +200,27 @@ export function controlChipLabel(open: number, hints: number): string {
 }
 
 /**
- * The FIRST question in front of the Abschluss while crews are still inside (staging walk-through
- * 25.09.2026): «3 Trupps sind noch drin:» and under it ONE LINE PER TRUPP (owner pick mock 4,
- * 06.11.2026 – it was one run-on sentence, «Trupp 1 (…), Trupp 2 (…).»): «**Trupp 1** – Muster Leo
- * / Graf Eva». Every Trupp by its number and its whole crew (truppLogName) — who is in the building
- * is the one thing this question is for. It used to be the 7th grey row of the paperwork list under
- * a filled «Trotzdem abschliessen». A Trupp without a number is its crew alone.
+ * The FIRST question in front of the Abschluss while crews are still out there: how many are inside
+ * under Atemschutz and how many work elsewhere – a traffic crew is not «drin» – and under it ONE
+ * LINE PER TRUPP, the crews inside first: «**Müller Hans (Trupp 1)** – Meier Anna, Brunner Thomas».
+ * The Gruppenführer leads, because that is who is called; the whole crew follows, because who is in
+ * the building is the one thing this question is for.
  */
-export function insideAbschlussSpec(trupps: readonly Trupp[]): { message: string; items: ConfirmLine[] } {
+export function insideAbschlussSpec(trupps: readonly Trupp[]): { title: string; message: string; items: ConfirmLine[] } {
   const A = appConfig.copy.abschluss
+  const inside = trupps.filter(isAtemschutzTrupp), others = trupps.filter((t) => !isAtemschutzTrupp(t))
+  const count = (n: number, one: string, many: string) => (n === 0 ? '' : n === 1 ? one : fillTemplate(many, { n }))
   return {
-    message: trupps.length === 1 ? A.insideOne : fillTemplate(A.insideMany, { n: trupps.length }),
-    items: trupps.map((t) => ({
-      head: typeof t.no === 'number' ? fillTemplate(A.insideTrupp, { no: t.no }) : undefined,
-      text: truppLogName({ ...t, no: undefined }),
-    })),
+    title: inside.length ? A.insideTitle : A.insidePlainTitle,
+    message: `${[
+      count(inside.length, A.insideOne, A.insideMany),
+      inside.length ? count(others.length, A.insideOtherOne, A.insideOtherMany) : count(others.length, A.insidePlainOne, A.insidePlainMany),
+    ].filter(Boolean).join(', ')}:`,
+    items: [...inside, ...others].map((t) => {
+      const [lead = '', ...rest] = [t.name, ...(t.members ?? []).filter((m) => m.trim() !== t.name.trim())].map((n) => n.trim()).filter(Boolean)
+      const no = typeof t.no === 'number' ? fillTemplate(A.insideTrupp, { no: t.no }) : ''
+      return { head: lead && no ? `${lead} (${no})` : lead || no, text: rest.join(', ') }
+    }),
   }
 }
 

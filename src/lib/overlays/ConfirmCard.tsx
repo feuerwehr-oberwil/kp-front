@@ -148,7 +148,7 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, subje
         : !('onClick' in it)
           ? (
             <li key={it.head ?? it.text} className="confirm-line">
-              {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+              {it.head && <b>{it.head}</b>}{it.head && it.text && ' – '}{it.text}
             </li>
           )
           : (
