@@ -82,6 +82,23 @@ async def test_firehub_rejects_wrong_secret(client, alarm_secret):
 # Einsatzstart --------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("sent", "title", "address"),
+    [
+        ({"title": "   "}, "(ohne Titel)", "Teststrasse 112, Oberwil"),
+        ({"title": None}, "(ohne Titel)", "Teststrasse 112, Oberwil"),
+        ({"title": "F" * 1200}, "F" * 999 + "…", "Teststrasse 112, Oberwil"),
+        ({"street": "S" * 300}, "Oberwil: Feueralarm", "S" * 254 + "…"),
+        ({"street": "  ", "city": " "}, "Oberwil: Feueralarm", None),
+    ],
+)
+async def test_a_bad_text_never_keeps_the_einsatz_out(client, alarm_secret, db_session, sent, title, address):
+    r = await _post(client, firehub_payload(**sent))
+    assert r.status_code == 200, r.text
+    incident = (await db_session.execute(select(Incident))).scalar_one()
+    assert (incident.title, incident.address) == (title, address)
+
+
 async def test_firehub_start_creates_auto_opened_incident_with_mapping(client, alarm_secret, db_session):
     r = await _post(client, firehub_payload())
     assert r.status_code == 200

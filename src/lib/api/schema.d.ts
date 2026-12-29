@@ -6380,7 +6380,7 @@ export interface components {
             /** Category */
             category?: string | null;
             /** Title */
-            title: string;
+            title?: string | null;
             /** Street */
             street?: string | null;
             /** City */
