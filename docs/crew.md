@@ -56,7 +56,8 @@ that notifications are allowed and loud.
 `push_token: null`, or none, keeps the token the server has: the phone could not read it this time. A token goes when
 the phone signs out, an operator ends it, or the push service refuses it.
 
-`muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
+`muted: true` = the member switched the alarms off on this phone. Left out: a new phone is not muted, a known one
+stays as it is; for another member it starts as not muted. The directory leaves
 the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
 in the directory with `rings: false`; the station's own switch stays as it is.
 
@@ -124,15 +125,20 @@ A key that the `groups` file does not have is skipped.
 the key goes with it; `http://localhost` works in development only. This app never talks to a push service for the
 crew.
 
-- `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, outcome}`. The caller makes
-  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
+- `POST /api/crew/dispatch {expected_mode, external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, repeated, outcome}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice: it gives the first result with `repeated: true`. ⚠️ Show the
   `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
   (`without_phone` people have no phone, `not_on_list` people have `rings: false`, switched all their phones off, or are not on the roster) or
-  `none` (nobody has a phone, the sender is not `live`, or this `external_ref` was sent before).
-- `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
+  `none` (nobody has a phone, or the sender is not `live`). `not_on_list` is the larger of the sender's number and ours.
+- `expected_mode` (`off`, `shadow`, `live`; required here and for the test) is the mode the page showed. The sender
+  compares it with its own. When it differs, the answer is 409 with `detail: {code: "crew_sender_mode", message, mode}`,
+  `mode` being the present one, and nothing was sent.
+- `POST /api/crew/devices/{device_id}/test {expected_mode}` rings the member's own phone 10 seconds later, also when they are
   not on the station's list. A muted phone answers 409. Right before it rings, the server checks again that the phone is still theirs, and
   names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
+  The 409 for another mode comes from what the sender last said (`X-Crew-Mode`), because the order leaves only after
+  the answer. The order carries `expected_mode` too, so the sender still refuses a change in between.
 
 ## Availability
 
@@ -186,7 +192,8 @@ newer file, stays held. The answer says in `released` why it was held.
 
 ## For the operator
 
-`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`. Per phone, `registered` =
+it has a push token.
 `muted` (per phone and per person) = switched off by the member; `phone_ready` is false then.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
 

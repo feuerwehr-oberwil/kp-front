@@ -18394,6 +18394,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedMode"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -22388,9 +22398,15 @@
             "$ref": "#/components/schemas/Checks"
           },
           "muted": {
-            "type": "boolean",
-            "title": "Muted",
-            "default": false
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
           }
         },
         "type": "object",
@@ -22428,6 +22444,10 @@
             "type": "boolean",
             "title": "Rings"
           },
+          "registered": {
+            "type": "boolean",
+            "title": "Registered"
+          },
           "muted": {
             "type": "boolean",
             "title": "Muted"
@@ -22445,6 +22465,7 @@
           "app_version",
           "checks",
           "rings",
+          "registered",
           "muted",
           "last_seen_at"
         ],
@@ -22602,6 +22623,15 @@
       },
       "DispatchIn": {
         "properties": {
+          "expected_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Expected Mode"
+          },
           "external_ref": {
             "type": "string",
             "maxLength": 200,
@@ -22668,6 +22698,7 @@
         },
         "type": "object",
         "required": [
+          "expected_mode",
           "external_ref",
           "title"
         ],
@@ -22697,6 +22728,11 @@
             "title": "Not On List",
             "default": 0
           },
+          "repeated": {
+            "type": "boolean",
+            "title": "Repeated",
+            "default": false
+          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -22705,7 +22741,7 @@
               "none"
             ],
             "title": "Outcome",
-            "description": "``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and\n``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.",
+            "description": "``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and\n``not_on_list``. ``none``: sent to nobody.",
             "readOnly": true
           }
         },
@@ -23441,6 +23477,25 @@
           "hash"
         ],
         "title": "EventOut"
+      },
+      "ExpectedMode": {
+        "properties": {
+          "expected_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Expected Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_mode"
+        ],
+        "title": "ExpectedMode",
+        "description": "What the page showed when the person tapped. The sender rings only when it still runs like that."
       },
       "FakeVehicleIn": {
         "properties": {

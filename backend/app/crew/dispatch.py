@@ -41,6 +41,34 @@ _inflight: set[asyncio.Task[None]] = set()
 _unreachable = HTTPException(status.HTTP_502_BAD_GATEWAY, "Der Alarmversand antwortet nicht. Bitte nochmals versuchen.")
 
 
+def _other_mode(mode: SenderMode) -> HTTPException:
+    """The page shows ``mode`` and asks again. Nothing was sent."""
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        {
+            "code": "crew_sender_mode",
+            "message": "Der Alarmversand läuft jetzt anders als angezeigt. Es wurde nichts gesendet.",
+            "mode": mode,
+        },
+    )
+
+
+def _mode_in(answer: Any) -> SenderMode | None:
+    """The sender's present mode in its 409: ``{mode}``, or the same inside ``detail``."""
+    if isinstance(answer, dict) and isinstance(answer.get("detail"), dict):
+        answer = answer["detail"]
+    mode = answer.get("mode") if isinstance(answer, dict) else None
+    return mode if mode in get_args(SenderMode) else None
+
+
+async def require_mode(db: AsyncSession, expected: SenderMode) -> None:
+    """Refuse when the sender last said another mode. For what is sent later, when nobody waits for the
+    sender's own refusal any more."""
+    seen = await sender_seen(db)
+    if seen is not None and seen.mode != expected:
+        raise _other_mode(seen.mode)
+
+
 async def sender_said(db: AsyncSession, mode: str | None) -> None:
     """Keep the mode the sender names when it reads the directory. A sender that names none, or one
     this version does not know, changes nothing."""
@@ -81,6 +109,8 @@ async def send(body: dict[str, Any]) -> DispatchOut:
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "Der Alarmversand kennt eine der Gruppen oder Personen noch nicht. Bitte in einer Minute nochmals.",
             )
+        if r.status_code == status.HTTP_409_CONFLICT and (mode := _mode_in(r.json())):
+            raise _other_mode(mode)
         if not r.is_success:
             logger.warning("Crew dispatch answered HTTP %s", r.status_code)
             raise _unreachable
@@ -105,7 +135,7 @@ async def _still_theirs(device_id: str, person_id: uuid.UUID) -> bool:
         return (await db.execute(phone)).first() is not None
 
 
-async def _test(device_id: str, person_id: uuid.UUID) -> None:
+async def _test(device_id: str, person_id: uuid.UUID, expected: SenderMode) -> None:
     await asyncio.sleep(TEST_DELAY_S)
     if not await _still_theirs(device_id, person_id):
         return
@@ -120,12 +150,13 @@ async def _test(device_id: str, person_id: uuid.UUID) -> None:
                 "device_ids": [device_id],
                 # The sender refuses when the phone is somebody else's by its directory.
                 "person_id": str(person_id),
+                "expected_mode": expected,
             }
         )
 
 
-def ring_test(device_id: str, person_id: uuid.UUID) -> None:
+def ring_test(device_id: str, person_id: uuid.UUID, expected: SenderMode) -> None:
     """Ring this one phone in ``TEST_DELAY_S`` seconds, if it is still this person's by then."""
-    task = asyncio.create_task(_test(device_id, person_id))
+    task = asyncio.create_task(_test(device_id, person_id, expected))
     _inflight.add(task)
     task.add_done_callback(_inflight.discard)

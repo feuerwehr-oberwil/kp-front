@@ -787,14 +787,15 @@ async def _crew_tick() -> None:
     """The crew module (app/crew): sign out who left the roster, delete what is over, read the
     station's files when due.
 
-    Registered unconditionally and a no-op while ``crew.enabled`` is off."""
+    Registered unconditionally and a no-op while ``crew.enabled`` is off, without a query."""
     from .credentials import load as load_credentials
-    from .crew import alarms, availability, people, snapshots
-    from .deployment_config import read_config
+    from .crew import alarms, auth, availability, people, snapshots
 
+    if not auth.maybe_on:
+        return
     async with async_session_maker() as db:
         try:
-            if not (await read_config(db)).crew.enabled:
+            if not await auth.is_on(db):
                 return
             await people.clean_up(db)
             await alarms.prune(db)
