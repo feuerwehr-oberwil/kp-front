@@ -200,7 +200,9 @@
   .place, .side, .half { min-height: auto; }
   .maps, .vehicles { flex: none; }
   .maps { flex-direction: column; }
-  .map { flex: none; height: 28vh; }
+  /* less has no room for the way and its margins (MonitorMap) */
+  .map { flex: none; height: max(28vh, 260px); }
+  .bar { position: sticky; bottom: 0; }
   .wall { overflow: auto; }
   .waiting, .two { grid-template: none; }
   .two { height: auto; }
