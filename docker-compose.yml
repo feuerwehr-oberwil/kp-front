@@ -208,6 +208,8 @@ services:
       SHAREPOINT_EXPORT_TENANT_ID: ${SHAREPOINT_EXPORT_TENANT_ID:-}
       SHAREPOINT_EXPORT_CLIENT_ID: ${SHAREPOINT_EXPORT_CLIENT_ID:-}
       SHAREPOINT_EXPORT_CLIENT_SECRET: ${SHAREPOINT_EXPORT_CLIENT_SECRET:-}
+      # Crew module (docs/crew.md): the bearer key of the program that sends the alarms.
+      CREW_SENDER_KEY: ${CREW_SENDER_KEY:-}
       # Nightly encrypted off-site backup (docs/DEPLOYMENT.md §6): all six or none.
       OFFSITE_BACKUP_TENANT_ID: ${OFFSITE_BACKUP_TENANT_ID:-}
       OFFSITE_BACKUP_CLIENT_ID: ${OFFSITE_BACKUP_CLIENT_ID:-}

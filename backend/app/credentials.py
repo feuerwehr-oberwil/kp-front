@@ -205,6 +205,9 @@ FIELDS: tuple[CredentialField, ...] = (
     # The organizer's bearer key for /api/integrations (docs/object-visits.md). Write-only like
     # every secret: the admin generates it, hands it to the organizer once, and can only rotate.
     CredentialField("object_visits_integration_key", "object_visits", True, "Organizer-Schlüssel"),
+    # --- Crew module (docs/crew.md) ---------------------------------------------------
+    # The bearer key of the program that sends the alarms: it reads the directory of phones.
+    CredentialField("crew_sender_key", "crew", True, "Alarmversand-Schlüssel"),
     # --- Station index (docs/CONFIGURATION.md §4d) -------------------------------------
     # ONE address for all the station's published data (owner decision X6/X7): an index.json
     # listing roster/vehicles/… by kind with checksums. Same rules as the roster source below,
@@ -658,7 +661,7 @@ def validate(name: str, value: str) -> str:
         # It reads every queued Einsatzrapport-PDF from the internet-facing agent routes, so it
         # gets the same floor as the organizer key. `openssl rand -hex 24` makes 48.
         raise CredentialRefusedError("Das Secret muss mindestens 24 Zeichen lang sein.")
-    if name == "object_visits_integration_key" and len(v) < 24:
+    if name in ("object_visits_integration_key", "crew_sender_key") and len(v) < 24:
         # A key an organizer authenticates with over the internet: long enough that guessing it
         # is not a plan. The admin page generates one; a hand-typed «fwo2026» is refused.
         raise CredentialRefusedError("Der Schlüssel muss mindestens 24 Zeichen lang sein.")

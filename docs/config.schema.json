@@ -293,6 +293,19 @@
       "title": "AlarmsConfig",
       "type": "object"
     },
+    "CrewConfig": {
+      "description": "The optional crew module (docs/crew.md): members of the brigade sign in on their own phone.\nOff unless switched on; every route of it answers 404 then.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Switches the members' own access on.",
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "CrewConfig",
+      "type": "object"
+    },
     "DoctrineConfig": {
       "properties": {
         "defaultFunkkanal": {
@@ -2619,6 +2632,10 @@
     "incidentArchive": {
       "$ref": "#/$defs/IncidentArchiveConfig",
       "description": "Optional: file closed Einsätze in SharePoint."
+    },
+    "crew": {
+      "$ref": "#/$defs/CrewConfig",
+      "description": "Optional module: members on their own phone."
     },
     "monitor": {
       "$ref": "#/$defs/MonitorConfig",

@@ -124,6 +124,8 @@ rules that break silently.
   setting gets a form only if a volunteer changes it without help. ⚠️ A new admin route is closed to
   agent keys until `auth/agent_keys.py` lists it.
 - **Roles, links, admin** → [`docs/roles-and-access.md`](docs/roles-and-access.md).
+- **Members on their own phone** (`/api/crew`, `backend/app/crew/`) → [`docs/crew.md`](docs/crew.md):
+  ⚠️ a crew session opens no other route, and a member reads only what is theirs.
 - **The Präsentationsmodus** (presenting, following, «Zeigen» pointers) → [`docs/presentation.md`](docs/presentation.md):
   ⚠️ none of it is record or synced. The view link can signal and must never write.
 - **Plans, Gebäude, alignments, tiles** → [`docs/plans-and-buildings.md`](docs/plans-and-buildings.md).

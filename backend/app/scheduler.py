@@ -783,6 +783,31 @@ async def _roster_snapshot_tick() -> None:
             logger.exception("Roster snapshot poll failed")
 
 
+async def _crew_tick() -> None:
+    """The crew module (app/crew): sign out who left the roster, read the station's files when due.
+
+    Registered unconditionally and a no-op while ``crew.enabled`` is off, without a query."""
+    from .credentials import load as load_credentials
+    from .crew import auth, people, snapshots
+
+    if not auth.maybe_on:
+        return
+    async with async_session_maker() as db:
+        try:
+            if not await auth.is_on(db):
+                return
+            await people.clean_up(db)
+            await db.commit()
+            await snapshots.complete(db)
+            await db.commit()
+            await load_credentials(db)
+            if snapshots.configured() and await snapshots.due(db):
+                await snapshots.run(db)
+        except Exception:
+            await db.rollback()
+            logger.exception("Crew tick failed")
+
+
 async def _demo_reset() -> None:
     """DEMO ONLY: wipe + reseed the synthetic Musterdorf incident/roster (see demo_reset.reset).
     The demo resets on every boot (demo_sleep · reset_on_boot), and a boot is every wake after
@@ -1020,6 +1045,8 @@ def _start_scheduler_jobs() -> None:
         coalesce=True,
     )
     jobs.append(f"Personenstamm-Snapshot ({ROSTER_SNAPSHOT_TICK_SECONDS}s tick, idle without a source)")
+    _scheduler.add_job(_crew_tick, "interval", seconds=60, id="crew", max_instances=1, coalesce=True)
+    jobs.append("Crew (60s tick, idle while crew.enabled is off)")
     # Keeps the snapshot the SYNCHRONOUS credential readers see from going stale — see
     # `_refresh_credentials`.
     _scheduler.add_job(

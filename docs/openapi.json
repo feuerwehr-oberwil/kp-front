@@ -17280,6 +17280,821 @@
         }
       }
     },
+    "/api/crew/session": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Open Session",
+        "description": "Exchange a personal link for a session. The page asks for a tap first: a mail scanner that\nonly opens the link must not use it up.",
+        "operationId": "open_session_api_crew_session_post",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Close Session",
+        "operationId": "close_session_api_crew_session_delete",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/me": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_crew_me_get",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/devices/{device_id}": {
+      "put": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Put Device",
+        "operationId": "put_device_api_crew_devices__device_id__put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/members": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "List Members",
+        "description": "Everybody on the roster: who has a phone that rings, and when it was last heard.",
+        "operationId": "list_members_api_crew_members_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberOut"
+                  },
+                  "title": "Response List Members Api Crew Members Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/members/{person_id}": {
+      "put": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Put Member",
+        "operationId": "put_member_api_crew_members__person_id__put",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/members/{person_id}/phones": {
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "End All Phones",
+        "description": "Sign this member out everywhere. They need a new invitation.",
+        "operationId": "end_all_phones_api_crew_members__person_id__phones_delete",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/members/{person_id}/phones/{device_id}": {
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "End One Phone",
+        "description": "A lost phone: it stops ringing and is signed out. The member's other phones stay.",
+        "operationId": "end_one_phone_api_crew_members__person_id__phones__device_id__delete",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/invites": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Invite",
+        "description": "Make personal links and send them where the station has a mail way (crew/mail).",
+        "operationId": "invite_api_crew_invites_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InviteOut"
+                  },
+                  "title": "Response Invite Api Crew Invites Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/sync": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Sync State",
+        "operationId": "sync_state_api_crew_sync_get",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Sync Now",
+        "description": "Read the station's files now. ``release`` takes one file that was held back, and only that one.",
+        "operationId": "sync_now_api_crew_sync_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/sender/directory": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Sender Directory",
+        "operationId": "sender_directory_api_crew_sender_directory_get",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryOut"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/sender/dead-tokens": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Dead Tokens",
+        "description": "The push service refused these for good. Such a phone counts as «rings not» until its next start.",
+        "operationId": "dead_tokens_api_crew_sender_dead_tokens_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeadTokensIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/manifest.webmanifest": {
       "get": {
         "tags": [
@@ -19350,6 +20165,58 @@
         ],
         "title": "Change"
       },
+      "Checks": {
+        "properties": {
+          "notifications": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notifications"
+          },
+          "loud": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loud"
+          },
+          "battery": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Checks",
+        "description": "What the phone found out about itself. None = not known."
+      },
       "ClientError": {
         "properties": {
           "message": {
@@ -19789,6 +20656,57 @@
         "title": "CredentialState",
         "description": "One credential's state. ``value`` is present ONLY for the non-secret fields."
       },
+      "CrewConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Switches the members' own access on.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CrewConfig",
+        "description": "The optional crew module (docs/crew.md): members of the brigade sign in on their own phone.\nOff unless switched on; every route of it answers 404 then."
+      },
+      "DeadToken": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          },
+          "push_token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Push Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "push_token"
+        ],
+        "title": "DeadToken"
+      },
+      "DeadTokensIn": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeadToken"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "title": "DeadTokensIn"
+      },
       "DeploymentConfigIn": {
         "properties": {
           "identity": {
@@ -19873,6 +20791,10 @@
           "incidentArchive": {
             "$ref": "#/components/schemas/IncidentArchiveConfig",
             "description": "Optional: file closed Einsätze in SharePoint."
+          },
+          "crew": {
+            "$ref": "#/components/schemas/CrewConfig",
+            "description": "Optional module: members on their own phone."
           },
           "monitor": {
             "$ref": "#/components/schemas/MonitorConfig",
@@ -19968,6 +20890,10 @@
             "$ref": "#/components/schemas/IncidentArchiveConfig",
             "description": "Optional: file closed Einsätze in SharePoint."
           },
+          "crew": {
+            "$ref": "#/components/schemas/CrewConfig",
+            "description": "Optional module: members on their own phone."
+          },
           "monitor": {
             "$ref": "#/components/schemas/MonitorConfig",
             "description": "Wall monitor in the fire station."
@@ -20032,6 +20958,266 @@
         "type": "object",
         "title": "DeploymentConfigOut",
         "description": "GET/PUT response projection: the validated document PLUS env-derived integration\nflags. NEVER includes updated_by or server secrets. `cartoBasemapKey` is the one deliberate\nbrowser credential: CARTO requires it in every raster tile URL."
+      },
+      "DeviceIn": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "title": "Platform"
+          },
+          "push_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push Token"
+          },
+          "payload_key": {
+            "type": "string",
+            "title": "Payload Key"
+          },
+          "app_version": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "App Version"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/Checks"
+          },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "platform",
+          "payload_key",
+          "app_version",
+          "checks"
+        ],
+        "title": "DeviceIn"
+      },
+      "DeviceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "title": "Platform"
+          },
+          "app_version": {
+            "type": "string",
+            "title": "App Version"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/Checks"
+          },
+          "rings": {
+            "type": "boolean",
+            "title": "Rings"
+          },
+          "registered": {
+            "type": "boolean",
+            "title": "Registered"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "platform",
+          "app_version",
+          "checks",
+          "rings",
+          "registered",
+          "muted",
+          "last_seen_at"
+        ],
+        "title": "DeviceOut"
+      },
+      "DirectoryDevice": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "title": "Platform"
+          },
+          "push_token": {
+            "type": "string",
+            "title": "Push Token"
+          },
+          "payload_key": {
+            "type": "string",
+            "title": "Payload Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "person_id",
+          "platform",
+          "push_token",
+          "payload_key"
+        ],
+        "title": "DirectoryDevice"
+      },
+      "DirectoryGroup": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Codes"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "members": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "codes",
+          "kind",
+          "members"
+        ],
+        "title": "DirectoryGroup"
+      },
+      "DirectoryOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryDevice"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "generated_at",
+          "groups",
+          "people",
+          "devices"
+        ],
+        "title": "DirectoryOut",
+        "description": "Whom the sender rings. No names of people and no e-mail addresses."
+      },
+      "DirectoryPerson": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "rings": {
+            "type": "boolean",
+            "title": "Rings"
+          },
+          "identities": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Identities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rings",
+          "identities"
+        ],
+        "title": "DirectoryPerson"
       },
       "DiveraEmergencyOut": {
         "properties": {
@@ -21430,6 +22616,41 @@
         ],
         "title": "GeorefPair",
         "description": "One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly\nplaced, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted\nautomatic alignment suggestion); it carries no weight in the fit."
+      },
+      "GroupOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "short",
+          "kind"
+        ],
+        "title": "GroupOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -22851,6 +24072,72 @@
         ],
         "title": "InventoryItem"
       },
+      "InviteIn": {
+        "properties": {
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "all_without_phone": {
+            "type": "boolean",
+            "title": "All Without Phone",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "InviteIn",
+        "description": "One person, or everybody who has no phone yet."
+      },
+      "InviteOut": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sent": {
+            "type": "boolean",
+            "title": "Sent"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "sent",
+          "url",
+          "expires_at"
+        ],
+        "title": "InviteOut"
+      },
       "JournalAppendIn": {
         "properties": {
           "entries": {
@@ -23227,6 +24514,139 @@
         "type": "object",
         "title": "MapServiceArea",
         "description": "The brigade's Einsatzgebiet as its municipalities (BFS numbers), for what the backend reads\nover the station's area (app/underground). Empty = the municipality at ``defaultView``."
+      },
+      "MeOut": {
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupOut"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "officer": {
+            "type": "boolean",
+            "title": "Officer"
+          },
+          "rings": {
+            "type": "boolean",
+            "title": "Rings"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOut"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person",
+          "groups",
+          "officer",
+          "rings",
+          "devices"
+        ],
+        "title": "MeOut",
+        "description": "Everything the member's one page shows."
+      },
+      "MemberIn": {
+        "properties": {
+          "rings": {
+            "type": "boolean",
+            "title": "Rings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rings"
+        ],
+        "title": "MemberIn"
+      },
+      "MemberOut": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "rings": {
+            "type": "boolean",
+            "title": "Rings"
+          },
+          "has_email": {
+            "type": "boolean",
+            "title": "Has Email"
+          },
+          "phone_ready": {
+            "type": "boolean",
+            "title": "Phone Ready"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
+          "invite_open_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Open Until"
+          },
+          "last_contact_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Contact At"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOut"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "groups",
+          "rings",
+          "has_email",
+          "phone_ready",
+          "muted",
+          "invite_open_until",
+          "last_contact_at",
+          "devices"
+        ],
+        "title": "MemberOut"
       },
       "MilestoneGroup": {
         "properties": {
@@ -27199,6 +28619,25 @@
         "title": "ParsedVehicle",
         "description": "One sheet of the workbook = one vehicle."
       },
+      "PersonOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PersonOut"
+      },
       "PersonnelCreate": {
         "properties": {
           "display_name": {
@@ -29744,6 +31183,27 @@
         "title": "ReferencePlanOut",
         "description": "One Modul-PDF of a station object, as «Karte & Objekte» lists it (api/station_reference)."
       },
+      "Release": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Kind"
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sha256"
+        ],
+        "title": "Release",
+        "description": "The held file an admin looked at. A newer one of the same kind is held again."
+      },
       "ReportConfig": {
         "properties": {
           "partnerOrgs": {
@@ -30029,6 +31489,25 @@
         "title": "RosterImportResultOut",
         "description": ":class:`RosterImportResult` split the way the confirmation promised it."
       },
+      "RosterMatch": {
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed",
+          "unknown"
+        ],
+        "title": "RosterMatch",
+        "description": "A file in use beside the roster of now."
+      },
       "RosterRankOption": {
         "properties": {
           "key": {
@@ -30243,6 +31722,21 @@
           "status"
         ],
         "title": "SegmentPatch"
+      },
+      "SessionIn": {
+        "properties": {
+          "invite": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Invite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invite"
+        ],
+        "title": "SessionIn"
       },
       "SettingChange": {
         "properties": {
@@ -30575,6 +32069,80 @@
           "auth"
         ],
         "title": "SubscriptionKeys"
+      },
+      "SyncIn": {
+        "properties": {
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SyncIn"
+      },
+      "SyncOut": {
+        "properties": {
+          "last_attempt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "files": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Files"
+          },
+          "roster": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RosterMatch"
+            },
+            "type": "object",
+            "title": "Roster"
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_attempt",
+          "last_success",
+          "last_error",
+          "files",
+          "roster"
+        ],
+        "title": "SyncOut"
       },
       "TerminalSessionIn": {
         "properties": {

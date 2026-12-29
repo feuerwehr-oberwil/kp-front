@@ -989,6 +989,11 @@ contract – placeholders, file names, versions, the outbox, the admin column �
 `sharepoint_export` group the Objektbesuche use. `GET /api/config` serves `destinations` to an admin
 session only.
 
+### 1h. `crew` – members on their own phone
+
+Off unless `crew.enabled` is `true`; every `/api/crew` route answers 404 until then. Members sign in
+with a personal link and never get an operator right. The contract is [`crew.md`](crew.md).
+
 ---
 
 ## 2. Reference / werkleitungs layers – **station-supplied, nothing bundled**
@@ -1470,11 +1475,18 @@ the builder script are byte-identical in both repositories.
   `index.json` atomically – last, so the checksums are the files' final ones. fwo-admin, an HR
   export or a cron job all end with that one step.
 
+#### `groups` and `contacts` – read by the crew module
+
+With `crew.enabled` KP Front also reads `groups` (`groups-snapshot/1`) and `contacts`
+(`contacts-snapshot/1`) from the index: [`crew.md`](crew.md#the-stations-files). They write no
+station configuration; `alarms.groups` stays as it is. The status card and KP Rück still name them
+«not read by this version».
+
 #### The other kinds – reserved, not read yet
 
-`vehicles`, `groups` and `keywords` are **reserved kind names**; an index may list them today and
+`vehicles` and `keywords` are **reserved kind names**; an index may list them today and
 both apps report them as «noch nicht gelesen». They are not ingested yet because each would write
-station configuration that is edited by hand today (`fleet.vehicles`, `alarms.groups`,
+station configuration that is edited by hand today (`fleet.vehicles`,
 `alarmKeywords` here; the vehicles table in KP Rück), and doing that from a feed is a change of who
 owns the data, not a mapping. The intended shapes follow the roster's envelope (`schema`,
 `schema_version`, `generated_at`, `provider`, `complete`, `count`, items with a stable
@@ -1483,7 +1495,6 @@ owns the data, not a mapping. The intended shapes follow the roster's envelope (
 | kind | contract | items |
 |---|---|---|
 | `vehicles` | `vehicles-snapshot/1` | `external_id`, `call_sign` (Funkrufname), `type` key, `active`, `identities` (e.g. a `traccar` device id) |
-| `groups` | `groups-snapshot/1` | `external_id`, `name`, `members` (roster `external_id`s), `identities` (e.g. a Divera group id) |
 | `keywords` | `keywords-snapshot/1` | the existing `alarmKeywords` document (§1a) inside the envelope |
 
 ---
@@ -1610,8 +1621,9 @@ and locks the field – see the rule above).
 | 🔐 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push for killed-app alarms + new-alarm push. Generate the pair once – on a Docker-only host `docker compose exec app uv run python -m app.gen_vapid`, or `cd backend && uv run python -m app.gen_vapid` where the toolchain is installed – then paste both halves into `/admin` → Verbindungen, which takes effect without a restart. `./scripts/setup.sh` does exactly that on a fresh install, into the credential store rather than into `.env`. Nothing set anywhere = push disabled, fail-closed. ⚠️ Generate **once** and keep the pair stable: rotating it invalidates every stored subscription |
 | 🔐 `PRINT_AGENT_SECRET` | station print relay: «Ausdrucken» queues the Einsatzrapport-PDF for an on-site agent (any always-on box with a CUPS queue). The agent serves KP Front *and* KP Rück from one install – see [`tools/PRINT-AGENT.md`](../tools/PRINT-AGENT.md). Nothing set anywhere = agent endpoints 403 and the button never renders, fail-closed. It is deliberately not minted by the installer: this secret *is* the switch, so setting it renders «An Stationsdrucker» on the Rapport and on the capture poster for a station that owns no printer, and turns the System card's print-relay row from «nicht konfiguriert» into a permanently offline connector. Generate it on the agent's own machine with `openssl rand -hex 32` and paste the same value into `/admin` → Verbindungen |
 | 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*; while the «Braucht Aufmerksamkeit» list has an item it POSTs to `<URL>/fail` with the list instead ([DEPLOYMENT.md §5.5](DEPLOYMENT.md)). Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
-| 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*`, sixteen in all – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
+| 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*` – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
+| 🔐 `CREW_SENDER_KEY` | the bearer key with which the program that sends the alarms reads the crew directory ([`crew.md`](crew.md)); ≥ 24 characters, write-only, no `Settings` field. Unset = the sender routes answer 403 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
 | 🔐 `STATION_INDEX_SOURCE`, `STATION_INDEX_TOKEN` | the station index ([§4d](#4d-the-station-index--one-address-for-all-station-data)): the address or absolute path of the station's `index.json`, plus an optional bearer token sent only over https (to the index and its same-host siblings). When the index lists a roster it replaces the direct roster source below. No `Settings` fields; the source is readable, the token write-only. Unset = nothing fetched |
 | 🔐 `ROSTER_SNAPSHOT_SOURCE`, `ROSTER_SNAPSHOT_TOKEN` | the station's published roster file ([§4c](#4c-snapshot--a-roster-file-somebody-else-publishes)): an `https://` address (plain `http://` only on the station's own network) or an absolute path on the server, plus an optional bearer token sent only over https. No `Settings` fields (read off the environment, normally set in the browser); the source is readable, the token write-only. Unset = nothing fetched |
@@ -1643,8 +1655,8 @@ and locks the field – see the rule above).
 > `TRUSTED_FORWARDED_HOPS`, `REPORT_TILE_HOSTS`, `PUSH_EXTRA_HOSTS` and
 > `GEOCODER_DEFAULT_LOCALITY` until 2026-09-11 – the first of those being the one where the
 > silence cost something, since a `1` in `.env` that never arrives leaves the per-source throttle
-> collapsed with nothing to see. The sixteen credentials without a `Settings` field
-> (`SHAREPOINT_*`, `SHAREPOINT_EXPORT_*`, `OBJECT_VISITS_INTEGRATION_KEY`, `STATION_INDEX_*`,
+> collapsed with nothing to see. The credentials without a `Settings` field
+> (`SHAREPOINT_*`, `SHAREPOINT_EXPORT_*`, `OBJECT_VISITS_INTEGRATION_KEY`, `CREW_*`, `STATION_INDEX_*`,
 > `ROSTER_SNAPSHOT_*`, `ENTRA_LOGIN_*`) followed until 2026-10-13; a backend test now fails when a
 > credential is missing from `docker-compose.yml` or `.env.example`. Two are still deliberately
 > absent: `MIGRATION_BACKUP_DIR` (a second volume is a compose-file edit anyway) and

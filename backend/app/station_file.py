@@ -46,6 +46,7 @@ CHAPTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Leute", ("roster",)),
     ("Verbindungen", ("sharepoint", "incidentArchive")),
     ("Objekte & Vorlagen", ("referenceLayers", "modules", "mittel", "objectVisits")),
+    ("Mannschaft", ("crew",)),
 )
 #: Written by the app itself, so no line of the file: the hand ticks of the setup list.
 HIDDEN = ("setup",)

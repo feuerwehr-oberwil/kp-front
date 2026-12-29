@@ -516,6 +516,8 @@ _PARAM_VALUES = {
     # A programme is one path segment; a published list's ref above contains a slash.
     "programme_ref": "fwo-admin:fu",
     "year": "2027",
+    # a phone of a member (app/crew)
+    "device_id": "phone-0001",
     # a vehicle's tool list with its photos (app/api/reference) — an admin's to delete
     "vehicle": "rw",
 }

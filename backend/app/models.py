@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
     text,
 )
@@ -1540,3 +1541,9 @@ class VisitHash(Base):
     #: hex SHA-256, truncated to 32 chars — enough to dedup a day's visitors, and short
     #: enough that the table stays a counter's scratch space rather than an identifier store.
     visitor: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
+# The optional crew module keeps its tables in its own package; this registers them on Base.metadata.
+from .crew import models as _crew_models  # noqa: E402
+
+event.listen(Personnel, "after_update", _crew_models.sign_out_who_left)

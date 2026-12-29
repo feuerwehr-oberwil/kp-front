@@ -1,0 +1,41 @@
+{
+ "schema": "contacts-snapshot/1",
+ "generated_at": "2026-12-29T10:00:00+01:00",
+ "provider": "musterdorf",
+ "complete": true,
+ "count": 8,
+ "people": [
+  {
+   "external_id": "1",
+   "email": "Person1@example.org"
+  },
+  {
+   "external_id": "2",
+   "email": "Person2@example.org"
+  },
+  {
+   "external_id": "3",
+   "email": "Person3@example.org"
+  },
+  {
+   "external_id": "4",
+   "email": "Person4@example.org"
+  },
+  {
+   "external_id": "5",
+   "email": "Person5@example.org"
+  },
+  {
+   "external_id": "6",
+   "email": "Person6@example.org"
+  },
+  {
+   "external_id": "7",
+   "email": "Person7@example.org"
+  },
+  {
+   "external_id": "9",
+   "email": "Person9@example.org"
+  }
+ ]
+}
