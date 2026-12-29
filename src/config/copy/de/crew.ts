@@ -111,6 +111,10 @@ export const crewCopy = {
       note: 'Das Telefon klingelt auch, wenn du abwesend bist.',
     },
     alarm: {
+      alarmGroups: 'Alarmgruppen · verfügbar / gesamt',
+      groupCalled: 'alarmiert',
+      groupCount: '{here} / {all}',
+      groupCountLong: '{here} von {all} verfügbar',
       alarm: 'Alarm',
       test: 'Test',
       over: 'Vorbei',

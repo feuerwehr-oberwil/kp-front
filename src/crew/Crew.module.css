@@ -29,7 +29,7 @@
 .hero span { width: 152px; height: 152px; border-radius: 50%; display: grid; place-items: center; color: var(--green-strong); background: var(--green-12);
   box-shadow: 0 0 0 28px color-mix(in srgb, var(--green) 6%, transparent); }
 .hero svg { width: 72px; height: 72px; }
-.heroWarn, .heroWarn span { color: var(--amber-strong); background: var(--amber-12); }
+.heroWarn span { color: var(--amber-strong); background: var(--amber-12); box-shadow: 0 0 0 28px var(--amber-8); }
 .why { margin: 0; padding-left: var(--sp-3); border-left: 3px solid var(--green); font-size: var(--fs-2); line-height: var(--lh-2); }
 .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-3); }
 
@@ -120,6 +120,10 @@
 .pin { display: block; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--red-fill) 30%, transparent); border: 3px solid var(--red-fill); }
 .comes { min-height: var(--tap); }
 .comes svg { color: var(--green-strong); }
+/* an alarm group for an officer; `.called` = it was alarmed */
+.alarmGroup { min-height: var(--tap); }
+.alarmGroup svg { color: var(--ink-dim); }
+.called svg { color: var(--red-strong); }
 .alarmFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
 .counts { margin: 0; font-size: var(--fs-3); color: var(--ink-dim); }
 .counts strong { color: var(--ink); }

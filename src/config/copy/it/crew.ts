@@ -112,6 +112,10 @@ export const crewCopy: Localizable<CrewCopy> = {
       note: 'Il telefono suona anche quando sei assente.',
     },
     alarm: {
+      alarmGroups: 'Gruppi d’allarme · disponibili / totale',
+      groupCalled: 'allarmato',
+      groupCount: '{here} / {all}',
+      groupCountLong: '{here} su {all} disponibili',
       alarm: 'Allarme',
       test: 'Prova',
       over: 'Passato',
