@@ -7,12 +7,24 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from app.crew import alarms, availability, dispatch
-from app.crew.models import CrewAbsence, CrewAlarm, CrewReceipt, CrewStatus
+from app.crew.models import CrewAbsence, CrewAlarm, CrewReceipt, CrewSnapshot, CrewStatus
 from app.models import Incident
-from tests.crew_support import GOOD_CHECKS, bearer, device, person, set_key, sign_in, switch_on
+from app.schemas import CrewConfig
+from tests.crew_support import (
+    GOOD_CHECKS,
+    PROVIDER,
+    bearer,
+    device,
+    group,
+    person,
+    set_key,
+    sign_in,
+    switch_on,
+)
 from tests.ov_support import login
 
 URL = "/api/crew/sender/alarms/ruf-1"
@@ -47,6 +59,14 @@ async def crew(client, db_session):
     await switch_on(db_session)
     await set_key(db_session)
     return {n: await person(db_session, f"Muster {n.title()}", str(i)) for i, n in enumerate(("anna", "beat", "cleo"))}
+
+
+async def _groups(db_session) -> None:
+    """Anna is an officer; one alarm group of Anna and Beat, one of Cleo."""
+    groups = [group("ag1", "0", "1"), group("ag2", "2"), group("officers", "0", kind="function")]
+    doc = {"groups": [{"short": None, **g} for g in groups]}
+    db_session.add(CrewSnapshot(kind="groups", provider=PROVIDER, generated_at=NOW, sha256="0" * 64, doc=doc))
+    await db_session.commit()
 
 
 async def _put(client, body, url: str = URL) -> None:
@@ -140,7 +160,6 @@ async def test_the_newest_press_wins_in_any_order(crew, client, db_session):
     assert (await _answer(anna, "coming", -2))["my_answer"] == "coming"
     assert (await _answer(anna, "not_coming", -5))["my_answer"] == "coming"  # out of an offline queue
     got = await _answer(beat, "coming", -1)
-    assert got["coming"] == ["Muster Anna", "Muster Beat"]
     assert got["counts"] == {"coming": 2, "not_coming": 0, "open": 1}
     # a clock one day ahead must not hold the answer
     await _answer(anna, "coming", 60 * 24)
@@ -148,6 +167,29 @@ async def test_the_newest_press_wins_in_any_order(crew, client, db_session):
     # after the end it still counts
     await _put(client, _alarm(crew["anna"], rev=1_800_000_009, closed_at=_at(0)))
     assert (await _answer(anna, "coming", 0))["my_answer"] == "coming"
+
+
+async def test_only_an_officer_reads_the_names_of_who_comes(crew, client, db_session):
+    await _groups(db_session)
+    officer, crewman = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await _put(client, _alarm(*crew.values()))
+    press = {"answer": "coming", "at": _at(0)}
+    assert (await officer.put("/api/crew/alarms/ruf-1/answer", json=press)).json()["coming"] == ["Muster Anna"]
+    answered = await crewman.put("/api/crew/alarms/ruf-1/answer", json=press)
+    for r in (
+        answered,
+        await crewman.get("/api/crew/alarms"),
+        await crewman.get("/api/crew/alarms/ruf-1"),
+        await crewman.get("/api/crew/me"),
+    ):
+        body = r.json()
+        alarm = body[0] if isinstance(body, list) else body.get("alarms_open", [body])[0]
+        assert alarm["coming"] is None
+        assert alarm["counts"] == {"coming": 2, "not_coming": 0, "open": 1}
+        assert "Muster Anna" not in r.text and "Muster Cleo" not in r.text
+    for path in ("/api/crew/alarms", "/api/crew/alarms/ruf-1"):
+        body = (await officer.get(path)).json()
+        assert (body[0] if isinstance(body, list) else body)["coming"] == ["Muster Anna", "Muster Beat"]
 
 
 async def test_the_station_and_its_machines_read_the_answers(crew, client, db_session, editor):
@@ -274,6 +316,72 @@ async def test_availability_over_the_api(crew, client, db_session, editor):
     assert (await anna.delete(f"/api/crew/absences/{absence}")).json()["source"] == "manual"
     for bad in ({"from": _at(5), "to": _at(1)}, {"from": _at(-9), "to": _at(-1)}):
         assert (await anna.post("/api/crew/absences", json=bad)).status_code == 422
+
+
+async def test_who_is_there_names_for_officers_and_numbers_for_everybody(crew, client, db_session):
+    await _groups(db_session)
+    officer, crewman = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await officer.put("/api/crew/devices/phone-0001", json=device())
+    until = _at(60)
+    say = {"available": False, "source": "manual", "at": _at(-5), "until": until}
+    await crewman.put("/api/crew/status", json=say)
+
+    r = await crewman.get("/api/crew/availability")
+    assert r.json()["people"] is None and "Muster" not in r.text
+    # Cleo has no phone and never said a word: not «available»
+    assert [(g["key"], g["available"], g["away"], g["unknown"]) for g in r.json()["groups"]] == [
+        ("ag1", 1, 1, 0),
+        ("ag2", 0, 0, 1),
+    ]
+    got = (await officer.get("/api/crew/availability")).json()
+    assert got["groups"] == r.json()["groups"]
+    people = {p["name"]: p for p in got["people"]}
+    assert {n: p["available"] for n, p in people.items()} == {
+        "Muster Anna": True,
+        "Muster Beat": False,
+        "Muster Cleo": None,
+    }
+    beat = people["Muster Beat"]
+    assert datetime.fromisoformat(beat["until"]) == datetime.fromisoformat(until) and beat["since"]
+
+
+# --- the station's home area ------------------------------------------------------------------
+
+SQUARE = [[7.0, 47.0], [7.1, 47.0], [7.1, 47.1], [7.0, 47.1], [7.0, 47.0]]
+
+
+async def test_a_phone_reads_the_home_area_once(crew, client, db_session, editor):
+    anna = await sign_in(db_session, crew["anna"])
+    assert (await anna.get("/api/crew/me")).json()["home_area_version"] is None
+    assert (await anna.get("/api/crew/home-area")).status_code == 404
+    area = {"type": "MultiPolygon", "coordinates": [[SQUARE]]}
+    await switch_on(db_session, homeArea=area)
+    r = await anna.get("/api/crew/home-area")
+    assert r.json()["area"] == area
+    assert (await anna.get("/api/crew/me")).json()["home_area_version"] == r.json()["version"]
+    same = await anna.get("/api/crew/home-area", headers={"If-None-Match": r.headers["etag"]})
+    assert same.status_code == 304
+    # The tablets of the station do not carry it with every start.
+    await login(client, editor)
+    assert (await client.get("/api/config")).json()["crew"] == {"enabled": True, "homeArea": None}
+
+
+@pytest.mark.parametrize(
+    ("area", "why"),
+    [
+        ({"type": "Polygon", "coordinates": [SQUARE[:-1]]}, "end where it starts"),
+        ({"type": "Polygon", "coordinates": [[[7, 47], [7, 48], [7, 47]]]}, "at least 4"),
+        ({"type": "Polygon", "coordinates": [[[2611000, 1262000]] * 4]}, "longitude, latitude"),
+        ({"type": "Polygon", "coordinates": [[[7, 47]] * 4]}, "must have a size"),
+        ({"type": "Polygon", "coordinates": [[[5, 45], [9, 45], [9, 47], [5, 45]]]}, "at most 1 degree"),
+        ({"type": "Polygon", "coordinates": [[*SQUARE[:-1], *[[7.0, 47.05]] * 5000, SQUARE[0]]]}, "simplify"),
+        ({"type": "Point", "coordinates": [7, 47]}, "Polygon"),
+        ({"type": "Polygon", "coordinates": []}, "at least 1"),
+    ],
+)
+def test_a_wrong_home_area_is_refused(area, why):
+    with pytest.raises(ValidationError, match=why):
+        CrewConfig.model_validate({"homeArea": area})
 
 
 # --- ringing by hand --------------------------------------------------------------------------

@@ -70,7 +70,8 @@ module **opens no Einsatz** and changes nothing in the incident intake.
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
   the alarm. The phone keeps the answer and tries again.
 - `POST /api/crew/receipts` takes up to 200 at once. `unknown` in its answer lists alarms to send again.
-- A member sees names of who comes, and numbers of the rest. The operator
+- ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
+  (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
   every person with their answer and whether a phone received the alarm. An answer is never presence.
 - Alarms are deleted after 400 days, with their answers and receipts.
@@ -95,7 +96,17 @@ holds. The fence only counts while one of the member's phones reports `checks.lo
 
 - ⚠️ **The server never gets a place, only in or out.** `PUT /api/crew/status` refuses unknown fields.
 - ⚠️ **Availability never decides who rings.** The directory does not contain it.
+- `GET /api/crew/availability`: for every member the numbers per alarm group. ⚠️ `people`, the names with `since`
+  and `until`, goes to officers only. Who has no phone and never said a word is `unknown`, not available.
 - `POST /api/crew/absences {from, to}`, `DELETE /api/crew/absences/{id}`. Past ones are deleted.
+
+### The home area
+
+`crew.homeArea` in the station's configuration is where «at home» is: a GeoJSON `Polygon` or `MultiPolygon` in
+WGS84, usually the boundary of the municipality, at most 5000 points and 1 degree wide. The phone decides «in» or
+«out» against it. `GET /api/crew/home-area` delivers it with an `ETag`, `/me` says its version
+(`home_area_version`), and 404 means there is none: then the phone offers no automatic status until the member
+draws an area. ⚠️ A member's own area stays on their phone; there is no route that takes one.
 
 ## The station's files
 

@@ -18,7 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import connector_state
 from ..config import settings
 from ..database import dialect_insert, get_db
+from ..deployment_config import read_config
 from ..models import Personnel
+from ..reference_encoding import etag_matches
 from . import alarms, availability, devices, mail, people, snapshots
 from .auth import (
     CREW_COOKIE,
@@ -89,6 +91,7 @@ async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCook
         devices=[devices.device_out(d) for d in await devices.of_person(db, member)],
         status=await availability.of_member(db, member),
         alarms_open=await alarms.open_of_member(db, member),
+        home_area_version=availability.home_area_version((await read_config(db)).crew.homeArea),
     )
 
 
@@ -240,7 +243,7 @@ async def sender_directory(
 ) -> Any:
     doc = await devices.directory(db)
     etag = f'"{doc["version"]}"'
-    if if_none_match and etag in (tag.strip().removeprefix("W/") for tag in if_none_match.split(",")):
+    if etag_matches(if_none_match, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
     response.headers["ETag"] = etag
     return {**doc, "generated_at": datetime.now(UTC)}
