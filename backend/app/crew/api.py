@@ -19,6 +19,7 @@ from .. import connector_state
 from ..config import settings
 from ..database import dialect_insert, get_db
 from ..models import Personnel
+from ..reference_encoding import etag_matches
 from . import devices, mail, people, snapshots
 from .auth import (
     CREW_COOKIE,
@@ -234,7 +235,7 @@ async def sender_directory(
 ) -> Any:
     doc = await devices.directory(db)
     etag = f'"{doc["version"]}"'
-    if if_none_match and etag in (tag.strip().removeprefix("W/") for tag in if_none_match.split(",")):
+    if etag_matches(if_none_match, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
     response.headers["ETag"] = etag
     return {**doc, "generated_at": datetime.now(UTC)}

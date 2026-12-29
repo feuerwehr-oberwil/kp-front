@@ -94,6 +94,9 @@ async def test_everything_is_off_until_the_station_switches_it_on(client, db_ses
     assert (await client.post("/api/crew/session", json={"invite": secret})).status_code == 404
     assert (await client.get("/api/crew/me")).status_code == 404
     assert (await client.get("/api/crew/members")).status_code == 404
+    async with phone() as stranger:
+        for path in ("me", "members", "sync", "sender/directory"):
+            assert (await stranger.get(f"/api/crew/{path}")).status_code == 404, path
     assert (await client.get("/api/crew/sender/directory", headers=bearer())).status_code == 404
 
 

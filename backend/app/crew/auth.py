@@ -97,14 +97,18 @@ async def get_member(
     return member
 
 
+# ``require_enabled`` stands first in these two: FastAPI asks in this order, and while the module is
+# off everybody gets the 404, signed in or not.
 async def get_operator(
-    user: Annotated[User | None, Depends(get_editor_or_admin)], _on: None = Depends(require_enabled)
+    _on: Annotated[None, Depends(require_enabled)], user: Annotated[User | None, Depends(get_editor_or_admin)]
 ) -> User | None:
     """An editor or the deployment admin."""
     return user
 
 
-async def get_admin(_admin: Annotated[None, Depends(get_current_admin)], _on: None = Depends(require_enabled)) -> None:
+async def get_admin(
+    _on: Annotated[None, Depends(require_enabled)], _admin: Annotated[None, Depends(get_current_admin)]
+) -> None:
     return None
 
 
@@ -138,6 +142,8 @@ Sender = Annotated[None, Depends(require_sender)]
 
 async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> str:
     """A new link secret for this person. An older link that nobody used stops working."""
+    # Two calls for one person take turns, so the second finds the link of the first.
+    await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
     await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
     secret = secrets.token_urlsafe(32)
     db.add(CrewInvite(person_id=person_id, token_hash=hash_secret(secret), expires_at=datetime.now(UTC) + INVITE_TTL))
