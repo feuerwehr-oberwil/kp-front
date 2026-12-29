@@ -3111,13 +3111,15 @@ AreaRing = Annotated[list[AreaPosition], Field(min_length=4), AfterValidator(_cl
 
 
 class AreaPolygon(BaseModel):
-    type: Literal["Polygon"]
-    coordinates: list[AreaRing] = Field(min_length=1)
+    type: Literal["Polygon"] = Field(description="One area.")
+    coordinates: list[AreaRing] = Field(min_length=1, description="The outer ring, then holes, as [lng, lat].")
 
 
 class AreaMultiPolygon(BaseModel):
-    type: Literal["MultiPolygon"]
-    coordinates: list[Annotated[list[AreaRing], Field(min_length=1)]] = Field(min_length=1)
+    type: Literal["MultiPolygon"] = Field(description="Several areas.")
+    coordinates: list[Annotated[list[AreaRing], Field(min_length=1)]] = Field(
+        min_length=1, description="The rings of each area, as [lng, lat]."
+    )
 
 
 #: A phone checks its place against every point, and the area belongs to one municipality.

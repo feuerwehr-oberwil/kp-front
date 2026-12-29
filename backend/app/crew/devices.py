@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import execute_dml
@@ -53,10 +54,9 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
     the phone itself; knowing its id is not enough to silence another member.
     """
     device = await db.get(CrewDevice, device_id, with_for_update=True, populate_existing=True)
-    if device is not None and device.person_id != member.person.id and device.push_token != body.push_token:
+    itself = device is not None and device.push_token is not None and device.push_token == body.push_token
+    if device is not None and device.person_id != member.person.id and not itself:
         raise HTTPException(status.HTTP_409_CONFLICT, "Dieses Gerät gehört zu einer anderen Anmeldung")
-    if device is None and len(await of_person(db, member)) >= MAX_DEVICES:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Zu viele Geräte – bitte eines abmelden")
     if body.push_token:
         # one token is one phone: an older entry of it would ring it twice
         await execute_dml(
@@ -66,6 +66,8 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
             .execution_options(synchronize_session=False),
         )
     if device is None:
+        if len(await of_person(db, member)) >= MAX_DEVICES:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Zu viele Geräte – bitte eines abmelden")
         device = CrewDevice(id=device_id)
         db.add(device)
     device.person_id, device.session_id = member.person.id, member.session.id
@@ -73,7 +75,11 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
     device.push_token, device.payload_key = body.push_token, body.payload_key
     device.checks = body.checks.model_dump()
     device.last_seen_at = datetime.now(UTC)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as e:
+        # The same phone or token registered at the same moment. The app registers at every start.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bitte nochmals versuchen") from e
     return device
 
 

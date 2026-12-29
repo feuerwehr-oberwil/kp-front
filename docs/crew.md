@@ -106,7 +106,8 @@ holds. The fence only counts while one of the member's phones reports `checks.lo
 WGS84, usually the boundary of the municipality, at most 5000 points and 1 degree wide. The phone decides «in» or
 «out» against it. `GET /api/crew/home-area` delivers it with an `ETag`, `/me` says its version
 (`home_area_version`), and 404 means there is none: then the phone offers no automatic status until the member
-draws an area. ⚠️ A member's own area stays on their phone; there is no route that takes one.
+draws an area. ⚠️ A member's own area stays on their phone; there is no route that takes one. A phone that stops
+watching sends `available: true` once more, so that its last «out» does not stay.
 
 ## The station's files
 

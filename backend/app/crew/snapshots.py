@@ -168,7 +168,8 @@ async def _take(
         raise SnapshotRefusedError(
             f"index lists {kind} as {entry.schema_!r}; this version reads {KINDS[kind].schema!r}"
         )
-    old = await stored(db, kind)
+    # Locked: a manual read beside the scheduled one must compare with what the first one stored.
+    old = await db.get(CrewSnapshot, kind, with_for_update=True, populate_existing=True)
     if old is not None and old.sha256 == entry.sha256:
         return {"state": "unchanged"}
     raw = await station_index.read_kind(
