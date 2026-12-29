@@ -156,6 +156,12 @@
       "why": "No database stores them. Both drop them and keep the alarm.",
       "accept": true,
       "payload": { "title": "Brand\u0000", "text": "Rauch \ud83d im Keller", "address": "Bachweg\u0000 17" }
+    },
+    {
+      "name": "address longer than 255",
+      "why": "Both take the alarm. KP Front shortens the address to 255 characters, KP Rück stores up to 500.",
+      "accept": true,
+      "payload": { "title": "Test", "address": "Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Bachweg 17, Hinterhaus, Zugang über den Hof, Oberwil" }
     }
   ],
   "divergent": [
@@ -171,7 +177,7 @@
     },
     {
       "name": "title longer than 255",
-      "note": "KP Rück caps at 255 so the value fits its column; KP Front does not cap and stores Text.",
+      "note": "KP Rück caps at 255 so the value fits its column; KP Front takes it, and shortens a title over 1000.",
       "kp_rueck": "reject",
       "kp_front": "accept",
       "payload": { "title": "Sehr langer Alarmtext der über zweihundertfünfundfünfzig Zeichen hinausgeht und damit die Obergrenze von KP Rück überschreitet, während KP Front ihn ohne Weiteres annimmt, weil dort keine Länge festgelegt ist und die Spalte ein Textfeld ohne Begrenzung bleibt." }

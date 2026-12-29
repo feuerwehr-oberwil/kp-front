@@ -3,6 +3,7 @@
 import logging
 import math
 import re
+import unicodedata
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -191,10 +192,9 @@ IncidentPriority = Literal["HIGH", "LOW"]
 Latitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-90, le=90)]
 Longitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-180, le=180)]
 
-#: The longest alarm text («Meldung») an Einsatz holds. A person or `POST /api/alarms` is told when
-#: a text is longer (422); an alarm from Divera is cut to it instead (`DiveraWebhookPayload`).
+#: The longest alarm text («Meldung») an Einsatz holds. A person is told when a text is longer (422);
+#: an alarm is cut to it instead, like its title and address (`AlarmPayload`).
 ALARM_TEXT_MAX = 10_000
-#: The same for its title and address: `POST /api/alarms` refuses, FireHub is cut.
 ALARM_TITLE_MAX = 1000
 ALARM_ADDRESS_MAX = 255
 
@@ -776,13 +776,35 @@ def _storable(value: Any) -> Any:
 _NEVER_CLEANED = {"id", "opsID", "ops_id", "source", "source_id", "upstream_source", "upstream_id", "lat", "lng"}
 
 
+#: How long the texts of an alarm may be; a longer one is cut.
+_ALARM_LIMITS = {"title": ALARM_TITLE_MAX, "text": ALARM_TEXT_MAX, "address": ALARM_ADDRESS_MAX}
+
+
+def _joined(before: str, after: str) -> bool:
+    """Whether a reader sees these two neighbours as one character: an accent of its own, the parts
+    and variants of an emoji, the two letters of a flag."""
+    return (
+        unicodedata.category(after).startswith("M")
+        or "\u200d" in (before, after)
+        or "🏻" <= after <= "🏿"
+        or ("🇦" <= before <= "🇿" and "🇦" <= after <= "🇿")
+    )
+
+
 def _cut(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    if len(text) <= limit:
+        return text
+    end = limit - 1
+    while end and _joined(text[end - 1], text[end]):
+        end -= 1
+    return text[:end] + "…"
 
 
 class AlarmPayload(BaseModel):
     """What every alarm sender's payload has in common (Divera, `POST /api/alarms`, FireHub): the alarm
-    comes in whatever stands in one field. Texts lose what no database stores (`_storable`).
+    comes in whatever stands in one field. Texts lose what no database stores (`_storable`), then a
+    title, text or address past its limit is cut, never refused. An identity stays as sent: two
+    alarms could look like one.
 
     A position that is no WGS84 coordinate (Swiss grid metres, NaN, a text) counts as no position:
     its address sets the pin. Refused or passed on to the database, it kept the alarm out.
@@ -797,6 +819,11 @@ class AlarmPayload(BaseModel):
         if not isinstance(data, dict):
             return data
         return {key: value if key in _NEVER_CLEANED else _storable(value) for key, value in data.items()}
+
+    @field_validator("title", "text", "address", check_fields=False)
+    @classmethod
+    def _cut_long_text(cls, v: str | None, info: ValidationInfo) -> str | None:
+        return v if v is None or info.field_name is None else _cut(v, _ALARM_LIMITS[info.field_name])
 
     @field_validator("lat", "lng", mode="wrap")
     @classmethod
@@ -834,13 +861,6 @@ class DiveraWebhookPayload(AlarmPayload):
         # Island and the weather picked the nearest Swiss station to the Gulf of Guinea
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
-
-    @field_validator("text")
-    @classmethod
-    def _cut_long_text(cls, v: str | None) -> str | None:
-        """A text past the limit is CUT, never refused: the alarm must come in whatever it says.
-        Both ways in build this payload, the webhook and the poll (`divera.parse_alarms_response`)."""
-        return v if v is None else _cut(v, ALARM_TEXT_MAX)
 
 
 class DiveraEmergencyOut(BaseModel):
@@ -894,7 +914,8 @@ class AlarmIn(AlarmPayload):
     `source` names the sender (a short slug, one per upstream system); `source_id` is the
     sender's alarm id — together they dedupe, so a retried webhook returns the existing
     incident instead of duplicating it. `type`/`priority` fall back to the same keyword
-    inference the Divera path uses.
+    inference the Divera path uses. A `title` over 1000 characters, a `text` over 10000 and an
+    `address` over 255 are shortened («…» at the end), never refused.
     """
 
     source: str = Field(default="webhook", min_length=1, max_length=16, pattern=r"^[a-z0-9][a-z0-9_-]*$")
@@ -903,14 +924,10 @@ class AlarmIn(AlarmPayload):
     # Without it there is nothing to dedupe on, so a redelivery creates a second incident;
     # that is the sender's trade to make, and it is the same trade KP Rück offers.
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
-    # Bounded: these flow into the incident and the printed Rapport.
-    # Title is NOT 255 — the conformance corpus pins «title longer than 255 → accept» as a
-    # recorded divergence from KP Rück, so tightening to 255 is a coordinated corpus change,
-    # not a one-sided edit. 1000 still stops megabyte-scale garbage. Text is real dispatch
-    # prose and legitimately long, so its cap is generous.
-    title: str = Field(min_length=1, max_length=ALARM_TITLE_MAX)
-    text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
-    address: str | None = Field(default=None, max_length=ALARM_ADDRESS_MAX)
+    # Cut to their limits by `AlarmPayload`: they flow into the incident and the printed Rapport.
+    title: str = Field(min_length=1)
+    text: str | None = None
+    address: str | None = None
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
@@ -1024,7 +1041,7 @@ class FireHubWebhook(BaseModel):
         reads. ``number`` (opsNumber) is set for cross-app parity with KP Rück's pool reference,
         but KP Front's intake accepts-and-ignores it (an Einsatz here has no such field).
 
-        FireHub's texts are made to fit `AlarmIn` here: what it refuses would be a lost alarm.
+        A blank title is named here: `AlarmIn` refuses it, and the alarm would be lost.
         """
         op = self.operation
         parts = [part.strip() for part in (op.street, op.city) if part]
@@ -1032,8 +1049,8 @@ class FireHubWebhook(BaseModel):
         return AlarmIn(
             source="firehub",
             source_id=str(op.ops_id),
-            title=_cut((op.title or "").strip(), ALARM_TITLE_MAX) or "(ohne Titel)",
-            address=address and _cut(address, ALARM_ADDRESS_MAX),
+            title=(op.title or "").strip() or "(ohne Titel)",
+            address=address,
             lat=op.lat,
             lng=op.lng,
             number=str(op.ops_number) if op.ops_number is not None else None,

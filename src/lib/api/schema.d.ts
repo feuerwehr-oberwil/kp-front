@@ -5059,7 +5059,8 @@ export interface components {
          *     `source` names the sender (a short slug, one per upstream system); `source_id` is the
          *     sender's alarm id — together they dedupe, so a retried webhook returns the existing
          *     incident instead of duplicating it. `type`/`priority` fall back to the same keyword
-         *     inference the Divera path uses.
+         *     inference the Divera path uses. A `title` over 1000 characters, a `text` over 10000 and an
+         *     `address` over 255 are shortened («…» at the end), never refused.
          */
         AlarmIn: {
             /** Lat */
