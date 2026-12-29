@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 import { ApiError } from '../lib/api'
-import { fetchMonitor, type MonitorAlarm, type MonitorData } from '../lib/monitor'
+import { fetchMonitor, type MonitorAlarm, type MonitorData, type MonitorVehicle } from '../lib/monitor'
 import { MONITOR_STALE_MS } from '../lib/useMonitor'
 import MonitorApp from './MonitorApp'
 
@@ -12,10 +12,12 @@ vi.mock('./MonitorMap', () => ({ default: () => <div data-testid="map" /> }))
 
 const C = appConfig.copy.monitor
 const NOW = new Date('2026-12-28T03:14:00')
+/** While nothing runs, the wall is dark at `NOW`. */
+const DAY = new Date('2026-12-28T10:00:00')
 const alarm = (over: Partial<MonitorAlarm> = {}): MonitorAlarm => ({
   id: 'a', title: 'Brand mittel', address: 'Lindenweg 14, Musterdorf', text: 'Meldung: Rauch\nAusrückeordnung: 1. TLF → 2. Hubretter',
   lat: 47.5, lng: 7.5, alarmed_at: new Date(NOW.getTime() - 120_000).toISOString(), is_exercise: false, coming: 9, not_coming: 2,
-  categories: [], route: null, ...over,
+  categories: [], route: null, vehicles: [], hydrants: [], ...over,
 })
 const answer = (over: Partial<MonitorData> = {}): MonitorData => ({
   alarms: [], events: [], news: [], feed: { source: 'System X', ok: true, last_success: NOW.toISOString() }, alarm_path: null, ready: null, embed: null, weather: null, map_key: null, ...over,
@@ -32,7 +34,8 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.mocked(fetchMonitor).mockRes
 describe('the wall monitor', () => {
   it('shows the alarm, the marching order and how many are coming', async () => {
     await show(answer({ alarms: [alarm(), alarm({ id: 'b', title: 'Übung', is_exercise: true })] }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Brand mittel')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Lindenweg 14 Musterdorf')
+    expect(screen.getByText('Brand mittel')).toBeTruthy()
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLF', '2Hubretter'])
     expect(screen.getByText(C.coming).parentElement?.textContent).toBe(`9${C.coming}`)
     expect(screen.getByText(C.others)).toBeTruthy()
@@ -52,7 +55,7 @@ describe('the wall monitor', () => {
       categories: [{ name: 'Atemschutz', short: 'AS', count: 4 }, { name: 'Maschinist', short: null, count: 0 }],
       route: { line: [[7.5, 47.5], [7.51, 47.51]] },
     })] }))
-    expect(screen.getByText('Maschinist').parentElement?.textContent).toBe('Maschinist0')
+    expect(screen.getByText('Maschinist').parentElement?.textContent).toBe('0Maschinist')
     expect(screen.getByText(C.routeSource)).toBeTruthy()
   })
 
@@ -76,6 +79,7 @@ describe('the wall monitor', () => {
   })
 
   it('shows the Mitteilungen above two Termine', async () => {
+    vi.setSystemTime(DAY)
     const event = (title: string) => ({ title, place: null, start: new Date('2026-12-30T19:30:00').toISOString(), end: null, all_day: false })
     await show(answer({
       news: [{ title: 'Strassensperrung', text: 'Hohlegasse zu', at: NOW.toISOString() }], events: [event('Übung 1'), event('Übung 2'), event('Übung 3')],
@@ -86,6 +90,7 @@ describe('the wall monitor', () => {
   })
 
   it('shows one Mitteilung at a time and goes on by itself', async () => {
+    vi.setSystemTime(DAY)
     const news = ['Strassensperrung', 'Hubretter in Reparatur'].map((title) => ({ title, text: null, at: NOW.toISOString() }))
     await show(answer({ news }))
     const first = news.find((n) => screen.queryByText(n.title))
@@ -93,6 +98,34 @@ describe('the wall monitor', () => {
     await act(() => vi.advanceTimersByTimeAsync(20_000))
     expect(news.find((n) => screen.queryByText(n.title))).not.toBe(first)
     expect(news.filter((n) => screen.queryByText(n.title))).toHaveLength(1)
+  })
+
+  it('says where each vehicle is once the first one has left', async () => {
+    const vehicle = (label: string, state: MonitorVehicle['state'], at: string | null = null): MonitorVehicle => ({ label, state, at })
+    await show(answer({ alarms: [alarm({ vehicles: [vehicle('TLF', 'on_scene', '2026-12-28T03:13:00'), vehicle('Pio', 'station'), vehicle('TraWa', null)] })] }))
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLFvor Ort 03:13', '2Hubretter', 'Pioim Magazin', 'TraWakeine Angabe'])
+  })
+
+  it('shows no old number of people when the alerting system stops answering during an alarm', async () => {
+    const feed = { source: 'System X', ok: false, last_success: new Date('2026-12-28T03:05:00').toISOString() }
+    for (const alarms of [[alarm()], [alarm(), alarm({ id: 'b' })]]) {
+      await show(answer({ alarms, feed }))
+      expect(screen.getByRole('alert').textContent).toBe(`Antworten seit 03:05 nicht aktuell${'Keine Verbindung zu System X'} · ${C.pathDownHint}`)
+      expect(screen.queryByText(C.coming)).toBeNull()
+      expect(screen.getAllByText(C.answersUnknown)).toHaveLength(alarms.length)
+      cleanup()
+    }
+  })
+
+  it('is dark at night with the ready numbers, and full again for a warning', async () => {
+    const ready = { ready: 46, total: 78, groups: [{ label: 'Rot', color: null, ready: 11, total: 29 }] }
+    const events = [{ title: 'Übung', place: null, start: new Date('2026-12-30T19:30:00').toISOString(), end: null, all_day: false }]
+    await show(answer({ ready, events }))
+    expect(screen.queryByText('Übung')).toBeNull()
+    expect(screen.getByText('Rot')).toBeTruthy()
+    cleanup()
+    await show(answer({ ready, events, alarm_path: { state: 'down', reason: null } }))
+    expect(screen.getByText('Übung')).toBeTruthy()
   })
 
   it('warns when alarms may not get through, and is silent when they do', async () => {
@@ -108,6 +141,7 @@ describe('the wall monitor', () => {
   })
 
   it('shows the page of the station while nothing runs, and gives its place to a warning', async () => {
+    vi.setSystemTime(DAY)
     const frame = () => document.querySelector('iframe')?.getAttribute('src')
     const embed = 'https://weather.example/'
     await show(answer({ embed }))
@@ -121,10 +155,11 @@ describe('the wall monitor', () => {
   })
 
   it('shows the weather, marks strong gusts, and leaves out a rain of nothing', async () => {
+    vi.setSystemTime(DAY)
     const hour = { at: new Date('2026-12-28T06:00:00').toISOString(), temp: -0.3, rain: 0, gust: 48.6, wind_dir: 250, code: 3, is_day: false }
     await show(answer({ weather: {
       now: { temp: 6.2, wind: 2.7, gust: 7.2, wind_dir: 203, code: 3, is_day: false }, hours: [hour],
-      days: [{ day: '2026-12-29', high: 9.3, low: 1.9, rain: 10.8, gust: 32.4, code: 61 }],
+      days: [{ day: '2026-12-29', high: 9.3, low: 1.9, rain: 10.8, gust: 32.4, code: 61 }], gusts: [],
     } }))
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mo 060°–49', 'Di9°2°11 mmBöen 32'])
     expect(screen.getByText('49').className).toContain('strong')
@@ -150,7 +185,7 @@ describe('the wall monitor', () => {
     expect(screen.getByRole('status').textContent).toBe('Noch offen in KP Front: Vergessen')
     cleanup()
     await show(answer({ alarms: [alarm({ title: 'Läuft', alarmed_at: old(11) }), alarm({ id: 'b', title: 'Vergessen', alarmed_at: old(300) })] }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Läuft')
+    expect(screen.getByText('Läuft')).toBeTruthy()
     expect(screen.queryByText('Vergessen')).toBeNull()
   })
 

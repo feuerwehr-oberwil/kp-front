@@ -23856,6 +23856,20 @@
                 "type": "null"
               }
             ]
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorVehicle"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "hydrants": {
+            "items": {
+              "$ref": "#/components/schemas/app__routing__LngLat"
+            },
+            "type": "array",
+            "title": "Hydrants"
           }
         },
         "type": "object",
@@ -23871,7 +23885,9 @@
           "coming",
           "not_coming",
           "categories",
-          "route"
+          "route",
+          "vehicles",
+          "hydrants"
         ],
         "title": "MonitorAlarm"
       },
@@ -24340,6 +24356,50 @@
         ],
         "title": "MonitorRoute"
       },
+      "MonitorVehicle": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "on_scene",
+                  "back",
+                  "station"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "state",
+          "at"
+        ],
+        "title": "MonitorVehicle"
+      },
       "MonitorWeather": {
         "properties": {
           "now": {
@@ -24358,13 +24418,21 @@
             },
             "type": "array",
             "title": "Days"
+          },
+          "gusts": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherGust"
+            },
+            "type": "array",
+            "title": "Gusts"
           }
         },
         "type": "object",
         "required": [
           "now",
           "hours",
-          "days"
+          "days",
+          "gusts"
         ],
         "title": "MonitorWeather"
       },
@@ -31402,6 +31470,25 @@
           "code"
         ],
         "title": "WeatherDay"
+      },
+      "WeatherGust": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "gust"
+        ],
+        "title": "WeatherGust"
       },
       "WeatherHour": {
         "properties": {

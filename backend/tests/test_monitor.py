@@ -10,10 +10,28 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import alarm_path, connector_state, divera_responses, divera_wall, forecast, routing, wall
+from app import (
+    alarm_path,
+    connector_state,
+    divera_responses,
+    divera_wall,
+    forecast,
+    hydrant_edge,
+    routing,
+    traccar,
+    wall,
+    wall_fleet,
+)
 from app.auth.cookies import TERMINAL_COOKIE
-from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
-from app.schemas import MonitorConfig
+from app.models import (
+    DeploymentConfig,
+    DiveraEmergency,
+    Incident,
+    Personnel,
+    PersonnelExternalIdentity,
+    ReferenceDataset,
+)
+from app.schemas import FleetVehicle, MonitorConfig
 
 KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
 NOW = datetime.now(UTC)
@@ -32,11 +50,11 @@ def _divera_by_webhook(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_wall, routing, alarm_path, forecast):
+    for module in (divera_wall, routing, alarm_path, forecast, wall_fleet):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_wall, routing, alarm_path, forecast):
+    for module in (divera_wall, routing, alarm_path, forecast, wall_fleet):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -551,6 +569,8 @@ def test_the_forecast_runs_in_steps_of_the_stations_own_clock():
     assert [h.at.hour for h in seen.hours] == [23, 2, 5, 8, 11, 14]  # 00, 03, 06 … local time
     assert [(h.rain, h.code) for h in seen.hours[:3]] == [(0.0, 3), (1.2, 61), (0.0, 3)]
     assert seen.hours[0].gust == 27  # the strongest of the three hours that follow
+    # the day ahead from the running hour on, the strongest of each two hours
+    assert [(g.at.hour, g.gust) for g in seen.gusts[:3]] == [(21, 24), (23, 26), (1, 28)] and len(seen.gusts) == 12
     assert [d.day.isoformat() for d in seen.days] == ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
 
 
@@ -586,3 +606,84 @@ async def test_the_weather_is_off_until_a_station_wants_it_and_an_old_one_is_not
     assert asked == ["47.52"]  # the place is rounded before it leaves
     clock[0] += forecast.MAX_AGE_SECONDS
     assert await shown() is None
+
+
+# --- the vehicles and the hydrants ----------------------------------------------------------
+
+
+def _tracker(name: str, status: str, lat: float) -> traccar.VehiclePosition:
+    return traccar.VehiclePosition(
+        device_id=1, device_name=name, unique_id=name, status=status, latitude=lat, longitude=7.55, last_update=NOW
+    )
+
+
+async def test_each_vehicle_shows_the_last_thing_known_and_silence_is_not_known(terminal, db_session, monkeypatch):
+    fleet = [{"id": i.lower(), "label": i} for i in ("TLF", "Pio", "MoWa", "MaWa", "TraWa")]
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"station": [7.55, 47.51]}, "fleet": {"vehicles": fleet}}
+    left, there = "2026-12-29T18:04:10+00:00", "2026-12-29T18:09:00+00:00"
+    times = [
+        {"id": "tlf", "ausgerueckt": left, "vorOrt": there},
+        {"id": "pio", "ausgerueckt": left, "vorOrt": left},  # both in one breath
+    ]
+    db_session.add(
+        Incident(
+            title="Brand", source="manual", status="offen", map_workspace_json={"reportMeta": {"fahrzeuge": times}}
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(wall_fleet, "fleet_source", lambda: "fake")
+    # the MaWa's tracker is gone: its last place is no proof. The TraWa is somewhere else.
+    trackers = [
+        _tracker("mowa", "online", 47.5102),
+        _tracker("mawa", "offline", 47.51),
+        _tracker("trawa", "online", 47.52),
+    ]
+    monkeypatch.setattr(wall_fleet, "fake_positions", trackers)
+    (alarm,) = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [(v["label"], v["state"]) for v in alarm["vehicles"]] == [
+        ("TLF", "on_scene"),
+        ("Pio", "on_scene"),
+        ("MoWa", "station"),
+        ("MaWa", None),
+        ("TraWa", None),
+    ]
+    assert datetime.fromisoformat(alarm["vehicles"][0]["at"]) == datetime.fromisoformat(there)
+
+
+async def test_the_wall_does_not_wait_for_the_trackers(monkeypatch):
+    asked = []
+
+    async def positions():
+        asked.append(1)
+        return [_tracker("tlf", "online", 47.51)]
+
+    monkeypatch.setattr(wall_fleet, "fleet_source", lambda: "traccar")
+    monkeypatch.setattr(wall_fleet, "cached_vehicle_positions", positions)
+    clock = [1000.0]
+    monkeypatch.setattr(wall_fleet.time, "monotonic", lambda: clock[0])
+    fleet = [FleetVehicle(id="tlf", label="TLF")]
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
+    await wall_fleet._running
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == {"tlf"} and len(asked) == 1
+    clock[0] += wall_fleet.MAX_AGE_SECONDS
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
+    await wall_fleet._running
+
+
+async def test_the_close_up_gets_the_hydrants_around_the_place(terminal, db_session, monkeypatch):
+    async def datasets(_db):
+        return [ReferenceDataset(id="h", storage_key="h.json")]
+
+    monkeypatch.setattr(hydrant_edge, "_hydrant_datasets", datasets)
+    monkeypatch.setattr(hydrant_edge, "_points", lambda _keys: [(7.5501, 47.51), (7.56, 47.51)])
+    monkeypatch.setattr(hydrant_edge, "_near_points", None)
+    db_session.add_all(
+        [
+            Incident(title="Brand", source="manual", status="offen", lat=47.51, lng=7.55, started_at=NOW),
+            Incident(title="Ohne Ort", source="manual", status="offen", started_at=NOW - timedelta(minutes=5)),
+        ]
+    )
+    await db_session.commit()
+    alarms = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [a["hydrants"] for a in alarms] == [[[7.5501, 47.51]], []]
