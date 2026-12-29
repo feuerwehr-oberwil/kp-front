@@ -351,6 +351,115 @@ class StatusOut(BaseModel):
     absences: list[AbsenceOut]
 
 
+# --- Termine ----------------------------------------------------------------------------------
+
+
+class EventOut(BaseModel):
+    uid: str
+    title: str
+    #: with the station's own offset, so an all-day event keeps its day
+    start: datetime
+    #: 23:59 of the last day when ``all_day``
+    end: datetime
+    all_day: bool
+    place: str
+    text: str
+    cancelled: bool
+    #: the line for this one member
+    note: str | None
+    #: names; ``GET …/events/{uid}/attachments/{name}`` gives the file
+    attachments: list[str]
+
+
+class CalendarOut(BaseModel):
+    #: Shown this once. Whoever has it reads this member's Termine.
+    url: str
+
+
+# --- messages ---------------------------------------------------------------------------------
+
+Choice = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class MessageIn(BaseModel):
+    """An officer gives ``group_keys``; a program also ``external_ref`` and may name people."""
+
+    external_ref: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,200}$")
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(default="", max_length=4000)
+    group_keys: list[str] = Field(default_factory=list, max_length=500)
+    person_external_ids: list[str] = Field(default_factory=list, max_length=5000)
+    choices: list[Choice] = Field(default_factory=list, max_length=10)
+    answer_until: AwareDatetime | None = None
+    #: only in the list, no push
+    quiet: bool = False
+
+    @model_validator(mode="after")
+    def _check(self) -> "MessageIn":
+        if not (self.group_keys or self.person_external_ids):
+            raise ValueError("give group_keys or person_external_ids")
+        if self.choices and (len(self.choices) < 2 or len(set(self.choices)) != len(self.choices)):
+            raise ValueError("a question needs at least two different choices")
+        if self.answer_until and not self.choices:
+            raise ValueError("answer_until needs choices")
+        return self
+
+
+class MessageSentOut(BaseModel):
+    id: uuid.UUID
+    recipients: int
+    #: ``person_external_ids`` that nobody on the roster has
+    unknown: list[str]
+
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    text: str
+    #: None = a program of the station, or somebody whose record is gone
+    author: str | None
+    #: this member wrote it
+    mine: bool
+    created_at: datetime
+    #: what this member can choose; empty = nothing to answer
+    choices: list[str]
+    answer_until: datetime | None
+    read: bool
+    my_choice: str | None
+
+
+class ChoiceIn(BaseModel):
+    choice: str = Field(max_length=80)
+
+
+class ChosenPerson(BaseModel):
+    person_id: uuid.UUID
+    #: for a program: the id it knows the person by
+    external_id: str | None
+    name: str
+    read: bool
+    choice: str | None
+    answered_at: datetime | None
+
+
+class MessageAnswersOut(BaseModel):
+    id: uuid.UUID
+    external_ref: str | None
+    title: str
+    choices: list[str]
+    answer_until: datetime | None
+    people: list[ChosenPerson]
+
+
+class TargetGroup(BaseModel):
+    key: str
+    name: str
+    short: str | None
+    kind: str
+    #: how many are in it
+    people: int
+
+
 # --- the one page ------------------------------------------------------------------------------
 
 
@@ -366,3 +475,9 @@ class MeOut(BaseModel):
     status: StatusOut
     #: alarms that still ask for an answer, newest first
     alarms_open: list[AlarmOut]
+    #: the next Termine, cancelled ones too
+    next_events: list[EventOut]
+    #: the newest ones
+    messages: list[MessageOut]
+    #: a calendar address exists; a new one would end it
+    has_calendar: bool

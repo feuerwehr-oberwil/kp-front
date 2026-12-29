@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import execute_dml
 from ..models import Personnel, PersonnelExternalIdentity
 from . import snapshots
-from .models import CrewDevice, CrewInvite, CrewSession
+from .models import CrewCalendar, CrewDevice, CrewInvite, CrewSession
 
 #: The group whose members may write messages.
 OFFICERS_KEY = "officers"
@@ -73,13 +73,13 @@ def phone_rings(device: CrewDevice) -> bool:
 
 
 async def sign_out_left(db: AsyncSession) -> None:
-    """Remove the sessions, phones and open links of people who left the roster.
+    """Remove the sessions, phones, open links and calendar addresses of people who left the roster.
 
     ``auth.get_member`` refuses them at once; this makes it final, so a person who comes back needs a
     new invitation. The caller commits.
     """
     left = select(Personnel.id).where(Personnel.is_active.is_(False)).scalar_subquery()
-    for table in (CrewSession, CrewInvite):
+    for table in (CrewSession, CrewInvite, CrewCalendar):
         await execute_dml(
             db, delete(table).where(table.person_id.in_(left)).execution_options(synchronize_session=False)
         )

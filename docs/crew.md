@@ -5,8 +5,9 @@ Optional, off by default (`crew.enabled`). The server side is `backend/app/crew/
 
 ## Who is who
 
-A **member** is a person on the roster (`personnel`), never a login (`users`). Four callers, each
-with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one:
+A **member** is a person on the roster (`personnel`), never a login (`users`). Six callers, each
+with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
+(writing messages takes an officer or a program):
 
 | Caller | Proof | Opens |
 |---|---|---|
@@ -15,6 +16,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Admin | the admin session | the station's files |
 | Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
 | Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
+| Writer of messages | `Authorization: Bearer` with `CREW_MESSAGES_KEY` | messages to the crew, the answers to its own |
 
 Rules that must hold:
 
@@ -97,6 +99,33 @@ holds. The fence only counts while one of the member's phones reports `checks.lo
 - ⚠️ **Availability never decides who rings.** The directory does not contain it.
 - `POST /api/crew/absences {from, to}`, `DELETE /api/crew/absences/{id}`. Past ones are deleted.
 
+## Termine and their calendar
+
+A member sees the events of the `agenda` file that name them (`GET /api/crew/events`), cancelled ones too, and
+of the notes only their own. `GET /api/crew/events/{uid}/attachments/{name}` fetches the file from the station's
+folder with the index's token and checks its checksum; a member who is not in the event gets 404.
+
+`POST /api/crew/calendar-token` answers with an address for calendar programs,
+`GET /api/crew/calendar/{token}.ics`. ⚠️ **It works without a session: whoever has the address reads this
+member's Termine.** It opens nothing else, is stored as a hash, stands as `<redacted>` in the log, and ends with
+a new address or when the member leaves the roster. Show it once, with a word that a new one ends the old one
+(`has_calendar` in `/me`). An all-day event ends in the file at 23:59 of its last day; in the calendar `DTEND` is
+the day after.
+
+## Messages
+
+An officer writes on their phone, a program with its key; both `POST /api/crew/messages {title, text, group_keys,
+choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/messages/groups`.
+
+- The recipients are set when the message is written.
+- `choices` (2 to 10) make it a question; the answer can change until `answer_until`.
+- Unless it is `quiet`, the sender is asked to push it (kind `message`), to people with `rings` only. ⚠️ The id in
+  that push is the sender's own: on a tap, open the list of messages.
+- A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
+  again changes nothing and answers with the message it made. `unknown` lists ids nobody on the roster has.
+- `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
+  `external_ref`. Messages are deleted after 400 days.
+
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
@@ -107,6 +136,10 @@ at the roster's interval (`roster.snapshotIntervalMin`). Each file has `schema`,
   names an alarm source uses; `kind` is `alarm`, `function` or `test`. The officers are the `function`
   group with the key `officers`.
 - `contacts`, `contacts-snapshot/1`: `people: [{external_id, email}]`, only for the invitation.
+- `agenda`, `agenda-snapshot/1`: `events: [{uid, title, start, end, all_day, place, text, cancelled, attachments:
+  [{name, url_path, sha256}], people, notes: [{external_id, text}]}]`. `url_path` is relative to the index's
+  folder and read with the same token. A cancelled event stays in the file until it is over, so one that is
+  gone before its day counts as lost.
 
 A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
 one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or empty a group, is

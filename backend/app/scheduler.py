@@ -789,7 +789,7 @@ async def _crew_tick() -> None:
 
     Registered unconditionally and a no-op while ``crew.enabled`` is off."""
     from .credentials import load as load_credentials
-    from .crew import alarms, availability, people, snapshots
+    from .crew import alarms, availability, messages, people, snapshots
     from .deployment_config import read_config
 
     async with async_session_maker() as db:
@@ -799,6 +799,7 @@ async def _crew_tick() -> None:
             await people.sign_out_left(db)
             await alarms.prune(db)
             await availability.prune(db)
+            await messages.prune(db)
             await db.commit()
             await load_credentials(db)
             if snapshots.configured() and await snapshots.due(db):

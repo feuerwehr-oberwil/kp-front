@@ -210,8 +210,9 @@ services:
       SHAREPOINT_EXPORT_CLIENT_SECRET: ${SHAREPOINT_EXPORT_CLIENT_SECRET:-}
       # Crew module (docs/crew.md): the bearer key of the program that sends the alarms.
       CREW_SENDER_KEY: ${CREW_SENDER_KEY:-}
-      # The key of a program that only reads who comes, and where this app asks the sender to ring.
+      # The keys of a program that only reads who comes and of one that writes messages, and where this app asks the sender to ring.
       CREW_ANSWERS_KEY: ${CREW_ANSWERS_KEY:-}
+      CREW_MESSAGES_KEY: ${CREW_MESSAGES_KEY:-}
       CREW_DISPATCH_URL: ${CREW_DISPATCH_URL:-}
       CREW_DISPATCH_KEY: ${CREW_DISPATCH_KEY:-}
       # Nightly encrypted off-site backup (docs/DEPLOYMENT.md §6): all six or none.

@@ -767,6 +767,7 @@ def _register_optional_routers() -> None:
         ("app.api.incident_archive_admin", "router"),
         ("app.crew.api", "router"),
         ("app.crew.alarm_api", "router"),
+        ("app.crew.agenda_api", "router"),
     ]:
         try:
             mod = __import__(module_name, fromlist=[attr])

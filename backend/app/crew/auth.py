@@ -28,6 +28,7 @@ from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..models import Personnel, User
+from . import people
 from .models import CrewDevice, CrewInvite, CrewSession
 
 CREW_COOKIE = "crew_session"
@@ -146,10 +147,35 @@ async def require_answers_reader(
     _ANSWERS.check(credential("crew_answers_key") or None, key)
 
 
+_MESSAGES = SecretGate(
+    disabled_detail="Mitteilungen von Programmen sind nicht freigegeben (kein Schlüssel gesetzt)",
+    invalid_detail="Schlüssel für Mitteilungen fehlt oder ist falsch",
+)
+
+
+async def get_message_author(
+    authorization: Annotated[str | None, Header()] = None,
+    crew_session: Annotated[str | None, Cookie()] = None,
+    db: AsyncSession = Depends(get_db),
+    _on: None = Depends(require_enabled),
+) -> Member | None:
+    """An officer on their phone, or a program with its key (None). A request that offers a key is
+    judged by the key alone."""
+    if authorization is not None:
+        await load_credentials(db)
+        _MESSAGES.check(credential("crew_messages_key") or None, bearer(authorization))
+        return None
+    member = await get_member(crew_session, db)
+    if not any(g.officers and member.person.id in g.members for g in await people.groups(db)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Offiziere schreiben Mitteilungen")
+    return member
+
+
 CurrentMember = Annotated[Member, Depends(get_member)]
 Operator = Annotated[User | None, Depends(get_operator)]
 Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
+MessageAuthor = Annotated[Member | None, Depends(get_message_author)]
 AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 

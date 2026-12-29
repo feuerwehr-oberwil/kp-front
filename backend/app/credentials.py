@@ -210,6 +210,8 @@ FIELDS: tuple[CredentialField, ...] = (
     CredentialField("crew_sender_key", "crew", True, "Alarmversand-Schlüssel"),
     # A program that only shows who comes (a command-post board).
     CredentialField("crew_answers_key", "crew", True, "Schlüssel für die Antworten"),
+    # A program that writes messages to the crew and reads the answers to its own.
+    CredentialField("crew_messages_key", "crew", True, "Schlüssel für Mitteilungen"),
     # The other direction: where this app asks the sender to ring, and the sender's key for it.
     CredentialField("crew_dispatch_url", "crew", False, "Alarmversand-Adresse"),
     CredentialField("crew_dispatch_key", "crew", True, "Alarmversand-Schlüssel (von Hand)"),
@@ -669,7 +671,14 @@ def validate(name: str, value: str) -> str:
         # gets the same floor as the organizer key. `openssl rand -hex 24` makes 48.
         raise CredentialRefusedError("Das Secret muss mindestens 24 Zeichen lang sein.")
     if (
-        name in ("object_visits_integration_key", "crew_sender_key", "crew_answers_key", "crew_dispatch_key")
+        name
+        in (
+            "object_visits_integration_key",
+            "crew_sender_key",
+            "crew_answers_key",
+            "crew_messages_key",
+            "crew_dispatch_key",
+        )
         and len(v) < 24
     ):
         # A key an organizer authenticates with over the internet: long enough that guessing it

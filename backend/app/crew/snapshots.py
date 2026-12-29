@@ -1,4 +1,4 @@
-"""The station files the crew module reads through the station index: alarm groups and contacts.
+"""The station files the crew module reads through the station index: alarm groups, contacts and Termine.
 
 The index, the token and the checksum rule are ``app.station_index``'s. ``KNOWN_KINDS`` there is
 shared with KP Rück, so the versions this module reads are checked here.
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import connector_state, station_index
@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 #: The ``connector_states`` row of these files; ``detail`` has one entry per kind.
 CONNECTOR = "crew_data"
+
+#: the time stamp of a calendar without a file
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class _Snapshot(BaseModel):
@@ -84,6 +87,65 @@ class ContactsSnapshot(_Snapshot):
         return self
 
 
+class Attachment(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    #: relative to the index's folder, like a ``path`` in the index
+    url_path: str = Field(max_length=300, pattern=r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("url_path")
+    @classmethod
+    def _inside(cls, v: str) -> str:
+        if {".", ".."} & set(v.split("/")):
+            raise ValueError("url_path leaves the folder")
+        return v
+
+
+class Note(BaseModel):
+    external_id: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=4000)
+
+
+class Event(BaseModel):
+    uid: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=500)
+    start: AwareDatetime
+    end: AwareDatetime
+    all_day: bool
+    place: str = Field(max_length=500)
+    text: str = Field(max_length=20_000)
+    cancelled: bool
+    attachments: list[Attachment] = Field(max_length=50)
+    people: list[str] = Field(max_length=5000)
+    #: one line for one person
+    notes: list[Note] = Field(max_length=5000)
+
+    @model_validator(mode="after")
+    def _order(self) -> "Event":
+        if self.end < self.start:
+            raise ValueError("an event ends before it starts")
+        return self
+
+
+class AgendaSnapshot(_Snapshot):
+    schema_: Literal["agenda-snapshot/1"] = Field(alias="schema")
+    events: list[Event] = Field(max_length=20_000)
+
+    @model_validator(mode="after")
+    def _check(self) -> "AgendaSnapshot":
+        if self.count != len(self.events):
+            raise ValueError(f"count is {self.count}, the file has {len(self.events)} events")
+        if len({e.uid for e in self.events}) != len(self.events):
+            raise ValueError("a uid is used twice")
+        return self
+
+
+def _coming_events(doc: dict[str, Any], now: datetime) -> set[str]:
+    """Who is expected at what is still to come. A cancelled event stays in the file, so one that is
+    gone before its day is missing."""
+    return {f"{e['uid']}\n{p}" for e in doc["events"] if datetime.fromisoformat(e["end"]) > now for p in e["people"]}
+
+
 def _memberships(doc: dict[str, Any], _now: datetime) -> set[str]:
     return {f"{g['key']}\n{m}" for g in doc["groups"] for m in g["members"]}
 
@@ -112,6 +174,7 @@ class Kind:
 KINDS: dict[str, Kind] = {
     "groups": Kind(GroupsSnapshot, "groups-snapshot/1", _memberships, _emptied_group),
     "contacts": Kind(ContactsSnapshot, "contacts-snapshot/1", _contacts),
+    "agenda": Kind(AgendaSnapshot, "agenda-snapshot/1", _coming_events),
 }
 
 

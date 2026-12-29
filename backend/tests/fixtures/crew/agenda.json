@@ -1,0 +1,73 @@
+{
+ "schema": "agenda-snapshot/1",
+ "generated_at": "2026-12-29T10:00:00+01:00",
+ "provider": "musterdorf",
+ "complete": true,
+ "count": 3,
+ "events": [
+  {
+   "uid": "00000001-0000-4000-8000-000000000000",
+   "title": "Übung",
+   "start": "2027-01-12T19:00:00+01:00",
+   "end": "2027-01-12T21:00:00+01:00",
+   "all_day": false,
+   "place": "Beispielweg 1",
+   "text": "Bitte vollständige Ausrüstung mitbringen.",
+   "cancelled": false,
+   "attachments": [
+    {
+     "name": "20270112 Übung.pdf",
+     "url_path": "aufgebot-1955ab51145f.pdf",
+     "sha256": "1955ab51145f113adc02b59c1187e50ae2b892f787262fc6ea9c6b023cc214a5"
+    }
+   ],
+   "people": [
+    "1",
+    "2",
+    "3"
+   ],
+   "notes": []
+  },
+  {
+   "uid": "00000003-0000-4000-8000-000000000000",
+   "title": "Fahrschule",
+   "start": "2027-01-18T19:00:00+01:00",
+   "end": "2027-01-18T21:00:00+01:00",
+   "all_day": false,
+   "place": "Beispielweg 1",
+   "text": "Bitte vollständige Ausrüstung mitbringen.\nTreffpunkt beim Magazin.",
+   "cancelled": false,
+   "attachments": [],
+   "people": [
+    "3",
+    "4"
+   ],
+   "notes": [
+    {
+     "external_id": "3",
+     "text": "Fahrlehrer · Fahrzeug 2 · 18:30–19:30"
+    },
+    {
+     "external_id": "4",
+     "text": "Fahrzeug 2 · 19:00–19:30"
+    }
+   ]
+  },
+  {
+   "uid": "00000002-0000-4000-8000-000000000000",
+   "title": "Übung",
+   "start": "2027-01-19T19:00:00+01:00",
+   "end": "2027-01-19T21:00:00+01:00",
+   "all_day": false,
+   "place": "Beispielweg 1",
+   "text": "Bitte vollständige Ausrüstung mitbringen.",
+   "cancelled": true,
+   "attachments": [],
+   "people": [
+    "4",
+    "5"
+   ],
+   "notes": []
+  }
+ ]
+}
