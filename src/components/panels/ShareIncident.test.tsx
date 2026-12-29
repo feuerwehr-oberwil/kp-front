@@ -31,7 +31,8 @@ vi.mock('../../lib/ui', () => ({ confirmDialog: (...a: unknown[]) => confirmDial
 
 const C = appConfig.copy.preflight
 const off = { enabled: false, token: null }
-const on = { enabled: true, token: 'tok123' }
+const on = { enabled: true, token: 'tok123', expires_at: '2027-03-29T10:00:00Z' }
+const liveLede = C.shareLiveLede.replace('{date}', '29.03.2027')
 
 beforeEach(() => {
   vi.mocked(fetchShareLink).mockReset().mockResolvedValue(off)
@@ -66,22 +67,31 @@ describe('«Einsatz · lesen»', () => {
     expect(warn.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  // One line, before and after (29.09.2026): the tab already says «lesen», so the lede carries the
-  // two facts it does not — no login, and it outlives the Abschluss. Before the link exists it also
-  // says «bis du den Link aufhebst» (B2·55, 25.11.2026): there is no «Link aufheben» button yet to
-  // say it. The long explanation (both audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
-  it('says in one line that it needs no login and outlives the Abschluss, with a link and without', async () => {
+  // One line, before and after: the tab already says «lesen», so the lede carries what it does not –
+  // no login, how long, and that it outlives the Abschluss. Before the link exists it also says
+  // «bis du den Link aufhebst»: there is no «Link aufheben» button yet to say it. The long explanation (both audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
+  it('says in one line that it needs no login, when it ends and that it outlives the Abschluss, with a link and without', async () => {
     render(<ShareIncident incidentId="i1" />)
     const before = await screen.findByText(C.shareLede)
     expect(before.textContent).toMatch(/Login/)
     expect(before.textContent).toMatch(/Abschluss/)
+    expect(before.textContent).toMatch(/90 Tage/)
     expect(before.textContent).toMatch(/aufhebst/)
 
     cleanup()
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" />)
-    const after = await screen.findByText(C.shareLiveLede)
+    const after = await screen.findByText(liveLede)
     expect(after.textContent).toMatch(/Abschluss/)
+  })
+
+  it('an ended link says when it ended, and one tap makes a new one', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue({ enabled: false, token: null, expires_at: '2026-12-01T10:00:00Z' })
+    render(<ShareIncident incidentId="i1" />)
+    expect(await screen.findByText(C.shareEnded.replace('{date}', '01.12.2026'))).toBeTruthy()
+    fireEvent.click(screen.getByText(C.shareCreate))
+    expect(await screen.findByText(liveLede)).toBeTruthy()
+    expect(screen.queryByText(/01\.12\.2026/)).toBeNull()
   })
 
   it('offers the full selected address when automatic copying fails', async () => {
@@ -317,7 +327,7 @@ describe('… und «Trupps · bedienen»', () => {
 
     vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>(() => {}))
     render(<ShareIncident incidentId="i-known" />)
-    expect(screen.getByText(C.shareLiveLede).closest('[inert]')).not.toBeNull()
+    expect(screen.getByText(C.shareLede).closest('[inert]')).not.toBeNull()
     // its room, never its address: another device may have revoked it since
     expect(screen.queryByText(/\/l\/tok123$/)).toBeNull()
   })

@@ -244,6 +244,12 @@ def is_link_session(user: User | None) -> bool:
     return getattr(user, "link_kind", None) is not None
 
 
+def is_view_link(user: User | None) -> bool:
+    """True for a Rapport view link, the one kind made for somebody outside the station: of the
+    crew it reads only the people with a record at its Einsatz (``app/link_people``)."""
+    return getattr(user, "link_kind", None) == "view"
+
+
 def atemschutz_link_source(user: User) -> str:
     """The provenance stamp for an Atemschutz-link write: which CREDENTIAL wrote. The record
     keeps it (journal `via`, event/journal `source`), so the two must stay distinguishable —

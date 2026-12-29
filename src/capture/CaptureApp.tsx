@@ -37,12 +37,12 @@ import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
   CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
-  isNetworkFailure, nextGuestId, onServerTime, saveAction, type AttendanceUndo, type CaptureAction, type CapturePerson,
+  isBeyondPoster, isNetworkFailure, nextGuestId, onServerTime, saveAction, unsentLines, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import { isRefusedStatus } from '../lib/api'
 import { withTimeout } from '../lib/withTimeout'
 import {
-  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
+  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, strandedDrafts, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -51,6 +51,7 @@ import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection, type TextField } from './AngabenSection'
+import { GoneNotice, LostEntries, captureOpenDays, draftLine } from './GoneNotice'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
 
@@ -135,6 +136,19 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
   const [metaWrites, setMetaWrites] = useState(0)
+  /** the server no longer reaches this Einsatz from the poster: the form gives way to a notice with
+   *  every entry that did not arrive (`lost`), so none is lost without a word */
+  const [gone, setGone] = useState(false)
+  const [lost, setLost] = useState<string[]>([])
+  const addLost = (lines: string[]) => setLost((old) => [...old, ...lines.filter((l) => !old.includes(l))])
+  /** true when `e` says so – with the entry that hit it, and those that failed before it */
+  const noteGone = (e: unknown, action?: CaptureAction): boolean => {
+    const cause = e instanceof UnconfirmedSave ? e.cause : e
+    if (!isBeyondPoster(cause)) return false
+    setGone(true)
+    for (const a of [...failures.map((f) => f.action), ...(action ? [action] : [])]) void unsentLines(ws, a).then(addLost)
+    return true
+  }
   // Keep the dock on short landscape screens and leave space for the form beside the rail.
   const wide = useMediaQuery('(min-width: 760px) and (min-height: 521px)')
   const keyboard = useKeyboardInset(true)
@@ -209,6 +223,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     }))
   }
 
+  const noteGoneRef = useRef(noteGone)
+  useEffect(() => { noteGoneRef.current = noteGone }) // the poll outlives renders — call the fresh closure
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
   // true), paused while the tab is hidden; a transient failure just waits for the next tick
   useEffect(() => {
@@ -219,7 +235,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       try {
         const { kp_active } = await captureApi.status(token, incident.id)
         if (alive && kp_active) setKpActive(true)
-      } catch { /* transient — the next tick retries */ }
+      } catch (e) { if (alive) noteGoneRef.current(e) /* else transient — the next tick retries */ }
     }
     const t = setInterval(() => void check(), KP_POLL_MS)
     return () => { alive = false; clearInterval(t) }
@@ -243,8 +259,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       const blob = await prepareUploadImage(file)
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
       await run({ kind: 'addAttachment', id: up.id, url: up.url })
-    } catch {
-      toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
+    } catch (e) {
+      if (noteGone(e)) addLost([fillTemplate(C.lostPhoto, { file: file.name || C.beilagenHead })])
+      else toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -323,7 +340,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
       if (e instanceof UnconfirmedSave && !retry?.pending) setUndo(null)
-      rememberFailure(action, e, retry)
+      if (!noteGone(e, action)) rememberFailure(action, e, retry)
       return null
     } finally { setBusy(false) }
   }
@@ -392,7 +409,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   // must neither drop text nor disable the field mid-typing (per-field ordering comes
   // from each field's chained flusher)
   const flushMeta = async (
-    patch: Partial<ReportMeta>, failed = (e: unknown) => rememberFailure({ kind: 'setMeta', patch }, e),
+    patch: Partial<ReportMeta>,
+    failed = (e: unknown) => { if (!noteGone(e, { kind: 'setMeta', patch })) rememberFailure({ kind: 'setMeta', patch }, e) },
   ): Promise<boolean> => {
     setMetaWrites((n) => n + 1)
     try {
@@ -414,7 +432,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     textLane.current = textLane.current.then(async () => {
       const sent = { ...typed.current }
       if (!Object.keys(sent).length) return true
-      const ok = await flushMeta(sent, (e) => setTextFailed(failureReason(e)))
+      // a refused text keeps its draft, and the notice reads it from there
+      const ok = await flushMeta(sent, (e) => { if (!noteGone(e)) setTextFailed(failureReason(e)) })
       if (!ok) return false
       for (const field of TEXT_FIELDS) {
         if (!(field in sent) || typed.current[field] !== sent[field]) continue
@@ -562,7 +581,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       }
       return true
     } catch (e) {
-      rememberFailure({ ...base, menge }, e)
+      if (!noteGone(e, { ...base, menge })) rememberFailure({ ...base, menge }, e)
       setMatPending((p) => { const rest = { ...p }; delete rest[key]; return rest }) // reconcile to server truth
       return false
     }
@@ -777,6 +796,13 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       </div>
     </div>
   )
+  if (gone) {
+    const texts = TEXT_FIELDS.flatMap((f) => {
+      const text = loadDraft(sessionStorage, incident.id, f)?.trim()
+      return text ? [draftLine(f, text)] : []
+    })
+    return <><GoneNotice lines={[...lost, ...texts]} onBack={onBack} /><Overlays /></>
+  }
   return (
     <div className={cx('cv-shell cv-form', wide && 'cv-wide', keyboard > 0 && 'cv-typing')}
       style={keyboard ? { paddingBottom: keyboard } : undefined}>
@@ -1086,6 +1112,8 @@ export default function CaptureApp() {
 
   // --- screen 1: incident picker ---
   if (!opened || !token) {
+    const listHint = fillTemplate(C.noIncidentsHint, { days: captureOpenDays() })
+    const stranded = strandedDrafts(sessionStorage, new Set(incidents.map((i) => i.id)))
     return (
       <div className="cv-shell"><IconSprite /><Overlays />
         <header className="cv-head"><h1>{C.title}</h1></header>
@@ -1093,7 +1121,7 @@ export default function CaptureApp() {
         {incidents.length === 0 && (
           <div className="cv-card cv-center">
             <p>{C.noIncidents}</p>
-            <p className="cv-hint">{C.noIncidentsHint}</p>
+            <p className="cv-hint">{listHint}</p>
             {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
                 last good read, so the crew does not reload or fall back to paper too early */}
             <div className="cv-live-check">
@@ -1118,6 +1146,16 @@ export default function CaptureApp() {
           ))
           return incidents.length > 1 ? <ListGroup key={label} label={label}>{rows}</ListGroup> : <ListCard key={label}>{rows}</ListCard>
         })}
+        {incidents.length > 0 && <p className="cv-hint cv-list-hint">{listHint}</p>}
+        {stranded.length > 0 && (
+          <div className="cv-card">
+            <LostEntries lines={stranded.map((d) => draftLine(d.field, d.text))} />
+            <Button onClick={() => {
+              for (const d of stranded) clearDraft(sessionStorage, d.incidentId, d.field)
+              setIncidents([...incidents]) // read the drafts again
+            }}>{C.lostDone}</Button>
+          </div>
+        )}
       </div>
     )
   }

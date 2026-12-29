@@ -5,7 +5,7 @@ import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { CaptureError, captureApi } from '../lib/captureClient'
-import { loadDraft } from '../lib/captureDraft'
+import { loadDraft, saveDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
 import type { MittelEntry } from '../types'
@@ -169,6 +169,44 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     sessionStorage.clear() // text drafts
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     window.history.pushState({}, '', '/')
+  })
+
+  // The Einsatz leaves the poster by itself after some days (backend api/capture): what a phone still
+  // holds for it must not vanish without a word.
+  const beyond = () => new CaptureError(404, 'Einsatz hier nicht mehr erfassbar')
+
+  it('an Einsatz that left the poster names the tap that did not arrive, and where to go', async () => {
+    render(<CaptureApp />)
+    const tap = await screen.findByText(A.ortScene)
+    vi.mocked(captureApi.workspace).mockRejectedValue(beyond())
+    fireEvent.click(tap)
+    await screen.findByText(C.goneTitle)
+    expect(screen.getByText(C.lostHead)).toBeTruthy()
+    expect((await screen.findByRole('listitem')).textContent).toContain(name)
+    expect(screen.queryByText(C.retry)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: C.goneBack }))
+    expect(await screen.findByText('Wasser im Keller')).toBeTruthy()
+  })
+
+  it('a text the phone kept for an Einsatz no longer listed is shown until somebody says «Erledigt»', async () => {
+    saveDraft(sessionStorage, 'zu-alt', 'summary', 'Küche gelöscht')
+    vi.mocked(captureApi.incidents).mockResolvedValue([])
+    render(<CaptureApp />)
+    expect(await screen.findByText('Kurzbericht: Küche gelöscht')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
+    await waitFor(() => expect(screen.queryByText(C.lostHead)).toBeNull())
+    expect(loadDraft(sessionStorage, 'zu-alt', 'summary')).toBeNull()
+  })
+
+  it('a typed text that is refused stays readable', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    vi.mocked(captureApi.workspace).mockRejectedValue(beyond())
+    const field = screen.getByLabelText(C.kurzberichtHead)
+    fireEvent.change(field, { target: { value: 'Keller ausgepumpt' } })
+    fireEvent.blur(field)
+    expect(await screen.findByText('Kurzbericht: Keller ausgepumpt')).toBeTruthy()
   })
 
   it('goes straight to the chosen place, expands without writing, and undoes a departure', async () => {

@@ -18,10 +18,12 @@ from ..auth.dependencies import (
     atemschutz_link_source,
     is_atemschutz_link,
     is_link_session,
+    is_view_link,
 )
 from ..auth.incident_link import _Denied
 from ..database import get_db
 from ..incident_service import INCIDENT_NOT_FOUND, happened_after_close, incident_closed, incident_lifecycle
+from ..link_people import for_reader
 from ..models import Incident, IncidentEvent, WorkspaceSnapshot
 from ..schemas import EventBatchIn, EventOut, SnapshotOut, VehicleSampleOut
 from ..storable_body import StorableRoute
@@ -182,7 +184,7 @@ async def ingest_events(
 @router.get("/{incident_id}/snapshot", response_model=SnapshotOut)
 async def snapshot_at(
     incident_id: uuid.UUID,
-    _user: CurrentUser,
+    user: CurrentUser,
     at: datetime,
     db: AsyncSession = Depends(get_db),
 ) -> SnapshotOut:
@@ -201,6 +203,8 @@ async def snapshot_at(
     next_at = (await db.execute(later)).scalar_one_or_none()
     if snap is None:
         return SnapshotOut(found=False, next_at=next_at)
+    if is_view_link(user):
+        blob = for_reader(blob)
     return SnapshotOut(found=True, occurred_at=snap.occurred_at, seq_at=snap.seq_at, workspace=blob, next_at=next_at)
 
 

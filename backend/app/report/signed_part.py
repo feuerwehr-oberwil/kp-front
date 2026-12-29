@@ -60,7 +60,19 @@ def _canonical(v: Any) -> str:
 def signed_part_hash(payload: str) -> str:
     """The SHA-256 the app gives this Rapport (`signatureScope` + `sha256Hex`), from the raw JSON of
     the request – not from the validated model, which drops and rewrites what it does not print."""
+    return part_hash(parse_signed_part(payload))
+
+
+def parse_signed_part(payload: str) -> dict[str, Any]:
+    """The JSON of a request with its numbers as they were spelled – what `part_hash` needs."""
     data = json.loads(payload, parse_int=_Number, parse_float=_Number)
+    if not isinstance(data, dict):
+        raise ValueError("not a Rapport")
+    return data
+
+
+def part_hash(data: dict[str, Any]) -> str:
+    """`signed_part_hash` of an already parsed payload (`parse_signed_part`)."""
     signed = {k: v for k, v in data.items() if k not in _NOT_SIGNED}
     if isinstance(signed.get("meta"), dict):
         signed["meta"] = {k: v for k, v in signed["meta"].items() if k not in _META_NOT_SIGNED}
@@ -98,7 +110,7 @@ def alarm_is_signed(meta: dict[str, Any]) -> bool:
     return not printed or printed == written or cut
 
 
-def _live(records: Any) -> dict[str, dict]:
+def live_signatures(records: Any) -> dict[str, dict]:
     """The newest signature per role that was not voided (`reportSignature.ts · activeSignatures`)."""
     out: dict[str, dict] = {}
     for r in records if isinstance(records, list) else []:
@@ -146,7 +158,7 @@ def held_signatures(payload: str, sent: list[SignatureIn], stored: Any) -> list[
     if not sent or not alarm_is_signed(json.loads(payload).get("meta") or {}):
         return []
     now = signed_part_hash(payload)
-    live = _live(stored)
+    live = live_signatures(stored)
     held = [
         live[role] for role in dict.fromkeys(s.role for s in sent) if role in live and live[role].get("scope") == now
     ]

@@ -484,7 +484,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Share** in the menu of an open incident, or the **Share** section of the report (on a phone under **Attachments**), opens the sharing: where the choice shows, pick **Incident · read**; **Create link** gives the QR code and the address. **Revoke link** makes it invalid after a confirmation.' },
           { kind: 'list', items: [
-            '**Incident · read** – map, plans, log, photos, times. No login, nothing can be changed. For dispatch, the IC and a neighbouring brigade during the incident, for the municipality and neighbouring brigades afterwards: it holds beyond the close.',
+            '**Incident · read** – map, plans, log, photos, times. No login, nothing can be changed. For dispatch, the IC and a neighbouring brigade during the incident, for the municipality and neighbouring brigades afterwards: it holds for 90 days, also after the close. Then **Create link** makes a new one with one tap. The reader sees only the people recorded at the incident.',
             '**Teams · operate** – only this incident’s teams, to carry along on a device of their own (in the teams: **Share teams**). What is entered there stands in the report. Holds until the close.',
             'Whoever opens the QR code from **Share teams** gets the question **Are you taking over the board?** until it is confirmed. After **Confirm handover** the command post sees the time under **Share teams**.',
             'Want to work along instead of only watching? **Sign in** on the other device – a link makes nobody an editor. The menu of a link device carries **Sign in** for that.',
@@ -500,7 +500,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Capture by QR code', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Connections»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet.' },
+          { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Connections»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet. An incident without a finished report stays there for a set number of days (14 by default); after that, add entries on the command-post tablet.' },
           { kind: 'list', items: [
             'Select the incident. **Attendance**, **Material**, **Report** and **Wrap-up** appear at the bottom on a phone and on the left on a tablet.',
             'Choose **Station** or **On scene** beside the name. The first arrival defaults to the alarm time. Tap the time to correct it.',

@@ -31,6 +31,8 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedHint: 'If the incident is reopened, it comes back here by itself.',
     unavailable: 'This incident is not reachable right now. Reload the page once you have network again.',
     invalidHintShared: 'Ask the command post for a new link.',
+    expiredTitle: 'This link has expired',
+    expiredHint: 'Report links are valid for 90 days, to protect the people in them. Ask the fire brigade for a new one.',
   },
   monitor: {
     coming: 'coming',

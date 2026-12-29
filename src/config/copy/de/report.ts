@@ -434,8 +434,9 @@ export const reportCopy = {
     // (Owner-Pick UX-Journeys, 25.11.2026 · B2·55; ersetzt «vor und nach dem Erstellen derselbe
     // Satz», 29.09.2026). NACH dem Erstellen sagt es der Knopf direkt darunter.
     shareHead: 'Teilen',
-    shareLede: 'Kein Login. Gilt auch nach dem Abschluss – bis du den Link aufhebst.',
-    shareLiveLede: 'Kein Login, gilt auch nach dem Abschluss.',
+    shareLede: 'Kein Login. Gilt 90 Tage, auch nach dem Abschluss – oder bis du den Link aufhebst.',
+    shareLiveLede: 'Kein Login. Gilt bis {date}, auch nach dem Abschluss.',
+    shareEnded: 'Der letzte Link ist am {date} abgelaufen.',
     shareCreate: 'Link erstellen',
     shareBusy: 'Link wird erstellt …',
     // Solange die Antwort noch aussteht: «noch nicht gefragt» ist nicht «gibt es keinen», und

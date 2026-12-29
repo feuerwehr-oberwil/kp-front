@@ -37,6 +37,20 @@ export function restoreDraft(store: PrefStorage, incidentId: string, field: stri
   return draft !== null && draft !== saved ? draft : saved
 }
 
+/** Texts typed for an Einsatz the poster no longer lists (`listed` = the ids it does): they never
+ *  reached the server, and no form shows them again. */
+export function strandedDrafts(store: Storage, listed: ReadonlySet<string>): { incidentId: string; field: string; text: string }[] {
+  const out: { incidentId: string; field: string; text: string }[] = []
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const m = /^kp\.capture\.draft\.([^.]+)\.(.+)$/.exec(store.key(i) ?? '')
+      const text = m && !listed.has(m[1]) ? loadDraft(store, m[1], m[2])?.trim() : ''
+      if (m && text) out.push({ incidentId: m[1], field: m[2], text })
+    }
+  } catch { /* no storage, nothing kept */ }
+  return out
+}
+
 export interface DebouncedFlush<T> {
   /** remember the latest value and (re)start the debounce timer */
   push: (v: T) => void

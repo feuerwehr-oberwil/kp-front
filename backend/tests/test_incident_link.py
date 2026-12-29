@@ -1123,7 +1123,7 @@ async def test_view_link_is_idempotent_and_readable_again(client, editor, incide
     again = (await client.post(f"/api/incidents/{incident.id}/view-link")).json()["token"]
     shown = (await client.get(f"/api/incidents/{incident.id}/view-link")).json()
     assert again == first
-    assert shown == {"enabled": True, "token": first}
+    assert shown["enabled"] is True and shown["token"] == first
 
 
 async def test_view_link_needs_an_editor(client, viewer, incident):
@@ -1174,7 +1174,7 @@ async def test_revoking_kills_the_url_and_the_open_session(client, editor, incid
     _forget_link(client)
     await _login_editor(client, editor)
     r = await client.delete(f"/api/incidents/{incident.id}/view-link")
-    assert r.json() == {"enabled": False, "token": None}
+    assert r.json() == {"enabled": False, "token": None, "expires_at": None}
     client.cookies.delete(ACCESS_COOKIE)
 
     # that phone, unchanged, on its next request
@@ -1198,6 +1198,67 @@ async def test_revoked_and_unknown_view_links_answer_alike(client, editor, incid
         r = await client.post("/api/incident-link/session", json={"token": probe})
         assert r.status_code == 401, probe
         assert r.json()["detail"] == INVALID_TOKEN_DETAIL
+
+
+async def _end_view_link(db_session, incident) -> None:
+    """Move the link's end into the past – what 90 days do."""
+    await db_session.refresh(incident)
+    incident.view_link_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    await db_session.commit()
+
+
+async def test_a_view_link_says_that_it_ends_in_90_days(client, editor, incident):
+    await _login_editor(client, editor)
+    made = (await client.post(f"/api/incidents/{incident.id}/view-link")).json()
+    ends = datetime.fromisoformat(made["expires_at"])
+    assert abs(ends - (datetime.now(UTC) + timedelta(days=90))) < timedelta(minutes=1)
+    # asking for it again shows the same link with the same end: it is not prolonged by looking
+    again = (await client.post(f"/api/incidents/{incident.id}/view-link")).json()
+    assert again == made
+
+
+async def test_an_ended_view_link_says_so_and_nothing_about_the_einsatz(client, editor, incident, db_session):
+    token = await _mint_view_link(client, editor, incident)
+    await client.post("/api/incident-link/session", json={"token": token})
+    assert (await client.get(f"/api/incidents/{incident.id}/workspace")).status_code == 200
+    await _end_view_link(db_session, incident)
+
+    # the phone that has it open, on its next request …
+    open_page = await client.get(f"/api/incidents/{incident.id}/workspace")
+    _forget_link(client)
+    # … and the address itself
+    opened = await client.post("/api/incident-link/session", json={"token": token})
+    assert LINK_COOKIE not in opened.cookies
+    for r in (open_page, opened):
+        assert r.status_code == 410, r.text
+        assert set(r.json()["detail"]) == {"code", "message"}
+        assert r.json()["detail"]["code"] == "view_link_expired"
+        assert incident.title not in r.text and str(incident.id) not in r.text
+    # a wrong address stays the one answer it was
+    r = await client.post("/api/incident-link/session", json={"token": "vnope-not-a-real-secret"})
+    assert (r.status_code, r.json()["detail"]) == (401, INVALID_TOKEN_DETAIL)
+
+
+async def test_a_new_link_after_the_end_is_another_address(client, editor, incident, db_session):
+    """One tap makes a new one. The old address does not come back to life, and still says «ended»."""
+    old = await _mint_view_link(client, editor, incident)
+    await _end_view_link(db_session, incident)
+    await _login_editor(client, editor)
+    shown = (await client.get(f"/api/incidents/{incident.id}/view-link")).json()
+    assert shown["enabled"] is False and shown["token"] is None and shown["expires_at"]
+
+    new = await _mint_view_link(client, editor, incident)
+    assert new != old
+    assert (await client.post("/api/incident-link/session", json={"token": new})).status_code == 200
+    _forget_link(client)
+    assert (await client.post("/api/incident-link/session", json={"token": old})).status_code == 410
+
+    # taking the new one back takes both: from then on neither says anything but «invalid»
+    await _login_editor(client, editor)
+    await client.delete(f"/api/incidents/{incident.id}/view-link")
+    client.cookies.delete(ACCESS_COOKIE)
+    for token in (old, new):
+        assert (await client.post("/api/incident-link/session", json={"token": token})).status_code == 401
 
 
 async def test_view_link_stays_scoped_to_its_own_incident(client, editor, incident, db_session):
@@ -1336,7 +1397,7 @@ async def test_atemschutz_link_needs_an_editor_and_is_idempotent(client, viewer,
     again = (await client.post(f"/api/incidents/{incident.id}/atemschutz-link")).json()["token"]
     shown = (await client.get(f"/api/incidents/{incident.id}/atemschutz-link")).json()
     assert again == first
-    assert shown == {"enabled": True, "token": first}
+    assert shown["enabled"] is True and shown["token"] == first
 
 
 async def test_handover_needs_a_tap_and_belongs_to_one_live_qr(client, editor, incident, db_session):
@@ -1709,6 +1770,7 @@ async def test_revoking_kills_the_url_and_the_open_atemschutz_session(client, ed
     assert (await client.delete(f"/api/incidents/{workspace.id}/atemschutz-link")).json() == {
         "enabled": False,
         "token": None,
+        "expires_at": None,
     }
     client.cookies.delete(ACCESS_COOKIE)
 

@@ -208,10 +208,17 @@ class Incident(Base):
     # shown to a Gemeinde, a Nachbarwehr or a Versicherung, weeks later. One incident, revocable
     # on its own, outliving the incident's closure by design.
     #
+    # It ends by itself at `view_link_expires_at`, for the protection of the people in it
+    # (auth/incident_link · VIEW_LINK_TTL). The secret stays on the row then: that is how its
+    # address can say «ended» and not only «invalid». `view_link_ended_key` is the one before the
+    # present link, for the same answer; revoking clears all three.
+    #
     # Stored in the clear rather than hashed, and that is a requirement, not laziness: the
     # Rapport has to be able to SHOW the link again — anything else means «lost it, mint a new
     # one, tell everybody», which is how a station ends up with five live links per Einsatz.
     view_link_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    view_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    view_link_ended_key: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # The Atemschutz link (2026-09-01) — the THIRD kind. Same shape as `view_link_key` (a random
     # secret that IS the link, URL `/l/a<this>`, cleared to revoke), opposite lifetime: it is

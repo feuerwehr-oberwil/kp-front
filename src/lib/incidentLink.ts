@@ -3,7 +3,7 @@
 // LinkApp handles connectivity changes, assignment and reopening. lib/linkMode selects the
 // session for every request.
 
-import { ApiError, apiPost } from './api'
+import { ApiError, apiPost, isViewLinkExpired } from './api'
 import { isIncidentClosedRefusal, refusalClosedAt } from './incidentClosed'
 import { SLOW_FOLLOW_MS } from './pollBackoff'
 import { exchangeFailure, type StandingCandidate, type StandingFailure } from './standingLink'
@@ -20,8 +20,11 @@ export const LINK_CLOSED_FOLLOW_MS = SLOW_FOLLOW_MS
  * link can't be used to probe which incidents exist; the UI must not undo that by guessing.
  * From the responder's side they also collapse into the same instruction anyway: this Einsatz
  * isn't on this device, wait a moment or ask the Einsatzleitung.
+ *
+ * `expired` is a Rapport link past its 90 days. The server says it only to somebody who holds the
+ * link's secret, so a stranger with a guessed address reads `invalid`.
  */
-export type LinkFailure = StandingFailure | 'notReady' | 'closed'
+export type LinkFailure = StandingFailure | 'notReady' | 'closed' | 'expired'
 
 /** A running Einsatz the waiting phone can open (backend api/incident_link · _candidate). */
 export type LinkCandidate = StandingCandidate
@@ -54,6 +57,7 @@ export async function exchangeLinkToken(token: string, incidentId?: string): Pro
     return res?.incident_id ? { ok: true, incidentId: res.incident_id } : { ok: false, reason: 'error' }
   } catch (e) {
     if (isIncidentClosedRefusal(e)) return { ok: false, reason: 'closed', closedAt: refusalClosedAt(e) }
+    if (isViewLinkExpired(e)) return { ok: false, reason: 'expired' }
     if (e instanceof ApiError && e.status === 404) return { ok: false, reason: 'notReady' } // closed / archived / not ingested
     return { ok: false, reason: exchangeFailure(e) }
   }

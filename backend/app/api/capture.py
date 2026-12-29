@@ -3,9 +3,10 @@
 The laminated poster in the Magazin carries one long-lived, admin-rotatable secret. Whoever
 scans it can record attendance, material, and notes without a login — the trust model is
 possession of the poster inside the fire station, the same as the clipboard it replaces.
-Reachable incidents (decided 2026-07-11): everything not yet archived and without a
-completed Rapport — the backlog the station still owes paperwork for — plus anything opened
-within `alarms.captureWindowHours` (default 12) regardless of report state. Deliberately
+Reachable incidents, never an archived one, both counted from the start of the Einsatz: one
+without a completed Rapport – the backlog the station still owes paperwork for – for
+`alarms.captureOpenDays` (default 14), and one whose Rapport is done for
+`alarms.captureWindowHours` (default 12). After that the tablet still has it whole. Deliberately
 narrow: list those incidents, read roster, read/save the ATTENDANCE PART of the workspace,
 append journal rows, and upload a Rapport-Beilage (photo). No create/delete/meta/admin, nothing
 when no secret is set (fail-closed). Of the deployment config it reads the parts its form
@@ -28,7 +29,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit, storage
@@ -181,17 +182,20 @@ async def _check_token(
 
 
 async def _capture_incidents(db: AsyncSession) -> list[Incident]:
-    """Reachable incidents, newest first: unarchived without a completed Rapport (any age —
-    the open backlog), plus anything inside the capture window regardless of report state.
-    Rapport + Archiv is what makes an incident disappear from the poster."""
+    """Reachable incidents, newest first (module docstring: which ones, and for how long)."""
     cfg = await get_alarms_config(db)
-    cutoff = datetime.now(UTC) - timedelta(hours=cfg.captureWindowHours)
+    now = datetime.now(UTC)
+    open_since = now - timedelta(days=cfg.captureOpenDays)
+    done_since = now - timedelta(hours=cfg.captureWindowHours)
     rows = (
         await db.execute(
             select(Incident)
             .where(
                 Incident.is_archived.is_(False),
-                or_(Incident.report_done_at.is_(None), Incident.started_at >= cutoff),
+                or_(
+                    and_(Incident.report_done_at.is_(None), Incident.started_at >= open_since),
+                    and_(Incident.report_done_at.is_not(None), Incident.started_at >= done_since),
+                ),
             )
             .order_by(Incident.started_at.desc())
         )
@@ -203,8 +207,14 @@ async def _get_in_window(db: AsyncSession, incident_id: uuid.UUID) -> Incident:
     for inc in await _capture_incidents(db):
         if inc.id == incident_id:
             return inc
-    # Rapportiert+out-of-window, archived, or unknown — one answer for all three (no probing).
-    raise HTTPException(status_code=404, detail="Einsatz nicht (mehr) erfassbar")
+    # Too old, archived, or unknown — one answer for all of them (no probing), so it names every
+    # reason and the way on.
+    days = (await get_alarms_config(db)).captureOpenDays
+    raise HTTPException(
+        status_code=404,
+        detail=f"Einsatz hier nicht mehr erfassbar: rapportiert, archiviert oder älter als {days} Tage. "
+        "Am KP-Tablet nachtragen oder der Einsatzleitung melden.",
+    )
 
 
 async def _reachable_incident(

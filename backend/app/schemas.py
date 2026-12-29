@@ -607,10 +607,27 @@ class TruppsPut(BaseModel):
 class ViewLinkOut(BaseModel):
     """The Rapport's view-only link. `token` is what goes in the URL (`/l/<token>`) — the
     client builds the full address from its own origin, so nothing here has to be told what
-    the deployment is reachable under. None whenever `enabled` is False."""
+    the deployment is reachable under. None whenever `enabled` is False.
+
+    `expires_at` is when the link ends by itself; in the past = it has ended (`enabled` False).
+    Null when there is no link, and on a kind that ends with its Einsatz instead."""
 
     enabled: bool
     token: str | None = None
+    expires_at: datetime | None = None
+
+
+class SignatureCheckIn(BaseModel):
+    """The signed part of the Rapport as the asking page builds it (`reportPdfDirect.ts ·
+    signedPartOf`): canonical JSON, as text."""
+
+    signed_part: str = Field(min_length=2, max_length=1_000_000)
+
+
+class SignatureCheckOut(BaseModel):
+    """`scope` is the hash of that Rapport when a live signature was made for exactly it, else null."""
+
+    scope: str | None = None
 
 
 # --- Audit events -------------------------------------------------------------------
@@ -2315,10 +2332,12 @@ class AlarmsConfig(BaseModel):
     exerciseAutoCloseHours: int = Field(
         default=12, ge=0, description="Hours without a change until an Übung closes. 0 = never."
     )
-    # How long after an incident opened the station capture link (Erfassungs-Poster QR)
-    # may still reach it once its Rapport is done. Incidents WITHOUT a completed Rapport
-    # (and not archived) stay reachable regardless of age — the poster shows the open
-    # backlog (decided 2026-07-11); the window only ages out finished ones.
+    # How long the station capture link (Erfassungs-Poster QR) reaches an unarchived Einsatz,
+    # counted from its start: one WITHOUT a completed Rapport for captureOpenDays, one whose
+    # Rapport is done for captureWindowHours. The poster needs no login, so neither is unlimited.
+    captureOpenDays: int = Field(
+        default=14, ge=1, le=365, description="Days the capture poster reaches an Einsatz whose Rapport is not done."
+    )
     captureWindowHours: int = Field(
         default=12, ge=1, le=168, description="Hours the capture poster still reaches an Einsatz whose Rapport is done."
     )

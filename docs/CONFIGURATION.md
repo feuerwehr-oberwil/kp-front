@@ -185,7 +185,7 @@ means: change it in the file.
 | `report.hoursRounding`, `.attendanceMergeGapMin`, `.reversePrintOrder`, `.links` | ❌ | the file (§1b–§1d) |
 | `report.partnerOrgs` | ✅ | the Arbeitsmappe (§9h) |
 | `alarms.groups` | ✅ | Station › **Alarmgruppen** |
-| `alarms.autoArchiveDays`, `.staleIncidentDays`, `.captureWindowHours`, `.webhooks` | ❌ | the file |
+| `alarms.autoArchiveDays`, `.staleIncidentDays`, `.captureOpenDays`, `.captureWindowHours`, `.webhooks` | ❌ | the file |
 | `alarms.exerciseAutoCloseHours` | ❌ | config-as-code only (`admin_config`); default 12 – an Übung closes itself that many hours after its last human change |
 | `alarms.groups[].winfapAlias` · `.tagespikett` | ❌ | dead fields – see the note under `alarms` below |
 | `fleet.vehicles` | ✅ | Station › **Fahrzeuge** – **and** the Arbeitsmappe (§9h) |
@@ -500,8 +500,9 @@ both now have browser pages – §9e and §9f.
                                                   // after its last HUMAN change (a GPS/weather row is
                                                   // none); Verlauf «Automatisch abgeschlossen (Übung)»,
                                                   // reopenable as usual. 0 = off
-    "captureWindowHours": 12,                     // how long the Erfassungs-Poster link (below) reaches
-                                                  // an incident after it opened
+    "captureOpenDays": 14,                        // how long the Erfassungs-Poster (below) shows an Einsatz
+                                                  // WITHOUT a finished Rapport, from its start (1–365)
+    "captureWindowHours": 12,                     // …and one WITH a finished Rapport, from its start
     "webhooks": [],                               // outbound: POST on every incident creation (payload +
                                                   // adapters: docs/ALARM-INTEGRATIONS.md); fail-open
     "groups": []                                  // station alarm groups for the Alarmierungs-/Ausrück-
@@ -1702,7 +1703,7 @@ nothing to put in `.env` and nothing that could outrank the stored value.)
 
 | Feature | Where it is managed | What it does |
 |---------|---------------------|--------------|
-| **Erfassungs-Poster** (station capture) | `/admin` → Verbindungen: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes for incidents of the last `alarms.captureWindowHours` are recorded **without a login**. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
+| **Erfassungs-Poster** (station capture) | `/admin` → Verbindungen: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes are recorded **without a login** – for an Einsatz without a finished Rapport `alarms.captureOpenDays` long (default 14), for one with a finished Rapport `alarms.captureWindowHours`. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
 | **Statistik-Export** | `/admin` → Verbindungen | `GET /api/stats/incidents?year=` returns one flat read-only JSON record per incident (metadata, Zeiten, Anwesenheit von–bis, Mittel totals, Rapport status) for external analytics – auth via the `X-Stats-Token` header or `?t=`. Fail-closed: no token → 403. Full field reference: [`STATS-EXPORT.md`](STATS-EXPORT.md). |
 | **Einsatz-Link** (read-only link into one incident) | `/admin` → Verbindungen: show, rotate or delete the station's `incident_link_key` | Copy the key into the alerting system, which signs a token with it and puts `/l/<token>` into the alert it sends out. A responder taps that on a personal phone and sees **one** incident the way a `viewer` does – no login, nothing that writes, prints or costs money – for as long as the Einsatz runs: closing or archiving it revokes every open link at once (12 h is the backstop for the one nobody closes). Fail-closed: no key → the link surface answers 403 and nothing exists, which is also what an existing deployment gets from the migration. Rotation or deletion invalidates every link already sent out and requires reconfiguring the alerting system. Trust model and reachable surface: [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §4. |
 

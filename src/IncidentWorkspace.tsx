@@ -2637,7 +2637,7 @@ function IncidentWorkspaceView({
   // Roster is session-loaded; attendance rides the per-incident workspace blob. Marking
   // is append-only in spirit: a no-op tap never logs, "Gegangen" keeps the earlier presence,
   // and a person in an active Trupp can't be marked gone until the Trupp is out (checkout rule).
-  const { people: personnel, loading: personnelLoading, error: personnelError, reload: reloadPersonnel } = usePersonnel()
+  const { people: personnel, loading: personnelLoading, error: personnelError, reload: reloadPersonnel } = usePersonnel(true, { shared: user?.link_kind !== 'view' })
   /** The roster as a PICKER sees it: the Mannschaft plus everybody recorded on this Einsatz who
    *  is not on it (lib/guests). A Gast used to be nameable exactly once — on the Anwesenheit that
    *  created them — and was then invisible to the Trupp form, the Fahrer field and the
@@ -3618,6 +3618,7 @@ function IncidentWorkspaceView({
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
         confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, handoverSignatures,
         canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow, loginName: user?.display_name,
+        crewIsCut: user?.link_kind === 'view',
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
         // the same sessions take the receiver's signature of the handover, by the same rule

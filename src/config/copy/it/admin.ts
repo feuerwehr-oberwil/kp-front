@@ -484,7 +484,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posterHint: 'Nessun login, nessuna app. Tutto viene salvato subito.',
       posterFoot: 'Materiale, orari e breve rapporto vengono completati in seguito dalla direzione dell\'intervento.',
       failed: 'Azione non riuscita',
-      hint: 'Il link copre gli interventi in corso e non ancora rapportati; quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
+      hint: 'Il link copre gli interventi senza rapporto concluso, per 14 giorni al massimo dall’inizio (alarms.captureOpenDays); quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
       linkWarn: 'Questo link È la chiave del poster: chi ce l\'ha può registrare. Dopo averlo inviato (test, esercitazione), rinnova il link e ristampa il poster.',
     },
     statistik: {
@@ -1963,6 +1963,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       groupDuplicate: 'Questa sigla esiste già – due gruppi con la stessa sigla diventerebbero una sola riga sul rapporto.',
       autoArchiveDays: 'Interventi mai lavorati dopo (giorni)',
       staleIncidentDays: 'Interventi lavorati ma mai chiusi dopo (giorni)',
+      captureOpenDays: 'Interventi senza rapporto concluso sul poster (giorni)',
       captureWindowHours: 'Interventi conclusi ancora raggiungibili (ore)',
       groupWebhooks: 'Webhook',
     },

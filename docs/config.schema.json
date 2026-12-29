@@ -265,6 +265,14 @@
           "title": "Exerciseautoclosehours",
           "type": "integer"
         },
+        "captureOpenDays": {
+          "default": 14,
+          "description": "Days the capture poster reaches an Einsatz whose Rapport is not done.",
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Captureopendays",
+          "type": "integer"
+        },
         "captureWindowHours": {
           "default": 12,
           "description": "Hours the capture poster still reaches an Einsatz whose Rapport is done.",

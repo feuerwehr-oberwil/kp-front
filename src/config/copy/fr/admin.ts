@@ -484,7 +484,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posterHint: 'Pas de connexion, pas d’application. Tout est enregistré immédiatement.',
       posterFoot: 'Le matériel, les heures et le bref rapport sont complétés ensuite par la direction de l’intervention.',
       failed: 'Échec de l’action',
-      hint: 'Le lien couvre les interventions en cours et pas encore rapportées ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
+      hint: 'Le lien couvre les interventions sans rapport terminé, pendant 14 jours au plus dès leur début (alarms.captureOpenDays) ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
       linkWarn: 'Ce lien EST la clé de l’affiche : quiconque l’a peut saisir. Après l’avoir envoyé (test, exercice), renouvelle le lien et réimprime l’affiche.',
     },
     statistik: {
@@ -1962,6 +1962,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       groupDuplicate: 'Cet identifiant existe déjà – deux groupes partageant un identifiant ne feraient qu’une seule ligne sur le rapport.',
       autoArchiveDays: 'Interventions jamais traitées après (jours)',
       staleIncidentDays: 'Interventions traitées mais jamais closes après (jours)',
+      captureOpenDays: 'Interventions sans rapport terminé sur l’affiche (jours)',
       captureWindowHours: 'Interventions terminées encore accessibles (heures)',
       groupWebhooks: 'Webhooks',
     },

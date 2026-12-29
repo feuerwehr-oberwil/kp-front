@@ -135,7 +135,7 @@ PUBLIC_PARTS: tuple[str, ...] = (
 )
 
 #: What the Erfassungs-Poster gets with its token (``GET /api/capture/config``): the pickers of
-#: its form — Fahrzeuge, Alarmgruppen, the rank order of the Anwesenheit, the Material catalogue,
+#: its form — Fahrzeuge, Alarmgruppen, how long an open Einsatz stays on it, the rank order of the Anwesenheit, the Material catalogue,
 #: the Partnerorganisationen — and the three values its Rapport-PDF is composed with. Without
 #: those three a Rapport printed from the poster would differ from the tablet's for the same
 #: Einsatz: other Einsatzstunden, other stretches on the Personalblatt, no name on the
@@ -143,6 +143,7 @@ PUBLIC_PARTS: tuple[str, ...] = (
 CAPTURE_PARTS: tuple[str, ...] = (
     "fleet.vehicles",
     "alarms.groups",
+    "alarms.captureOpenDays",
     "roster.ranks",
     "mittel.catalogue",
     "report.partnerOrgs",

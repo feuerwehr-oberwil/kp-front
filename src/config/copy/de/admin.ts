@@ -553,7 +553,7 @@ export const adminCopy = {
       posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
       posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
-      hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
+      hint: 'Der Link gilt für Einsätze ohne fertigen Rapport, höchstens 14 Tage ab Beginn (alarms.captureOpenDays); rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Am KP-Tablet bleiben alle vollständig. Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's
       // access. It says so here, because this is exactly where the link is offered for copying.
       linkWarn: 'Dieser Link ist der Poster-Schlüssel: Wer ihn hat, kann erfassen. Nach dem Verschicken (Test, Schulung) den Link erneuern und das Poster neu drucken.',
@@ -970,6 +970,7 @@ export const adminCopy = {
       groupDuplicate: 'Diese Kennung gibt es schon – zwei Gruppen mit derselben Kennung würden auf dem Rapport zu einer einzigen Zeile.',
       autoArchiveDays: 'Nie bearbeitete Einsätze nach (Tagen)',
       staleIncidentDays: 'Bearbeitete, nie abgeschlossene Einsätze nach (Tagen)',
+      captureOpenDays: 'Einsätze ohne fertigen Rapport auf dem Poster (Tage)',
       captureWindowHours: 'Fertige Einsätze noch erreichbar (Stunden)',
       groupWebhooks: 'Webhooks',
     },

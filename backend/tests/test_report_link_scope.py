@@ -10,7 +10,8 @@ the live position of every vehicle, none of which is in the Rapport they were se
 Contract under test:
 - a view session reads its own incident's record — Einsatz, workspace, Verlauf, replay, audit
   chain, the objects surfaced FOR it, its media — and the station material that record points
-  at (branding, config, plan scales, checklist/geo reference data, the active roster);
+  at (branding, config, plan scales, checklist/geo reference data, the people with a
+  record at the Einsatz, tests/test_link_people);
 - and reaches nothing that lets it enumerate the station: the object register, an Objektplan of
   an object this Einsatz never surfaced, personnel who are no longer active, live vehicle
   positions/trails, the weather proxy, the admin door;
@@ -31,7 +32,7 @@ from sqlalchemy import select
 
 from app import storage
 from app.auth.cookies import ACCESS_COOKIE
-from app.auth.incident_link import LINK_ALLOWED, LINK_COOKIE, VIEW_LINK_ALLOWED
+from app.auth.incident_link import LINK_ALLOWED, LINK_COOKIE, VIEW_LINK_ALLOWED, VIEW_LINK_ONLY
 from app.models import DeploymentConfig, Incident, Media, ObjectSite, Personnel, ReferenceDataset
 
 DENIED_DETAIL = "Für diesen Einsatz-Link nicht freigegeben"
@@ -150,8 +151,8 @@ async def _unbound_dataset(db, *, dataset_id: str, kind: str, ext: str, content_
 
 def test_the_view_list_is_a_narrowing_of_the_alarm_list():
     """The two lists are not independent inventories: a route the alarm link may not reach must
-    not become reachable by handing somebody the Rapport instead."""
-    assert VIEW_LINK_ALLOWED <= LINK_ALLOWED, sorted(VIEW_LINK_ALLOWED - LINK_ALLOWED)
+    not become reachable by handing somebody the Rapport instead. The one exception is named."""
+    assert VIEW_LINK_ALLOWED - LINK_ALLOWED == VIEW_LINK_ONLY
     assert VIEW_LINK_ALLOWED != LINK_ALLOWED
 
 
@@ -482,21 +483,6 @@ async def test_an_ambient_admin_cookie_still_lifts_the_gate_for_the_ordinary_app
 # --- the residual this fix knowingly leaves ------------------------------------------------
 
 
-async def test_the_active_roster_is_still_visible_to_a_report_link(client, editor, incident, db_session):
-    """Documented boundary, not an oversight: the Anwesenheit list, the Trupp names and the
-    Rapport all render from `/api/personnel`, and narrowing it to the people this Einsatz
-    recorded needs a projection in `api/personnel` — a different file, a follow-up change.
-    `?include_inactive` is refused above, which is what the finding reproduced."""
-    here = Personnel(display_name="Aktiv Anna", is_active=True)
-    db_session.add(here)
-    await db_session.commit()
-
-    await _open_view_link(client, editor, incident)
-    r = await client.get("/api/personnel")
-    assert r.status_code == 200
-    assert any(p["display_name"] == "Aktiv Anna" for p in r.json())
-
-
 async def test_a_link_reads_no_account_uuids_and_no_divera_ids(client, editor, incident, db_session):
     """A view link leaves the station: the record it reads carries no account UUID (who opened
     the Einsatz, who wrote an event) and the roster no Divera ids (RBAC audit, 22.10.2026)."""
@@ -506,6 +492,7 @@ async def test_a_link_reads_no_account_uuids_and_no_divera_ids(client, editor, i
     incident.created_by = editor.id
     db_session.add(anna)
     await db_session.flush()
+    incident.map_workspace_json = {"attendance": {str(anna.id): {"status": "present"}}}
     db_session.add(PersonnelExternalIdentity(personnel_id=anna.id, provider="divera", external_id="4242"))
     await db_session.commit()
     await _login_editor(client, editor)

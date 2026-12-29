@@ -482,7 +482,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Transmettre** dans le menu d’une intervention ouverte, ou la section **Partager** du rapport (sur un téléphone sous **Annexes**), ouvre le partage : là où le choix apparaît, choisir **Intervention · lire** ; **Créer le lien** donne le QR code et l’adresse. **Révoquer le lien** le rend invalide après confirmation.' },
           { kind: 'list', items: [
-            '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il reste valable au-delà de la clôture.',
+            '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il est valable 90 jours, aussi après la clôture. Ensuite, **Créer le lien** en fait un nouveau d’un seul toucher. Le lecteur ne voit que les personnes saisies à l’intervention.',
             '**Équipes · utiliser** – seulement les équipes de cette intervention, à tenir sur un appareil à part (aux équipes : **Partager les équipes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
             'Qui ouvre le QR code de **Partager les équipes** reçoit la question **Tu reprends le tableau ?** tant qu’elle n’est pas confirmée. Après **Confirmer la reprise**, le PC voit l’heure sous **Partager les équipes**.',
             'Collaborer plutôt que regarder ? **Se connecter** sur l’autre appareil – un lien ne fait de personne un éditeur. Le menu d’un appareil à lien propose pour cela **Se connecter**.',
@@ -498,7 +498,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Saisie par QR code', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Connexions»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette.' },
+          { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Connexions»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette. Une intervention sans rapport terminé y reste un nombre de jours défini (14 par défaut) ; ensuite, compléter sur la tablette du PC.' },
           { kind: 'list', items: [
             'Choisir l’intervention. **Présences**, **Matériel**, **Rapport** et **Clôture** se trouvent en bas sur le téléphone ou à gauche sur la tablette.',
             'Choisir **Caserne** ou **Sur place** à côté du nom. La première arrivée prend par défaut l’heure de l’alarme. Toucher l’heure pour la corriger.',

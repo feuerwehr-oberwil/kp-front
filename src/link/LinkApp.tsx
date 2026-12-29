@@ -42,6 +42,7 @@ function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => 
     disabled: { title: C.disabledTitle, hint: C.disabledHint, canRetry: false },
     offline: { title: C.offlineTitle, hint: C.offlineHint, canRetry: true },
     error: { title: C.errorTitle, hint: C.errorHint, canRetry: true },
+    expired: { title: C.expiredTitle, hint: C.expiredHint, canRetry: false },
     closed: { title: C.closedTitle, hint: C.closedHint, canRetry: false }, // rendered by ClosedCard
   }
   const { title, hint, canRetry } = said[reason]
@@ -61,15 +62,28 @@ function ClosedCard({ closedAt }: { closedAt?: string | null }) {
   )
 }
 
+/** A Rapport link whose session was refused under the open page. The link itself knows whether its
+ *  90 days are over or somebody took it back, so it is asked once. */
+function EndedViewLink({ token, onRetry }: { token: string; onRetry: () => void }) {
+  const [reason, setReason] = useState<LinkFailure>()
+  useEffect(() => {
+    let alive = true
+    void exchangeLinkToken(token).then((r) => { if (alive) setReason(!r.ok && r.reason === 'expired' ? 'expired' : 'invalid') })
+    return () => { alive = false }
+  }, [token])
+  return reason ? <LinkMessage reason={reason} onRetry={onRetry} /> : <Splash />
+}
+
 /** Session established: the normal app, gated on the /me probe that now returns the
  *  link-scoped viewer. A vanished session between exchange and probe reads as an expired
  *  link — the only honest thing left to say, and a reload is the way back. A probe that
  *  could not REACH the server is not that: link users are never cached (auth · USER_CACHE),
  *  so the phone that merely lost signal between the two requests lands here too, and it is
  *  told «Kein Empfang» and retries the exchange when connectivity returns. */
-function LinkSession({ onRetry }: { onRetry: () => void }) {
+function LinkSession({ token, onRetry }: { token: string; onRetry: () => void }) {
   const { user, loading, probeUnreachable } = useAuth()
   if (loading) return <Splash />
+  if (!user && !probeUnreachable && linkKindFromToken(token) === 'view') return <EndedViewLink token={token} onRetry={onRetry} />
   if (!user) return <LinkMessage reason={probeUnreachable ? 'offline' : 'invalid'} onRetry={onRetry} />
   return <FieldApp />
 }
@@ -162,7 +176,7 @@ function LinkBoot({ token }: { token: string }) {
 
   // The AuthProvider mounts only AFTER the exchange: it probes /me once on mount, so mounting
   // it earlier would have it settle on "logged out" before the session cookie exists.
-  if (state.phase === 'ok') return <AuthProvider><LinkSession onRetry={retry} /></AuthProvider>
+  if (state.phase === 'ok') return <AuthProvider><LinkSession token={token} onRetry={retry} /></AuthProvider>
 
   // Same branded splash as every other boot path, so tap → chunk → session reads as one launch.
   if (state.phase === 'opening') return <Splash />

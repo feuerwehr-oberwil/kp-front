@@ -2,6 +2,7 @@
 // docs/rapport.md · Unterschriften). Used by ReportPreflight and drawn by <ReportSignatures>.
 
 import { useEffect, useState } from 'react'
+import { apiPost, isDenial } from '../lib/api'
 import { formatDateTime } from '../lib/report'
 import type { HandoverSignature } from '../lib/handover'
 import type { PrintedHandoverSignature, PrintedSignature } from '../lib/reportPdfDirect'
@@ -66,16 +67,43 @@ export async function handoverSignatureToPrint(live: HandoverSignature | undefin
   }
 }
 
+/** How long a reader's page waits before it asks again: its copy was behind, or no answer came. */
+const RECHECK_MS = 10_000
+
+/** `useHashOf` for a page whose crew list is cut (a Rapport link): its own hash would never match,
+ *  so the server puts the missing people back and answers with the hash a live signature was made
+ *  for, or null ('' here: no signature matches). `undefined` until it has answered for this content. */
+function useServerScope(incidentId: string | undefined, part: string): string | undefined {
+  const [checked, setChecked] = useState<{ part: string; scope: string }>()
+  useEffect(() => {
+    if (!incidentId || !part) return
+    let alive = true
+    let timer: number | undefined
+    const ask = () => {
+      void apiPost<{ scope: string | null }>(`/api/incidents/${incidentId}/signature-check`, { signed_part: part }).then(
+        ({ scope }) => { if (alive) setChecked({ part, scope: scope ?? '' }) },
+        (e) => { if (alive && !isDenial(e)) timer = window.setTimeout(ask, RECHECK_MS) },
+      )
+    }
+    ask()
+    return () => { alive = false; window.clearTimeout(timer) }
+  }, [incidentId, part])
+  return checked?.part === part ? checked.scope : undefined
+}
+
 /**
  * The signatures' state against the signed part as it stands in THIS render (`signedPart`,
  * reportPdfDirect · signedPartOf – '' while there is no signature to check). The part is hashed
  * whenever it changes; a hash of an earlier content never answers for the current one, so between
  * an edit and its hash a signature is `pending` – shown as neither valid nor «ungültig», and
  * locking nothing. Closing or reopening the Einsatz does not touch a signature (owner,
- * 14.11.2026): only the hash decides.
+ * 14.11.2026): only the hash decides. `cutFor` is the Einsatz of a page whose crew list is cut:
+ * there the server checks (useServerScope).
  */
-export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean) {
-  const scopeHash = useHashOf(signedPart)
+export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean, cutFor?: string) {
+  const ownHash = useHashOf(cutFor ? '' : signedPart)
+  const serverScope = useServerScope(cutFor, signedPart)
+  const scopeHash = cutFor ? serverScope : ownHash
   const sigState = (r: SignatureRole): SignatureState | undefined => {
     const g = liveSigs[r]
     return g && signatureState(g, scopeHash)

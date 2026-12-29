@@ -40,6 +40,8 @@ export const linksCopy = {
     unavailable: 'Dieser Einsatz ist gerade nicht abrufbar. Seite neu laden, sobald du wieder Netz hast.',
     // «Teilen» made this link (view, Trupps): the next one comes from the KP, not from an alarm
     invalidHintShared: 'Beim KP einen neuen Link verlangen.',
+    expiredTitle: 'Dieser Link ist abgelaufen',
+    expiredHint: 'Rapport-Links gelten 90 Tage, zum Schutz der Personen darin. Bei der Feuerwehr einen neuen verlangen.',
   },
   // The wall monitor in the Magazin (/monitor, src/monitor/MonitorApp): read from across a room.
   monitor: {
