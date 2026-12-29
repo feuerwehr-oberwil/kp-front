@@ -495,7 +495,6 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5, longitude: 7.5))
         app.launchEnvironment["KP_CREW"] = "1"
         app.launchEnvironment["KP_PROBE"] = """
-        while (!window.Capacitor?.Plugins?.CrewPhone) await new Promise((r) => setTimeout(r, 200))
         const P = Capacitor.Plugins.CrewPhone, square = [[[[7.49, 47.49], [7.51, 47.49], [7.51, 47.51], [7.49, 47.51], [7.49, 47.49]]]]
         await P.setAreas({ areas: { type: 'MultiPolygon', coordinates: square } })
         await new Promise((r) => setTimeout(r, 8000))
