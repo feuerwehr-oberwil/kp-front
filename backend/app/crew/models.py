@@ -17,8 +17,11 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     delete,
+    exists,
     func,
     inspect,
+    or_,
+    select,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -277,7 +280,13 @@ PERSONAL_SECRETS = (CrewInvite, CrewCalendar)
 def sign_out_who_left(_mapper: Any, connection: "Connection", person: "Personnel") -> None:
     """End a person's sessions, phones and links in the same transaction that takes them off the
     roster, whoever writes it. So somebody who comes back needs a new invitation. Registered on
-    ``Personnel`` in ``app.models``. The UPDATE of the row is the lock of crew/people.py · ``lock``."""
+    ``Personnel`` in ``app.models``. The UPDATE of the row is the lock of crew/people.py · ``lock``.
+
+    It looks first, so a station that never used the module deletes nothing. It does not ask whether the
+    module is on: what was given out while it was on must end too."""
     if not person.is_active and inspect(person).attrs.is_active.history.has_changes():
-        for table in (CrewSession, *PERSONAL_SECRETS):
+        tables = (CrewSession, *PERSONAL_SECRETS)
+        if not connection.scalar(select(or_(*(exists().where(t.person_id == person.id) for t in tables)))):
+            return
+        for table in tables:
             connection.execute(delete(table).where(table.person_id == person.id))
