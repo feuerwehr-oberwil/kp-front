@@ -3428,9 +3428,8 @@ function IncidentWorkspaceView({
       />
   )
 
-  // the overdue Trupps every sheet of this workspace shows above itself (components/DueTrupps):
-  // the live board's, so none while a replay draws the past
-  const overdue = canEditTrupps && !replayActive
+  // the overdue Trupps every sheet of this workspace shows above itself (components/DueTrupps)
+  const overdue = canEditTrupps
     ? { trupps, severities: azAlarm.severities, colors: truppColors(), intervalMin: azIntervalMin, graceSec: azGraceSec, recordContact }
     : null
 

@@ -383,13 +383,13 @@ describe('drafts belong to one state of the Trupp', () => {
 describe('the phone board\'s pinned row and Sicherungstrupp slot', () => {
   afterEach(() => { vi.mocked(useIsPhone).mockReturnValue(false) })
 
-  it('a pinned row just confirmed says «Bestätigt» and takes no second tap', () => {
+  it('a pinned row just confirmed says «Bestätigt» and takes no second tap', async () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     const props = mount({ trupps: [{ ...aktivTrupp(), id: 'o', name: 'Over Otto', lastContactTime: iso(7 * 60_000) }] })
     fireEvent.click(firstBtn(az.newTrupp))
     const pinned = screen.getByRole('region', { name: az.pinnedLabel })
     fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Over Otto` }))
-    const done = within(pinned).getByRole('button', { name: `${az.contactDone}: Over Otto` }) as HTMLButtonElement
+    const done = await within(pinned).findByRole('button', { name: `${az.contactDone}: Over Otto` }) as HTMLButtonElement
     expect(done.disabled).toBe(true)
     fireEvent.click(done)
     expect(props.recordContact).toHaveBeenCalledTimes(1)
@@ -612,14 +612,24 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
     expect(within(row).queryByText('SiTr')).toBeNull()
   })
 
-  it('while held, a confirmed pinned row says «Kontakt ok» — no due wording left beside it', () => {
+  it('while held, a confirmed pinned row says «Kontakt ok» — no due wording left beside it', async () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [{ ...aktivTrupp(), id: 'w', name: 'Warn Wanda', lastContactTime: iso(5.5 * 60_000) }] })
     fireEvent.click(firstBtn(az.newTrupp))
     const pinned = screen.getByRole('region', { name: az.pinnedLabel })
     fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Warn Wanda` }))
-    expect(within(pinned).getByText(az.clockOk)).toBeTruthy()
+    expect(await within(pinned).findByText(az.clockOk)).toBeTruthy()
     expect(within(pinned).queryByText(az.clockWarn)).toBeNull()
+  })
+
+  it('a Notfall stays a Notfall after its «Kontakt»', async () => {
+    mount({ trupps: [{ ...aktivTrupp(), id: 'n', name: 'Not Nora', notfallAt: iso(60_000) }] })
+    fireEvent.click(firstBtn(az.newTrupp))
+    const pinned = screen.getByRole('region', { name: az.pinnedLabel })
+    fireEvent.click(within(pinned).getByRole('button', { name: `${az.actContact}: Not Nora` }))
+    expect(await within(pinned).findByRole('button', { name: `${az.contactDone}: Not Nora` })).toBeTruthy()
+    expect(within(pinned).getByText(az.notfall.title)).toBeTruthy()
+    expect(within(pinned).queryByText(az.clockOk)).toBeNull()
   })
 })
 

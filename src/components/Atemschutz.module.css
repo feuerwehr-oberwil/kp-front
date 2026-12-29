@@ -583,6 +583,10 @@
   .modal { top: 0; left: 0; transform: none; width: 100vw;
     height: 100dvh; max-height: 100dvh; border-radius: 0; overflow: hidden; }
   .modalHead { padding-top: max(var(--sp-4), env(safe-area-inset-top)); }
+  /* the due rows stand above the full-screen form, clear of the notch (13-incident.css · `.due-over`) */
+  .modal:has(> :global(.due-over)) { --due-top: calc(var(--due-h) + max(var(--sp-2), env(safe-area-inset-top)));
+    top: var(--due-top); height: calc(100dvh - var(--due-top)); }
+  .modal:has(> :global(.due-over)) .modalHead { padding-top: var(--sp-4); }
   /* (the footer's safe-area insets are the shared sheet footer's — 15-mobile.css ·
      `.ui-sheet-foot`. The rule that stood here never applied: `.modalFoot`'s own base rule below
      has the same weight and comes later, so its `padding: 10px 20px` won, 26.09.2026.) */
@@ -604,6 +608,8 @@
   /* (+ --vv-pan: the visible band's top once iOS has panned — 13-incident.css · `.is-kb`, 30.09.2026) */
   .modal:global(.is-kb) { top: var(--vv-pan, 0px); transform: none;
     height: calc(100dvh - var(--kb-inset, 0px)); max-height: calc(100dvh - var(--kb-inset, 0px)); }
+  .modal:global(.is-kb):has(> :global(.due-over)) { top: calc(var(--vv-pan, 0px) + var(--due-top));
+    height: calc(100dvh - var(--kb-inset, 0px) - var(--due-top)); }
 }
 /* Gebäude / Modul-6 placement picker */
 /* ⚠️ `height: auto`. It borrows `.modal`, whose 760px is sized for the Trupp FORM — so a picker

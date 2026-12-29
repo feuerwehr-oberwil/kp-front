@@ -1416,9 +1416,8 @@ export function AtemschutzView({
   const gridClass = cx(s.grid, wall && s.wallGrid)
   /* The due clocks stay in view while the form covers the board: at most two rows, the most urgent
    * first, each with a live «Kontakt» (components/DueTrupps). On the phone board they stand in the
-   * bottom sheet's column, on a wider screen over the form's top edge. Not on the handed-over
-   * Tafel's phone board, whose form is full-screen. */
-  const pinnedRows = form && !(compact && lite) ? (
+   * bottom sheet's column, everywhere else over the form's top edge. */
+  const pinnedRows = form && canEdit ? (
     <DueTruppRows floating={!phoneMode} due={phoneIn.filter((t) => sevOf(t.id) >= 1)} trupps={trupps}
       alarmOf={(t) => alarms.get(t.id)!} colors={truppColors} onContact={contactTap} />
   ) : null

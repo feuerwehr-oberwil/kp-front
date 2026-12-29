@@ -40,7 +40,7 @@ interface DueTruppRowsProps {
 }
 
 export function DueTruppRows({ due, trupps, alarmOf, colors, onContact, floating = false }: DueTruppRowsProps) {
-  const [held, setHeld] = useState<{ ids: string[]; done: string[] } | null>(null)
+  const [held, setHeld] = useState<{ ids: string[]; tapped: string[]; done: string[] } | null>(null)
   useEffect(() => {
     if (!held) return
     const h = window.setTimeout(() => setHeld(null), HOLD_MS)
@@ -51,16 +51,16 @@ export function DueTruppRows({ due, trupps, alarmOf, colors, onContact, floating
     : due.slice(0, 2)
   if (!shown.length) return null
   const contact = (id: string) => {
-    // marked at once (a double tap lands in the same frame), taken back when nothing was written
-    setHeld({ ids: shown.map((x) => x.id), done: [...(held?.done ?? []), id] })
-    void onContact(id).then((ok) => {
-      if (!ok) setHeld((h) => (h ? { ...h, done: h.done.filter((x) => x !== id) } : h))
-    })
+    // off at once (a double tap lands in the same frame); «Bestätigt» only once it is written
+    setHeld({ ids: shown.map((x) => x.id), tapped: [...(held?.tapped ?? []), id], done: held?.done ?? [] })
+    void onContact(id).then((ok) => setHeld((h) => h && (ok
+      ? { ...h, done: [...h.done, id] }
+      : { ...h, tapped: h.tapped.filter((x) => x !== id) })))
   }
   return (
     <div className={cx(s.rows, floating && 'due-over')} role="region" aria-label={appConfig.copy.atemschutz.pinnedLabel} data-swipe-ignore="">
       {shown.map((t) => (
-        <DueRow key={t.id} t={t} alarm={alarmOf(t)} color={colors[t.id]} confirmed={!!held?.done.includes(t.id)} onContact={contact} />
+        <DueRow key={t.id} t={t} alarm={alarmOf(t)} color={colors[t.id]} confirmed={!!held?.done.includes(t.id)} waiting={!!held?.tapped.includes(t.id)} onContact={contact} />
       ))}
     </div>
   )
@@ -90,16 +90,18 @@ export function OverdueAbove() {
 
 /** One due Trupp: name, live clock and «Kontakt». Not a button as a whole – opening a card from
  *  here would close the sheet over a half-typed form. */
-function DueRow({ t, alarm, color, confirmed, onContact }: {
+function DueRow({ t, alarm, color, confirmed, waiting, onContact }: {
   t: Trupp; alarm: TruppAlarm; color?: string
   /** confirmed a moment ago on this sheet – the button says so and takes no second tap */
   confirmed: boolean
+  /** tapped: takes no second tap, also while the double-contact question stands */
+  waiting: boolean
   onContact: (id: string) => void
 }) {
   const az = appConfig.copy.atemschutz
-  // Confirmed a moment ago, the row says only that. A pressure alarm is not answered by a Kontakt
-  // and stays.
-  const done = confirmed && alarm.reason !== 'pressure'
+  // Confirmed a moment ago, the row says only that. A Notfall and a pressure alarm are not answered
+  // by a Kontakt and stay.
+  const done = confirmed && alarm.reason !== 'pressure' && alarm.reason !== 'notfall'
   const word = done ? az.clockOk : alarm.reason === 'notfall' ? az.notfall.title : alarm.reason === 'pressure' ? az.clockAlarmPressure : alarm.sev >= 2 ? az.clockOverdue : az.clockWarn
   // «Überfällig» / «Kontakt fällig» are for a screen reader only: the row's red or amber and its
   // «Kontakt» say it. «Alarmdruck», «Notfall» and «Bestätigt» stay: colour can't say those.
@@ -114,7 +116,7 @@ function DueRow({ t, alarm, color, confirmed, onContact }: {
         <span className={s.clock}><ContactClock t={t} /></span>
         <span className={tierOnly ? 'sr-only' : s.state}>{word}</span>
       </span>
-      <button type="button" className={cx(s.kontakt, confirmed && s.kontaktDone)} disabled={confirmed}
+      <button type="button" className={cx(s.kontakt, confirmed && s.kontaktDone)} disabled={waiting}
         // the caret and a phone's keyboard stay in the field somebody is writing in
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onContact(t.id)} aria-label={`${confirmed ? az.contactDone : az.actContact}: ${t.name}`}>
