@@ -251,6 +251,9 @@ const CREW_STATES: { name: string; path?: string; station?: CrewStation; then?: 
   { name: 'crew-home-phone' },
   // the phone does not ring: said on top, with what is missing
   { name: 'crew-home-silent-day-phone', station: { theme: 'day', phone: { state: { checks: { notifications: true, loud: false, battery: false, location: true } } } } },
+  // the member's own switch, and an iPhone that rings only with its sound on
+  { name: 'crew-home-muted-phone', station: { phone: { state: { muted: true } } } },
+  { name: 'crew-home-iphone-phone', station: { phone: { ios: true, state: { checks: { notifications: true, loud: false, battery: true, location: true } } } } },
   { name: 'crew-alarm-phone', station: { alarms: [crewAlarm()], phone: { alarms: [onPhone(crewAlarm())] } } },
   { name: 'crew-alarm-day-phone', station: { theme: 'day', alarms: [crewAlarm()] } },
   // the names of who comes are an officer's; the crew sees counts and a larger map

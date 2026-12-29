@@ -35,7 +35,7 @@ so this file – not the log – is the record of what shipped up to that point.
 - **Members of the brigade on their own phone (off by default, `crew.enabled`).** A member signs in with a
   personal link that works once; the station's own mail service can send it. «Meine Seite» shows an alarm with two
   large answer buttons, who comes, their availability with planned absences, the next Termine (also in their own
-  calendar program), messages with polls, and a check of whether this phone rings. The program that sends the alarms
+  calendar program), messages with polls, a check of whether this phone rings, and a switch that turns its alarms off. The program that sends the alarms
   reads the phones and groups with its own key. The names of who comes go to officers only, and a member never gets an
   operator right. In the Verwaltung, Leute › Telefone lists whose phone rings, invites members and ends a lost phone;
   «Mannschaft alarmieren» in the menu rings groups or people by hand and shows who comes. [`docs/crew.md`](docs/crew.md).

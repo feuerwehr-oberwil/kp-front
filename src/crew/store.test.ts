@@ -15,7 +15,7 @@ const alarm = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
 const me = { person: { id: 'p', name: 'Muster Eva' } } as Me
 const station = (more: Partial<CrewApi> = {}) => ({ me: async () => me, alarms: async () => [alarm()], signIn: async () => undefined, signOut: async () => undefined, ...more }) as unknown as CrewApi
 const unreached = async () => { throw new ApiError(0, '') }
-const PHONE: CrewPhoneState = { deviceId: 'd', registered: true, checks: { notifications: true, loud: true, battery: true, location: true }, sound: 'pager', area: { on: false, inside: null }, waiting: 0 }
+const PHONE: CrewPhoneState = { deviceId: 'd', registered: true, checks: { notifications: true, loud: true, battery: true, location: true }, sound: 'pager', area: { on: false, inside: null }, waiting: 0, muted: false }
 const received: CrewPhoneAlarm = { id: 'a', rev: 1, kind: 'alarm', title: 'Brand', address: '', text: '', group: '', lat: null, lng: null, received_at: serverNowIso(), rang: true }
 
 function phonePart(more: Partial<CrewPhonePlugin> = {}) {

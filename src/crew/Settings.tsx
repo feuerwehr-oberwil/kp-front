@@ -6,13 +6,14 @@ import { OnOff } from '../components/Segmented'
 import { crewText } from '../config/copy/crew'
 import { cx } from '../lib/cx'
 import { Icon } from '../lib/icons'
-import type { CrewCheck, CrewPhonePlugin } from '../lib/native/crewPhone'
+import { onIphone, type CrewCheck, type CrewPhonePlugin } from '../lib/native/crewPhone'
 import { confirmDialog, toast } from '../lib/ui'
 import { useFetched } from '../lib/useFetched'
 import { turnAreaOff, turnAreaOn } from './areaSwitch'
 import { attempt, useCrew } from './context'
 import { CrewPage } from './CrewPage'
 import { readArea } from './myArea'
+import { setMuted } from './mute'
 import { CHECKS } from './phoneReady'
 import { TestAlarm } from './TestAlarm'
 import s from './Crew.module.css'
@@ -29,7 +30,8 @@ export function SettingsScreen({ onBack, onArea }: { onBack: () => void; onArea:
       {phone && state.phone && (
         <>
           <PhoneChecks />
-          <ListGroup label={crewText().test.title}><div className={s.pad}><TestAlarm phone={state.phone} /></div></ListGroup>
+          {/* a phone that is switched off gets no test alarm either */}
+          {!state.phone.muted && <ListGroup label={crewText().test.title}><div className={s.pad}><TestAlarm phone={state.phone} /></div></ListGroup>}
           <Sounds phone={phone} chosen={state.phone.sound} />
           <AreaSetting onEdit={onArea} />
         </>
@@ -41,13 +43,18 @@ export function SettingsScreen({ onBack, onArea }: { onBack: () => void; onArea:
 }
 
 function PhoneChecks() {
-  const { state, store, phone } = useCrew()
+  const crew = useCrew()
+  const { state, store, phone } = crew
   const C = crewText()
+  const muted = !!state.phone?.muted
   const ask = (what: CrewCheck) => attempt(async () => { if (phone) store.setPhone(await phone.ask({ what })) })
   return (
     <ListGroup label={C.settings.phone}>
+      <ListRow lead={<Icon id={muted ? 'bell-off' : 'bell'} />} title={C.settings.ring} sub={muted ? C.settings.ringIsOff : undefined}
+        end={<OnOff ariaLabel={C.settings.ring} value={!muted} onChange={(on) => void setMuted(crew, !on)} />} />
       {CHECKS.map(({ id, icon }) => {
         const ok = state.phone?.checks[id]
+        if (id === 'loud' && !ok && onIphone()) return <ListRow key={id} lead={<Icon id={icon} />} title={C.setup.steps[id].title} sub={C.phone.withSoundTitle} end={<span className={s.warn}>{C.phone.withSound}</span>} />
         return <ListRow key={id} lead={<Icon id={icon} />} title={C.setup.steps[id].title} end={<span className={cx(ok ? s.good : s.bad)}>{ok ? C.settings.ok : C.settings.missing}</span>} onClick={ok ? undefined : () => void ask(id)} />
       })}
     </ListGroup>
