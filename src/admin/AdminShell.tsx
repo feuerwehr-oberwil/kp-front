@@ -95,7 +95,10 @@ export function AdminShell() {
   const appName = getDeploymentConfig().identity?.appName ?? 'KP Front'
   // Local route state; stable paths and popstate give every page refresh/Back support. Navigation
   // changes only the page: the one ConfigProvider stays mounted, preserving its draft and guards.
-  const [section, setSection] = useState<SectionId>(initialSection)
+  const [asked, setSection] = useState<SectionId>(initialSection)
+  // the crew module's page only where the module is on (docs/crew.md), also for its bare address
+  const crewOn = !!getDeploymentConfig().crew?.enabled
+  const section = asked === 'telefone' && !crewOn ? 'mannschaft' : asked
   const mainRef = useRef<HTMLElement>(null)
   // Mobile drawer open state — desktop ignores this (sidebar is always shown).
   const [navOpen, setNavOpen] = useState(false)
@@ -128,8 +131,7 @@ export function AdminShell() {
 
   const activeCopy = navCopy(section)
   const area = adminAreaOf(section)
-  // the crew module's page only where the module is on (docs/crew.md)
-  const tabs = area.entries.filter((id) => id !== 'telefone' || getDeploymentConfig().crew?.enabled)
+  const tabs = area.entries.filter((id) => id !== 'telefone' || crewOn)
   const isConfig = CONFIG_SECTIONS.has(section)
 
   const select = (id: SectionId, hash = '') => {

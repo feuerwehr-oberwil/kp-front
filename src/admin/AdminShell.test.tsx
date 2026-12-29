@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { apiGet, apiPut, prefs, savePrefs } = vi.hoisted(() => ({
+const { apiGet, apiPut, prefs, savePrefs, station } = vi.hoisted(() => ({
+  station: {} as { crew?: { enabled: boolean } },
   apiGet: vi.fn(), apiPut: vi.fn(), prefs: { adminSection: '' }, savePrefs: vi.fn(),
 }))
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ logout: vi.fn() }) }))
@@ -11,7 +12,7 @@ vi.mock('../lib/api', async (original) => ({ ...await original<typeof import('..
 // Branding refresh after a successful save is independent of the shared-draft lifetime.
 vi.mock('../lib/deploymentConfig', async (original) => ({
   ...await original<typeof import('../lib/deploymentConfig')>(),
-  loadDeploymentConfig: vi.fn(async () => ({})), applyDeploymentBranding: vi.fn(),
+  loadDeploymentConfig: vi.fn(async () => ({})), applyDeploymentBranding: vi.fn(), getDeploymentConfig: () => station,
 }))
 vi.mock('./StatusView', () => ({ StatusView: () => <p>status page</p> }))
 vi.mock('./SettingsFileView', () => ({ SettingsFileView: () => <p>all settings</p> }))
@@ -19,6 +20,7 @@ vi.mock('./RosterView', async () => {
   const { Select } = await import('./ui')
   return { RosterView: () => <><p>personnel page</p><Select value="sdt" onChange={() => {}} ariaLabel="Rang" options={[{ value: 'sdt', label: 'Sdt' }, { value: 'kpl', label: 'Kpl' }]} /></> }
 })
+vi.mock('./CrewView', () => ({ CrewView: () => <p>phones page</p> }))
 vi.mock('./MembersView', () => ({ MembersView: () => <p>accounts page</p> }))
 vi.mock('./ConfigSections', async () => {
   const { useConfig } = await import('./ConfigContext')
@@ -37,6 +39,7 @@ const C = appConfig.copy.admin
 beforeEach(() => {
   vi.clearAllMocks()
   prefs.adminSection = ''
+  delete station.crew
   window.history.replaceState(null, '', '/admin')
   apiGet.mockResolvedValue({ identity: { appName: 'Station' }, version: 'v1' })
   apiPut.mockResolvedValue({ identity: { appName: 'Changed station' }, version: 'v2' })
@@ -81,6 +84,18 @@ describe('admin shell navigation', () => {
     act(() => go('/admin/station/identitaet'))
     expect(screen.getByText('Changed station')).toBeTruthy()
     expect(apiGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('has the page of the phones only while the crew module is on', async () => {
+    window.history.replaceState(null, '', '/admin/leute/telefone')
+    await mount()
+    expect(screen.queryByRole('link', { name: C.nav.telefone.label })).toBeNull()
+    expect(screen.getByText('personnel page')).toBeTruthy()
+    cleanup()
+    station.crew = { enabled: true }
+    await mount()
+    expect(screen.getByRole('link', { name: C.nav.telefone.label })).toBeTruthy()
+    expect(screen.getByText('phones page')).toBeTruthy()
   })
 
   it('opens an area on its first page and offers its other pages as tabs', async () => {

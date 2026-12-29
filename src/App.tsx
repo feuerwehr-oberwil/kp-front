@@ -843,8 +843,6 @@ function IncidentApp() {
       (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'fail' }),
     ),
   }] : []
-  /** «Mannschaft alarmieren» (docs/crew.md) */
-  const canRing = isEditor && !linkScoped && !!getDeploymentConfig().crew?.enabled
   // What the open Einsatz's workspace is handed, steady (perf sweep 2, KP phone 29.11.2026):
   // IncidentWorkspace is `memo`, so an App render that changes nothing it shows renders none of it
   // – above all the 30 s list watch after every one of its own saves (~290 components on the Karte
@@ -863,7 +861,7 @@ function IncidentApp() {
     onOpenHistory: () => setOverlay('history'),
     onOpenObjectVisits: objectVisitsConfig().enabled && !linkScoped ? enterObjectVisits : undefined,
     onOpenInventory: linkScoped ? undefined : () => setOverlay('inventory'),
-    onRing: canRing ? () => setOverlay('ring') : undefined,
+    onRing: linkScoped ? undefined : () => setOverlay('ring'),
     // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
     // which stays open behind it — never for a link session (docs/karte-objekte.md)
     onOpenKarte: linkScoped ? undefined : enterKarte,
@@ -967,7 +965,7 @@ function IncidentApp() {
     onCreate: openCreate,
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
     onInventory: () => setOverlay('inventory'),
-    onRing: canRing ? () => setOverlay('ring') : undefined,
+    onRing: linkScoped ? undefined : () => setOverlay('ring'),
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
     onInstall: !isStandalone() && installOffered(getInstallPlatform()) ? () => setLandingSheet('install') : undefined,

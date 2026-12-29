@@ -8,7 +8,7 @@ import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 
 // the station's config as lib/lernen reads it – `{}` is a station that set nothing
-const station = vi.hoisted(() => ({ cfg: {} as { identity?: { clipsUrl?: string } } }))
+const station = vi.hoisted(() => ({ cfg: {} as { identity?: { clipsUrl?: string }; crew?: { enabled: boolean } } }))
 vi.mock('../../lib/deploymentConfig', async (orig) => ({
   ...(await orig<typeof import('../../lib/deploymentConfig')>()),
   getDeploymentConfig: () => station.cfg,
@@ -45,6 +45,19 @@ const cs = appConfig.copy.incidentSwitcher
 const ci = appConfig.copy.intake
 
 describe('AppMenuRows · home (no card)', () => {
+  it('rings the crew only for an editor, and only while the crew module is on', () => {
+    const row = () => screen.queryByRole('button', { name: cs.ring })
+    renderHome({ onRing: () => {} })
+    expect(row()).toBeNull()
+    cleanup()
+    station.cfg = { crew: { enabled: true } }
+    renderHome({ onRing: () => {}, isEditor: false })
+    expect(row()).toBeNull()
+    cleanup()
+    renderHome({ onRing: () => {} })
+    expect(row()).toBeTruthy()
+  })
+
   it('says in one quiet line that nothing is open, then the doors', () => {
     renderHome({ onLogout: () => {} })
     expect(screen.getByText(cs.incidents)).toBeTruthy()

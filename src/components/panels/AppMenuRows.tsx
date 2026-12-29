@@ -126,7 +126,8 @@ export function AppMenuRows({
   /** «Geräte» — absent for an Einsatz-Link session; the row draws itself only where the station has
    *  tool lists (lib/inventory) */
   onInventory?: () => void
-  /** «Mannschaft alarmieren» (crew/RingSheet) — editors of a station with the crew module only */
+  /** «Mannschaft alarmieren» (crew/RingSheet) — absent for an Einsatz-Link session; the row draws
+   *  itself only for editors of a station with the crew module */
   onRing?: () => void
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
@@ -261,7 +262,7 @@ export function AppMenuRows({
             </button>
           )}
           {isEditor && onCreate && <button type="button" className="ip-menu-act" onClick={onCreate}><Icon id="plus" /><ActLabel>{ci.titleNew}</ActLabel></button>}
-          {onRing && <button type="button" className="ip-menu-act" onClick={onRing}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
+          {isEditor && onRing && getDeploymentConfig().crew?.enabled && <button type="button" className="ip-menu-act" onClick={onRing}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
         </div>
       )}
       {/* «App»: device + installation, not an Einsatz. It always has rows — Hilfe is
