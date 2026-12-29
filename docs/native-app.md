@@ -169,10 +169,14 @@ Web Push also shows only **Neuer Einsatz** for a dispatch. Open KP Front to read
 
 New dispatches and test alarms use the high-importance **Alarm** channel with vibration and public lock-screen notifications. Its original tone, `res/raw/kp_alarm.wav`, is three synthesized sine pulses at 660, 880 and 1100 Hz, recorded as mono PCM at 22050 Hz. The recording contains no third-party samples and is distributed under the repository license. Other pushes, including Atemschutz and reminders, use **Hinweise** at default importance. Android controls lock-screen display and Do Not Disturb.
 
-Each station deploying the open-source app needs its own Firebase project and matching Android client configuration.
-The station keeps the sender's service-account key on its backend.
-A distribution using a shared push relay can replace the sender at `app.fcm.send`.
-For iOS, register the future iOS client in the same project and provision APNs separately.
+**Whose app gets push.** A phone app takes push only from the Google (Firebase) project and the Apple account that it was
+built with. The backend that sends needs the key of that same account. So the app from the stores gets push only
+from the station that owns its accounts. It runs at every other station too, but without push.
+
+Another station that wants push in the phone app needs its own build: its own app id, Firebase project and Apple
+account, with the sender's key on its own backend. This holds until a shared push service exists; `app.fcm.send` is the
+place where such a sender would go in. Web Push in the browser needs none of this.
+For the iPhone, register the iOS client in the same Firebase project and provision APNs separately.
 
 ## Offline and shared files
 

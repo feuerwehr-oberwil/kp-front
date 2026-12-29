@@ -152,6 +152,10 @@ FIELDS: tuple[CredentialField, ...] = (
     CredentialField("divera_access_key", "divera", True, "Divera Accesskey"),
     CredentialField("divera_personnel_access_key", "divera", True, "Divera Accesskey (Personal)"),
     CredentialField("divera_webhook_secret", "divera", True, "Divera Webhook-Secret"),
+    # --- KP Alarm (app/alarm_server) ----------------------------------------------------
+    # The address is readable for the same reason as Traccar's below. The key can ring phones.
+    CredentialField("alarm_server_url", "alarm_server", False, "Adresse von KP Alarm"),
+    CredentialField("alarm_server_key", "alarm_server", True, "Schlüssel für KP Alarm"),
     # --- Traccar ----------------------------------------------------------------------
     # The URL is readable: it is a hostname, the admin System card already prints it, and an
     # operator who cannot see which server is configured cannot tell a typo from an outage.
@@ -606,6 +610,13 @@ def validate(name: str, value: str) -> str:
         v = _require_url(name, v, https_only=False, message="Die STT-Adresse muss mit https:// beginnen.")
         if v.endswith("/v1"):
             raise CredentialRefusedError("Ohne «/v1» am Ende – das hängt die App selber an.")
+    if name == "alarm_server_url":
+        # Without a path: the app adds its own.
+        v = _require_url(
+            name, v, https_only=False, message="Die Adresse von KP Alarm muss mit https:// beginnen."
+        ).rstrip("/")
+        if v.count("/") > 2:
+            raise CredentialRefusedError("Nur die Adresse, ohne Pfad (z. B. https://alarm.example.ch).")
     if name == "healthcheck_ping_url":
         v = _require_url(name, v, https_only=False, message="Die Ping-Adresse muss mit https:// beginnen.")
     if name in ("roster_snapshot_source", "station_index_source"):

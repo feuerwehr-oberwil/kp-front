@@ -265,6 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Dossier, p. ex. Plans d’intervention',
       },
       vehicles: { title: 'Localisation des véhicules', none: 'Pas de localisation', noneDetail: 'La carte ne montre aucun véhicule.' },
+      alarmServer: { shadow: 'mode d’essai', silent: 'Aucun téléphone ne sonne.', off: 'désactivé', unreachable: 'pas de réponse', key: 'clé refusée', wrong_server: 'mauvaise adresse', refused: 'pas de réponse' },
       plain: {
         push: { title: 'Notifications', on: 'Push', off: 'Pas de push', onDetail: 'Les appareils reçoivent alarmes et avis.', offDetail: 'Les appareils restent muets quand l’app est fermée.' },
         print: { title: 'Impression du rapport', on: 'Imprimante de la caserne', off: 'Pas d’imprimante', onDetail: 'Les rapports vont à l’imprimante de la caserne.', offDetail: 'Les rapports s’enregistrent en PDF.' },
@@ -273,6 +274,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         login: { title: 'Connexion', on: 'Microsoft et PIN', off: 'PIN seulement', onDetail: 'Les comptes autorisés se connectent avec Microsoft.', offDetail: 'Tout le monde se connecte avec son PIN.' },
         speech: { title: 'Notes vocales', on: 'Reconnaissance vocale', off: 'Son seulement', onDetail: 'Les notes vocales deviennent du texte.', offDetail: 'Les notes vocales restent des enregistrements.' },
         basemap: { title: 'Carte de base', on: 'CARTO avec clé', off: 'CARTO sans clé', onDetail: 'La carte passe par votre propre compte.', offDetail: 'La carte passe par l’accès libre.' },
+        alarmServer: { title: 'Alarmer les sapeurs', on: 'KP Alarm', off: 'Sans KP Alarm', onDetail: 'L’intervention montre qui vient ; l’alarme manuelle est possible.', offDetail: 'Divera annonce qui vient.' },
         visits: { title: 'Visites d’objets', on: 'Organisateur connecté', off: 'Pas d’organisateur', onDetail: 'Un autre système lit les visites et écrit des listes.', offDetail: 'Les visites sont planifiées ici seulement.' },
       },
       agents: {

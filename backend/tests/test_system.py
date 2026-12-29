@@ -57,6 +57,7 @@ async def test_system_shape_as_admin(client, editor, admin_login):
     integ = body["integrations"]
     assert set(integ) == {
         "diveraConfigured",
+        "alarmServerConfigured",
         "traccarConfigured",
         "sttConfigured",
         "cartoBasemapKey",

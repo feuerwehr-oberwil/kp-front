@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import audit, connector_state
+from .. import alarm_server, audit, connector_state
 from .. import divera as divera_svc
 from ..alarms import free_pool_row_or_holder, geocode_alarm, is_demo_deployment, lock_alarm_opening
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, EditorOrAdmin
@@ -85,11 +85,21 @@ async def responses(incident_id: uuid.UUID, _user: CurrentRecordWriter, db: Asyn
     read the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.
     The answers never enter the workspace, an export or a Rapport, and are cleared after the
     Einsatz (divera · prune_responses). A Divera answer is not presence.
+
+    With KP Alarm connected (app/alarm_server) its answers come first (``source: alarm_server``, with
+    ``counts.open``, ``groups`` and ``next_group``); Divera's stand where it has no live, open alarm for
+    this Einsatz. ``unreachable``: it did not answer, so what is shown can lack its answers.
     """
     inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         return {"available": False, "reason": "closed"}
-    return await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))
+    await load_credentials(db)
+    if not alarm_server.configured():
+        return await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))
+    found, failed = await alarm_server.incident_answers(db, inc)
+    return (found or await divera_svc.incident_answers(db, incident_id, datetime.now(UTC))) | (
+        {"unreachable": True} if failed else {}
+    )
 
 
 @router.get("/pool", response_model=list[DiveraEmergencyOut])

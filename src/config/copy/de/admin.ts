@@ -318,6 +318,7 @@ export const adminCopy = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Ordner, z. B. Einsatzpläne',
       },
       vehicles: { title: 'Fahrzeugortung', none: 'Keine Ortung', noneDetail: 'Die Karte zeigt keine Fahrzeuge.' },
+      alarmServer: { shadow: 'Probebetrieb', silent: 'Kein Telefon klingelt.', off: 'ausgeschaltet', unreachable: 'keine Antwort', key: 'Schlüssel abgelehnt', wrong_server: 'falsche Adresse', refused: 'keine Antwort' },
       plain: {
         push: { title: 'Meldungen', on: 'Push', off: 'Kein Push', onDetail: 'Geräte erhalten Alarme und Hinweise.', offDetail: 'Geräte melden sich nicht, wenn die App zu ist.' },
         print: { title: 'Rapport-Druck', on: 'Stationsdrucker', off: 'Kein Drucker', onDetail: 'Rapporte gehen an den Drucker im Magazin.', offDetail: 'Rapporte lassen sich als PDF sichern.' },
@@ -326,6 +327,7 @@ export const adminCopy = {
         login: { title: 'Anmeldung', on: 'Microsoft und PIN', off: 'Nur PIN', onDetail: 'Zugelassene Konten melden sich mit Microsoft an.', offDetail: 'Alle melden sich mit ihrer PIN an.' },
         speech: { title: 'Sprachnotizen', on: 'Spracherkennung', off: 'Nur Ton', onDetail: 'Sprachnotizen werden zu Text.', offDetail: 'Sprachnotizen bleiben Aufnahmen.' },
         basemap: { title: 'Basiskarte', on: 'CARTO mit Schlüssel', off: 'CARTO ohne Schlüssel', onDetail: 'Die Karte läuft über das eigene Konto.', offDetail: 'Die Karte läuft über den freien Zugang.' },
+        alarmServer: { title: 'Mannschaft alarmieren', on: 'KP Alarm', off: 'Ohne KP Alarm', onDetail: 'Wer kommt, steht im Einsatz; alarmieren geht von Hand.', offDetail: 'Wer kommt, meldet Divera.' },
         visits: { title: 'Objektbesuche', on: 'Organisator verbunden', off: 'Kein Organisator', onDetail: 'Ein fremdes System liest Besuche und schreibt Listen.', offDetail: 'Besuche werden nur hier geplant.' },
       },
       agents: {

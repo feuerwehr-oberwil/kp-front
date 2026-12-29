@@ -730,6 +730,7 @@ def _register_optional_routers() -> None:
         ("app.api.presentation", "router"),
         ("app.api.media", "router"),
         ("app.api.divera", "router"),
+        ("app.api.alarm_server", "router"),
         ("app.api.alarms", "router"),
         ("app.api.firehub", "router"),
         ("app.api.capture", "router"),

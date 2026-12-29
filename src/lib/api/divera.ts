@@ -39,7 +39,14 @@ export interface DiveraResponses {
   coming?: string[]
   not_coming?: string[]
   /** every answer, unknown people included */
-  counts?: { coming: number; not_coming: number; unmapped: number }
+  counts?: { coming: number; not_coming: number; unmapped: number; open?: number }
+  /** KP Alarm answered instead of Divera (docs/alarm-server.md) */
+  source?: 'alarm_server'
+  /** its alarm groups, and the key of the one to call next */
+  groups?: { key: string; name: string; available: number; total: number; alarmed: boolean }[]
+  next_group?: string | null
+  /** KP Alarm is connected and did not answer: these are Divera's answers */
+  unreachable?: boolean
 }
 /** The stored Divera Rückmeldungen of one Einsatz (editor-only). READ-ONLY: the server's own
  *  poll keeps them; this never makes the server call Divera. */

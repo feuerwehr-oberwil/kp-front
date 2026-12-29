@@ -32,6 +32,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Added
 
+- **KP Alarm can say who comes, and ring the crew by hand.** A station with its own alarm server enters its address
+  and key under Verbindungen. «Anrückend» then shows the answers of KP Alarm with the alarm groups and the one to
+  call next, and the menu gets «Mannschaft alarmieren». Off until both are set ([`docs/alarm-server.md`](docs/alarm-server.md)).
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
   set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
 - **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,

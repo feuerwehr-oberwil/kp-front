@@ -1,8 +1,8 @@
-// The Anwesenheit's «Anrückend» block, as data: who answered the Divera alarm «kommt» / «kommt
+// The Anwesenheit's «Anrückend» block, as data: who answered the alarm (Divera, or KP Alarm in its place) «kommt» / «kommt
 // nicht» (that one a count only), laid over the Mannschaft and over who is already here. Yes / no and names only (owner,
 // 09.10.2026: «just yes/no is enough») — no answer time, no status words, no notes.
 //
-// ⚠️ A Divera answer is NEVER presence. This module only sorts the answers into what the block
+// ⚠️ An answer is NEVER presence. This module only sorts the answers into what the block
 // shows; somebody is anwesend once a person on the scene taps «da», which is the ordinary
 // attendance write (useAttendanceActions · markPresent) and nothing here.
 import type { AttendanceState, Person } from '../types'
@@ -11,7 +11,7 @@ import { rankOrder } from './rank'
 
 export interface Anrueckend {
   /** every answer, whoever gave it — the head line («9 kommen · 2 kommen nicht») */
-  counts: { coming: number; notComing: number }
+  counts: { coming: number; notComing: number; open: number }
   /** answered and already recorded here (anwesend, or here and gone again) */
   here: number
   /** said they come, not recorded yet — the way the crew list below sorts them. «kommt nicht»
@@ -19,6 +19,11 @@ export interface Anrueckend {
   coming: Person[]
   /** answers from somebody this device's roster does not know — only ever a number */
   unmapped: number
+  fromAlarmServer: boolean
+  groups: NonNullable<DiveraResponses['groups']>
+  /** key of the group to call next */
+  nextGroup: string | null
+  unreachable: boolean
 }
 
 const byRankThenName = (a: Person, b: Person) =>
@@ -54,7 +59,12 @@ export function buildAnrueckend(
     counts: {
       coming: resp.counts?.coming ?? (resp.coming?.length ?? 0),
       notComing: resp.counts?.not_coming ?? (resp.not_coming?.length ?? 0),
+      open: resp.counts?.open ?? 0,
     },
     here, unmapped, coming,
+    fromAlarmServer: resp.source === 'alarm_server',
+    groups: resp.groups ?? [],
+    nextGroup: resp.next_group ?? null,
+    unreachable: !!resp.unreachable,
   }
 }

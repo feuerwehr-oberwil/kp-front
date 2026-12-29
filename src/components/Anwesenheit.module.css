@@ -365,4 +365,9 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
 .anrWho { grid-area: who; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .anrWho > svg { width: 14px; height: 14px; flex: none; }
 .anrDa { grid-area: da; min-height: var(--tap); }
+/* an alarm group; `.anrCalled` = it was alarmed */
+.anrGroup { min-height: var(--tap); }
+.anrGroup svg { color: var(--ink-dim); }
+.anrCalled svg { color: var(--red-strong); }
+.anrNext { color: var(--ink); }
 .anrFoot { margin-top: 2px; }   /* places THE hint (`.ip-hint`; it was 11px --ink-faint, 15.11.2026) */

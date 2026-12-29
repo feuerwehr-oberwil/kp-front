@@ -1499,6 +1499,10 @@ export interface paths {
          *     read the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.
          *     The answers never enter the workspace, an export or a Rapport, and are cleared after the
          *     Einsatz (divera · prune_responses). A Divera answer is not presence.
+         *
+         *     With KP Alarm connected (app/alarm_server) its answers come first (``source: alarm_server``, with
+         *     ``counts.open``, ``groups`` and ``next_group``); Divera's stand where it has no live, open alarm for
+         *     this Einsatz. ``unreachable``: it did not answer, so what is shown can lack its answers.
          */
         get: operations["responses_api_divera_responses__incident_id__get"];
         put?: never;
@@ -1620,6 +1624,67 @@ export interface paths {
         post?: never;
         /** Archive */
         delete: operations["archive_api_divera_pool__divera_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alarm-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State
+         * @description How the alarm server runs now, and the groups it can ring. Asked live: it is also the check of the
+         *     address and the key.
+         */
+        get: operations["state_api_alarm_server_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alarm-server/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispatch
+         * @description Ring groups or people by hand. ⚠️ It rings real phones; a staging copy and the demo refuse.
+         */
+        post: operations["dispatch_api_alarm_server_dispatch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alarm-server/alarms/{alarm_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Answers
+         * @description Who comes to one alarm, for the page that has just sent it.
+         */
+        get: operations["answers_api_alarm_server_alarms__alarm_id__answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5011,6 +5076,25 @@ export interface components {
             /** Last Used At */
             last_used_at?: string | null;
         };
+        /** AlarmAnswers */
+        AlarmAnswers: {
+            counts: components["schemas"]["Counts"];
+            /** People */
+            people: components["schemas"]["AlarmAnswersPerson"][] | null;
+        };
+        /** AlarmAnswersPerson */
+        AlarmAnswersPerson: {
+            /** Person Id */
+            person_id: string;
+            /** Name */
+            name: string;
+            /** Answer */
+            answer: string | null;
+            /** Received */
+            received: boolean;
+            /** Rang */
+            rang: boolean;
+        };
         /**
          * AlarmGroup
          * @description One station alarm group for the Alarmierungs-/Ausrückzeiten grid. `id` must match
@@ -5175,6 +5259,63 @@ export interface components {
              */
             kp_rueck_word_bounded?: string[];
         };
+        /** AlarmOrder */
+        AlarmOrder: {
+            /** Incident Id */
+            incident_id?: string | null;
+            /** External Ref */
+            external_ref: string;
+            /**
+             * Expected Mode
+             * @enum {string}
+             */
+            expected_mode: "off" | "shadow" | "live";
+            /** Title */
+            title: string;
+            /**
+             * Address
+             * @default
+             */
+            address?: string;
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Group Keys */
+            group_keys?: string[];
+            /** Personnel Ids */
+            personnel_ids?: string[];
+        };
+        /** AlarmOrdered */
+        AlarmOrdered: {
+            /** Alarm Id */
+            alarm_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "shadow" | "live";
+            /** Phones */
+            phones: number;
+            /** Without Phone */
+            without_phone: number;
+            /** Not On List */
+            not_on_list: number;
+            /** Unlinked */
+            unlinked: number;
+            /** Repeated */
+            repeated: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "all" | "partial" | "none";
+        };
         /** AlarmOut */
         AlarmOut: {
             /**
@@ -5184,6 +5325,17 @@ export interface components {
             incident_id: string;
             /** Created */
             created: boolean;
+        };
+        /** AlarmServerState */
+        AlarmServerState: {
+            /** Configured */
+            configured: boolean;
+            /** Mode */
+            mode?: ("off" | "shadow" | "live") | null;
+            /** Problem */
+            problem?: ("unreachable" | "key" | "wrong_server" | "refused") | null;
+            /** Groups */
+            groups?: components["schemas"]["Group"][];
         };
         /**
          * AlarmUpdateAccept
@@ -5881,6 +6033,11 @@ export interface components {
              */
             traccarConfigured?: boolean;
             /**
+             * Alarmserverconfigured
+             * @default false
+             */
+            alarmServerConfigured?: boolean;
+            /**
              * Sttconfigured
              * @default false
              */
@@ -5920,6 +6077,24 @@ export interface components {
             changedSections?: string[];
             /** Version */
             version?: string | null;
+        };
+        /** Counts */
+        Counts: {
+            /**
+             * Coming
+             * @default 0
+             */
+            coming?: number;
+            /**
+             * Not Coming
+             * @default 0
+             */
+            not_coming?: number;
+            /**
+             * Open
+             * @default 0
+             */
+            open?: number;
         };
         /** CredentialAuditEntry */
         CredentialAuditEntry: {
@@ -6619,6 +6794,29 @@ export interface components {
             lngLat: components["schemas"]["app__api__plan_scales__LngLat"];
             /** Kind */
             kind?: ("gesetzt" | "korrigiert" | "auto") | null;
+        };
+        /** Group */
+        Group: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Short */
+            short?: string | null;
+            /**
+             * Kind
+             * @default alarm
+             */
+            kind?: string;
+            /**
+             * People
+             * @default 0
+             */
+            people?: number;
+            /** Phones */
+            phones?: number | null;
+            /** Without Phone */
+            without_phone?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -13431,6 +13629,106 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_api_alarm_server_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmServerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispatch_api_alarm_server_dispatch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlarmOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmOrdered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answers_api_alarm_server_alarms__alarm_id__answers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alarm_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmAnswers"];
                 };
             };
             /** @description Validation Error */

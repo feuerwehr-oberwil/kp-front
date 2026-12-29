@@ -7,6 +7,10 @@ import { helpCopy as deHelp } from './de/help'
 import { helpCopy as enHelp } from './en/help'
 import { helpCopy as frHelp } from './fr/help'
 import { helpCopy as itHelp } from './it/help'
+import { ringCopy as deRing } from './de/ring'
+import { ringCopy as enRing } from './en/ring'
+import { ringCopy as frRing } from './fr/ring'
+import { ringCopy as itRing } from './it/ring'
 import { adminCopy as deAdmin } from './de/admin'
 import { adminCopy as enAdmin } from './en/admin'
 import { adminCopy as frAdmin } from './fr/admin'
@@ -103,11 +107,11 @@ function compare(base: Any, over: Any | undefined, path: string, out: Findings):
 }
 
 describe('every locale is fully in sync with the German base', () => {
-  // the parts (./admin.ts, ./help.ts) are held to the same contract as the field catalogue
+  // the parts (./admin.ts, ./help.ts, ./ring.ts) are held to the same contract as the field catalogue
   for (const [name, overlay] of [
-    ['en', { ...en, ...enHelp, ...enAdmin }], ['fr', { ...fr, ...frHelp, ...frAdmin }], ['it', { ...itLoc, ...itHelp, ...itAdmin }],
+    ['en', { ...en, ...enHelp, ...enAdmin, ...enRing }], ['fr', { ...fr, ...frHelp, ...frAdmin, ...frRing }], ['it', { ...itLoc, ...itHelp, ...itAdmin, ...itRing }],
   ] as const) {
-    const found = compare({ ...de, ...deHelp, ...deAdmin } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
+    const found = compare({ ...de, ...deHelp, ...deAdmin, ...deRing } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
     // the messages name the offenders — a bare «expected 12 to be 0» would send you hunting
     it(`${name} leaves nothing to fall back to German`, () => {
       expect(found.missing).toEqual([])

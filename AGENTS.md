@@ -115,7 +115,7 @@ rules that break silently.
   - operational state in IndexedDB, «saved» means every queue acknowledged, records append-only,
     the server observes. What reaches the Verlauf: [`docs/verlauf-coverage.md`](docs/verlauf-coverage.md).
 - **Divera answers / presence** → [`docs/divera-connector.md`](docs/divera-connector.md) › Rückmeldungen
-  (⚠️ an answer is never presence).
+  (⚠️ an answer is never presence). KP Alarm in its place, alarm by hand → [`docs/alarm-server.md`](docs/alarm-server.md).
 - **Timers, alerts, push** → `src/lib/alarm.ts` header and `backend/app/push.py`.
 - **A setting, station data, geodata, coordinates** → [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md):
   device pref vs station doctrine (`/admin` only) vs per-incident; station data is never bundled;

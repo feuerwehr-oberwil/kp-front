@@ -57,6 +57,25 @@ describe('«Anrückend» — the Divera answers above the crew list', () => {
     expect(container.innerHTML).toBe('')
   })
 
+  it('names KP Alarm as the source, who has not answered, and the group to call next', () => {
+    const group = { available: 4, total: 9 }
+    mount({ initial: { ...FIXTURE, source: 'alarm_server', counts: { ...FIXTURE.counts!, open: 3 }, next_group: 'g2', groups: [
+      { key: 'g1', name: 'Gruppe 1', alarmed: true, ...group }, { key: 'g2', name: 'Gruppe 2', alarmed: false, ...group }, { key: 'g3', name: 'Gruppe 3', alarmed: false, ...group },
+    ] } })
+    const R = appConfig.copy.anrueckend
+    const head = screen.getByRole('button', { expanded: true }).textContent
+    expect(head).toContain(R.open(3))
+    expect(head).toContain(R.sourceAlarm)
+    const line = (name: string) => screen.getByText(name).closest('.list-row')!.textContent
+    expect([line('Gruppe 1'), line('Gruppe 2'), line('Gruppe 3')]).toEqual([
+      expect.stringContaining(R.groupCalled), expect.stringContaining(R.groupNext), expect.not.stringMatching(new RegExp(`${R.groupCalled}|${R.groupNext}`))])
+  })
+
+  it('says when KP Alarm does not answer and these are the answers of Divera', () => {
+    mount({ initial: { ...FIXTURE, unreachable: true } })
+    expect(screen.getByText(appConfig.copy.anrueckend.unreachable)).toBeTruthy()
+  })
+
   it('folds away on its head and names the unmapped answer', () => {
     mount()
     const R = appConfig.copy.anrueckend

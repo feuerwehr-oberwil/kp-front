@@ -41,6 +41,7 @@ export type HomeActions = {
   onCreate: () => void
   onObjectVisits?: () => void
   onInventory: () => void
+  onRing?: () => void
   onSettings: () => void
   onHelp: () => void
   onInstall?: () => void
@@ -178,7 +179,7 @@ export function LauncherBody({
  *  session (appScreen gives it no viewer), so every account door is drawn here. */
 export function HomeMenu({
   close, onDevice, trouble, onTrouble, onTroubleDismiss, linkScoped, isEditor, user, incidents, listNote, activeId, opening,
-  alarms, taking, onTake, onOpenIncident, onHistory, onCreate, onObjectVisits, onInventory, onHelp,
+  alarms, taking, onTake, onOpenIncident, onHistory, onCreate, onObjectVisits, onInventory, onRing, onHelp,
   onInstall, onLogout,
 }: HomeActions & { close: () => void; onDevice: () => void }) {
   return (
@@ -200,6 +201,7 @@ export function HomeMenu({
         onCreate={() => { close(); onCreate() }}
         onObjectVisits={onObjectVisits ? () => { close(); onObjectVisits() } : undefined}
         onInventory={() => { close(); onInventory() }}
+        onRing={onRing && (() => { close(); onRing() })}
         onOffline={() => { close(); openOfflineScreen() }}
         onDevice={onDevice}
         onHelp={() => { close(); onHelp() }}

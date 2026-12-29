@@ -265,6 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Folder, e.g. Einsatzpläne',
       },
       vehicles: { title: 'Vehicle tracking', none: 'No tracking', noneDetail: 'The map shows no vehicles.' },
+      alarmServer: { shadow: 'trial mode', silent: 'No phone rings.', off: 'switched off', unreachable: 'no answer', key: 'key refused', wrong_server: 'wrong address', refused: 'no answer' },
       plain: {
         push: { title: 'Notifications', on: 'Push', off: 'No push', onDetail: 'Devices receive alarms and notices.', offDetail: 'Devices stay silent while the app is closed.' },
         print: { title: 'Report printing', on: 'Station printer', off: 'No printer', onDetail: 'Reports go to the printer in the fire station.', offDetail: 'Reports can be saved as PDF.' },
@@ -273,6 +274,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         login: { title: 'Sign-in', on: 'Microsoft and PIN', off: 'PIN only', onDetail: 'Approved accounts sign in with Microsoft.', offDetail: 'Everybody signs in with their PIN.' },
         speech: { title: 'Voice notes', on: 'Speech to text', off: 'Sound only', onDetail: 'Voice notes become text.', offDetail: 'Voice notes stay recordings.' },
         basemap: { title: 'Base map', on: 'CARTO with a key', off: 'CARTO without a key', onDetail: 'The map runs on your own account.', offDetail: 'The map runs on the free access.' },
+        alarmServer: { title: 'Alerting the crew', on: 'KP Alarm', off: 'Without KP Alarm', onDetail: 'Who is coming stands in the incident; alerting by hand works.', offDetail: 'Divera reports who is coming.' },
         visits: { title: 'Object visits', on: 'Organiser connected', off: 'No organiser', onDetail: 'Another system reads visits and writes lists.', offDetail: 'Visits are planned here only.' },
       },
       agents: {

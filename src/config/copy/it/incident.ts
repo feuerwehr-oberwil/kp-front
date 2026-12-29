@@ -9,6 +9,7 @@ type Keys =
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   incidentSwitcher: {
+    ring: 'Allarmare i pompieri',
     noIncident: 'Nessun intervento',
     savedAt: 'Sincronizzato alle {t}',
     saved: 'Sincronizzato',

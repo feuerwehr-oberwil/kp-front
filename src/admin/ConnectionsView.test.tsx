@@ -15,8 +15,9 @@ import { SharePointFolders } from './SharePointFolders'
 import { matchingLines } from './matchingLines'
 
 const C = appConfig.copy.admin.jobs
-const NAMES = ['divera_access_key', 'divera_webhook_secret', 'alarm_webhook_secret', 'divera_personnel_access_key', 'traccar_url', 'vapid_public_key']
+const NAMES = ['divera_access_key', 'divera_webhook_secret', 'alarm_webhook_secret', 'divera_personnel_access_key', 'traccar_url', 'vapid_public_key', 'alarm_server_url', 'alarm_server_key']
 
+let alarmServer: object = { configured: false }
 let keys: { id: string; name: string; scope: string; created_at: string; last_used_at: null }[] = []
 async function open(set: string[] = [], connectors: object[] = [], hash = '') {
   window.history.replaceState(null, '', `/admin/verbindungen/verbindungen${hash}`)
@@ -24,12 +25,12 @@ async function open(set: string[] = [], connectors: object[] = [], hash = '') {
   apiGet.mockImplementation((p: string) => Promise.resolve(
     p === '/api/integrations/credentials' ? creds : p === '/api/system' ? { connectors }
       : p === '/api/sharepoint/status' ? { configured: false, credentials: false, secretExpiresInDays: null, areas: [] }
-        : p === '/api/admin/agent-keys' ? keys : p === '/api/config' ? { integrations: {} } : { configured: false }))
+        : p === '/api/admin/agent-keys' ? keys : p === '/api/alarm-server' ? alarmServer : p === '/api/config' ? { integrations: {} } : { configured: false }))
   await act(async () => { render(<ConnectionsView onNavigate={vi.fn()} />) })
 }
 const row = (title: string) => screen.getByRole('heading', { name: title }).closest('.job-row') as HTMLElement
 
-beforeEach(() => { vi.clearAllMocks(); keys = []; cfg.draft = {} })
+beforeEach(() => { vi.clearAllMocks(); keys = []; alarmServer = { configured: false }; cfg.draft = {} })
 afterEach(cleanup)
 
 describe('one row per job', () => {
@@ -48,6 +49,17 @@ describe('one row per job', () => {
     await waitFor(() => expect(screen.getByLabelText('alarm_webhook_secret')).toBeTruthy())
     expect(screen.getByLabelText('divera_access_key')).toBeTruthy()
     expect(screen.getByText(`${window.location.origin}/api/alarms`)).toBeTruthy()
+  })
+
+  it('says that no phone rings while the alarm server is on trial, and which key or address is wrong', async () => {
+    alarmServer = { configured: true, mode: 'shadow', problem: null, groups: [] }
+    await open(['alarm_server_url', 'alarm_server_key'])
+    const title = C.plain.alarmServer.title
+    expect(within(row(title)).getByText(C.alarmServer.silent)).toBeTruthy()
+    cleanup()
+    alarmServer = { configured: true, mode: null, problem: 'key', groups: [] }
+    await open(['alarm_server_url', 'alarm_server_key'])
+    expect(within(row(title)).getByText(C.alarmServer.key)).toBeTruthy()
   })
 
   it('opens the job a link names', async () => {

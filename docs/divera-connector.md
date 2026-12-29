@@ -308,6 +308,8 @@ never carries a credential – see the URL warning in Step 1. The same data is s
 
 ## Rückmeldungen – «Anrückend» in the Anwesenheit
 
+With KP Alarm connected, its answers stand here for the alarms it rings ([`alarm-server.md`](alarm-server.md)).
+
 Since 2026-10-08 the Anwesenheit of an Einsatz with a Divera alarm (opened from it, or with an
 alarm attached to it) starts with an **«Anrückend»** block for the EL and the editors. It shows
 **yes / no and names, nothing else**: one line of counts («9 kommen · 2 kommen nicht · 3 da»), the

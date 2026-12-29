@@ -20,6 +20,7 @@ import { AlarmProviderView, VehicleProviderView } from './DataView'
 import { AlarmAddresses, LinksView } from './LinksView'
 import { SharePointCard, type SharePointStatus } from './SharePointCard'
 import { SharePointFolders } from './SharePointFolders'
+import type { Out } from '../lib/api/wire'
 import type { SystemConnector, SystemResponse } from './systemTypes'
 import { Card, NotLoaded, ReadTogether, Select, SettingRow, SettingsSheet, fmtRelTime } from './ui'
 import './connections.css'
@@ -78,6 +79,8 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
   // the job a link names (/admin/verbindungen#alarme – the Status page's «Erneuern») opens at once
   const [open, setOpen] = useState<string | null>(() => window.location.hash.slice(1) || null)
 
+  const [alarmServer, setAlarmServer] = useState<Out<'AlarmServerState'> | null>(null)
+
   const loadSharePoint = useCallback(() => apiGet<SharePointStatus>('/api/sharepoint/status').then(
     (s) => { setSharePoint(s); setSharePointFailed(false) }, () => setSharePointFailed(true)), [])
   const load = useCallback(() => Promise.all([
@@ -85,6 +88,7 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
     // the page stands without them: a row then says «verbunden» and not since when
     apiGet<SystemResponse>('/api/system').then((s) => { setConnectors(s.connectors ?? []); setNow(Date.now()) }, () => undefined),
     loadSharePoint(),
+    apiGet<Out<'AlarmServerState'>>('/api/alarm-server').then(setAlarmServer, () => setAlarmServer(null)),
   ]).then(() => undefined), [loadSharePoint])
   useReadOnMount(load)
 
@@ -197,7 +201,15 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
       panel: <SettingsSheet>{rows(needs, ...names)}</SettingsSheet>,
     }
   }
+  const alarming: Job = (() => {
+    const job = plain('alarmServer', 'alarm_server_url', 'alarm_server_key')
+    if (!has('alarm_server_url') || !alarmServer?.configured) return job
+    const { mode, problem } = alarmServer
+    if (problem) return { ...job, tone: 'err', state: C.alarmServer[problem], detail: '' }
+    return mode === 'live' ? { ...job, state: C.fine } : { ...job, tone: 'warn', state: mode === 'off' ? C.alarmServer.off : C.alarmServer.shadow, detail: C.alarmServer.silent }
+  })()
   const outgoing: Job[] = [
+    alarming,
     plain('push', 'vapid_public_key', 'vapid_private_key', 'vapid_subject'),
     plain('print', 'print_agent_secret'),
     plain('outage', 'healthcheck_ping_url'),
