@@ -36,7 +36,7 @@ export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlar
   if (!me) return null
   const { status } = me
   const shape = area.data && watched(area.data)
-  const ready = phoneReady(me, state.phone, !!phone, onIphone())
+  const ready = phoneReady(state, !!phone, onIphone())
   const running = alarms.filter((a) => isOpen(a, now))
 
   return (
@@ -45,7 +45,7 @@ export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlar
         {shape && <Suspense><TownMap area={shape} available={status.available} /></Suspense>}
         <header className={s.townHead}>
           <strong className={s.name}>{me.person.name}</strong>
-          {ready && <span className={cx(s.pill, PILL[ready.is])}><Icon id={ready.is === 'rings' || ready.is === 'withSound' ? 'bell' : 'bell-off'} />{pillWord(ready)}</span>}
+          <span className={cx(s.pill, PILL[ready.is])}><Icon id={ready.is === 'rings' || ready.is === 'withSound' ? 'bell' : 'bell-off'} />{pillWord(ready)}</span>
           <IconButton label={C.settings.title} variant="secondary" onClick={() => onOpen('settings')}><Icon id="gear" /></IconButton>
         </header>
         <div className={s.townFoot}>
@@ -58,7 +58,7 @@ export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlar
       </section>
       <div className={s.cards}>
         {running.map((a) => <RunningAlarm key={a.id} alarm={a} onOpen={() => onAlarm(a.id)} />)}
-        {ready && ready.is !== 'rings' && <PhoneCard ready={ready} onFix={() => onOpen('setup')} onUnmute={() => void setMuted(crew, false)} onAgain={() => void attempt(async () => { await phone?.register(); await store.refresh() })} />}
+        {ready.is !== 'rings' && <PhoneCard ready={ready} onFix={() => onOpen('setup')} onUnmute={() => void setMuted(crew, false)} onAgain={() => void attempt(async () => { await phone?.register(); await store.refresh() })} />}
         <ListGroup label={C.events.next}>
           {me.next_events.length === 0 && <ListRow lead={<Icon id="clock" />} title={C.events.none} sub={C.events.noneSub} />}
           {me.next_events.slice(0, 3).map((e) => <EventRow key={e.uid} event={e} />)}
@@ -91,12 +91,12 @@ export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlar
   )
 }
 
-const PILL: Partial<Record<PhoneReady['is'], string>> = { rings: s.pillOk, withSound: s.pillWarn, silent: s.pillBad, muted: s.pillBad }
-const CARD: Partial<Record<PhoneReady['is'], string>> = { withSound: s.phoneWarn, silent: s.phoneBad, muted: s.phoneBad }
+const PILL: Partial<Record<PhoneReady['is'], string>> = { rings: s.pillOk, withSound: s.pillWarn, unchecked: s.pillWarn, silent: s.pillBad, muted: s.pillBad }
+const CARD: Partial<Record<PhoneReady['is'], string>> = { withSound: s.phoneWarn, unchecked: s.phoneWarn, silent: s.phoneBad, muted: s.phoneBad }
 
 function pillWord(ready: PhoneReady): string {
   const C = crewText().phone
-  return ready.is === 'rings' ? C.rings : ready.is === 'notListed' ? C.notListed : ready.is === 'withSound' ? C.withSound : C.silent
+  return ready.is === 'rings' ? C.rings : ready.is === 'notListed' ? C.notListed : ready.is === 'withSound' ? C.withSound : ready.is === 'unchecked' ? C.unchecked : C.silent
 }
 
 /** The alarm somebody answered or put aside, one tap away as long as it runs. */
@@ -119,6 +119,7 @@ function PhoneCard({ ready, onFix, onUnmute, onAgain }: { ready: Exclude<PhoneRe
   const C = crewText().phone
   const said = ready.is === 'browser' ? { title: C.browserTitle, text: C.browserText }
     : ready.is === 'withSound' ? { title: C.withSoundTitle, text: C.withSoundText }
+    : ready.is === 'unchecked' ? { title: C.uncheckedTitle, text: C.uncheckedText }
     : ready.is === 'muted' ? { title: C.mutedTitle, text: C.mutedText }
     : ready.is === 'notListed' ? { title: C.notListedTitle, text: C.notListedText }
       : { title: C.silentTitle, text: fillTemplate(C.silentText, { what: ready.checks.map((c) => C.checks[c]).join(', ') || C.registering }) }
@@ -127,6 +128,7 @@ function PhoneCard({ ready, onFix, onUnmute, onAgain }: { ready: Exclude<PhoneRe
       <Icon id={ready.is === 'withSound' ? 'bell' : 'bell-off'} />
       <span><strong>{said.title}</strong>{said.text}</span>
       {ready.is === 'silent' && <Button variant="primary" onClick={ready.checks.length ? onFix : onAgain}>{C.fix}</Button>}
+      {ready.is === 'unchecked' && <Button onClick={onAgain}>{C.checkAgain}</Button>}
       {ready.is === 'muted' && <Button variant="primary" onClick={onUnmute}>{C.unmute}</Button>}
     </div>
   )

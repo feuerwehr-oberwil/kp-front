@@ -20,6 +20,10 @@ export interface CrewAlarm {
   answer: CrewAnswer | null
   /** the answer is on this phone only */
   unsent: boolean
+  /** the station did not take the last answer given here; `answer` is what it has instead */
+  refused: boolean
+  /** this phone's own receipt, null = the push did not reach it */
+  received: { rang: boolean } | null
   /** null = the station has not told yet */
   counts: ServerAlarm['counts'] | null
   /** names, for an officer only */
@@ -38,13 +42,17 @@ export const isOpen = (a: CrewAlarm, now: number) => !a.closed && now - Date.par
 /** The alarm that must be on the screen: open and without an answer, the newest first. */
 export const asking = (alarms: readonly CrewAlarm[], now: number) => alarms.filter((a) => isOpen(a, now) && !a.answer)
 
-/** Newest first. `waiting`: the phone still holds answers the station has not taken. */
-export function mergeAlarms(server: readonly ServerAlarm[], phone: readonly CrewPhoneAlarm[], pending: readonly PendingAnswer[], waiting: boolean): CrewAlarm[] {
+/** Newest first. `waiting`: the phone still holds answers the station has not taken. `refused`: ids of
+ *  alarms whose last answer from here it will never take. */
+export function mergeAlarms(server: readonly ServerAlarm[], phone: readonly CrewPhoneAlarm[], pending: readonly PendingAnswer[], waiting: boolean, refused: readonly string[] = []): CrewAlarm[] {
   const one = (s: ServerAlarm | undefined, p: CrewPhoneAlarm | undefined): CrewAlarm | null => {
     // ⚠️ the texts and the end come from the higher `rev`: a push may be ahead of the station or behind it
     const text = s && p ? (s.rev >= p.rev ? s : p) : s ?? p
     if (!text) return null
-    const kept = pending.find((a) => a.alarmId === text.id)?.answer ?? (waiting && p?.answer !== s?.my_answer ? p?.answer : undefined)
+    const given = pending.find((a) => a.alarmId === text.id)?.answer
+    const no = !given && (!!p?.refused || refused.includes(text.id))
+    const own = no ? undefined : p?.answer
+    const kept = given ?? (waiting && own !== s?.my_answer ? own : undefined)
     return {
       id: text.id,
       test: s?.kind === 'test' || p?.kind === 'test',
@@ -53,8 +61,10 @@ export function mergeAlarms(server: readonly ServerAlarm[], phone: readonly Crew
       place: text.lat !== null && text.lng !== null ? [text.lng, text.lat] : null,
       at: s?.dispatched_at ?? p?.received_at ?? '',
       closed: text.kind === 'standdown' || !!s?.closed_at,
-      answer: kept ?? s?.my_answer ?? p?.answer ?? null,
+      answer: kept ?? s?.my_answer ?? own ?? null,
       unsent: !!kept,
+      refused: no,
+      received: p ? { rang: p.rang } : null,
       counts: s?.counts ?? null,
       coming: s?.coming ?? null,
       alarmGroups: s?.alarm_groups ?? null,

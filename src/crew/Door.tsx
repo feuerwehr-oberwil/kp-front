@@ -13,14 +13,14 @@ import { toast } from '../lib/ui'
 import { STORE_PAGE as APPLE_PAGE } from '../native/storePage'
 import { STORE_PAGE as ANDROID_PAGE } from '../native/android/storePage'
 import { attempt, useCrew } from './context'
-import { CREW_PATH, inviteIn, openEinsaetze } from './start'
+import { inviteIn, openEinsaetze, personalLink } from './start'
 import s from './Crew.module.css'
 
 const StationScan = lazy(() => import('../native/StationScan').then((m) => ({ default: m.StationScan })))
 
-export function Door({ onIn }: { onIn: () => void }) {
+/** `invite` = the one of the personal link somebody opened, '' = none. */
+export function Door({ invite, onInvite, onIn }: { invite: string; onInvite: (invite: string) => void; onIn: () => void }) {
   const { state, store, phone } = useCrew()
-  const [invite, setInvite] = useState(() => location.hash.slice(1))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const C = crewText()
@@ -29,7 +29,7 @@ export function Door({ onIn }: { onIn: () => void }) {
     if (state.out) {
       return (
         <NoticePage role="status" lead={null} title={C.door.noLinkTitle} hint={[problem, phone ? C.door.noLinkApp : C.door.noLink]}>
-          {phone && <LinkField onInvite={setInvite} />}
+          {phone && <LinkField onInvite={onInvite} />}
           <Button onClick={openEinsaetze}>{C.door.toEinsaetze}</Button>
         </NoticePage>
       )
@@ -44,14 +44,16 @@ export function Door({ onIn }: { onIn: () => void }) {
     setProblem('')
     try {
       await store.signIn(invite)
-      history.replaceState(null, '', CREW_PATH)
-      // without the phone's part there is nothing to set up
-      if (phone) onIn()
+      onInvite('')
+      onIn()
     } catch (e) {
       setBusy(false)
-      if (!(e instanceof ApiError && isRefusedStatus(e.status))) return setProblem(C.offline)
+      if (!(e instanceof ApiError)) return setProblem(C.failed)
+      if (!isRefusedStatus(e.status)) return setProblem(C.offline)
       setProblem(C.door.used)
-      setInvite('')
+      onInvite('')
+      // whoever was signed in before still is, and sees their page again
+      if (store.get().me) toast(C.door.used, { tone: 'fail' })
     }
   }
   return (
@@ -68,13 +70,14 @@ export function Door({ onIn }: { onIn: () => void }) {
       ) : (
         <>
           <ol className={s.steps}>{C.door.appSteps.map((step) => <li key={step}>{step}</li>)}</ol>
-          <Button variant="primary" size="lg" block onClick={() => void attempt(async () => { await navigator.clipboard.writeText(location.href); toast(C.settings.copied, { tone: 'success' }) })}>{C.door.copyLink}</Button>
+          <Button variant="primary" size="lg" block onClick={() => void attempt(async () => { await navigator.clipboard.writeText(personalLink(invite)); toast(C.settings.copied, { tone: 'success' }) })}>{C.door.copyLink}</Button>
           {ANDROID_PAGE && <a className="ip-btn lg block" href={ANDROID_PAGE}>{C.door.getAndroid}</a>}
           {APPLE_PAGE && <a className="ip-btn lg block" href={APPLE_PAGE}>{C.door.getApple}</a>}
           <Button size="lg" block disabled={busy} onClick={() => void signIn()}>{busy ? C.door.signingIn : C.door.browser}</Button>
           <p className="ip-hint">{C.door.browserNote}</p>
         </>
       )}
+      {state.me && <Button size="lg" block disabled={busy} onClick={() => onInvite('')}>{C.back}</Button>}
     </main>
   )
 }

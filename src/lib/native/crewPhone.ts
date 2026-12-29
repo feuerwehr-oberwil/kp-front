@@ -44,6 +44,8 @@ export interface CrewPhoneAlarm {
   rang: boolean
   /** absent = nothing answered on this phone */
   answer?: CrewAnswer
+  /** the station does not take that answer, and nobody tries again */
+  refused?: boolean
 }
 
 export interface CrewPhonePlugin {
@@ -56,8 +58,8 @@ export interface CrewPhonePlugin {
   /** Everything this phone received and still keeps, newest first. */
   alarms(): Promise<{ alarms: CrewPhoneAlarm[] }>
   /** Through the phone's queue, like the buttons on the lock screen, and it stops the ringing.
-   *  `sent` false = kept, and tried again until the station has it. `at` is ISO 8601. */
-  answer(o: { alarmId: string; answer: CrewAnswer; at: string }): Promise<{ sent: boolean }>
+   *  `sent` false = kept, and tried again until the station has it, unless it `refused`. `at` is ISO 8601. */
+  answer(o: { alarmId: string; answer: CrewAnswer; at: string }): Promise<{ sent: boolean; refused?: boolean }>
   sounds(): Promise<{ sounds: { id: string; name: string }[] }>
   /** At the alarm's volume, until its end or `stopSound`. Playing another one ends the first. */
   playSound(o: { id: string }): Promise<void>
@@ -74,8 +76,10 @@ export interface CrewPhonePlugin {
   /** An alarm arrived, changed or was tapped – also the tap that started the app: the phone keeps
    *  that one until somebody listens (`retainUntilConsumed`). */
   addListener(event: 'alarm', listener: (o: { id: string }) => void): Promise<PluginListenerHandle>
+  /** Somebody tapped a message, also the tap that started the app: the page opens the list of them. */
+  addListener(event: 'message', listener: () => void): Promise<PluginListenerHandle>
   /** Answered on the lock screen, or an answer of the queue reached the station. */
-  addListener(event: 'answer', listener: (o: { alarmId: string; answer: CrewAnswer; sent: boolean }) => void): Promise<PluginListenerHandle>
+  addListener(event: 'answer', listener: (o: { alarmId: string; answer: CrewAnswer; sent: boolean; refused?: boolean }) => void): Promise<PluginListenerHandle>
   /** `state()` has something new. */
   addListener(event: 'state', listener: () => void): Promise<PluginListenerHandle>
 }

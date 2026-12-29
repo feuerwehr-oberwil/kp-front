@@ -3,7 +3,6 @@ import { Button } from '../components/Button'
 import { crewText } from '../config/copy/crew'
 import { ApiError } from '../lib/api'
 import type { CrewPhoneState } from '../lib/native/crewPhone'
-import { serverNow } from '../lib/serverClock'
 import { useLate } from '../lib/useLate'
 import { useCrew } from './context'
 import s from './Crew.module.css'
@@ -14,27 +13,29 @@ const SILENT_MS = 30_000
 /** The proof that this phone rings: the alarm goes the whole way through the station. */
 export function TestAlarm({ phone }: { phone: CrewPhoneState }) {
   const { api, state } = useCrew()
-  const [since, setSince] = useState<number | null>(null)
+  /** the tests this phone had before; null = none was started here */
+  const [before, setBefore] = useState<readonly string[] | null>(null)
   const [problem, setProblem] = useState('')
   const T = crewText().test
-  const heard = since === null ? undefined : state.alarms.find((a) => a.test && Date.parse(a.at) >= since)
-  const missing = useLate(since !== null && !heard && !problem, SILENT_MS)
+  // ⚠️ only what this phone itself received: the station lists a test also while the phone stays silent
+  const here = state.alarms.filter((a) => a.test && a.received)
+  const heard = before && here.find((a) => !before.includes(a.id))
+  const missing = useLate(!!before && !heard, SILENT_MS)
 
   const start = async () => {
     setProblem('')
-    // a little earlier: the station stamps the alarm with its own clock
-    setSince(serverNow() - 5_000)
+    setBefore(here.map((a) => a.id))
     try { await api.testAlarm(phone.deviceId) } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0
-      setSince(null)
-      setProblem(status === 409 ? T.noToken : status === 503 ? T.off : status === 429 ? T.tooMany : crewText().offline)
+      const { status, code } = e instanceof ApiError ? e : { status: 0, code: undefined }
+      setBefore(null)
+      setProblem(code === 'crew_sender_mode' ? T.notLive : status === 409 ? T.noToken : status === 503 ? T.off : status === 429 ? T.tooMany : crewText().offline)
     }
   }
-  const said = problem || (heard ? T.arrived : missing ? T.missing : since !== null ? T.coming : T.text)
+  const said = problem || (heard ? (heard.received?.rang ? T.arrived : T.arrivedSilent) : missing ? T.missing : before ? T.coming : T.text)
   return (
     <div className={s.stack}>
       <p className={s.lead} role="status">{said}</p>
-      <Button variant={heard ? 'secondary' : 'primary'} size="lg" block disabled={since !== null && !heard && !missing} onClick={() => void start()}>{T.start}</Button>
+      <Button variant={heard ? 'secondary' : 'primary'} size="lg" block disabled={!!before && !heard && !missing} onClick={() => void start()}>{T.start}</Button>
     </div>
   )
 }
