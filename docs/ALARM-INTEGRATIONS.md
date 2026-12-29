@@ -248,10 +248,10 @@ Payload sent (as of 2026-08):
   Einsatz and releasing its crew stays the operator's decision (`is_open` ignores `closed_at`).
   An `end` for an operation we never opened is a no-op. A Wehr that does not want the stamp
   simply does not wire the Einsatzende webhook.
-  - **This is the one place KP Front and KP Rück behave differently on purpose.** KP Rück does
+  - **Here KP Front and KP Rück behave differently on purpose.** KP Rück does
     not own the Einsatzrapport, so its `end` only records an audit-log note; KP Front owns the
-    Rapport, so its `end` stamps the Einsatzende there. Start behaviour, the field mapping, the
-    source slug and the auth are identical between the two.
+    Rapport, so its `end` stamps the Einsatzende there. Otherwise the field mapping, the
+    source slug and the auth are identical, and a start differs only for a bad text (next point).
 - **A bad text never keeps the Einsatz out** (KP Rück answers 422 to a blank title): it becomes «(ohne Titel)»,
   and long ones are shortened as above.
 - **Limits today:** FireHub sends **no coordinates** – the map pin is geocoded from the
