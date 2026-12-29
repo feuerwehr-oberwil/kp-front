@@ -169,7 +169,8 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     /// Only where the station does not know the present state yet. After what is under way.
     @MainActor static func tellAgain() async {
         await registering?.value
-        guard box.active, box.setup.token == nil || box.setup.told != (await present()) else { return }
+        let now = await present()
+        guard box.active, now.token == nil || box.setup.told != now else { return }
         await register()
     }
 
