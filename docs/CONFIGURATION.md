@@ -998,6 +998,25 @@ with a personal link and never get an operator right. The contract is [`crew.md`
 GeoJSON geometry (`{"type": "Polygon", "coordinates": [[[lng, lat], …]]}`, not a Feature). Closed rings, WGS84, at
 most 5000 points and 1 degree wide. Only an admin and the members' phones read it.
 
+`crew.nextGroup` is optional: which alarm group an officer sees marked as the next to call. It is a hint and alarms
+nobody. Only an admin reads the rule itself.
+
+```jsonc
+"nextGroup": { "system": "available" }        // the group with the most people available that has no alarm yet
+
+"nextGroup": {
+  "system": "order",
+  "order": ["a", "b", "c"],                    // keys of alarm groups (station file `groups`), one after the other
+  "everybody": "all",                          // optional: when the whole order has the alarm
+  "windows": [                                 // optional: hours in which one group goes first
+    { "key": "day", "days": ["mon", "tue", "wed", "thu", "fri"], "from": "07:00", "to": "17:00" }
+  ]
+}
+```
+
+`from` belongs to the window, `to` does not; times are local (Europe/Zurich). A window that does not end after it
+starts runs into the next day and counts for the day it starts on. How the order works: [`crew.md`](crew.md#the-next-group).
+
 ---
 
 ## 2. Reference / werkleitungs layers – **station-supplied, nothing bundled**

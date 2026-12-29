@@ -340,6 +340,26 @@ async def test_a_receipt_counts_for_the_own_phone_and_waits_for_its_alarm(crew, 
     assert (await db_session.execute(select(func.count()).select_from(CrewReceipt))).scalar_one() == 1
 
 
+@pytest.mark.parametrize("order", [(False, True), (True, False)])
+@pytest.mark.parametrize("together", [True, False])
+async def test_a_phone_that_rang_after_all_is_counted(crew, client, db_session, order, together):
+    """The same phone and revision reports twice: that it rang holds, in either order."""
+    anna = await sign_in(db_session, crew["anna"])
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    await _put(client, _alarm(crew["anna"]))
+    first, second = (
+        {"alarm_id": "ruf-1", "rev": 1_800_000_000, "device_id": "phone-0001", "received_at": _at(n - 5), "rang": rang}
+        for n, rang in enumerate(order)
+    )
+    for body in ([first, second],) if together else ([first], [second]):
+        r = await anna.post("/api/crew/receipts", json=body)
+        assert r.json() == {"stored": len(body), "unknown": [], "refused": []}
+    seen = (await client.get(URL + "/answers", headers=bearer())).json()["people"][0]
+    assert (seen["rang"], seen["rang_rev"]) == (True, 1_800_000_000)
+    # the time stays the one of the first word
+    assert datetime.fromisoformat(seen["received_at"]) == datetime.fromisoformat(first["received_at"])
+
+
 async def test_a_receipt_of_an_unknown_revision_or_phone_is_no_ringing(crew, client, db_session):
     anna = await sign_in(db_session, crew["anna"])
     await anna.put("/api/crew/devices/phone-0001", json=device())
@@ -513,7 +533,11 @@ async def test_a_phone_reads_the_home_area_once(crew, client, db_session, editor
     assert same.status_code == 304
     # The tablets of the station do not carry it with every start.
     await login(client, editor)
-    assert (await client.get("/api/config")).json()["crew"] == {"enabled": True, "homeArea": None}
+    assert (await client.get("/api/config")).json()["crew"] == {
+        "enabled": True,
+        "homeArea": None,
+        "nextGroup": None,
+    }
 
 
 @pytest.mark.parametrize(
@@ -601,7 +625,8 @@ async def test_a_test_alarm_checks_again_before_it_rings(crew, client, db_sessio
         await anna.put("/api/crew/devices/phone-0001", json={**mine, "muted": True})
         assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 409
     else:
-        await anna.put("/api/crew/devices/phone-0001", json={**mine, "push_token": None})
+        dead = {"devices": [{"device_id": "phone-0001", "push_token": mine["push_token"]}]}
+        assert (await client.post("/api/crew/sender/dead-tokens", json=dead, headers=bearer())).is_success
     await task
     assert sender.got == []
 

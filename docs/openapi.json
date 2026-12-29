@@ -20079,6 +20079,52 @@
         "title": "AlarmGroup",
         "description": "One station alarm group for the Alarmierungs-/Ausrückzeiten grid. `id` must match\nwhat the milestone sender uses; `tagespikett` marks the day-duty group."
       },
+      "AlarmGroupOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "alarmed": {
+            "type": "boolean",
+            "title": "Alarmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "short",
+          "available",
+          "total",
+          "alarmed"
+        ],
+        "title": "AlarmGroupOut",
+        "description": "An alarm group on the page of a running alarm."
+      },
       "AlarmHighPriorityKeywords": {
         "properties": {
           "groups": {
@@ -22767,6 +22813,32 @@
             ],
             "title": "Homearea",
             "description": "Where «at home» is, for the automatic status: a GeoJSON Polygon or MultiPolygon. None = no automatic status until the member draws an area."
+          },
+          "nextGroup": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NextByOrder"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NextByAvailable"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "system",
+                  "mapping": {
+                    "available": "#/components/schemas/NextByAvailable",
+                    "order": "#/components/schemas/NextByOrder"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextgroup",
+            "description": "Which alarm group officers see marked as the next to call. A hint, it alarms nobody. None = no mark."
           }
         },
         "type": "object",
@@ -28328,6 +28400,122 @@
           "token"
         ],
         "title": "NativeTokenIn"
+      },
+      "NextByAvailable": {
+        "properties": {
+          "system": {
+            "type": "string",
+            "const": "available",
+            "title": "System",
+            "description": "The group with the most people available."
+          }
+        },
+        "type": "object",
+        "required": [
+          "system"
+        ],
+        "title": "NextByAvailable",
+        "description": "The group with the most people available."
+      },
+      "NextByOrder": {
+        "properties": {
+          "system": {
+            "type": "string",
+            "const": "order",
+            "title": "System",
+            "description": "One group after the other."
+          },
+          "order": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Order",
+            "description": "Keys of alarm groups, first to last."
+          },
+          "everybody": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everybody",
+            "description": "The group of everybody: called when the whole order has the alarm."
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/NextGroupWindow"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Windows",
+            "description": "Hours in which one group goes first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "system",
+          "order"
+        ],
+        "title": "NextByOrder",
+        "description": "The groups take turns."
+      },
+      "NextGroupWindow": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Key",
+            "description": "The alarm group."
+          },
+          "days": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ]
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days",
+            "description": "The days on which the window starts."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "From",
+            "description": "Start, HH:MM in the station's time zone."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "To",
+            "description": "End, not included. Not after `from` = the next day."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "days",
+          "from",
+          "to"
+        ],
+        "title": "NextGroupWindow",
+        "description": "Hours of the week in which one group is called first."
       },
       "ObjectCategoryConfig": {
         "properties": {
@@ -36558,6 +36746,31 @@
               }
             ],
             "title": "Coming"
+          },
+          "alarm_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlarmGroupOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alarm Groups"
+          },
+          "next_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Group"
           }
         },
         "type": "object",
@@ -36575,7 +36788,9 @@
           "closed_at",
           "my_answer",
           "counts",
-          "coming"
+          "coming",
+          "alarm_groups",
+          "next_group"
         ],
         "title": "AlarmOut",
         "description": "An alarm as the member's phone shows it."

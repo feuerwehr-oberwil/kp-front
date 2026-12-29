@@ -300,10 +300,10 @@ async def test_a_phone_says_whether_it_rings_and_hides_its_secrets(station, db_s
     assert r.status_code == 200 and r.json()["rings"] is True
     mute = {**GOOD_CHECKS, "loud": False}
     assert (await member.put("/api/crew/devices/phone-0001", json=device(checks=mute))).json()["rings"] is False
-    assert (await member.put("/api/crew/devices/phone-0001", json=device(push_token=None))).json()["rings"] is False
+    assert (await member.put("/api/crew/devices/phone-0002", json=device(push_token=None))).json()["rings"] is False
     assert (await member.put("/api/crew/devices/phone-0001", json=device(push_token="secret-token"))).status_code == 200
     me = await member.get("/api/crew/me")
-    assert len(me.json()["devices"]) == 1
+    assert len(me.json()["devices"]) == 2
     assert "secret-token" not in me.text and PAYLOAD_KEY not in me.text
 
 
@@ -324,6 +324,29 @@ async def test_another_member_cannot_take_a_phone_by_its_id(station, db_session)
     # the phone itself, handed on: it holds the token
     assert (await beat.put("/api/crew/devices/phone-0001", json=mine)).status_code == 200
     assert (await anna.get("/api/crew/me")).json()["devices"] == []
+
+
+async def test_a_call_without_a_token_keeps_the_one_that_works(station, client, db_session):
+    await set_key(db_session)
+
+    async def _tokens() -> list[str]:
+        doc = (await client.get("/api/crew/sender/directory", headers=bearer())).json()
+        return [d["push_token"] for d in doc["devices"]]
+
+    member = await sign_in(db_session, station["anna"])
+    mine = device()
+    await member.put("/api/crew/devices/phone-0001", json=mine)
+    without = {k: v for k, v in mine.items() if k != "push_token"}
+    for body in ({**mine, "push_token": None}, without):
+        assert (await member.put("/api/crew/devices/phone-0001", json=body)).json()["rings"] is True
+        assert await _tokens() == [mine["push_token"]]
+    # a refused one does not come back
+    dead = {"devices": [{"device_id": "phone-0001", "push_token": mine["push_token"]}]}
+    await client.post("/api/crew/sender/dead-tokens", json=dead, headers=bearer())
+    assert (await member.put("/api/crew/devices/phone-0001", json=without)).json()["rings"] is False
+    await member.put("/api/crew/devices/phone-0001", json=mine)
+    await member.delete("/api/crew/session")
+    assert await _tokens() == []
 
 
 async def test_a_phone_without_a_token_cannot_be_taken_either(station, db_session):
