@@ -238,6 +238,6 @@ export const crewCopy: Localizable<CrewCopy> = {
       leave: 'Abandonner',
     },
     age: { now: 'État {when}', offline: 'Pas de connexion · état {when}', refresh: 'Actualiser' },
-    einsaetze: { all: 'Toutes les interventions', running: 'Intervention en cours', open: 'Ouvrir l’intervention' },
+    einsaetze: { all: 'Toutes les interventions', running: 'Intervention en cours' },
   },
 }

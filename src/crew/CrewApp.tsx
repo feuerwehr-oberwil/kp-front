@@ -8,6 +8,7 @@ import { crewPhone } from '../lib/native/crewPhone'
 import { IconSprite } from '../lib/icons'
 import { confirmDialog, Overlays } from '../lib/ui'
 import { useAutoTheme } from '../lib/useAutoTheme'
+import { useFetched } from '../lib/useFetched'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { useScreenBack } from '../lib/useScreenBack'
 import { AlarmScreen } from './AlarmScreen'
@@ -16,13 +17,14 @@ import { crewText } from '../config/copy/crew'
 import { crewApi } from './api'
 import { CrewContext, useCrew, type Crew } from './context'
 import { Door } from './Door'
+import { findEinsatz } from './einsatz'
 import { EventsScreen } from './Events'
 import { Home } from './Home'
 import { MessagesScreen } from './Messages'
 import { PeopleScreen } from './People'
 import { SettingsScreen } from './Settings'
 import { Setup } from './Setup'
-import { incomingInvite, onInvite, setInvite } from './start'
+import { incomingInvite, onInvite, opensMessages, setInvite } from './start'
 import { createCrewStore } from './store'
 
 const AreaEditor = lazy(() => import('./AreaEditor'))
@@ -51,7 +53,7 @@ const POLL = { alarm: 10_000, quiet: 60_000 }
 
 function Screens() {
   const { state, store, phone } = useCrew()
-  const [page, setPage] = useState<Page>('home')
+  const [page, setPage] = useState<Page>(() => (opensMessages() ? 'messages' : 'home'))
   /** of a personal link: it comes before everything else, whoever is signed in */
   const invite = useSyncExternalStore(onInvite, incomingInvite)
   /** the alarm somebody looks at, and the ones they put aside without an answer */
@@ -61,6 +63,7 @@ function Screens() {
   const [drawn, setDrawn] = useState(false)
   const [heard, setHeard] = useState(0)
   const { alarms, now, called } = state
+  const einsatz = useFetched(() => findEinsatz(store))
 
   const waiting = asking(alarms, now)
   const looked = alarms.find((a) => a.id === looking)
@@ -74,7 +77,7 @@ function Screens() {
   const alarm = looked ?? waiting.find((a) => !aside.includes(a.id))
   if (alarm && !looked && (called?.n ?? 0) === heard) setLooking(alarm.id)
 
-  useResumingPoll(state.ready && (!state.out || state.ending), store.refresh, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
+  useResumingPoll(state.ready && (!state.out || state.ending), async () => { await Promise.all([store.refresh(), einsatz.reload()]) }, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
   const closeArea = () => { setDrawn(false); setPage('settings') }
   const leave = async () => {
     if (alarm) { setAside((old) => [...old, alarm.id]); setLooking(null); return }
@@ -103,7 +106,7 @@ function Screens() {
         {page === 'settings' && state.me && <SettingsScreen onBack={() => setPage('home')} onArea={() => setPage('area')} />}
         {Screen && <Screen onBack={() => setPage('home')} />}
       </div>
-      {page === 'home' && !alarm && <Home onOpen={setPage} onAlarm={setLooking} />}
+      {page === 'home' && !alarm && <Home onOpen={setPage} onAlarm={setLooking} einsatz={einsatz.data?.found ?? null} />}
     </>
   )
 }

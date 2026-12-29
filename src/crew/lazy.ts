@@ -2,9 +2,14 @@
 // only for a station with `crew.enabled` – ./start · opensCrew.
 import { lazy } from 'react'
 
-export const CrewApp = lazy(async () => {
-  if (import.meta.env.DEV && location.search.includes('telefon')) (await import('./standIn')).installCrewPhone()
-  const [part, { loadCrewCopy }] = await Promise.all([import('./CrewApp'), import('../config/copy/crew')])
+const withCopy = async <T>(load: Promise<T>): Promise<T> => {
+  const [part, { loadCrewCopy }] = await Promise.all([load, import('../config/copy/crew')])
   await loadCrewCopy()
   return part
+}
+
+export const AlarmBar = lazy(() => withCopy(import('./AlarmBar')))
+export const CrewApp = lazy(async () => {
+  if (import.meta.env.DEV && location.search.includes('telefon')) (await import('./standIn')).installCrewPhone()
+  return withCopy(import('./CrewApp'))
 })

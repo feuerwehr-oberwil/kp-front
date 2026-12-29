@@ -8,6 +8,7 @@ export const SIGN_IN = 'kp.crew'
 export const ENDING = 'ending'
 /** A tab hands in an invite right now: whose session the next request carries is open. */
 export const CHANGING = 'changing'
+const MESSAGES = '?mitteilungen'
 /** The member went to the Einsätze on purpose: they stay there until they come back or the app starts anew. */
 const VISIT = 'kp.crew.visit'
 
@@ -59,7 +60,11 @@ export function openEinsaetze() {
   sessionStorage.setItem(VISIT, '1')
   location.assign('/')
 }
-export function openMyPage() {
+function openCrewAt(search: string) {
   sessionStorage.removeItem(VISIT)
-  location.assign(CREW_PATH)
+  location.assign(`${CREW_PATH}${search}`)
 }
+export const openMyPage = () => openCrewAt('')
+export const openMyMessages = () => openCrewAt(MESSAGES)
+/** The address opens the Mitteilungen; an alarm without an answer still comes first. */
+export const opensMessages = () => location.search === MESSAGES

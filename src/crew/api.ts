@@ -55,6 +55,7 @@ export const crewApi = {
   events: () => json<CrewEvent[]>(crewRequest('/events')),
   attachment: async (uid: string, name: string) => (await crewRequest(`/events/${encodeURIComponent(uid)}/attachments/${encodeURIComponent(name)}`)).blob(),
   newCalendar: () => json<Out<'CalendarOut'>>(crewRequest('/calendar-token', 'POST')),
+  endCalendar: () => crewRequest('/calendar-token', 'DELETE'),
   messages: () => json<CrewMessage[]>(crewRequest('/messages')),
   messageGroups: () => json<TargetGroup[]>(crewRequest('/messages/groups')),
   send: (body: In<'MessageIn'>) => json<Out<'MessageSentOut'>>(crewRequest('/messages', 'POST', body)),

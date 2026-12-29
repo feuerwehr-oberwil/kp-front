@@ -347,6 +347,17 @@ describe('what the member\'s part knows', () => {
     await vi.waitFor(async () => { await vi.advanceTimersByTimeAsync(3_000); expect(store.get()).toMatchObject({ ready: true, phoneRead: false, alarms: [{ id: 'a' }] }) })
   })
 
+  it('has asked for the alarms only once the station gave them', async () => {
+    const api = station({ alarms: unreached }), asked = vi.fn()
+    const store = createCrewStore(api, null)
+    void store.asked().then(asked)
+    await store.refresh()
+    expect(asked).not.toHaveBeenCalled()
+    api.alarms = async () => [alarm()]
+    await store.refresh()
+    expect(asked).toHaveBeenCalledOnce()
+  })
+
   it('lets go when another tab signs in, also while that one waits for the station', async () => {
     const store = createCrewStore(station(), null)
     await store.refresh()

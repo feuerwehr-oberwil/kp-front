@@ -261,6 +261,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       if (!isMemberPhone()) sign(newId('signin'))
       server = alarms
       set({ me, at: serverNow(), reached: true })
+      looked()
       await keep()
       if (owed?.person === me.person.id) await takeUp(owed.phone).catch(() => undefined)
       // not waited for: it may take a while, and an alarm must show at once
@@ -286,6 +287,9 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   }
 
   let started: Promise<void> | null = null
+  let looked: () => void
+  /** the station gave its alarms for the first time */
+  const asked = new Promise<void>((done) => { looked = done })
   const call = (id: string | null) => askPhone().then(() => { set({ called: { id, n: (state.called?.n ?? 0) + 1 } }); return refresh() })
   if (phone) {
     void phone.addListener('alarm', ({ id }) => { void call(id) })
@@ -302,6 +306,10 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       started ??= start()
       return () => { listeners.delete(listener) }
     },
+    /** After it the page has what the phone and the device know. */
+    ready: () => (started ??= start()),
+    /** After it the station has said once which alarms there are. An error does not count. */
+    asked: () => asked,
     /** One round: the phone, then the station. `useResumingPoll` runs it. */
     refresh: async () => { await (started ??= start()); await refresh() },
     /** 0 = signed in. Else so many answers of before wait for the station: nothing happened yet, and `anyway` says
