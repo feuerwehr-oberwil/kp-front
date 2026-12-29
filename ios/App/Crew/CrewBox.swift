@@ -29,15 +29,25 @@ struct CrewBox {
         var body: Data
         /// when it was made
         var at: Date
+
+        /// names its transfer, so that the end of it finds the way back
+        var mark: String { "\(member)|\(count)|\(name)" }
+        /// `mark` is a transfer of an earlier press, which must not reach the station behind the newer one.
+        static func stale(_ mark: String?, _ items: [Waiting]) -> Bool {
+            guard let mark, let press = mark.lastIndex(of: "|") else { return false }
+            return items.contains { mark[mark.index(after: press)...] == $0.name && $0.mark != mark }
+        }
     }
-    /// `refused`: the station will never take it
-    struct Answer: Codable { var alarmId: String, answer: String, at: Date, count = 0, sent = false, refused = false }
+    /// `refused`: the station will never take it. `exact`: `at` is the station's time, not only the phone's.
+    /// `after`: the last exact time of an earlier press
+    struct Answer: Codable { var alarmId: String, answer: String, at: Date, exact = false, after: Date?, count = 0, sent = false, refused = false }
     struct Status: Codable { var available: Bool, at: Date, count = 0, sent = false }
     /// `areas`: polygons as in GeoJSON; `inside`: the last sure answer
     struct Area: Codable { var areas: [[[[Double]]]], inside: Bool? }
     /// `signedOut`: a push that still comes makes no tone (Notify). `muted`: the same, by the member's own switch
     /// `token`: the last good push token, also while Apple or Google give none. `told`: what the station has taken.
     /// `tries`: how often it did not get through since.
+    /// ⚠️ `told` is written only by `tells` and `told`.
     struct Setup: Codable { var deviceId: String?, sound: String?, token: String?, told: Told?, tries: Int?, signedOut = false, muted: Bool? }
     /// What the station knows of this phone.
     struct Told: Codable, Equatable {
@@ -89,15 +99,25 @@ struct CrewBox {
     // MARK: Answers and status
 
     func answer(_ id: String) -> Answer? { read(place("answers/\(Self.name(id)).json")) }
-    /// The last press wins. ⚠️ The station goes by the time, so a press never looks older than the one before it, also
-    /// when the clock went back meanwhile. False when the phone could not keep it.
+    /// The last press wins. ⚠️ The station goes by the time, so a press gets the station's, and never looks older than the
+    /// one before it. False when the phone could not keep it.
     @discardableResult
-    func answer(_ alarm: String, _ answer: String, at: Date) -> Bool {
-        let before = self.answer(alarm)
-        return write(Answer(alarmId: alarm, answer: answer, at: Self.after(before?.at, at), count: (before?.count ?? 0) + 1), place("answers/\(Self.name(alarm)).json"))
+    func answer(_ alarm: String, _ answer: String, at: Date, clock: CrewClock?) -> Bool {
+        let before = self.answer(alarm), exact = clock?.time(at), floor = before.flatMap { $0.exact ? $0.at : $0.after }
+        return write(Answer(alarmId: alarm, answer: answer, at: Self.after(exact == nil ? before?.at : floor, exact ?? at), exact: exact != nil, after: floor,
+                            count: (before?.count ?? 0) + 1), place("answers/\(Self.name(alarm)).json"))
+    }
+    /// Presses from before the station's time was known get it now.
+    func correct(_ clock: CrewClock?) {
+        for var answer in unsent() where !answer.exact {
+            guard let at = clock?.time(answer.at) else { return }
+            // a new count: what iOS still holds of this press has the wrong time
+            (answer.at, answer.exact, answer.count) = (Self.after(answer.after, at), true, answer.count + 1)
+            write(answer, place("answers/\(Self.name(answer.alarmId)).json"))
+        }
     }
     var status: Status? { read(place("status.json")) }
-    func say(_ available: Bool, at: Date = Date()) {
+    func say(_ available: Bool, at: Date) {
         let before = status
         write(Status(available: available, at: Self.after(before?.at, at), count: (before?.count ?? 0) + 1), place("status.json"))
     }
@@ -141,22 +161,32 @@ struct CrewBox {
         return out
     }
 
-    /// The station has it, or (`refused`) will never take it. A newer press under the same name stays.
-    func settle(_ name: String, count: Int, refused: Bool = false) {
+    /// The station has it, or (`refused`) will never take it. `holds`: the answer the station has now, which counts. A
+    /// newer press under the same name stays.
+    func settle(_ name: String, count: Int, refused: Bool = false, holds: String? = nil) {
         if name.hasPrefix("receipts/") { remove(place(name)) }
         else if name == "status.json" {
             guard var now = status, now.count == count else { return }
             now.sent = true
             write(now, place(name))
         } else if var now = read(place(name)) as Answer?, now.count == count {
-            if refused { now.refused = true } else { now.sent = true }
+            if refused { now.refused = true } else { now.sent = true; now.answer = holds ?? now.answer }
             write(now, place(name))
         }
     }
 
+    /// The phone starts to tell the station about itself: what the station said before counts no more, also when this
+    /// call reaches it and its answer gets lost.
+    func tells() { var now = setup; now.told = nil; setup = now }
+    /// The station confirmed it.
+    func told(_ what: Told) { var now = setup; now.told = what; setup = now }
+    /// Whether the station knows the phone as it is now, and can ring it.
+    func registered(_ now: Told) -> Bool { now.token != nil && setup.told == now }
+
     /// A new sign-in, also of the same person: nothing of the one before stays.
     func begin(_ device: String, sound: String?) {
         remove("of")
+        remove("clock.json")
         setup = Setup(deviceId: device, sound: sound)
     }
 

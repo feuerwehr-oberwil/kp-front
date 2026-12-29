@@ -9,6 +9,8 @@ import { join } from 'node:path'
 
 const PORT = 8961, STATION = 8962, OTHER = 8963
 const app = `http://127.0.0.1:${PORT}`
+/** the session the next invitation brings */
+let invite = 'm1'
 /** what the station got, and the answers a test holds back */
 const got = [], held = new Map(), asleep = new Set()
 const hold = (path) => { let go; const until = new Promise((r) => { go = r }); held.set(path, until); return () => { held.delete(path); go() } }
@@ -26,9 +28,11 @@ const station = (name) => createServer(async (req, res) => {
   if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
   // a member of the crew: a session of their own, renewed by «me»
   if (path.startsWith('/api/crew/')) {
-    if (req.method === 'POST' && path === '/api/crew/session') res.setHeader('Set-Cookie', ['crew_session=m1; Path=/; HttpOnly', 'access_token=stray; Path=/'])
-    else if (!/crew_session=m1/.test(req.headers.cookie ?? '')) res.statusCode = 401
-    else if (path === '/api/crew/me') res.setHeader('Set-Cookie', ['crew_session=m1; Path=/; Max-Age=1000'])
+    const cookie = req.headers.cookie ?? ''
+    if (req.method === 'POST' && path === '/api/crew/session') res.setHeader('Set-Cookie', [`crew_session=${invite}; Path=/; HttpOnly`, 'access_token=stray; Path=/'])
+    else if (path === '/api/crew/proxy') { res.statusCode = 401; res.setHeader('Set-Cookie', ['crew_session=""; Path=/; Max-Age=0']) }
+    else if (!/crew_session=m\d/.test(cookie)) res.statusCode = 401
+    else if (path === '/api/crew/me') res.setHeader('Set-Cookie', [`${/crew_session=m\d/.exec(cookie)[0]}; Path=/; Max-Age=1000`])
     return res.end('{}')
   }
   if (path === '/api/auth/roster' || path.startsWith('/api/branding/file/')) return res.end('[]')
@@ -175,13 +179,26 @@ try {
   go()
   assert.equal(await mine, 200)
 
+  // a new sign-in while «me» of the one before still runs: the late answer brings the old session back to nobody
+  go = hold('/api/crew/me')
+  const overtaken = status(ask('/api/crew/me')); await pause()
+  invite = 'm2'
+  assert.equal(await status(ask('/api/crew/session', { invite: 'y' })), 200)
+  assert.equal(await both(), 'crew_session=m2')
+  go()
+  assert.equal(await overtaken, 'none'); await pause()
+  assert.equal(await both(), 'crew_session=m2')
+  // …and no answer ends a session, whoever on the way made it
+  assert.equal(await status(ask('/api/crew/proxy')), 401)
+  assert.equal(await both(), 'crew_session=m2')
+
   // the member's sign-out counts at once, also when the page gives up, and a late renewal brings nothing back
   assert.equal(await login('a'), 200)
   go = hold('/api/crew/me')
   const old = status(ask('/api/crew/me')); await pause()
   const end = hold('/api/crew/session')
   assert.equal(await status(ask('/api/crew/session', undefined, { method: 'DELETE', signal: AbortSignal.timeout(100) })), 'none')
-  assert.match(got.at(-1), /^DELETE .*crew_session=m1/, 'the station hears which session ends')
+  assert.match(got.at(-1), /^DELETE .*crew_session=m2/, 'the station hears which session ends')
   assert.equal(await both(), 'access_token=a')
   go(); end()
   assert.equal(await old, 'none'); await pause()

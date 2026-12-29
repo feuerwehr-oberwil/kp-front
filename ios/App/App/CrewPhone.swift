@@ -50,12 +50,12 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     @MainActor static func bridged(_ router: UNUserNotificationCenterDelegate?) {
         CrewNotices.shared.next = router
         if box.active { CrewNotices.shared.start() }
-        KpProxy.shared.onCrew = { pass in DispatchQueue.main.async { MainActor.assumeIsolated { signedIn(pass) } } }
+        KpProxy.shared.onCrew = { DispatchQueue.main.async { MainActor.assumeIsolated { signInChanged() } } }
     }
 
-    /// The member's session began or ended (KpProxy).
-    @MainActor private static func signedIn(_ pass: CrewPass?) {
-        guard let pass else { return stop() }
+    /// The member's session began or ended (KpProxy). Goes by the one there is now: the page's `register` can be faster.
+    @MainActor private static func signInChanged() {
+        guard let pass = KpProxy.shared.crew else { return stop() }
         if box.active { begin(pass) }
     }
 
@@ -114,7 +114,7 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     @MainActor @discardableResult
     static func answer(_ alarm: String, _ answer: String, at: Date, member: String? = nil) async -> CrewBox.Answer? {
         let box = member.map { CrewBox(Self.box.folder, member: $0) } ?? Self.box.mine
-        guard box.active, box.answer(alarm, answer, at: at) else { return nil }
+        guard box.active, box.answer(alarm, answer, at: at, clock: box.clock) else { return nil }
         CrewNotices.remove(alarm)
         tell("answer", ["alarmId": alarm, "answer": answer, "sent": false])
         await CrewSender.shared.flush()
@@ -148,11 +148,13 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
             "platform": "ios", "push_token": now.token ?? NSNull(), "payload_key": secret.key.base64EncodedString(), "checks": now.checks, "muted": now.muted,
             "app_version": "\(plist["CFBundleShortVersionString"] ?? "")+\(plist["CFBundleVersion"] ?? "")",
         ]
+        box.tells()
         let answer = await CrewSender.shared.call(secret.pass, "PUT", "/api/crew/devices/\(device)", (try? JSONSerialization.data(withJSONObject: body)) ?? Data())
         guard box.active, box.setup.deviceId == device else { return }
-        let outcome = CrewCall.outcome(answer?.status)
-        if outcome == .done { box.setup.told = now }
-        if outcome == .later || (now.token == nil && KpPush.configured) {
+        let done = CrewCall.outcome(answer?.status, answer?.body ?? Data()) == .done
+        if done { box.told(now) }
+        // also after a refusal: two phones or two calls can stand in each other's way for a moment (409)
+        if !done || (now.token == nil && KpPush.configured) {
             let tries = box.setup.tries ?? 0
             box.setup.tries = tries + 1
             await CrewSender.shared.wakeWhenBack(secret.pass, after: min(15 * pow(2, Double(tries)), 3600))
@@ -245,7 +247,7 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         Task {
             let now = await Self.present(), setup = Self.box.setup, area = Self.box.area
             call.resolve([
-                "deviceId": setup.deviceId ?? "", "registered": now.token != nil && setup.told == now, "muted": now.muted, "checks": now.checks, "sound": setup.sound ?? CrewAlarm.sound,
+                "deviceId": setup.deviceId ?? "", "registered": Self.box.registered(now), "muted": now.muted, "checks": now.checks, "sound": setup.sound ?? CrewAlarm.sound,
                 "area": ["on": area != nil, "inside": area?.inside.map { $0 as Any } ?? NSNull()], "waiting": Self.box.unsent().count,
             ])
         }
@@ -307,7 +309,7 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         let at = call.getString("at").flatMap(CrewTime.date) ?? Date()
         Task { @MainActor in
             guard let now = await Self.answer(alarm, answer, at: at) else { return call.reject("Not kept", "failed") }
-            call.resolve(["sent": now.sent, "refused": now.refused])
+            call.resolve(["answer": now.answer, "sent": now.sent, "refused": now.refused])
         }
     }
 

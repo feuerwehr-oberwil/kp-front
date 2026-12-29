@@ -74,8 +74,9 @@ struct CrewPush {
         // it came late: the alarm is over by a newer word
         if let known, known.kind == .standdown, known.rev > rev { return false }
         switch kind {
-        // the same push twice is one ring; a newer «alarm» for an incident that rang already is a second call
-        case .alarm, .test: return !(known?.rang ?? false && rev <= known?.rev ?? 0)
+        // the same push twice is one ring; a newer «alarm» than the one that rang is a second call, also behind an
+        // update that was faster
+        case .alarm, .test: return rev > known?.rangRev ?? -1
         // it can overtake its alarm, or stand for one that never came
         case .update: return !(known?.rang ?? false)
         case .standdown, .message: return false
@@ -97,30 +98,44 @@ struct CrewPush {
 /// An alarm as this phone received it.
 struct CrewAlarm: Codable, Equatable {
     var id: String
+    /// the newest one whose words this phone took
     var rev: Int
     var kind: CrewPush.Kind
     var text: CrewPush.Text
     var receivedAt: Date
-    var rang: Bool
+    /// the newest one whose tone went to iOS
+    var rangRev: Int?
+    var rang: Bool { rangRev != nil }
     /// the revisions the station has a receipt for
     var told: [Int] = []
 
     /// One receipt per revision; a second one only when it rang after all.
     static func tells(_ push: CrewPush, rang: Bool, known: CrewAlarm?) -> Bool { rang || !(known?.told.contains(push.rev) ?? false) }
 
-    /// With one more push: the highest `rev` has the words, and a tone that sounded stays one.
-    static func after(_ push: CrewPush, _ text: CrewPush.Text, rang: Bool, known: CrewAlarm?, now: Date = Date()) -> CrewAlarm {
+    /// With one more push: the highest `rev` has the words.
+    static func after(_ push: CrewPush, _ text: CrewPush.Text, known: CrewAlarm?, now: Date = Date()) -> CrewAlarm {
         // an update is the same alarm, with better words; a test stays a test
         let kind = push.kind == .update ? known?.kind ?? .alarm : push.kind
-        guard var alarm = known else { return CrewAlarm(id: push.id, rev: push.rev, kind: kind, text: text, receivedAt: now, rang: rang, told: [push.rev]) }
-        if !alarm.told.contains(push.rev) { alarm.told.append(push.rev) }
-        alarm.rang = alarm.rang || rang
+        guard var alarm = known else { return CrewAlarm(id: push.id, rev: push.rev, kind: kind, text: text, receivedAt: now) }
         if push.rev >= alarm.rev {
             alarm.rev = push.rev
             alarm.kind = kind
             alarm.text = text
         }
         return alarm
+    }
+
+    /// iOS has the notice of this push.
+    mutating func shown(_ push: CrewPush, rang: Bool) {
+        if rang { rangRev = max(push.rev, rangRev ?? push.rev) }
+        if !told.contains(push.rev) { told.append(push.rev) }
+    }
+
+    /// Whether a new push takes the notice of an older one away, and with it a tone that still sounds: the end takes
+    /// all, an update takes older updates but not the one that rang.
+    func replaces(_ old: CrewPush, by push: CrewPush) -> Bool {
+        guard old.id == push.id, old.rev < push.rev else { return false }
+        return push.kind == .standdown || (push.kind == .update && old.kind == .update && old.rev != rangRev)
     }
 }
 
@@ -136,6 +151,10 @@ struct CrewClock: Codable {
     /// The station's time. Nil after a restart of the phone or a change of its clock, until the station answers again.
     func now(phone: Date = Date(), running: Double = CrewClock.running) -> Date? {
         abs(phone.timeIntervalSince1970 - running - start) < 30 ? phone.addingTimeInterval(ahead) : nil
+    }
+    /// A time of the phone's clock as the station would say it, never later than now. Nil like `now`.
+    func time(_ at: Date, phone: Date = Date(), running: Double = CrewClock.running) -> Date? {
+        now(phone: phone, running: running).map { min(at.addingTimeInterval(ahead), $0) }
     }
     /// Seconds since the phone started; on iOS also while it sleeps.
     fileprivate static var running: Double {

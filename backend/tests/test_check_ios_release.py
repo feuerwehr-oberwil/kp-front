@@ -13,19 +13,30 @@ pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="repo root not avail
 
 GROUP = {"com.apple.security.application-groups": ["group.ch.kpfront.app"]}
 PUSH = {**GROUP, "aps-environment": "production", "com.apple.developer.usernotifications.time-sensitive": True}
+FIREBASE = {
+    "BUNDLE_ID": "ch.kpfront.app",
+    "API_KEY": "A" + "x" * 38,
+    "GCM_SENDER_ID": "123",
+    "GOOGLE_APP_ID": "1:123:ios:ab12",
+    "PROJECT_ID": "test",
+}
 CRITICAL = {**PUSH, "com.apple.developer.usernotifications.critical-alerts": True}
 
 
 @pytest.fixture
-def check(monkeypatch):
+def script():
     spec = importlib.util.spec_from_file_location("check_ios_release", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
 
+
+@pytest.fixture
+def check(script, monkeypatch):
     def run(files: dict[str, bytes], upload: bool = True) -> list[str]:
-        monkeypatch.setattr(module, "problems", [])
-        module.check_crew(files, upload)
-        return module.problems
+        monkeypatch.setattr(script, "problems", [])
+        script.check_crew(files, upload)
+        return script.problems
 
     return run
 
@@ -41,16 +52,16 @@ def build(
     level: str = "-push", app: dict | None = PUSH, notify: dict | None = GROUP, **changes: bytes | None
 ) -> dict[str, bytes]:
     files = {
-        "Info.plist": plistlib.dumps({"KPAlarm": level}),
+        "Info.plist": plistlib.dumps({"KPAlarm": level, "CFBundleExecutable": "App"}),
         "App": program(app),
-        "GoogleService-Info.plist": plistlib.dumps({"BUNDLE_ID": "ch.kpfront.app"}),
+        "GoogleService-Info.plist": plistlib.dumps(FIREBASE),
     }
     for name, allowed in {"share": GROUP, "notify": notify}.items():
         files[f"PlugIns/{name}.appex/Info.plist"] = plistlib.dumps(
             {"CFBundleIdentifier": f"ch.kpfront.app.{name}", "CFBundleExecutable": name, "KPAlarm": level}
         )
         files[f"PlugIns/{name}.appex/{name}"] = program(allowed)
-    files |= {f.name: b"" for f in (ROOT / "src/assets/crew-sounds").glob("*.wav")}
+    files |= {f.name: f.read_bytes() for f in (ROOT / "src/assets/crew-sounds").glob("*.wav")}
     return {name: data for name, data in (files | changes).items() if data is not None}
 
 
@@ -72,8 +83,13 @@ def test_an_unsigned_archive_can_be_checked(check):
     ("files", "problem"),
     [
         (build(**{"GoogleService-Info.plist": None}), "Firebase"),
-        (build(**{"GoogleService-Info.plist": plistlib.dumps({"BUNDLE_ID": "ch.other"})}), "not for ch.kpfront.app"),
+        (
+            build(**{"GoogleService-Info.plist": plistlib.dumps(FIREBASE | {"BUNDLE_ID": "ch.other"})}),
+            "not for ch.kpfront.app",
+        ),
+        (build(**{"GoogleService-Info.plist": plistlib.dumps({"BUNDLE_ID": "ch.kpfront.app"})}), "GOOGLE_APP_ID"),
         (build(**{"horn.wav": None}), "horn.wav"),
+        (build(**{"pager.wav": b""}), "pager.wav"),
         (build(app=PUSH | {"aps-environment": "development"}), "aps-environment"),
         (build(app=GROUP | {"aps-environment": "production"}), "time-sensitive"),
         (build("-critical"), "critical alerts"),
@@ -84,3 +100,20 @@ def test_an_unsigned_archive_can_be_checked(check):
 def test_what_is_missing_is_named(check, files, problem):
     [found] = check(files)
     assert problem in found
+
+
+def test_only_a_mac_says_that_the_signature_is_good(script, monkeypatch, tmp_path):
+    monkeypatch.setattr(script.sys, "platform", "linux")
+    said, allowed = script.signature(tmp_path / "App.ipa", upload=True)
+    assert "NOT CHECKED" in said and allowed is None
+
+    monkeypatch.setattr(script.sys, "platform", "darwin")
+    monkeypatch.setattr(script, "problems", [])
+
+    def mac(command, **_):
+        broken = "--verify" in command
+        return script.subprocess.CompletedProcess(command, int(broken), plistlib.dumps(PUSH), "not signed at all")
+
+    monkeypatch.setattr(script.subprocess, "run", mac)
+    script.signature(tmp_path / "App.ipa", upload=True)
+    assert script.problems == ["the signature is broken: not signed at all"]

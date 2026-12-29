@@ -26,7 +26,7 @@ final class CrewNotices: NSObject, UNUserNotificationCenterDelegate {
             if let next, next.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: done) != nil { return }
             return done([])
         }
-        CrewPhone.arrived(push, tapped: false)
+        if Self.ours(notification) { CrewPhone.arrived(push, tapped: false) }
         // in the open app too: it can lie on the table with another page in front
         done([.banner, .list, .sound])
     }
@@ -47,12 +47,19 @@ final class CrewNotices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// The key of the sign-in that runs now opened it (Notify).
+    private static func ours(_ notice: UNNotification) -> Bool {
+        let box = CrewBox.shared
+        return box.active && notice.request.content.userInfo[CrewAlarm.member] as? String == box.member
+    }
+
     func tapped(_ response: UNNotificationResponse) {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier, let push = CrewPush(response.notification.request.content.userInfo) else { return }
         DispatchQueue.main.async {
             guard self.told != response.notification.date else { return }
             self.told = response.notification.date
-            CrewPhone.arrived(push, tapped: true)
+            // without the member's mark the tap opens the app and nothing else
+            if Self.ours(response.notification) { CrewPhone.arrived(push, tapped: true) }
         }
     }
 

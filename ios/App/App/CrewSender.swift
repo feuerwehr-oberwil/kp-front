@@ -25,10 +25,12 @@ final class CrewSender: NSObject {
     }
 
     /// One call of the phone itself; nil = no answer.
-    func call(_ pass: CrewPass, _ method: String, _ path: String, _ body: Data) async -> (status: Int, body: Data)? {
+    func call(_ pass: CrewPass, _ method: String, _ path: String, _ body: Data?) async -> (status: Int, body: Data)? {
+        let box = self.box.mine
         guard var ask = CrewCall.request(pass, method, path) else { return nil }
         ask.httpBody = body
         guard let (data, answer) = try? await straight.data(for: ask), let http = answer as? HTTPURLResponse else { return nil }
+        // an answer from before a new sign-in can be another station's
         if box.active, let station = CrewClock.date(http.value(forHTTPHeaderField: "Date")) { box.clock = CrewClock(station: station) }
         return (http.statusCode, data)
     }
@@ -47,8 +49,8 @@ final class CrewSender: NSObject {
                     try? await Task.sleep(nanoseconds: pause * 1_000_000_000)
                     if await round() { break }
                 }
+                await handOver()
             } while again
-            await handOver()
             running = nil
             UIApplication.shared.endBackgroundTask(time)
         }
@@ -59,10 +61,15 @@ final class CrewSender: NSObject {
     /// One try of everything; true when nothing is left. Item and session are of one sign-in.
     private func round() async -> Bool {
         let box = self.box.mine
-        guard box.active, let pass = CrewSecrets.of(box.member)?.pass else { return true }
+        guard box.active, let pass = CrewSecrets.of(box.member)?.pass, !box.waiting().isEmpty else { return true }
+        if box.clock?.now() == nil, box.unsent().contains(where: { !$0.exact }) { _ = await call(pass, "GET", "/api/crew/me", nil) }
+        box.correct(box.clock)
+        // one press after the other: none that iOS still holds may follow the newer one
+        await dropStale()
         await withTaskGroup(of: Void.self) { group in
             for item in box.waiting() {
                 group.addTask {
+                    guard box.active else { return }
                     let answer = await self.call(pass, item.method, item.path, item.body)
                     await self.settle(item.member, item.count, item.name, answer?.status, answer?.body ?? Data())
                 }
@@ -72,10 +79,10 @@ final class CrewSender: NSObject {
     }
 
     private func settle(_ member: String, _ count: Int, _ name: String, _ status: Int?, _ body: Data) {
-        let box = CrewBox(self.box.folder, member: member), outcome = CrewCall.outcome(status)
+        let box = CrewBox(self.box.folder, member: member), outcome = CrewCall.outcome(status, body, press: name.hasPrefix("answers/"))
         guard box.active, outcome != .later, !(name.hasPrefix("receipts/") && CrewCall.unknown(body)) else { return }
         let before = box.unsent().count
-        box.settle(name, count: count, refused: outcome == .never)
+        box.settle(name, count: count, refused: outcome == .never, holds: CrewCall.holds(body))
         guard name.hasPrefix("answers/"), box.unsent().count < before else { return }
         if let alarm = box.alarms().first(where: { "answers/\(CrewBox.name($0.id)).json" == name }), let answer = box.answer(alarm.id) {
             CrewPhone.tell("answer", ["alarmId": alarm.id, "answer": answer.answer, "sent": answer.sent, "refused": answer.refused])
@@ -92,7 +99,13 @@ final class CrewSender: NSObject {
     private var finished: [String: () -> Void] = [:]
     private var bodies: [String: Data] = [:]
 
+    private func dropStale() async {
+        let tasks = await later.allTasks, items = box.mine.waiting()
+        for task in tasks where CrewBox.Waiting.stale(task.taskDescription, items) { task.cancel() }
+    }
+
     private func handOver() async {
+        await dropStale()
         let box = self.box.mine
         guard !box.waiting().isEmpty else { return }
         let there = Set(await later.allTasks.compactMap(\.taskDescription))
@@ -102,21 +115,21 @@ final class CrewSender: NSObject {
         let folder = box.home.appendingPathComponent("out", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         // a task that nobody starts would stay with iOS and stand in the way of the next try
-        for item in items where !there.contains(CrewCall.mark(item)) {
-            let file = folder.appendingPathComponent(CrewBox.name(CrewCall.mark(item)))
+        for item in items where !there.contains(item.mark) {
+            let file = folder.appendingPathComponent(CrewBox.name(item.mark))
             guard (try? item.body.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)) != nil,
                   let task = CrewCall.transfer(item, file, in: later, pass) else { continue }
             task.earliestBeginDate = Date().addingTimeInterval(CrewCall.pause(Date().timeIntervalSince(item.at)))
             task.resume()
         }
-        let used = Set(items.map { CrewBox.name(CrewCall.mark($0)) })
+        let used = Set(items.map { CrewBox.name($0.mark) })
         for old in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !used.contains(old) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(old)) }
     }
 
     /// Wakes the app when there is a network again, also after it was left: the station then hears of this phone
-    /// (CrewPhone · tellAgain). The key of the texts does not go into a transfer, so this only asks who is signed in.
+    /// (CrewPhone · tellAgain), in a call of its own.
     func wakeWhenBack(_ pass: CrewPass, after pause: TimeInterval) async {
-        guard !(await later.allTasks.contains { $0.taskDescription == Self.back }), let ask = CrewCall.request(pass, "GET", "/api/crew/me") else { return }
+        guard !(await later.allTasks.contains { $0.taskDescription == Self.back }), let ask = CrewCall.nudge(pass) else { return }
         let task = later.downloadTask(with: ask)
         task.taskDescription = Self.back
         task.earliestBeginDate = Date().addingTimeInterval(pause)

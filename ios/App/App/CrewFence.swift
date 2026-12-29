@@ -91,7 +91,7 @@ final class CrewFence: NSObject {
     }
 
     private func say(_ available: Bool) {
-        box.say(available)
+        box.say(available, at: box.clock?.now() ?? Date())
         Task { await CrewSender.shared.flush() }
     }
 

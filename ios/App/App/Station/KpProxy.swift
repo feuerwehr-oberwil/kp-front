@@ -106,14 +106,15 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private var calls: [Int: Call] = [:]
     private var renewing: Set<String> = []
     private var visit = 0
-    /// counts on when the member's session ends
+    /// The member's sign-in, by number: counts on when a session begins or ends. ⚠️ An answer to what was asked under
+    /// an earlier one changes nothing and reaches nobody.
     private var crewVisit = 0
     /// What else on the phone belongs to the station and goes with it (alarms, shared files).
     var onLeave: () -> Void = {}
     /// Another account is signed in, or none: what else on the phone belongs to the one before.
     var onAccount: (String?) -> Void = { _ in }
     /// A member of the crew signed in or out on this phone. On the proxy's queue.
-    var onCrew: (CrewPass?) -> Void = { _ in }
+    var onCrew: () -> Void = {}
     /// The member's session, for the phone's own calls to «/api/crew/…».
     var crew: CrewPass? { queue.sync { pass } }
     private var pass: CrewPass? {
@@ -131,7 +132,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         set {
             let before = member?.value
             vault.write(newValue.flatMap { crumb in station.flatMap { try? JSONEncoder().encode(Member(station: $0.absoluteString, crumb: crumb)) } })
-            if before != newValue?.value { onCrew(pass) }
+            if before != newValue?.value { onCrew() }
         }
     }
     /// The account signed in.
@@ -442,10 +443,13 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
     /// The member signed out of the crew's part. The account stays.
     private func endCrew() {
-        crewVisit += 1
+        nextCrew()
         member = nil
-        for call in calls.values where call.crew != nil { fail(call.job, URLError(.cancelled)) }
         dropHTTPCache()
+    }
+    private func nextCrew() {
+        crewVisit += 1
+        for call in calls.values where call.crew != nil { fail(call.job, URLError(.cancelled)) }
     }
 
     /// What was asked until now reaches nobody any more. A change that is on its way still arrives at the
@@ -600,7 +604,15 @@ extension KpProxy: URLSessionDataDelegate {
         if call.crew.map({ $0 == crewVisit }) ?? (call.visit == visit), let station, http.url?.host == station.host, http.url?.port == station.port {
             var next = call.crew == nil ? signedIn : KpSession(crumbs: member.map { [CrewCall.cookie: $0] } ?? [:])
             let brings = next.take(http, only: call.crew == nil ? { !KpSession.sessions.contains($0) } : { $0 == CrewCall.cookie })
-            if brings, call.crew == nil { signedIn = next } else if brings { member = next.crumbs[CrewCall.cookie] }
+            // the member's session only begins or goes on here; it ends when the page says so (`endCrew`)
+            if brings, call.crew == nil { signedIn = next } else if brings, let crumb = next.crumbs[CrewCall.cookie] {
+                if crumb.value != member?.value {
+                    calls[dataTask.taskIdentifier] = nil
+                    nextCrew()
+                    call.crew = crewVisit
+                }
+                member = crumb
+            }
         }
         if http.statusCode != 200 { call.keep = nil }
         call.headers = Self.pageHeaders(http)

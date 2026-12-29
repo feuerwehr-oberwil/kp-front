@@ -14,11 +14,15 @@ final class NotifyService: UNNotificationServiceExtension {
     private var best = UNMutableNotificationContent()
     /// the sign-in this push is shown for
     private var box: CrewBox?
+    /// what the phone notes once iOS has the notice
+    private var note: (() -> Void)?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler handler: @escaping (UNNotificationContent) -> Void) {
         done = handler
         best = request.content.mutableCopy() as? UNMutableNotificationContent ?? best
         guard let push = CrewPush(request.content.userInfo) else { return finish() }
+        // buttons and the member's mark come from here only, and only for a push that the key opened
+        change { $0.categoryIdentifier = ""; $0.userInfo[CrewAlarm.member] = nil; $0.threadIdentifier = push.id }
         if push.kind == .standdown { quiet() } else if push.kind != .message { tone(CrewAlarm.sound) }
 
         let shared = CrewBox.shared, setup = shared.setup, muted = setup.muted ?? false
@@ -27,26 +31,31 @@ final class NotifyService: UNNotificationServiceExtension {
         if muted { quiet() }
         let box = shared.mine, secret = CrewSecrets.of(setup.deviceId)
         if setup.deviceId != nil { self.box = box }
-        change {
-            $0.threadIdentifier = push.id
-            $0.userInfo[CrewAlarm.member] = box.member
-        }
-        guard let text = push.open(secret?.key) else {
+        guard let secret, let text = push.open(secret.key) else {
             // nobody can vouch for a word of it, not even for its kind: it rings and changes nothing that is kept
             if !muted { tone(setup.sound) }
-            change { $0.body = "App öffnen für die Angaben."; $0.categoryIdentifier = CrewAlarm.category }
+            change { $0.body = "App öffnen für die Angaben." }
             return finish()
         }
 
-        let words = push.words(text)
-        change { $0.title = words.title; $0.body = words.body }
+        // behind a faster update the newer words stay
+        let known = box.alarm(push.id), alarm = CrewAlarm.after(push, text, known: known)
+        let words = push.words(push.kind == .message ? text : alarm.text)
+        change { $0.title = words.title; $0.body = words.body; $0.userInfo[CrewAlarm.member] = box.member }
         guard push.kind != .message else { return finish() }
-        let known = box.alarm(push.id), rings = push.rings(known, muted: muted, now: shared.clock?.now())
+        let rings = push.rings(known, muted: muted, now: shared.clock?.now())
         if rings { tone(setup.sound) } else { quiet() }
-        if CrewAlarm.tells(push, rang: rings, known: known), let secret { report(push, rings, box, secret.pass) }
-        box.save(.after(push, text, rang: rings, known: known))
+        box.save(alarm)
+        lock.lock()
+        note = {
+            guard box.active, var alarm = box.alarm(push.id) else { return }
+            if CrewAlarm.tells(push, rang: rings, known: alarm) { self.report(push, rings, box, secret.pass) }
+            alarm.shown(push, rang: rings)
+            box.save(alarm)
+        }
+        lock.unlock()
         if push.kind != .standdown { change { $0.categoryIdentifier = CrewAlarm.category } }
-        clear(push) {
+        clear(push, alarm) {
             guard Self.critical, rings else { return self.finish() }
             UNUserNotificationCenter.current().getNotificationSettings { now in
                 if now.criticalAlertSetting != .enabled { self.tone(setup.sound, critical: false) }
@@ -57,15 +66,23 @@ final class NotifyService: UNNotificationServiceExtension {
 
     override func serviceExtensionTimeWillExpire() { finish() }
 
-    /// The first call shows it; the second finds nobody waiting.
+    /// The first call shows it; the second finds nobody waiting. ⚠️ «It rang» is noted only after iOS has the notice: if
+    /// this ends before, the next push for the alarm rings.
     private func finish() {
         // signed out or in anew while this ran: the text belongs to nobody here any more
         if let box, !box.active, CrewBox.shared.setup.signedOut || CrewBox.shared.active { signedOut() }
         lock.lock()
-        let (show, content) = (done, best)
+        let (show, content, note) = (done, best, self.note)
         done = nil
         lock.unlock()
-        show?(content)
+        guard let show else { return }
+        guard let note else { return show(content) }
+        // iOS may stop an extension as soon as it has the notice: this asks for the moment the note takes
+        let noted = DispatchSemaphore(value: 0)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "crew.note") { if !$0 { noted.wait() } }
+        show(content)
+        note()
+        noted.signal()
     }
 
     private func change(_ how: (UNMutableNotificationContent) -> Void) {
@@ -92,16 +109,11 @@ final class NotifyService: UNNotificationServiceExtension {
         }
     }
 
-    /// The end of an alarm takes its notices away, and with them a tone that still sounds. An update only
-    /// takes older updates: the alarm may be sounding.
-    private func clear(_ push: CrewPush, then: @escaping () -> Void) {
+    private func clear(_ push: CrewPush, _ alarm: CrewAlarm, then: @escaping () -> Void) {
         guard push.kind == .standdown || push.kind == .update else { return then() }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { shown in
-            let gone = shown.filter {
-                guard let old = CrewPush($0.request.content.userInfo), old.id == push.id, old.rev < push.rev else { return false }
-                return push.kind == .standdown || old.kind == .update
-            }
+            let gone = shown.filter { CrewPush($0.request.content.userInfo).map { alarm.replaces($0, by: push) } ?? false }
             center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
             then()
         }

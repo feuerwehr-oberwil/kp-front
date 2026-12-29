@@ -25,19 +25,35 @@ enum CrewCall {
         return out
     }
 
+    /// Asks the station for nothing and says nobody's name: iOS follows redirects in a transfer that it holds.
+    static func nudge(_ pass: CrewPass) -> URLRequest? {
+        guard let station = URL(string: pass.station), station.scheme == "https" else { return nil }
+        var out = URLRequest(url: station.appendingPathComponent("api/config"))
+        out.httpMethod = "HEAD"
+        out.httpShouldHandleCookies = false
+        return out
+    }
+
     static func answer(_ alarm: String) -> String? {
         alarm.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")).map { "/api/crew/alarms/\($0)/answer" }
     }
 
     enum Outcome { case done, later, never }
-    /// 404: the push can be faster than the station's own note of the alarm. 401: somebody signs in again,
-    /// or the queue goes with the sign-out.
-    static func outcome(_ status: Int?) -> Outcome {
+    /// 404: the push can be faster than the station's own note of the alarm. ⚠️ 401 ends nothing here: it can come from
+    /// a proxy on the way. Whether the sign-in is over is the page's to find out, and then it calls `stop`.
+    /// ⚠️ Only the station's own JSON settles anything: a proxy on the way answers with pages of its own, also with 200 or
+    /// 403. `press`: an answer to an alarm is there once the station says which one it holds.
+    static func outcome(_ status: Int?, _ body: Data, press: Bool = false) -> Outcome {
+        guard let status, let said = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return .later }
         switch status {
-        case .some(200..<300): .done
-        case nil, .some(401), .some(404), .some(408), .some(425), .some(429), .some(500...): .later
-        default: .never
+        case 200..<300: return press && holds(body) == nil ? .later : .done
+        case 401, 404, 408, 425, 429, 500...: return .later
+        default: return said["detail"] == nil ? .later : .never
         }
+    }
+    /// The answer that the station holds after a press.
+    static func holds(_ body: Data) -> String? {
+        ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["my_answer"].flatMap { $0 as? String }.flatMap { ["coming", "not_coming"].contains($0) ? $0 : nil }
     }
     /// The station names receipts whose alarm it does not know yet.
     static func unknown(_ body: Data) -> Bool { !((((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["unknown"] as? [String]) ?? []).isEmpty }
