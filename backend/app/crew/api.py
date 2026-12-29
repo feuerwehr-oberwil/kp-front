@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import connector_state
 from ..config import settings
 from ..database import dialect_insert, get_db
+from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import devices, mail, people, snapshots
+from . import alarms, availability, devices, dispatch, mail, people, snapshots
 from .auth import (
     CREW_COOKIE,
     CREW_COOKIE_PATH,
@@ -91,6 +92,9 @@ async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCook
         officer=any(g.officers for g in mine),
         rings=bool(row and row.rings),
         devices=[devices.device_out(d) for d in await devices.of_person(db, member)],
+        status=await availability.of_member(db, member),
+        alarms_open=await alarms.open_of_member(db, member),
+        home_area_version=availability.home_area_version((await read_config(db)).crew.homeArea),
     )
 
 
@@ -106,8 +110,11 @@ async def put_device(device_id: DeviceId, body: DeviceIn, member: CurrentMember,
 async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
     """Everybody on the roster: who has a phone that rings, and when it was last heard."""
     roster = (
-        await db.execute(select(Personnel).where(Personnel.is_active.is_(True)).order_by(Personnel.display_name))
-    ).scalars()
+        (await db.execute(select(Personnel).where(Personnel.is_active.is_(True)).order_by(Personnel.display_name)))
+        .scalars()
+        .all()
+    )
+    status_of = await availability.of_people(db, [p.id for p in roster])
     rings = set((await db.execute(select(CrewMember.person_id).where(CrewMember.rings.is_(True)))).scalars())
     addresses = await people.emails(db)
     in_groups: dict[uuid.UUID, list[str]] = defaultdict(list)
@@ -145,6 +152,7 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
             rings=p.id in rings,
             has_email=p.id in addresses,
             phone_ready=any(people.phone_rings(d) for d in phones[p.id]),
+            available=status_of[p.id].available,
             muted=people.all_muted(phones[p.id]),
             invite_open_until=invited.get(p.id),
             last_contact_at=max(
@@ -245,8 +253,14 @@ async def sync_now(body: SyncIn, _admin: Admin, db: Db) -> SyncOut:
 
 @router.get("/sender/directory", response_model=DirectoryOut, responses={304: {"description": "Not modified"}})
 async def sender_directory(
-    _sender: Sender, response: Response, db: Db, if_none_match: Annotated[str | None, Header()] = None
+    _sender: Sender,
+    response: Response,
+    db: Db,
+    if_none_match: Annotated[str | None, Header()] = None,
+    x_crew_mode: Annotated[str | None, Header()] = None,
 ) -> Any:
+    """``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``."""
+    await dispatch.sender_said(db, x_crew_mode)
     doc = await devices.directory(db)
     etag = f'"{doc["version"]}"'
     if etag_matches(if_none_match, etag):

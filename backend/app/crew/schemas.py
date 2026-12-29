@@ -6,7 +6,19 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    StringConstraints,
+    computed_field,
+    field_validator,
+    model_validator,
+)
+
+from ..schemas import HomeArea
 
 Platform = Literal["android", "ios", "web"]
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
@@ -77,17 +89,6 @@ class GroupOut(BaseModel):
     kind: str
 
 
-class MeOut(BaseModel):
-    """Everything the member's one page shows."""
-
-    person: PersonOut
-    groups: list[GroupOut]
-    officer: bool
-    #: the station rings this person's phones
-    rings: bool
-    devices: list[DeviceOut]
-
-
 class InviteIn(BaseModel):
     """One person, or everybody who has no phone yet."""
 
@@ -120,6 +121,8 @@ class MemberOut(BaseModel):
     has_email: bool
     #: at least one phone that receives an alarm and is loud
     phone_ready: bool
+    #: by their own word, an absence or the phone's fence; decides nothing about the alarm
+    available: bool
     #: The member switched the alarms off on every phone that could receive them. The sender gets
     #: ``rings: false`` for them; ``rings`` here stays the station's own switch.
     muted: bool
@@ -206,3 +209,308 @@ class DeadToken(BaseModel):
 
 class DeadTokensIn(BaseModel):
     devices: list[DeadToken] = Field(max_length=5000)
+
+
+# --- alarms -----------------------------------------------------------------------------------
+
+AlarmKind = Literal["alarm", "standdown", "test"]
+Answer = Literal["coming", "not_coming"]
+
+
+class SenderAlarmIn(BaseModel):
+    """An alarm at one revision. The texts come from an alarm message, so none is refused for its length."""
+
+    rev: int = Field(ge=0, lt=2**63)
+    kind: AlarmKind
+    mode: Literal["live", "shadow"]
+    title: str
+    address: str = ""
+    text: str = ""
+    lat: FiniteFloat | None = None
+    lng: FiniteFloat | None = None
+    #: for the display only
+    group_keys: list[str] = Field(default_factory=list, max_length=500)
+    #: everybody whose phones ring; only they see the alarm
+    person_ids: list[uuid.UUID] = Field(max_length=5000)
+    dispatched_at: AwareDatetime
+    closed_at: AwareDatetime | None = None
+
+
+class AlarmCounts(BaseModel):
+    coming: int
+    not_coming: int
+    open: int
+
+
+class AlarmGroupOut(BaseModel):
+    """An alarm group on the page of a running alarm."""
+
+    key: str
+    name: str
+    short: str | None
+    available: int
+    #: everybody in the group, also who never said a word
+    total: int
+    #: this alarm went to the group
+    alarmed: bool
+
+
+class AlarmOut(BaseModel):
+    """An alarm as the member's phone shows it."""
+
+    id: str
+    rev: int
+    kind: AlarmKind
+    title: str
+    address: str
+    text: str
+    lat: float | None
+    lng: float | None
+    #: names of the alarmed groups
+    groups: list[str]
+    dispatched_at: datetime
+    closed_at: datetime | None
+    my_answer: Answer | None
+    counts: AlarmCounts
+    #: names of who comes, for an officer; None for everybody else, who gets the counts
+    coming: list[str] | None
+    #: every alarm group, for an officer while the alarm runs; else None
+    alarm_groups: list[AlarmGroupOut] | None
+    #: Key of the group the station would call next (``crew.nextGroup``), under the same condition. A
+    #: hint; None also when the station has no rule or nobody is left to call.
+    next_group: str | None
+
+
+class AnswerIn(BaseModel):
+    answer: Answer
+    #: when it was pressed; the newest wins
+    at: AwareDatetime
+
+
+class ReceiptIn(BaseModel):
+    alarm_id: str = Field(max_length=100)
+    rev: int = Field(ge=0, lt=2**63)
+    device_id: DeviceId
+    received_at: AwareDatetime
+    rang: bool
+
+
+class ReceiptsOut(BaseModel):
+    stored: int
+    #: Alarms the server does not have for this person, or not at this revision (yet): keep these and
+    #: send them again.
+    unknown: list[str]
+    #: phones that are not this member's; their receipts are dropped
+    refused: list[str]
+
+
+class AnsweredPerson(BaseModel):
+    person_id: uuid.UUID
+    #: None for the sender
+    name: str | None
+    answer: Answer | None
+    answered_at: datetime | None
+    #: one of this person's phones confirmed the alarm, at any ``rev``
+    received: bool
+    #: the newest ``rev`` one of them confirmed
+    rev: int | None
+    #: the first receipt
+    received_at: datetime | None
+    #: one of them made its tone, at any ``rev``
+    rang: bool
+    #: the newest ``rev`` for which one of them made its tone
+    rang_rev: int | None
+
+
+class AnswersOut(BaseModel):
+    """Who answered what. An answer is never presence."""
+
+    alarm_id: str
+    kind: AlarmKind
+    mode: Literal["live", "shadow"]
+    counts: AlarmCounts
+    people: list[AnsweredPerson]
+
+
+SenderMode = Literal["off", "shadow", "live"]
+
+
+class SenderSeen(BaseModel):
+    """What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings."""
+
+    mode: SenderMode
+    at: datetime
+
+
+class StationAlarm(BaseModel):
+    id: str
+    kind: AlarmKind
+    #: ``shadow``: only for the record, no member sees it
+    mode: Literal["live", "shadow"]
+    title: str
+    address: str
+    dispatched_at: datetime
+    closed_at: datetime | None
+    counts: AlarmCounts
+
+
+class StationAlarmsOut(BaseModel):
+    """The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``."""
+
+    #: None = it never said a mode
+    sender: SenderSeen | None
+    alarms: list[StationAlarm]
+
+
+class ExpectedMode(BaseModel):
+    """What the page showed when the person tapped. The sender rings only when it still runs like that."""
+
+    expected_mode: SenderMode
+
+
+class DispatchIn(ExpectedMode):
+    """An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm."""
+
+    external_ref: str = Field(min_length=8, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+    address: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=4000)
+    lat: FiniteFloat | None = None
+    lng: FiniteFloat | None = None
+    group_keys: list[str] = Field(default_factory=list, max_length=500)
+    person_ids: list[uuid.UUID] = Field(default_factory=list, max_length=5000)
+
+    @model_validator(mode="after")
+    def _somebody(self) -> "DispatchIn":
+        if not (self.group_keys or self.person_ids):
+            raise ValueError("give group_keys or person_ids")
+        return self
+
+
+class DispatchOut(BaseModel):
+    """To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who
+    confirmed it. ``mode`` other than ``live`` = no phone rings."""
+
+    alarm_id: str
+    mode: str
+    #: phones it is sent to now
+    phones: int
+    #: people it would ring who have no phone
+    without_phone: int
+    #: People it names whom the station does not ring (``rings: false``), who switched all their phones off,
+    #: or whom the roster does not have.
+    not_on_list: int = 0
+    #: this ``external_ref`` was sent before; the rest is the result of that time
+    repeated: bool = False
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def outcome(self) -> Literal["all", "partial", "none"]:
+        """``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
+        ``not_on_list``. ``none``: sent to nobody."""
+        if self.mode != "live" or not self.phones:
+            return "none"
+        return "partial" if self.without_phone or self.not_on_list else "all"
+
+
+class PhoneTestOut(BaseModel):
+    in_seconds: int
+
+
+# --- availability -----------------------------------------------------------------------------
+
+
+class StatusIn(BaseModel):
+    # An app that sends a place by mistake must notice.
+    model_config = ConfigDict(extra="forbid")
+    available: bool
+    #: only with ``manual``
+    until: AwareDatetime | None = None
+    source: Literal["manual", "location"]
+    at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _until(self) -> "StatusIn":
+        if self.until is not None and self.source == "location":
+            raise ValueError("until belongs to manual")
+        return self
+
+
+class AbsenceIn(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    from_: AwareDatetime = Field(alias="from")
+    to: AwareDatetime
+
+    @model_validator(mode="after")
+    def _order(self) -> "AbsenceIn":
+        if self.to <= self.from_:
+            raise ValueError("to must be after from")
+        return self
+
+
+class AbsenceOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    id: uuid.UUID
+    from_: datetime = Field(alias="from")
+    to: datetime
+
+
+class StatusOut(BaseModel):
+    available: bool
+    source: Literal["absence", "manual", "location", "default"]
+    #: when they said so or left; None for the default
+    since: datetime | None
+    #: when this state ends by itself
+    until: datetime | None
+    #: running and coming ones
+    absences: list[AbsenceOut]
+
+
+class GroupAvailability(BaseModel):
+    key: str
+    name: str
+    short: str | None
+    available: int
+    away: int
+    #: no phone and no word from them
+    unknown: int
+
+
+class PersonAvailability(BaseModel):
+    person_id: uuid.UUID
+    name: str
+    #: None = no phone and no word from them
+    available: bool | None
+    since: datetime | None
+    until: datetime | None
+
+
+class AvailabilityOut(BaseModel):
+    """Who is there: numbers per alarm group for everybody, names for officers."""
+
+    groups: list[GroupAvailability]
+    people: list[PersonAvailability] | None
+
+
+class HomeAreaOut(BaseModel):
+    version: str
+    area: HomeArea
+
+
+# --- the one page ------------------------------------------------------------------------------
+
+
+class MeOut(BaseModel):
+    """Everything the member's one page shows."""
+
+    person: PersonOut
+    groups: list[GroupOut]
+    officer: bool
+    #: the station rings this person's phones
+    rings: bool
+    devices: list[DeviceOut]
+    status: StatusOut
+    #: alarms that still ask for an answer, newest first
+    alarms_open: list[AlarmOut]
+    #: changes with the station's home area (``GET /api/crew/home-area``); None = it has none
+    home_area_version: str | None

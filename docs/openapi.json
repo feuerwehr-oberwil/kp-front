@@ -5384,7 +5384,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AlarmOut"
+                  "$ref": "#/components/schemas/app__schemas__AlarmOut"
                 }
               }
             }
@@ -17980,6 +17980,7 @@
           "crew"
         ],
         "summary": "Sender Directory",
+        "description": "``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``.",
         "operationId": "sender_directory_api_crew_sender_directory_get",
         "parameters": [
           {
@@ -17996,6 +17997,22 @@
                 }
               ],
               "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "x-crew-mode",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Crew-Mode"
             }
           },
           {
@@ -18095,6 +18112,969 @@
         }
       }
     },
+    "/api/crew/alarms": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "My Alarms",
+        "operationId": "my_alarms_api_crew_alarms_get",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/app__crew__schemas__AlarmOut"
+                  },
+                  "title": "Response My Alarms Api Crew Alarms Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/alarms/{alarm_id}": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "My Alarm",
+        "operationId": "my_alarm_api_crew_alarms__alarm_id__get",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__crew__schemas__AlarmOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/alarms/{alarm_id}/answer": {
+      "put": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Put Answer",
+        "description": "The answer of a phone, also late. 404 can mean «not yet»: the push may arrive before the\nserver knows the alarm, so the phone keeps its answer and tries again.",
+        "operationId": "put_answer_api_crew_alarms__alarm_id__answer_put",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__crew__schemas__AlarmOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/receipts": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Post Receipts",
+        "operationId": "post_receipts_api_crew_receipts_post",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReceiptIn"
+                },
+                "maxItems": 200,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/devices/{device_id}/test": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Test Device",
+        "description": "Ring this phone in some seconds, also when its owner is not on the station's list.",
+        "operationId": "test_device_api_crew_devices__device_id__test_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedMode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/availability": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Who Is There",
+        "description": "Numbers per alarm group. An officer also gets the names.",
+        "operationId": "who_is_there_api_crew_availability_get",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/home-area": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Home Area",
+        "description": "Where «at home» is, as the station set it. 404 = the station has none. The member's own area\nstays on their phone.",
+        "operationId": "home_area_api_crew_home_area_get",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeAreaOut"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/status": {
+      "put": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Put Status",
+        "operationId": "put_status_api_crew_status_put",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/absences": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Post Absence",
+        "operationId": "post_absence_api_crew_absences_post",
+        "parameters": [
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbsenceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/absences/{absence_id}": {
+      "delete": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Delete Absence",
+        "operationId": "delete_absence_api_crew_absences__absence_id__delete",
+        "parameters": [
+          {
+            "name": "absence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Absence Id"
+            }
+          },
+          {
+            "name": "crew_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crew Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/station/alarms": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Station Alarms",
+        "description": "The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake.",
+        "operationId": "station_alarms_api_crew_station_alarms_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 400,
+              "minimum": 1,
+              "default": 14,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationAlarmsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/alarms/{alarm_id}/answers": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Operator Answers",
+        "operationId": "operator_answers_api_crew_alarms__alarm_id__answers_get",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswersOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/dispatch": {
+      "post": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Dispatch By Hand",
+        "description": "Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``;\nother groups or people need a new one.",
+        "operationId": "dispatch_by_hand_api_crew_dispatch_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/sender/alarms/{alarm_id}": {
+      "put": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Put Alarm",
+        "operationId": "put_alarm_api_crew_sender_alarms__alarm_id__put",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SenderAlarmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/sender/alarms/{alarm_id}/answers": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Machine Answers",
+        "description": "Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names.",
+        "operationId": "machine_answers_api_crew_sender_alarms__alarm_id__answers_get",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswersOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/manifest.webmanifest": {
       "get": {
         "tags": [
@@ -18118,6 +19098,52 @@
   },
   "components": {
     "schemas": {
+      "AbsenceIn": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "AbsenceIn"
+      },
+      "AbsenceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to"
+        ],
+        "title": "AbsenceOut"
+      },
       "AccessConfig": {
         "properties": {
           "viewerHistoryDays": {
@@ -18291,6 +19317,29 @@
         ],
         "title": "AgentKeyOut"
       },
+      "AlarmCounts": {
+        "properties": {
+          "coming": {
+            "type": "integer",
+            "title": "Coming"
+          },
+          "not_coming": {
+            "type": "integer",
+            "title": "Not Coming"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coming",
+          "not_coming",
+          "open"
+        ],
+        "title": "AlarmCounts"
+      },
       "AlarmGroup": {
         "properties": {
           "id": {
@@ -18343,6 +19392,52 @@
         ],
         "title": "AlarmGroup",
         "description": "One station alarm group for the Alarmierungs-/Ausrückzeiten grid. `id` must match\nwhat the milestone sender uses; `tagespikett` marks the day-duty group."
+      },
+      "AlarmGroupOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "alarmed": {
+            "type": "boolean",
+            "title": "Alarmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "short",
+          "available",
+          "total",
+          "alarmed"
+        ],
+        "title": "AlarmGroupOut",
+        "description": "An alarm group on the page of a running alarm."
       },
       "AlarmHighPriorityKeywords": {
         "properties": {
@@ -18627,25 +19722,6 @@
         "type": "object",
         "title": "AlarmMatcherDivergence",
         "description": "Documentation of the kp-front/kp-rueck matcher difference; carried so a station can copy\nthe shipped file verbatim. kp-front's matcher does not read it."
-      },
-      "AlarmOut": {
-        "properties": {
-          "incident_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Incident Id"
-          },
-          "created": {
-            "type": "boolean",
-            "title": "Created"
-          }
-        },
-        "type": "object",
-        "required": [
-          "incident_id",
-          "created"
-        ],
-        "title": "AlarmOut"
       },
       "AlarmUpdateAccept": {
         "properties": {
@@ -18958,6 +20034,248 @@
         ],
         "title": "AlignmentMutation"
       },
+      "AnswerIn": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "coming",
+              "not_coming"
+            ],
+            "title": "Answer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "at"
+        ],
+        "title": "AnswerIn"
+      },
+      "AnsweredPerson": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "coming",
+                  "not_coming"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "received": {
+            "type": "boolean",
+            "title": "Received"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rev"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "rang": {
+            "type": "boolean",
+            "title": "Rang"
+          },
+          "rang_rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rang Rev"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "answer",
+          "answered_at",
+          "received",
+          "rev",
+          "received_at",
+          "rang",
+          "rang_rev"
+        ],
+        "title": "AnsweredPerson"
+      },
+      "AnswersOut": {
+        "properties": {
+          "alarm_id": {
+            "type": "string",
+            "title": "Alarm Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shadow"
+            ],
+            "title": "Mode"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AlarmCounts"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/AnsweredPerson"
+            },
+            "type": "array",
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarm_id",
+          "kind",
+          "mode",
+          "counts",
+          "people"
+        ],
+        "title": "AnswersOut",
+        "description": "Who answered what. An answer is never presence."
+      },
+      "AreaMultiPolygon": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "MultiPolygon",
+            "title": "Type",
+            "description": "Several areas."
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array",
+                  "maxItems": 3,
+                  "minItems": 2
+                },
+                "type": "array",
+                "minItems": 4
+              },
+              "type": "array",
+              "minItems": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Coordinates",
+            "description": "The rings of each area, as [lng, lat]."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "AreaMultiPolygon"
+      },
+      "AreaPolygon": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Polygon",
+            "title": "Type",
+            "description": "One area."
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 3,
+                "minItems": 2
+              },
+              "type": "array",
+              "minItems": 4
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Coordinates",
+            "description": "The outer ring, then holes, as [lng, lat]."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "AreaPolygon"
+      },
       "Assignment": {
         "properties": {
           "code": {
@@ -19043,6 +20361,38 @@
           "enabled"
         ],
         "title": "AtemschutzLinkOut"
+      },
+      "AvailabilityOut": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupAvailability"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonAvailability"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "people"
+        ],
+        "title": "AvailabilityOut",
+        "description": "Who is there: numbers per alarm group for everybody, names for officers."
       },
       "Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post": {
         "properties": {
@@ -20663,6 +22013,58 @@
             "title": "Enabled",
             "description": "Switches the members' own access on.",
             "default": false
+          },
+          "homeArea": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AreaPolygon"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AreaMultiPolygon"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "MultiPolygon": "#/components/schemas/AreaMultiPolygon",
+                    "Polygon": "#/components/schemas/AreaPolygon"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homearea",
+            "description": "Where «at home» is, for the automatic status: a GeoJSON Polygon or MultiPolygon. None = no automatic status until the member draws an area."
+          },
+          "nextGroup": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NextByOrder"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NextByAvailable"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "system",
+                  "mapping": {
+                    "available": "#/components/schemas/NextByAvailable",
+                    "order": "#/components/schemas/NextByOrder"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextgroup",
+            "description": "Which alarm group officers see marked as the next to call. A hint, it alarms nobody. None = no mark."
           }
         },
         "type": "object",
@@ -21218,6 +22620,141 @@
           "identities"
         ],
         "title": "DirectoryPerson"
+      },
+      "DispatchIn": {
+        "properties": {
+          "expected_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Expected Mode"
+          },
+          "external_ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "External Ref"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Address",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text",
+            "default": ""
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "group_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Group Keys"
+          },
+          "person_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Person Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_mode",
+          "external_ref",
+          "title"
+        ],
+        "title": "DispatchIn",
+        "description": "An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm."
+      },
+      "DispatchOut": {
+        "properties": {
+          "alarm_id": {
+            "type": "string",
+            "title": "Alarm Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "phones": {
+            "type": "integer",
+            "title": "Phones"
+          },
+          "without_phone": {
+            "type": "integer",
+            "title": "Without Phone"
+          },
+          "not_on_list": {
+            "type": "integer",
+            "title": "Not On List",
+            "default": 0
+          },
+          "repeated": {
+            "type": "boolean",
+            "title": "Repeated",
+            "default": false
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "all",
+              "partial",
+              "none"
+            ],
+            "title": "Outcome",
+            "description": "``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and\n``not_on_list``. ``none``: sent to nobody.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarm_id",
+          "mode",
+          "phones",
+          "without_phone",
+          "outcome"
+        ],
+        "title": "DispatchOut",
+        "description": "To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who\nconfirmed it. ``mode`` other than ``live`` = no phone rings."
       },
       "DiveraEmergencyOut": {
         "properties": {
@@ -21941,6 +23478,25 @@
         ],
         "title": "EventOut"
       },
+      "ExpectedMode": {
+        "properties": {
+          "expected_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Expected Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_mode"
+        ],
+        "title": "ExpectedMode",
+        "description": "What the page showed when the person tapped. The sender rings only when it still runs like that."
+      },
       "FakeVehicleIn": {
         "properties": {
           "name": {
@@ -22617,6 +24173,51 @@
         "title": "GeorefPair",
         "description": "One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly\nplaced, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted\nautomatic alignment suggestion); it carries no weight in the fit."
       },
+      "GroupAvailability": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "away": {
+            "type": "integer",
+            "title": "Away"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "short",
+          "available",
+          "away",
+          "unknown"
+        ],
+        "title": "GroupAvailability"
+      },
       "GroupOut": {
         "properties": {
           "key": {
@@ -22664,6 +24265,38 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HomeAreaOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "area": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AreaPolygon"
+              },
+              {
+                "$ref": "#/components/schemas/AreaMultiPolygon"
+              }
+            ],
+            "title": "Area",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "MultiPolygon": "#/components/schemas/AreaMultiPolygon",
+                "Polygon": "#/components/schemas/AreaPolygon"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "area"
+        ],
+        "title": "HomeAreaOut"
       },
       "HoursRoundingConfig": {
         "properties": {
@@ -24541,6 +26174,27 @@
             },
             "type": "array",
             "title": "Devices"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusOut"
+          },
+          "alarms_open": {
+            "items": {
+              "$ref": "#/components/schemas/app__crew__schemas__AlarmOut"
+            },
+            "type": "array",
+            "title": "Alarms Open"
+          },
+          "home_area_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Area Version"
           }
         },
         "type": "object",
@@ -24549,7 +26203,10 @@
           "groups",
           "officer",
           "rings",
-          "devices"
+          "devices",
+          "status",
+          "alarms_open",
+          "home_area_version"
         ],
         "title": "MeOut",
         "description": "Everything the member's one page shows."
@@ -24597,6 +26254,10 @@
             "type": "boolean",
             "title": "Phone Ready"
           },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
           "muted": {
             "type": "boolean",
             "title": "Muted"
@@ -24641,6 +26302,7 @@
           "rings",
           "has_email",
           "phone_ready",
+          "available",
           "muted",
           "invite_open_until",
           "last_contact_at",
@@ -25820,6 +27482,122 @@
           "token"
         ],
         "title": "NativeTokenIn"
+      },
+      "NextByAvailable": {
+        "properties": {
+          "system": {
+            "type": "string",
+            "const": "available",
+            "title": "System",
+            "description": "The group with the most people available."
+          }
+        },
+        "type": "object",
+        "required": [
+          "system"
+        ],
+        "title": "NextByAvailable",
+        "description": "The group with the most people available."
+      },
+      "NextByOrder": {
+        "properties": {
+          "system": {
+            "type": "string",
+            "const": "order",
+            "title": "System",
+            "description": "One group after the other."
+          },
+          "order": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Order",
+            "description": "Keys of alarm groups, first to last."
+          },
+          "everybody": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everybody",
+            "description": "The group of everybody: called when the whole order has the alarm."
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/NextGroupWindow"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Windows",
+            "description": "Hours in which one group goes first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "system",
+          "order"
+        ],
+        "title": "NextByOrder",
+        "description": "The groups take turns."
+      },
+      "NextGroupWindow": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Key",
+            "description": "The alarm group."
+          },
+          "days": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ]
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days",
+            "description": "The days on which the window starts."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "From",
+            "description": "Start, HH:MM in the station's time zone."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "To",
+            "description": "End, not included. Not after `from` = the next day."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "days",
+          "from",
+          "to"
+        ],
+        "title": "NextGroupWindow",
+        "description": "Hours of the week in which one group is called first."
       },
       "ObjectCategoryConfig": {
         "properties": {
@@ -28619,6 +30397,63 @@
         "title": "ParsedVehicle",
         "description": "One sheet of the workbook = one vehicle."
       },
+      "PersonAvailability": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "available",
+          "since",
+          "until"
+        ],
+        "title": "PersonAvailability"
+      },
       "PersonOut": {
         "properties": {
           "id": {
@@ -28934,6 +30769,19 @@
         "type": "object",
         "title": "PersonnelUpdate",
         "description": "All optional — rename / (de)activate / set rank."
+      },
+      "PhoneTestOut": {
+        "properties": {
+          "in_seconds": {
+            "type": "integer",
+            "title": "In Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "in_seconds"
+        ],
+        "title": "PhoneTestOut"
       },
       "PinReset": {
         "properties": {
@@ -30489,6 +32337,73 @@
         "title": "RankConfig",
         "description": "One Dienstgrad in the station's ordered rank list. Position in ``roster.ranks`` is\nthe seniority order (most senior first). ``tier`` drives the \"nur Offiziere\" picker\nfilter and the Anwesenheit grouping; ``abbr`` is the short badge shown in lists."
       },
+      "ReceiptIn": {
+        "properties": {
+          "alarm_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Alarm Id"
+          },
+          "rev": {
+            "type": "integer",
+            "exclusiveMaximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Rev"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Device Id"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "rang": {
+            "type": "boolean",
+            "title": "Rang"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarm_id",
+          "rev",
+          "device_id",
+          "received_at",
+          "rang"
+        ],
+        "title": "ReceiptIn"
+      },
+      "ReceiptsOut": {
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unknown"
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stored",
+          "unknown",
+          "refused"
+        ],
+        "title": "ReceiptsOut"
+      },
       "ReferenceDatasetOut": {
         "properties": {
           "id": {
@@ -31723,6 +33638,139 @@
         ],
         "title": "SegmentPatch"
       },
+      "SenderAlarmIn": {
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "exclusiveMaximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Rev"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shadow"
+            ],
+            "title": "Mode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "group_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Group Keys"
+          },
+          "person_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Person Ids"
+          },
+          "dispatched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dispatched At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rev",
+          "kind",
+          "mode",
+          "title",
+          "person_ids",
+          "dispatched_at"
+        ],
+        "title": "SenderAlarmIn",
+        "description": "An alarm at one revision. The texts come from an alarm message, so none is refused for its length."
+      },
+      "SenderSeen": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Mode"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "at"
+        ],
+        "title": "SenderSeen",
+        "description": "What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings."
+      },
       "SessionIn": {
         "properties": {
           "invite": {
@@ -32031,6 +34079,198 @@
         ],
         "title": "SnapshotOut",
         "description": "The nearest workspace snapshot <= a requested instant — the fold anchor."
+      },
+      "StationAlarm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shadow"
+            ],
+            "title": "Mode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "dispatched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dispatched At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AlarmCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "mode",
+          "title",
+          "address",
+          "dispatched_at",
+          "closed_at",
+          "counts"
+        ],
+        "title": "StationAlarm"
+      },
+      "StationAlarmsOut": {
+        "properties": {
+          "sender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SenderSeen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/StationAlarm"
+            },
+            "type": "array",
+            "title": "Alarms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender",
+          "alarms"
+        ],
+        "title": "StationAlarmsOut",
+        "description": "The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``."
+      },
+      "StatusIn": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "location"
+            ],
+            "title": "Source"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "source",
+          "at"
+        ],
+        "title": "StatusIn"
+      },
+      "StatusOut": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "absence",
+              "manual",
+              "location",
+              "default"
+            ],
+            "title": "Source"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "absences": {
+            "items": {
+              "$ref": "#/components/schemas/AbsenceOut"
+            },
+            "type": "array",
+            "title": "Absences"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "source",
+          "since",
+          "until",
+          "absences"
+        ],
+        "title": "StatusOut"
       },
       "SubscriptionIn": {
         "properties": {
@@ -33440,6 +35680,163 @@
         "title": "LngLat",
         "description": "WGS84 position with named fields (mirrors src/lib/georef.ts GeoPt) — a tuple here would\nmake a swapped lng/lat indistinguishable from a valid one."
       },
+      "app__crew__schemas__AlarmOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "rev": {
+            "type": "integer",
+            "title": "Rev"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "dispatched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dispatched At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "my_answer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "coming",
+                  "not_coming"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Answer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AlarmCounts"
+          },
+          "coming": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coming"
+          },
+          "alarm_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlarmGroupOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alarm Groups"
+          },
+          "next_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Group"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rev",
+          "kind",
+          "title",
+          "address",
+          "text",
+          "lat",
+          "lng",
+          "groups",
+          "dispatched_at",
+          "closed_at",
+          "my_answer",
+          "counts",
+          "coming",
+          "alarm_groups",
+          "next_group"
+        ],
+        "title": "AlarmOut",
+        "description": "An alarm as the member's phone shows it."
+      },
       "app__routing__LngLat": {
         "prefixItems": [
           {
@@ -33452,6 +35849,25 @@
         "type": "array",
         "maxItems": 2,
         "minItems": 2
+      },
+      "app__schemas__AlarmOut": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "created"
+        ],
+        "title": "AlarmOut"
       }
     }
   }

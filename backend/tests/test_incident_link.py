@@ -518,6 +518,8 @@ _PARAM_VALUES = {
     "year": "2027",
     # a phone of a member (app/crew)
     "device_id": "phone-0001",
+    "alarm_id": "ruf-1",
+    "absence_id": "00000000-0000-0000-0000-00000000000c",
     # a vehicle's tool list with its photos (app/api/reference) — an admin's to delete
     "vehicle": "rw",
 }

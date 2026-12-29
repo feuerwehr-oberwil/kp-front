@@ -11,9 +11,10 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Caller | Proof | Opens |
 |---|---|---|
 | Member | cookie `crew_session` (path `/api/crew`) | what is their own, nothing else |
-| Operator | an editor's login or the admin session | the list of members, invitations |
+| Operator | an editor's login or the admin session | the list of members, invitations, who comes, ringing by hand |
 | Admin | the admin session | the station's files |
-| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones |
+| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
+| Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 
 Rules that must hold:
 
@@ -67,6 +68,101 @@ it: no answer to a member or an operator contains it, no log does, and only the 
 A phone counts while its session is good. When the session ran out or was ended, the phone is not in the
 directory and not in the operator's list.
 
+## Alarms and answers
+
+The sender decides who rings; this app shows the alarm and collects the answers. An alarm of the crew
+module **opens no Einsatz** and changes nothing in the incident intake.
+
+- The sender writes `PUT /api/crew/sender/alarms/{alarm_id}` with its own id and a `rev` that only grows
+  (it may be a time stamp). The higher `rev` wins; an equal one changes no text, a lower one
+  nothing at all.
+- `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
+  a restarted sender that names fewer takes the alarm from nobody.
+- `mode: "shadow"` is stored for the record. No phone sees it, and it adds nobody to a live alarm. When the same
+  id goes from shadow to live, its list of people starts over. At the same `rev` live wins, whichever came first.
+- `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
+- `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
+  deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
+  the alarm. The phone keeps the answer and tries again.
+- A phone's clock that runs ahead counts as the moment its press first arrived, also when the phone sends it
+  again. Two answers of the same moment: «not coming» holds. The same rules hold for `PUT /api/crew/status`
+  («away» holds).
+- `POST /api/crew/receipts` takes up to 200 at once. A receipt counts only for a phone of this member and a `rev`
+  the sender told of. `unknown` in the answer lists alarms to send again: not here yet, or not at this `rev`.
+  The phone gives up after a day, because a `rev` that was replaced quickly may never arrive here. `refused` lists
+  phones that are not this member's; do not send these again.
+- ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
+  (`counts`: coming, not coming, open). The operator
+  (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
+  every person with their answer, `received` (a phone of theirs confirmed the alarm), `rev` (the newest one
+  confirmed), `rang` (one made its tone) and `rang_rev` (the newest one with a tone). With the sender's key `name` is null. An answer is never presence.
+- `GET /api/crew/station/alarms?days=14` (operator): `{sender, alarms}`. `alarms` are the last ones, newest first
+  and at most 200, with `mode`, `counts`, `dispatched_at` and `closed_at`, without names. ⚠️ Shadow alarms stand in
+  it too: mark them. `sender` is `{mode, at}`, what the sender said last (null = never). Say it before somebody
+  rings by hand: with `off` and `shadow` no phone rings.
+- A phone may report a `rev` twice. `rang: true` replaces an earlier `rang: false`, never the other way round; the
+  time stays the first one.
+- Alarms are deleted after 400 days, with their answers and receipts.
+
+### The next group
+
+On an alarm that runs, an officer also gets `alarm_groups` (every alarm group: `key`, `name`, `short`, `available`,
+`total`, `alarmed`) and `next_group`, the key of the group the station would call next. Both are null for every
+other member, for a test, and once the alarm is over. ⚠️ `next_group` is a hint: nothing is alarmed by it.
+
+The station chooses the rule in `crew.nextGroup` ([`CONFIGURATION.md`](CONFIGURATION.md)); without one it is null.
+
+- `available`: the group with the most people available that does not have the alarm.
+- `order`: 1. `everybody` has the alarm, or nothing is left: null. 2. Inside a window whose group does not have the
+  alarm: that group. 3. The group after the last alarmed one in the list, around the end, without those that have it;
+  the first when none has it. 4. The whole list has it: `everybody`.
+
+A key that the `groups` file does not have is skipped.
+
+## Ringing by hand, and the test
+
+`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. The address must be `https://`, because
+the key goes with it; `http://localhost` works in development only. This app never talks to a push service for the
+crew.
+
+- `POST /api/crew/dispatch {expected_mode, external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, repeated, outcome}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice: it gives the first result with `repeated: true`.
+  With other groups or people it answers 409 (`detail: {code: "crew_other_target", message}`) and sends nothing: each
+  further group needs its own `external_ref`. ⚠️ Show the
+  `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
+  (`without_phone` people have no phone, `not_on_list` people have `rings: false`, switched all their phones off, or are not on the roster) or
+  `none` (nobody has a phone, or the sender is not `live`). `not_on_list` is the larger of the sender's number and ours.
+- `expected_mode` (`off`, `shadow`, `live`; required here and for the test) is the mode the page showed. The sender
+  compares it with its own. When it differs, the answer is 409 with `detail: {code: "crew_sender_mode", message, mode}`,
+  `mode` being the present one, and nothing was sent.
+- `POST /api/crew/devices/{device_id}/test {expected_mode}` rings the member's own phone 10 seconds later, also when they are
+  not on the station's list. A muted phone answers 409. Right before it rings, the server checks again that the phone is still theirs, and
+  names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
+  The 409 for another mode comes from what the sender last said (`X-Crew-Mode`), because the order leaves only after
+  the answer. The order carries `expected_mode` too, so the sender still refuses a change in between.
+
+## Availability
+
+A planned absence beats what a member set by hand with an end (`until`), that beats the phone's fence
+(`source: "location"`), that beats the default: available. Set by hand without an end, the newer of the two
+holds. The fence only counts while one of the member's phones reports `checks.location`.
+
+- ⚠️ **The server never gets a place, only in or out.** `PUT /api/crew/status` refuses unknown fields.
+- ⚠️ **Availability never decides who rings.** The directory does not contain it.
+- `GET /api/crew/availability`: for every member the numbers per alarm group. ⚠️ `people`, the names with `since`
+  and `until`, goes to officers only. Who has no phone and never said a word is `unknown`, not available.
+- `POST /api/crew/absences {from, to}`, `DELETE /api/crew/absences/{id}`. Past ones are deleted.
+
+### The home area
+
+`crew.homeArea` in the station's configuration is where «at home» is: a GeoJSON `Polygon` or `MultiPolygon` in
+WGS84, usually the boundary of the municipality, at most 5000 points and 1 degree wide. The phone decides «in» or
+«out» against it. `GET /api/crew/home-area` delivers it with an `ETag`, `/me` says its version
+(`home_area_version`), and 404 means there is none: then the phone offers no automatic status until the member
+draws an area. ⚠️ A member's own area stays on their phone; there is no route that takes one. A phone that stops
+watching sends `available: true` once more, so that its last «out» does not stay.
+
 ## The station's files
 
 Read through the [station index](CONFIGURATION.md#4d-the-station-index--one-address-for-all-station-data)
@@ -114,6 +210,7 @@ roster and the session still exists. New code of this kind does the same, before
 
 ## For the sender
 
+The header `X-Crew-Mode: off|shadow|live` is optional and says how the sender runs.
 `GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
 `POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused

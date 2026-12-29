@@ -994,6 +994,29 @@ session only.
 Off unless `crew.enabled` is `true`; every `/api/crew` route answers 404 until then. Members sign in
 with a personal link and never get an operator right. The contract is [`crew.md`](crew.md).
 
+`crew.homeArea` is optional: the area in which a member counts as «at home» for the automatic status, as the bare
+GeoJSON geometry (`{"type": "Polygon", "coordinates": [[[lng, lat], …]]}`, not a Feature). Closed rings, WGS84, at
+most 5000 points and 1 degree wide. Only an admin and the members' phones read it.
+
+`crew.nextGroup` is optional: which alarm group an officer sees marked as the next to call. It is a hint and alarms
+nobody. Only an admin reads the rule itself.
+
+```jsonc
+"nextGroup": { "system": "available" }        // the group with the most people available that has no alarm yet
+
+"nextGroup": {
+  "system": "order",
+  "order": ["a", "b", "c"],                    // keys of alarm groups (station file `groups`), one after the other
+  "everybody": "all",                          // optional: when the whole order has the alarm
+  "windows": [                                 // optional: hours in which one group goes first
+    { "key": "day", "days": ["mon", "tue", "wed", "thu", "fri"], "from": "07:00", "to": "17:00" }
+  ]
+}
+```
+
+`from` belongs to the window, `to` does not; times are local (Europe/Zurich). A window that does not end after it
+starts runs into the next day and counts for the day it starts on. How the order works: [`crew.md`](crew.md#the-next-group).
+
 ---
 
 ## 2. Reference / werkleitungs layers – **station-supplied, nothing bundled**
@@ -1624,6 +1647,8 @@ and locks the field – see the rule above).
 | 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*` – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
 | 🔐 `CREW_SENDER_KEY` | the bearer key with which the program that sends the alarms reads the crew directory ([`crew.md`](crew.md)); ≥ 24 characters, write-only, no `Settings` field. Unset = the sender routes answer 403 |
+| 🔐 `CREW_ANSWERS_KEY` | the bearer key of a program that only reads who comes to a crew alarm; ≥ 24 characters, write-only. The sender's key works there too |
+| `CREW_DISPATCH_URL`, 🔐 `CREW_DISPATCH_KEY` | the sender's address for alarms by hand and test alarms, and its key (≥ 24 characters, write-only). `https://` only; `http://localhost` in development. Unset = both answer 503 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
 | 🔐 `STATION_INDEX_SOURCE`, `STATION_INDEX_TOKEN` | the station index ([§4d](#4d-the-station-index--one-address-for-all-station-data)): the address or absolute path of the station's `index.json`, plus an optional bearer token sent only over https (to the index and its same-host siblings). When the index lists a roster it replaces the direct roster source below. No `Settings` fields; the source is readable, the token write-only. Unset = nothing fetched |
 | 🔐 `ROSTER_SNAPSHOT_SOURCE`, `ROSTER_SNAPSHOT_TOKEN` | the station's published roster file ([§4c](#4c-snapshot--a-roster-file-somebody-else-publishes)): an `https://` address (plain `http://` only on the station's own network) or an absolute path on the server, plus an optional bearer token sent only over https. No `Settings` fields (read off the environment, normally set in the browser); the source is readable, the token write-only. Unset = nothing fetched |

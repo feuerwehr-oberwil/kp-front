@@ -34,8 +34,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 - **Members of the brigade can get their own access (server part, off by default).** With `crew.enabled` a
   member signs in on their phone with a personal link that works once, and registers the phone for alarms.
-  The program that sends the alarms reads the phones and groups with its own key. A member never gets an
-  operator right. No screens yet: [`docs/crew.md`](docs/crew.md).
+  The program that sends the alarms reads the phones and groups with its own key. A member sees
+  their own alarms and how many come (officers also see who), answers «coming» or «not coming», and sets their availability. An alarm can
+  be started by hand. A member never gets an operator right. No screens yet: [`docs/crew.md`](docs/crew.md).
 - **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
   set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
 - **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,

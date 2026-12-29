@@ -784,11 +784,12 @@ async def _roster_snapshot_tick() -> None:
 
 
 async def _crew_tick() -> None:
-    """The crew module (app/crew): sign out who left the roster, read the station's files when due.
+    """The crew module (app/crew): sign out who left the roster, delete what is over, read the
+    station's files when due.
 
     Registered unconditionally and a no-op while ``crew.enabled`` is off, without a query."""
     from .credentials import load as load_credentials
-    from .crew import auth, people, snapshots
+    from .crew import alarms, auth, availability, people, snapshots
 
     if not auth.maybe_on:
         return
@@ -797,6 +798,8 @@ async def _crew_tick() -> None:
             if not await auth.is_on(db):
                 return
             await people.clean_up(db)
+            await alarms.prune(db)
+            await availability.prune(db)
             await db.commit()
             await snapshots.complete(db)
             await db.commit()

@@ -52,6 +52,7 @@ AUTH = frozenset(
         # a member's own phone, and the alarm sender's bearer key
         crew_auth.get_member,
         crew_auth.require_sender,
+        crew_auth.require_answers_reader,
     }
 )
 
