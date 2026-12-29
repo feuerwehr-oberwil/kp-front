@@ -41,11 +41,14 @@ class Checks(BaseModel):
 class DeviceIn(BaseModel):
     platform: Platform
     #: None = this phone has none, e.g. without the permission
+    #: None = the phone has none to tell; the stored one stays
     push_token: str | None = Field(default=None, min_length=1, max_length=2000)
     #: 32 random bytes made on the phone, base64
     payload_key: str
     app_version: str = Field(max_length=32)
     checks: Checks
+    #: the member switched the alarms off on this phone
+    muted: bool = False
 
     @field_validator("payload_key")
     @classmethod
@@ -66,6 +69,8 @@ class DeviceOut(BaseModel):
     app_version: str
     checks: Checks
     rings: bool
+    #: switched off by the member; then ``rings`` is false
+    muted: bool
     last_seen_at: datetime
 
 
@@ -124,6 +129,9 @@ class MemberOut(BaseModel):
     phone_ready: bool
     #: by their own word, an absence or the phone's fence; decides nothing about the alarm
     available: bool
+    #: The member switched the alarms off on every phone that could receive them. The sender gets
+    #: ``rings: false`` for them; ``rings`` here stays the station's own switch.
+    muted: bool
     #: when an unused link that is still good runs out
     invite_open_until: datetime | None
     last_contact_at: datetime | None
@@ -240,6 +248,19 @@ class AlarmCounts(BaseModel):
     open: int
 
 
+class AlarmGroupOut(BaseModel):
+    """An alarm group on the page of a running alarm."""
+
+    key: str
+    name: str
+    short: str | None
+    available: int
+    #: everybody in the group, also who never said a word
+    total: int
+    #: this alarm went to the group
+    alarmed: bool
+
+
 class AlarmOut(BaseModel):
     """An alarm as the member's phone shows it."""
 
@@ -259,6 +280,11 @@ class AlarmOut(BaseModel):
     counts: AlarmCounts
     #: names of who comes, for an officer; None for everybody else, who gets the counts
     coming: list[str] | None
+    #: every alarm group, for an officer while the alarm runs; else None
+    alarm_groups: list[AlarmGroupOut] | None
+    #: Key of the group the station would call next (``crew.nextGroup``), under the same condition. A
+    #: hint; None also when the station has no rule or nobody is left to call.
+    next_group: str | None
 
 
 class AnswerIn(BaseModel):
@@ -298,6 +324,8 @@ class AnsweredPerson(BaseModel):
     received_at: datetime | None
     #: one of them made its tone, at any ``rev``
     rang: bool
+    #: the newest ``rev`` for which one of them made its tone
+    rang_rev: int | None
 
 
 class AnswersOut(BaseModel):
@@ -369,7 +397,8 @@ class DispatchOut(BaseModel):
     phones: int
     #: people it would ring who have no phone
     without_phone: int
-    #: people it names whom the station does not ring (``rings: false``), or whom the roster does not have
+    #: People it names whom the station does not ring (``rings: false``), who switched all their phones off,
+    #: or whom the roster does not have.
     not_on_list: int = 0
 
     @computed_field  # type: ignore[prop-decorator]

@@ -10,7 +10,7 @@ import { createCrewStore } from './store'
 
 const alarm = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
   id: 'a', rev: 1, kind: 'alarm', title: 'Brand', address: '', text: '', lat: null, lng: null, groups: [], dispatched_at: serverNowIso(), closed_at: null, my_answer: null,
-  counts: { coming: 0, not_coming: 0, open: 1 }, coming: null, ...more,
+  counts: { coming: 0, not_coming: 0, open: 1 }, coming: null, alarm_groups: null, next_group: null, ...more,
 })
 const me = { person: { id: 'p', name: 'Muster Eva' } } as Me
 const station = (more: Partial<CrewApi> = {}) => ({ me: async () => me, alarms: async () => [alarm()], signIn: async () => undefined, signOut: async () => undefined, ...more }) as unknown as CrewApi

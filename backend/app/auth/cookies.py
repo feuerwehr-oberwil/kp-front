@@ -15,10 +15,11 @@ REFRESH_COOKIE = "refresh_token"
 ADMIN_COOKIE = "admin_session"
 
 
-def _set_session_cookie(response: Response, key: str, value: str, max_age: int) -> None:
+def _set_session_cookie(response: Response, key: str, value: str, max_age: int, path: str = "/") -> None:
     """The one place the session-cookie flags are spelled out. Every auth cookie in this app
-    is httpOnly + SameSite=Lax + Secure-in-production + site-wide; keeping that in a single
-    function means a flag can't drift on one cookie and not the others."""
+    is httpOnly + SameSite=Lax + Secure-in-production; keeping that in a single function means a
+    flag can't drift on one cookie and not the others. Site-wide unless ``path`` narrows it: only
+    the crew session does (crew/auth.py)."""
     response.set_cookie(
         key,
         value,
@@ -26,7 +27,7 @@ def _set_session_cookie(response: Response, key: str, value: str, max_age: int) 
         httponly=True,
         samesite="lax",
         secure=settings.cookie_secure,
-        path="/",
+        path=path,
     )
 
 

@@ -13,7 +13,7 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 
 | Caller | Proof | Opens |
 |---|---|---|
-| Member | cookie `crew_session` | what is their own, nothing else |
+| Member | cookie `crew_session` (path `/api/crew`) | what is their own, nothing else |
 | Operator | an editor's login or the admin session | the list of members, invitations, who comes, ringing by hand |
 | Admin | the admin session | the station's files |
 | Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
@@ -86,6 +86,13 @@ the phone (base64); the sender encrypts the alarm text with it, so the push serv
 `checks` is what the phone found out about itself. A phone **rings** when it has a push token and says
 that notifications are allowed and loud.
 
+`push_token: null`, or none, keeps the token the server has: the phone could not read it this time. A token goes when
+the phone signs out, an operator ends it, or the push service refuses it.
+
+`muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
+the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
+in the directory with `rings: false`; the station's own switch stays as it is.
+
 A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
 with the same push token, i.e. as the phone itself. The token is a sound proof because nobody gets to see
 it: no answer to a member or an operator contains it, no log does, and only the sender reads it.
@@ -120,12 +127,29 @@ module **opens no Einsatz** and changes nothing in the incident intake.
   (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
   every person with their answer, `received` (a phone of theirs confirmed the alarm), `rev` (the newest one
-  confirmed) and `rang` (one made its tone). With the sender's key `name` is null. An answer is never presence.
+  confirmed), `rang` (one made its tone) and `rang_rev` (the newest one with a tone). With the sender's key `name` is null. An answer is never presence.
 - `GET /api/crew/station/alarms?days=14` (operator): `{sender, alarms}`. `alarms` are the last ones, newest first
   and at most 200, with `mode`, `counts`, `dispatched_at` and `closed_at`, without names. ⚠️ Shadow alarms stand in
   it too: mark them. `sender` is `{mode, at}`, what the sender said last (null = never). Say it before somebody
   rings by hand: with `off` and `shadow` no phone rings.
+- A phone may report a `rev` twice. `rang: true` replaces an earlier `rang: false`, never the other way round; the
+  time stays the first one.
 - Alarms are deleted after 400 days, with their answers and receipts.
+
+### The next group
+
+On an alarm that runs, an officer also gets `alarm_groups` (every alarm group: `key`, `name`, `short`, `available`,
+`total`, `alarmed`) and `next_group`, the key of the group the station would call next. Both are null for every
+other member, for a test, and once the alarm is over. ⚠️ `next_group` is a hint: nothing is alarmed by it.
+
+The station chooses the rule in `crew.nextGroup` ([`CONFIGURATION.md`](CONFIGURATION.md)); without one it is null.
+
+- `available`: the group with the most people available that does not have the alarm.
+- `order`: 1. `everybody` has the alarm, or nothing is left: null. 2. Inside a window whose group does not have the
+  alarm: that group. 3. The group after the last alarmed one in the list, around the end, without those that have it;
+  the first when none has it. 4. The whole list has it: `everybody`.
+
+A key that the `groups` file does not have is skipped.
 
 ## Ringing by hand, and the test
 
@@ -137,10 +161,10 @@ crew.
   passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, outcome}`. The caller makes
   `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
   `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
-  (`without_phone` people have no phone, `not_on_list` people have `rings: false` or are not on the roster) or
+  (`without_phone` people have no phone, `not_on_list` people have `rings: false`, switched all their phones off, or are not on the roster) or
   `none` (nobody has a phone, the sender is not `live`, or this `external_ref` was sent before).
 - `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
-  not on the station's list. Right before it rings, the server checks again that the phone is still theirs, and
+  not on the station's list. A muted phone answers 409. Right before it rings, the server checks again that the phone is still theirs, and
   names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
 
 ## Availability
@@ -218,7 +242,8 @@ redirect to another address or folder is refused. Each file has `schema`, `gener
 
 A file that cannot be read, is incomplete or comes from the future is refused. One that is older than the
 last, would remove more than `roster.snapshotMaxDeactivatePct` of the entries, lose that many coming Termine, or take a
-whole group away, is held. A group is taken away when the file does not name it, or when none of its members is on the roster.
+whole group away, is held. A group is taken away when the file does not name it, or when none of its members is on the
+roster (also `members: []`). `reason` names the group.
 The last good file stays in both cases.
 
 ⚠️ **Who an `external_id` is gets decided when the file is taken, and is stored with it.** Later changes of the
@@ -235,6 +260,7 @@ newer file, stays held. The answer says in `released` why it was held.
 ## For the operator
 
 `GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`muted` (per phone and per person) = switched off by the member; `phone_ready` is false then.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
 
 A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs this phone out,

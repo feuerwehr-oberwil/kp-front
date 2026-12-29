@@ -31,14 +31,14 @@ const message = (n: number, title: string, more: Partial<CrewMessage> = {}): Cre
 export const crewAlarm = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
   id: 'demo-1', rev: 10, kind: 'alarm', title: 'Brand mittel – Wohnhaus', address: 'Lindenweg 14, Musterdorf', text: 'Rauch aus dem Dachstock, Personen im Haus',
   lat: CREW_PLACE[1], lng: CREW_PLACE[0], groups: ['Alarmgruppe 1'], dispatched_at: at(-1), closed_at: null, my_answer: null,
-  counts: { coming: 9, not_coming: 2, open: 11 }, coming: null, ...more,
+  counts: { coming: 9, not_coming: 2, open: 11 }, coming: null, alarm_groups: null, next_group: null, ...more,
 })
 /** what an officer's phone gets beside the names */
 export const FOR_OFFICERS: Pick<ServerAlarm, 'alarm_groups' | 'next_group'> = {
   alarm_groups: [
-    { key: 'g1', name: 'Alarmgruppe 1', available: 14, total: 22, alarmed: true },
-    { key: 'g2', name: 'Alarmgruppe 2', available: 9, total: 21, alarmed: false },
-    { key: 'g3', name: 'Alarmgruppe 3', available: 12, total: 17, alarmed: false },
+    { key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', available: 14, total: 22, alarmed: true },
+    { key: 'g2', name: 'Alarmgruppe 2', short: 'AG 2', available: 9, total: 21, alarmed: false },
+    { key: 'g3', name: 'Alarmgruppe 3', short: 'AG 3', available: 12, total: 17, alarmed: false },
   ],
   next_group: 'g2',
 }
@@ -50,7 +50,7 @@ export const crewMe = (more: Partial<Me> = {}): Me => ({
   person: { id: '00000000-0000-4000-8000-000000000001', name: 'Brunner Luca' },
   groups: [{ key: 'g1', name: 'Alarmgruppe 1', short: 'AG 1', kind: 'alarm' }],
   officer: false, rings: true, has_calendar: false, home_area_version: HOME.version, alarms_open: [], status: OUR_STATUS,
-  devices: [{ id: 'stand-in-phone', platform: 'android', app_version: '0.14.0', checks: { notifications: true, loud: true, battery: true, location: true }, rings: true, last_seen_at: at(-2) }],
+  devices: [{ id: 'stand-in-phone', platform: 'android', app_version: '0.14.0', checks: { notifications: true, loud: true, battery: true, location: true }, rings: true, muted: false, last_seen_at: at(-2) }],
   next_events: [
     event(1, 1, 'Übung Atemschutz'),
     event(2, 9, 'Fahrschule', { note: 'Du fährst das TLF um 20:15', text: 'Treffpunkt vor der Halle. Führerausweis mitnehmen.', attachments: ['Route.pdf'] }),
