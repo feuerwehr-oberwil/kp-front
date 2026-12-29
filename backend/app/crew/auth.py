@@ -29,11 +29,11 @@ from ..auth.secret_token import SecretGate, secret_matches
 from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..database import execute_dml, get_db
+from ..database import dialect_insert, execute_dml, get_db
 from ..deployment_config import read_config
 from ..models import Personnel, User
 from . import people
-from .models import CrewDevice, CrewInvite, CrewSession
+from .models import CrewDevice, CrewInvite, CrewInviteClick, CrewSession
 
 CREW_COOKIE = "crew_session"
 #: The longest a browser keeps a cookie. Each day of use starts it again (``touch``).
@@ -83,6 +83,7 @@ async def _live_session(db: AsyncSession, cookie: str | None) -> Member | None:
                 CrewSession.expires_at > datetime.now(UTC),
                 Personnel.is_active.is_(True),
             )
+            .execution_options(populate_existing=True)
         )
     ).one_or_none()
     return Member(person=row[1], session=row[0]) if row else None
@@ -98,8 +99,25 @@ async def get_member(
         raise _not_signed_in
     now = datetime.now(UTC)
     if now - member.session.last_seen_at > SEEN_EVERY:
-        member.session.last_seen_at = now
+        await _update_session(db, member, last_seen_at=now)
+        # Done before the request's own work: that locks the person first (people.lock).
+        await db.commit()
     return member
+
+
+async def _update_session(db: AsyncSession, member: Member, **values: datetime) -> None:
+    """Nothing happens when the session ended meanwhile."""
+    stmt = update(CrewSession).where(CrewSession.id == member.session.id).values(**values)
+    await execute_dml(db, stmt.execution_options(synchronize_session=False))
+
+
+async def hold(db: AsyncSession, member: Member, *others: uuid.UUID) -> None:
+    """Before a member's request gives or takes access: lock the people it touches, and check that
+    this session was not ended since the request came in."""
+    on_roster = await people.lock(db, {member.person.id, *others})
+    alive = select(CrewSession.id).where(CrewSession.id == member.session.id)
+    if member.person.id not in on_roster or (await db.execute(alive)).first() is None:
+        raise _not_signed_in
 
 
 # ``require_enabled`` stands first in these two: FastAPI asks in this order, and while the module is
@@ -146,13 +164,15 @@ async def require_answers_reader(
     authorization: Annotated[str | None, Header()] = None,
     db: AsyncSession = Depends(get_db),
     _on: None = Depends(require_enabled),
-) -> None:
-    """A program that shows who comes: with its own key, or the sender with the sender's."""
+) -> bool:
+    """A program that shows who comes: with its own key, or the sender with the sender's. True = it may
+    read names, the sender may not."""
     await load_credentials(db)
     key = bearer(authorization)
     if (sender := credential("crew_sender_key")) and secret_matches(key, sender):
-        return
+        return False
     _ANSWERS.check(credential("crew_answers_key") or None, key)
+    return True
 
 
 _MESSAGES = SecretGate(
@@ -205,7 +225,7 @@ Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
 MessageAuthor = Annotated[Member | Program, Depends(get_message_author)]
 MessageReader = Annotated[Member | Program, Depends(get_message_reader)]
-AnswersReader = Annotated[None, Depends(require_answers_reader)]
+AnswersReader = Annotated[bool, Depends(require_answers_reader)]
 
 
 # --- the invitation and the session it opens --------------------------------------------------
@@ -213,10 +233,10 @@ AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 class Invitation(NamedTuple):
     id: uuid.UUID
-    #: None = the link was used
+    #: None = the link works no more
     secret: str | None
-    expires_at: datetime
-    state: Literal["new", "open", "used"]
+    expires_at: datetime | None
+    state: Literal["new", "open", "used", "ended"]
 
 
 def _invite_secret(invite_id: uuid.UUID) -> str:
@@ -226,52 +246,58 @@ def _invite_secret(invite_id: uuid.UUID) -> str:
     return base64.urlsafe_b64encode(digest).decode().rstrip("=")
 
 
-async def mint_invite(db: AsyncSession, person_id: uuid.UUID, operation_id: uuid.UUID | None = None) -> Invitation:
-    """A new link for this person. An older one that nobody used stops working."""
-    now = datetime.now(UTC)
-    await execute_dml(
-        db,
-        update(CrewInvite)
-        .where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None), CrewInvite.expires_at > now)
-        .values(expires_at=now)
-        .execution_options(synchronize_session=False),
-    )
-    invite_id = uuid.uuid4()
-    secret, expires_at = _invite_secret(invite_id), now + INVITE_TTL
-    db.add(
-        CrewInvite(
-            id=invite_id,
-            person_id=person_id,
-            token_hash=hash_secret(secret),
-            expires_at=expires_at,
-            operation_id=operation_id,
-        )
-    )
+async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> Invitation:
+    """A new link for this person, whom the caller locked (``people.lock``). An older one that nobody
+    used stops working."""
+    await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
+    invite_id, expires_at = uuid.uuid4(), datetime.now(UTC) + INVITE_TTL
+    secret = _invite_secret(invite_id)
+    db.add(CrewInvite(id=invite_id, person_id=person_id, token_hash=hash_secret(secret), expires_at=expires_at))
     await db.flush()
     return Invitation(invite_id, secret, expires_at, "new")
 
 
-async def invite(
-    db: AsyncSession, person_id: uuid.UUID, operation_id: uuid.UUID, replaces: uuid.UUID | None
-) -> Invitation:
-    """The person's open link, or a new one if they have none.
+def _still_open(row: CrewInvite) -> str | None:
+    """The secret of a link that works. None too for one made under another server key: it cannot be
+    shown any more."""
+    secret = _invite_secret(row.id)
+    works = row.used_at is None and row.expires_at > datetime.now(UTC) and row.token_hash == hash_secret(secret)
+    return secret if works else None
 
-    ``operation_id`` = one click: sent again it gives the link it gave before. ``replaces`` names the
-    open link that a new one shall end; if that is no longer the open one, the open one stays.
+
+async def invite(db: AsyncSession, person_id: uuid.UUID, replaces: uuid.UUID | None) -> Invitation:
+    """The open link of this person, whom the caller locked, or a new one if they have none. ``replaces``
+    names the open link that a new one shall end; if that is no longer the open one, the open one stays.
     """
-    # Two operators take turns, so the second finds the link of the first.
-    await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
-    rows = (await db.execute(select(CrewInvite).where(CrewInvite.person_id == person_id))).scalars().all()
-    same = next((r for r in rows if r.operation_id == operation_id), None)
-    if same is not None and same.used_at is not None:
-        return Invitation(same.id, None, same.expires_at, "used")
-    for row in rows:
-        secret = _invite_secret(row.id)
-        # A link made under another server key cannot be shown any more.
-        shown = row.used_at is None and row.expires_at > datetime.now(UTC) and row.token_hash == hash_secret(secret)
-        if shown and row.id != replaces:
-            return Invitation(row.id, secret, row.expires_at, "new" if row is same else "open")
-    return await mint_invite(db, person_id, operation_id)
+    for row in (await db.execute(select(CrewInvite).where(CrewInvite.person_id == person_id))).scalars():
+        if row.id != replaces and (secret := _still_open(row)):
+            return Invitation(row.id, secret, row.expires_at, "open")
+    return await mint_invite(db, person_id)
+
+
+async def click(db: AsyncSession, operation_id: uuid.UUID, person_id: uuid.UUID | None) -> tuple[CrewInviteClick, bool]:
+    """The record of one click on «Einladen», and whether this call is the first with its id. The same
+    click twice at once: the second waits here for the first."""
+    target = str(person_id) if person_id else "all"
+    stmt = dialect_insert(db)(CrewInviteClick).values(id=operation_id, target=target, made={})
+    first = (await db.execute(stmt.on_conflict_do_nothing().returning(CrewInviteClick.id))).first() is not None
+    row = await db.get_one(CrewInviteClick, operation_id, populate_existing=True)
+    if row.target != target:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Diese operation_id gehört zu einer anderen Einladung")
+    return row, first
+
+
+async def made_before(db: AsyncSession, row: CrewInviteClick) -> dict[uuid.UUID, Invitation]:
+    """What this click made, as it is now. Nothing new: a link that is gone stays gone."""
+    await people.lock(db, map(uuid.UUID, row.made))
+    out = {}
+    for person_id, (invite_id, state) in row.made.items():
+        link = await db.get(CrewInvite, uuid.UUID(invite_id), populate_existing=True)
+        secret = _still_open(link) if link else None
+        if secret is None or link is None:
+            state = "used" if link and link.used_at else "ended"
+        out[uuid.UUID(person_id)] = Invitation(uuid.UUID(invite_id), secret, link.expires_at if link else None, state)
+    return out
 
 
 def _set_cookie(response: Response, secret: str) -> None:
@@ -279,32 +305,28 @@ def _set_cookie(response: Response, secret: str) -> None:
 
 
 async def redeem(db: AsyncSession, request: Request, response: Response, invite: str, old_cookie: str | None) -> None:
-    """Turn one invitation into one session. The UPDATE decides: of two calls at the same moment,
-    one finds the link unused."""
+    """Turn one invitation into one session."""
     if wait := invite_limiter.check(client_ip(request)):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Zu viele Versuche – bitte kurz warten",
             headers={"Retry-After": str(wait)},
         )
+    this = CrewInvite.token_hash == hash_secret(invite)
+    person_id = (await db.execute(select(CrewInvite.person_id).where(this))).scalar_one_or_none()
+    if person_id is None:
+        raise _bad_invite
+    old = await _live_session(db, old_cookie)
+    on_roster = await people.lock(db, {person_id, *([old.person.id] if old else [])})
     now = datetime.now(UTC)
-    person_id = (
-        await db.execute(
-            update(CrewInvite)
-            .where(
-                CrewInvite.token_hash == hash_secret(invite),
-                CrewInvite.used_at.is_(None),
-                CrewInvite.expires_at > now,
-                CrewInvite.person_id.in_(select(Personnel.id).where(Personnel.is_active.is_(True))),
-            )
-            .values(used_at=now)
-            .returning(CrewInvite.person_id)
-            .execution_options(synchronize_session=False)
-        )
-    ).scalar_one_or_none()
-    # Locked against the write that takes them off the roster: it must find this session.
-    on_roster = select(Personnel.id).where(Personnel.id == person_id, Personnel.is_active.is_(True))
-    if (await db.execute(on_roster.with_for_update(read=True))).scalar_one_or_none() is None:
+    used = await execute_dml(
+        db,
+        update(CrewInvite)
+        .where(this, CrewInvite.used_at.is_(None), CrewInvite.expires_at > now)
+        .values(used_at=now)
+        .execution_options(synchronize_session=False),
+    )
+    if person_id not in on_roster or not used.rowcount:
         raise _bad_invite
     secret = secrets.token_urlsafe(32)
     session = CrewSession(person_id=person_id, token_hash=hash_secret(secret), expires_at=now + SESSION_TTL)
@@ -330,9 +352,9 @@ async def end_session(db: AsyncSession, session_id: uuid.UUID) -> None:
     await execute_dml(db, delete(CrewSession).where(CrewSession.id == session_id))
 
 
-def touch(member: Member, response: Response, cookie: str | None) -> None:
+async def touch(db: AsyncSession, member: Member, response: Response, cookie: str | None) -> None:
     """Start the session's lifetime again, at most once a day."""
     now = datetime.now(UTC)
     if cookie and member.session.expires_at - now < SESSION_TTL - timedelta(days=1):
-        member.session.expires_at = now + SESSION_TTL
+        await _update_session(db, member, expires_at=now + SESSION_TTL)
         _set_cookie(response, cookie)

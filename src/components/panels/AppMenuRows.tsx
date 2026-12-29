@@ -262,7 +262,7 @@ export function AppMenuRows({
             </button>
           )}
           {isEditor && onCreate && <button type="button" className="ip-menu-act" onClick={onCreate}><Icon id="plus" /><ActLabel>{ci.titleNew}</ActLabel></button>}
-          {isEditor && onRing && getDeploymentConfig().crew?.enabled && <button type="button" className="ip-menu-act" onClick={onRing}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
+          {isEditor && onRing && getDeploymentConfig().crew?.enabled && <button type="button" className="ip-menu-act" onClick={() => onRing()}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
         </div>
       )}
       {/* «App»: device + installation, not an Einsatz. It always has rows — Hilfe is

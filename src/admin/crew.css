@@ -4,7 +4,7 @@
 .adm-crew-invite { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
 .adm-crew-invite-head { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--ink-dim); }
 .adm-crew-invite-head strong { color: var(--ink); }
-.adm-crew-invite-head .adm-crew-warn { color: var(--amber-strong); font-weight: var(--fw-bold); }
+.adm-crew-invite-head .adm-crew-warn, .adm-crew-file .adm-crew-warn { color: var(--amber-strong); font-weight: var(--fw-bold); }
 .adm-crew-invite .adm-copychip { max-width: 100%; }
 .adm-crew-invite-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 /* white around it on the dark theme too: a camera needs the quiet zone */

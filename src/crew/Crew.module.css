@@ -29,6 +29,8 @@
   box-shadow: 0 0 0 28px color-mix(in srgb, var(--green) 6%, transparent); }
 .hero svg { width: 72px; height: 72px; }
 .why { margin: 0; padding-left: var(--sp-3); border-left: 3px solid var(--green); font-size: var(--fs-2); line-height: var(--lh-2); }
+/* the sheet lays its foot out in a row: this one takes all of it */
+.ringFoot { flex: 1; min-width: 0; }
 .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-3); }
 
 /* ── «Meine Seite» ─────────────────────────────────────────────────────────────────────────── */
@@ -118,6 +120,11 @@
 .comes svg { color: var(--green-strong); }
 .alarmFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
 .counts { margin: 0; font-size: var(--fs-3); color: var(--ink-dim); }
+/* in the card of the field app's Einsatz menu */
+.countLine { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); text-align: left;
+  font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); }
+.countLine span { flex: 1; min-width: 0; }
+.countLine svg { flex: none; width: 18px; height: 18px; }
 .counts strong { color: var(--ink); }
 .answer { width: 100%; min-height: 64px; border: 0; border-radius: var(--r-sm); font: var(--fw-heavy) var(--fs-4)/1.25 var(--body); touch-action: manipulation; }
 .answer small { display: block; font: var(--fw-medium) var(--fs-2)/1.3 var(--body); }

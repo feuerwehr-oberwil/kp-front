@@ -6,6 +6,7 @@
 // Rules: every mutation joins the one timeline (docs/undo.md); synced state and the record:
 // docs/sync-and-offline.md.
 
+import type { StationAlarm } from './crew/ring'
 import { useScreenBack } from './lib/useScreenBack'
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type SetStateAction } from 'react'
@@ -286,7 +287,7 @@ interface WorkspaceProps {
   onOpenObjectVisits?: (objectId?: string | null) => void
   /** opens «Geräte» (App · overlay); undefined = a link session */
   onOpenInventory?: () => void
-  onRing?: () => void
+  onRing?: (alarm?: StationAlarm) => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays

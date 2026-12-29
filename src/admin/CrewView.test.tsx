@@ -11,7 +11,7 @@ const member = (id: string, name: string, devices: unknown[]) => ({ person_id: i
 const answers: Record<string, unknown> = {
   '/api/crew/members': [member('a', 'Muster Anna', [phone('p1'), phone('p2')]), member('b', 'Beispiel Beat', [])],
   '/api/crew/dispatch/groups': [],
-  '/api/crew/sync': { files: {}, last_success: null, last_error: null },
+  '/api/crew/sync': { files: {}, roster: {}, last_success: null, last_error: null },
 }
 const link = { person_id: 'b', name: 'Beispiel Beat', invite_id: 'i1', state: 'new', url: 'https://station.example/crew#abc', mail: 'not_sent' }
 

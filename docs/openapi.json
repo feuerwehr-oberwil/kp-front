@@ -17793,7 +17793,7 @@
           "crew"
         ],
         "summary": "Invite",
-        "description": "Make personal links, and mail them where the station has a mail service (crew/mail). The\noperator gets each link too, for the QR code. Who has an open link keeps it.",
+        "description": "Make personal links, and mail them where the station has a mail service (crew/mail). The\noperator gets each link too, for the QR code. Who has an open link keeps it. The same\n``operation_id`` again answers for the same people and makes no new link.",
         "operationId": "invite_api_crew_invites_post",
         "parameters": [
           {
@@ -17920,7 +17920,7 @@
           "crew"
         ],
         "summary": "Sync Now",
-        "description": "Read the station's files now. ``force`` takes one that was held back.",
+        "description": "Read the station's files now. ``release`` takes one file that was held back, and only that one.",
         "operationId": "sync_now_api_crew_sync_post",
         "parameters": [
           {
@@ -17980,6 +17980,7 @@
           "crew"
         ],
         "summary": "Sender Directory",
+        "description": "``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``.",
         "operationId": "sender_directory_api_crew_sender_directory_get",
         "parameters": [
           {
@@ -17996,6 +17997,22 @@
                 }
               ],
               "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "x-crew-mode",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Crew-Mode"
             }
           },
           {
@@ -18697,6 +18714,84 @@
         }
       }
     },
+    "/api/crew/station/alarms": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Station Alarms",
+        "description": "The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake.",
+        "operationId": "station_alarms_api_crew_station_alarms_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 400,
+              "minimum": 1,
+              "default": 14,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationAlarmsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/crew/alarms/{alarm_id}/answers": {
       "get": {
         "tags": [
@@ -18916,6 +19011,7 @@
           "crew"
         ],
         "summary": "Machine Answers",
+        "description": "Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names.",
         "operationId": "machine_answers_api_crew_sender_alarms__alarm_id__answers_get",
         "parameters": [
           {
@@ -20609,7 +20705,14 @@
             "title": "Person Id"
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "answer": {
@@ -20639,6 +20742,21 @@
             ],
             "title": "Answered At"
           },
+          "received": {
+            "type": "boolean",
+            "title": "Received"
+          },
+          "rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rev"
+          },
           "received_at": {
             "anyOf": [
               {
@@ -20662,6 +20780,8 @@
           "name",
           "answer",
           "answered_at",
+          "received",
+          "rev",
           "received_at",
           "rang"
         ],
@@ -23262,6 +23382,11 @@
             "type": "integer",
             "title": "Without Phone"
           },
+          "not_on_list": {
+            "type": "integer",
+            "title": "Not On List",
+            "default": 0
+          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -23270,7 +23395,7 @@
               "none"
             ],
             "title": "Outcome",
-            "description": "``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this\n``external_ref`` rang before.",
+            "description": "``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and\n``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.",
             "readOnly": true
           }
         },
@@ -23283,7 +23408,7 @@
           "outcome"
         ],
         "title": "DispatchOut",
-        "description": "The sender's answer. ``mode`` other than ``live`` = no phone rings."
+        "description": "To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who\nconfirmed it. ``mode`` other than ``live`` = no phone rings."
       },
       "DiveraEmergencyOut": {
         "properties": {
@@ -26199,7 +26324,8 @@
             "enum": [
               "new",
               "open",
-              "used"
+              "used",
+              "ended"
             ],
             "title": "State"
           },
@@ -26232,8 +26358,15 @@
             "title": "Url"
           },
           "expires_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Expires At"
           }
         },
@@ -33725,6 +33858,27 @@
         "title": "ReferencePlanOut",
         "description": "One Modul-PDF of a station object, as «Karte & Objekte» lists it (api/station_reference)."
       },
+      "Release": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Kind"
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sha256"
+        ],
+        "title": "Release",
+        "description": "The held file an admin looked at. A newer one of the same kind is held again."
+      },
       "ReportConfig": {
         "properties": {
           "partnerOrgs": {
@@ -34009,6 +34163,25 @@
         ],
         "title": "RosterImportResultOut",
         "description": ":class:`RosterImportResult` split the way the confirmation promised it."
+      },
+      "RosterMatch": {
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed",
+          "unknown"
+        ],
+        "title": "RosterMatch",
+        "description": "A file in use beside the roster of now."
       },
       "RosterRankOption": {
         "properties": {
@@ -34333,6 +34506,31 @@
         "title": "SenderAlarmIn",
         "description": "An alarm at one revision. The texts come from an alarm message, so none is refused for its length."
       },
+      "SenderSeen": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Mode"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "at"
+        ],
+        "title": "SenderSeen",
+        "description": "What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings."
+      },
       "SessionIn": {
         "properties": {
           "invite": {
@@ -34642,6 +34840,99 @@
         "title": "SnapshotOut",
         "description": "The nearest workspace snapshot <= a requested instant — the fold anchor."
       },
+      "StationAlarm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shadow"
+            ],
+            "title": "Mode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "dispatched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dispatched At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AlarmCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "mode",
+          "title",
+          "address",
+          "dispatched_at",
+          "closed_at",
+          "counts"
+        ],
+        "title": "StationAlarm"
+      },
+      "StationAlarmsOut": {
+        "properties": {
+          "sender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SenderSeen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/StationAlarm"
+            },
+            "type": "array",
+            "title": "Alarms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender",
+          "alarms"
+        ],
+        "title": "StationAlarmsOut",
+        "description": "The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``."
+      },
       "StatusIn": {
         "properties": {
           "available": {
@@ -34781,10 +35072,15 @@
       },
       "SyncIn": {
         "properties": {
-          "force": {
-            "type": "boolean",
-            "title": "Force",
-            "default": false
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -34829,6 +35125,13 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Files"
+          },
+          "roster": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RosterMatch"
+            },
+            "type": "object",
+            "title": "Roster"
           }
         },
         "type": "object",
@@ -34836,7 +35139,8 @@
           "last_attempt",
           "last_success",
           "last_error",
-          "files"
+          "files",
+          "roster"
         ],
         "title": "SyncOut"
       },

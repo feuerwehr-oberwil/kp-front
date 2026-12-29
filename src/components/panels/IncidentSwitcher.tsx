@@ -1,5 +1,8 @@
 import { openOfflineScreen } from '../../lib/openOfflineScreen'
-import { memo, useEffect, useRef, useState } from 'react'
+import { CrewCount } from '../../crew/lazy'
+import type { StationAlarm } from '../../crew/ring'
+import { getDeploymentConfig } from '../../lib/deploymentConfig'
+import { memo, Suspense, useEffect, useRef, useState } from 'react'
 import { useLayer } from '../../lib/overlays/layer'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
 import { Icon } from '../../lib/icons'
@@ -100,7 +103,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   onObjectVisits?: () => void
   /** «Geräte» (App · overlay) — absent for a link session */
   onInventory?: () => void
-  onRing?: () => void
+  /** «Mannschaft alarmieren»; with an alarm, who comes to it */
+  onRing?: (alarm?: StationAlarm) => void
   /** «Einsatz verlassen» — to «Karte & Objekte», this Einsatz running on behind it (App ·
    *  enterKarte). Absent for an Einsatz-Link session. */
   onKarte?: () => void
@@ -523,6 +527,9 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
               {/* the Alarmmeldung, read-only (owner pick UX journeys B3·4, 25.11.2026): one tap on
                   the title answers «is someone in danger?» – also after «Passt» retired the
                   review row that showed it first */}
+              {!closed && isEditor && onRing && active.source_ref && getDeploymentConfig().crew?.enabled && (
+                <Suspense><CrewCount sourceRef={active.source_ref} onOpen={(alarm) => { setOpen(false); onRing(alarm) }} /></Suspense>
+              )}
               <CardAlarmMessage id={active.id} updatedAt={active.updated_at} />
               {/* a closed Einsatz's exits, where a running one has its acts: «Wieder öffnen» first and
                   wider. Offline it stays (useOnline is a hint, never a gate) but says it needs the server. */}

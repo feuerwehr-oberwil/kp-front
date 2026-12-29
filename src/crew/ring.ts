@@ -1,7 +1,9 @@
-// Whom an alarm by hand rings, and what this device remembers of the alarms it rang.
+// Whom an alarm by hand rings, and how an order went.
 import type { Out } from '../lib/api/wire'
 
 export type Member = Out<'MemberOut'>
+export type StationAlarm = Out<'StationAlarm'>
+export const STATION_ALARMS = '/api/crew/station/alarms'
 
 export interface Chosen { groups: readonly string[]; people: readonly string[] }
 
@@ -18,31 +20,17 @@ export function reach(members: readonly Member[], chosen: Chosen) {
   }
 }
 
-export interface Rung extends Pick<Out<'DispatchOut'>, 'mode' | 'phones' | 'without_phone' | 'outcome'> {
-  id: string
-  title: string
-  at: string
-  /** the order went out before and its answer got lost: «none» then means «already rung» */
-  again: boolean
-}
-
-const KEY = 'kp-front:crew-rung'
-const KEEP_MS = 24 * 3_600_000
-
-/** The alarms of the last day that were rung here. ⚠️ No route lists them all. */
-export function rungHere(now = Date.now()): Rung[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Rung[]
-    return list.filter((r) => now - Date.parse(r.at) < KEEP_MS)
-  } catch { return [] }
-}
-export function keepRung(rung: Rung): void {
-  try { localStorage.setItem(KEY, JSON.stringify([rung, ...rungHere().filter((r) => r.id !== rung.id)].slice(0, 5))) } catch { /* the sheet still shows it */ }
-}
+/** The answer to an order. `again`: it went out before and its answer got lost, so «none» then means
+ *  «already sent». */
+export type Order = Omit<Out<'DispatchOut'>, 'alarm_id'> & { again: boolean }
 
 /** Which sentence says how it went; never a plain «sent». */
-export function outcomeKey(r: Pick<Rung, 'mode' | 'outcome' | 'again'>): 'notLive' | 'again' | 'none' | 'partial' | 'all' {
+export function outcomeKey(r: Pick<Order, 'mode' | 'outcome' | 'again'>): 'notLive' | 'again' | 'none' | 'partial' | 'all' {
   if (r.mode !== 'live') return 'notLive'
   if (r.outcome === 'none') return r.again ? 'again' : 'none'
   return r.outcome
 }
+
+/** The alarm an Einsatz was opened from (`source_ref`). ⚠️ By its id alone: a place or a time that fits proves nothing. */
+export const alarmOf = (sourceRef: string, alarms: readonly StationAlarm[]) =>
+  alarms.find((a) => a.id === sourceRef && a.mode === 'live')

@@ -6,4 +6,5 @@ const parts = () => import('./parts')
 
 export const AlarmBar = lazy(() => parts().then((p) => p.alarmBar()))
 export const RingSheet = lazy(() => parts().then((p) => p.ringSheet()))
+export const CrewCount = lazy(() => parts().then((p) => p.crewCount()))
 export const CrewApp = lazy(() => parts().then((p) => p.crewApp()))

@@ -136,7 +136,7 @@ function PhoneState({ member: m }: { member: Member }) {
 function InviteRow({ invite: i, open, busy, onNew }: { invite: Invite; open: boolean; busy: boolean; onNew: () => void }) {
   const [qrOpen, setQrOpen] = useState(false)
   const C = copy()
-  const said = i.state === 'used' ? C.used : i.mail ? C.mail[i.mail] : ''
+  const said = i.state === 'used' ? C.used : i.state === 'ended' ? C.ended : i.mail ? C.mail[i.mail] : ''
   return (
     <li className="adm-crew-invite">
       <div className="adm-crew-invite-head">
@@ -168,16 +168,16 @@ function StationFiles() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const C = copy()
-  const files = Object.entries(sync.data?.files ?? {}) as [string, { state: string; reason?: string; count?: number }][]
-  const read = async (force: boolean) => {
+  const files = Object.entries(sync.data?.files ?? {}) as [string, { state: string; reason?: string; count?: number; sha256?: string; released?: string }][]
+  const read = async (body: In<'SyncIn'> = {}) => {
     setBusy(true)
     setError('')
-    try { sync.set(await apiPost('/api/crew/sync', { force } satisfies In<'SyncIn'>)) } catch (e) { setError(apiErrorText(e)) } finally { setBusy(false) }
+    try { sync.set(await apiPost('/api/crew/sync', body)) } catch (e) { setError(apiErrorText(e)) } finally { setBusy(false) }
   }
   const words = (state: string) => (state in C.fileState ? C.fileState[state as keyof typeof C.fileState] : state)
   return (
     <Card title={C.files} caption={sync.data ? fillTemplate(C.filesRead, { when: fmtRelTime(sync.data.last_success) }) : undefined}
-      action={<button type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void read(false)}>{C.readNow}</button>}>
+      action={<button type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void read()}>{C.readNow}</button>}>
       {error && <div className="adm-state adm-state-err" role="alert">{error}</div>}
       {!files.length && <EmptyState message={sync.data?.last_error ?? C.filesNone} />}
       {files.map(([kind, f]) => (
@@ -185,9 +185,11 @@ function StationFiles() {
           <strong>{kind in C.fileKind ? C.fileKind[kind as keyof typeof C.fileKind] : kind}</strong>
           <StatusBadge tone={f.state === 'held' ? 'warn' : f.state === 'refused' ? 'err' : f.state === 'not_listed' ? 'off' : 'on'} label="" state={words(f.state)} />
           {f.reason && <small>{f.reason}</small>}
+          {f.released && <small>{C.released}: {f.released}</small>}
+          {!!sync.data?.roster[kind]?.changed && <small className="adm-crew-warn">{fillTemplate(C.rosterChanged, { n: sync.data.roster[kind].changed })}</small>}
+          {f.state === 'held' && f.sha256 && <ConfirmButton label={C.force} question={C.forceAsk} disabled={busy} onConfirm={() => void read({ release: { kind, sha256: f.sha256 ?? '' } })} />}
         </div>
       ))}
-      {files.some(([, f]) => f.state === 'held') && <ConfirmButton label={C.force} question={C.forceAsk} disabled={busy} onConfirm={() => void read(true)} />}
     </Card>
   )
 }

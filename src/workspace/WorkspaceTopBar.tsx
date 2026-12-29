@@ -21,6 +21,7 @@ import { TopBar } from '../components/TopBar'
 import { appConfig } from '../config/appConfig'
 import { type AtemschutzAlarmState, azChipRedundant } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
+import type { StationAlarm } from '../crew/ring'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
 import { headWarning, useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
 import { useOnline } from '../lib/useOnline'
@@ -108,7 +109,7 @@ export interface WorkspaceTopBarProps {
   onOpenHistory: () => void
   onOpenObjectVisits: ((objectId?: string | null) => void) | undefined
   onOpenInventory: (() => void) | undefined
-  onRing: (() => void) | undefined
+  onRing: ((alarm?: StationAlarm) => void) | undefined
   onOpenKarte: (() => void) | undefined
   activeObjectId: string | undefined
   canEditMeta: boolean

@@ -19,24 +19,37 @@ import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { confirmDialog } from '../lib/ui'
 import { useFetched } from '../lib/useFetched'
 import { useResumingPoll } from '../lib/useResumingPoll'
-import { keepRung, outcomeKey, reach, rungHere, type Member, type Rung } from './ring'
+import { outcomeKey, reach, STATION_ALARMS, type Member, type Order, type StationAlarm } from './ring'
 import { when } from './words'
 import s from './Crew.module.css'
 
 const HITS = 5
+const LAST = 5
 const phoneCount = (n: number) => (n === 1 ? crewText().ring.phoneOne : fillTemplate(crewText().ring.phones, { n }))
+const leftOut = (without: number, off: number) => {
+  const C = crewText().ring
+  return [without > 0 && fillTemplate(C.without, { n: without }), off > 0 && fillTemplate(C.off, { n: off })].filter(Boolean).join(' · ')
+}
 const ANSWERS_EVERY = { pollMs: 5_000, resumeGapMs: 2_000 }
 
-export default function RingSheet({ incident, onClose }: { incident: IncidentMeta | null; onClose: () => void }) {
-  const [rung, setRung] = useState<Rung | null>(null)
-  return rung
-    ? <WhoComes rung={rung} onAnother={() => setRung(null)} onClose={onClose} />
-    : <Compose incident={incident} onRung={setRung} onClose={onClose} />
+type Shown = Pick<StationAlarm, 'id' | 'title'> & { mode?: StationAlarm['mode']; order?: Order }
+
+/** `alarm`: opens on who comes to it instead of a new order. */
+export default function RingSheet({ incident, alarm, onClose }: { incident: IncidentMeta | null; alarm?: StationAlarm | null; onClose: () => void }) {
+  const [shown, setShown] = useState<Shown | null>(alarm ?? null)
+  return shown
+    ? <WhoComes alarm={shown} onAnother={() => setShown(null)} onClose={onClose} />
+    : <Compose incident={incident} onShow={setShown} onClose={onClose} />
 }
 
-function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null; onRung: (r: Rung) => void; onClose: () => void }) {
+function Compose({ incident, onShow, onClose }: { incident: IncidentMeta | null; onShow: (a: Shown) => void; onClose: () => void }) {
   const groups = useFetched(() => apiGet<Out<'TargetGroup'>[]>('/api/crew/dispatch/groups'))
   const members = useFetched(() => apiGet<Member[]>('/api/crew/members'))
+  const station = useFetched(async () => {
+    const { sender, alarms } = await apiGet<Out<'StationAlarmsOut'>>(STATION_ALARMS)
+    const now = Date.now()
+    return { sender, alarms: alarms.filter((a) => a.kind === 'alarm').slice(0, LAST).map((a) => ({ ...a, when: when(a.dispatched_at, now) })) }
+  })
   const [to, setTo] = useState<readonly string[]>([])
   const [people, setPeople] = useState<readonly string[]>([])
   const [query, setQuery] = useState('')
@@ -48,7 +61,6 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
   /** ⚠️ One reference per order, kept until the sender answered: the same order again rings nobody
    *  twice. A changed one is a new alarm. */
   const [order, setOrder] = useState<{ key: string; ref: string } | null>(null)
-  const [earlier] = useState(() => { const now = Date.now(); return rungHere(now).map((r) => ({ ...r, when: when(r.at, now) })) })
   const C = crewText().ring
 
   const all = members.data ?? []
@@ -57,9 +69,13 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
   const { phones, withoutPhone, off } = reach(all, { groups: to, people })
   const picked = to.length + people.length > 0
 
+  const sender = station.data?.sender
+  // before the order, so that nobody trusts a trial; without an answer of the station nothing is claimed
+  const silent = station.data && (!sender ? C.neverSaid : sender.mode === 'live' ? '' : sender.mode === 'off' ? C.senderOff : C.notLive)
+
   const ring = async () => {
     if (!await confirmDialog({
-      title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: C.askText, danger: true, confirmLabel: C.confirm,
+      title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: silent || C.askText, danger: true, confirmLabel: C.confirm,
       subject: { text: [title.trim(), address.trim()].filter(Boolean).join(', ') },
     })) return
     const body = {
@@ -75,9 +91,7 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
     setError('')
     try {
       const { alarm_id, ...said } = await apiPost<Out<'DispatchOut'>>('/api/crew/dispatch', { ...body, external_ref: ref })
-      const done: Rung = { ...said, id: alarm_id, title: body.title, at: new Date().toISOString(), again }
-      keepRung(done)
-      onRung(done)
+      onShow({ id: alarm_id, title: body.title, order: { ...said, again } })
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0
       setError(status === 0 || status >= 500 ? (status === 503 ? C.notSetUp : C.lost) : [C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
@@ -85,11 +99,16 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
     }
   }
   const toggle = (key: string) => setTo(to.includes(key) ? to.filter((k) => k !== key) : [...to, key])
-  const left = [withoutPhone > 0 && fillTemplate(C.without, { n: withoutPhone }), off > 0 && fillTemplate(C.off, { n: off })].filter(Boolean).join(' · ')
+  const left = leftOut(withoutPhone, off)
 
   return (
     <Sheet open onClose={onClose} title={C.title} fit
-      footer={<Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !phones || !title.trim()} onClick={() => void ring()}>{fillTemplate(C.go, { phones: phoneCount(phones) })}</Button>}>
+      footer={<div className={cx(s.stack, s.ringFoot)}>
+        {/* beside the button, so that it is seen on every phone without a scroll */}
+        {silent && <p className={cx(s.note, 'form-warn')} data-sender="">{silent}</p>}
+        {error && <p className="form-warn" role="alert">{error}</p>}
+        <Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !phones || !title.trim()} onClick={() => void ring()}>{fillTemplate(C.go, { phones: phoneCount(phones) })}</Button>
+      </div>}>
       <div className={s.stack}>
         {(groups.failed || members.failed) && <p className="form-warn" role="alert">{crewText().offline}</p>}
         {(!groups.data || !members.data) && !groups.failed && !members.failed && <ShellLoader />}
@@ -114,10 +133,11 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
           {!picked ? C.pick : phones ? <strong>{fillTemplate(C.reach, { phones: phoneCount(phones) })}</strong> : <strong>{C.nobody}</strong>}
           {left && <div>{left}</div>}
         </div>
-        {error && <p className="form-warn" role="alert">{error}</p>}
-        {earlier.length > 0 && (
+        {!!station.data?.alarms.length && (
           <ListGroup label={C.last}>
-            {earlier.map((r) => <ListRow key={r.id} title={r.title} end={r.when} onClick={() => onRung(r)} />)}
+            {station.data.alarms.map((a) => (
+              <ListRow key={a.id} title={a.title} sub={[a.when, a.mode === 'live' ? fillTemplate(C.counts, { coming: a.counts.coming, no: a.counts.not_coming, open: a.counts.open }) : C.shadow].join(' · ')} onClick={() => onShow(a)} />
+            ))}
           </ListGroup>
         )}
       </div>
@@ -125,24 +145,27 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
   )
 }
 
-function WhoComes({ rung, onAnother, onClose }: { rung: Rung; onAnother: () => void; onClose: () => void }) {
+function WhoComes({ alarm, onAnother, onClose }: { alarm: Shown; onAnother: () => void; onClose: () => void }) {
   const [answers, setAnswers] = useState<Out<'AnswersOut'> | null>(null)
-  const load = useCallback(async () => setAnswers(await apiGet<Out<'AnswersOut'>>(`/api/crew/alarms/${encodeURIComponent(rung.id)}/answers`)), [rung.id])
+  const load = useCallback(async () => setAnswers(await apiGet<Out<'AnswersOut'>>(`/api/crew/alarms/${encodeURIComponent(alarm.id)}/answers`)), [alarm.id])
   useResumingPoll(true, load, ANSWERS_EVERY)
   const C = crewText().ring
-  const key = outcomeKey(rung)
-  const order = { coming: 0, not_coming: 1 }
-  const people = [...answers?.people ?? []].sort((a, b) => (a.answer ? order[a.answer] : 2) - (b.answer ? order[b.answer] : 2))
+  const { order: sent } = alarm
+  const key = sent && outcomeKey(sent)
+  const missed = sent && leftOut(sent.without_phone, sent.not_on_list)
+  const rank = { coming: 0, not_coming: 1 }
+  const people = [...answers?.people ?? []].sort((a, b) => (a.answer ? rank[a.answer] : 2) - (b.answer ? rank[b.answer] : 2))
   return (
-    <Sheet open onClose={onClose} title={rung.title} fit footer={<Button size="lg" block onClick={onAnother}>{C.another}</Button>}>
+    <Sheet open onClose={onClose} title={alarm.title} fit footer={<Button size="lg" block onClick={onAnother}>{C.another}</Button>}>
       <div className={s.stack}>
-        <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: phoneCount(rung.phones), without: rung.without_phone })}</p>
+        {sent && key && <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: phoneCount(sent.phones), left: missed ?? '' })}</p>}
+        {!sent && alarm.mode === 'shadow' && <p className={s.note}>{C.shadowText}</p>}
         {answers && <p className={s.counts}>{fillTemplate(C.counts, { coming: answers.counts.coming, no: answers.counts.not_coming, open: answers.counts.open })}</p>}
         {people.length > 0 ? (
           <ListGroup label={C.who}>
             {people.map((p) => (
               <ListRow key={p.person_id} title={p.name}
-                end={p.answer === 'coming' ? <span className={s.good}>{C.coming}</span> : p.answer ? C.notComing : p.rang ? C.heard : C.open} />
+                end={p.answer === 'coming' ? <span className={s.good}>{C.coming}</span> : p.answer ? C.notComing : p.rang ? C.heard : p.received ? C.arrived : C.unheard} />
             ))}
           </ListGroup>
         ) : <p className={s.lead}>{C.waiting}</p>}
