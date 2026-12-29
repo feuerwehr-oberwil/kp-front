@@ -197,6 +197,8 @@
 }
 @media (max-width: 900px) {
   .alarm { height: auto; min-height: 100%; grid-template: auto auto auto / minmax(0, 1fr); }
+  .place, .side, .half { min-height: auto; }
+  .maps, .vehicles { flex: none; }
   .maps { flex-direction: column; }
   .map { flex: none; height: 28vh; }
   .wall { overflow: auto; }
