@@ -73,6 +73,13 @@ def upgrade() -> None:
     )
     op.create_index("ix_crew_receipts_person_id", "crew_receipts", ["person_id"])
     op.create_table(
+        "crew_dispatches",
+        sa.Column("external_ref", sa.String(200), primary_key=True),
+        sa.Column("group_keys", postgresql.JSONB(), nullable=False),
+        sa.Column("person_ids", postgresql.JSONB(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+    )
+    op.create_table(
         "crew_statuses",
         _person(primary_key=True),
         sa.Column("manual", sa.Boolean(), nullable=True),
@@ -93,5 +100,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for table in ("crew_absences", "crew_statuses", "crew_receipts", "crew_alarm_people", "crew_alarms"):
+    for table in (
+        "crew_absences",
+        "crew_statuses",
+        "crew_dispatches",
+        "crew_receipts",
+        "crew_alarm_people",
+        "crew_alarms",
+    ):
         op.drop_table(table)

@@ -179,6 +179,18 @@ class CrewReceipt(Base):
     rang: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
+class CrewDispatch(Base):
+    """Whom one order by hand names. The sender answers a repeated ``external_ref`` with the first result
+    and rings nobody new, so the same one for other people must not get that far."""
+
+    __tablename__ = "crew_dispatches"
+
+    external_ref: Mapped[str] = mapped_column(String(200), primary_key=True)
+    group_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    person_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class CrewStatus(Base):
     """What a person said about their availability, and what their phone's fence said.
     crew/availability.py decides which of the two holds."""

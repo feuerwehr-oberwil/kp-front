@@ -5351,7 +5351,8 @@ export interface paths {
         put?: never;
         /**
          * Dispatch By Hand
-         * @description Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``.
+         * @description Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``;
+         *     other groups or people need a new one.
          */
         post: operations["dispatch_by_hand_api_crew_dispatch_post"];
         delete?: never;

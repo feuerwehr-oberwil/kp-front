@@ -666,8 +666,9 @@ async def test_an_alarm_by_hand_counts_who_is_not_on_the_list(crew, client, db_s
     await login(client, editor)
     order = {"expected_mode": "live", "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1"]}
     beat, cleo = str(crew["beat"].id), str(crew["cleo"].id)
-    for who, missing in (([], 1), ([beat], 1), ([beat, cleo], 2)):
-        got = (await client.post("/api/crew/dispatch", json={**order, "person_ids": who})).json()
+    for n, (who, missing) in enumerate((([], 1), ([beat], 1), ([beat, cleo], 2))):
+        body = {**order, "external_ref": f"nachalarm-x{n}", "person_ids": who}
+        got = (await client.post("/api/crew/dispatch", json=body)).json()
         assert (got["outcome"], got["not_on_list"]) == ("partial", missing)
     # switched off by the member: counted like the others
     anna = await sign_in(db_session, crew["anna"])
@@ -707,6 +708,26 @@ async def test_a_sender_in_another_mode_sends_nothing_and_the_page_learns_it(
     r = await client.post("/api/crew/dispatch", json={**order, **LIVE})
     assert r.status_code == 409
     assert (r.json()["detail"]["code"], r.json()["detail"]["mode"]) == ("crew_sender_mode", "shadow")
+
+
+async def test_one_reference_is_one_set_of_people(crew, client, db_session, editor, sender):
+    """The sender would answer with the first result, and the further group would hear nothing."""
+    await _groups(db_session)
+    await login(client, editor)
+    anna, beat = str(crew["anna"].id), str(crew["beat"].id)
+    order = {**LIVE, "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1", "ag2"]}
+    order["person_ids"] = [anna]
+    sender.answer = httpx.Response(500)  # the answer got lost, it may have rung
+    assert (await client.post("/api/crew/dispatch", json=order)).status_code == 502
+    for other in ({"group_keys": ["ag1"]}, {"person_ids": [anna, beat]}):
+        r = await client.post("/api/crew/dispatch", json={**order, **other})
+        assert (r.status_code, r.json()["detail"]["code"]) == (409, "crew_other_target")
+    assert len(sender.got) == 1
+    sender.answer = httpx.Response(200, json={"alarm_id": "crew-1", "mode": "live", "phones": 1, "without_phone": 0})
+    again = {**order, "group_keys": ["ag2", "ag1"], "title": "Nachalarm 2"}
+    assert (await client.post("/api/crew/dispatch", json=again)).status_code == 200
+    further = {**order, "external_ref": "nachalarm-2", "group_keys": ["ag1"]}
+    assert (await client.post("/api/crew/dispatch", json=further)).status_code == 200
 
 
 async def test_a_repeated_alarm_by_hand_says_so(crew, client, db_session, editor, sender):

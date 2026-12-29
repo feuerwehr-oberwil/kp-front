@@ -19,12 +19,12 @@ from .. import connector_state
 from ..auth.capture_limiter import CaptureLimiter
 from ..credentials import get as credential
 from ..credentials import key_may_go_to
-from ..database import async_session_maker
+from ..database import async_session_maker, dialect_insert
 from ..deployment_config import read_config
 from ..models import Personnel
 from . import people
-from .models import CrewDevice
-from .schemas import DispatchOut, SenderMode, SenderSeen
+from .models import CrewDevice, CrewDispatch
+from .schemas import DispatchIn, DispatchOut, SenderMode, SenderSeen
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +81,24 @@ async def sender_seen(db: AsyncSession) -> SenderSeen | None:
     if not state["counts"]:
         return None
     return SenderSeen(mode=state["counts"]["mode"], at=state["lastAttempt"])
+
+
+async def claim(db: AsyncSession, order: DispatchIn) -> None:
+    """Keep whom this ``external_ref`` names, for good: an order whose answer got lost may have rung.
+    Refuses the same one for other groups or people."""
+    target = {"group_keys": sorted(set(order.group_keys)), "person_ids": sorted({str(p) for p in order.person_ids})}
+    stmt = dialect_insert(db)(CrewDispatch).values(external_ref=order.external_ref, **target)
+    await db.execute(stmt.on_conflict_do_nothing())
+    first = await db.get_one(CrewDispatch, order.external_ref, populate_existing=True)
+    if (first.group_keys, first.person_ids) != (target["group_keys"], target["person_ids"]):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {
+                "code": "crew_other_target",
+                "message": "Dieser Alarm ging schon an andere Gruppen oder Personen. Bitte als neuen Alarm senden.",
+            },
+        )
+    await db.commit()
 
 
 def configured() -> bool:
