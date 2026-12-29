@@ -35,7 +35,11 @@ import org.json.JSONObject
 /** ⚠️ Each is only true when it holds now: a phone that would stay silent must say so. */
 object CrewChecks {
     /** The alarm may be shown, also over the lock screen. */
-    fun notifications(context: Context) = TruppWatch.mayShow(context) && channel(context)?.let { it.importance != NotificationManagerCompat.IMPORTANCE_NONE } != false && overLock(context)
+    fun notifications(context: Context) = TruppWatch.mayShow(context) && off(context) == null && overLock(context)
+    /** The channel of the alarm that the member switched off, null = none. */
+    fun off(context: Context) = CrewAlarms.channels(context).let {
+        listOf(CrewAlarms.ringChannel(context), CrewAlarms.SCREEN).firstOrNull { NotificationManagerCompat.from(context).getNotificationChannelCompat(it)?.importance == NotificationManagerCompat.IMPORTANCE_NONE }
+    }
     fun overLock(context: Context) = Build.VERSION.SDK_INT < 34 || context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     /** It would be heard on silent and in «Bitte nicht stören». */
@@ -45,6 +49,13 @@ object CrewChecks {
     fun passes(context: Context) = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
     /** «Lautlos» in the sense of total silence: nothing passes that. */
     fun silenced(context: Context) = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+
+    /** The channel makes its sound now. In doubt not: an update may ring then. */
+    fun sounds(context: Context) = TruppWatch.mayShow(context) && channelLoud(context) && when (context.getSystemService(NotificationManager::class.java).currentInterruptionFilter) {
+        NotificationManager.INTERRUPTION_FILTER_NONE -> false
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> channel(context)?.canBypassDnd() == true
+        else -> true
+    }
 
     /** Android does not hold the app back. */
     fun battery(context: Context) = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
@@ -75,7 +86,11 @@ class CrewPhone : Plugin() {
 
     override fun load() { page = this }
     override fun handleOnDestroy() { hush(); if (page === this) page = null }
-    override fun handleOnStart() { synchronized(this) { open = true } }
+    override fun handleOnStart() { 
+        synchronized(this) { open = true }
+        // awake and in the app, where the alarm stands
+        CrewStore.ringing(context)?.takeIf { it.id.isEmpty() }?.let { CrewAlarms.quiet(context, it.token) }
+    }
     override fun handleOnStop() { synchronized(this) { open = false; hush() } }
 
     @PluginMethod fun state(call: PluginCall) {
@@ -97,7 +112,8 @@ class CrewPhone : Plugin() {
     /** After the sign-in and at each start. The first call makes the key: from then on the phone rings. */
     @PluginMethod fun register(call: PluginCall) {
         if (StationAddress.chosen(context) == null) return call.reject("No station")
-        CrewStore.identity(context)
+        // without a session there is no member
+        if (!CrewSync.signIn(context)) return call.reject("Not signed in")
         CrewAlarms.channels(context)
         CrewAreas.arm(context)
         CrewStore.say(context, "device:", JSONObject())
@@ -109,12 +125,12 @@ class CrewPhone : Plugin() {
         when (call.getString("what")) {
             "notifications" -> when {
                 !TruppWatch.mayShow(context) -> dialog(call, "notifications", if (Build.VERSION.SDK_INT >= 33) "notifications" else null)
-                !CrewChecks.overLock(context) && !channelOff() -> page(call, "android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT")
-                channelOff() -> channel(call)
+                !CrewChecks.overLock(context) && CrewChecks.off(context) == null -> page(call, "android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT")
+                CrewChecks.off(context) != null -> channel(call, CrewChecks.off(context)!!)
                 else -> answerState(call)
             }
             "loud" -> when {
-                !CrewChecks.channelLoud(context) -> channel(call)
+                !CrewChecks.channelLoud(context) -> channel(call, CrewAlarms.ringChannel(context))
                 !TruppWatch.mayRing(context) -> page(call, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                 // only newer phones open the app's own line; the others show the list
                 !CrewChecks.passes(context) -> page(call, "android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
@@ -132,8 +148,6 @@ class CrewPhone : Plugin() {
             else -> call.reject("what is missing")
         }
     }
-    private fun channelOff() = Build.VERSION.SDK_INT >= 26 && NotificationManagerCompat.from(context).getNotificationChannelCompat(CrewAlarms.ringChannel(context))?.importance == NotificationManagerCompat.IMPORTANCE_NONE
-
     /** Android's question, once; after a refusal the app's page in the settings. */
     private fun dialog(call: PluginCall, what: String, alias: String?) {
         val asked = CrewStore.asked(context, what)
@@ -142,8 +156,8 @@ class CrewPhone : Plugin() {
     }
     @PermissionCallback private fun answered(call: PluginCall) = settled(call)
 
-    private fun channel(call: PluginCall) = open(call, listOf(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CrewAlarms.ringChannel(context))))
+    private fun channel(call: PluginCall, id: String) = open(call, listOf(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, id)))
     /** The app's own line of a settings page, or the page [list] where that is missing. */
     @SuppressLint("BatteryLife") private fun page(call: PluginCall, own: String?, list: String? = null) = open(call,
         listOfNotNull(own?.let { Intent(it, Uri.parse("package:${context.packageName}")) }, list?.let(::Intent),
@@ -172,7 +186,10 @@ class CrewPhone : Plugin() {
         val at = call.getString("at")
         if (id.isNullOrEmpty() || at.isNullOrEmpty() || answer != CrewStore.COMING && answer != CrewStore.NOT_COMING) return call.reject("Not an answer")
         CrewAlarms.answer(context, id, answer!!, at)
-        CrewSync.now(context) { call.resolve(JSObject().put("sent", CrewStore.words(context).none { it.key == "answer:$id" })) }
+        CrewSync.now(context) { 
+            val outcome = CrewSync.outcome(id, at)
+            call.resolve(JSObject().put("sent", outcome == true).put("refused", outcome == false))
+        }
     }
 
     @PluginMethod fun sounds(call: PluginCall) = call.resolve(JSObject().put("sounds", JSArray(CrewSounds.names.map { (id, name) -> JSObject().put("id", id).put("name", context.getString(name)) })))
@@ -218,7 +235,7 @@ class CrewPhone : Plugin() {
         if (id == CrewAlarms.MESSAGE) notifyListeners("message", JSObject(), true)
         else {
             // awake and in the app
-            if (CrewStore.ringing(context) == id) CrewAlarms.quiet(context)
+            CrewStore.ringing(context)?.takeIf { it.id == id }?.let { CrewAlarms.quiet(context, it.token) }
             notifyListeners("alarm", JSObject().put("id", id), true)
         }
     }
@@ -228,7 +245,8 @@ class CrewPhone : Plugin() {
         @SuppressLint("StaticFieldLeak") private var page: CrewPhone? = null
 
         fun tell(event: String, id: String? = null) { page?.notifyListeners(event, JSObject().apply { if (id != null) put("id", id) }) }
-        fun answered(id: String, answer: String, sent: Boolean) { page?.notifyListeners("answer", JSObject().put("alarmId", id).put("answer", answer).put("sent", sent)) }
+        /** [refused]: the station does not take it, and nobody tries again. */
+        fun answered(id: String, answer: String, sent: Boolean, refused: Boolean = false) { page?.notifyListeners("answer", JSObject().put("alarmId", id).put("answer", answer).put("sent", sent).put("refused", refused)) }
 
         /** The member is out: key, alarms, queue, areas and fences go. Whether all of it is gone. */
         fun clear(context: Context): Boolean = synchronized(CrewAlarms) {

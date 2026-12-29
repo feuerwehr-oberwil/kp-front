@@ -83,26 +83,37 @@ There is no access to the photo library: files come through the system's picker.
 The page calls the plugin `CrewPhone` (`src/lib/native/crewPhone.ts`). All of it works with the app closed, and none of
 it runs before a member signed in and the page called `register`.
 
-- **Push** (`CrewPush.kt`). `PushService` takes every push of the app: a message with `v`, `k` and `c` is the crew's, the
+- **Push** (`CrewPush.kt`). `PushService` takes every push of the app: a message with `v` and `k` or `c` is the crew's, the
   others go to Capacitor's push plugin as before. The text is encrypted with a key made on this phone and kept under a
-  key of the Android Keystore. ⚠️ In doubt it rings: a text it cannot read, an unknown kind, an update of an alarm it never
-  rang for. A push older than ten minutes is shown and does not ring.
+  key of the Android Keystore. ⚠️ In doubt it rings: an unknown kind, an update of an alarm that never sounded here, a time it
+  cannot judge. A push that is damaged or not readable rings as the **general alarm** «Alarm – App öffnen»: without answer
+  buttons, and nothing the phone knows changes. A push older than ten minutes by the station's time is shown and does not ring;
+  the phone takes that time from the station's answers, not from its own clock, and rings when it has none yet.
 - **Ring** (`CrewAlarms.kt`, `CrewScreen.kt`). Alarm volume, raised to 70 % for the minute, on silent too, over the lock screen, with
   «Ich komme», «Ich komme nicht» and «Ton aus» there and on the notification, without unlocking. After an answer, «Ton aus» or
-  60 s it is a silent notification with the same answers. A channel of Android keeps its first sound for ever, so each sound
-  has its own channel and only the chosen one exists.
+  60 s it is a silent notification with the same answers. The locked screen shows what and where, not the further text or the group.
+  The service plays the sound itself and its notification is on the silent channel `crew-screen`. Where the service may not run
+  or alarms are muted, the notification rings instead, on the channel of the chosen sound: Android keeps the first sound of a
+  channel for ever, so each sound has its own and only the chosen one exists. An alarm counts as rung only when one of the two
+  sounds; otherwise the next update rings, and the station's receipt says «not rung».
+- **Before the first unlock** after a restart Android keeps the member's key closed, so each push of the crew rings as the general
+  alarm. Only the sound, the switch and the ring itself lie in the storage that is open then. ⚠️ Google delivers there only what the
+  sender marks with `direct_boot_ok`: that mark belongs on alarms and test alarms, never on messages.
 - **Switch** (`setMuted`). The member can switch this phone off: no ring and no notification, also for a push that still arrives.
   Alarms and messages stand in the app. It holds over a restart, the station hears of it, and a new sign-in starts switched on.
   «Abwesend» never silences a phone.
 - **To the station** (`CrewSync.kt`). Answers, receipts, the phone itself and «in» or «out» wait on the phone until the station
-  has them, for 24 hours; only what the station calls wrong (400, 409, 422) goes at once. After a sign-out at the station they
-  wait for the next sign-in of the page. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along.
-- **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border.
+  has them, for 24 hours; only what the station calls wrong (400, 409, 422) goes at once, and the page
+  hears that its answer was refused. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along, and only
+  to `/api/crew`. All of it, the buttons too, belongs to one sign-in: with another session nothing is sent, and a 401 ends the
+  sign-in on this phone with its alarms.
+- **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border,
+  so somebody who stops within these 150 m stays «in».
 - **Checks** (`CrewChecks`). `notifications`: allowed, also over the lock screen. `loud`: the channel makes a sound, «Wecker und
   Erinnerungen» and «Bitte nicht stören» are allowed, and the phone is not on total silence now. `battery`: no battery saving for the app.
   `location`: exact, always, and switched on. `ask` opens the first thing that is missing, one per call.
 
-A phone that was restarted and not unlocked yet gets no push, and neither does an app that somebody ended with «Beenden erzwingen».
+An app that somebody ended with «Beenden erzwingen» gets no push until it is opened again.
 
 Try it in a debug build, without Firebase: `adb shell am broadcast -n ch.kpfront.app/.CrewTrial --es delay 5`
 (`android/app/src/debug/java/ch/kpfront/app/CrewTrial.kt` names the extras).

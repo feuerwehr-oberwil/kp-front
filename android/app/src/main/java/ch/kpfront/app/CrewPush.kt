@@ -1,8 +1,8 @@
 // The push of an alarm for the crew: what is in it, and what the phone does with it. The sender encrypts
 // the text with this phone's key, so Google sees only the id, a number and the kind.
 //
-// ⚠️ In doubt it rings: a text that cannot be read, an unknown kind or version, an update of an alarm this
-// phone never heard of.
+// ⚠️ In doubt it rings: an unknown kind, an update of an alarm this phone never rang for, a time it cannot judge.
+// A push it cannot open rings with a general text, and none of its words counts: neither id, number nor kind.
 package ch.kpfront.app
 
 import android.content.Context
@@ -15,49 +15,44 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.json.JSONObject
 
-/** One push. [content] null = this phone could not read it. [at]: when the sender made it, null = not said. */
+/** One push. [content] null = this phone could not open it, and the rest may be wrong. [at]: when the sender made it, null = not said. */
 data class CrewPush(val id: String, val rev: Long, val kind: String, val at: Long?, val content: JSONObject?) {
     enum class Move { NOTHING, RING, SHOW, STAND_DOWN, MESSAGE }
 
-    /** What to do, when the phone already holds [known] of this alarm. */
-    fun move(known: CrewAlarm?, now: Long): Move = when {
+    /** What to do, when the phone already holds [known] of this alarm. [server]: the station's time, null = unknown. */
+    fun move(known: CrewAlarm?, server: Long?): Move = when {
         kind == "message" -> Move.MESSAGE
         // the same again, or one that was overtaken
         known != null && rev <= known.rev -> Move.NOTHING
         kind == "standdown" -> Move.STAND_DOWN
         // late: somebody who hears it now would drive to an Einsatz that is over
-        at != null && now - at > LATE_MS -> Move.SHOW
-        known?.rangAt == null || known.kind == "standdown" -> Move.RING
-        kind == "update" -> Move.SHOW
-        // The sender rings this phone once more: a second alarm under the same number. Right after the first
-        // it is only a repeat of a send the sender did not see arrive.
-        now - known.rangAt > REPEAT_MS -> Move.RING
-        else -> Move.SHOW
+        server != null && at != null && server - at > LATE_MS -> Move.SHOW
+        kind == "update" && known?.rangAt != null -> Move.SHOW
+        else -> Move.RING
     }
 
     companion object {
         const val LATE_MS = 10 * 60_000L
-        const val REPEAT_MS = 2 * 60_000L
 
         /** Null = none of the crew's. */
         fun read(data: Map<String, String>, key: ByteArray?): CrewPush? {
-            if (listOf("v", "k", "c").any { it !in data }) return null
+            // «v» with one of its two: also a damaged one is the crew's
+            if ("v" !in data || "k" !in data && "c" !in data) return null
             val content = runCatching {
                 val open = Cipher.getInstance("AES/GCM/NoPadding")
                 open.init(Cipher.DECRYPT_MODE, SecretKeySpec(key!!, "AES"), GCMParameterSpec(128, Base64.decode(data["n"], Base64.DEFAULT)))
                 open.updateAAD("${data["id"]}|${data["rev"]}|${data["k"]}|${data["ts"]}".toByteArray())
                 JSONObject(String(open.doFinal(Base64.decode(data["c"], Base64.DEFAULT)), Charsets.UTF_8))
-            }.getOrNull()
+            }.getOrNull().takeUnless { data["id"].isNullOrEmpty() }
             return CrewPush(data["id"].orEmpty(), data["rev"]?.toLongOrNull() ?: 0, data["k"].orEmpty(), data["ts"]?.toLongOrNull()?.let { it * 1000 }, content)
         }
     }
 
-    /** The alarm as the phone keeps it. A text it cannot read replaces none it has. */
+    /** The alarm as the phone keeps it. */
     fun alarm(context: Context, known: CrewAlarm?, now: Long): CrewAlarm {
-        val before = known ?: CrewAlarm(id, rev, kind, context.getString(R.string.crew_unreadable), receivedAt = now)
-        val alarm = before.copy(rev = rev, kind = if (kind == "standdown" || kind == "test") kind else if (kind == "update" && known?.kind == "test") "test" else "alarm")
-        return if (content == null) alarm else alarm.copy(
-            title = content.optString("title").ifBlank { context.getString(R.string.crew_alarm) }, address = content.optString("address"),
+        val before = known ?: CrewAlarm(id, rev, kind, "", receivedAt = now)
+        return before.copy(rev = rev, kind = if (kind == "standdown" || kind == "test") kind else if (kind == "update" && known?.kind == "test") "test" else "alarm",
+            title = content!!.optString("title").ifBlank { context.getString(R.string.crew_alarm) }, address = content.optString("address"),
             text = content.optString("text"), group = content.optString("group"), lat = content.number("lat"), lng = content.number("lng"))
     }
 }
@@ -69,7 +64,8 @@ data class CrewPush(val id: String, val rev: Long, val kind: String, val at: Lon
  */
 class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        if (!CrewAlarms.receive(this, message.data)) plugin("sendRemoteMessage", RemoteMessage::class.java, message)
+        // before the first unlock the page's plugin has no storage
+        if (!CrewAlarms.receive(this, message.data) && CrewStore.unlocked(this)) plugin("sendRemoteMessage", RemoteMessage::class.java, message)
     }
     override fun onNewToken(token: String) {
         plugin("onNewToken", String::class.java, token)

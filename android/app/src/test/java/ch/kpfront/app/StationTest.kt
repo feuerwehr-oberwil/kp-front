@@ -122,11 +122,11 @@ class StationTest {
     }
 
     @Test fun `a personal link given with the station opens once, and only a page of the app`() {
-        val station = "https://front.example.ch"
-        StationStart.at(station, "/crew#abcdefghijklmnopqrstuvwxyz")
+        StationStart.at("/crew#abcdefghijklmnopqrstuvwxyz")
         assertEquals("/crew#abcdefghijklmnopqrstuvwxyz", StationStart.take())
         assertNull(StationStart.take())
-        listOf(null, "", "crew", ".evil.example/", "@evil.example/", "/api/crew/me", "/sw.js").forEach { StationStart.at(station, it); assertNull(it, StationStart.take()) }
+        listOf(null, "", "crew", "/", "/karte", "/crew/../api/crew/me", "/crew?x=1#a", "/crewx", "/%2e%2e/api", "/crew#a/../b", ".evil.example/", "@evil.example/")
+            .forEach { StationStart.at(it); assertNull(it, StationStart.take()) }
     }
 
     @Test fun `the network answers the api of the station and nothing else of it`() {

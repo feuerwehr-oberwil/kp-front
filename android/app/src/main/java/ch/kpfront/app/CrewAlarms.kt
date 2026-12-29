@@ -2,9 +2,11 @@
 // closed, until somebody answers, takes «Ton aus» or a minute is over. Then it stays as a silent notice with
 // the same two answers. Nothing here needs the page or the network.
 //
-// Two parts make the sound. The notice itself: Android plays its channel's sound again and again, also when it
-// refuses the service below, and through «Bitte nicht stören» once the member allowed that. And `CrewRing`,
-// which listens whether that sound is there (a Xiaomi on «Lautlos» only vibrates) and plays it if not.
+// `CrewRing` plays the sound itself, so it knows that it sounds. Where that does not work (Android refuses the service, or
+// «Bitte nicht stören» mutes alarms) the notice does it: Android plays its channel's sound again and again, and
+// lets it through once the member allowed that. An alarm counts as rung only when one of the two holds.
+//
+// Before the first unlock after a restart the phone cannot open a push. It rings with a general text then.
 package ch.kpfront.app
 
 import android.annotation.SuppressLint
@@ -33,6 +35,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.UUID
 import org.json.JSONObject
 
 /** The sounds both apps ship (scripts/crew-sounds.mjs); Gradle copies them to res/raw. */
@@ -53,43 +56,53 @@ object CrewAlarms {
     private const val MESSAGE_ID = 83
     /** the messages and the alarms that no longer ring */
     const val NOTICES = "crew-notices"
+    /** the ring while the service makes the sound: it needs the whole screen, and no second sound */
+    const val SCREEN = "crew-screen"
     private const val RINGS = "crew-alarm-"
     /** extra of a tap: the alarm's id, or `MESSAGE` */
     const val OPEN = "ch.kpfront.app.crew"
     const val MESSAGE = "message"
+    /** extra of a button: the sign-in it was made for (CrewStore.device), and the ring it ends */
+    private const val SIGN_IN = "ch.kpfront.app.crew.sign-in"
+    const val TOKEN = "ch.kpfront.app.crew.ring"
     private const val FIXED = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     private val BUZZ = longArrayOf(0, 800, 400, 800, 400, 800, 1200)
 
     /** A push. False = not for the crew. */
     @Synchronized fun receive(context: Context, data: Map<String, String>, now: Long = System.currentTimeMillis()): Boolean {
-        val push = CrewPush.read(data, CrewStore.key(context)) ?: return false
+        val open = CrewStore.unlocked(context)
+        val push = CrewPush.read(data, if (open) CrewStore.key(context) else null) ?: return false
         // signed out, or this station is left: the sender does not know it yet
         if (!CrewStore.active(context)) return true
+        val muted = CrewStore.muted(context)
+        if (push.content == null) {
+            // awake already: it stands beside the one that rings
+            if (!muted) if (CrewStore.ringing(context) == null) ring(context, null, now) else show(context, general(context, now))
+            return true
+        }
         val known = CrewStore.alarm(context, push.id)
-        val move = push.move(known, now)
+        val move = push.move(known, CrewStore.serverTime(context, now))
+        if (move == CrewPush.Move.NOTHING) return true
+        if (move == CrewPush.Move.MESSAGE) { if (!muted) message(context, push); return true }
+        val alarm = push.alarm(context, known, now)
+        // An update of the alarm that rings changes its words, not its sound. Anything else ends that ring, with its own receipt.
+        val rings = CrewStore.ringing(context)?.takeIf { it.id == alarm.id }
+        if (rings != null && push.kind != "update") quiet(context, rings.token)
         when {
-            move == CrewPush.Move.NOTHING -> return true
-            move == CrewPush.Move.MESSAGE -> { if (!CrewStore.muted(context)) message(context, push); return true }
             // the sender does not know yet that this phone is switched off: it only stands in the app
-            CrewStore.muted(context) -> {
-                val alarm = push.alarm(context, known, now)
+            muted -> { CrewStore.keep(context, alarm); receipt(context, alarm, now, false) }
+            // before the first tone it takes over the receipt
+            rings != null && push.kind == "update" -> {
                 CrewStore.keep(context, alarm)
-                CrewSync.receipt(context, alarm, now, false)
+                CrewScreen.renew()
+                post(context, rings, again = true)
+                if (alarm.rangAt != null) receipt(context, alarm, now, false)
             }
-            move == CrewPush.Move.RING -> ring(context, push.alarm(context, known, now).copy(rangAt = now))
-            move == CrewPush.Move.SHOW -> {
-                val alarm = push.alarm(context, known, now)
+            move == CrewPush.Move.RING -> { CrewStore.keep(context, alarm.copy(rangAt = null)); ring(context, alarm.id, now) }
+            else -> {
                 CrewStore.keep(context, alarm)
-                // an update of the alarm that rings changes its words, not its sound
-                if (CrewStore.ringing(context) == alarm.id) { CrewScreen.renew(); post(context, alarm, again = true) } else show(context, alarm)
-                CrewSync.receipt(context, alarm, now, false)
-            }
-            move == CrewPush.Move.STAND_DOWN -> {
-                val alarm = push.alarm(context, known, now)
-                CrewStore.keep(context, alarm)
-                if (CrewStore.ringing(context) == alarm.id) quiet(context)
-                show(context, alarm, aloud = true)
-                CrewSync.receipt(context, alarm, now, false)
+                show(context, alarm, aloud = move == CrewPush.Move.STAND_DOWN)
+                receipt(context, alarm, now, false)
             }
         }
         CrewPhone.tell("alarm", push.id)
@@ -100,46 +113,77 @@ object CrewAlarms {
     @Synchronized fun mute(context: Context, muted: Boolean) {
         CrewStore.muted(context, muted)
         if (!muted) return
-        if (CrewStore.ringing(context) != null) quiet(context)
+        quiet(context)
         hide(context)
     }
 
-    private fun ring(context: Context, alarm: CrewAlarm) {
-        CrewStore.keep(context, alarm)
-        // the one that rang until now stays as a notice
-        CrewStore.ringing(context)?.takeIf { it != alarm.id }?.let { CrewStore.alarm(context, it) }?.let { show(context, it) }
-        CrewStore.ringing(context, alarm.id)
+    /** What the station hears of one revision: once, when it is certain. */
+    private fun receipt(context: Context, alarm: CrewAlarm, at: Long, rang: Boolean) {
+        if (alarm.told >= alarm.rev) return
+        CrewStore.keep(context, alarm.copy(told = alarm.rev))
+        CrewSync.receipt(context, alarm, at, rang)
+    }
+
+    /** [id] null = the general alarm. */
+    private fun ring(context: Context, id: String?, now: Long) {
+        // the one before ends here and stays as a notice
+        quiet(context)
+        val ring = CrewRinging(UUID.randomUUID().toString(), id.orEmpty(), now, SystemClock.elapsedRealtime() + RING_MS + 5_000, CrewStore.boot(context))
+        CrewStore.ring(context, ring)
         // still open from the alarm before: Android does not start it again, and its buttons must answer this one
         CrewScreen.renew()
         channels(context)
+        CrewRing.raise(context)
         // ends the ring also when Android ends this app meanwhile
         val alarms = context.getSystemService(AlarmManager::class.java)
         val end = System.currentTimeMillis() + RING_MS + 2_000
-        if (TruppWatch.mayRing(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, endIntent(context))
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, endIntent(context))
+        if (TruppWatch.mayRing(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, quietIntent(context, ring))
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, quietIntent(context, ring))
         val served = CrewRing.may(context) && runCatching {
-            ContextCompat.startForegroundService(context, Intent(context, CrewRing::class.java).putExtra(OPEN, alarm.id))
+            ContextCompat.startForegroundService(context, Intent(context, CrewRing::class.java).putExtra(TOKEN, ring.token))
         }.isSuccess
-        if (!served && !TruppWatch.mayShow(context)) {
-            // nobody heard or saw it: an update may still ring once the member allowed it
-            CrewStore.keep(context, alarm.copy(rangAt = null))
-            quiet(context)
-            CrewSync.receipt(context, alarm, alarm.receivedAt, false)
-        } else if (!served) { post(context, alarm); CrewSync.receipt(context, alarm, alarm.receivedAt, CrewChecks.notifications(context) && CrewChecks.loud(context)) }
+        if (!served && !aloud(context, ring) && !TruppWatch.mayShow(context)) quiet(context, ring.token)
     }
 
-    /** The ringing notice without the service. [again]: new words for the one that rings, whose sound goes on. */
-    @SuppressLint("MissingPermission") fun post(context: Context, alarm: CrewAlarm, again: Boolean = false) {
-        if (TruppWatch.mayShow(context)) NotificationManagerCompat.from(context).notify(RING_ID, ringNote(context, alarm, again))
+    /** The notice makes the sound of [ring]. False = it cannot either. */
+    @Synchronized fun aloud(context: Context, ring: CrewRinging): Boolean {
+        if (CrewStore.ringing(context)?.token != ring.token) return false
+        val loud = ring.copy(loud = true)
+        CrewStore.ring(context, loud)
+        post(context, loud)
+        return CrewChecks.sounds(context).also { if (it) sounded(context, ring) }
     }
 
-    /** No sound any more; the alarm that rang stays as a silent notice. */
-    @Synchronized fun quiet(context: Context) {
-        val alarm = CrewStore.ringing(context)?.let { CrewStore.alarm(context, it) }
-        CrewStore.ringing(context, null)
-        context.getSystemService(AlarmManager::class.java).cancel(endIntent(context))
-        if (alarm != null) show(context, alarm)
-        CrewRing.end()
+    /** The tone of [ring] is there. */
+    @Synchronized fun sounded(context: Context, ring: CrewRinging) {
+        if (CrewStore.ringing(context)?.token != ring.token) return
+        val alarm = stored(context, ring) ?: return
+        val rang = alarm.copy(rangAt = System.currentTimeMillis())
+        CrewStore.keep(context, rang)
+        receipt(context, rang, ring.since, true)
+        CrewPhone.tell("alarm", alarm.id)
+    }
+
+    private fun stored(context: Context, ring: CrewRinging) = if (ring.id.isEmpty() || !CrewStore.unlocked(context)) null else CrewStore.alarm(context, ring.id)
+    private fun general(context: Context, at: Long) = CrewAlarm("", 0, "alarm", context.getString(R.string.crew_unreadable), receivedAt = at)
+    /** What [ring] shows. */
+    fun shown(context: Context, ring: CrewRinging) = stored(context, ring) ?: general(context, ring.since)
+
+    /** The ringing notice. [again]: new words for the one that rings, whose sound goes on. */
+    @SuppressLint("MissingPermission") private fun post(context: Context, ring: CrewRinging, again: Boolean = false) {
+        if (TruppWatch.mayShow(context)) NotificationManagerCompat.from(context).notify(RING_ID, ringNote(context, ring, again))
+    }
+
+    /** No sound any more; the alarm that rang stays as a silent notice. [token]: only that ring, null = whatever rings. */
+    @Synchronized fun quiet(context: Context, token: String? = null) = end(context, token, true)
+    private fun end(context: Context, token: String?, stays: Boolean) {
+        val ring = CrewStore.ring(context)?.takeIf { token == null || it.token == token } ?: return
+        CrewStore.ring(context, null)
+        context.getSystemService(AlarmManager::class.java).cancel(quietIntent(context, ring))
+        // still without a receipt: it never sounded
+        stored(context, ring)?.let { receipt(context, it, ring.since, false) }
+        if (stays) show(context, shown(context, ring))
+        CrewRing.end(ring.token)
         CrewRing.volumeBack(context)
         NotificationManagerCompat.from(context).cancel(RING_ID)
         CrewScreen.renew()
@@ -150,15 +194,25 @@ object CrewAlarms {
         val alarm = CrewStore.alarm(context, id)?.copy(answer = answer)
         alarm?.let { CrewStore.keep(context, it) }
         CrewStore.say(context, "answer:$id", JSONObject().put("answer", answer).put("at", at))
-        if (CrewStore.ringing(context) == id) quiet(context) else alarm?.let { show(context, it) }
+        val rings = CrewStore.ringing(context)?.takeIf { it.id == id }
+        if (rings != null) quiet(context, rings.token) else alarm?.let { show(context, it) }
         CrewScreen.renew()
         CrewPhone.answered(id, answer, false)
+    }
+
+    /** The station does not take the member's answer: the alarm is open again. */
+    @Synchronized fun refused(context: Context, id: String) {
+        val alarm = CrewStore.alarm(context, id)?.copy(answer = null) ?: return
+        CrewStore.keep(context, alarm)
+        if (CrewStore.ringing(context)?.id != id) show(context, alarm)
+        CrewScreen.renew()
     }
 
     /** Alarms, notices and what they left. Whether it is gone. */
     fun clear(context: Context): Boolean {
         val shown = NotificationManagerCompat.from(context)
-        CrewStore.ringing(context)?.let { quiet(context) }
+        // Android lists a notice of this moment only later: `hide` would miss it
+        end(context, null, false)
         hide(context)
         if (Build.VERSION.SDK_INT >= 26) shown.notificationChannels.filter { it.id.startsWith("crew-") }.forEach { drop(context, it.id) }
         return true
@@ -170,34 +224,33 @@ object CrewAlarms {
 
     // --- notices
 
-    private fun note(context: Context, channel: String, alarm: CrewAlarm): NotificationCompat.Builder {
-        val open = open(context, alarm.id)
-        val place = listOf(alarm.address, alarm.text).filter { it.isNotBlank() }.joinToString("\n")
-        return NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
-            .setContentTitle(alarm.title).setContentText(alarm.address.ifBlank { alarm.text })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(place))
-            .setWhen(alarm.receivedAt).setShowWhen(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            // one notice each: folded together, their answers are taps away
-            .setGroup("crew-${alarm.id}").setContentIntent(open)
-    }
+    /** ⚠️ It stands on the locked screen: what and where, never the further text of the alarm. */
+    private fun note(context: Context, channel: String, alarm: CrewAlarm) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
+        .setContentTitle(alarm.title).setContentText(alarm.address)
+        .setWhen(alarm.receivedAt).setShowWhen(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        // one notice each: folded together, their answers are taps away
+        .setGroup("crew-${alarm.id}").setContentIntent(open(context, alarm.id))
+    /** None for the general alarm: the phone does not know which one it is. */
     private fun NotificationCompat.Builder.answers(context: Context, alarm: CrewAlarm) = apply {
+        if (alarm.id.isEmpty()) return@apply
         addAction(0, context.getString(R.string.crew_coming), act(context, CrewStore.COMING, alarm.id))
         addAction(0, context.getString(R.string.crew_not_coming), act(context, CrewStore.NOT_COMING, alarm.id))
     }
 
-    fun ringNote(context: Context, alarm: CrewAlarm, again: Boolean = false): Notification {
+    fun ringNote(context: Context, ring: CrewRinging, again: Boolean = false): Notification {
         channels(context)
+        val alarm = shown(context, ring)
         val screen = PendingIntent.getActivity(context, 0, Intent(context, CrewScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION), FIXED)
-        return note(context, ringChannel(context), alarm).answers(context, alarm)
-            .addAction(0, context.getString(R.string.watch_quiet), act(context, QUIET, alarm.id))
+        return note(context, if (ring.loud) ringChannel(context) else SCREEN, alarm).answers(context, alarm)
+            .addAction(0, context.getString(R.string.watch_quiet), quietIntent(context, ring))
             .setSubText(if (alarm.kind == "test") context.getString(R.string.crew_test) else null)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
-            .setSound(soundUri(context), AudioManager.STREAM_ALARM).setVibrate(BUZZ)
             .setFullScreenIntent(screen, true).setOngoing(true).setOnlyAlertOnce(again)
+            .apply { if (ring.loud) setSound(soundUri(context), AudioManager.STREAM_ALARM).setVibrate(BUZZ) }
             // Android 12 holds a service's notice back for 10 s
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build().apply { flags = flags or Notification.FLAG_INSISTENT }
+            .build().apply { if (ring.loud) flags = flags or Notification.FLAG_INSISTENT }
     }
 
     /** The alarm without its ring. [aloud]: with the phone's usual tone. */
@@ -210,7 +263,7 @@ object CrewAlarms {
             CrewStore.COMING -> R.string.crew_you_come
             CrewStore.NOT_COMING -> R.string.crew_you_do_not
             else -> R.string.crew_open
-        }))
+        }).takeIf { alarm.id.isNotEmpty() })
         NotificationManagerCompat.from(context).notify(alarm.id, OPEN_ID, note.build())
     }
 
@@ -227,11 +280,17 @@ object CrewAlarms {
 
     /** The data makes one intent per alarm. */
     private fun open(context: Context, id: String) = PendingIntent.getActivity(context, 0, openIntent(context, id), FIXED)
-    fun openIntent(context: Context, id: String) = OwnTap.sign(context, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-        .setData(Uri.fromParts("crew", id, null)).putExtra(OPEN, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    private fun act(context: Context, what: String, id: String) = PendingIntent.getBroadcast(context, 0,
-        Intent(context, CrewReceiver::class.java).setAction(what).setData(Uri.fromParts("crew", id, null)).putExtra(OPEN, id), FIXED)
-    private fun endIntent(context: Context) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewReceiver::class.java).setAction(QUIET), FIXED)
+    fun openIntent(context: Context, id: String): Intent {
+        val app = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromParts("crew", id, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // the general alarm: the app opens and says itself what is there
+        return if (id.isEmpty()) app else OwnTap.sign(context, app.putExtra(OPEN, id))
+    }
+    private fun act(context: Context, what: String, id: String) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewReceiver::class.java)
+        .setAction(what).setData(Uri.fromParts("crew", id, null)).putExtra(OPEN, id).putExtra(SIGN_IN, CrewStore.device(context)), FIXED)
+    /** Whether a button was made for the member of now. */
+    fun ours(context: Context, tap: Intent) = tap.getStringExtra(SIGN_IN) == CrewStore.device(context)
+    private fun quietIntent(context: Context, ring: CrewRinging) = PendingIntent.getBroadcast(context, 0,
+        Intent(context, CrewReceiver::class.java).setAction(QUIET).setData(Uri.fromParts("ring", ring.token, null)).putExtra(TOKEN, ring.token), FIXED)
     const val QUIET = "quiet"
 
     // --- channels
@@ -257,6 +316,11 @@ object CrewAlarms {
             // counts only once the member allowed the app to pass «Bitte nicht stören»
             setBypassDnd(true)
         })
+        manager.createNotificationChannel(NotificationChannel(SCREEN, context.getString(R.string.crew_channel_screen), NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setBypassDnd(true)
+        })
         manager.createNotificationChannel(NotificationChannel(NOTICES, context.getString(R.string.crew_notices), NotificationManager.IMPORTANCE_DEFAULT).apply {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
@@ -269,16 +333,16 @@ class CrewReceiver : BroadcastReceiver() {
         if (!CrewStore.active(context)) return
         val id = intent.getStringExtra(CrewAlarms.OPEN)
         when (intent.action) {
-            CrewStore.COMING, CrewStore.NOT_COMING -> if (id != null) {
+            CrewStore.COMING, CrewStore.NOT_COMING -> if (id != null && CrewAlarms.ours(context, intent)) {
                 CrewAlarms.answer(context, id, intent.action!!, CrewStore.iso(System.currentTimeMillis()))
                 // Android lets the app live until this is done
                 val hold = goAsync()
                 CrewSync.now(context) { hold?.finish() }
             }
-            CrewAlarms.QUIET -> if (id == null || id == CrewStore.ringing(context)) CrewAlarms.quiet(context)
+            CrewAlarms.QUIET -> intent.getStringExtra(CrewAlarms.TOKEN)?.let { CrewAlarms.quiet(context, it) }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 // the ring ended with the phone
-                if (CrewStore.ringing(context) != null) CrewAlarms.quiet(context)
+                CrewAlarms.quiet(context)
                 CrewAreas.arm(context)
                 CrewSync.later(context)
             }
@@ -287,59 +351,66 @@ class CrewReceiver : BroadcastReceiver() {
 }
 
 /**
- * Lives for the minute of the ring: keeps the phone awake, listens whether the notice is heard and plays the
- * sound itself if not. ⚠️ Its type is «systemExempted», which Android gives to an app with exact alarms: the
- * «shortService» type stays silent from Android 17 on, without an error.
+ * Lives for the minute of the ring: keeps the phone awake, plays the sound and vibrates. ⚠️ Its type is
+ * «systemExempted», which Android gives to an app with exact alarms: the «shortService» type stays silent from
+ * Android 17 on, without an error.
  */
 class CrewRing : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private var alarm: CrewAlarm? = null
+    private var ring: CrewRinging? = null
+    private var start = 0
     private var own: MediaPlayer? = null
     private var awake: PowerManager.WakeLock? = null
     private var since = 0L
     private var heard = false
+    /** its own sound does not work: the notice has it */
+    private var handed = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val now = intent?.getStringExtra(CrewAlarms.OPEN)?.let { CrewStore.alarm(this, it) }
-        if (now == null || CrewStore.ringing(this) != now.id) {
-            // answered before the service came up. Android ends an app whose service shows no notice at all.
-            runCatching { foreground(now ?: CrewAlarm("", 0, "alarm", getString(R.string.crew_alarm), receivedAt = System.currentTimeMillis())) }
+        val now = CrewStore.ringing(this)
+        // Android ends an app whose service shows no notice at all, also when that ring is over by now
+        val shows = runCatching { foreground(now ?: CrewRinging("", "", System.currentTimeMillis(), 0, 0)) }.isSuccess
+        if (now == null || now.token != intent?.getStringExtra(CrewAlarms.TOKEN)) {
+            // a newer start keeps the service
             stopSelf(startId)
             return START_NOT_STICKY
         }
         current = this
-        report()
-        alarm = now
+        hush()
+        ring = now
+        start = startId
         since = SystemClock.elapsedRealtime()
         heard = false
-        // refused after all: the notice rings alone
-        runCatching { foreground(now) }.onFailure { CrewAlarms.post(this, now) }
+        handed = false
         if (awake == null) awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kp:crew").apply { setReferenceCounted(false) }
         awake?.acquire(CrewAlarms.RING_MS + 5_000)
-        raise()
+        if (!shows) hand(now)
         main.removeCallbacksAndMessages(null)
-        main.postDelayed(::look, HEAR_MS)
+        look()
         return START_NOT_STICKY
     }
 
-    private fun foreground(alarm: CrewAlarm) = ServiceCompat.startForeground(this, RING_ID, CrewAlarms.ringNote(this, alarm),
+    private fun foreground(ring: CrewRinging) = ServiceCompat.startForeground(this, RING_ID, CrewAlarms.ringNote(this, ring),
         if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0)
 
-    /** Somebody hears it, all the time: opening the notices ends Android's own sound, and a phone call this one. */
+    /** Its sound plays, all the time: a phone call or another setting can end it, and it comes back. */
     private fun look() {
-        if (SystemClock.elapsedRealtime() - since >= CrewAlarms.RING_MS) return CrewAlarms.quiet(this)
-        val call = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
-        // Android 7 cannot be asked: there the notice's sound has to do
-        val others = if (Build.VERSION.SDK_INT < 26) 1 else AlarmSound.sounding(this) - if (own?.isPlaying == true) 1 else 0
+        val ring = ring ?: return
+        if (SystemClock.elapsedRealtime() - since >= CrewAlarms.RING_MS) return CrewAlarms.quiet(this, ring.token)
         // not into somebody's ear during a phone call: the phone vibrates then
-        val mine = others <= 0 && !call
-        if (mine && own == null) own = CrewSounds.player(this, CrewStore.sound(this))?.apply { isLooping = true; start() }
-        else if (!mine) hush()
-        if (others <= 0) buzz()
-        if (!heard && (others > 0 || own != null)) { heard = true; report() }
+        val call = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
+        // «Bitte nicht stören» without alarms: only the notice's channel may pass
+        val mute = audio.isStreamMute(AudioManager.STREAM_ALARM)
+        if (call || mute || handed) hush()
+        else if (own == null) own = runCatching { CrewSounds.player(this, CrewStore.sound(this))?.apply { isLooping = true; start() } }.getOrNull()
+        buzz()
+        val plays = runCatching { own?.isPlaying }.getOrNull() == true
+        if (plays && !heard) { heard = true; CrewAlarms.sounded(this, ring) }
+        if (!plays && !call && !handed && SystemClock.elapsedRealtime() - since >= HEAR_MS) hand(ring)
         main.postDelayed(::look, STEP_MS)
     }
+    private fun hand(ring: CrewRinging) { handed = true; hush(); if (CrewAlarms.aloud(this, ring)) heard = true }
     private fun hush() { own?.release(); own = null }
 
     private var buzzes = false
@@ -350,28 +421,20 @@ class CrewRing : Service() {
         @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT >= 26) motor.vibrate(VibrationEffect.createWaveform(BUZZ, 0), TruppWatch.LOUD) else motor.vibrate(BUZZ, 0, TruppWatch.LOUD)
     }
 
-    /** A clock that somebody turned down must not turn down the fire alarm. Afterwards it is as before. */
-    private fun raise() {
-        val least = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * 7 / 10
-        val now = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-        if (now >= least) return
-        if (CrewStore.volume(this) == null) CrewStore.volume(this, now)
-        runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, least, 0) }
-    }
-
-    /** Once per ring: the station hears whether this phone made its tone. */
-    private fun report() {
-        alarm?.let { CrewSync.receipt(this, it, it.receivedAt, heard) }
-        if (heard) alarm = null
+    /** Ends when its own ring did; the next one has its own start. */
+    private fun over(token: String) {
+        if (ring?.token != token) return
+        ring = null
+        main.removeCallbacksAndMessages(null)
+        hush()
+        stopSelf(start)
     }
 
     override fun onDestroy() {
+        ring = null
         main.removeCallbacksAndMessages(null)
-        report()
         hush()
         @Suppress("DEPRECATION") if (buzzes) (getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel()
-        // another ring may have started meanwhile, and keeps it
-        if (CrewStore.ringing(this) == null) volumeBack(this)
         awake?.release()
         if (current === this) current = null
     }
@@ -382,11 +445,21 @@ class CrewRing : Service() {
         private const val HEAR_MS = 1_000L
         private const val STEP_MS = 250L
         private val BUZZ = longArrayOf(0, 800, 400)
-        private var current: CrewRing? = null
+        @Volatile private var current: CrewRing? = null
 
         /** From Android 14 on the type needs «Wecker und Erinnerungen». */
         fun may(context: Context) = Build.VERSION.SDK_INT < 34 || TruppWatch.mayRing(context)
-        fun end() { current?.stopSelf() }
+        fun end(token: String) { current?.run { if (Looper.myLooper() == main.looper) over(token) else main.post { over(token) } } }
+
+        /** A clock that somebody turned down must not turn down the fire alarm. Afterwards it is as before. */
+        fun raise(context: Context) {
+            val audio = context.getSystemService(AudioManager::class.java)
+            val least = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * 7 / 10
+            val now = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            if (now >= least) return
+            if (CrewStore.volume(context) == null) CrewStore.volume(context, now)
+            runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, least, 0) }
+        }
         /** The volume from before the ring, also when Android ended the app that raised it. */
         fun volumeBack(context: Context) {
             val before = CrewStore.volume(context) ?: return

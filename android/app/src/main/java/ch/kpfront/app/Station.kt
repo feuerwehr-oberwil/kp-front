@@ -76,10 +76,8 @@ object StationAddress {
  */
 object StationStart {
     private var next: String? = null
-    /** Only the page's own addresses: never «/api», which has no page. */
-    @Synchronized fun at(origin: String, path: String?) {
-        next = path?.takeIf { it.startsWith("/") && StationRoutes.source(origin, origin + it, true) == Source.SHELL }
-    }
+    @Synchronized fun at(path: String?) { next = path?.takeIf(LINK::matches) }
+    private val LINK = Regex("/crew(#[\\w-]*)?")
     @Synchronized fun take(): String? = next.also { next = null }
 }
 
@@ -201,7 +199,7 @@ class Station : Plugin() {
                     return@execute call.reject("Leave the station first")
                 }
                 StationAddress.save(context, url, name)
-                StationStart.at(url, call.getString("path"))
+                StationStart.at(call.getString("path"))
                 restart()
             }
             call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))

@@ -17,6 +17,8 @@ import org.json.JSONObject
 class CrewTrial : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         fun word(name: String, otherwise: String = "") = intent.getStringExtra(name) ?: otherwise
+        // before the first unlock: any push, the phone cannot open it
+        if (!CrewStore.unlocked(context)) { CrewAlarms.receive(context, mapOf("v" to "1", "k" to word("k", "alarm"), "id" to word("id", "x"))); return }
         if (StationAddress.chosen(context) == null) StationAddress.save(context, "https://station.invalid", "Probe")
         val key = Base64.decode(CrewStore.identity(context).second, Base64.NO_WRAP)
         intent.getStringExtra("sound")?.let { CrewStore.sound(context, it) }

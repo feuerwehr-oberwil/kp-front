@@ -7,6 +7,9 @@
 package ch.kpfront.app
 
 import android.content.Context
+import android.os.SystemClock
+import android.os.UserManager
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -24,20 +27,20 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An alarm as this phone got it. [rangAt]: when it last rang here, null = never. */
+/** An alarm as this phone got it. [rangAt]: when its tone last sounded here, null = never. [told]: the revision the station has its receipt for. */
 data class CrewAlarm(
     val id: String, val rev: Long, val kind: String, val title: String, val address: String = "", val text: String = "",
     val group: String = "", val lat: Double? = null, val lng: Double? = null,
-    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null,
+    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null, val told: Long = -1,
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("rev", rev).put("kind", kind).put("title", title).put("address", address)
-        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer)
+        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer).put("told", told)
 
     companion object {
         fun read(json: JSONObject) = CrewAlarm(
             json.getString("id"), json.getLong("rev"), json.getString("kind"), json.getString("title"), json.optString("address"),
             json.optString("text"), json.optString("group"), json.number("lat"), json.number("lng"),
-            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"))
+            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"), json.optLong("told", -1))
         fun JSONObject.number(key: String) = optDouble(key).takeUnless { it.isNaN() }
     }
 }
@@ -46,6 +49,12 @@ data class CrewAlarm(
 data class CrewWord(val key: String, val body: JSONObject, val since: Long) {
     val alarm: String get() = key.substringAfter(':')
 }
+
+/**
+ * The ring of this minute. [token] is its own: what was meant for an earlier ring does not touch it. [id] of the alarm,
+ * "" = the general one. [since] by the clock, [until] and [boot]: a restart ends it. [loud]: the notice makes the sound.
+ */
+data class CrewRinging(val token: String, val id: String, val since: Long, val until: Long, val boot: Int, val loud: Boolean = false)
 
 object CrewStore {
     const val COMING = "coming"
@@ -57,8 +66,14 @@ object CrewStore {
 
     private fun prefs(context: Context) = context.getSharedPreferences("crew", Context.MODE_PRIVATE)
 
+    /** ⚠️ Readable before the first unlock after a restart: never a session, a key or a word of an alarm. */
+    private fun open(context: Context) = context.createDeviceProtectedStorageContext().getSharedPreferences("crew-open", Context.MODE_PRIVATE)
+    /** Until the first unlock Android gives out nothing but [open]. */
+    fun unlocked(context: Context) = context.getSystemService(UserManager::class.java).isUserUnlocked
+
     /** Is a member signed in here? Everything of the crew does nothing without. */
-    fun active(context: Context) = prefs(context).contains("device") && StationAddress.chosen(context) != null
+    fun active(context: Context) = if (unlocked(context)) prefs(context).contains("device") && StationAddress.chosen(context) != null else open(context).getBoolean("member", false)
+    /** The phone's id at the station. Each sign-in gets its own, so it also names the sign-in. */
     fun device(context: Context): String = prefs(context).getString("device", null).orEmpty()
 
     /** The phone's id and its key in base64, made at the first call. A key the phone cannot read any more is made anew. */
@@ -67,12 +82,31 @@ object CrewStore {
         key(context)?.let { return device to Base64.encodeToString(it, Base64.NO_WRAP) }
         val key = ByteArray(32).also(SecureRandom()::nextBytes)
         prefs(context).edit().putString("device", device).putString("key", vault.wrap(key)).commit()
+        open(context).edit().putBoolean("member", true).commit()
         return device to Base64.encodeToString(key, Base64.NO_WRAP)
     }
     /** Null when there is none, or when the Keystore lost what wraps it. */
     fun key(context: Context): ByteArray? = prefs(context).getString("key", null)?.let { runCatching { vault.unwrap(it) }.getOrNull() }
 
-    @Synchronized fun clear(context: Context) = prefs(context).edit().clear().commit()
+    @Synchronized fun clear(context: Context) = open(context).edit().clear().commit() and prefs(context).edit().clear().commit()
+
+    /** Fingerprint of the session this sign-in belongs to (CrewSync.kt). */
+    fun session(context: Context) = prefs(context).getString("session", null)
+    fun session(context: Context, mark: String) { prefs(context).edit().putString("session", mark).commit() }
+
+    /**
+     * The station's time, null = this phone cannot tell. By the time since its last answer, which a changed clock does not
+     * move; after a restart by the difference to the clock.
+     */
+    fun serverTime(context: Context, now: Long): Long? = prefs(context).run {
+        if (!contains("server")) null
+        else if (getInt("serverBoot", -1) == boot(context)) getLong("server", 0) + SystemClock.elapsedRealtime() - getLong("serverUp", 0)
+        else now + getLong("server", 0) - getLong("serverClock", 0)
+    }
+    fun serverTime(context: Context, server: Long, now: Long) {
+        prefs(context).edit().putLong("server", server).putLong("serverClock", now).putLong("serverUp", SystemClock.elapsedRealtime()).putInt("serverBoot", boot(context)).apply()
+    }
+    fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     // --- alarms, newest first
 
@@ -85,9 +119,16 @@ object CrewStore {
         write(context, "alarms", now.take(MOST).map { it.json() })
     }
 
-    /** The alarm that rings now. */
-    fun ringing(context: Context) = prefs(context).getString("ringing", null)
-    fun ringing(context: Context, id: String?) { prefs(context).edit().putString("ringing", id).commit() }
+    /** The last ring that nobody ended yet, also one that a restart or Android cut off. */
+    fun ring(context: Context) = open(context).getString("ring", null)?.let(::JSONObject)?.run {
+        CrewRinging(getString("token"), getString("id"), getLong("since"), getLong("until"), getInt("boot"), getBoolean("loud"))
+    }
+    fun ring(context: Context, ring: CrewRinging?) {
+        val text = ring?.run { JSONObject().put("token", token).put("id", id).put("since", since).put("until", until).put("boot", boot).put("loud", loud).toString() }
+        open(context).edit().putString("ring", text).commit()
+    }
+    /** The ring that goes on now. */
+    fun ringing(context: Context) = ring(context)?.takeIf { it.boot == boot(context) && SystemClock.elapsedRealtime() < it.until }
 
     // --- words for the station: `answer:<alarm>`, `receipt:<alarm>:<rev>`, `status:`, `device:`
 
@@ -107,16 +148,16 @@ object CrewStore {
 
     // --- the rest
 
-    fun sound(context: Context) = prefs(context).getString("sound", null)?.takeIf { it in CrewSounds.files } ?: CrewSounds.FIRST
-    fun sound(context: Context, id: String) { prefs(context).edit().putString("sound", id).commit() }
+    fun sound(context: Context) = open(context).getString("sound", null)?.takeIf { it in CrewSounds.files } ?: CrewSounds.FIRST
+    fun sound(context: Context, id: String) { open(context).edit().putString("sound", id).commit() }
 
     /** The member switched the alarms of this phone off. */
-    fun muted(context: Context) = prefs(context).getBoolean("muted", false)
-    fun muted(context: Context, yes: Boolean) { prefs(context).edit().putBoolean("muted", yes).commit() }
+    fun muted(context: Context) = open(context).getBoolean("muted", false)
+    fun muted(context: Context, yes: Boolean) { open(context).edit().putBoolean("muted", yes).commit() }
 
     /** The alarm volume before a ring raised it, null = not raised. On the disk: Android may end the app while it rings. */
-    fun volume(context: Context) = prefs(context).getInt("volume", -1).takeIf { it >= 0 }
-    fun volume(context: Context, before: Int?) { prefs(context).edit().putInt("volume", before ?: -1).commit() }
+    fun volume(context: Context) = open(context).getInt("volume", -1).takeIf { it >= 0 }
+    fun volume(context: Context, before: Int?) { open(context).edit().putInt("volume", before ?: -1).commit() }
 
     /** What the station last confirmed about this phone (CrewSync.kt), null = nothing. */
     fun confirmed(context: Context) = prefs(context).getString("confirmed", null)
@@ -129,6 +170,9 @@ object CrewStore {
     /** Other areas start without an answer. */
     fun areas(context: Context, areas: String?) { prefs(context).edit().putString("areas", areas).remove("inside").commit() }
     fun inside(context: Context, inside: Boolean) { prefs(context).edit().putBoolean("inside", inside).commit() }
+
+    /** What is watched now, and for whom: an answer about anything older is dropped. */
+    fun watch(context: Context) = "${device(context)} ${areas(context).hashCode()}"
 
     /** Whether Android took the last fences; true before the first ones. */
     fun fenced(context: Context) = prefs(context).getBoolean("fenced", true)

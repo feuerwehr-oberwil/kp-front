@@ -55,6 +55,7 @@
     <string name="crew_app">App öffnen</string>
     <string name="crew_channel">Mannschaft: Alarm</string>
     <string name="crew_channel_text">Klingelt bei einem Alarm der Feuerwehr – auch wenn das Telefon stumm ist.</string>
+    <string name="crew_channel_screen">Mannschaft: Alarm auf dem Bildschirm</string>
     <string name="crew_notices">Mannschaft: Mitteilungen</string>
     <string name="crew_sound_pager">Pager</string>
     <string name="crew_sound_siren">Sirene</string>

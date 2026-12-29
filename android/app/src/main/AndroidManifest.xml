@@ -90,9 +90,11 @@
         <receiver android:name=".UnsentReceiver" android:exported="false" />
         <service android:name=".OnlineJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- the alarm of the crew (CrewAlarms.kt); nothing of it runs without a signed-in member -->
+        <!-- The alarm of the crew (CrewAlarms.kt); nothing of it runs without a signed-in member. directBootAware: it rings
+             also after a restart before the first unlock, from what CrewStore keeps open for that. -->
         <activity
             android:name=".CrewScreen"
+            android:directBootAware="true"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
@@ -101,8 +103,8 @@
             android:theme="@style/CrewScreen"
             android:turnScreenOn="true"
             tools:targetApi="27" />
-        <service android:name=".CrewRing" android:exported="false" android:foregroundServiceType="systemExempted" />
-        <receiver android:name=".CrewReceiver" android:exported="false">
+        <service android:name=".CrewRing" android:directBootAware="true" android:exported="false" android:foregroundServiceType="systemExempted" />
+        <receiver android:name=".CrewReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -113,7 +115,7 @@
         <service android:name=".CrewJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- every push (CrewPush.kt), in place of the push plugin's own service: Firebase knows only one -->
-        <service android:name=".PushService" android:exported="false">
+        <service android:name=".PushService" android:directBootAware="true" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>

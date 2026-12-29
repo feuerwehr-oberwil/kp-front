@@ -103,6 +103,8 @@ class CrewArea(private val areas: List<List<List<DoubleArray>>>) {
 
 object CrewAreas {
     private const val JOB = 4
+    /** extra of a fence: what it was set for (CrewStore.watch) */
+    const val WATCH = "ch.kpfront.app.crew.watch"
     private const val EVERY_MS = 3 * 3600_000L
 
     /** Android's fences; a test puts its own list here. */
@@ -143,7 +145,9 @@ object CrewAreas {
 
     /** Where the phone is now: [known], if Android already said it well enough. */
     @SuppressLint("MissingPermission") fun look(context: Context, known: Location?, done: () -> Unit) {
-        fun take(place: Location?) { place?.let { seen(context, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy.toDouble() else 1_000.0) }; done() }
+        val watch = CrewStore.watch(context)
+        // other areas or another member meanwhile: this place is not for them
+        fun take(place: Location?) { place?.takeIf { CrewStore.watch(context) == watch }?.let { seen(context, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy.toDouble() else 1_000.0) }; done() }
         if (known != null && known.accuracy <= 100 && SystemClock.elapsedRealtimeNanos() - known.elapsedRealtimeNanos < 60_000_000_000) return take(known)
         try {
             LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(
@@ -188,13 +192,14 @@ object CrewAreas {
         CrewPhone.tell("state")
     }
     /** Play services write the event into it, so it cannot be fixed. */
-    private fun intent(context: Context) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewFenceReceiver::class.java),
+    private fun intent(context: Context) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewFenceReceiver::class.java).putExtra(WATCH, CrewStore.watch(context)),
         PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
 }
 
 /** A border of a circle. Only the Google Play services call it. */
 class CrewFenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!CrewStore.active(context) || intent.getStringExtra(CrewAreas.WATCH) != CrewStore.watch(context)) return
         val event = GeofencingEvent.fromIntent(intent) ?: return
         // the location is off: the station must hear that this phone no longer watches
         if (event.hasError()) return CrewSync.register(context)
