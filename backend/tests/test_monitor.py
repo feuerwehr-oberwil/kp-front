@@ -317,7 +317,12 @@ def _crew_feed(monkeypatch, statuses: dict[int, int]) -> dict:
     monkeypatch.setattr(wall, "credential", lambda _name: "geheim")
     monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
     cluster = {
-        "status": {"1": {"name": "nicht einsatzbereit"}, "2": {"name": "einsatzbereit"}},
+        "status": {
+            "1": {"name": "nicht einsatzbereit"},
+            "2": {"name": "einsatzbereit"},
+            "3": {"name": "ich komme nicht"},
+            "4": {"name": "ich komme"},
+        },
         "group": {"7": {"name": "Gruppe 2 Rot"}, "8": {"name": "Gruppe 9 Tagespikett"}},
         "consumer": {"101": {"groups": [7, 8]}, "102": {"groups": [7]}, "103": {"groups": [8]}},
     }
@@ -372,9 +377,18 @@ async def test_old_ready_numbers_leave_the_wall(monkeypatch):
     state["down"] = True
     await divera_wall.refresh_crew()
     assert divera_wall.ready_now({}).ready == 1
-    at, crew = divera_wall._crew
-    monkeypatch.setattr(divera_wall, "_crew", (at - divera_wall.CREW_MAX_AGE_SECONDS - 1, crew))
-    assert divera_wall.ready_now({}) is None
+    for kept, age in (("_crew", divera_wall.CREW_MAX_AGE_SECONDS), ("_groups", divera_wall.MAX_AGE_SECONDS)):
+        with monkeypatch.context() as m:
+            at, value = getattr(divera_wall, kept)
+            m.setattr(divera_wall, kept, (at - age - 1, value))
+            assert divera_wall.ready_now({}) is None
+
+
+async def test_who_is_on_the_way_counts_as_ready(monkeypatch):
+    _crew_feed(monkeypatch, {101: 1, 102: 2, 103: 3, 104: 4})
+    await divera_wall.refresh_crew()
+    ready = divera_wall.ready_now({})
+    assert (ready.ready, ready.total) == (2, 4)
 
 
 def test_a_key_that_may_not_see_the_qualifications_says_nothing():

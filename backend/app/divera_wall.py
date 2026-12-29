@@ -262,12 +262,16 @@ def _refresh_crew_if_old() -> None:
 
 def ready_now(overrides: Mapping[str, str]) -> Ready | None:
     """Who is ready, as far as it is known: a status that would mean «kommt» as an answer
-    («einsatzbereit»), read by the same rules (divera_responses · classify)."""
+    («einsatzbereit»), read by the same rules (divera_responses · classify). «Ich komme» counts too:
+    who is on the way is available."""
     if not (credential("divera_personnel_access_key") or credential("divera_access_key")):
         return None
     _refresh_crew_if_old()
     status = (cached_catalogue() or {}).get("status")
-    if not _crew or not _groups or not status or time.monotonic() - _crew[0] > CREW_MAX_AGE_SECONDS:
+    clock = time.monotonic()
+    if not _crew or not _groups or not status:
+        return None
+    if clock - _crew[0] > CREW_MAX_AGE_SECONDS or clock - _groups[0] > MAX_AGE_SECONDS:
         return None
     crew, rules = _crew[1], normalise_overrides(overrides)
     ready = {ucr for ucr, sid in crew.items() if classify(sid, status.get(sid), rules) == "coming"}
