@@ -24,6 +24,7 @@ import { when } from './words'
 import s from './Crew.module.css'
 
 const HITS = 5
+const phoneCount = (n: number) => (n === 1 ? crewText().ring.phoneOne : fillTemplate(crewText().ring.phones, { n }))
 const ANSWERS_EVERY = { pollMs: 5_000, resumeGapMs: 2_000 }
 
 export default function RingSheet({ incident, onClose }: { incident: IncidentMeta | null; onClose: () => void }) {
@@ -47,19 +48,19 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
   /** ⚠️ One reference per order, kept until the sender answered: the same order again rings nobody
    *  twice. A changed one is a new alarm. */
   const [order, setOrder] = useState<{ key: string; ref: string } | null>(null)
-  const [earlier] = useState(rungHere)
+  const [earlier] = useState(() => { const now = Date.now(); return rungHere(now).map((r) => ({ ...r, when: when(r.at, now) })) })
   const C = crewText().ring
 
   const all = members.data ?? []
   const q = searchQuery(query)
   const hits = q ? all.filter((m) => !people.includes(m.person_id) && matchesAnyQuery(q, m.name)).slice(0, HITS) : []
-  const { phones, people: ringing, withoutPhone, off } = reach(all, { groups: to, people })
+  const { phones, withoutPhone, off } = reach(all, { groups: to, people })
   const picked = to.length + people.length > 0
 
   const ring = async () => {
     if (!await confirmDialog({
-      title: fillTemplate(C.ask, { n: phones }), message: C.askText, danger: true, confirmLabel: C.confirm,
-      subject: { head: title.trim(), text: address.trim() },
+      title: fillTemplate(C.ask, { phones: phoneCount(phones) }), message: C.askText, danger: true, confirmLabel: C.confirm,
+      subject: { text: [title.trim(), address.trim()].filter(Boolean).join(', ') },
     })) return
     const body = {
       title: title.trim(), address: address.trim(), text: text.trim(), group_keys: [...to], person_ids: [...people],
@@ -88,7 +89,7 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
 
   return (
     <Sheet open onClose={onClose} title={C.title} fit
-      footer={<Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !phones || !title.trim()} onClick={() => void ring()}>{fillTemplate(C.go, { n: phones })}</Button>}>
+      footer={<Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !phones || !title.trim()} onClick={() => void ring()}>{fillTemplate(C.go, { phones: phoneCount(phones) })}</Button>}>
       <div className={s.stack}>
         {(groups.failed || members.failed) && <p className="form-warn" role="alert">{crewText().offline}</p>}
         {(!groups.data || !members.data) && !groups.failed && !members.failed && <ShellLoader />}
@@ -110,13 +111,13 @@ function Compose({ incident, onRung, onClose }: { incident: IncidentMeta | null;
         <label className="ip-field"><span>{C.address}</span><input value={address} maxLength={200} onChange={(e) => setAddress(e.target.value)} /></label>
         <label className="ip-field"><span>{C.text}</span><textarea className="ip-textarea" rows={2} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} /></label>
         <div role="status" className={s.counts}>
-          {!picked ? C.pick : phones ? <strong>{fillTemplate(C.reach, { phones, people: ringing })}</strong> : <strong>{C.nobody}</strong>}
+          {!picked ? C.pick : phones ? <strong>{fillTemplate(C.reach, { phones: phoneCount(phones) })}</strong> : <strong>{C.nobody}</strong>}
           {left && <div>{left}</div>}
         </div>
         {error && <p className="form-warn" role="alert">{error}</p>}
         {earlier.length > 0 && (
           <ListGroup label={C.last}>
-            {earlier.map((r) => <ListRow key={r.id} title={r.title} end={when(r.at, Date.now())} onClick={() => onRung(r)} />)}
+            {earlier.map((r) => <ListRow key={r.id} title={r.title} end={r.when} onClick={() => onRung(r)} />)}
           </ListGroup>
         )}
       </div>
@@ -135,7 +136,7 @@ function WhoComes({ rung, onAnother, onClose }: { rung: Rung; onAnother: () => v
   return (
     <Sheet open onClose={onClose} title={rung.title} fit footer={<Button size="lg" block onClick={onAnother}>{C.another}</Button>}>
       <div className={s.stack}>
-        <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: rung.phones, without: rung.without_phone })}</p>
+        <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { phones: phoneCount(rung.phones), without: rung.without_phone })}</p>
         {answers && <p className={s.counts}>{fillTemplate(C.counts, { coming: answers.counts.coming, no: answers.counts.not_coming, open: answers.counts.open })}</p>}
         {people.length > 0 ? (
           <ListGroup label={C.who}>

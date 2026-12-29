@@ -18,10 +18,10 @@ const crew = [
 
 describe('whom an alarm by hand rings', () => {
   it('counts a person of two groups once and their phones all', () => {
-    expect(reach(crew, { groups: ['g1', 'g2'], people: ['a'] })).toEqual({ people: 1, phones: 2, withoutPhone: 1, off: 1 })
+    expect(reach(crew, { groups: ['g1', 'g2'], people: ['a'] })).toEqual({ phones: 2, withoutPhone: 1, off: 1 })
   })
   it('takes single people beside the groups', () => {
-    expect(reach(crew, { groups: [], people: ['d'] })).toEqual({ people: 1, phones: 1, withoutPhone: 0, off: 0 })
+    expect(reach(crew, { groups: [], people: ['d'] })).toEqual({ phones: 1, withoutPhone: 0, off: 0 })
   })
 })
 

@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const ring = async () => fireEvent.click(await screen.findByRole('button', { name: '1 Telefone alarmieren' }))
+const ring = async () => fireEvent.click(await screen.findByRole('button', { name: '1 Telefon alarmieren' }))
 
 it('repeats an unanswered order under its reference, and makes a new one for a changed order', async () => {
   vi.mocked(apiPost).mockRejectedValue(new ApiError(0, ''))
@@ -39,7 +39,7 @@ it('repeats an unanswered order under its reference, and makes a new one for a c
   await screen.findByText(/Kein Telefon klingelt zweimal/)
   await ring()
   await waitFor(() => expect(sent()).toHaveLength(2))
-  await waitFor(() => expect(screen.getByRole('button', { name: '1 Telefone alarmieren' })).toHaveProperty('disabled', false))
+  await waitFor(() => expect(screen.getByRole('button', { name: '1 Telefon alarmieren' })).toHaveProperty('disabled', false))
   fireEvent.click(screen.getByRole('button', { name: 'Ablösung' }))
   await ring()
   await waitFor(() => expect(sent()).toHaveLength(3))
@@ -55,6 +55,6 @@ it('says who has no phone, before and after, and then who comes', async () => {
   expect(await screen.findByText('1 ohne Telefon')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Nachalarm' }))
   await ring()
-  expect((await screen.findByText(/haben kein Telefon/)).dataset.outcome).toBe('partial')
+  expect((await screen.findByText(/Ohne Telefon: 1/)).dataset.outcome).toBe('partial')
   expect(await screen.findByText('kommt')).toBeTruthy()
 })

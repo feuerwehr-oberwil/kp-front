@@ -125,6 +125,7 @@ const phoneName = (d: Member['devices'][number]) => `${{ android: 'Android', ios
 
 function PhoneState({ member: m }: { member: Member }) {
   const C = copy()
+  if (m.devices.length && !m.rings) return <StatusBadge tone="off" label="" state={C.off} />
   if (m.phone_ready) return <StatusBadge tone="on" label="" state={C.ready} />
   if (m.devices.length) return <StatusBadge tone="err" label="" state={C.silent} />
   return m.invite_open_until

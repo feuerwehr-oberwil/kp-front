@@ -5,14 +5,13 @@ export type Member = Out<'MemberOut'>
 
 export interface Chosen { groups: readonly string[]; people: readonly string[] }
 
-/** What the station's list says before the sender is asked: the people it would ring, their phones,
- *  and who is left out (no phone, or not switched on for alarms). */
+/** What the station's list says before the sender is asked: the phones it would ring,
+ *  and how many people are left out (no phone, or not switched on for alarms). */
 export function reach(members: readonly Member[], chosen: Chosen) {
   const meant = members.filter((m) => chosen.people.includes(m.person_id) || m.groups.some((g) => chosen.groups.includes(g)))
   const on = meant.filter((m) => m.rings)
   const phones = on.map((m) => m.devices.filter((d) => d.platform !== 'web').length)
   return {
-    people: phones.filter((n) => n > 0).length,
     phones: phones.reduce((a, n) => a + n, 0),
     withoutPhone: phones.filter((n) => n === 0).length,
     off: meant.length - on.length,
