@@ -80,6 +80,21 @@ class CrewInvite(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CrewInviteClick(Base):
+    """One click on «Einladen» and what it answered. It outlives the links, so a late repeat neither makes
+    nor mails a new one, and a click for everybody stays with the same people."""
+
+    __tablename__ = "crew_invite_clicks"
+
+    #: made by the page
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    #: a person's id, or ``all``
+    target: Mapped[str] = mapped_column(String(36), nullable=False)
+    #: person → ``[invite id, state]``
+    made: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class CrewSession(Base):
     """One signed-in phone. Only the hash of the cookie is stored."""
 

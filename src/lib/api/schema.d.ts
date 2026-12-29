@@ -5049,7 +5049,9 @@ export interface paths {
         put?: never;
         /**
          * Invite
-         * @description Make personal links and send them where the station has a mail way (crew/mail).
+         * @description Make personal links, and mail them where the station has a mail service (crew/mail). The
+         *     operator gets each link too, for the QR code. Who has an open link keeps it. The same
+         *     ``operation_id`` again answers for the same people and makes no new link.
          */
         post: operations["invite_api_crew_invites_post"];
         delete?: never;
@@ -8201,6 +8203,11 @@ export interface components {
          * @description One person, or everybody who has no phone yet.
          */
         InviteIn: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
             /** Person Id */
             person_id?: string | null;
             /**
@@ -8208,6 +8215,8 @@ export interface components {
              * @default false
              */
             all_without_phone?: boolean;
+            /** Replaces */
+            replaces?: string | null;
         };
         /** InviteOut */
         InviteOut: {
@@ -8218,15 +8227,22 @@ export interface components {
             person_id: string;
             /** Name */
             name: string;
-            /** Sent */
-            sent: boolean;
+            /**
+             * Invite Id
+             * Format: uuid
+             */
+            invite_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "open" | "used" | "ended";
+            /** Mail */
+            mail: ("sent" | "no_address" | "not_sent" | "off") | null;
             /** Url */
             url: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
+            /** Expires At */
+            expires_at: string | null;
         };
         /**
          * JournalAppendIn

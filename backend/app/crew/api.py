@@ -20,18 +20,16 @@ from ..database import dialect_insert, get_db
 from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import agenda, alarms, availability, devices, dispatch, mail, messages, people, snapshots
+from . import agenda, alarms, auth, availability, devices, dispatch, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
     CREW_COOKIE_PATH,
-    INVITE_TTL,
     Admin,
     CurrentMember,
     Operator,
     Sender,
     end_session,
     hold,
-    mint_invite,
     redeem,
     require_enabled,
     touch,
@@ -195,35 +193,59 @@ async def end_one_phone(person_id: uuid.UUID, device_id: DeviceId, _op: Operator
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Gerät nicht gefunden")
 
 
-@router.post("/invites", response_model=list[InviteOut])
-async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
-    """Make personal links and send them where the station has a mail way (crew/mail)."""
+async def _new_invitations(db: AsyncSession, body: InviteIn) -> dict[uuid.UUID, auth.Invitation]:
     if body.person_id is not None:
         await _lock_person(db, body.person_id)
-        wanted = select(Personnel).where(Personnel.id == body.person_id)
+        return {body.person_id: await auth.invite(db, body.person_id, body.replaces)}
+    with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
+    wanted = select(Personnel.id).where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
+    locked = await people.lock(db, (await db.execute(wanted)).scalars().all())
+    # asked again: somebody may have signed in while this call waited
+    who = (await db.execute(wanted.where(Personnel.id.in_(locked)))).scalars().all()
+    return {person_id: await auth.invite(db, person_id, None) for person_id in who}
+
+
+@router.post("/invites", response_model=list[InviteOut])
+async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
+    """Make personal links, and mail them where the station has a mail service (crew/mail). The
+    operator gets each link too, for the QR code. Who has an open link keeps it. The same
+    ``operation_id`` again answers for the same people and makes no new link."""
+    click, first = await auth.click(db, body.operation_id, body.person_id)
+    if first:
+        made = await _new_invitations(db, body)
+        click.made = {str(person_id): [str(i.id), i.state] for person_id, i in made.items()}
     else:
-        with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
-        wanted = select(Personnel).where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
-        locked = await people.lock(db, (await db.execute(wanted.with_only_columns(Personnel.id))).scalars().all())
-        # asked again: somebody may have signed in while this call waited
-        wanted = wanted.where(Personnel.id.in_(locked)).order_by(Personnel.display_name)
-    who = (await db.execute(wanted)).scalars().all()
-    addresses = await people.emails(db) if mail.available() else {}
+        made = await auth.made_before(db, click)
+    mail_way = mail.available()
+    addresses = await people.emails(db) if mail_way else {}
+    who = await db.execute(select(Personnel).where(Personnel.id.in_(made)).order_by(Personnel.display_name))
     out: list[InviteOut] = []
-    for person in who:
+    mails: dict[uuid.UUID, mail.Mail] = {}
+    for person in who.scalars():
+        link = made[person.id]
         # After the «#», so that the secret reaches no server log on the way.
-        url = f"{settings.public_url.strip().rstrip('/')}/crew#{await mint_invite(db, person.id)}"
-        address = addresses.get(person.id)
-        sent = await mail.send_invite(address, url) if address else False
+        url = f"{settings.public_url.strip().rstrip('/')}/crew#{link.secret}" if link.secret else None
+        # Again with the same reference for the same link: the mail service sends it once.
+        if url and link.expires_at and (address := addresses.get(person.id)):
+            mails[person.id] = mail.Mail(f"invite:{link.id}", address, person.display_name, url, link.expires_at)
         out.append(
             InviteOut(
                 person_id=person.id,
                 name=person.display_name,
-                sent=sent,
-                url=None if sent and body.all_without_phone else url,
-                expires_at=datetime.now(UTC) + INVITE_TTL,
+                invite_id=link.id,
+                state=link.state,
+                mail=None if url is None else "no_address" if mail_way else "off",
+                url=url,
+                expires_at=link.expires_at if url else None,
             )
         )
+    if mails:
+        # A mail must not carry a link that is not stored, and no lock waits for the mail service.
+        await db.commit()
+        taken = await mail.send(list(mails.values()))
+        for row in out:
+            if letter := mails.get(row.person_id):
+                row.mail = "sent" if letter.external_ref in taken else "not_sent"
     return out
 
 

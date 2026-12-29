@@ -7,13 +7,15 @@ dependency can read it as a login, and deleting the row ends it with the next re
 A session is good while its person is on the roster. The check runs on every request.
 """
 
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal, NamedTuple
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
@@ -24,13 +26,14 @@ from ..auth.client_ip import client_ip
 from ..auth.cookies import _set_session_cookie
 from ..auth.dependencies import get_current_admin, get_editor_or_admin
 from ..auth.secret_token import SecretGate, secret_matches
+from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..database import execute_dml, get_db
+from ..database import dialect_insert, execute_dml, get_db
 from ..deployment_config import read_config
 from ..models import Personnel, User
 from . import people
-from .models import CrewDevice, CrewInvite, CrewSession
+from .models import CrewDevice, CrewInvite, CrewInviteClick, CrewSession
 
 CREW_COOKIE = "crew_session"
 #: No route outside reads the cookie, so the browser sends it nowhere else.
@@ -244,14 +247,73 @@ AnswersReader = Annotated[bool, Depends(require_answers_reader)]
 # --- the invitation and the session it opens --------------------------------------------------
 
 
-async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> str:
-    """A new link secret for this person, whom the caller locked (``people.lock``). An older link that
-    nobody used stops working."""
+class Invitation(NamedTuple):
+    id: uuid.UUID
+    #: None = the link works no more
+    secret: str | None
+    expires_at: datetime | None
+    state: Literal["new", "open", "used", "ended"]
+
+
+def _invite_secret(invite_id: uuid.UUID) -> str:
+    """Made from the server's own key, so that a link that is still open can be shown again. The table
+    has only its hash."""
+    digest = hmac.new(settings.secret_key.encode(), f"crew-invite:{invite_id}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> Invitation:
+    """A new link for this person, whom the caller locked (``people.lock``). An older one that nobody
+    used stops working."""
     await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
-    secret = secrets.token_urlsafe(32)
-    db.add(CrewInvite(person_id=person_id, token_hash=hash_secret(secret), expires_at=datetime.now(UTC) + INVITE_TTL))
+    invite_id, expires_at = uuid.uuid4(), datetime.now(UTC) + INVITE_TTL
+    secret = _invite_secret(invite_id)
+    db.add(CrewInvite(id=invite_id, person_id=person_id, token_hash=hash_secret(secret), expires_at=expires_at))
     await db.flush()
-    return secret
+    return Invitation(invite_id, secret, expires_at, "new")
+
+
+def _still_open(row: CrewInvite) -> str | None:
+    """The secret of a link that works. None too for one made under another server key: it cannot be
+    shown any more."""
+    secret = _invite_secret(row.id)
+    works = row.used_at is None and row.expires_at > datetime.now(UTC) and row.token_hash == hash_secret(secret)
+    return secret if works else None
+
+
+async def invite(db: AsyncSession, person_id: uuid.UUID, replaces: uuid.UUID | None) -> Invitation:
+    """The open link of this person, whom the caller locked, or a new one if they have none. ``replaces``
+    names the open link that a new one shall end; if that is no longer the open one, the open one stays.
+    """
+    for row in (await db.execute(select(CrewInvite).where(CrewInvite.person_id == person_id))).scalars():
+        if row.id != replaces and (secret := _still_open(row)):
+            return Invitation(row.id, secret, row.expires_at, "open")
+    return await mint_invite(db, person_id)
+
+
+async def click(db: AsyncSession, operation_id: uuid.UUID, person_id: uuid.UUID | None) -> tuple[CrewInviteClick, bool]:
+    """The record of one click on «Einladen», and whether this call is the first with its id. The same
+    click twice at once: the second waits here for the first."""
+    target = str(person_id) if person_id else "all"
+    stmt = dialect_insert(db)(CrewInviteClick).values(id=operation_id, target=target, made={})
+    first = (await db.execute(stmt.on_conflict_do_nothing().returning(CrewInviteClick.id))).first() is not None
+    row = await db.get_one(CrewInviteClick, operation_id, populate_existing=True)
+    if row.target != target:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Diese operation_id gehört zu einer anderen Einladung")
+    return row, first
+
+
+async def made_before(db: AsyncSession, row: CrewInviteClick) -> dict[uuid.UUID, Invitation]:
+    """What this click made, as it is now. Nothing new: a link that is gone stays gone."""
+    await people.lock(db, map(uuid.UUID, row.made))
+    out = {}
+    for person_id, (invite_id, state) in row.made.items():
+        link = await db.get(CrewInvite, uuid.UUID(invite_id), populate_existing=True)
+        secret = _still_open(link) if link else None
+        if secret is None or link is None:
+            state = "used" if link and link.used_at else "ended"
+        out[uuid.UUID(person_id)] = Invitation(uuid.UUID(invite_id), secret, link.expires_at if link else None, state)
+    return out
 
 
 def _set_cookie(response: Response, secret: str) -> None:

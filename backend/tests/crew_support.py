@@ -77,7 +77,7 @@ def phone() -> AsyncClient:
 
 
 async def sign_in(db, who: Personnel) -> AsyncClient:
-    secret = await mint_invite(db, who.id)
+    secret = (await mint_invite(db, who.id)).secret
     await db.commit()
     c = phone()
     r = await c.post("/api/crew/session", json={"invite": secret})
@@ -124,9 +124,10 @@ def publish(folder: Path, *, at: datetime | None = None, schemas: dict[str, str]
     return str(folder / "index.json")
 
 
-def invitation(who: Personnel | None = None) -> dict[str, Any]:
+def invitation(who: Personnel | None = None, **over: Any) -> dict[str, Any]:
     """The body of one click on «Einladen»: one person, or everybody without a phone."""
-    return {"person_id": str(who.id)} if who else {"all_without_phone": True}
+    target = {"person_id": str(who.id)} if who else {"all_without_phone": True}
+    return {"operation_id": str(uuid.uuid4()), **target, **over}
 
 
 async def read_released(db) -> dict[str, Any]:

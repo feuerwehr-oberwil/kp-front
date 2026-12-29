@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.crew import auth, people
-from app.crew.models import PERSONAL_SECRETS, CrewDevice, CrewSession
+from app.crew.models import PERSONAL_SECRETS, CrewDevice, CrewInvite, CrewSession
 from app.models import Personnel
 from tests.crew_support import device, invitation, person, phone, set_key, sign_in, switch_on
 from tests.ov_support import login
@@ -50,7 +50,7 @@ async def _nothing_left(session_factory, person_id) -> None:
 
 async def _invite(session_factory, person_id) -> str:
     async with session_factory() as db:
-        secret = await auth.mint_invite(db, person_id)
+        secret = (await auth.mint_invite(db, person_id)).secret
         await db.commit()
     return secret
 
@@ -196,3 +196,27 @@ async def test_everything_at_once_never_blocks_itself(anna, client, db_session, 
     for p in (anna, beat):
         assert (await client.delete(f"/api/crew/members/{p.id}/phones")).status_code == 204
         await _nothing_left(session_factory, p.id)
+
+
+async def test_one_click_twice_at_once_makes_one_link(anna, client, db_session):
+    everybody = invitation()
+    first, second = await asyncio.gather(*(client.post("/api/crew/invites", json=everybody) for _ in range(2)))
+    assert (first.status_code, second.status_code) == (200, 200) and first.json() == second.json()
+    assert len((await db_session.execute(select(CrewInvite))).all()) == 1
+
+
+async def test_a_member_opens_a_link_while_the_operator_replaces_it(anna, client, db_session, session_factory):
+    for _ in range(10):
+        (made,) = (await client.post("/api/crew/invites", json=invitation(anna))).json()
+        secret = made["url"].partition("#")[2]
+        opened, replaced = await asyncio.wait_for(
+            asyncio.gather(
+                phone().post("/api/crew/session", json={"invite": secret}),
+                client.post("/api/crew/invites", json=invitation(anna, replaces=made["invite_id"])),
+            ),
+            10,
+        )
+        assert opened.status_code in (204, 401) and replaced.status_code == 200
+        assert replaced.json()[0]["state"] == "new"
+        assert (await client.delete(f"/api/crew/members/{anna.id}/phones")).status_code == 204
+        await _nothing_left(session_factory, anna.id)

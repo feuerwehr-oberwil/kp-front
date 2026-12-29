@@ -4,7 +4,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Select, delete, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,10 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import execute_dml
 from ..models import Personnel
 from . import snapshots
-from .models import PERSONAL_SECRETS, CrewDevice, CrewMember, CrewSession
+from .models import PERSONAL_SECRETS, CrewDevice, CrewInvite, CrewInviteClick, CrewMember, CrewSession
 
 #: The group whose members may write messages.
 OFFICERS_KEY = "officers"
+#: How long a click on «Einladen» is remembered, so that its late repeat makes no new link.
+KEEP_CLICKS = timedelta(days=400)
 
 
 @dataclass(frozen=True)
@@ -146,16 +148,25 @@ async def clean_up(db: AsyncSession) -> None:
     their change already did (crew/models · ``sign_out_who_left``). The caller commits.
     """
     now = datetime.now(UTC)
+    clicks = delete(CrewInviteClick).where(CrewInviteClick.created_at < now - KEEP_CLICKS)
+    await execute_dml(db, clicks.execution_options(synchronize_session=False))
+    # an old link stays a while: a click sent again learns that it was used
+    dead_link = CrewInvite.expires_at < now - timedelta(days=30)
     old = select(CrewSession.person_id).where(CrewSession.expires_at <= now)
     left = select(Personnel.id).where(Personnel.is_active.is_(False))
     tables = (CrewSession, *PERSONAL_SECRETS)
-    those = union(old, *(select(t.person_id).where(t.person_id.in_(left)) for t in tables))
+    those = union(
+        old,
+        select(CrewInvite.person_id).where(dead_link),
+        *(select(t.person_id).where(t.person_id.in_(left)) for t in tables),
+    )
     who = (await db.execute(those)).scalars().all()
     if not who:
         return
     gone = set(who) - await lock(db, who)
     for stmt in (
         delete(CrewSession).where(CrewSession.person_id.in_(who), CrewSession.expires_at <= now),
+        delete(CrewInvite).where(CrewInvite.person_id.in_(who), dead_link),
         *(delete(t).where(t.person_id.in_(gone)) for t in tables),
     ):
         await execute_dml(db, stmt.execution_options(synchronize_session=False))

@@ -38,16 +38,44 @@ Rules that must hold:
 ## Sign-in
 
 `POST /api/crew/invites` makes a personal link `<PUBLIC_URL>/crew#<secret>` for one person, or for
-everybody without a phone. It works once and for 14 days; a new link replaces an unused older one.
-The secret stands after the `#`, so it reaches no server log on the way. The operator shows the link
-as a QR code or passes it on.
+everybody without a phone. It works once and for 14 days. The secret stands after the `#`, so it
+reaches no server log on the way. The operator shows the link as a QR code or passes it on.
+
+- `operation_id` (a UUID, required): the page makes one per click. The same one again answers for the same
+  people as the first time, also «everybody», and never makes or mails a new link. It is remembered for 400
+  days, also when the operator ended the phone or the member left. For another target it answers 409.
+- A person has one open link. Whoever asks next, also a second operator, gets that one: ⚠️ every operator can open
+  the current invitation again, on purpose.
+- `replaces: <invite_id>`, only with `person_id`, is the action «Neuer Link»: it ends that link and
+  makes a new one. When it is no longer the open one, the open one is the answer.
+
+The answer per person: `invite_id`, `state`, `url`, `mail`, `expires_at`. `state` is `new` (made by this
+click) or `open` (they had one that still works); for a repeated click also `used` (they are signed in with it)
+or `ended` (replaced, run out, or taken back). With `used` and `ended`, `url`, `mail` and `expires_at` are null.
+The secret is made from the server's `SECRET_KEY` and the `invite_id`, and only its hash is stored. After a
+change of that key the next click makes a new link.
 
 `POST /api/crew/session {invite}` exchanges it for the session. ⚠️ The page asks for a tap before it
 does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
 `GET /api/crew/me` renews it. `DELETE /api/crew/session` signs out and removes the phone.
 
-KP Front has no way to send mail. `backend/app/crew/mail.py` is the one place to plug one in: with it,
-`POST /api/crew/invites` sends each link to the address in the station's `contacts` file.
+### Invitations by e-mail
+
+KP Front sends no mail itself. With `CREW_MAIL_URL` and `CREW_MAIL_KEY`, and a `PUBLIC_URL` that starts
+with `https://`, it hands each invitation to a service of the station, for the address in the `contacts` file:
+
+`POST <CREW_MAIL_URL>`, `Authorization: Bearer <CREW_MAIL_KEY>`,
+`{external_ref, to, name, link, expires_at}`
+
+- Any 2xx means «taken over»: the service writes the mail and sends it, also later. It answers within
+  8 seconds. A redirect is not followed.
+- After a timeout or a 5xx the same request comes once more. The same `external_ref` is the same mail:
+  send it once.
+- ⚠️ `link` signs the person in. The service keeps `to` and `link` out of its logs.
+
+`POST /api/crew/invites` answers per person `mail`: `sent`, `no_address`, `not_sent`, or `off` without a
+mail service. It returns the link too, for the QR code. One call waits 45 seconds at most; what is
+not taken over by then is `not_sent`.
 
 ## Phones
 
