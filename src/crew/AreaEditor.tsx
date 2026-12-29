@@ -14,7 +14,6 @@ import { cx } from '../lib/cx'
 import { deploymentDefaultCenter } from '../lib/deploymentConfig'
 import { Icon } from '../lib/icons'
 import { mapLocale } from '../lib/mapLocale'
-import { pickerBaseStyle } from '../lib/pickerBaseStyle'
 import { themeToken } from '../lib/themeToken'
 import { toast } from '../lib/ui'
 import { useFetched } from '../lib/useFetched'
@@ -23,6 +22,7 @@ import type { LngLat } from '../types'
 import { addPlace, bounds, edgeAt, insertPoint, middle, movePlace, movePoint, removePlace, removePoint, toGeo, type Area } from './area'
 import { turnAreaOn } from './areaSwitch'
 import { attempt, useCrew } from './context'
+import { quietStyle } from './quietMap'
 import { keepOwn, readArea, startArea, watched, type AreaState } from './myArea'
 import s from './Crew.module.css'
 
@@ -52,7 +52,7 @@ function Editor({ known, onSaved, onDrawn }: Props & { known: AreaState }) {
   const map = useRef<MapRef>(null)
   const before = useRef(area)
   const night = useNightTheme()
-  const style = useMemo(() => pickerBaseStyle(night, { vectorNames: true }), [night])
+  const style = useMemo(() => quietStyle(night, true), [night])
   const [view] = useState(() => {
     const box = bounds(area)
     const [longitude, latitude] = deploymentDefaultCenter() ?? [8.23, 46.8]
@@ -60,7 +60,7 @@ function Editor({ known, onSaved, onDrawn }: Props & { known: AreaState }) {
   })
   const C = crewText().area
   const boundary = watched({ ...known, own: null })
-  const green = themeToken('--green', '#178a4a')
+  const green = themeToken('--green-strong', '#0f6a37')
 
   const change = (next: Area, from = area) => {
     if (next === from) return
@@ -117,7 +117,7 @@ function Editor({ known, onSaved, onDrawn }: Props & { known: AreaState }) {
             </Source>
           )}
           <Source id="area" type="geojson" data={toGeo(area)}>
-            <Layer id="area-fill" type="fill" paint={{ 'fill-color': green, 'fill-opacity': 0.16 }} />
+            <Layer id="area-fill" type="fill" paint={{ 'fill-color': green, 'fill-opacity': 0.12 }} />
             <Layer id="area-line" type="line" layout={{ 'line-join': 'round' }} paint={{ 'line-color': green, 'line-width': 3 }} />
           </Source>
           {area.map((ring, r) => {

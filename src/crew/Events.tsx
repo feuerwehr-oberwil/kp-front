@@ -16,14 +16,14 @@ import s from './Crew.module.css'
 
 /** A Termin: the date tile, what and where, the member's own line. A tap shows the rest of it. */
 export function EventRow({ event }: { event: CrewEvent }) {
-  const { api } = useCrew()
+  const { api, state } = useCrew()
   const [open, setOpen] = useState(false)
   const C = crewText().events
-  const day = eventDay(event.start)
+  const day = eventDay(event.start, state.now)
   const more = !!event.text || event.attachments.length > 0
   return (
     <>
-      <ListRow className={cx(event.cancelled && s.cancelled)} lead={<span className={s.date}><small>{day.weekday}</small><b>{day.day}</b><small>{day.month}</small></span>}
+      <ListRow className={cx(event.cancelled && s.cancelled)} lead={<span className={s.date}><small>{day.weekday}</small><b>{day.day}</b>{day.month && <small>{day.month}</small>}</span>}
         title={event.title} chevron={false} aria-expanded={more ? open : undefined} onClick={more ? () => setOpen(!open) : undefined}
         sub={<>{event.cancelled && <strong className={s.bad}>{C.cancelled} · </strong>}{eventLine(event)}{event.note && <span className={s.mine}>{event.note}</span>}</>} />
       {open && (
