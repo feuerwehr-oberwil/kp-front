@@ -30,6 +30,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       endAllAsk: '{name} viene disconnesso ovunque, nessun telefono suona più. Finiscono anche un invito aperto e l’indirizzo del calendario.',
       ready: 'suona',
       silent: 'non suona',
+      muted: 'disattivato dal membro',
+      withSound: 'suona solo se l’audio è attivo',
       off: 'disattivato',
       noPhone: 'nessun telefono',
       invited: 'invitato fino al {date}',

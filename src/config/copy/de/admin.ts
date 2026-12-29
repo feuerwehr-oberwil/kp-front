@@ -29,6 +29,8 @@ export const adminCopy = {
       endAllAsk: '{name} wird überall abgemeldet, kein Telefon klingelt mehr. Eine offene Einladung und die Kalenderadresse enden auch.',
       ready: 'klingelt',
       silent: 'klingelt nicht',
+      muted: 'vom Mitglied ausgeschaltet',
+      withSound: 'klingelt nur, wenn der Ton an ist',
       off: 'ausgeschaltet',
       noPhone: 'kein Telefon',
       invited: 'eingeladen bis {date}',

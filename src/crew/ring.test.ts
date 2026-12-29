@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alarmOf, outcomeKey, reach, type Member, type StationAlarm } from './ring'
+import { alarmOf, outcomeKey, phoneWord, reach, type Member, type StationAlarm } from './ring'
 
 const member = (id: string, groups: string[], rings: boolean, ...platforms: ('android' | 'ios' | 'web')[]): Member => ({
   person_id: id, name: id, groups, rings, has_email: false, phone_ready: platforms.length > 0, available: true,
@@ -44,4 +44,24 @@ it('finds the alarm of an Einsatz by its id alone, and never a trial', () => {
   expect(alarmOf('a-1', alarms)?.id).toBe('a-1')
   expect(alarmOf('a-9', alarms)).toBeUndefined()
   expect(alarmOf('a-3', alarms)).toBeUndefined()
+})
+
+describe('phones the member or Apple keeps quiet', () => {
+  const phones = (m: Member, ...more: object[]): Member => ({ ...m, devices: m.devices.map((d, i) => ({ ...d, ...more[i] })) })
+  const quiet = { rings: false, checks: { notifications: true, loud: false, battery: true, location: true } }
+
+  it('names a person whose phones are all switched off by themselves, and rings none of them', () => {
+    const both = phones(member('m', ['g1'], true, 'android', 'ios'), { muted: true }, { muted: true })
+    expect(phoneWord(both)).toBe('muted')
+    expect(reach([both], { groups: ['g1'], people: [] })).toEqual({ phones: 0, withoutPhone: 0, off: 1 })
+    const one = phones(both, {}, { muted: false })
+    expect(phoneWord(one)).toBe('ready')
+    expect(reach([one], { groups: ['g1'], people: [] })).toEqual({ phones: 1, withoutPhone: 0, off: 0 })
+  })
+
+  it('takes an iPhone without loud alarms as one that rings with its sound on, an Android phone as silent', () => {
+    const silent = (platform: 'ios' | 'android') => phoneWord({ ...phones(member('m', [], true, platform), quiet), phone_ready: false })
+    expect(silent('ios')).toBe('withSound')
+    expect(silent('android')).toBe('silent')
+  })
 })

@@ -30,6 +30,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       endAllAsk: '{name} is signed out everywhere, no phone rings any more. An open invitation and the calendar address end too.',
       ready: 'rings',
       silent: 'does not ring',
+      muted: 'switched off by the member',
+      withSound: 'rings only while the sound is on',
       off: 'switched off',
       noPhone: 'no phone',
       invited: 'invited until {date}',

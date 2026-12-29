@@ -9,6 +9,7 @@ import { fillTemplate } from '../lib/format'
 import { newId } from '../lib/ids'
 import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { useFetched } from '../lib/useFetched'
+import { phoneWord } from '../crew/ring'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
 import { ActionMenu, Card, ConfirmButton, ConfirmPrompt, CopyChip, EmptyState, fmtDate, fmtRelTime, RetryButton, StatusBadge } from './ui'
@@ -64,7 +65,7 @@ export function CrewView() {
         </Card>
       )}
       <Card
-        caption={members.data ? fillTemplate(C.summary, { ready: all.filter((m) => m.rings && m.phone_ready).length, total: all.length }) : undefined}
+        caption={members.data ? fillTemplate(C.summary, { ready: all.filter((m) => ['ready', 'withSound'].includes(phoneWord(m))).length, total: all.length }) : undefined}
         action={without.length > 0 && (
           <ConfirmButton label={fillTemplate(C.inviteAll, { n: without.length })} confirmLabel={C.invite} question={C.inviteAllAsk} disabled={busy} onConfirm={() => void invite({ all_without_phone: true })} />
         )}
@@ -87,7 +88,7 @@ export function CrewView() {
                       <tr>
                         <td><strong>{m.name}</strong>{m.groups.length > 0 && <small className="adm-crew-groups">{m.groups.map(groupName).join(' · ')}</small>}</td>
                         <td className="adm-c-side"><PhoneState member={m} /></td>
-                        <td>{fmtRelTime(m.last_contact_at)}</td>
+                        <td>{m.last_contact_at ? fmtRelTime(m.last_contact_at) : '–'}</td>
                         <td>
                           <input className="adm-set-check" type="checkbox" aria-label={fillTemplate(C.ringsFor, { name: m.name })} checked={m.rings} disabled={busy}
                             onChange={(e) => { const rings = e.target.checked; void run(() => apiPut(`/api/crew/members/${m.person_id}`, { rings } satisfies In<'MemberIn'>)) }} />
@@ -123,14 +124,11 @@ export function CrewView() {
 
 const phoneName = (d: Member['devices'][number]) => `${{ android: 'Android', ios: 'iPhone', web: 'Browser' }[d.platform]}, ${fmtRelTime(d.last_seen_at)}`
 
+const TONE = { off: 'off', muted: 'off', ready: 'on', withSound: 'warn', silent: 'err', invited: 'warn', noPhone: 'off' } as const
+
 function PhoneState({ member: m }: { member: Member }) {
-  const C = copy()
-  if (m.devices.length && !m.rings) return <StatusBadge tone="off" label="" state={C.off} />
-  if (m.phone_ready) return <StatusBadge tone="on" label="" state={C.ready} />
-  if (m.devices.length) return <StatusBadge tone="err" label="" state={C.silent} />
-  return m.invite_open_until
-    ? <StatusBadge tone="warn" label="" state={fillTemplate(C.invited, { date: fmtDate(m.invite_open_until) })} />
-    : <StatusBadge tone="off" label="" state={C.noPhone} />
+  const word = phoneWord(m)
+  return <StatusBadge tone={TONE[word]} label="" state={fillTemplate(copy()[word], { date: m.invite_open_until ? fmtDate(m.invite_open_until) : '' })} />
 }
 
 function InviteRow({ invite: i, open, busy, onNew }: { invite: Invite; open: boolean; busy: boolean; onNew: () => void }) {

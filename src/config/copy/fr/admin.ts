@@ -30,6 +30,8 @@ export const adminCopy: Localizable<AdminCopy> = {
       endAllAsk: '{name} est déconnecté partout, aucun téléphone ne sonne plus. Une invitation ouverte et l’adresse du calendrier prennent aussi fin.',
       ready: 'sonne',
       silent: 'ne sonne pas',
+      muted: 'désactivé par le membre',
+      withSound: 'ne sonne que si le son est activé',
       off: 'désactivé',
       noPhone: 'pas de téléphone',
       invited: 'invité jusqu’au {date}',
