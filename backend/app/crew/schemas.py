@@ -35,8 +35,9 @@ class DeviceIn(BaseModel):
     payload_key: str
     app_version: str = Field(max_length=32)
     checks: Checks
-    #: the member switched the alarms off on this phone
-    muted: bool = False
+    #: The member switched the alarms off on this phone. None = it does not say: a new phone is not
+    #: muted, a known one stays as it is.
+    muted: bool | None = None
 
     @field_validator("payload_key")
     @classmethod
@@ -57,6 +58,8 @@ class DeviceOut(BaseModel):
     app_version: str
     checks: Checks
     rings: bool
+    #: it has a push token, so an alarm can be sent to it at all
+    registered: bool
     #: switched off by the member; then ``rings`` is false
     muted: bool
     last_seen_at: datetime

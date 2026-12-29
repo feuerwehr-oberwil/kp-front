@@ -56,8 +56,19 @@ def hash_secret(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+#: What the last look at ``crew.enabled`` said, True before the first. While it is False the minute job
+#: (app/scheduler.py) does not even ask the database: each crew request looks again.
+maybe_on = True
+
+
+async def is_on(db: AsyncSession) -> bool:
+    global maybe_on
+    maybe_on = (await read_config(db)).crew.enabled
+    return maybe_on
+
+
 async def require_enabled(db: AsyncSession = Depends(get_db)) -> None:
-    if not (await read_config(db)).crew.enabled:
+    if not await is_on(db):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Der Mannschafts-Zugang ist nicht eingeschaltet")
 
 

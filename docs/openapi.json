@@ -20996,9 +20996,15 @@
             "$ref": "#/components/schemas/Checks"
           },
           "muted": {
-            "type": "boolean",
-            "title": "Muted",
-            "default": false
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
           }
         },
         "type": "object",
@@ -21036,6 +21042,10 @@
             "type": "boolean",
             "title": "Rings"
           },
+          "registered": {
+            "type": "boolean",
+            "title": "Registered"
+          },
           "muted": {
             "type": "boolean",
             "title": "Muted"
@@ -21053,6 +21063,7 @@
           "app_version",
           "checks",
           "rings",
+          "registered",
           "muted",
           "last_seen_at"
         ],

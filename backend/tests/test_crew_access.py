@@ -12,7 +12,7 @@ from app.crew import people
 from app.crew.auth import CREW_COOKIE, invite_limiter, mint_invite
 from app.crew.models import CrewDevice, CrewInvite, CrewSession
 from tests.conftest import _make_user
-from tests.crew_support import bearer, device, person, phone, set_key, sign_in, switch_on
+from tests.crew_support import bearer, device, person, phone, set_key, sign_in, statements, switch_on
 from tests.ov_support import login
 from tests.test_route_auth import PUBLIC, _mounted
 
@@ -176,6 +176,24 @@ async def test_out_of_the_roster_and_back_in_needs_a_new_invitation(client, db_s
     await db_session.commit()
     assert (await member.get("/api/crew/me")).status_code == 401
     assert (await member.post("/api/crew/session", json={"invite": unused})).status_code == 401
+
+
+async def test_a_station_without_the_module_deletes_nothing_when_somebody_leaves(client, db_session, engine):
+    who = await person(db_session, "Muster Anna", "1")
+    who.is_active = False
+    with statements(engine) as seen:
+        await db_session.commit()
+    assert not [s for s in seen if s.startswith("DELETE")]
+
+
+async def test_who_leaves_while_the_module_is_off_again_is_signed_out(client, db_session):
+    await switch_on(db_session)
+    who = await person(db_session, "Muster Anna", "1")
+    await sign_in(db_session, who)
+    await switch_on(db_session, enabled=False)
+    who.is_active = False
+    await db_session.commit()
+    assert (await db_session.execute(select(CrewSession.id))).first() is None
 
 
 async def test_the_same_phone_signs_in_again(client, db_session):

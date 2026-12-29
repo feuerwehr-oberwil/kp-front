@@ -55,7 +55,8 @@ that notifications are allowed and loud.
 `push_token: null`, or none, keeps the token the server has: the phone could not read it this time. A token goes when
 the phone signs out, an operator ends it, or the push service refuses it.
 
-`muted: true` (optional, default false) = the member switched the alarms off on this phone. The directory leaves
+`muted: true` = the member switched the alarms off on this phone. Left out: a new phone is not muted, a known one
+stays as it is; for another member it starts as not muted. The directory leaves
 the phone out, so it gets no alarm and no message. Who has switched off **all** phones with a push token stands
 in the directory with `rings: false`; the station's own switch stays as it is.
 
@@ -97,7 +98,8 @@ newer file, stays held. The answer says in `released` why it was held.
 
 ## For the operator
 
-`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`.
+`GET /api/crew/members` lists the roster with groups, phones, last contact and `rings`. Per phone, `registered` =
+it has a push token.
 `muted` (per phone and per person) = switched off by the member; `phone_ready` is false then.
 `PUT /api/crew/members/{person_id} {rings}` decides whether alarms go to this person; the default is no.
 

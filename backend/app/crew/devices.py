@@ -32,6 +32,7 @@ def device_out(device: CrewDevice) -> DeviceOut:
         app_version=device.app_version,
         checks=device.checks,  # type: ignore[arg-type]  # validated from the stored dict
         rings=people.phone_rings(device),
+        registered=device.push_token is not None,
         muted=device.muted,
         last_seen_at=device.last_seen_at,
     )
@@ -81,12 +82,16 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
     if device is None:
         if len(await of_person(db, member)) >= MAX_DEVICES:
             raise HTTPException(status.HTTP_409_CONFLICT, "Zu viele Geräte – bitte eines abmelden")
-        device = CrewDevice(id=device_id)
+        device = CrewDevice(id=device_id, muted=False)
         db.add(device)
+    elif device.person_id != member.person.id:
+        device.muted = False  # that was the other member's word
+    if body.muted is not None:
+        device.muted = body.muted
     device.person_id, device.session_id = member.person.id, member.session.id
     device.platform, device.app_version = body.platform, body.app_version
     device.push_token, device.payload_key = body.push_token or device.push_token, body.payload_key
-    device.checks, device.muted = body.checks.model_dump(), body.muted
+    device.checks = body.checks.model_dump()
     device.last_seen_at = datetime.now(UTC)
     try:
         await db.flush()
@@ -119,19 +124,13 @@ async def directory(db: AsyncSession) -> dict[str, Any]:
     """
     active = select(Personnel.id).where(Personnel.is_active.is_(True))
     ringing = set((await db.execute(select(CrewMember.person_id).where(CrewMember.rings.is_(True)))).scalars())
-    ringing -= await people.muted(db)
+    # One look at the phones: a phone and its owner's ``rings`` always agree.
+    phones = (await db.execute(people.live_phones().where(CrewDevice.person_id.in_(active)))).scalars().all()
+    ringing -= people.muted_among(phones)
     identities: dict[Any, dict[str, str]] = defaultdict(dict)
     for row in (await db.execute(select(PersonnelExternalIdentity))).scalars():
         if "@" not in row.external_id:  # a provider that keys people by e-mail address
             identities[row.personnel_id][row.provider] = row.external_id
-    devices = (
-        await db.execute(
-            people.live_phones()
-            .where(CrewDevice.push_token.is_not(None), CrewDevice.muted.is_(False), CrewDevice.person_id.in_(active))
-            .order_by(None)
-            .order_by(CrewDevice.id)
-        )
-    ).scalars()
     doc: dict[str, Any] = {
         "groups": [
             {"key": g.key, "name": g.name, "codes": g.codes, "kind": g.kind, "members": sorted(map(str, g.members))}
@@ -149,7 +148,8 @@ async def directory(db: AsyncSession) -> dict[str, Any]:
                 "push_token": d.push_token,
                 "payload_key": d.payload_key,
             }
-            for d in devices
+            for d in sorted(phones, key=lambda d: d.id)
+            if d.push_token and not d.muted
         ],
     }
     version = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()[:32]

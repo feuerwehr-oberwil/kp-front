@@ -6355,11 +6355,8 @@ export interface components {
             /** App Version */
             app_version: string;
             checks: components["schemas"]["Checks"];
-            /**
-             * Muted
-             * @default false
-             */
-            muted?: boolean;
+            /** Muted */
+            muted?: boolean | null;
         };
         /** DeviceOut */
         DeviceOut: {
@@ -6375,6 +6372,8 @@ export interface components {
             checks: components["schemas"]["Checks"];
             /** Rings */
             rings: boolean;
+            /** Registered */
+            registered: boolean;
             /** Muted */
             muted: boolean;
             /**
