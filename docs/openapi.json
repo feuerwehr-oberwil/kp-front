@@ -17920,7 +17920,7 @@
           "crew"
         ],
         "summary": "Sync Now",
-        "description": "Read the station's files now. ``force`` takes one that was held back.",
+        "description": "Read the station's files now. ``release`` takes one file that was held back, and only that one.",
         "operationId": "sync_now_api_crew_sync_post",
         "parameters": [
           {
@@ -32703,6 +32703,27 @@
         "title": "ReferencePlanOut",
         "description": "One Modul-PDF of a station object, as «Karte & Objekte» lists it (api/station_reference)."
       },
+      "Release": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Kind"
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sha256"
+        ],
+        "title": "Release",
+        "description": "The held file an admin looked at. A newer one of the same kind is held again."
+      },
       "ReportConfig": {
         "properties": {
           "partnerOrgs": {
@@ -32987,6 +33008,25 @@
         ],
         "title": "RosterImportResultOut",
         "description": ":class:`RosterImportResult` split the way the confirmation promised it."
+      },
+      "RosterMatch": {
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed",
+          "unknown"
+        ],
+        "title": "RosterMatch",
+        "description": "A file in use beside the roster of now."
       },
       "RosterRankOption": {
         "properties": {
@@ -33759,10 +33799,15 @@
       },
       "SyncIn": {
         "properties": {
-          "force": {
-            "type": "boolean",
-            "title": "Force",
-            "default": false
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -33807,6 +33852,13 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Files"
+          },
+          "roster": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RosterMatch"
+            },
+            "type": "object",
+            "title": "Roster"
           }
         },
         "type": "object",
@@ -33814,7 +33866,8 @@
           "last_attempt",
           "last_success",
           "last_error",
-          "files"
+          "files",
+          "roster"
         ],
         "title": "SyncOut"
       },

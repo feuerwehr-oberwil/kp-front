@@ -5070,7 +5070,7 @@ export interface paths {
         put?: never;
         /**
          * Sync Now
-         * @description Read the station's files now. ``force`` takes one that was held back.
+         * @description Read the station's files now. ``release`` takes one file that was held back, and only that one.
          */
         post: operations["sync_now_api_crew_sync_post"];
         delete?: never;
@@ -10684,6 +10684,16 @@ export interface components {
             updatedAt?: string | null;
         };
         /**
+         * Release
+         * @description The held file an admin looked at. A newer one of the same kind is held again.
+         */
+        Release: {
+            /** Kind */
+            kind: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
          * ReportConfig
          * @description Einsatzrapport form presets. `partnerOrgs` feeds the Partnerorganisationen
          *     checkbox row (paper Erfassungsblatt + rapport form quick-pick); free-text entries
@@ -10862,6 +10872,16 @@ export interface components {
              * @default 0
              */
             updated?: number;
+        };
+        /**
+         * RosterMatch
+         * @description A file in use beside the roster of now.
+         */
+        RosterMatch: {
+            /** Changed */
+            changed: number;
+            /** Unknown */
+            unknown: number;
         };
         /**
          * RosterRankOption
@@ -11234,11 +11254,7 @@ export interface components {
         };
         /** SyncIn */
         SyncIn: {
-            /**
-             * Force
-             * @default false
-             */
-            force?: boolean;
+            release?: components["schemas"]["Release"] | null;
         };
         /** SyncOut */
         SyncOut: {
@@ -11251,6 +11267,10 @@ export interface components {
             /** Files */
             files: {
                 [key: string]: unknown;
+            };
+            /** Roster */
+            roster: {
+                [key: string]: components["schemas"]["RosterMatch"];
             };
         };
         /**

@@ -28,6 +28,7 @@ from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..models import Personnel, User
+from . import people
 from .models import CrewDevice, CrewInvite, CrewSession
 
 CREW_COOKIE = "crew_session"
@@ -78,6 +79,7 @@ async def _live_session(db: AsyncSession, cookie: str | None) -> Member | None:
                 CrewSession.expires_at > datetime.now(UTC),
                 Personnel.is_active.is_(True),
             )
+            .execution_options(populate_existing=True)
         )
     ).one_or_none()
     return Member(person=row[1], session=row[0]) if row else None
@@ -93,8 +95,25 @@ async def get_member(
         raise _not_signed_in
     now = datetime.now(UTC)
     if now - member.session.last_seen_at > SEEN_EVERY:
-        member.session.last_seen_at = now
+        await _update_session(db, member, last_seen_at=now)
+        # Done before the request's own work: that locks the person first (people.lock).
+        await db.commit()
     return member
+
+
+async def _update_session(db: AsyncSession, member: Member, **values: datetime) -> None:
+    """Nothing happens when the session ended meanwhile."""
+    stmt = update(CrewSession).where(CrewSession.id == member.session.id).values(**values)
+    await execute_dml(db, stmt.execution_options(synchronize_session=False))
+
+
+async def hold(db: AsyncSession, member: Member, *others: uuid.UUID) -> None:
+    """Before a member's request gives or takes access: lock the people it touches, and check that
+    this session was not ended since the request came in."""
+    on_roster = await people.lock(db, {member.person.id, *others})
+    alive = select(CrewSession.id).where(CrewSession.id == member.session.id)
+    if member.person.id not in on_roster or (await db.execute(alive)).first() is None:
+        raise _not_signed_in
 
 
 # ``require_enabled`` stands first in these two: FastAPI asks in this order, and while the module is
@@ -161,9 +180,8 @@ AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 
 async def mint_invite(db: AsyncSession, person_id: uuid.UUID) -> str:
-    """A new link secret for this person. An older link that nobody used stops working."""
-    # Two calls for one person take turns, so the second finds the link of the first.
-    await db.execute(select(Personnel.id).where(Personnel.id == person_id).with_for_update())
+    """A new link secret for this person, whom the caller locked (``people.lock``). An older link that
+    nobody used stops working."""
     await execute_dml(db, delete(CrewInvite).where(CrewInvite.person_id == person_id, CrewInvite.used_at.is_(None)))
     secret = secrets.token_urlsafe(32)
     db.add(CrewInvite(person_id=person_id, token_hash=hash_secret(secret), expires_at=datetime.now(UTC) + INVITE_TTL))
@@ -176,32 +194,28 @@ def _set_cookie(response: Response, secret: str) -> None:
 
 
 async def redeem(db: AsyncSession, request: Request, response: Response, invite: str, old_cookie: str | None) -> None:
-    """Turn one invitation into one session. The UPDATE decides: of two calls at the same moment,
-    one finds the link unused."""
+    """Turn one invitation into one session."""
     if wait := invite_limiter.check(client_ip(request)):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Zu viele Versuche – bitte kurz warten",
             headers={"Retry-After": str(wait)},
         )
+    this = CrewInvite.token_hash == hash_secret(invite)
+    person_id = (await db.execute(select(CrewInvite.person_id).where(this))).scalar_one_or_none()
+    if person_id is None:
+        raise _bad_invite
+    old = await _live_session(db, old_cookie)
+    on_roster = await people.lock(db, {person_id, *([old.person.id] if old else [])})
     now = datetime.now(UTC)
-    person_id = (
-        await db.execute(
-            update(CrewInvite)
-            .where(
-                CrewInvite.token_hash == hash_secret(invite),
-                CrewInvite.used_at.is_(None),
-                CrewInvite.expires_at > now,
-                CrewInvite.person_id.in_(select(Personnel.id).where(Personnel.is_active.is_(True))),
-            )
-            .values(used_at=now)
-            .returning(CrewInvite.person_id)
-            .execution_options(synchronize_session=False)
-        )
-    ).scalar_one_or_none()
-    # Locked against the write that takes them off the roster: it must find this session.
-    on_roster = select(Personnel.id).where(Personnel.id == person_id, Personnel.is_active.is_(True))
-    if (await db.execute(on_roster.with_for_update(read=True))).scalar_one_or_none() is None:
+    used = await execute_dml(
+        db,
+        update(CrewInvite)
+        .where(this, CrewInvite.used_at.is_(None), CrewInvite.expires_at > now)
+        .values(used_at=now)
+        .execution_options(synchronize_session=False),
+    )
+    if person_id not in on_roster or not used.rowcount:
         raise _bad_invite
     secret = secrets.token_urlsafe(32)
     session = CrewSession(person_id=person_id, token_hash=hash_secret(secret), expires_at=now + SESSION_TTL)
@@ -227,9 +241,9 @@ async def end_session(db: AsyncSession, session_id: uuid.UUID) -> None:
     await execute_dml(db, delete(CrewSession).where(CrewSession.id == session_id))
 
 
-def touch(member: Member, response: Response, cookie: str | None) -> None:
+async def touch(db: AsyncSession, member: Member, response: Response, cookie: str | None) -> None:
     """Start the session's lifetime again, at most once a day."""
     now = datetime.now(UTC)
     if cookie and member.session.expires_at - now < SESSION_TTL - timedelta(days=1):
-        member.session.expires_at = now + SESSION_TTL
+        await _update_session(db, member, expires_at=now + SESSION_TTL)
         _set_cookie(response, cookie)
