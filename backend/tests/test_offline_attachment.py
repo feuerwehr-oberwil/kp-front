@@ -194,6 +194,18 @@ async def test_original_becomes_one_verlauf_row_with_a_pdf_and_a_zip(client, edi
     assert (await client.post(f"/api/incidents/{target.id}/journal", json={"entries": [patch]})).status_code == 422
 
 
+async def test_a_title_the_database_cannot_store_is_filed_without_the_character(client, editor, db_session, rendered):
+    await _login(client, editor)
+    target = await _alarm(db_session)
+    body = _original(editor, source={"title": "Brand\x00 \ud83dDachstock"})
+    r = await _file(client, target.id, body, JPEG)
+    assert r.status_code == 201, r.text
+    [row] = await _beilagen(client, target.id)
+    assert row["text"] == "Original des offline erfassten Einsatzes «Brand Dachstock» als Beilage gesichert"
+    kept = zipfile.ZipFile(io.BytesIO((await client.get(row["files"][1]["url"])).content))
+    assert any(json.dumps(body["source"]["title"])[1:-1].encode() in kept.read(name) for name in kept.namelist())
+
+
 async def test_the_same_original_again_gets_the_first_answer(client, editor, db_session, rendered, isolated_storage):
     await _login(client, editor)
     target = await _alarm(db_session)

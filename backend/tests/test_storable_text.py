@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.models import DeploymentConfig, Incident
 from app.schemas import _storable
+from app.workspace_changes import check_of, text_of
 
 BAD = "Rauch\x00 im \ud83dKeller 🔥"
 CLEAN = "Rauch im Keller 🔥"
@@ -75,11 +76,15 @@ async def test_a_workspace_save_is_stored(client, inc, route, body):
 
 
 async def test_a_save_as_changes_asks_for_the_whole_blob(client, inc):
-    """Its check covers the text as the device has it, so it cannot fit: the device's second form
+    """Its check covers the text as the device has it, so it no longer fits: the device's second form
     (the whole blob) goes through, and nothing answers 500."""
-    body = {"changes": [["=", ["note"], BAD]], "check": "00000000-0", "base_rev": 0}
+    workspace = {"note": "Rauch\x00 im Keller"}
+    check = check_of(text_of(workspace))
+    body = {"changes": [["=", ["note"], workspace["note"]]], "check": check, "base_rev": 0}
     r = await _send(client, "PUT", f"{inc}/workspace/changes", body)
     assert (r.status_code, r.json()["detail"]["code"]) == (422, "workspace_changes_mismatch")
+    r = await _send(client, "PUT", f"{inc}/workspace", {"workspace": workspace, "base_rev": 0})
+    assert (r.status_code, r.json()["workspace"]["note"]) == (200, "Rauch im Keller"), r.text
 
 
 async def test_the_title_and_a_new_einsatz(client, inc):

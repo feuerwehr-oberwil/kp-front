@@ -429,7 +429,8 @@ it: the transport (`lib/api/workspace`) hands the engine the blob a download giv
   `backend/tests/fixtures/workspace_changes.json`. What they would write differently (a key order
   outside the BMP, a number from 1e21 up) costs a download, never an entry.
 - **A text with a zero byte or half an emoji** is stored without the character
-  (`app/storable_body`, on every JSON body of the Einsatz, journal, event and poster routes). The
+  (`app/storable_body`, on every UTF-8 JSON body of the Einsatz, journal, event and poster routes, and in
+  the title of a filed offline original). The
   check of the changes covers the text as the device has it, so that save goes whole. The device
   keeps its own text until it reads the server's. ⚠️ If it edits the same field again before that,
   and another device saved in between, the merge reports a divergence that nobody made (its own

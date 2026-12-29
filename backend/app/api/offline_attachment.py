@@ -34,7 +34,7 @@ from typing import Any, Literal, NamedTuple
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
@@ -48,7 +48,7 @@ from ..geocode import geocode
 from ..incident_duplicates import already_filed, filed_original, match_views, open_matches
 from ..models import Incident, Media
 from ..report.schema import KrokiIn
-from ..schemas import IncidentCreate
+from ..schemas import IncidentCreate, _storable
 from . import media
 from .journal import append_rows
 
@@ -103,6 +103,12 @@ class OfflineOriginal(BaseModel):
     media: list[_MediaItem]
     lines: list[_DisplayRow]
     kroki: KrokiIn | None = None
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _storable_source(cls, v: Any) -> Any:
+        """Its title goes into the Verlauf, so it loses what the database cannot store."""
+        return _storable(v)
 
 
 class OfflineAttachmentOut(BaseModel):
