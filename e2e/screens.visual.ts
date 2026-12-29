@@ -9,7 +9,7 @@ import type { VehicleInventory } from '../src/lib/inventory'
 import type { ReportMeta } from '../src/lib/workspace'
 import type { AttendanceEntry, MittelEntry } from '../src/types'
 import { seedIncident, signIn, waitForWorkspace } from './perf/harness'
-import { crewAlarm, crewMe, onPhone, openCrew, type CrewStation } from './visual/crew'
+import { crewAlarm, crewMe, FOR_OFFICERS, onPhone, openCrew, type CrewStation } from './visual/crew'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -258,7 +258,7 @@ const CREW_STATES: { name: string; path?: string; station?: CrewStation; then?: 
   { name: 'crew-alarm-day-phone', station: { theme: 'day', alarms: [crewAlarm()] } },
   // the names of who comes are an officer's; the crew sees counts and a larger map
   { name: 'crew-coming-phone', station: { alarms: [crewAlarm()] }, then: tap(/Ich komme in/) },
-  { name: 'crew-coming-officer-phone', station: { me: crewMe({ officer: true }), alarms: [crewAlarm({ coming: NAMES })] }, then: tap(/Ich komme in/) },
+  { name: 'crew-coming-officer-phone', station: { me: crewMe({ officer: true }), alarms: [crewAlarm({ coming: NAMES.slice(0, 5), counts: { coming: 5, not_coming: 2, open: 15 }, ...FOR_OFFICERS })] }, then: tap(/Ich komme in/) },
   { name: 'crew-away-phone', then: tap('Abwesend …') },
   { name: 'crew-setup-phone', path: '/crew#einladung-einladung-einladung', station: { signedOut: true, phone: { state: { checks: { notifications: false, loud: false, battery: false, location: false } } } }, then: tap('Anmelden') },
   { name: 'crew-settings-phone', then: tap('Einstellungen') },

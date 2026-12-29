@@ -70,7 +70,7 @@ export function AlarmScreen({ alarm, other, onOther, onBack, onAnswer }: {
             {names.map((name, i) => <ListRow key={`${name}${i}`} className={s.comes} lead={<Icon id="check" />} title={name} />)}
           </ListCard>
         )}
-        {open && !ask && !alarm.test && state.me?.officer && <AlarmGroups called={alarm.groups} />}
+        {open && !ask && !alarm.test && alarm.alarmGroups && alarm.alarmGroups.length > 0 && <AlarmGroups groups={alarm.alarmGroups} next={alarm.nextGroup} />}
       </div>
       <footer className={s.alarmFoot}>
         {!alarm.test && comes && <p className={s.counts} role="status"><strong>{comes}</strong> {rest}</p>}

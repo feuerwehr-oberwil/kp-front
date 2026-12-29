@@ -1,7 +1,7 @@
 // One alarm out of its two sources: what the phone received (there at once, without the station) and
 // what the station says (who comes, and what another phone of this member answered).
 import type { CrewAnswer, CrewPhoneAlarm } from '../lib/native/crewPhone'
-import type { ServerAlarm } from './api'
+import type { AlarmGroup, ServerAlarm } from './api'
 
 /** An answer given in a browser that the station has not taken yet. The phone app has a queue of its own. */
 export interface PendingAnswer { alarmId: string; answer: CrewAnswer; at: string }
@@ -24,6 +24,10 @@ export interface CrewAlarm {
   counts: ServerAlarm['counts'] | null
   /** names, for an officer only */
   coming: string[] | null
+  /** for an officer only */
+  alarmGroups: AlarmGroup[] | null
+  /** key of the group to call next: a hint by the station's own rule, null = none */
+  nextGroup: string | null
 }
 
 /** As long as the station waits for an answer when nobody ends the alarm (docs/crew.md). */
@@ -53,6 +57,8 @@ export function mergeAlarms(server: readonly ServerAlarm[], phone: readonly Crew
       unsent: !!kept,
       counts: s?.counts ?? null,
       coming: s?.coming ?? null,
+      alarmGroups: s?.alarm_groups ?? null,
+      nextGroup: s?.next_group ?? null,
     }
   }
   const ids = new Set([...server, ...phone].map((a) => a.id))
