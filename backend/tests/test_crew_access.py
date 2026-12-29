@@ -9,10 +9,10 @@ from sqlalchemy import select
 from app.auth.cookies import ACCESS_COOKIE, ADMIN_COOKIE, REFRESH_COOKIE
 from app.auth.incident_link import LINK_COOKIE
 from app.crew import people
-from app.crew.auth import CREW_COOKIE, invite_limiter, mint_invite
+from app.crew.auth import CREW_COOKIE, hash_secret, invite_limiter, mint_invite
 from app.crew.models import CrewDevice, CrewInvite, CrewSession
 from tests.conftest import _make_user
-from tests.crew_support import bearer, device, person, phone, set_key, sign_in, switch_on
+from tests.crew_support import bearer, device, invitation, person, phone, set_key, sign_in, switch_on
 from tests.ov_support import login
 from tests.test_route_auth import PUBLIC, _mounted
 
@@ -71,7 +71,7 @@ async def test_member_routes_refuse_an_operator_and_operator_routes_a_member(cli
     for method, path, body in (
         ("GET", "/api/crew/members", None),
         ("PUT", f"/api/crew/members/{who.id}", {"rings": True}),
-        ("POST", "/api/crew/invites", {"person_id": str(who.id)}),
+        ("POST", "/api/crew/invites", invitation(who)),
         ("GET", "/api/crew/sync", None),
         ("POST", "/api/crew/sync", {}),
         ("GET", "/api/crew/sender/directory", None),
@@ -104,7 +104,7 @@ async def test_one_invitation_works_once(client, db_session, editor):
     await switch_on(db_session)
     who = await person(db_session, "Muster Anna", "1")
     await login(client, editor)
-    [made] = (await client.post("/api/crew/invites", json={"person_id": str(who.id)})).json()
+    [made] = (await client.post("/api/crew/invites", json=invitation(who))).json()
     assert made["name"] == "Muster Anna" and made["mail"] == "off"
     secret = made["url"].split("/crew#")[1]
     stored = (await db_session.execute(select(CrewInvite))).scalar_one()
@@ -124,7 +124,7 @@ async def test_an_old_and_a_replaced_invitation_are_refused(client, db_session):
     who = await person(db_session, "Muster Anna", "1")
     replaced = (await mint_invite(db_session, who.id)).secret
     late = (await mint_invite(db_session, who.id)).secret
-    row = (await db_session.execute(select(CrewInvite))).scalar_one()
+    row = (await db_session.execute(select(CrewInvite).where(CrewInvite.token_hash == hash_secret(late)))).scalar_one()
     row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db_session.commit()
     for secret in (replaced, late, "x" * 43):

@@ -20,7 +20,7 @@ from ..database import dialect_insert, get_db
 from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import agenda, alarms, availability, devices, mail, messages, people, snapshots
+from . import agenda, alarms, auth, availability, devices, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
     Admin,
@@ -28,7 +28,6 @@ from .auth import (
     Operator,
     Sender,
     end_session,
-    mint_invite,
     redeem,
     require_enabled,
     touch,
@@ -195,7 +194,7 @@ async def end_one_phone(person_id: uuid.UUID, device_id: DeviceId, _op: Operator
 @router.post("/invites", response_model=list[InviteOut])
 async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
     """Make personal links, and mail them where the station has a mail service (crew/mail). The
-    operator gets each link too, for the QR code."""
+    operator gets each link too, for the QR code. Who has an open link keeps it."""
     if body.person_id is not None:
         who = [await _person_on_roster(db, body.person_id)]
     else:
@@ -205,7 +204,8 @@ async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
                 await db.execute(
                     select(Personnel)
                     .where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
-                    .order_by(Personnel.display_name)
+                    # the same order for everybody: two operators at once wait, and do not block each other
+                    .order_by(Personnel.display_name, Personnel.id)
                 )
             ).scalars()
         )
@@ -214,16 +214,19 @@ async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
     out: list[InviteOut] = []
     mails: dict[uuid.UUID, mail.Mail] = {}
     for person in who:
-        made = await mint_invite(db, person.id)
+        made = await auth.invite(db, person.id, body.operation_id, body.replaces)
         # After the «#», so that the secret reaches no server log on the way.
-        url = f"{settings.public_url.strip().rstrip('/')}/crew#{made.secret}"
-        if address := addresses.get(person.id):
+        url = f"{settings.public_url.strip().rstrip('/')}/crew#{made.secret}" if made.secret else None
+        # Again with the same reference for the same link: the mail service sends it once.
+        if url and (address := addresses.get(person.id)):
             mails[person.id] = mail.Mail(f"invite:{made.id}", address, person.display_name, url, made.expires_at)
         out.append(
             InviteOut(
                 person_id=person.id,
                 name=person.display_name,
-                mail="no_address" if mail_way else "off",
+                invite_id=made.id,
+                state=made.state,
+                mail=None if url is None else "no_address" if mail_way else "off",
                 url=url,
                 expires_at=made.expires_at,
             )

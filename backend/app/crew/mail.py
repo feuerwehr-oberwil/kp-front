@@ -36,11 +36,11 @@ class Mail(NamedTuple):
 
 
 def available() -> bool:
-    """https only, also in the own network. Without ``public_url`` a link leads nowhere."""
+    """https only, also in the own network, for the service and for the link in the mail."""
     return bool(
         credential("crew_mail_url").startswith("https://")
         and credential("crew_mail_key")
-        and settings.public_url.strip()
+        and settings.public_url.strip().startswith("https://")
     )
 
 

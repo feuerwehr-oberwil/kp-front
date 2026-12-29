@@ -2,7 +2,7 @@
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Select, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import execute_dml
 from ..models import Personnel
 from . import snapshots
-from .models import PERSONAL_SECRETS, CrewDevice, CrewSession
+from .models import PERSONAL_SECRETS, CrewDevice, CrewInvite, CrewSession
 
 #: The group whose members may write messages.
 OFFICERS_KEY = "officers"
@@ -101,6 +101,11 @@ async def clean_up(db: AsyncSession) -> None:
         delete(CrewSession)
         .where(CrewSession.expires_at <= datetime.now(UTC))
         .execution_options(synchronize_session=False),
+    )
+    # A while longer than they work: a click sent again finds its own link.
+    old = datetime.now(UTC) - timedelta(days=30)
+    await execute_dml(
+        db, delete(CrewInvite).where(CrewInvite.expires_at < old).execution_options(synchronize_session=False)
     )
     left = select(Personnel.id).where(Personnel.is_active.is_(False)).scalar_subquery()
     for table in (CrewSession, *PERSONAL_SECRETS):

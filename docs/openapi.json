@@ -17793,7 +17793,7 @@
           "crew"
         ],
         "summary": "Invite",
-        "description": "Make personal links, and mail them where the station has a mail service (crew/mail). The\noperator gets each link too, for the QR code.",
+        "description": "Make personal links, and mail them where the station has a mail service (crew/mail). The\noperator gets each link too, for the QR code. Who has an open link keeps it.",
         "operationId": "invite_api_crew_invites_post",
         "parameters": [
           {
@@ -26136,6 +26136,11 @@
       },
       "InviteIn": {
         "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -26152,9 +26157,24 @@
             "type": "boolean",
             "title": "All Without Phone",
             "default": false
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
           }
         },
         "type": "object",
+        "required": [
+          "operation_id"
+        ],
         "title": "InviteIn",
         "description": "One person, or everybody who has no phone yet."
       },
@@ -26169,18 +26189,46 @@
             "type": "string",
             "title": "Name"
           },
-          "mail": {
+          "invite_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invite Id"
+          },
+          "state": {
             "type": "string",
             "enum": [
-              "sent",
-              "no_address",
-              "not_sent",
-              "off"
+              "new",
+              "open",
+              "used"
+            ],
+            "title": "State"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sent",
+                  "no_address",
+                  "not_sent",
+                  "off"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Mail"
           },
           "url": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Url"
           },
           "expires_at": {
@@ -26193,6 +26241,8 @@
         "required": [
           "person_id",
           "name",
+          "invite_id",
+          "state",
           "mail",
           "url",
           "expires_at"

@@ -5050,7 +5050,7 @@ export interface paths {
         /**
          * Invite
          * @description Make personal links, and mail them where the station has a mail service (crew/mail). The
-         *     operator gets each link too, for the QR code.
+         *     operator gets each link too, for the QR code. Who has an open link keeps it.
          */
         post: operations["invite_api_crew_invites_post"];
         delete?: never;
@@ -8113,6 +8113,11 @@ export interface components {
          * @description One person, or everybody who has no phone yet.
          */
         InviteIn: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
             /** Person Id */
             person_id?: string | null;
             /**
@@ -8120,6 +8125,8 @@ export interface components {
              * @default false
              */
             all_without_phone?: boolean;
+            /** Replaces */
+            replaces?: string | null;
         };
         /** InviteOut */
         InviteOut: {
@@ -8131,12 +8138,19 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Mail
+             * Invite Id
+             * Format: uuid
+             */
+            invite_id: string;
+            /**
+             * State
              * @enum {string}
              */
-            mail: "sent" | "no_address" | "not_sent" | "off";
+            state: "new" | "open" | "used";
+            /** Mail */
+            mail: ("sent" | "no_address" | "not_sent" | "off") | null;
             /** Url */
-            url: string;
+            url: string | null;
             /**
              * Expires At
              * Format: date-time

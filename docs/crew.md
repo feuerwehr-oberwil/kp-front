@@ -38,9 +38,19 @@ Rules that must hold:
 ## Sign-in
 
 `POST /api/crew/invites` makes a personal link `<PUBLIC_URL>/crew#<secret>` for one person, or for
-everybody without a phone. It works once and for 14 days; a new link replaces an unused older one.
-The secret stands after the `#`, so it reaches no server log on the way. The operator shows the link
-as a QR code or passes it on.
+everybody without a phone. It works once and for 14 days. The secret stands after the `#`, so it
+reaches no server log on the way. The operator shows the link as a QR code or passes it on.
+
+- `operation_id` (a UUID, required): the page makes one per click. The same one again gives the same
+  link and the same mail.
+- A person has one open link. Whoever asks next, also a second operator, gets that one.
+- `replaces: <invite_id>`, only with `person_id`, is the action «Neuer Link»: it ends that link and
+  makes a new one. When it is no longer the open one, the open one is the answer.
+
+The answer per person: `invite_id`, `state`, `url`, `mail`, `expires_at`. `state` is `new` (made by this
+click), `open` (they had one that still works) or `used` (made by this click, and they are signed in with
+it; then `url` and `mail` are null). The secret is made from the server's `SECRET_KEY` and the
+`invite_id`, and only its hash is stored. After a change of that key the next click makes a new link.
 
 `POST /api/crew/session {invite}` exchanges it for the session. ⚠️ The page asks for a tap before it
 does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
@@ -48,8 +58,8 @@ does that: a mail scanner that opens the link must not use it up. The session la
 
 ### Invitations by e-mail
 
-KP Front sends no mail itself. With `CREW_MAIL_URL` and `CREW_MAIL_KEY` it hands each invitation to a
-service of the station, for the address in the `contacts` file:
+KP Front sends no mail itself. With `CREW_MAIL_URL` and `CREW_MAIL_KEY`, and a `PUBLIC_URL` that starts
+with `https://`, it hands each invitation to a service of the station, for the address in the `contacts` file:
 
 `POST <CREW_MAIL_URL>`, `Authorization: Bearer <CREW_MAIL_KEY>`,
 `{external_ref, to, name, link, expires_at}`
@@ -61,7 +71,7 @@ service of the station, for the address in the `contacts` file:
 - ⚠️ `link` signs the person in. The service keeps `to` and `link` out of its logs.
 
 `POST /api/crew/invites` answers per person `mail`: `sent`, `no_address`, `not_sent`, or `off` without a
-mail service. It always returns the link too, for the QR code. One call waits 45 seconds at most; what is
+mail service. It returns the link too, for the QR code. One call waits 45 seconds at most; what is
 not taken over by then is `not_sent`.
 
 ## Phones

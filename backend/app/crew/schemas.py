@@ -84,23 +84,33 @@ class GroupOut(BaseModel):
 class InviteIn(BaseModel):
     """One person, or everybody who has no phone yet."""
 
+    #: made by the page for one click; the same one again changes nothing
+    operation_id: uuid.UUID
     person_id: uuid.UUID | None = None
     all_without_phone: bool = False
+    #: «Neuer Link»: the ``invite_id`` that a new link shall end
+    replaces: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def _one(self) -> "InviteIn":
         if (self.person_id is None) == (not self.all_without_phone):
             raise ValueError("give person_id or all_without_phone")
+        if self.replaces is not None and self.person_id is None:
+            raise ValueError("replaces needs person_id")
         return self
 
 
 class InviteOut(BaseModel):
     person_id: uuid.UUID
     name: str
-    #: ``sent``: the station's mail service took it. ``off``: there is no mail service.
-    mail: Literal["sent", "no_address", "not_sent", "off"]
-    #: The personal link, for the QR code or another way. Shown this once.
-    url: str
+    invite_id: uuid.UUID
+    #: ``new``: made by this click. ``open``: the person had one that still works, this is it. ``used``: made
+    #: by this click, and they are signed in with it.
+    state: Literal["new", "open", "used"]
+    #: ``sent``: the station's mail service took it. ``off``: there is no mail service. None when used.
+    mail: Literal["sent", "no_address", "not_sent", "off"] | None
+    #: the personal link, for the QR code or another way; None when used
+    url: str | None
     expires_at: datetime
 
 
