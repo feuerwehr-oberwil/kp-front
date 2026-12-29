@@ -208,7 +208,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     if (phone) {
       await askPhone()
       if (!state.phone?.waiting) return 0
-      // it sends the phone's whole queue too
+      // on Android it sends the queue too; an iPhone sends it by itself while the app is open
       await withTimeout(phone.register(), LAST_TRY_MS).catch(() => undefined)
       await askPhone()
       return state.phone?.waiting ?? 0
