@@ -74,11 +74,11 @@ export async function handoverSignatureToPrint(live: HandoverSignature | undefin
  * an edit and its hash a signature is `pending` – shown as neither valid nor «ungültig», and
  * locking nothing. Closing or reopening the Einsatz does not touch a signature:
  * only the hash decides. `cutFor` is the Einsatz of a page whose crew list is cut:
- * there the server checks (useServerScope).
+ * there the server checks (useServerScope), and `refreshCrew` reads the list again.
  */
-export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean, cutFor?: string) {
+export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean, cutFor?: string, refreshCrew?: () => void) {
   const ownHash = useHashOf(cutFor ? '' : signedPart)
-  const serverScope = useServerScope(cutFor, signedPart, SIGNATURE_ROLES.map((r) => liveSigs[r]?.id ?? '').join(' '))
+  const serverScope = useServerScope(cutFor, signedPart, SIGNATURE_ROLES.map((r) => liveSigs[r]?.id ?? '').join(' '), refreshCrew)
   const scopeHash = cutFor ? serverScope : ownHash
   const sigState = (r: SignatureRole): SignatureState | undefined => {
     const g = liveSigs[r]

@@ -186,6 +186,18 @@ describe('a Rapport link past its 90 days', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('a link that still works offers another try when only its session ran out', async () => {
+    window.history.replaceState(null, '', '/l/v-secret')
+    answers.refused = true
+    answers.next = [{ ok: true, incidentId: 'i' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.queryByText(C.invalidTitle)).toBeNull()
+    answers.refused = false
+    fireEvent.click(screen.getByRole('button', { name: C.retry }))
+    expect(await screen.findByTestId('the-board')).toBeTruthy()
+  })
+
   it('a link that was taken back does not read as expired', async () => {
     window.history.replaceState(null, '', '/l/v-secret')
     answers.refused = true

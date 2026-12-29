@@ -3618,7 +3618,7 @@ function IncidentWorkspaceView({
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
         confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, handoverSignatures,
         canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow, loginName: user?.display_name,
-        crewIsCut: user?.link_kind === 'view',
+        refreshCutCrew: user?.link_kind === 'view' ? () => void reloadPersonnel() : undefined,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
         // the same sessions take the receiver's signature of the handover, by the same rule

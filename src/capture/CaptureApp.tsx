@@ -113,7 +113,7 @@ const loadError = (e: unknown): LoadError => {
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
  *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
-function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
+function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLost, onBack }: {
   token: string
   incident: IncidentMeta
   ws: Workspace | null
@@ -121,6 +121,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   setWs: (workspace: Workspace) => void
   roster: CapturePerson[]
   skewLine: ReactNode
+  /** the entries of this Einsatz that did not arrive; the page keeps them, also after this form is gone */
+  lost: string[]
+  addLost: (lines: string[]) => void
   onBack: () => void
 }) {
   const C = appConfig.copy.capture
@@ -141,8 +144,6 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   /** the server no longer reaches this Einsatz from the poster: the form gives way to a notice with
    *  every entry that did not arrive (`lost`), so none is lost without a word */
   const [gone, setGone] = useState(false)
-  const [lost, setLost] = useState<string[]>([])
-  const addLost = (lines: string[]) => setLost((old) => [...old, ...lines.filter((l) => !old.includes(l))])
   /** true when `e` says so – with the entry that hit it, and those that failed before it */
   const noteGone = (e: unknown, action?: CaptureAction): boolean => {
     const cause = e instanceof UnconfirmedSave ? e.cause : e
@@ -964,6 +965,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
 }
 
 /** The poster page (/e/<token>): the list of Einsätze, then the form of the one picked. */
+interface LostEntry { incident: IncidentMeta; text: string }
+
 export default function CaptureApp() {
   const C = appConfig.copy.capture
   // the shared stylesheet locks body scroll for the map app; this page is a plain
@@ -982,6 +985,8 @@ export default function CaptureApp() {
   // workspace fetch after picking an Einsatz — splash instead of a frozen picker
   const [opening, setOpening] = useState(false)
   // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
+  /** entries the server did not take because their Einsatz left the poster – shown until «Erledigt» */
+  const [lost, setLost] = useState<LostEntry[]>([])
   const [skewMin, setSkewMin] = useState<number | null>(null)
 
   /** the list on screen was read while the tab was visible – only such a list may auto-open */
@@ -1148,12 +1153,12 @@ export default function CaptureApp() {
           return incidents.length > 1 ? <ListGroup key={label} label={label}>{rows}</ListGroup> : <ListCard key={label}>{rows}</ListCard>
         })}
         {incidents.length > 0 && <p className="cv-hint cv-list-hint">{listHint}</p>}
-        {stranded.length > 0 && (
+        {stranded.length + lost.length > 0 && (
           <div className="cv-card">
-            <LostEntries lines={stranded.map((d) => draftLine(d.field, d.text))} />
+            <LostEntries lines={[...lost.map((l) => `${l.incident.title}: ${l.text}`), ...stranded.map((d) => draftLine(d.field, d.text))]} />
             <Button onClick={() => {
               for (const d of stranded) clearDraft(sessionStorage, d.incidentId, d.field)
-              setIncidents([...incidents]) // read the drafts again
+              setLost([]) // …which also reads the drafts again
             }}>{C.lostDone}</Button>
           </div>
         )}
@@ -1165,6 +1170,12 @@ export default function CaptureApp() {
   return (
     <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} ws={opened.workspace}
       setWs={(workspace) => setOpened((now) => now?.incident.id === opened.incident.id ? { ...now, workspace } : now)}
-      roster={roster} skewLine={skewLine} onBack={() => setOpened(null)} />
+      roster={roster} skewLine={skewLine}
+      lost={lost.flatMap((l) => l.incident.id === opened.incident.id ? [l.text] : [])}
+      addLost={(lines) => setLost((old) => [
+        ...old,
+        ...lines.filter((text) => !old.some((l) => l.incident.id === opened.incident.id && l.text === text)).map((text) => ({ incident: opened.incident, text })),
+      ])}
+      onBack={() => setOpened(null)} />
   )
 }

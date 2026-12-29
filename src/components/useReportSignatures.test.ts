@@ -90,9 +90,11 @@ describe('useSignatureLock on a page whose crew list is cut', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       apiPost.mockRejectedValueOnce(new ApiError(409, 'behind')).mockResolvedValue({ scope: live.el.scope })
-      const { result } = open()
+      const refresh = vi.fn()
+      const { result } = renderHook(() => useSignatureLock(live, 'cut part', true, 'inc-1', refresh))
       await vi.advanceTimersByTimeAsync(9_000)
       expect(result.current.sigState('el')).toBe('pending')
+      expect(refresh).toHaveBeenCalledOnce() // the crew list was older than the record
       await vi.advanceTimersByTimeAsync(1_500)
       await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
     } finally { vi.useRealTimers() }

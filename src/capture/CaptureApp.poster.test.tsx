@@ -184,8 +184,11 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(screen.getByText(C.lostHead)).toBeTruthy()
     expect((await screen.findByRole('listitem')).textContent).toContain(name)
     expect(screen.queryByText(C.retry)).toBeNull()
+    // a tap on «Zur Liste» is no receipt: the list keeps the entry, with its Einsatz, until «Erledigt»
     fireEvent.click(screen.getByRole('button', { name: C.goneBack }))
-    expect(await screen.findByText('Wasser im Keller')).toBeTruthy()
+    expect((await screen.findByText(new RegExp(`^Wasser im Keller: .*${name}`))).tagName).toBe('LI')
+    fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
+    expect(screen.queryByText(C.lostHead)).toBeNull()
   })
 
   it('a text the phone kept for an Einsatz no longer listed is shown until somebody says «Erledigt»', async () => {

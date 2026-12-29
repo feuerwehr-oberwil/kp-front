@@ -270,7 +270,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 
 export function ReportPreflight({
   incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, crewIsCut = false, handoverSignatures, onSignHandover,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, refreshCutCrew, handoverSignatures, onSignHandover,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -392,8 +392,9 @@ export function ReportPreflight({
   saveNow?: () => Promise<void>
   /** the Anzeigename of this session's login: the printed Kroki names it, with this device's name */
   loginName?: string
-  /** this page holds only the people with a record, so the server checks the signatures */
-  crewIsCut?: boolean
+  /** only where the page holds just the people with a record (a Rapport link): the server checks the
+   *  signatures there, and this reads the list again */
+  refreshCutCrew?: () => void
 }) {
   const closedAt = closeTimeOf(incident)
   // ⚠️ `canEditIn` is «this session keeps this Rapport». On a closed Einsatz that is no longer
@@ -833,7 +834,7 @@ export function ReportPreflight({
   // itself, doSign). useSignatureLock hashes it whenever it changes.
   const hasSigs = SIGNATURE_ROLES.some((r) => liveSigs[r])
   const signedPart = hasSigs ? signedPartOf(pdfArgs(buildDraft())) : ''
-  const { sigState, anyValid, signedLock } = useSignatureLock(liveSigs, signedPart, closed, crewIsCut ? incident.id : undefined)
+  const { sigState, anyValid, signedLock } = useSignatureLock(liveSigs, signedPart, closed, refreshCutCrew && incident.id, refreshCutCrew)
   const canRecord = canEditIn && !signedLock
   /** the signatures for the paper of `draft`, checked against exactly what that paper prints */
   const signaturesFor = (draft: ReportDraft) => signaturesToPrint(liveSigs, signedPartOf(pdfArgs(draft)))
