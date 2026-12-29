@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Button } from '../components/Button'
 import { crewText } from '../config/copy/crew'
+import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import type { CrewCheck } from '../lib/native/crewPhone'
@@ -32,12 +33,16 @@ export function Setup({ onDone }: { onDone: () => void }) {
   }
   return (
     <main className={s.door}>
+      <div className={s.progress} role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={at + 1} aria-valuetext={fillTemplate(C.setup.step, { n: at + 1, total })}>
+        {Array.from({ length: total }, (_, i) => <i key={i} className={cx(i <= at && s.past)} />)}
+      </div>
       <p className="eyebrow">{fillTemplate(C.setup.step, { n: at + 1, total })}</p>
+      <div className={s.hero}><span><Icon id={step?.icon ?? 'bell'} /></span></div>
       {step ? (
         <>
-          <span className={s.bigIcon}><Icon id={step.icon} /></span>
           <h1 className={s.pageTitle}>{C.setup.steps[step.id].title}</h1>
           <p className={s.lead}>{C.setup.steps[step.id].text}</p>
+          <p className={s.why}>{C.setup.steps[step.id].why}</p>
           <div className={s.foot}>
             <Button variant="primary" size="lg" block onClick={() => void allow(step.id)}>{C.setup.allow}</Button>
             <Button size="lg" block onClick={() => setAt(at + 1)}>{C.setup.later}</Button>
@@ -45,8 +50,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <>
-          <span className={s.bigIcon}><Icon id="bell" /></span>
           <h1 className={s.pageTitle}>{C.test.title}</h1>
+          <p className={s.why}>{C.test.why}</p>
           <TestAlarm phone={state.phone} />
           <div className={s.foot}><Button size="lg" block onClick={onDone}>{C.setup.done}</Button></div>
         </>
