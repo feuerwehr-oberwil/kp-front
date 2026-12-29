@@ -5333,6 +5333,8 @@ export interface components {
             mode?: ("off" | "shadow" | "live") | null;
             /** Problem */
             problem?: ("unreachable" | "key" | "wrong_server" | "insecure" | "refused") | null;
+            /** Missing Rights */
+            missing_rights?: ("read" | "names" | "dispatch")[] | null;
             /** Groups */
             groups?: components["schemas"]["Group"][];
         };

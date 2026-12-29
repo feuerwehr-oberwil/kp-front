@@ -140,8 +140,10 @@ class Dispatched(BaseModel):
     repeated: bool = False
 
 
-class _State(BaseModel):
+class State(BaseModel):
     mode: Mode
+    #: what the key may do; None = this server does not tell
+    rights: list[str] | None = None
 
 
 def configured() -> bool:
@@ -200,9 +202,9 @@ async def _call(method: str, path: str, *, json: dict | None = None, seconds: fl
     return body
 
 
-async def mode() -> Mode:
+async def state() -> State:
     try:
-        return _State.model_validate(await _call("GET", "/state")).mode
+        return State.model_validate(await _call("GET", "/state"))
     except ValidationError:
         raise AlarmServerError("wrong_server") from None
     except AlarmServerError as e:

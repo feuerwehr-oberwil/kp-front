@@ -1,6 +1,6 @@
 // «Mannschaft alarmieren» (docs/alarm-server.md · «Alarm by hand»): an editor rings groups of the alarm
 // server or people of the own Mannschaft, then reads who comes. It opens no Einsatz.
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Button } from '../Button'
 import { Chip } from '../Chip'
 import { ListCard, ListGroup, ListRow } from '../ListRow'
@@ -18,7 +18,7 @@ import { matchesAnyQuery, searchQuery } from '../../lib/search'
 import { confirmDialog } from '../../lib/ui'
 import { useFetched } from '../../lib/useFetched'
 import { useResumingPoll } from '../../lib/useResumingPoll'
-import { otherMode, outcomeKey, sendOrder, type Mode, type Order, type OrderText } from './ring'
+import { modeOf, otherMode, outcomeKey, sendOrder, type Mode, type Order, type OrderText } from './ring'
 import s from './Ring.module.css'
 
 const HITS = 5
@@ -49,6 +49,8 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** An order of this sheet had no answer: no later refusal may read as «nothing went out». */
+  const uncertain = useRef(false)
   /** learned from a refused order; newer than what the server said at first */
   const [present, setPresent] = useState<Mode | null>(null)
   const C = ringText()
@@ -102,7 +104,13 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
         const other = otherMode(e)
         if (!other) {
           const status = e instanceof ApiError ? e.status : 0
-          return setError(status === 0 || status >= 500 ? C.lost : [C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
+          if (status === 0 || status >= 500) {
+            uncertain.current = true
+            const seen = modeOf(e)
+            if (seen) setPresent(seen)
+            return setError(C.lost)
+          }
+          return setError([uncertain.current ? C.lost : C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
         }
         setPresent(other)
         now = other

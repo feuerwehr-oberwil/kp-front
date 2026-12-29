@@ -62,6 +62,17 @@ describe('one row per job', () => {
     expect(within(row(title)).getByText(C.alarmServer.key)).toBeTruthy()
   })
 
+  it('says «in Ordnung» only when the key may do all that this app needs', async () => {
+    const title = C.plain.alarmServer.title
+    for (const [missing_rights, says] of [[['dispatch'], C.alarmServer.right.dispatch], [[], C.fine], [null, C.connected]] as const) {
+      alarmServer = { configured: true, mode: 'live', problem: null, missing_rights, groups: [] }
+      await open(['alarm_server_url', 'alarm_server_key'])
+      expect(within(row(title)).getByText(says)).toBeTruthy()
+      if (missing_rights?.length !== 0) expect(within(row(title)).queryByText(C.fine)).toBeNull()
+      cleanup()
+    }
+  })
+
   it('opens the job a link names', async () => {
     await open([], [], '#ortung')
     expect(screen.getByLabelText('traccar_url')).toBeTruthy()

@@ -66,6 +66,7 @@ class Fake:
 
     def __init__(self) -> None:
         self.mode = "live"
+        self.rights: list[str] | None = None
         self.alarms: dict[str, dict] = {}
         self.orders: list[dict] = []
         self.unknown: list[dict] = []
@@ -78,7 +79,7 @@ class Fake:
             return refusal(401, "key_wrong")
         path = request.url.path.removeprefix("/api/station")
         if path == "/state":
-            return httpx.Response(200, json={"mode": self.mode})
+            return httpx.Response(200, json={"mode": self.mode} | ({"rights": self.rights} if self.rights else {}))
         if path == "/groups":
             return httpx.Response(
                 200, json=[{"key": "g1", "name": "Gruppe 1", "short": None, "kind": "alarm", "people": 9}]
@@ -371,13 +372,26 @@ async def test_a_trial_run_or_a_refusal_does_not_hold_the_reference(client, serv
     assert (await ring(client)).json()["repeated"] is False
 
 
-async def test_a_refusal_after_a_lost_answer_leaves_the_order_open(client, server, incident, db_session):
+@pytest.mark.parametrize("answer", [refusal(503, "not_sent"), refusal(409, "crew_sender_mode", mode="off"), None])
+async def test_a_refusal_after_a_lost_answer_does_not_say_that_nothing_went_out(
+    client, server, incident, db_session, answer
+):
     server.dispatch = lambda order: httpx.Response(504)
     await ring(client)
     ref = await db_session.scalar(select(AlarmOrderRef.ref))
-    server.dispatch = lambda order: refusal(503, "not_sent")
-    await ring(client)
+    server.dispatch, server.down = lambda order: answer, answer is None
+    r = await ring(client)
+    assert (r.status_code, r.json()["detail"]["code"]) == (502, "alarm_no_answer")
     assert await db_session.scalar(select(AlarmOrderRef.ref)) == ref
+
+
+@pytest.mark.parametrize(
+    ("rights", "missing"),
+    [(["read", "names"], ["dispatch"]), (["read", "names", "dispatch", "messages"], []), (None, None)],
+)
+async def test_the_connection_check_names_the_rights_that_the_key_lacks(client, server, incident, rights, missing):
+    server.rights = rights
+    assert (await client.get("/api/alarm-server")).json()["missing_rights"] == missing
 
 
 @pytest.mark.parametrize("url", ["http://alarm.example.ch", "http://10.0.0.5:8000", "http://localhost.example.ch"])
@@ -410,6 +424,7 @@ async def test_without_address_and_key_nothing_is_asked(client, incident, monkey
         "configured": False,
         "mode": None,
         "problem": None,
+        "missing_rights": None,
         "groups": [],
     }
     assert "source" not in await read(client, incident[0])

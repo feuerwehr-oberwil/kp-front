@@ -18270,6 +18270,25 @@
             ],
             "title": "Problem"
           },
+          "missing_rights": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "names",
+                    "dispatch"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Rights"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/Group"

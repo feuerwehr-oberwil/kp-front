@@ -6,7 +6,7 @@ are (`GET /api/divera/responses/{incident_id}`)."""
 import logging
 import uuid
 from collections.abc import Awaitable
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, FiniteFloat, model_validator
@@ -28,11 +28,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/alarm-server", tags=["alarm-server"])
 
 
+#: read the answers, see the names, ring
+Right = Literal["read", "names", "dispatch"]
+
+
 class AlarmServerState(BaseModel):
     configured: bool
     #: None = not known (``problem`` says why). ``shadow`` and ``off``: no phone rings
     mode: alarm_server.Mode | None = None
     problem: alarm_server.Problem | None = None
+    #: What this app needs and the key may not do. None = not known
+    missing_rights: list[Right] | None = None
     #: The groups an alarm can go to
     groups: list[alarm_server.Group] = Field(default_factory=list)
 
@@ -93,7 +99,11 @@ async def state(_user: EditorOrAdmin, db: AsyncSession = Depends(get_db)) -> Ala
         return AlarmServerState(configured=False)
     await db.commit()  # nothing is pending; no connection is held while another server is asked
     try:
-        return AlarmServerState(configured=True, mode=await alarm_server.mode(), groups=await alarm_server.groups())
+        now = await alarm_server.state()
+        missing = None if now.rights is None else [r for r in get_args(Right) if r not in now.rights]
+        return AlarmServerState(
+            configured=True, mode=now.mode, missing_rights=missing, groups=await alarm_server.groups()
+        )
     except alarm_server.AlarmServerError as e:
         return AlarmServerState(configured=True, problem=e.problem)
 
@@ -110,6 +120,11 @@ _SAYS = {
 }
 
 
+def _perhaps_sent(mode: alarm_server.Mode | None = None) -> HTTPException:
+    message = "Der Alarmserver hat nicht geantwortet"
+    return HTTPException(502, {"code": "alarm_no_answer", "message": message, "mode": mode})
+
+
 def _refusal(e: alarm_server.AlarmServerError) -> HTTPException:
     """⚠️ Everything but ``alarm_no_answer`` promises that nothing went out."""
 
@@ -117,7 +132,7 @@ def _refusal(e: alarm_server.AlarmServerError) -> HTTPException:
         return HTTPException(409, {"code": code, "message": message, **more})
 
     if e.maybe_sent:
-        return HTTPException(502, {"code": "alarm_no_answer", "message": "Der Alarmserver hat nicht geantwortet"})
+        return _perhaps_sent()
     if e.problem == "unreachable":
         return says("alarm_not_reached", "Der Alarmserver ist nicht erreichbar")
     if e.problem == "insecure":
@@ -162,8 +177,9 @@ async def dispatch(order: AlarmOrder, user: CurrentEditor, db: AsyncSession = De
     except alarm_server.AlarmServerError as e:
         if e.code == "crew_other_target":  # the server has this reference: it went out
             await _note(db, alarm_orders.rang(db, ref))
-        elif not e.maybe_sent:
-            await _note(db, alarm_orders.not_sent(db, ref))
+        elif not e.maybe_sent and await _note(db, alarm_orders.not_sent(db, ref)) is not False:
+            # ⚠️ This try sent nothing, but an earlier one has no answer yet: only a confirmed order clears that.
+            raise _perhaps_sent(e.mode) from None
         raise _refusal(e) from None
 
     rings = sent.mode == "live" and bool(sent.phones)
@@ -180,14 +196,17 @@ async def dispatch(order: AlarmOrder, user: CurrentEditor, db: AsyncSession = De
     )
 
 
-async def _note(db: AsyncSession, write: Awaitable[None]) -> None:
-    """Write down how an order went. Never raises: an error here would only make somebody ring the phones again."""
+async def _note[T](db: AsyncSession, write: Awaitable[T]) -> T | None:
+    """Write down how an order went. Never raises: an error here would only make somebody ring the phones again.
+    None = it could not be written."""
     try:
-        await write
+        out = await write
         await db.commit()
+        return out
     except Exception:
         await db.rollback()
         logger.exception("How an alarm by hand went could not be written down")
+        return None
 
 
 async def _remember(

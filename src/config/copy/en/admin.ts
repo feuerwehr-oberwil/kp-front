@@ -265,7 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Folder, e.g. Einsatzpläne',
       },
       vehicles: { title: 'Vehicle tracking', none: 'No tracking', noneDetail: 'The map shows no vehicles.' },
-      alarmServer: { shadow: 'trial mode', silent: 'No phone rings.', off: 'switched off', unreachable: 'no answer', key: 'key refused', wrong_server: 'wrong address', insecure: 'not https', refused: 'no answer' },
+      alarmServer: { shadow: 'trial mode', silent: 'No phone rings.', off: 'switched off', unreachable: 'no answer', key: 'key refused', wrong_server: 'wrong address', insecure: 'not https', refused: 'no answer', rights: 'the key lacks rights', right: { read: 'read answers', names: 'see names', dispatch: 'alert' } },
       plain: {
         push: { title: 'Notifications', on: 'Push', off: 'No push', onDetail: 'Devices receive alarms and notices.', offDetail: 'Devices stay silent while the app is closed.' },
         print: { title: 'Report printing', on: 'Station printer', off: 'No printer', onDetail: 'Reports go to the printer in the fire station.', offDetail: 'Reports can be saved as PDF.' },

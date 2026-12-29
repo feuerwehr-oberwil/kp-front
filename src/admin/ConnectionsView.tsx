@@ -204,9 +204,11 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
   const alarming: Job = (() => {
     const job = plain('alarmServer', 'alarm_server_url', 'alarm_server_key')
     if (!has('alarm_server_url') || !alarmServer?.configured) return job
-    const { mode, problem } = alarmServer
+    const { mode, problem, missing_rights: missing } = alarmServer
     if (problem) return { ...job, tone: 'err', state: C.alarmServer[problem], detail: '' }
-    return mode === 'live' ? { ...job, state: C.fine } : { ...job, tone: 'warn', state: mode === 'off' ? C.alarmServer.off : C.alarmServer.shadow, detail: C.alarmServer.silent }
+    if (missing?.length) return { ...job, tone: 'warn', state: C.alarmServer.rights, detail: missing.map((r) => C.alarmServer.right[r]).join(', ') }
+    // «in Ordnung» only when the server told what the key may do
+    return mode === 'live' ? { ...job, state: missing ? C.fine : C.connected } : { ...job, tone: 'warn', state: mode === 'off' ? C.alarmServer.off : C.alarmServer.shadow, detail: C.alarmServer.silent }
   })()
   const outgoing: Job[] = [
     alarming,

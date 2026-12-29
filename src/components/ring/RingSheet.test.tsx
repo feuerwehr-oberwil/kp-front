@@ -52,6 +52,20 @@ it('says «vielleicht gesendet» without an answer; the repeat says that it went
   expect(sent()[1]).toEqual(sent()[0])
 })
 
+it('keeps «vielleicht gesendet» when the next try is refused: only a confirmed alarm clears it', async () => {
+  const refused = Object.assign(new ApiError(409, 'Der Alarmversand ist ausgeschaltet'), { code: 'alarm_refused' })
+  vi.mocked(apiPost).mockRejectedValueOnce(new ApiError(0, '')).mockRejectedValueOnce(refused).mockResolvedValue({ ...said, repeated: true })
+  await compose('Lindenweg 11')
+  await ring()
+  await screen.findByText(/Vielleicht gesendet/)
+  await ring()
+  await waitFor(() => expect(sent()).toHaveLength(2))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Vielleicht gesendet/)
+  expect(screen.queryByText(/ging nicht hinaus/)).toBeNull()
+  await ring()
+  expect(await screen.findByText(/ging schon hinaus/)).toBeTruthy()
+})
+
 it('says that the alarm goes to phones, never that it was sent', async () => {
   vi.mocked(apiPost).mockResolvedValue(said)
   await compose('Lindenweg 6')

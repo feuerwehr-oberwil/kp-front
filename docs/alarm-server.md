@@ -13,7 +13,8 @@ Optional, off until both values are set. Without them nothing changes: the Diver
    environment works too: `ALARM_SERVER_URL`, `ALARM_SERVER_KEY`. The address is https; plain http is only for a test
    server on this machine.
 3. The row then says how the server runs: «in Ordnung», «Probebetrieb» (no phone rings), «ausgeschaltet», or what
-   is wrong: no answer, key refused, wrong address, not https.
+   is wrong: no answer, key refused, wrong address, not https. When KP Alarm tells the
+   rights of the key and one is missing, the row names it. When it does not tell them, the row says «verbunden» only.
 
 The key stays on the backend. The browser asks only `/api/alarm-server` and `/api/divera/responses`.
 
@@ -58,7 +59,7 @@ Mannschaft, a title, an address and a text. A question comes before it goes out.
   it rang. KP Alarm rings nobody twice for one reference. A trial run or a refusal does not hold the reference.
 - **Only KP Alarm's own refusal, or no connection at all, means that nothing went out.** After every other answer (a
   timeout, a page of a proxy, also a 200 that is not its own) the page says «Vielleicht gesendet» and asks for the
-  same order again.
+  same order again. A later refusal does not take that away: only a confirmed answer does.
 - The result says «Geht an N Telefone». Who got it, the answers show.
 - While KP Alarm does not answer, the window says from when its numbers are.
 - The page and the log say our own sentences for the server's codes, never its words.

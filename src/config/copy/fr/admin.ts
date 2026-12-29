@@ -265,7 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Dossier, p. ex. Plans d’intervention',
       },
       vehicles: { title: 'Localisation des véhicules', none: 'Pas de localisation', noneDetail: 'La carte ne montre aucun véhicule.' },
-      alarmServer: { shadow: 'mode d’essai', silent: 'Aucun téléphone ne sonne.', off: 'désactivé', unreachable: 'pas de réponse', key: 'clé refusée', wrong_server: 'mauvaise adresse', insecure: 'pas de https', refused: 'pas de réponse' },
+      alarmServer: { shadow: 'mode d’essai', silent: 'Aucun téléphone ne sonne.', off: 'désactivé', unreachable: 'pas de réponse', key: 'clé refusée', wrong_server: 'mauvaise adresse', insecure: 'pas de https', refused: 'pas de réponse', rights: 'il manque des droits à la clé', right: { read: 'lire les réponses', names: 'voir les noms', dispatch: 'alarmer' } },
       plain: {
         push: { title: 'Notifications', on: 'Push', off: 'Pas de push', onDetail: 'Les appareils reçoivent alarmes et avis.', offDetail: 'Les appareils restent muets quand l’app est fermée.' },
         print: { title: 'Impression du rapport', on: 'Imprimante de la caserne', off: 'Pas d’imprimante', onDetail: 'Les rapports vont à l’imprimante de la caserne.', offDetail: 'Les rapports s’enregistrent en PDF.' },

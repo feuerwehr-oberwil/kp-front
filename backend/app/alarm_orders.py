@@ -70,8 +70,8 @@ async def forget(db: AsyncSession, ref: str) -> None:
     await db.execute(delete(AlarmOrderRef).where(AlarmOrderRef.ref == ref))
 
 
-async def not_sent(db: AsyncSession, ref: str) -> None:
-    """This try sent nothing. An earlier one without an answer keeps the order open."""
+async def not_sent(db: AsyncSession, ref: str) -> bool:
+    """This try sent nothing. True = the order all the same went out earlier, or perhaps did."""
     await db.execute(
         update(AlarmOrderRef).where(AlarmOrderRef.ref == ref).values(open_tries=AlarmOrderRef.open_tries - 1)
     )
@@ -80,3 +80,4 @@ async def not_sent(db: AsyncSession, ref: str) -> None:
             AlarmOrderRef.ref == ref, AlarmOrderRef.open_tries <= 0, AlarmOrderRef.rang_at.is_(None)
         )
     )
+    return await db.scalar(select(AlarmOrderRef.ref).where(AlarmOrderRef.ref == ref)) is not None
