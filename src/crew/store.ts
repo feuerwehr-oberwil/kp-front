@@ -178,6 +178,8 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   /** The member before is still in: their phone must ring as it did. */
   async function takeUp(before: CrewPhoneState) {
     await phone?.register()
+    // a tone this app no longer has must not hold up the rest
+    await phone?.chooseSound({ id: before.sound }).catch(() => undefined)
     if (before.muted) await phone?.setMuted({ muted: true })
     const areas = before.area.on && watched(await readArea(api, state.me?.home_area_version ?? null))
     if (areas) await phone?.setAreas({ areas })

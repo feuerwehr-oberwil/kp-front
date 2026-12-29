@@ -23,7 +23,7 @@ const received: CrewPhoneAlarm = { id: 'a', rev: 1, kind: 'alarm', title: 'Brand
 function phonePart(more: Partial<CrewPhonePlugin> = {}) {
   const heard: Record<string, (o: never) => void> = {}
   const part = {
-    state: async () => PHONE, alarms: async () => ({ alarms: [received] }), register: async () => undefined, stop: vi.fn(async () => undefined), answer: vi.fn(async (): Promise<{ sent: boolean; refused?: boolean }> => ({ sent: true })),
+    state: async () => PHONE, alarms: async () => ({ alarms: [received] }), register: async () => undefined, chooseSound: async () => undefined, stop: vi.fn(async () => undefined), answer: vi.fn(async (): Promise<{ sent: boolean; refused?: boolean }> => ({ sent: true })),
     addListener: async (event: string, listener: (o: never) => void) => { heard[event] = listener; return { remove: async () => undefined } }, ...more,
   }
   return { part: part as unknown as CrewPhonePlugin & typeof part, heard }
@@ -138,7 +138,7 @@ describe('what the member\'s part knows', () => {
   })
 
   it.each([['the same member', me, 1], ['another member', other, 0]])('signs the phone on again after the app was closed in the middle of a sign-in: %s', async (_, now, muted) => {
-    const { part } = phonePart({ state: async () => ({ ...PHONE, muted: true }) })
+    const { part } = phonePart({ state: async () => ({ ...PHONE, muted: true, sound: 'horn' }) })
     const api = station({ signIn: hangs })
     const store = createCrewStore(api, part)
     await store.refresh()
@@ -146,11 +146,12 @@ describe('what the member\'s part knows', () => {
     await vi.waitFor(() => expect(part.stop).toHaveBeenCalled())
 
     api.me = async () => now
-    const register = vi.fn(async () => undefined), setMuted = vi.fn(async () => PHONE)
-    const next = createCrewStore(api, phonePart({ register, setMuted }).part)
+    const register = vi.fn(async () => undefined), setMuted = vi.fn(async () => PHONE), chooseSound = vi.fn(async () => undefined)
+    const next = createCrewStore(api, phonePart({ register, setMuted, chooseSound }).part)
     await next.refresh()
     expect(register).toHaveBeenCalledOnce()
     expect(setMuted).toHaveBeenCalledTimes(muted)
+    expect(chooseSound.mock.calls).toEqual(muted ? [[{ id: 'horn' }]] : [])
     expect(isMemberPhone()).toBe(true)
   })
 

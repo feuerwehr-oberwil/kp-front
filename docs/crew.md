@@ -326,7 +326,7 @@ a member signed in. Every other device opens the Einsätze as before.
   out after `/me` named that member, also after a new sign-in or a 401, and end with «Abmelden» or another member's sign-in.
 - **A new sign-in** (`store.ts · signIn`) first tries for up to 12 seconds to send what waits, and asks the member when something is left:
   the phone's queue does not outlive it. The station must answer, or nothing changes. Then the phone lets go, and without that no invite is used. When the invite fails,
-  `/me` decides whose phone it is; only the confirmed member before gets their switch and area back, also when the app was closed in between.
+  `/me` decides whose phone it is; only the confirmed member before gets their switch, tone and area back, also when the app was closed in between.
 - ⚠️ **One request at a time opens or ends a session**, over all tabs (a Web Lock): `DELETE /api/crew/session` ends the
   session of its cookie, so it may never leave after a new sign-in.
 - **Signing out counts at once on the phone**, also without a network. The station and the phone's part hear it as soon as
