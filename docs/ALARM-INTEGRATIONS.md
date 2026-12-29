@@ -77,6 +77,11 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   is recorded as having *unknown* provenance (`started_at_source: null` in the export) so no
   downstream consumer mistakes your delivery time for an alarm time. The Divera integration
   does the same thing with the alarm's own `ts_create`.
+- **A long text never keeps the Einsatz out.** A `title` over 1000 characters, a `text` over 10 000 and
+  an `address` over 255 are shortened to at most that length, with «…» as the last character, here and
+  from FireHub. Of a Divera alarm only the text is. An identity (`source`, `source_id`,
+  `upstream_source`, `upstream_id`) is never shortened, since two alarms could then look like one: a
+  longer one is refused with `422`.
 - `source` is a short slug naming the upstream (`leitstelle`, `pager`, …). Seven are reserved and
   rejected with `422`: `divera`, `feld`, `intake`, `manual`, `migrated`, `operator`, `training` –
   the union with KP Rück's list, so one sender can address both systems (see below). The
@@ -122,9 +127,10 @@ payloads have drifted. If you are writing one sender for both, stay inside the p
 | `title` | ✅ required by both | KP Rück caps it at 255 characters |
 | `source` | ✅ | Keep it ≤16 chars and matching `^[a-z0-9][a-z0-9_-]*$` – KP Front is the stricter of the two |
 | `source_id` | ✅ **always send it** | Optional in both since 2026-08 – it used to be required here, which is exactly why one relay could not feed both. Optional is not "skip it": without it neither app can dedupe your retries |
-| `text`, `address` | ✅ | KP Rück caps them at 5000 / 500 characters; KP Front caps `address` at 255 – keep it ≤255 |
+| `text`, `address` | ✅ | KP Rück refuses a text over 5000 and an address over 500 characters; KP Front shortens an address over 255 |
 | `lat` + `lng` | ✅ | WGS84, both or neither; anything else (Swiss grid metres) is ignored and the address sets the pin |
-| `type`, `priority`, `started_at` | KP Front only | Ignored by KP Rück |
+| `type`, `priority` | `priority` `HIGH` or `LOW` | KP Rück takes them before its own keywords and allows `type` ≤50 characters |
+| `started_at` | ✅ | KP Rück stores it |
 | `number` | ✅ | KP Front keeps it for search («Alle Einsätze»); never an identity |
 | `upstream_source` + `upstream_id` | ✅ | Both or neither; `upstream_source` follows the `source` rule, `upstream_id` ≤128 chars. Names the alarm a hand-over came from, so the receiver joins the Einsatz that holds it |
 
@@ -242,12 +248,12 @@ Payload sent (as of 2026-08):
   Einsatz and releasing its crew stays the operator's decision (`is_open` ignores `closed_at`).
   An `end` for an operation we never opened is a no-op. A Wehr that does not want the stamp
   simply does not wire the Einsatzende webhook.
-  - **This is the one place KP Front and KP Rück behave differently on purpose.** KP Rück does
+  - **Here KP Front and KP Rück behave differently on purpose.** KP Rück does
     not own the Einsatzrapport, so its `end` only records an audit-log note; KP Front owns the
-    Rapport, so its `end` stamps the Einsatzende there. Start behaviour, the field mapping, the
-    source slug and the auth are identical between the two.
-- **A bad text never keeps the Einsatz out** (KP Rück answers 422 to a blank title): it becomes «(ohne Titel)», a title over 1,000
-  and an address over 255 characters are cut.
+    Rapport, so its `end` stamps the Einsatzende there. Otherwise the field mapping, the
+    source slug and the auth are identical, and a start differs only for a bad text (next point).
+- **A bad text never keeps the Einsatz out** (KP Rück answers 422 to a blank title): it becomes «(ohne Titel)»,
+  and long ones are shortened as above.
 - **Limits today:** FireHub sends **no coordinates** – the map pin is geocoded from the
   composed `street` + `city` address (the `lat`/`lng` field aliases are already wired for the
   day Tercero adds them). `city` itself is a payload-wide addition still rolling out, so the

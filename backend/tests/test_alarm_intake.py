@@ -35,6 +35,9 @@ PAYLOAD = {
 }
 
 
+INTAKE = "/api/alarms?secret=alarm-secret-123"
+
+
 @pytest.fixture
 def alarm_secret(monkeypatch):
     monkeypatch.setattr(settings, "alarm_webhook_secret", "alarm-secret-123")
@@ -423,19 +426,52 @@ async def test_intake_without_source_id_cannot_dedupe_and_says_so_by_creating_tw
     assert len((await db_session.execute(select(Incident))).scalars().all()) == 2
 
 
-async def test_intake_caps_field_lengths(client, alarm_secret, db_session):
-    """title/text/address flow into the incident and the printed
-    Rapport — megabyte-scale values are refused. Title's cap is 1000, NOT 255: the shared
-    conformance corpus pins «title longer than 255 → accept» as a recorded divergence from
-    KP Rück, so tightening it is a coordinated corpus change, not a one-sided edit."""
-    for oversized in (
-        {**PAYLOAD, "title": "T" * 1001},
-        {**PAYLOAD, "text": "T" * 10_001},
-        {**PAYLOAD, "address": "A" * 256},
-    ):
-        r = await client.post("/api/alarms?secret=alarm-secret-123", json=oversized)
-        assert r.status_code == 422, r.text
-    assert (await db_session.execute(select(Incident))).scalars().first() is None
+@pytest.mark.parametrize("way", ["intake", "firehub"])
+@pytest.mark.parametrize(("field", "limit"), [("title", 1000), ("text", 10_000), ("address", 255)])
+async def test_a_text_past_its_limit_is_cut_and_the_einsatz_still_opens(
+    client, alarm_secret, db_session, way, field, limit
+):
+    """At the limit and one character over it. Divera's text: test_divera_poll."""
+    if way == "firehub" and field == "text":
+        pytest.skip("FireHub sends no text")
+    opened = []
+    for number, length in enumerate((limit, limit + 1), start=1):
+        alarm = {"title": "Brand", field: "x" * length}
+        if way == "intake":
+            r = await client.post(INTAKE, json={"source": "leitstelle", "source_id": str(number), **alarm})
+        else:
+            sent = {"street" if key == "address" else key: value for key, value in alarm.items()}
+            start = {"operation": {"opsID": number, **sent}, "trigger": {"type": "operation", "action": "start"}}
+            r = await client.post("/api/firehub/webhook?secret=alarm-secret-123", json=start)
+        assert r.status_code in (200, 201), r.text
+        opened.append(await db_session.scalar(select(Incident).where(Incident.source_ref == str(number))))
+    assert [getattr(row, field) for row in opened] == ["x" * limit, "x" * (limit - 1) + "…"]
+
+
+@pytest.mark.parametrize(
+    "one", ["👨\u200d👩\u200d👧", "👍🏽", "🇨🇭", "❤\ufe0f", "a\u0308", "🏴\U000e0067\U000e0062\U000e007f"]
+)
+async def test_a_text_is_never_cut_inside_one_character(one):
+    """An emoji of several parts, a flag, an accent of its own: it stays whole or goes."""
+    for before in range(255 - len(one), 256):
+        address = AlarmIn(title="Brand", address="x" * before + one + "y" * 9).address
+        kept = one if before + len(one) <= 254 else ""
+        assert address == ("x" * min(before, 254) + kept + "…")
+
+
+async def test_a_text_is_cut_after_the_clean_up():
+    """What no database stores does not count towards the limit."""
+    assert AlarmIn(title="Brand", address="\x00" + "x" * 255).address == "x" * 255
+
+
+@pytest.mark.parametrize("identity", ["source_id", "upstream_id"])
+async def test_a_long_identity_is_refused_not_cut(client, alarm_secret, db_session, identity):
+    """Cut, two alarms could look like one."""
+    r = await client.post(
+        INTAKE, json={**PAYLOAD, "upstream_source": "divera", "upstream_id": "1", identity: "9" * 129}
+    )
+    assert r.status_code == 422, r.text
+    assert await db_session.scalar(select(Incident)) is None
 
 
 async def test_zero_coordinates_mean_no_location():
