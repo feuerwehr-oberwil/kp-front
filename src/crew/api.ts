@@ -31,6 +31,7 @@ export async function crewRequest(path: string, method: 'GET' | 'PUT' | 'POST' |
   if (!res.ok) {
     const failed = new ApiError(res.status, '')
     const { detail } = await res.json().catch(() => ({})) as { detail?: unknown }
+    if (typeof detail === 'string') failed.detail = detail
     if (detail && typeof detail === 'object' && 'code' in detail) failed.code = String(detail.code)
     throw failed
   }

@@ -5,7 +5,7 @@ import { __resetIdbForTests, idbDel, idbKeys } from '../lib/idb'
 import type { CrewPhoneAlarm, CrewPhonePlugin, CrewPhoneState } from '../lib/native/crewPhone'
 import { serverNowIso } from '../lib/serverClock'
 import { FakeLocks } from '../lib/webLocks.test-utils'
-import type { CrewApi, Me, ServerAlarm } from './api'
+import { crewApi, type CrewApi, type Me, type ServerAlarm } from './api'
 import { CHANGING, isMemberPhone, setSignInMark, SIGN_IN, signInMark } from './start'
 import { createCrewStore } from './store'
 
@@ -15,6 +15,10 @@ const alarm = (more: Partial<ServerAlarm> = {}): ServerAlarm => ({
 })
 const me = { person: { id: 'p', name: 'Muster Eva' } } as Me
 const station = (more: Partial<CrewApi> = {}) => ({ me: async () => me, alarms: async () => [alarm()], signIn: async () => undefined, signOut: async () => undefined, ...more }) as unknown as CrewApi
+/** what the station itself says to a session that ended */
+const signedOut = async () => { throw new ApiError(401, 'Nicht angemeldet') }
+/** the station's requests, answered by whatever stands before it */
+const answersWith = (status: number, body: string) => vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })))
 const unreached = async () => { throw new ApiError(0, '') }
 const other = { person: { id: 'q', name: 'Beispiel Max' } } as Me
 const PHONE: CrewPhoneState = { deviceId: 'd', registered: true, checks: { notifications: true, loud: true, battery: true, location: true }, sound: 'pager', area: { on: false, inside: null }, waiting: 0, muted: false }
@@ -71,10 +75,43 @@ describe('what the member\'s part knows', () => {
     expect([store.get().out, isMemberPhone()]).toEqual([false, true])
     expect(part.stop).not.toHaveBeenCalled()
 
-    const ended = createCrewStore(station({ me: refuse(401) }), part)
+    const ended = createCrewStore(station({ me: signedOut }), part)
     await ended.refresh()
     expect(ended.get()).toMatchObject({ out: true, me: null })
     expect([vi.mocked(part.stop).mock.calls.length, isMemberPhone()]).toEqual([1, false])
+  })
+
+  it.each([
+    ['the station', '{"detail":"Nicht angemeldet"}', true], ['the station in French', '{"detail":"Non connecté"}', true],
+    ['a proxy', 'Unauthorized', false], ['a proxy with JSON', '{"detail":"Unauthorized"}', false], ['a login page', '<html><body>Login</body></html>', false],
+  ])('a 401 of /me from %s ends the sign-in and the ringing only if it is the station\'s own', async (_, body, ends) => {
+    setSignInMark('m')
+    answersWith(401, body)
+    const { part } = phonePart()
+    const store = createCrewStore(station({ me: crewApi.me, signOut: crewApi.signOut }), part)
+    await store.refresh()
+    expect(part.stop).toHaveBeenCalledTimes(ends ? 1 : 0)
+    expect([store.get().out, isMemberPhone(), store.get().reached]).toEqual([ends, !ends, ends])
+  })
+
+  it('stays signed in when another route says «Nicht angemeldet» and /me does not', async () => {
+    setSignInMark('m')
+    const { part } = phonePart()
+    const store = createCrewStore(station({ alarms: signedOut }), part)
+    await store.refresh()
+    expect(part.stop).not.toHaveBeenCalled()
+    expect(store.get()).toMatchObject({ out: false, reached: false })
+  })
+
+  it('takes the sign-out as heard only from the station itself', async () => {
+    const store = createCrewStore(station({ signOut: crewApi.signOut }), null)
+    await store.refresh()
+    answersWith(401, 'Unauthorized')
+    await store.signOut()
+    expect(store.get()).toMatchObject({ out: true, ending: true })
+    answersWith(401, '{"detail":"Not signed in"}')
+    await store.refresh()
+    expect(store.get()).toMatchObject({ out: true, ending: false })
   })
 
   it('a refusal from before the sign-in does not end the new session', async () => {
@@ -85,7 +122,7 @@ describe('what the member\'s part knows', () => {
     const old = store.refresh()
     await vi.waitFor(() => expect(answers).toHaveLength(1))
     await store.signIn('invite')
-    refuse(new ApiError(401, ''))
+    refuse(new ApiError(401, 'Nicht angemeldet'))
     await old
     expect(store.get()).toMatchObject({ out: false, me })
   })
@@ -108,7 +145,7 @@ describe('what the member\'s part knows', () => {
     expect(store.get()).toMatchObject({ out: false, me })
   })
 
-  it.each([0, 503])('never lets the phone go while the station does not answer (%i)', async (status) => {
+  it.each([0, 401, 503])('never lets the phone go while the station does not answer (%i)', async (status) => {
     const signIn = vi.fn()
     const { part } = phonePart()
     const api = station({ signIn })
@@ -232,7 +269,7 @@ describe('what the member\'s part knows', () => {
     const old = store.refresh()
     await vi.waitFor(() => expect(asked).toBe(true))
     setSignInMark('next')
-    refuse(new ApiError(401, ''))
+    refuse(new ApiError(401, 'Nicht angemeldet'))
     await old
     expect(signInMark()).toBe('next')
   })

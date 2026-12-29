@@ -347,8 +347,8 @@ a member signed in. Every other device opens the Einsätze as before.
   session of its cookie, so it may never leave after a new sign-in.
 - **Signing out counts at once on the phone**, also without a network. The station and the phone's part hear it as soon as
   they can, and until then nobody can sign in.
-- **A 401 ends the member's part on this phone**: what the page kept goes, and `stop()` clears the
-  phone's part. No other refusal does that.
+- ⚠️ **Only the station's own «Nicht angemeldet» from `/me` ends the member's part on this phone** (`store.ts · isSignedOut`):
+  what the page kept goes, and `stop()` clears the phone's part. A 401 with other words is a proxy's: like no connection.
 - ⚠️ **The member's own area stays on the phone** (`myArea.ts`, editor `AreaEditor.tsx`); the station's boundary is
   only its start. Switching the area off lets the phone say «available» once more.
 - **A link tapped in a mail opens the browser**, not the app. The app takes the personal link itself,
