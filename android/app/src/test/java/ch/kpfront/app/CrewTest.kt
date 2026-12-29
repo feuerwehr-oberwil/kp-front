@@ -90,6 +90,12 @@ class CrewTest {
         shadowOf(manager).setNotificationsEnabled(false)
     }
     private fun loud() { ShadowAlarmManager.setCanScheduleExactAlarms(true); shadowOf(manager).setNotificationsEnabled(true) }
+    /** What somebody can read there. */
+    private fun words(view: View): String = when {
+        view.visibility != View.VISIBLE -> ""
+        view is android.view.ViewGroup -> (0 until view.childCount).joinToString(" ") { words(view.getChildAt(it)) }
+        else -> (view as? TextView)?.text?.toString().orEmpty()
+    }
     private fun notice(id: String): Notification? = shadowOf(manager).getNotification(id, 82)
 
     @Test fun `the text of the shared test vector opens, and not with another key or head`() {
@@ -321,6 +327,14 @@ class CrewTest {
             assertEquals("Lindenweg 14", note.extras.getString(Notification.EXTRA_TEXT))
             assertFalse(note.extras.keySet().any { "Muster" in "${note.extras.get(it)}" || "gruppe" in "${note.extras.get(it)}" })
         }
+        val lock = shadowOf(context.getSystemService(android.app.KeyguardManager::class.java))
+        receive(push(rev = 101))
+        CrewStore.keep(context, alarm()!!.copy(text = "Meldung von Muster", group = "Alarmgruppe 1"))
+        fun page() = Robolectric.buildActivity(CrewScreen::class.java).setup().get().findViewById<android.view.ViewGroup>(android.R.id.content).let(::words)
+        lock.setIsDeviceLocked(true)
+        page().let { assertTrue(it, "Lindenweg 14" in it && "Muster" !in it && "gruppe" !in it) }
+        lock.setIsDeviceLocked(false)
+        page().let { assertTrue("unlocked: $it", "Meldung von Muster" in it && "Alarmgruppe 1" in it) }
     }
 
     @Test fun `an update changes the words of the notice that rings`() {
