@@ -9,6 +9,7 @@ const withCopy = async <T>(load: Promise<T>): Promise<T> => {
 }
 
 export const AlarmBar = lazy(() => withCopy(import('./AlarmBar')))
+export const RingSheet = lazy(() => withCopy(import('./RingSheet')))
 export const CrewApp = lazy(async () => {
   if (import.meta.env.DEV && location.search.includes('telefon')) (await import('./standIn')).installCrewPhone()
   return withCopy(import('./CrewApp'))

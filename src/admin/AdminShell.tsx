@@ -9,6 +9,7 @@ import { loadPrefs, savePrefs } from '../lib/prefs'
 import { ADMIN_NAV, adminAreaOf, adminSectionFromPath, adminSectionHref, resolveAdminSection, type SectionId } from './adminNavigation'
 import { appConfig } from './adminAppConfig'
 import { IdentitySection, DoctrineSection, AlarmsSection, FleetSection, LayersSection, ModulesSection } from './ConfigSections'
+import { CrewView } from './CrewView'
 import { MembersView } from './MembersView'
 import { RosterView } from './RosterView'
 import { ConnectionsView } from './ConnectionsView'
@@ -55,6 +56,7 @@ function renderSection(id: SectionId, go: (target: string) => void) {
     case 'sicherung': return <BackupView />
     case 'system': return <SystemView onNavigate={go} />
     case 'mannschaft': return <RosterView />
+    case 'telefone': return <CrewView />
     case 'mitglieder': return <MembersView />
     case 'verbindungen': return <ConnectionsView onNavigate={go} />
     case 'objektplaene': return <ModulesSection />
@@ -126,6 +128,8 @@ export function AdminShell() {
 
   const activeCopy = navCopy(section)
   const area = adminAreaOf(section)
+  // the crew module's page only where the module is on (docs/crew.md)
+  const tabs = area.entries.filter((id) => id !== 'telefone' || getDeploymentConfig().crew?.enabled)
   const isConfig = CONFIG_SECTIONS.has(section)
 
   const select = (id: SectionId, hash = '') => {
@@ -242,9 +246,9 @@ export function AdminShell() {
 
           <main className="adm-main" ref={mainRef}>
             <div className="adm-col">
-              {area.entries.length > 1 && (
+              {tabs.length > 1 && (
                 <nav className="adm-tabs" aria-label={C.nav[area.heading]}>
-                  {area.entries.map((id) => (
+                  {tabs.map((id) => (
                     <a key={id} className={id === section ? 'on' : undefined} href={adminSectionHref(id)}
                       aria-current={id === section ? 'page' : undefined} onClick={(event) => follow(event, id)}>
                       {navCopy(id).label}

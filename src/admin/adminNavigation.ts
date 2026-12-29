@@ -4,7 +4,7 @@
 // unknown path must not.
 export type SectionId =
   | 'status' | 'einsaetze' | 'sicherung' | 'system'
-  | 'mannschaft' | 'mitglieder'
+  | 'mannschaft' | 'telefone' | 'mitglieder'
   | 'verbindungen'
   | 'objektplaene' | 'ebenen' | 'checklisten' | 'tafel' | 'material' | 'fahrzeugfotos' | 'arbeitsmappe' | 'objektbesuche'
   | 'identitaet' | 'fahrzeuge' | 'alarme' | 'doktrin'
@@ -20,7 +20,7 @@ interface NavGroup {
 
 export const ADMIN_NAV: readonly NavGroup[] = [
   { id: 'status', heading: 'groupStatus', icon: 'gauge', entries: ['status', 'einsaetze', 'sicherung', 'system'] },
-  { id: 'leute', heading: 'groupPeople', icon: 'people', entries: ['mannschaft', 'mitglieder'] },
+  { id: 'leute', heading: 'groupPeople', icon: 'people', entries: ['mannschaft', 'telefone', 'mitglieder'] },
   { id: 'verbindungen', heading: 'groupConnections', icon: 'link', entries: ['verbindungen'] },
   {
     id: 'objekte', heading: 'groupObjects', icon: 'layers',

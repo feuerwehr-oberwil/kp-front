@@ -78,6 +78,7 @@ import { HelpSheet } from './workspace/HelpSheet'
 import { installHoldTooltip } from './lib/holdTooltip'
 import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 import { serverNowIso } from './lib/serverClock'
+import { RingSheet } from './crew/lazy'
 
 // Objektbesuche (/besuche…, docs/object-visits.md): its own lazy chunk — precached with the field
 // app, so the surface opens offline — mounted in place of home while its route is on.
@@ -190,7 +191,7 @@ function IncidentApp() {
   const bootOpenSeq = useRef(0) // StrictMode / re-run guard: only the LATEST boot open may clear it
   // Demo instances greet a first-time visitor once per device with the can/can't intro.
   const [showWelcome, setShowWelcome] = useState(() => isDemoMode() && !hasSeenDemoWelcome())
-  const [overlay, setOverlay] = useState<null | 'create' | 'history' | 'inventory'>(null)
+  const [overlay, setOverlay] = useState<null | 'create' | 'history' | 'inventory' | 'ring'>(null)
   // closed Einsätze whose captures are still queued on this device (completeRapport) — a Meldung
   // each while true; re-read whenever the list refreshes, gone once the queue is empty
   const [closedMedia, setClosedMedia] = useState<ClosedMediaPending[]>([])
@@ -842,6 +843,8 @@ function IncidentApp() {
       (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'fail' }),
     ),
   }] : []
+  /** «Mannschaft alarmieren» (docs/crew.md) */
+  const canRing = isEditor && !linkScoped && !!getDeploymentConfig().crew?.enabled
   // What the open Einsatz's workspace is handed, steady (perf sweep 2, KP phone 29.11.2026):
   // IncidentWorkspace is `memo`, so an App render that changes nothing it shows renders none of it
   // – above all the 30 s list watch after every one of its own saves (~290 components on the Karte
@@ -860,6 +863,7 @@ function IncidentApp() {
     onOpenHistory: () => setOverlay('history'),
     onOpenObjectVisits: objectVisitsConfig().enabled && !linkScoped ? enterObjectVisits : undefined,
     onOpenInventory: linkScoped ? undefined : () => setOverlay('inventory'),
+    onRing: canRing ? () => setOverlay('ring') : undefined,
     // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
     // which stays open behind it — never for a link session (docs/karte-objekte.md)
     onOpenKarte: linkScoped ? undefined : enterKarte,
@@ -963,6 +967,7 @@ function IncidentApp() {
     onCreate: openCreate,
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
     onInventory: () => setOverlay('inventory'),
+    onRing: canRing ? () => setOverlay('ring') : undefined,
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
     onInstall: !isStandalone() && installOffered(getInstallPlatform()) ? () => setLandingSheet('install') : undefined,
@@ -1238,6 +1243,7 @@ function IncidentApp() {
         />
       )}
       {/* «Geräte» — with or without an Einsatz, over whatever is open (components/inventory) */}
+      {overlay === 'ring' && <Suspense fallback={null}><RingSheet incident={screen === 'einsatz' ? activeMeta : null} onClose={() => setOverlay(null)} /></Suspense>}
       {overlay === 'inventory' && <Suspense fallback={null}><InventorySheet onClose={() => setOverlay(null)} /></Suspense>}
       {overlay === 'history' && (
         <HistoryPanel onClose={() => setOverlay(null)} onOpen={(id, ro) => { setOverlay(null); void openIncident(id, { readOnly: ro }) }}

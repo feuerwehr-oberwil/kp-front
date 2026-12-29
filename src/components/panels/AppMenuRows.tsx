@@ -96,7 +96,7 @@ function InventoryRow({ onOpen }: { onOpen: () => void }) {
 
 export function AppMenuRows({
   activeId, closed = false, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
-  onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
+  onObjectVisits, onInventory, onRing, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
@@ -126,6 +126,8 @@ export function AppMenuRows({
   /** «Geräte» — absent for an Einsatz-Link session; the row draws itself only where the station has
    *  tool lists (lib/inventory) */
   onInventory?: () => void
+  /** «Mannschaft alarmieren» (crew/RingSheet) — editors of a station with the crew module only */
+  onRing?: () => void
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
    *  «Auf diesem Gerät». */
@@ -259,6 +261,7 @@ export function AppMenuRows({
             </button>
           )}
           {isEditor && onCreate && <button type="button" className="ip-menu-act" onClick={onCreate}><Icon id="plus" /><ActLabel>{ci.titleNew}</ActLabel></button>}
+          {onRing && <button type="button" className="ip-menu-act" onClick={onRing}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
         </div>
       )}
       {/* «App»: device + installation, not an Einsatz. It always has rows — Hilfe is

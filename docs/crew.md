@@ -220,6 +220,14 @@ A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs th
 token and the text key are gone at once, and so is an invitation nobody used yet. The sender stops ringing the
 phone when it next reads the directory.
 
+- **Verwaltung › Leute › Telefone** (`src/admin/CrewView.tsx`, only while `crew.enabled` is on) is the screen for
+  this: whose phone rings, last contact, the switch, the invitation as link and QR code with what became of its
+  mail, a lost phone, and the state of the station's files.
+- **«Mannschaft alarmieren»** in the app's menu (`src/crew/RingSheet.tsx`, editors only, a chunk of its own) rings
+  groups or people. It counts the phones from the members' list first, sends an unchanged order again under the
+  same `external_ref`, shows the `outcome`, then who comes. ⚠️ No route lists the alarms, so a device
+  finds only the ones it rang itself, for a day (`ring.ts`).
+
 ## For the sender
 
 `GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
