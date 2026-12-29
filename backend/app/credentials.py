@@ -208,6 +208,11 @@ FIELDS: tuple[CredentialField, ...] = (
     # --- Crew module (docs/crew.md) ---------------------------------------------------
     # The bearer key of the program that sends the alarms: it reads the directory of phones.
     CredentialField("crew_sender_key", "crew", True, "Alarmversand-Schlüssel"),
+    # A program that only shows who comes (a command-post board).
+    CredentialField("crew_answers_key", "crew", True, "Schlüssel für die Antworten"),
+    # The other direction: where this app asks the sender to ring, and the sender's key for it.
+    CredentialField("crew_dispatch_url", "crew", False, "Alarmversand-Adresse"),
+    CredentialField("crew_dispatch_key", "crew", True, "Alarmversand-Schlüssel (von Hand)"),
     # --- Station index (docs/CONFIGURATION.md §4d) -------------------------------------
     # ONE address for all the station's published data (owner decision X6/X7): an index.json
     # listing roster/vehicles/… by kind with checksums. Same rules as the roster source below,
@@ -605,6 +610,8 @@ def validate(name: str, value: str) -> str:
             https_only=True,
             message="Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.",
         )
+    if name == "crew_dispatch_url":
+        v = _require_url(name, v, https_only=False, message="Die Adresse des Alarmversands muss mit https:// beginnen.")
     if name == "stt_base_url":
         v = _require_url(name, v, https_only=False, message="Die STT-Adresse muss mit https:// beginnen.")
         if v.endswith("/v1"):
@@ -661,7 +668,10 @@ def validate(name: str, value: str) -> str:
         # It reads every queued Einsatzrapport-PDF from the internet-facing agent routes, so it
         # gets the same floor as the organizer key. `openssl rand -hex 24` makes 48.
         raise CredentialRefusedError("Das Secret muss mindestens 24 Zeichen lang sein.")
-    if name in ("object_visits_integration_key", "crew_sender_key") and len(v) < 24:
+    if (
+        name in ("object_visits_integration_key", "crew_sender_key", "crew_answers_key", "crew_dispatch_key")
+        and len(v) < 24
+    ):
         # A key an organizer authenticates with over the internet: long enough that guessing it
         # is not a plan. The admin page generates one; a hand-typed «fwo2026» is refused.
         raise CredentialRefusedError("Der Schlüssel muss mindestens 24 Zeichen lang sein.")

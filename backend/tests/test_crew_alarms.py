@@ -1,0 +1,352 @@
+"""Alarms, answers, receipts, availability and ringing by hand (docs/crew.md)."""
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import func, select
+
+from app.crew import alarms, availability, dispatch
+from app.crew.models import CrewAbsence, CrewAlarm, CrewReceipt, CrewStatus
+from app.models import Incident
+from tests.crew_support import GOOD_CHECKS, bearer, device, person, set_key, sign_in, switch_on
+from tests.ov_support import login
+
+URL = "/api/crew/sender/alarms/ruf-1"
+ANSWERS_KEY = "answers-key-0123456789-abcdefghi"  # gitleaks:allow
+DISPATCH_KEY = "dispatch-key-0123456789-abcdefgh"  # gitleaks:allow
+NOW = datetime.now(UTC)
+
+
+def _at(minutes: float) -> str:
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+
+
+def _alarm(*who: Any, **over: Any) -> dict[str, Any]:
+    return {
+        "rev": 1_800_000_000,
+        "kind": "alarm",
+        "mode": "live",
+        "title": "Brand klein",
+        "address": "Beispielweg 1",
+        "text": "Rauch aus dem Keller",
+        "lat": 47.5,
+        "lng": 7.5,
+        "group_keys": ["ag1"],
+        "person_ids": [str(p.id) for p in who],
+        "dispatched_at": _at(-1),
+        **over,
+    }
+
+
+@pytest.fixture
+async def crew(client, db_session):
+    await switch_on(db_session)
+    await set_key(db_session)
+    return {n: await person(db_session, f"Muster {n.title()}", str(i)) for i, n in enumerate(("anna", "beat", "cleo"))}
+
+
+async def _put(client, body, url: str = URL) -> None:
+    r = await client.put(url, json=body, headers=bearer())
+    assert r.status_code == 204, r.text
+
+
+# --- who sees an alarm ------------------------------------------------------------------------
+
+
+async def test_a_member_never_reads_or_answers_somebody_elses_alarm(crew, client, db_session):
+    anna, cleo = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["cleo"])
+    await _put(client, _alarm(crew["anna"], crew["beat"]))
+    assert [a["id"] for a in (await anna.get("/api/crew/alarms")).json()] == ["ruf-1"]
+    assert (await cleo.get("/api/crew/alarms")).json() == []
+    assert (await cleo.get("/api/crew/me")).json()["alarms_open"] == []
+    for method, path, body in (
+        ("GET", "/api/crew/alarms/ruf-1", None),
+        ("PUT", "/api/crew/alarms/ruf-1/answer", {"answer": "coming", "at": _at(0)}),
+    ):
+        r = await cleo.request(method, path, json=body)
+        assert (r.status_code, r.json()) == (404, {"detail": "Alarm nicht gefunden"})
+    for path in ("/api/crew/alarms/ruf-1/answers", URL + "/answers"):
+        assert (await anna.get(path)).status_code in (401, 403)
+
+
+async def test_a_shadow_alarm_is_kept_but_no_phone_sees_it(crew, client, db_session):
+    anna = await sign_in(db_session, crew["anna"])
+    await _put(client, _alarm(crew["anna"], mode="shadow"))
+    assert (await anna.get("/api/crew/alarms")).json() == []
+    assert (await anna.get("/api/crew/alarms/ruf-1")).status_code == 404
+    r = await anna.put("/api/crew/alarms/ruf-1/answer", json={"answer": "coming", "at": _at(0)})
+    assert r.status_code == 404
+    kept = (await client.get(URL + "/answers", headers=bearer())).json()
+    assert kept["mode"] == "shadow" and kept["counts"] == {"coming": 0, "not_coming": 0, "open": 1}
+
+
+async def test_an_alarm_opens_no_einsatz(crew, client, db_session):
+    await _put(client, _alarm(crew["anna"]))
+    assert (await db_session.execute(select(func.count()).select_from(Incident))).scalar_one() == 0
+
+
+# --- the revisions ----------------------------------------------------------------------------
+
+
+async def test_the_higher_revision_wins_and_nobody_loses_an_alarm(crew, client, db_session):
+    anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await _put(client, _alarm(crew["anna"], title="Zuerst"))
+    # a restarted sender names the later group only
+    await _put(client, _alarm(crew["beat"], rev=1_800_000_005, title="Danach"))
+    await _put(client, _alarm(crew["anna"], rev=1_800_000_003, title="Zu spät"))
+    await _put(client, _alarm(crew["anna"], rev=1_800_000_005, title="Nochmals"))
+    for phone in (anna, beat):
+        got = (await phone.get("/api/crew/alarms/ruf-1")).json()
+        assert (got["title"], got["rev"], got["counts"]["open"]) == ("Danach", 1_800_000_005, 2)
+
+
+async def test_only_a_running_alarm_waits_for_an_answer(crew, client, db_session):
+    anna = await sign_in(db_session, crew["anna"])
+    await _put(client, _alarm(crew["anna"]))
+    await _put(client, _alarm(crew["anna"], kind="test", dispatched_at=_at(-30)), URL + "-test")
+    await _put(client, _alarm(crew["anna"], dispatched_at=_at(-60 * 24)), URL + "-gestern")
+
+    async def _open() -> list[str]:
+        return [a["id"] for a in (await anna.get("/api/crew/me")).json()["alarms_open"]]
+
+    assert await _open() == ["ruf-1"]
+    await _put(client, _alarm(crew["anna"], rev=1_800_000_009, kind="standdown", closed_at=_at(0)))
+    assert await _open() == []
+    assert len((await anna.get("/api/crew/alarms")).json()) == 3
+
+
+async def test_a_long_message_and_an_unknown_person_do_not_stop_an_alarm(crew, client, db_session):
+    anna = await sign_in(db_session, crew["anna"])
+    body = _alarm(crew["anna"], text="x" * 20_000, title="T" * 500, group_keys=["gibt-es-nicht"])
+    await _put(client, {**body, "person_ids": [*body["person_ids"], str(uuid.uuid4())]})
+    got = (await anna.get("/api/crew/alarms/ruf-1")).json()
+    assert len(got["text"]) == 20_000 and got["groups"] == []
+
+
+# --- answers ----------------------------------------------------------------------------------
+
+
+async def test_the_newest_press_wins_in_any_order(crew, client, db_session):
+    anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await _put(client, _alarm(crew["anna"], crew["beat"], crew["cleo"]))
+
+    async def _answer(phone, answer: str, minutes: float) -> dict:
+        return (await phone.put("/api/crew/alarms/ruf-1/answer", json={"answer": answer, "at": _at(minutes)})).json()
+
+    assert (await _answer(anna, "coming", -2))["my_answer"] == "coming"
+    assert (await _answer(anna, "not_coming", -5))["my_answer"] == "coming"  # out of an offline queue
+    got = await _answer(beat, "coming", -1)
+    assert got["coming"] == ["Muster Anna", "Muster Beat"]
+    assert got["counts"] == {"coming": 2, "not_coming": 0, "open": 1}
+    # a clock one day ahead must not hold the answer
+    await _answer(anna, "coming", 60 * 24)
+    assert (await _answer(anna, "not_coming", 1))["my_answer"] == "not_coming"
+    # after the end it still counts
+    await _put(client, _alarm(crew["anna"], rev=1_800_000_009, closed_at=_at(0)))
+    assert (await _answer(anna, "coming", 0))["my_answer"] == "coming"
+
+
+async def test_the_station_and_its_machines_read_the_answers(crew, client, db_session, editor):
+    anna = await sign_in(db_session, crew["anna"])
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    await _put(client, _alarm(crew["anna"], crew["beat"]))
+    await anna.put("/api/crew/alarms/ruf-1/answer", json={"answer": "coming", "at": _at(0)})
+    receipt = {"alarm_id": "ruf-1", "rev": 1, "device_id": "phone-0001", "received_at": _at(0), "rang": True}
+    assert (await anna.post("/api/crew/receipts", json=[receipt])).json() == {"stored": 1, "unknown": []}
+
+    assert (await client.get(URL + "/answers", headers=bearer(ANSWERS_KEY))).status_code == 403
+    await set_key(db_session, "crew_answers_key", ANSWERS_KEY)
+    assert (await client.get(URL + "/answers")).status_code == 401
+    by_key = (await client.get(URL + "/answers", headers=bearer(ANSWERS_KEY))).json()
+    # the key for the answers opens nothing else
+    assert (await client.get("/api/crew/sender/directory", headers=bearer(ANSWERS_KEY))).status_code == 401
+    assert (await client.put(URL, json=_alarm(), headers=bearer(ANSWERS_KEY))).status_code == 401
+    await login(client, editor)
+    assert (await client.get("/api/crew/alarms/ruf-1/answers")).json() == by_key
+    rows = [(p["name"], p["answer"], bool(p["received_at"]), p["rang"]) for p in by_key["people"]]
+    assert rows == [("Muster Anna", "coming", True, True), ("Muster Beat", None, False, False)]
+
+
+async def test_a_receipt_counts_for_the_own_phone_and_waits_for_its_alarm(crew, client, db_session):
+    anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    await _put(client, _alarm(crew["anna"], crew["beat"]))
+    receipt = {"alarm_id": "ruf-1", "rev": 1, "device_id": "phone-0001", "received_at": _at(0), "rang": True}
+    assert (await beat.post("/api/crew/receipts", json=[receipt])).json()["stored"] == 0
+    r = await anna.post("/api/crew/receipts", json=[receipt, receipt, {**receipt, "alarm_id": "ruf-2"}])
+    assert r.json()["unknown"] == ["ruf-2"]
+    assert (await db_session.execute(select(func.count()).select_from(CrewReceipt))).scalar_one() == 1
+
+
+async def test_old_alarms_and_past_absences_are_deleted(crew, client, db_session):
+    await _put(client, _alarm(crew["anna"]))
+    await _put(client, _alarm(crew["anna"], dispatched_at=_at(-60 * 24 * 401)), URL + "-alt")
+    for start, end in ((-3, -1), (-3, 1)):
+        db_session.add(
+            CrewAbsence(
+                person_id=crew["anna"].id, starts_at=NOW + timedelta(days=start), ends_at=NOW + timedelta(days=end)
+            )
+        )
+    await db_session.commit()
+    await alarms.prune(db_session)
+    await availability.prune(db_session)
+    assert (await db_session.execute(select(CrewAlarm.id))).scalars().all() == ["ruf-1"]
+    assert (await db_session.execute(select(func.count()).select_from(CrewAbsence))).scalar_one() == 1
+
+
+# --- availability -----------------------------------------------------------------------------
+
+H = timedelta(hours=1)
+
+
+@pytest.mark.parametrize(
+    ("row", "away", "fence", "want"),
+    [
+        (None, None, True, (True, "default")),
+        ({"location": False, "location_at": NOW}, None, True, (False, "location")),
+        # the phone no longer watches: its last «out» must not stand for ever
+        ({"location": False, "location_at": NOW}, None, False, (True, "default")),
+        # by hand with an end beats a newer fence, until it ends
+        (
+            {"manual": False, "manual_until": NOW + H, "manual_at": NOW - H, "location": True, "location_at": NOW},
+            None,
+            True,
+            (False, "manual"),
+        ),
+        (
+            {"manual": False, "manual_until": NOW - H, "manual_at": NOW - H, "location": True, "location_at": NOW},
+            None,
+            True,
+            (True, "location"),
+        ),
+        # by hand without an end: the newer word holds
+        (
+            {"manual": True, "manual_at": NOW, "location": False, "location_at": NOW - H},
+            None,
+            True,
+            (True, "manual"),
+        ),
+        (
+            {"manual": True, "manual_at": NOW - H, "location": False, "location_at": NOW},
+            None,
+            True,
+            (False, "location"),
+        ),
+        # a planned absence beats everything, but only while it runs
+        ({"manual": True, "manual_until": NOW + H, "manual_at": NOW}, (-H, H), True, (False, "absence")),
+        (None, (H, 2 * H), True, (True, "default")),
+    ],
+)
+def test_which_word_on_availability_holds(row, away, fence, want):
+    absences = [CrewAbsence(id=uuid.uuid4(), starts_at=NOW + away[0], ends_at=NOW + away[1])] if away else []
+    got = availability.resolve(CrewStatus(**row) if row else None, absences, fence=fence, now=NOW)
+    assert (got.available, got.source) == want
+
+
+async def test_availability_over_the_api(crew, client, db_session, editor):
+    anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    await anna.put("/api/crew/devices/phone-0001", json=device(checks={**GOOD_CHECKS, "location": True}))
+
+    async def _say(available: bool, source: str, minutes: float, **more: Any) -> tuple[bool, str]:
+        r = await anna.put(
+            "/api/crew/status", json={"available": available, "source": source, "at": _at(minutes), **more}
+        )
+        return r.json()["available"], r.json()["source"]
+
+    assert await _say(False, "location", -5) == (False, "location")
+    assert await _say(True, "location", -9) == (False, "location")  # late
+    assert await _say(True, "manual", -1) == (True, "manual")
+    r = await anna.put("/api/crew/status", json={"available": True, "source": "location", "at": _at(0), "lat": 47.5})
+    assert r.status_code == 422  # a place is refused, not dropped in silence
+
+    status = (await anna.post("/api/crew/absences", json={"from": _at(-1), "to": _at(60)})).json()
+    assert (status["available"], status["source"]) == (False, "absence")
+    absence = status["absences"][0]["id"]
+    assert (await beat.delete(f"/api/crew/absences/{absence}")).status_code == 404
+    assert (await beat.get("/api/crew/me")).json()["status"]["available"] is True
+    await login(client, editor)
+    listed = {m["name"]: m["available"] for m in (await client.get("/api/crew/members")).json()}
+    assert listed == {"Muster Anna": False, "Muster Beat": True, "Muster Cleo": True}
+    assert (await anna.delete(f"/api/crew/absences/{absence}")).json()["source"] == "manual"
+    for bad in ({"from": _at(5), "to": _at(1)}, {"from": _at(-9), "to": _at(-1)}):
+        assert (await anna.post("/api/crew/absences", json=bad)).status_code == 422
+
+
+# --- ringing by hand --------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def sender(crew, db_session, monkeypatch):
+    """The station's sender, as an answer from memory. Set ``answer`` to change it."""
+
+    class Sender:
+        answer = httpx.Response(
+            200, json={"alarm_id": "crew-1", "rev": 1, "mode": "live", "phones": 2, "without_phone": 0}
+        )
+        got: list[httpx.Request] = []
+
+    Sender.got = []
+
+    def _handle(request: httpx.Request) -> httpx.Response:
+        Sender.got.append(request)
+        return Sender.answer
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(dispatch.httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(_handle)))
+    monkeypatch.setattr(dispatch, "TEST_DELAY_S", 0)
+    dispatch.test_limiter.reset()
+    await set_key(db_session, "crew_dispatch_url", "https://sender.example.org/api/crew/dispatch")
+    await set_key(db_session, "crew_dispatch_key", DISPATCH_KEY)
+    return Sender
+
+
+async def test_a_test_alarm_rings_the_own_phone_only(crew, client, db_session, sender):
+    anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
+    test = "/api/crew/devices/phone-0001/test"
+    await anna.put("/api/crew/devices/phone-0001", json=device(push_token=None))
+    assert (await anna.post(test)).status_code == 409
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    assert (await beat.post(test)).status_code == 404
+    assert (await anna.post(test)).status_code == 202
+    for task in list(dispatch._inflight):
+        await task
+    (request,) = sender.got
+    body = json.loads(request.content)
+    assert request.headers["authorization"] == f"Bearer {DISPATCH_KEY}"
+    assert body["kind"] == "test" and body["device_ids"] == ["phone-0001"]
+    assert "person_ids" not in body and "group_keys" not in body
+    assert [(await anna.post(test)).status_code for _ in range(3)] == [202, 202, 429]
+
+
+async def test_an_alarm_by_hand_goes_to_the_sender(crew, client, db_session, editor, sender, caplog):
+    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "address": "Beispielweg 1", "group_keys": ["ag2"]}
+    assert (await client.post("/api/crew/dispatch", json=order)).status_code == 401
+    await login(client, editor)
+    r = await client.post("/api/crew/dispatch", json=order)
+    assert r.json() == {"alarm_id": "crew-1", "mode": "live", "phones": 2, "without_phone": 0}
+    body = json.loads(sender.got[0].content)
+    assert (body["kind"], body["external_ref"], body["group_keys"]) == ("alarm", "nachalarm-1", ["ag2"])
+    for answer, status in (
+        (httpx.Response(422, json={"detail": "Not in the directory: ag2"}), 422),
+        (httpx.Response(500), 502),
+        (httpx.Response(302, headers={"location": "https://evil.example.org"}), 502),
+        (httpx.Response(200, text="<html>"), 502),
+    ):
+        sender.answer = answer
+        assert (await client.post("/api/crew/dispatch", json=order)).status_code == status
+    assert len(sender.got) == 5  # the redirect was not followed
+    assert DISPATCH_KEY not in caplog.text and "Beispielweg" not in caplog.text
+    assert (await client.post("/api/crew/dispatch", json={**order, "group_keys": []})).status_code == 422
+
+
+async def test_without_a_sender_nobody_can_ring(crew, client, db_session, editor):
+    anna = await sign_in(db_session, crew["anna"])
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 503
+    await login(client, editor)
+    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
+    assert (await client.post("/api/crew/dispatch", json=order)).status_code == 503

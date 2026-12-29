@@ -11,9 +11,10 @@ with its own dependency in `backend/app/crew/auth.py`; a route takes exactly one
 | Caller | Proof | Opens |
 |---|---|---|
 | Member | cookie `crew_session` | what is their own, nothing else |
-| Operator | an editor's login or the admin session | the list of members, invitations |
+| Operator | an editor's login or the admin session | the list of members, invitations, who comes, ringing by hand |
 | Admin | the admin session | the station's files |
-| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones |
+| Sender | `Authorization: Bearer` with `CREW_SENDER_KEY` | the directory of phones, its alarms |
+| Reader of the answers | `Authorization: Bearer` with `CREW_ANSWERS_KEY` (or the sender's key) | who comes to one alarm |
 
 Rules that must hold:
 
@@ -53,6 +54,48 @@ that notifications are allowed and loud.
 
 A phone belongs to the session that registered it. Somebody else takes over the same `device_id` only
 with the same push token, i.e. as the phone itself.
+
+## Alarms and answers
+
+The sender decides who rings; this app shows the alarm and collects the answers. An alarm of the crew
+module **opens no Einsatz** and changes nothing in the incident intake.
+
+- The sender writes `PUT /api/crew/sender/alarms/{alarm_id}` with its own id and a `rev` that only grows
+  (it may be a time stamp). The higher `rev` wins; an equal or lower one changes no text.
+- `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
+  a restarted sender that names fewer takes the alarm from nobody.
+- `mode: "shadow"` is stored for the record. No phone sees it.
+- `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
+- `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
+  deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
+  the alarm. The phone keeps the answer and tries again.
+- `POST /api/crew/receipts` takes up to 200 at once. `unknown` in its answer lists alarms to send again.
+- A member sees names of who comes, and numbers of the rest. The operator
+  (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
+  every person with their answer and whether a phone received the alarm. An answer is never presence.
+- Alarms are deleted after 400 days, with their answers and receipts.
+
+## Ringing by hand, and the test
+
+`CREW_DISPATCH_URL` and `CREW_DISPATCH_KEY` name the sender's `POST …/dispatch`. This app never talks to a
+push service for the crew.
+
+- `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone}`. The caller makes
+  `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ With a `mode`
+  other than `live` no phone rings: show that.
+- `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
+  not on the station's list. A phone that hears nothing after half a minute says so.
+
+## Availability
+
+A planned absence beats what a member set by hand with an end (`until`), that beats the phone's fence
+(`source: "location"`), that beats the default: available. Set by hand without an end, the newer of the two
+holds. The fence only counts while one of the member's phones reports `checks.location`.
+
+- ⚠️ **The server never gets a place, only in or out.** `PUT /api/crew/status` refuses unknown fields.
+- ⚠️ **Availability never decides who rings.** The directory does not contain it.
+- `POST /api/crew/absences {from, to}`, `DELETE /api/crew/absences/{id}`. Past ones are deleted.
 
 ## The station's files
 

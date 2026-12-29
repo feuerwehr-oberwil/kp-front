@@ -6,7 +6,16 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 Platform = Literal["android", "ios", "web"]
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
@@ -69,17 +78,6 @@ class GroupOut(BaseModel):
     kind: str
 
 
-class MeOut(BaseModel):
-    """Everything the member's one page shows."""
-
-    person: PersonOut
-    groups: list[GroupOut]
-    officer: bool
-    #: the station rings this person's phones
-    rings: bool
-    devices: list[DeviceOut]
-
-
 class InviteIn(BaseModel):
     """One person, or everybody who has no phone yet."""
 
@@ -112,6 +110,8 @@ class MemberOut(BaseModel):
     has_email: bool
     #: at least one phone that receives an alarm and is loud
     phone_ready: bool
+    #: by their own word, an absence or the phone's fence; decides nothing about the alarm
+    available: bool
     #: when an unused link that is still good runs out
     invite_open_until: datetime | None
     last_contact_at: datetime | None
@@ -175,3 +175,194 @@ class DeadToken(BaseModel):
 
 class DeadTokensIn(BaseModel):
     devices: list[DeadToken] = Field(max_length=5000)
+
+
+# --- alarms -----------------------------------------------------------------------------------
+
+AlarmKind = Literal["alarm", "standdown", "test"]
+Answer = Literal["coming", "not_coming"]
+
+
+class SenderAlarmIn(BaseModel):
+    """An alarm at one revision. The texts come from an alarm message, so none is refused for its length."""
+
+    rev: int = Field(ge=0, lt=2**63)
+    kind: AlarmKind
+    mode: Literal["live", "shadow"]
+    title: str
+    address: str = ""
+    text: str = ""
+    lat: FiniteFloat | None = None
+    lng: FiniteFloat | None = None
+    #: for the display only
+    group_keys: list[str] = Field(default_factory=list, max_length=500)
+    #: everybody whose phones ring; only they see the alarm
+    person_ids: list[uuid.UUID] = Field(max_length=5000)
+    dispatched_at: AwareDatetime
+    closed_at: AwareDatetime | None = None
+
+
+class AlarmCounts(BaseModel):
+    coming: int
+    not_coming: int
+    open: int
+
+
+class AlarmOut(BaseModel):
+    """An alarm as the member's phone shows it."""
+
+    id: str
+    rev: int
+    kind: AlarmKind
+    title: str
+    address: str
+    text: str
+    lat: float | None
+    lng: float | None
+    #: names of the alarmed groups
+    groups: list[str]
+    dispatched_at: datetime
+    closed_at: datetime | None
+    my_answer: Answer | None
+    counts: AlarmCounts
+    #: names of who comes
+    coming: list[str]
+
+
+class AnswerIn(BaseModel):
+    answer: Answer
+    #: when it was pressed; the newest wins
+    at: AwareDatetime
+
+
+class ReceiptIn(BaseModel):
+    alarm_id: str = Field(max_length=100)
+    rev: int = Field(ge=0, lt=2**63)
+    device_id: DeviceId
+    received_at: AwareDatetime
+    rang: bool
+
+
+class ReceiptsOut(BaseModel):
+    stored: int
+    #: Alarms the server does not have for this person (yet): keep these and send them again.
+    unknown: list[str]
+
+
+class AnsweredPerson(BaseModel):
+    person_id: uuid.UUID
+    name: str
+    answer: Answer | None
+    answered_at: datetime | None
+    #: the first receipt of one of this person's phones
+    received_at: datetime | None
+    #: one of them made its tone
+    rang: bool
+
+
+class AnswersOut(BaseModel):
+    """Who answered what. An answer is never presence."""
+
+    alarm_id: str
+    kind: AlarmKind
+    mode: Literal["live", "shadow"]
+    counts: AlarmCounts
+    people: list[AnsweredPerson]
+
+
+class DispatchIn(BaseModel):
+    """An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm."""
+
+    external_ref: str = Field(min_length=8, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+    address: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=4000)
+    lat: FiniteFloat | None = None
+    lng: FiniteFloat | None = None
+    group_keys: list[str] = Field(default_factory=list, max_length=500)
+    person_ids: list[uuid.UUID] = Field(default_factory=list, max_length=5000)
+
+    @model_validator(mode="after")
+    def _somebody(self) -> "DispatchIn":
+        if not (self.group_keys or self.person_ids):
+            raise ValueError("give group_keys or person_ids")
+        return self
+
+
+class DispatchOut(BaseModel):
+    """The sender's answer. ``mode`` other than ``live`` = no phone rings."""
+
+    alarm_id: str
+    mode: str
+    #: phones it rings now
+    phones: int
+    #: people it would ring who have no phone
+    without_phone: int
+
+
+class PhoneTestOut(BaseModel):
+    in_seconds: int
+
+
+# --- availability -----------------------------------------------------------------------------
+
+
+class StatusIn(BaseModel):
+    # An app that sends a place by mistake must notice.
+    model_config = ConfigDict(extra="forbid")
+    available: bool
+    #: only with ``manual``
+    until: AwareDatetime | None = None
+    source: Literal["manual", "location"]
+    at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _until(self) -> "StatusIn":
+        if self.until is not None and self.source == "location":
+            raise ValueError("until belongs to manual")
+        return self
+
+
+class AbsenceIn(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    from_: AwareDatetime = Field(alias="from")
+    to: AwareDatetime
+
+    @model_validator(mode="after")
+    def _order(self) -> "AbsenceIn":
+        if self.to <= self.from_:
+            raise ValueError("to must be after from")
+        return self
+
+
+class AbsenceOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    id: uuid.UUID
+    from_: datetime = Field(alias="from")
+    to: datetime
+
+
+class StatusOut(BaseModel):
+    available: bool
+    source: Literal["absence", "manual", "location", "default"]
+    #: when this state ends by itself
+    until: datetime | None
+    #: running and coming ones
+    absences: list[AbsenceOut]
+
+
+# --- the one page ------------------------------------------------------------------------------
+
+
+class MeOut(BaseModel):
+    """Everything the member's one page shows."""
+
+    person: PersonOut
+    groups: list[GroupOut]
+    officer: bool
+    #: the station rings this person's phones
+    rings: bool
+    devices: list[DeviceOut]
+    status: StatusOut
+    #: alarms that still ask for an answer, newest first
+    alarms_open: list[AlarmOut]

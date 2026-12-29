@@ -22,7 +22,7 @@ from ..auth.capture_limiter import CaptureLimiter
 from ..auth.client_ip import client_ip
 from ..auth.cookies import _set_session_cookie
 from ..auth.dependencies import get_current_admin, get_editor_or_admin
-from ..auth.secret_token import SecretGate
+from ..auth.secret_token import SecretGate, secret_matches
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
@@ -127,10 +127,30 @@ async def require_sender(
     _SENDER.check(credential("crew_sender_key") or None, bearer(authorization))
 
 
+_ANSWERS = SecretGate(
+    disabled_detail="Die Antworten sind nicht freigegeben (kein Schlüssel gesetzt)",
+    invalid_detail="Schlüssel für die Antworten fehlt oder ist falsch",
+)
+
+
+async def require_answers_reader(
+    authorization: Annotated[str | None, Header()] = None,
+    db: AsyncSession = Depends(get_db),
+    _on: None = Depends(require_enabled),
+) -> None:
+    """A program that shows who comes: with its own key, or the sender with the sender's."""
+    await load_credentials(db)
+    key = bearer(authorization)
+    if (sender := credential("crew_sender_key")) and secret_matches(key, sender):
+        return
+    _ANSWERS.check(credential("crew_answers_key") or None, key)
+
+
 CurrentMember = Annotated[Member, Depends(get_member)]
 Operator = Annotated[User | None, Depends(get_operator)]
 Admin = Annotated[None, Depends(get_admin)]
 Sender = Annotated[None, Depends(require_sender)]
+AnswersReader = Annotated[None, Depends(require_answers_reader)]
 
 
 # --- the invitation and the session it opens --------------------------------------------------

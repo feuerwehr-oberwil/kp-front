@@ -5076,6 +5076,220 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Alarms */
+        get: operations["my_alarms_api_crew_alarms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/alarms/{alarm_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Alarm */
+        get: operations["my_alarm_api_crew_alarms__alarm_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/alarms/{alarm_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Answer
+         * @description The answer of a phone, also late. 404 can mean «not yet»: the push may arrive before the
+         *     server knows the alarm, so the phone keeps its answer and tries again.
+         */
+        put: operations["put_answer_api_crew_alarms__alarm_id__answer_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Receipts */
+        post: operations["post_receipts_api_crew_receipts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/devices/{device_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Device
+         * @description Ring this phone in some seconds, also when its owner is not on the station's list.
+         */
+        post: operations["test_device_api_crew_devices__device_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Status */
+        put: operations["put_status_api_crew_status_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/absences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Absence */
+        post: operations["post_absence_api_crew_absences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/absences/{absence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Absence */
+        delete: operations["delete_absence_api_crew_absences__absence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/alarms/{alarm_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operator Answers */
+        get: operations["operator_answers_api_crew_alarms__alarm_id__answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispatch By Hand
+         * @description Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``.
+         */
+        post: operations["dispatch_by_hand_api_crew_dispatch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/sender/alarms/{alarm_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Alarm */
+        put: operations["put_alarm_api_crew_sender_alarms__alarm_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/sender/alarms/{alarm_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machine Answers */
+        get: operations["machine_answers_api_crew_sender_alarms__alarm_id__answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manifest.webmanifest": {
         parameters: {
             query?: never;
@@ -5101,6 +5315,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AbsenceIn */
+        AbsenceIn: {
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+        };
+        /** AbsenceOut */
+        AbsenceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+        };
         /**
          * AccessConfig
          * @description How much of the record each account reads (docs/roles-and-access.md).
@@ -5181,6 +5426,15 @@ export interface components {
             created_at: string;
             /** Last Used At */
             last_used_at?: string | null;
+        };
+        /** AlarmCounts */
+        AlarmCounts: {
+            /** Coming */
+            coming: number;
+            /** Not Coming */
+            not_coming: number;
+            /** Open */
+            open: number;
         };
         /**
          * AlarmGroup
@@ -5346,16 +5600,6 @@ export interface components {
              */
             kp_rueck_word_bounded?: string[];
         };
-        /** AlarmOut */
-        AlarmOut: {
-            /**
-             * Incident Id
-             * Format: uuid
-             */
-            incident_id: string;
-            /** Created */
-            created: boolean;
-        };
         /**
          * AlarmUpdateAccept
          * @description Body of POST …/alarm-update/accept. No `fields` = every changed field nobody edited by
@@ -5511,6 +5755,58 @@ export interface components {
         AlignmentMutation: {
             /** Edit Version */
             edit_version: number;
+        };
+        /** AnswerIn */
+        AnswerIn: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "coming" | "not_coming";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** AnsweredPerson */
+        AnsweredPerson: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Name */
+            name: string;
+            /** Answer */
+            answer: ("coming" | "not_coming") | null;
+            /** Answered At */
+            answered_at: string | null;
+            /** Received At */
+            received_at: string | null;
+            /** Rang */
+            rang: boolean;
+        };
+        /**
+         * AnswersOut
+         * @description Who answered what. An answer is never presence.
+         */
+        AnswersOut: {
+            /** Alarm Id */
+            alarm_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alarm" | "standdown" | "test";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "shadow";
+            counts: components["schemas"]["AlarmCounts"];
+            /** People */
+            people: components["schemas"]["AnsweredPerson"][];
         };
         /** Assignment */
         Assignment: {
@@ -6400,6 +6696,48 @@ export interface components {
             identities: {
                 [key: string]: string;
             };
+        };
+        /**
+         * DispatchIn
+         * @description An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm.
+         */
+        DispatchIn: {
+            /** External Ref */
+            external_ref: string;
+            /** Title */
+            title: string;
+            /**
+             * Address
+             * @default
+             */
+            address?: string;
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Group Keys */
+            group_keys?: string[];
+            /** Person Ids */
+            person_ids?: string[];
+        };
+        /**
+         * DispatchOut
+         * @description The sender's answer. ``mode`` other than ``live`` = no phone rings.
+         */
+        DispatchOut: {
+            /** Alarm Id */
+            alarm_id: string;
+            /** Mode */
+            mode: string;
+            /** Phones */
+            phones: number;
+            /** Without Phone */
+            without_phone: number;
         };
         /** DiveraEmergencyOut */
         DiveraEmergencyOut: {
@@ -7654,6 +7992,9 @@ export interface components {
             rings: boolean;
             /** Devices */
             devices: components["schemas"]["DeviceOut"][];
+            status: components["schemas"]["StatusOut"];
+            /** Alarms Open */
+            alarms_open: components["schemas"]["app__crew__schemas__AlarmOut"][];
         };
         /** MemberIn */
         MemberIn: {
@@ -7677,6 +8018,8 @@ export interface components {
             has_email: boolean;
             /** Phone Ready */
             phone_ready: boolean;
+            /** Available */
+            available: boolean;
             /** Invite Open Until */
             invite_open_until: string | null;
             /** Last Contact At */
@@ -9302,6 +9645,11 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
+        /** PhoneTestOut */
+        PhoneTestOut: {
+            /** In Seconds */
+            in_seconds: number;
+        };
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -9898,6 +10246,29 @@ export interface components {
              */
             tier?: "officer" | "nco" | "crew";
         };
+        /** ReceiptIn */
+        ReceiptIn: {
+            /** Alarm Id */
+            alarm_id: string;
+            /** Rev */
+            rev: number;
+            /** Device Id */
+            device_id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Rang */
+            rang: boolean;
+        };
+        /** ReceiptsOut */
+        ReceiptsOut: {
+            /** Stored */
+            stored: number;
+            /** Unknown */
+            unknown: string[];
+        };
         /** ReferenceDatasetOut */
         ReferenceDatasetOut: {
             /** Id */
@@ -10413,6 +10784,51 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /**
+         * SenderAlarmIn
+         * @description An alarm at one revision. The texts come from an alarm message, so none is refused for its length.
+         */
+        SenderAlarmIn: {
+            /** Rev */
+            rev: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alarm" | "standdown" | "test";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "shadow";
+            /** Title */
+            title: string;
+            /**
+             * Address
+             * @default
+             */
+            address?: string;
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Group Keys */
+            group_keys?: string[];
+            /** Person Ids */
+            person_ids: string[];
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Closed At */
+            closed_at?: string | null;
+        };
         /** SessionIn */
         SessionIn: {
             /** Invite */
@@ -10598,6 +11014,37 @@ export interface components {
             } | null;
             /** Next At */
             next_at?: string | null;
+        };
+        /** StatusIn */
+        StatusIn: {
+            /** Available */
+            available: boolean;
+            /** Until */
+            until?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "location";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** StatusOut */
+        StatusOut: {
+            /** Available */
+            available: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "absence" | "manual" | "location" | "default";
+            /** Until */
+            until: string | null;
+            /** Absences */
+            absences: components["schemas"]["AbsenceOut"][];
         };
         /** SubscriptionIn */
         SubscriptionIn: {
@@ -11104,10 +11551,59 @@ export interface components {
             /** Lat */
             lat: number;
         };
+        /**
+         * AlarmOut
+         * @description An alarm as the member's phone shows it.
+         */
+        app__crew__schemas__AlarmOut: {
+            /** Id */
+            id: string;
+            /** Rev */
+            rev: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alarm" | "standdown" | "test";
+            /** Title */
+            title: string;
+            /** Address */
+            address: string;
+            /** Text */
+            text: string;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /** Groups */
+            groups: string[];
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** My Answer */
+            my_answer: ("coming" | "not_coming") | null;
+            counts: components["schemas"]["AlarmCounts"];
+            /** Coming */
+            coming: string[];
+        };
         app__routing__LngLat: [
             number,
             number
         ];
+        /** AlarmOut */
+        app__schemas__AlarmOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Created */
+            created: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -13902,7 +14398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AlarmOut"];
+                    "application/json": components["schemas"]["app__schemas__AlarmOut"];
                 };
             };
             /** @description Validation Error */
@@ -20389,6 +20885,416 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_alarms_api_crew_alarms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__crew__schemas__AlarmOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_alarm_api_crew_alarms__alarm_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alarm_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__crew__schemas__AlarmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_answer_api_crew_alarms__alarm_id__answer_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alarm_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__crew__schemas__AlarmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_receipts_api_crew_receipts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_device_api_crew_devices__device_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_status_api_crew_status_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_absence_api_crew_absences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbsenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_absence_api_crew_absences__absence_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                absence_id: string;
+            };
+            cookie?: {
+                crew_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_answers_api_crew_alarms__alarm_id__answers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alarm_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispatch_by_hand_api_crew_dispatch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_alarm_api_crew_sender_alarms__alarm_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                alarm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SenderAlarmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    machine_answers_api_crew_sender_alarms__alarm_id__answers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                alarm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswersOut"];
+                };
             };
             /** @description Validation Error */
             422: {

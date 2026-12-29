@@ -19,7 +19,7 @@ from .. import connector_state
 from ..config import settings
 from ..database import dialect_insert, get_db
 from ..models import Personnel
-from . import devices, mail, people, snapshots
+from . import alarms, availability, devices, mail, people, snapshots
 from .auth import (
     CREW_COOKIE,
     INVITE_TTL,
@@ -87,6 +87,8 @@ async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCook
         officer=any(g.officers for g in mine),
         rings=bool(row and row.rings),
         devices=[devices.device_out(d) for d in await devices.of_person(db, member)],
+        status=await availability.of_member(db, member),
+        alarms_open=await alarms.open_of_member(db, member),
     )
 
 
@@ -102,8 +104,11 @@ async def put_device(device_id: DeviceId, body: DeviceIn, member: CurrentMember,
 async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
     """Everybody on the roster: who has a phone that rings, and when it was last heard."""
     roster = (
-        await db.execute(select(Personnel).where(Personnel.is_active.is_(True)).order_by(Personnel.display_name))
-    ).scalars()
+        (await db.execute(select(Personnel).where(Personnel.is_active.is_(True)).order_by(Personnel.display_name)))
+        .scalars()
+        .all()
+    )
+    status_of = await availability.of_people(db, [p.id for p in roster])
     rings = set((await db.execute(select(CrewMember.person_id).where(CrewMember.rings.is_(True)))).scalars())
     addresses = await people.emails(db)
     in_groups: dict[uuid.UUID, list[str]] = defaultdict(list)
@@ -141,6 +146,7 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
             rings=p.id in rings,
             has_email=p.id in addresses,
             phone_ready=any(people.phone_rings(d) for d in phones[p.id]),
+            available=status_of[p.id].available,
             invite_open_until=invited.get(p.id),
             last_contact_at=max(
                 [d.last_seen_at for d in phones[p.id]] + [t for t in [seen.get(p.id)] if t], default=None
