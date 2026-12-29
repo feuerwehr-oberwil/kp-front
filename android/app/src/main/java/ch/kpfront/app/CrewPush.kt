@@ -19,11 +19,14 @@ import org.json.JSONObject
 data class CrewPush(val id: String, val rev: Long, val kind: String, val at: Long?, val content: JSONObject?) {
     enum class Move { NOTHING, RING, SHOW, STAND_DOWN, MESSAGE }
 
-    /** What to do, when the phone already holds [known] of this alarm. [server]: the station's time, null = unknown. */
-    fun move(known: CrewAlarm?, server: Long?): Move = when {
+    /**
+     * What to do, when the phone already holds [known] of this alarm. [ringing]: the revision that rings now, -1 = none.
+     * [server]: the station's time, null = unknown.
+     */
+    fun move(known: CrewAlarm?, ringing: Long, server: Long?): Move = when {
         kind == "message" -> Move.MESSAGE
-        // the same again, or one that was overtaken
-        known != null && rev <= known.rev -> Move.NOTHING
+        // The same again, or overtaken. A call counts by what sounded: a silent update may come before it.
+        known != null && rev <= (if (kind == "update" || kind == "standdown" || known.kind == "standdown") known.rev else maxOf(known.rung, ringing)) -> Move.NOTHING
         kind == "standdown" -> Move.STAND_DOWN
         // late: somebody who hears it now would drive to an Einsatz that is over
         server != null && at != null && server - at > LATE_MS -> Move.SHOW
@@ -50,6 +53,8 @@ data class CrewPush(val id: String, val rev: Long, val kind: String, val at: Lon
 
     /** The alarm as the phone keeps it. */
     fun alarm(context: Context, known: CrewAlarm?, now: Long): CrewAlarm {
+        // overtaken: the newer text stays
+        if (known != null && rev <= known.rev) return known
         val before = known ?: CrewAlarm(id, rev, kind, "", receivedAt = now)
         return before.copy(rev = rev, kind = if (kind == "standdown" || kind == "test") kind else if (kind == "update" && known?.kind == "test") "test" else "alarm",
             title = content!!.optString("title").ifBlank { context.getString(R.string.crew_alarm) }, address = content.optString("address"),

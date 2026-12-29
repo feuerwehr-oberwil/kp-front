@@ -3,7 +3,7 @@
 // and, when that fails, by a job of Android (WhenOnline.CREW).
 //
 // The session is the member's own cookie out of the web view. Only that cookie goes along, and only to /api/crew. Everything
-// here belongs to one sign-in: with another cookie nothing is sent, and a 401 ends it. Nothing here logs.
+// here belongs to one sign-in: with another cookie nothing is sent, and the end of the session ends it. Nothing here logs.
 package ch.kpfront.app
 
 import android.content.Context
@@ -40,9 +40,11 @@ object CrewSync {
     }
     private fun mark(session: String) = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(session.toByteArray()), Base64.NO_WRAP)
 
-    /** What became of the last answer to an alarm: its `at`, and whether the station has it or refused it. */
-    private val outcomes = ConcurrentHashMap<String, Pair<String, Boolean>>()
-    /** True = the station has it, false = it refused it, null = still waiting. */
+    /** The last answer to an alarm that the station decided on: its `at`, and what became of it. */
+    private val outcomes = ConcurrentHashMap<String, Pair<String, Said>>()
+    /** OTHER: another phone of the member said something later, and that holds. */
+    enum class Said { SENT, REFUSED, OTHER }
+    /** Null = still waiting. */
     fun outcome(id: String, at: String) = outcomes[id]?.takeIf { it.first == at }?.second
 
     /** The phone belongs to the session of now, with its own id and key. What another sign-in left goes. False = nobody is signed in. */
@@ -63,8 +65,9 @@ object CrewSync {
         now(context)
     }
 
-    fun receipt(context: Context, alarm: CrewAlarm, at: Long, rang: Boolean) {
-        CrewStore.say(context, "receipt:${alarm.id}:${alarm.rev}", JSONObject().put("alarm_id", alarm.id).put("rev", alarm.rev)
+    /** What became of one revision. Said again it replaces what still waits; the station keeps a `rang` once it has it. */
+    fun receipt(context: Context, id: String, rev: Long, at: Long, rang: Boolean) {
+        CrewStore.say(context, "receipt:$id:$rev", JSONObject().put("alarm_id", id).put("rev", rev)
             .put("device_id", CrewStore.device(context)).put("received_at", CrewStore.iso(at)).put("rang", rang))
         now(context)
     }
@@ -90,40 +93,44 @@ object CrewSync {
         // One round is for one member at one station: whoever signs in meanwhile must not say these words.
         val station = StationAddress.chosen(context) ?: return true
         val phone = CrewStore.device(context)
-        fun ask(method: String, path: String, body: String): CrewReply {
+        fun ours() = StationAddress.chosen(context) == station && CrewStore.device(context) == phone
+        fun once(method: String, path: String, body: String): CrewReply {
             val now = session(station)
-            fun ours() = StationAddress.chosen(context) == station && CrewStore.device(context) == phone
             if (now == null || !ours() || CrewStore.session(context) != mark(now)) return CrewReply(NOT_OURS)
             val reply = ask.invoke(station, now, method, path, body)
             synchronized(CrewAlarms) {
                 if (!ours()) return CrewReply(NOT_OURS)
-                reply.date?.let { CrewStore.serverTime(context, it, System.currentTimeMillis()) }
-                // the station ended this sign-in: its alarms and buttons go too
-                if (reply.status == 401) { CrewPhone.clear(context); CrewPhone.tell("state") }
+                reply.date?.let { CrewStore.serverTime(context, it) }
             }
             return reply
+        }
+        /** ⚠️ A 401 can come from something before the station. Only when the station itself then does not know the member is the sign-in over. */
+        fun ask(method: String, path: String, body: String): CrewReply {
+            val reply = once(method, path, body)
+            if (reply.status != 401) return reply
+            val me = once("GET", "me", "")
+            if (me.status == NOT_OURS) return me
+            if (me.status != 401 || runCatching { JSONObject(me.body).get("detail") }.getOrNull() !is String) return CrewReply(0)
+            // its alarms and buttons go too
+            synchronized(CrewAlarms) { if (ours()) { CrewPhone.clear(context); CrewPhone.tell("state") } }
+            return CrewReply(NOT_OURS)
         }
         // Somebody presses a button and waits: the answers first. The phone itself last: it may wait for Google.
         val words = CrewStore.words(context).sortedBy { listOf("answer", "status", "receipt", "device").indexOf(it.key.substringBefore(':')) }
         val receipts = words.filter { it.key.startsWith("receipt:") }.take(200)
         for (word in words) {
-            val status = when (word.key.substringBefore(':')) {
-                "answer" -> ask("PUT", "alarms/${URLEncoder.encode(word.alarm, "UTF-8").replace("+", "%20")}/answer", word.body.toString()).status
-                "status" -> ask("PUT", "status", word.body.toString()).status
+            val reply = when (word.key.substringBefore(':')) {
+                "answer" -> ask("PUT", "alarms/${URLEncoder.encode(word.alarm, "UTF-8").replace("+", "%20")}/answer", word.body.toString())
+                "status" -> ask("PUT", "status", word.body.toString())
                 else -> continue
             }
-            if (status == 401 || status == NOT_OURS) return true
-            val end = outcome(status)
-            if (settled(context, word, status) && word.key.startsWith("answer:") && end != Outcome.LATER) {
-                val sent = end == Outcome.DONE
-                outcomes[word.alarm] = word.body.getString("at") to sent
-                if (!sent) CrewAlarms.refused(context, word.alarm)
-                CrewPhone.answered(word.alarm, word.body.getString("answer"), sent, refused = !sent)
-            }
+            if (reply.status == NOT_OURS) return true
+            // whoever presses or signs in now waits: this is for the word that still stands
+            synchronized(CrewAlarms) { if (settled(context, word, reply.status) && word.key.startsWith("answer:")) answered(context, word, reply) }
         }
         if (receipts.isNotEmpty()) {
             val reply = ask("POST", "receipts", JSONArray(receipts.map { it.body }).toString())
-            if (reply.status == 401 || reply.status == NOT_OURS) return true
+            if (reply.status == NOT_OURS) return true
             val unknown = if (reply.status !in 200..299) emptySet() else runCatching {
                 JSONObject(reply.body).getJSONArray("unknown").let { all -> (0 until all.length()).map(all::getString).toSet() }
             }.getOrDefault(emptySet())
@@ -131,11 +138,25 @@ object CrewSync {
         }
         words.firstOrNull { it.key == "device:" }?.let {
             val status = device(context, phone, ::ask)
-            if (status == 401 || status == NOT_OURS) return true
+            if (status == NOT_OURS) return true
             settled(context, it, status)
         }
         CrewPhone.tell("state")
         return CrewStore.words(context).isEmpty()
+    }
+
+    /** The station decided on an answer. */
+    private fun answered(context: Context, word: CrewWord, reply: CrewReply) {
+        val given = word.body.getString("answer")
+        val holds = runCatching { JSONObject(reply.body).getString("my_answer") }.getOrNull()?.takeIf { it == CrewStore.COMING || it == CrewStore.NOT_COMING } ?: given
+        val said = when (outcome(reply.status)) {
+            Outcome.LATER -> return
+            Outcome.NEVER -> Said.REFUSED
+            Outcome.DONE -> if (holds == given) Said.SENT else Said.OTHER
+        }
+        outcomes[word.alarm] = word.body.getString("at") to said
+        CrewAlarms.settled(context, word.alarm, holds, said == Said.REFUSED)
+        CrewPhone.answered(word.alarm, holds, said == Said.SENT, said == Said.REFUSED)
     }
 
     /**
@@ -165,11 +186,13 @@ object CrewSync {
         // not while the member signs out: this would make a key and channels again
         val (key, checks) = synchronized(CrewAlarms) {
             if (CrewStore.device(context) != phone) return NOT_OURS
+            // from here on nothing is confirmed until the station says so
+            CrewStore.confirmed(context, null)
             CrewStore.identity(context).second to CrewChecks.all(context)
         }
         val status = ask("PUT", "devices/$phone", JSONObject().put("platform", "android").put("push_token", token!!.ifEmpty { JSONObject.NULL })
             .put("payload_key", key).put("app_version", BuildConfig.VERSION_NAME).put("checks", checks).put("muted", muted).toString()).status
-        synchronized(CrewAlarms) { if (CrewStore.device(context) == phone) CrewStore.confirmed(context, if (status in 200..299) "${token!!.isNotEmpty()} ${said(checks, muted)}" else null) }
+        synchronized(CrewAlarms) { if (status in 200..299 && CrewStore.device(context) == phone) CrewStore.confirmed(context, "${token!!.isNotEmpty()} ${said(checks, muted)}") }
         return status
     }
     /** What the station knows of this phone, to see when that is old. */
@@ -187,13 +210,13 @@ object CrewSync {
             // the session goes to this station and nowhere else
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            connection.doOutput = true
             connection.setRequestProperty("Cookie", "$COOKIE=$session")
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("X-Incident-Link", "off")
-            connection.outputStream.use { it.write(body.toByteArray()) }
+            if (method != "GET") { connection.doOutput = true; connection.outputStream.use { it.write(body.toByteArray()) } }
             val status = connection.responseCode
-            CrewReply(status, if (status in 200..299) String(connection.inputStream.use { it.readUpTo(100_000) }, Charsets.UTF_8) else "", connection.date.takeIf { it > 0 })
+            val text = if (status in 200..299) connection.inputStream else connection.errorStream
+            CrewReply(status, text?.use { String(it.readUpTo(100_000), Charsets.UTF_8) }.orEmpty(), connection.date.takeIf { it > 0 })
         } catch (_: IOException) { CrewReply(0) } finally { connection.disconnect() }
     }
 }

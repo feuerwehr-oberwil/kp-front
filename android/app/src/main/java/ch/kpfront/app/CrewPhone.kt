@@ -50,13 +50,6 @@ object CrewChecks {
     /** «Lautlos» in the sense of total silence: nothing passes that. */
     fun silenced(context: Context) = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
 
-    /** The channel makes its sound now. In doubt not: an update may ring then. */
-    fun sounds(context: Context) = TruppWatch.mayShow(context) && channelLoud(context) && when (context.getSystemService(NotificationManager::class.java).currentInterruptionFilter) {
-        NotificationManager.INTERRUPTION_FILTER_NONE -> false
-        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> channel(context)?.canBypassDnd() == true
-        else -> true
-    }
-
     /** Android does not hold the app back. */
     fun battery(context: Context) = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
@@ -183,12 +176,12 @@ class CrewPhone : Plugin() {
     @PluginMethod fun answer(call: PluginCall) {
         val id = call.getString("alarmId")
         val answer = call.getString("answer")
-        val at = call.getString("at")
-        if (id.isNullOrEmpty() || at.isNullOrEmpty() || answer != CrewStore.COMING && answer != CrewStore.NOT_COMING) return call.reject("Not an answer")
-        CrewAlarms.answer(context, id, answer!!, at)
+        if (id.isNullOrEmpty() || answer != CrewStore.COMING && answer != CrewStore.NOT_COMING) return call.reject("Not an answer")
+        // the phone's own moment: only that is by the station's time and after the press before
+        val at = CrewAlarms.answer(context, id, answer!!) ?: return call.reject("No member")
         CrewSync.now(context) {
             val outcome = CrewSync.outcome(id, at)
-            call.resolve(JSObject().put("sent", outcome == true).put("refused", outcome == false))
+            call.resolve(JSObject().put("sent", outcome == CrewSync.Said.SENT).put("refused", outcome == CrewSync.Said.REFUSED))
         }
     }
 

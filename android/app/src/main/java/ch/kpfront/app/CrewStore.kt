@@ -27,24 +27,24 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An alarm as this phone got it. [rangAt]: when its tone last sounded here, null = never. [told]: the revision the station has its receipt for.
- *  [refused]: the station will never take [answer]. */
+/** An alarm as this phone got it. [rev]: the newest whose text it took. [rung]: the newest that sounded here for sure. [rangAt]: when,
+ *  null = the last call of it did not. [refused]: the station will never take [answer]. */
 data class CrewAlarm(
     val id: String, val rev: Long, val kind: String, val title: String, val address: String = "", val text: String = "",
     val group: String = "", val lat: Double? = null, val lng: Double? = null,
-    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null, val told: Long = -1, val refused: Boolean = false,
+    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null, val rung: Long = -1, val refused: Boolean = false,
 ) {
     /** The answer that counts. */
     val given get() = answer.takeUnless { refused }
 
     fun json(): JSONObject = JSONObject().put("id", id).put("rev", rev).put("kind", kind).put("title", title).put("address", address)
-        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer).put("told", told).put("refused", refused)
+        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer).put("rung", rung).put("refused", refused)
 
     companion object {
         fun read(json: JSONObject) = CrewAlarm(
             json.getString("id"), json.getLong("rev"), json.getString("kind"), json.getString("title"), json.optString("address"),
             json.optString("text"), json.optString("group"), json.number("lat"), json.number("lng"),
-            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"), json.optLong("told", -1), json.optBoolean("refused"))
+            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"), json.optLong("rung", -1), json.optBoolean("refused"))
         fun JSONObject.number(key: String) = optDouble(key).takeUnless { it.isNaN() }
     }
 }
@@ -56,9 +56,9 @@ data class CrewWord(val key: String, val body: JSONObject, val since: Long) {
 
 /**
  * The ring of this minute. [token] is its own: what was meant for an earlier ring does not touch it. [id] of the alarm,
- * "" = the general one. [since] by the clock, [until] and [boot]: a restart ends it. [loud]: the notice makes the sound.
+ * "" = the general one, called with [rev]. [since] by the clock, [until] and [boot]: a restart ends it. [loud]: the notice makes the sound.
  */
-data class CrewRinging(val token: String, val id: String, val since: Long, val until: Long, val boot: Int, val loud: Boolean = false)
+data class CrewRinging(val token: String, val id: String, val rev: Long, val since: Long, val until: Long, val boot: Int, val loud: Boolean = false)
 
 object CrewStore {
     const val COMING = "coming"
@@ -99,18 +99,23 @@ object CrewStore {
     fun session(context: Context, mark: String) { prefs(context).edit().putString("session", mark).commit() }
 
     /**
-     * The station's time, null = this phone cannot tell. By the time since its last answer, which a changed clock does not
-     * move; after a restart by the difference to the clock.
+     * The station's time by its last answer since the phone started, null = this phone cannot tell. ⚠️ Never by the phone's
+     * clock: that can change, and a restart corrects it.
      */
-    fun serverTime(context: Context, now: Long): Long? = prefs(context).run {
-        if (!contains("server")) null
-        else if (getInt("serverBoot", -1) == boot(context)) getLong("server", 0) + SystemClock.elapsedRealtime() - getLong("serverUp", 0)
-        else now + getLong("server", 0) - getLong("serverClock", 0)
+    fun serverTime(context: Context): Long? = prefs(context).run {
+        if (getInt("serverBoot", -1) != boot(context)) null else getLong("server", 0) + SystemClock.elapsedRealtime() - getLong("serverUp", 0)
     }
-    fun serverTime(context: Context, server: Long, now: Long) {
-        prefs(context).edit().putLong("server", server).putLong("serverClock", now).putLong("serverUp", SystemClock.elapsedRealtime()).putInt("serverBoot", boot(context)).apply()
+    fun serverTime(context: Context, server: Long) {
+        prefs(context).edit().putLong("server", server).putLong("serverUp", SystemClock.elapsedRealtime()).putInt("serverBoot", boot(context)).apply()
     }
     fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+    /** The moment of a press for the station: by its time when known, and always after the press before. */
+    @Synchronized fun press(context: Context): String {
+        val at = maxOf(serverTime(context) ?: System.currentTimeMillis(), prefs(context).getLong("pressed", 0) + 1)
+        prefs(context).edit().putLong("pressed", at).commit()
+        return iso(at)
+    }
 
     // --- alarms, newest first
 
@@ -129,10 +134,10 @@ object CrewStore {
 
     /** The last ring that nobody ended yet, also one that a restart or Android cut off. */
     fun ring(context: Context) = open(context).getString("ring", null)?.let(::JSONObject)?.run {
-        CrewRinging(getString("token"), getString("id"), getLong("since"), getLong("until"), getInt("boot"), getBoolean("loud"))
+        CrewRinging(getString("token"), getString("id"), getLong("rev"), getLong("since"), getLong("until"), getInt("boot"), getBoolean("loud"))
     }
     fun ring(context: Context, ring: CrewRinging?) {
-        val text = ring?.run { JSONObject().put("token", token).put("id", id).put("since", since).put("until", until).put("boot", boot).put("loud", loud).toString() }
+        val text = ring?.run { JSONObject().put("token", token).put("id", id).put("rev", rev).put("since", since).put("until", until).put("boot", boot).put("loud", loud).toString() }
         open(context).edit().putString("ring", text).commit()
     }
     /** The ring that goes on now. */

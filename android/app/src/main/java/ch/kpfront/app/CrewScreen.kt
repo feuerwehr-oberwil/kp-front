@@ -18,6 +18,9 @@ import java.util.Date
 class CrewScreen : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var alarm: CrewAlarm? = null
+    /** the ring and the sign-in of what stands here: a press is for nothing else */
+    private var ring: String? = null
+    private var member = ""
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -26,7 +29,7 @@ class CrewScreen : Activity() {
         setContentView(R.layout.crew_alarm)
         findViewById<View>(R.id.crew_coming).setOnClickListener { answer(CrewStore.COMING) }
         findViewById<View>(R.id.crew_not_coming).setOnClickListener { answer(CrewStore.NOT_COMING) }
-        findViewById<View>(R.id.crew_quiet).setOnClickListener { CrewAlarms.quiet(this) }
+        findViewById<View>(R.id.crew_quiet).setOnClickListener { ring?.let { CrewAlarms.quiet(this, it) } }
         findViewById<View>(R.id.crew_app).setOnClickListener { open() }
         shown = this
         draw()
@@ -39,6 +42,8 @@ class CrewScreen : Activity() {
         val rings = ring != null
         val locked = getSystemService(KeyguardManager::class.java).isDeviceLocked
         alarm = now
+        this.ring = ring?.token
+        member = CrewStore.device(this)
         val others = others()
         say(R.id.crew_more, others.firstOrNull()?.let { getString(R.string.crew_more, listOf(it.title, it.address).filter(String::isNotBlank).joinToString(", ")) }.orEmpty())
         say(R.id.crew_kind, getString(when (now.kind) { "test" -> R.string.crew_test; "standdown" -> R.string.crew_standdown; else -> R.string.crew_alarm }))
@@ -73,13 +78,14 @@ class CrewScreen : Activity() {
 
     private fun answer(answer: String) {
         val id = alarm?.id ?: return
-        CrewAlarms.answer(this, id, answer, CrewStore.iso(System.currentTimeMillis()))
-        CrewSync.now(this)
+        if (CrewAlarms.answer(this, id, answer, member) != null) CrewSync.now(this)
     }
 
     private fun open() {
         val id = alarm?.id ?: return
-        val go = { CrewAlarms.quiet(this); startActivity(CrewAlarms.openIntent(this, id)); finish() }
+        // another alarm can ring until the phone is unlocked
+        val own = ring
+        val go = { own?.let { CrewAlarms.quiet(this, it) }; startActivity(CrewAlarms.openIntent(this, id)); finish() }
         val lock = getSystemService(KeyguardManager::class.java)
         if (Build.VERSION.SDK_INT < 26 || !lock.isKeyguardLocked) go()
         else lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { go() } })

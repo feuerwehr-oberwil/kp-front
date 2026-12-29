@@ -19,6 +19,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.location.Location
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import com.google.android.gms.location.CurrentLocationRequest
@@ -103,22 +104,20 @@ class CrewArea(private val areas: List<List<List<DoubleArray>>>) {
 
 object CrewAreas {
     private const val JOB = 4
-    /** extra of a fence: what it was set for (CrewStore.watch) */
-    const val WATCH = "ch.kpfront.app.crew.watch"
     private const val EVERY_MS = 3 * 3600_000L
 
     /** Android's fences; a test puts its own list here. */
     internal var fence: (Context, List<Fence>) -> Unit = ::toAndroid
 
     /** The member's choice, null = off. */
-    fun set(context: Context, coordinates: String?) {
-        val before = CrewStore.areas(context)
-        if (coordinates != before) {
+    fun set(context: Context, coordinates: String?): Unit = synchronized(CrewAlarms) {
+        if (coordinates != CrewStore.areas(context)) {
+            forget(context)
             CrewStore.areas(context, coordinates)
             // a last «out» must not stay when nobody watches any more
             if (coordinates == null) say(context, true)
         }
-        if (coordinates == null) forget(context) else arm(context)
+        if (coordinates != null) arm(context)
     }
 
     fun clear(context: Context) = forget(context)
@@ -140,14 +139,12 @@ object CrewAreas {
         if (area == null || !CrewStore.active(context)) return done()
         if (!CrewChecks.place(context) || !CrewChecks.background(context) || !CrewChecks.locationOn(context)) return done()
         fence(context, area.circles())
-        look(context, null, done)
+        look(context, CrewStore.watch(context), null, done)
     }
 
-    /** Where the phone is now: [known], if Android already said it well enough. */
-    @SuppressLint("MissingPermission") fun look(context: Context, known: Location?, done: () -> Unit) {
-        val watch = CrewStore.watch(context)
-        // other areas or another member meanwhile: this place is not for them
-        fun take(place: Location?) { place?.takeIf { CrewStore.watch(context) == watch }?.let { seen(context, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy.toDouble() else 1_000.0) }; done() }
+    /** Where the phone is now: [known], if Android already said it well enough. [watch]: what it is asked for. */
+    @SuppressLint("MissingPermission") fun look(context: Context, watch: String, known: Location?, done: () -> Unit) {
+        fun take(place: Location?) { place?.let { seen(context, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy.toDouble() else 1_000.0, watch) }; done() }
         if (known != null && known.accuracy <= 100 && SystemClock.elapsedRealtimeNanos() - known.elapsedRealtimeNanos < 60_000_000_000) return take(known)
         try {
             LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(
@@ -156,8 +153,9 @@ object CrewAreas {
         } catch (_: SecurityException) { done() }
     }
 
-    /** The phone is here. */
-    @Synchronized fun seen(context: Context, lat: Double, lng: Double, accuracy: Double) {
+    /** The phone is here. Other areas or another member since [watch]: this place is not for them. */
+    fun seen(context: Context, lat: Double, lng: Double, accuracy: Double, watch: String = CrewStore.watch(context)): Unit = synchronized(CrewAlarms) {
+        if (CrewStore.watch(context) != watch) return
         val area = CrewStore.areas(context)?.let(CrewArea::read) ?: return
         val depth = area.depth(lat, lng)
         val before = CrewStore.inside(context)
@@ -180,31 +178,33 @@ object CrewAreas {
             Geofence.Builder().setRequestId(it.id).setCircularRegion(it.lat, it.lng, it.radius.toFloat()).setExpirationDuration(Geofence.NEVER_EXPIRE)
                 .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT).build()
         }).build()
+        val watch = CrewStore.watch(context)
         try {
-            LocationServices.getGeofencingClient(context).addGeofences(request, intent(context)).addOnCompleteListener { taken(context, it.isSuccessful) }
-        } catch (_: SecurityException) { taken(context, false) }
+            LocationServices.getGeofencingClient(context).addGeofences(request, intent(context)).addOnCompleteListener { taken(context, it.isSuccessful, watch) }
+        } catch (_: SecurityException) { taken(context, false, watch) }
     }
     /** Refused, for example without Google's part of the location: then this phone watches nothing, and says so. */
-    private fun taken(context: Context, yes: Boolean) {
-        if (!CrewStore.active(context) || CrewStore.fenced(context) == yes) return
+    internal fun taken(context: Context, yes: Boolean, watch: String): Unit = synchronized(CrewAlarms) {
+        if (!CrewStore.active(context) || CrewStore.watch(context) != watch || CrewStore.fenced(context) == yes) return
         CrewStore.fenced(context, yes)
         CrewSync.register(context)
         CrewPhone.tell("state")
     }
-    /** Play services write the event into it, so it cannot be fixed. */
-    private fun intent(context: Context) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewFenceReceiver::class.java).putExtra(WATCH, CrewStore.watch(context)),
+    /** What it was set for is its address, so a fence of before stays one of before. Play services write the event into it, so it cannot be fixed. */
+    internal fun intent(context: Context) = PendingIntent.getBroadcast(context, 0, Intent(context, CrewFenceReceiver::class.java).setData(Uri.fromParts("watch", CrewStore.watch(context), null)),
         PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
 }
 
 /** A border of a circle. Only the Google Play services call it. */
 class CrewFenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!CrewStore.active(context) || intent.getStringExtra(CrewAreas.WATCH) != CrewStore.watch(context)) return
+        val watch = intent.data?.schemeSpecificPart ?: return
+        if (!CrewStore.active(context) || watch != CrewStore.watch(context)) return
         val event = GeofencingEvent.fromIntent(intent) ?: return
         // the location is off: the station must hear that this phone no longer watches
         if (event.hasError()) return CrewSync.register(context)
         val hold = goAsync()
-        CrewAreas.look(context, event.triggeringLocation) { hold?.finish() }
+        CrewAreas.look(context, watch, event.triggeringLocation) { hold?.finish() }
     }
 }
 
