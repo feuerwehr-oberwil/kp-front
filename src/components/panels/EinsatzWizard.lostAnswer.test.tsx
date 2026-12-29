@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
-import { flushCreates, localIncidentList, setCreateOwner } from '../../lib/api/localIncidents'
+import { flushCreates, localIncidentList, publishSeparately, setCreateOwner } from '../../lib/api/localIncidents'
 import { clearAllDrafts } from '../../lib/draftKeep'
 import { idbUpdate } from '../../lib/idb'
 import { EinsatzWizard } from './EinsatzWizard'
@@ -162,6 +162,38 @@ it.each([
   expect(await localIncidentList()).toEqual([])
   expect([...saved.keys()]).toEqual([...openedIds()])
   expect([...saved.values()].map((body) => (JSON.parse(body) as { title: string }).title)).toEqual([title])
+})
+
+it.each(['the answer arrives', 'the answer is a possible duplicate'])('a correction stored while the queue sends the first attempt is not lost: %s', async (what) => {
+  const cut: (() => void)[] = []
+  const hang = () => new Promise<Response>((_, reject) => { cut.push(() => reject(new TypeError('Failed to fetch'))) })
+  let answer!: (r: Response) => void
+  answers = [hang, hang, () => new Promise<Response>((resolve) => { answer = resolve })]
+  const first = open()
+  type('Kellerbrand')
+  await tap()
+  await waitFor(() => expect(cut).toHaveLength(1))
+  first.unmount()
+  open()
+  type('Zimmerbrand')
+  await tap()
+  await waitFor(() => expect(cut).toHaveLength(2))
+  cut[0]()
+  await opened()
+  const sync = flushCreates()
+  await waitFor(() => expect(posts()).toBe(3))
+  cut[1]()
+  await opened(2)
+  const held = what !== 'the answer arrives'
+  answer(held
+    ? Response.json({ detail: { code: 'possible_duplicate', message: 'x', matches: [{ id: 'm1', title: 'Brand', started_at: '2026-12-29T01:00:00Z' }] } }, { status: 409 })
+    : Response.json({}, { status: 201 }))
+  await sync
+  expect((await localIncidentList()).map((i) => i.title)).toEqual(['Zimmerbrand'])
+  if (held) await publishSeparately([...openedIds()][0])
+  else await flushCreates()
+  expect(await localIncidentList()).toEqual([])
+  expect([...saved.values()].map((body) => (JSON.parse(body) as { title: string }).title)).toEqual(['Zimmerbrand'])
 })
 
 it('an Einsatz opened offline is made once, also when the answer to its sync is lost', async () => {

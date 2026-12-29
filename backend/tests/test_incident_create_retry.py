@@ -100,6 +100,18 @@ async def test_a_repeat_while_the_first_request_still_runs_makes_one_einsatz(cli
         return 47.5, 7.6
 
     monkeypatch.setattr(incidents, "geocode", slow_geocode)
+    all_at_the_lock = asyncio.Event()
+    at_the_lock = 0
+    take_lock = incidents.lock_alarm_identity
+
+    async def counted_lock(*args):
+        nonlocal at_the_lock
+        at_the_lock += 1
+        if at_the_lock == 3:
+            all_at_the_lock.set()
+        await take_lock(*args)
+
+    monkeypatch.setattr(incidents, "lock_alarm_identity", counted_lock)
     body = _body()
     first = asyncio.create_task(client.post("/api/incidents", json=body))
     await asyncio.wait_for(searching.wait(), 5)
@@ -107,8 +119,7 @@ async def test_a_repeat_while_the_first_request_still_runs_makes_one_einsatz(cli
         asyncio.create_task(client.post("/api/incidents", json=body, headers=headers))
         for headers in ({}, {"X-Create-Offline": "1"})
     ]
-    await asyncio.sleep(0.2)
-    assert not any(t.done() for t in retries), "a retry must wait for the first request"
+    await asyncio.wait_for(all_at_the_lock.wait(), 5)
     found.set()
 
     answers = await asyncio.gather(first, *retries)

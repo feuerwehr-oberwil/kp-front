@@ -202,8 +202,15 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
       try { await apiPatch(`/api/incidents/${id}`, receipt.changed) } finally { made.delete(id) }
     })
     if (author !== owner) return 'refused'
-    if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
+    // the form can store a corrected attempt while this one is on its way: that one is still owed
+    const sent = JSON.stringify(receipt.body)
+    let corrected = false
+    if (await idbUpdate<Receipt[]>(key(author), rows => {
+      corrected = !!rows?.some(r => r.meta.id === id && JSON.stringify(r.body) !== sent)
+      return corrected ? undefined : rows?.filter(r => r.meta.id !== id) ?? null
+    })) {
       if (author !== owner) return 'refused'
+      if (corrected) return 'published'
       errors.delete(id)
       share(receipts.filter(r => r.meta.id !== id), id)
     }
@@ -223,6 +230,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
           next = existing
           return
         }
+        next = { ...existing, review: { matches } }
         return rows?.map(r => r === existing ? next : r)
       })
       if (owner !== author) return 'refused'
