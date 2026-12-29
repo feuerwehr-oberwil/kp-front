@@ -6,7 +6,7 @@ import { isIncidentRunning } from '../lib/incidentRunning'
 import { loadPrefs, savePrefs } from '../lib/prefs'
 import { hasCachedUser } from '../lib/userCache'
 import { asking } from './alarms'
-import { CREW_PATH, openEinsaetze } from './start'
+import { CREW_PATH, incomingInvite, openEinsaetze } from './start'
 import type { CrewStore } from './store'
 
 /** Longer than this somebody already reads their page: then the Einsatz is a card on it. */
@@ -26,13 +26,13 @@ export function openEinsatz(id: string) {
 }
 
 /** For the card on «Meine Seite». Where the app was started, not sent to this page, it opens the running
- *  Einsatz by itself, once: an alarm without an answer comes first, then a tapped message, then the Einsatz,
- *  then the page. ⚠️ Not before the station was asked for alarms: this phone may have received none of them. */
+ *  Einsatz by itself, once: an opened invitation or an alarm without an answer comes first, then a tapped message, then the Einsatz,
+ *  then the page. ⚠️ Not before the station gave its alarms: this phone may have received none of them. */
 export async function findEinsatz(store: CrewStore): Promise<{ found: IncidentMeta | null }> {
   const started = Date.now(), coldStart = location.pathname !== CREW_PATH
   if (coldStart) history.replaceState(null, '', CREW_PATH)
   const [found] = await Promise.all([runningEinsatz(), store.ready()])
-  const first = () => { const { alarms, now, called } = store.get(); return called?.id === null || asking(alarms, now).length > 0 }
+  const first = () => { const { alarms, now, called } = store.get(); return !!incomingInvite() || called?.id === null || asking(alarms, now).length > 0 }
   if (coldStart && found && !first()) {
     void store.asked().then(() => { if (!first() && Date.now() - started < JUMP_MS) openEinsatz(found.id) })
   }

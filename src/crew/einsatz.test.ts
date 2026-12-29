@@ -5,12 +5,12 @@ import type { IncidentMeta } from '../lib/incidents'
 import { hasCachedUser } from '../lib/userCache'
 import type { CrewAlarm } from './alarms'
 import { findEinsatz } from './einsatz'
-import { openEinsaetze } from './start'
+import { incomingInvite, openEinsaetze } from './start'
 import type { CrewStore } from './store'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn() }))
 vi.mock('../lib/userCache', () => ({ hasCachedUser: vi.fn() }))
-vi.mock('./start', () => ({ CREW_PATH: '/crew', openEinsaetze: vi.fn() }))
+vi.mock('./start', () => ({ CREW_PATH: '/crew', openEinsaetze: vi.fn(), incomingInvite: vi.fn(() => '') }))
 
 const NOW = Date.parse('2026-01-10T02:00:00Z')
 const running = { id: 'i', status: 'offen', is_archived: false } as IncidentMeta
@@ -53,6 +53,15 @@ it('waits for the station, which may know an alarm that this phone does not', as
   const slow = store([], { later: [open] })
   await findEinsatz(slow)
   expect(openEinsaetze).not.toHaveBeenCalled()
+  slow.answered()
+  await slow.asked()
+  expect(openEinsaetze).not.toHaveBeenCalled()
+})
+
+it('an invitation that is opened meanwhile keeps the page', async () => {
+  const slow = store([])
+  await findEinsatz(slow)
+  vi.mocked(incomingInvite).mockReturnValueOnce('einladung')
   slow.answered()
   await slow.asked()
   expect(openEinsaetze).not.toHaveBeenCalled()
