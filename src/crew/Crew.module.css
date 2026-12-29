@@ -134,3 +134,10 @@
 .gripPlace { border-radius: 50%; background: var(--surface); }
 .gripOn i { background: var(--green); }
 .gripOn.gripPlace { background: var(--green-fill); color: var(--on-fill); }
+
+/* over the field app's bar until it is answered or put aside */
+.bar { position: fixed; z-index: var(--z-toast); top: calc(var(--safe-top) + var(--sp-2)); left: var(--sp-2); right: var(--sp-2); max-width: 560px; margin: 0 auto;
+  display: flex; align-items: center; border-radius: var(--r-sm); background: var(--red-fill); color: var(--on-fill); box-shadow: var(--e4);
+  font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); }
+.bar .call { flex: 1; min-width: 0; background: none; }
+.bar > :last-child { color: inherit; }

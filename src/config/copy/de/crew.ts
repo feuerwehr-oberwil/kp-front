@@ -216,7 +216,6 @@ export const crewCopy = {
     einsaetze: {
       all: 'Alle Einsätze',
       running: 'Laufender Einsatz',
-      open: 'Einsatz öffnen',
     },
   },
 }

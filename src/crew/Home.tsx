@@ -6,6 +6,7 @@ import { Button, IconButton } from '../components/Button'
 import { ListCard, ListGroup, ListRow } from '../components/ListRow'
 import { crewText } from '../config/copy/crew'
 import { cx } from '../lib/cx'
+import type { IncidentMeta } from '../lib/incidents'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { useFetched } from '../lib/useFetched'
@@ -18,13 +19,14 @@ import { EventRow } from './Events'
 import { MessageRow } from './Messages'
 import { readArea, watched } from './myArea'
 import { phoneReady, type PhoneReady } from './phoneReady'
+import { openEinsatz } from './einsatz'
 import { openEinsaetze } from './start'
 import { statusLine, when } from './words'
 import s from './Crew.module.css'
 
 const TownMap = lazy(() => import('./CrewMaps').then((m) => ({ default: m.TownMap })))
 
-export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlarm: (id: string) => void }) {
+export function Home({ onOpen, onAlarm, einsatz }: { onOpen: (page: Page) => void; onAlarm: (id: string) => void; einsatz: IncidentMeta | null }) {
   const { state, api, phone, store } = useCrew()
   const { me, alarms, now } = state
   const area = useFetched(() => readArea(api, me?.home_area_version ?? null))
@@ -55,6 +57,9 @@ export function Home({ onOpen, onAlarm }: { onOpen: (page: Page) => void; onAlar
       </section>
       <div className={s.cards}>
         {running.map((a) => <RunningAlarm key={a.id} alarm={a} onOpen={() => onAlarm(a.id)} />)}
+        {einsatz && (
+          <CallCard icon="map" kicker={C.einsaetze.running} title={einsatz.title} text={einsatz.address ?? ''} onClick={() => openEinsatz(einsatz.id)} />
+        )}
         {ready && ready.is !== 'rings' && <PhoneCard ready={ready} onFix={() => onOpen('setup')} onAgain={() => void attempt(async () => { await phone?.register(); await store.refresh() })} />}
         <ListGroup label={C.events.next}>
           {me.next_events.length === 0 && <ListRow lead={<Icon id="clock" />} title={C.events.none} sub={C.events.noneSub} />}
@@ -96,14 +101,14 @@ function pillWord(ready: PhoneReady): string {
 /** The alarm somebody answered or put aside, one tap away as long as it runs. */
 function RunningAlarm({ alarm, onOpen }: { alarm: CrewAlarm; onOpen: () => void }) {
   const C = crewText().alarm
+  return <CallCard live={!alarm.test} icon="bell" kicker={alarm.answer ? (alarm.answer === 'coming' ? C.youCome : C.youDont) : C.unanswered} title={alarm.title} text={alarm.address} onClick={onOpen} />
+}
+
+function CallCard({ live, icon, kicker, title, text, onClick }: { live?: boolean; icon: string; kicker: string; title: string; text: string; onClick: () => void }) {
   return (
-    <button type="button" className={cx(s.call, !alarm.test && s.callLive)} onClick={onOpen}>
-      <Icon id="bell" />
-      <span>
-        <small>{alarm.answer ? (alarm.answer === 'coming' ? C.youCome : C.youDont) : C.unanswered}</small>
-        <strong>{alarm.title}</strong>
-        {alarm.address}
-      </span>
+    <button type="button" className={cx(s.call, live && s.callLive)} onClick={onClick}>
+      <Icon id={icon} />
+      <span><small>{kicker}</small><strong>{title}</strong>{text}</span>
       <Icon id="chevron" />
     </button>
   )

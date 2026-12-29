@@ -68,6 +68,8 @@ export interface CrewPhonePlugin {
   /** An alarm arrived, changed or was tapped – also the tap that started the app: the phone keeps
    *  that one until somebody listens (`retainUntilConsumed`). */
   addListener(event: 'alarm', listener: (o: { id: string }) => void): Promise<PluginListenerHandle>
+  /** Somebody tapped a message, also the tap that started the app: the page opens the list of them. */
+  addListener(event: 'message', listener: () => void): Promise<PluginListenerHandle>
   /** Answered on the lock screen, or an answer of the queue reached the station. */
   addListener(event: 'answer', listener: (o: { alarmId: string; answer: CrewAnswer; sent: boolean }) => void): Promise<PluginListenerHandle>
   /** `state()` has something new. */

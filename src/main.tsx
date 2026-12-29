@@ -11,8 +11,8 @@ import { installGlobalErrorReporting } from './lib/reportError'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './fonts.css'
 import './app.css'
-import { CrewApp } from './crew/lazy'
-import { opensCrew } from './crew/start'
+import { AlarmBar, CrewApp } from './crew/lazy'
+import { isMemberPhone, opensCrew } from './crew/start'
 import { onAccountKnown } from './lib/accountKnown'
 import { hasCachedUser } from './lib/userCache'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -234,6 +234,7 @@ void (async () => {
   // post outside its allow-list, and the poster and /admin are not what anyone launches at 3am.
   if (fieldRoute && !isLink) reportBoot((body) => apiBeacon('/api/diag/boot', body), STORE_VERSION ? LOGGED_BUILD : GIT_SHA)
   markBoot('root')
+  const crewOn = getDeploymentConfig().crew?.enabled === true
   // React mounts BENEATH the static cover (index.html), which finishes its 630 ms arrival and
   // lifts once the app is on screen (lib/snailLaunch · liftBootCover): the app builds during the
   // entrance instead of after it, and a normal launch never shows React's own loading stages.
@@ -251,13 +252,14 @@ void (async () => {
           <Suspense fallback={<Splash />}><MonitorApp /></Suspense>
         ) : isLink ? (
           <Suspense fallback={<Splash />}><LinkApp /></Suspense>
-        ) : opensCrew(getDeploymentConfig().crew?.enabled === true, window.location) ? (
+        ) : opensCrew(crewOn, window.location) ? (
           <Suspense fallback={<Splash />}><CrewApp /></Suspense>
         ) : (
           <AuthProvider>
             {isAdmin
               ? <Suspense fallback={<Splash />}><AdminApp /></Suspense>
               : <Gate />}
+            {!isAdmin && crewOn && isMemberPhone() && <Suspense><AlarmBar /></Suspense>}
           </AuthProvider>
         )}
       </ErrorBoundary>

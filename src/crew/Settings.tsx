@@ -104,6 +104,9 @@ function Calendar() {
     if (has && !await confirmDialog({ message: C.calendarRenewAsk, confirmLabel: C.calendarRenew })) return
     await attempt(async () => { setUrl((await api.newCalendar()).url); await store.refresh() })
   }
+  const end = async () => {
+    if (await confirmDialog({ message: C.calendarOffAsk, confirmLabel: C.calendarOff, danger: true })) await attempt(async () => { await api.endCalendar(); setUrl(''); await store.refresh() })
+  }
   const copy = () => attempt(async () => { await navigator.clipboard.writeText(url); toast(C.copied, { tone: 'success' }) })
   return (
     <ListGroup label={C.calendar} bare>
@@ -119,6 +122,7 @@ function Calendar() {
               </div>
             </>
           ) : <Button onClick={() => void make()}>{has ? C.calendarRenew : C.calendarNew}</Button>}
+          {(has || url) && <Button variant="quiet" onClick={() => void end()}>{C.calendarOff}</Button>}
         </div>
       </ListCard>
     </ListGroup>

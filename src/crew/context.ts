@@ -15,10 +15,12 @@ export interface Crew {
 }
 export const CrewContext = createContext<Crew | null>(null)
 
+export const useStore = (store: CrewStore): CrewState => useSyncExternalStore(store.subscribe, store.get)
+
 export function useCrew(): Crew & { state: CrewState } {
   const crew = useContext(CrewContext)
   if (!crew) throw new Error('useCrew outside CrewApp')
-  return { ...crew, state: useSyncExternalStore(crew.store.subscribe, crew.store.get) }
+  return { ...crew, state: useStore(crew.store) }
 }
 
 /** Says that an action did not go through; true = it did. */

@@ -210,6 +210,6 @@ export const crewCopy: Localizable<CrewCopy> = {
       leave: 'Discard',
     },
     age: { now: 'As of {when}', offline: 'No connection · as of {when}', refresh: 'Refresh' },
-    einsaetze: { all: 'All incidents', running: 'Running incident', open: 'Open incident' },
+    einsaetze: { all: 'All incidents', running: 'Running incident' },
   },
 }

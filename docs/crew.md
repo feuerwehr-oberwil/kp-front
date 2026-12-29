@@ -194,7 +194,11 @@ a member signed in. Every other device opens the Einsätze as before.
   only its start. Switching the area off lets the phone say «available» once more.
 - **A link tapped in a mail opens the browser**, not the app. The app takes the personal link itself,
   pasted or from the QR code (`Door.tsx`, and the app's first screen for a phone without a station).
-- The `alarm` event with an id the page does not know is a tap on a message: it opens the Mitteilungen.
+- **An officer's own phone** has both, the member and a KP Front login. Its start opens an alarm without an answer
+  first, then the running Einsatz, then «Meine Seite» (`einsatz.ts`). From the page «Alle Einsätze» leads to the
+  field app, whose menu leads back; there an unanswered alarm shows as a bar (`AlarmBar.tsx`). A device where no
+  member signed in, like the station's tablet, has none of it.
+- The `message` event, a tap on a message, opens the Mitteilungen.
 
 To work on it without a phone or a station with members: the dev server at `/crew?telefon` runs with a
 stand-in phone (`src/crew/standIn.ts`; `crewAlarm({…})` in the console rings one). The visual states use

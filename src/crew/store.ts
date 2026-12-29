@@ -28,8 +28,8 @@ export interface CrewState {
   reached: boolean
   /** the clock of the last change here: what the screen calls «now» */
   now: number
-  /** the phone's last word about an alarm (it arrived or was tapped); `n` tells two for one id apart */
-  called: { id: string; n: number } | null
+  /** the phone's last word about an alarm (it arrived or was tapped), id null = a tapped message; `n` tells two for one id apart */
+  called: { id: string | null; n: number } | null
 }
 
 const EMPTY: CrewState = { ready: false, out: false, me: null, phone: null, alarms: [], at: 0, reached: true, now: 0, called: null }
@@ -115,8 +115,10 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
   }
 
   let started: Promise<void> | null = null
+  const call = (id: string | null) => askPhone().then(() => { set({ called: { id, n: (state.called?.n ?? 0) + 1 } }); return refresh() })
   if (phone) {
-    void phone.addListener('alarm', ({ id }) => { void askPhone().then(() => { set({ called: { id, n: (state.called?.n ?? 0) + 1 } }); return refresh() }) })
+    void phone.addListener('alarm', ({ id }) => { void call(id) })
+    void phone.addListener('message', () => { void call(null) })
     void phone.addListener('answer', () => { void refresh() })
     void phone.addListener('state', () => { void askPhone() })
   }
@@ -128,6 +130,8 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       started ??= start()
       return () => { listeners.delete(listener) }
     },
+    /** After it the page has what the phone and the device know. */
+    ready: () => (started ??= start()),
     /** One round: the phone, then the station. `useResumingPoll` runs it. */
     refresh: async () => { await (started ??= start()); await refresh() },
     async signIn(invite: string) {

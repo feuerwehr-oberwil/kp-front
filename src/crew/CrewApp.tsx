@@ -8,6 +8,7 @@ import { crewPhone } from '../lib/native/crewPhone'
 import { IconSprite } from '../lib/icons'
 import { confirmDialog, Overlays } from '../lib/ui'
 import { useAutoTheme } from '../lib/useAutoTheme'
+import { useFetched } from '../lib/useFetched'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { useScreenBack } from '../lib/useScreenBack'
 import { AlarmScreen } from './AlarmScreen'
@@ -16,6 +17,7 @@ import { crewText } from '../config/copy/crew'
 import { crewApi } from './api'
 import { CrewContext, useCrew, type Crew } from './context'
 import { Door } from './Door'
+import { findEinsatz } from './einsatz'
 import { EventsScreen } from './Events'
 import { Home } from './Home'
 import { MessagesScreen } from './Messages'
@@ -58,6 +60,7 @@ function Screens() {
   const [drawn, setDrawn] = useState(false)
   const [heard, setHeard] = useState(0)
   const { alarms, now, called } = state
+  const einsatz = useFetched(() => findEinsatz(store))
 
   const waiting = asking(alarms, now)
   const looked = alarms.find((a) => a.id === looking)
@@ -67,14 +70,14 @@ function Screens() {
     setHeard(called.n)
     const busy = looked && looked.id !== called.id && waiting.includes(looked)
     if (!busy) {
-      if (alarms.some((a) => a.id === called.id)) setLooking(called.id)
+      if (called.id && alarms.some((a) => a.id === called.id)) setLooking(called.id)
       // ⚠️ the id of a message push is the sender's own (docs/crew.md): what is no alarm here is one
       else { setLooking(null); setPage('messages') }
     }
   }
   const alarm = looked ?? waiting.find((a) => !aside.includes(a.id))
 
-  useResumingPoll(state.ready && !state.out, store.refresh, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
+  useResumingPoll(state.ready && !state.out, async () => { await Promise.all([store.refresh(), einsatz.reload()]) }, { pollMs: alarms.some((a) => isOpen(a, now)) ? POLL.alarm : POLL.quiet, resumeGapMs: 1_000 })
   const closeArea = () => { setDrawn(false); setPage('settings') }
   const leave = async () => {
     if (alarm) { setAside((old) => [...old, alarm.id]); setLooking(null); return }
@@ -103,7 +106,7 @@ function Screens() {
         {page === 'settings' && state.me && <SettingsScreen onBack={() => setPage('home')} onArea={() => setPage('area')} />}
         {Screen && <Screen onBack={() => setPage('home')} />}
       </div>
-      {page === 'home' && !alarm && <Home onOpen={setPage} onAlarm={setLooking} />}
+      {page === 'home' && !alarm && <Home onOpen={setPage} onAlarm={setLooking} einsatz={einsatz.data?.found ?? null} />}
     </>
   )
 }
