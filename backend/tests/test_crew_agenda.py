@@ -14,7 +14,7 @@ from app.crew import agenda, calendar, dispatch, messages, snapshots
 from app.crew.models import CrewMessage
 from app.crew.schemas import EventOut
 from app.diagnostic_urls import redact_url_credentials
-from tests.crew_support import FIXTURES, bearer, person, phone, publish, set_key, sign_in, switch_on
+from tests.crew_support import FIXTURES, bearer, person, phone, publish, read_released, set_key, sign_in, switch_on
 from tests.ov_support import login
 
 NOTICES_KEY = "notices-key-0123456789-abcdefghi"  # gitleaks:allow
@@ -132,10 +132,11 @@ async def test_a_file_that_lost_coming_termine_is_held(client, db_session, tmp_p
 
 async def test_the_one_page_shows_what_is_next(client, db_session, tmp_path):
     await switch_on(db_session)
+    anna = await person(db_session, "Muster Anna", "1")
     events = [_event(f"e{n}", "1", days=n) for n in range(-2, 8) if n]
     await set_key(db_session, "station_index_source", publish(tmp_path, agenda=events))
     await snapshots.run(db_session)
-    me = (await (await sign_in(db_session, await person(db_session, "Muster Anna", "1"))).get("/api/crew/me")).json()
+    me = (await (await sign_in(db_session, anna)).get("/api/crew/me")).json()
     assert [e["uid"] for e in me["next_events"]] == ["e1", "e2", "e3", "e4", "e5"]
     assert me["messages"] == [] and me["has_calendar"] is False
 
@@ -231,7 +232,7 @@ async def test_a_new_publisher_cancels_the_old_termine_in_the_calendar(client, d
         doc = json.loads((tmp_path / "agenda.json").read_text())
         raw = json.dumps({**doc, "provider": provider}).encode()
         await set_key(db_session, "station_index_source", publish(tmp_path, agenda=raw))
-        assert (await snapshots.run(db_session, force=True))["agenda"]["state"] == "applied"
+        assert (await read_released(db_session))["agenda"]["state"] == "applied"
         return await _calendar_states(client, url)
 
     assert await _read("musterdorf", _event("alt", "1")) == {"alt": "CONFIRMED"}
@@ -239,6 +240,31 @@ async def test_a_new_publisher_cancels_the_old_termine_in_the_calendar(client, d
     assert await _read("anderswo", _event("neu", "a-77")) == changed
     # it stays so with the next file of the new publisher
     assert await _read("anderswo", _event("neu", "a-77", title="Neu")) == changed
+
+
+async def test_a_termin_of_two_publishers_is_cancelled_once(client, db_session, tmp_path):
+    await switch_on(db_session)
+    ids = {"zwei": "b-1", "drei": "c-1"}
+    member = await sign_in(db_session, await person(db_session, "Muster Anna", "1", **ids))
+    url = (await member.post("/api/crew/calendar-token")).json()["url"]
+    day = datetime.now(ZURICH).replace(hour=0, minute=0, second=0, microsecond=0)
+    # all day today, given as midnight to midnight: it stays until the day is over
+    today = _event("gleich", "x", start=day.isoformat(), end=day.isoformat(), all_day=True)
+    for provider, events in (
+        ("musterdorf", [{**today, "people": ["1"]}, _event("da", "1")]),
+        ("zwei", [_event("da", "b-1")]),
+        ("musterdorf", [{**today, "people": ["1"]}, _event("da", "1")]),
+        ("zwei", [{**today, "people": ["b-1"]}, _event("da", "b-1")]),
+        ("drei", [_event("da", "c-1")]),
+    ):
+        publish(tmp_path, agenda=events)
+        doc = json.loads((tmp_path / "agenda.json").read_text())
+        raw = json.dumps({**doc, "provider": provider}).encode()
+        await set_key(db_session, "station_index_source", publish(tmp_path, agenda=raw))
+        assert (await read_released(db_session))["agenda"]["state"] == "applied"
+    text = (await client.get(url[url.index("/api/") :])).text
+    assert text.count("UID:gleich") == 1 and text.count("UID:da") == 1
+    assert await _calendar_states(client, url) == {"gleich": "CANCELLED", "da": "CONFIRMED"}
 
 
 async def test_a_cancelled_termin_leaves_the_calendar_when_its_day_is_over(client, db_session, tmp_path, monkeypatch):
@@ -249,7 +275,7 @@ async def test_a_cancelled_termin_leaves_the_calendar_when_its_day_is_over(clien
     gone = _event("weg", "1", start=day.isoformat(), end=(day + timedelta(hours=1)).isoformat())
     for events in ([gone, _event("da", "1")], [_event("da", "1")]):
         await set_key(db_session, "station_index_source", publish(tmp_path, agenda=events))
-        await snapshots.run(db_session, force=True)
+        await read_released(db_session)
 
     class Clock(datetime):
         shown = datetime.now(UTC)
@@ -283,9 +309,9 @@ async def test_a_lost_phone_takes_the_calendar_address_with_it(crew, client, db_
 
 
 def test_what_is_over_is_not_kept_as_removed():
-    old = {"provider": "a", "events": [_event("alt", "1", days=-2), _event("neu", "1")]}
-    new: dict[str, Any] = {"provider": "a", "events": []}
-    snapshots._keep_removed(old, new, datetime.now(UTC))
+    old = {"events": [_event("alt", "1", days=-2), _event("neu", "1")]}
+    new: dict[str, Any] = {"events": []}
+    snapshots._keep_removed(old, {"1": "anna"}, new, {}, datetime.now(UTC))
     assert [e["uid"] for e in new["removed"]] == ["neu"]
 
 
@@ -391,7 +417,7 @@ async def test_a_program_writes_with_its_key_and_reads_its_own_answers(crew, cli
     sent = (await client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY))).json()
     assert (sent["recipients"], sent["unknown"]) == (2, ["77"])
     again = (await client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY))).json()
-    assert again["id"] == sent["id"] and len(told) == 1
+    assert again == sent and len(told) == 1
 
     three, officer = await sign_in(db_session, crew["3"]), await sign_in(db_session, crew["1"])
     await three.put(f"/api/crew/messages/{sent['id']}/answer", json={"choice": "Ja"})
@@ -438,12 +464,12 @@ async def test_two_calls_with_one_reference_at_once_make_one_message(crew, clien
         return found
 
     monkeypatch.setattr(messages, "_recipients", _together)
-    ask = {"external_ref": "kurs:1", "title": "Kurs", "group_keys": ["group-7"]}
+    ask = {"external_ref": "kurs:1", "title": "Kurs", "group_keys": ["group-7"], "person_external_ids": ["77"]}
     first, second = await asyncio.gather(
         *(client.post("/api/crew/messages", json=ask, headers=bearer(MESSAGES_KEY)) for _ in range(2))
     )
     assert (first.status_code, second.status_code) == (201, 201)
-    assert first.json() == second.json() and len(told) == 1
+    assert first.json() == second.json() and first.json()["unknown"] == ["77"] and len(told) == 1
 
 
 async def test_the_station_and_an_officer_see_all_groups(crew, client, db_session, editor):

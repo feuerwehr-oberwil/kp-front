@@ -6,47 +6,38 @@ never leaves with somebody else's event.
 
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import station_index
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..models import PersonnelExternalIdentity
 from ..roster_snapshot_ingest import digest, read_source
 from . import snapshots, source
 from .schemas import EventOut
 
-if TYPE_CHECKING:
-    from .models import CrewSnapshot
 
-
-async def _mine(db: AsyncSession, person_id: uuid.UUID, part: str = "events") -> list[tuple[dict[str, Any], str]]:
-    """The person's events as the file has them, by start, each with their own note. ``part`` can be
-    ``removed`` (snapshots._keep_removed)."""
-    file: CrewSnapshot | None = await snapshots.stored(db, "agenda")
+async def _mine(db: AsyncSession, person_id: uuid.UUID) -> list[tuple[dict[str, Any], str]]:
+    """The person's events as the file has them, by start, each with their own note."""
+    file = await snapshots.stored(db, "agenda")
     if file is None:
         return []
-    ids = dict(
-        (
-            await db.execute(
-                select(PersonnelExternalIdentity.provider, PersonnelExternalIdentity.external_id).where(
-                    PersonnelExternalIdentity.personnel_id == person_id
-                )
-            )
-        )
-        .tuples()
-        .all()
-    )
-    mine = []
-    for event in file.doc.get(part, []):
-        me = ids.get(event.get("provider", file.provider))
-        if me in event["people"]:
-            mine.append((event, "\n".join(n["text"] for n in event["notes"] if n["external_id"] == me)))
+    me = {e for e, p in file.people.items() if p == str(person_id)}
+    mine = [
+        (event, "\n".join(n["text"] for n in event["notes"] if n["external_id"] in me))
+        for event in file.doc["events"]
+        if me.intersection(event["people"])
+    ]
     return sorted(mine, key=lambda e: datetime.fromisoformat(e[0]["start"]))
+
+
+async def _removed(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]:
+    """What they are no longer expected at, as cancelled (snapshots._keep_removed)."""
+    file = await snapshots.stored(db, "agenda")
+    gone = file.doc.get("removed", []) if file else []
+    return [_out({**event, "cancelled": True}, "") for event in gone if str(person_id) in event["persons"]]
 
 
 def _out(event: dict[str, Any], note: str) -> EventOut:
@@ -74,10 +65,9 @@ async def for_calendar(db: AsyncSession, person_id: uuid.UUID) -> list[EventOut]
     its day is over, also when the station's file did not change since."""
     events = await of_person(db, person_id)
     listed = {e.uid for e in events}
-    removed = [_out({**event, "cancelled": True}, "") for event, _note in await _mine(db, person_id, "removed")]
     now = datetime.now(UTC)
-    everything = events + [e for e in removed if e.uid not in listed]
-    return [e for e in everything if not (e.cancelled and snapshots.day_over(e.end, now))]
+    everything = events + [e for e in await _removed(db, person_id) if e.uid not in listed]
+    return [e for e in everything if not (e.cancelled and snapshots.day_over(e.start, e.end, now))]
 
 
 async def coming(db: AsyncSession, person_id: uuid.UUID, limit: int) -> list[EventOut]:
