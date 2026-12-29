@@ -304,7 +304,10 @@ a member signed in. Every other device opens the Einsätze as before.
   «Abwesend» never does this: such a phone rings.
 - **An iPhone without Apple's permission for critical alerts** (`checks.loud` false) rings only while its ring
   switch is on. That is amber, «klingelt nur, wenn der Ton an ist», and never «klingelt nicht». A phone with
-  `registered` false always says «klingelt nicht».
+  `registered` false, by its own word or the station's, always says «klingelt nicht».
+- **«nicht geprüft»** (`phoneReady.ts`): nothing speaks against it, but the phone's part or the station did not confirm it
+  in the last five minutes, or the station does not list this phone. Never «klingelt» on a guess.
+- **A test counts only with this phone's own receipt**, not when the station lists it, and the page says whether the tone sounded.
 - **Officers see the alarm groups** under the names of who comes (`AlarmGroups.tsx`): available of total, the
   called ones and the one to call next marked. All of it comes with the alarm, for officers only; the page
   works nothing out, and the mark is a hint: it alarms nobody.
@@ -312,18 +315,29 @@ a member signed in. Every other device opens the Einsätze as before.
   station fills in counts and names. The higher `rev` wins (`alarms.ts`).
 - ⚠️ **An answer is never lost.** On a phone it goes through the phone's queue, in a browser the page
   keeps it. A 404 means «not yet» (the station may know the alarm later than the phone): it stays and is
-  sent again. The screen says «Noch nicht gesendet» until the station has it.
+  sent again. The screen says «Noch nicht gesendet» until the station has it. What the station refuses (400, 409, 422) never
+  shows as given: the screen says so, and an alarm that runs asks again.
+- **An unanswered alarm keeps the screen.** Another one stands above it as «Weiterer Alarm».
+- ⚠️ **Everything kept belongs to one sign-in** (`start.ts · SIGN_IN`, the same for every tab). A tab that finds another
+  one drops what it holds. A waiting answer goes out only after `/me` said that the same member is still signed in.
+- **A new sign-in** (`store.ts · signIn`): the phone lets go first, and without that no invite is used. When the invite fails, `/me`
+  decides whose phone it is; only the confirmed member before gets their switch and area back.
+- **Signing out counts at once on the phone**, also without a network. The station and the phone's part hear it as soon as
+  they can, and until then nobody can sign in.
 - **A 401 ends the member's part on this phone**: what the page kept goes, and `stop()` clears the
   phone's part. No other refusal does that.
 - ⚠️ **The member's own area stays on the phone** (`myArea.ts`, editor `AreaEditor.tsx`); the station's boundary is
   only its start. Switching the area off lets the phone say «available» once more.
 - **A link tapped in a mail opens the browser**, not the app. The app takes the personal link itself,
-  pasted or from the QR code (`Door.tsx`, and the app's first screen for a phone without a station).
+  pasted or from the QR code (`Door.tsx`, and the app's first screen for a phone without a station). An opened link comes
+  before everything else, and its invite leaves the address before the first screen.
 - **An officer's own phone** has both, the member and a KP Front login. Its start opens an alarm without an answer
   first, then the running Einsatz, then «Meine Seite» (`einsatz.ts`). From the page «Alle Einsätze» leads to the
   field app, whose menu leads back; there an unanswered alarm shows as a bar (`AlarmBar.tsx`). A device where no
   member signed in, like the station's tablet, has none of it.
-- The `message` event, a tap on a message, opens the Mitteilungen.
+- The `message` event, a tap on a message, opens the Mitteilungen, also from the field app.
+- The files of this part are in the offline copy of every device, also with the module off: the alarm page must open without
+  a network. No page loads them then.
 
 To work on it without a phone or a station with members: the dev server at `/crew?telefon` runs with a
 stand-in phone (`src/crew/standIn.ts`; `crewAlarm({…})` in the console rings one). The visual states use

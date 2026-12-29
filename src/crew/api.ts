@@ -28,7 +28,12 @@ export async function crewRequest(path: string, method: 'GET' | 'PUT' | 'POST' |
     ...(body !== undefined && { body: JSON.stringify(body) }),
   }).catch(() => { throw new ApiError(0, '') })
   noteServerTime(res.headers.get('X-Server-Time'), Date.now(), sentAt)
-  if (!res.ok) throw new ApiError(res.status, '')
+  if (!res.ok) {
+    const failed = new ApiError(res.status, '')
+    const { detail } = await res.json().catch(() => ({})) as { detail?: unknown }
+    if (detail && typeof detail === 'object' && 'code' in detail) failed.code = String(detail.code)
+    throw failed
+  }
   return res
 }
 const json = async <T>(answer: Promise<Response>): Promise<T> => (await answer).json() as Promise<T>
@@ -39,7 +44,8 @@ export const crewApi = {
   me: () => json<Me>(crewRequest('/me')),
   alarms: () => json<ServerAlarm[]>(crewRequest('/alarms')),
   answer: (id: string, body: In<'AnswerIn'>) => json<ServerAlarm>(crewRequest(`/alarms/${encodeURIComponent(id)}/answer`, 'PUT', body)),
-  testAlarm: (device: string) => crewRequest(`/devices/${encodeURIComponent(device)}/test`, 'POST'),
+  /** ⚠️ Only a sender that is live rings; in another mode it refuses, and nothing goes out. */
+  testAlarm: (device: string) => crewRequest(`/devices/${encodeURIComponent(device)}/test`, 'POST', { expected_mode: 'live' }),
   status: (body: In<'StatusIn'>) => json<CrewStatus>(crewRequest('/status', 'PUT', body)),
   addAbsence: (body: In<'AbsenceIn'>) => json<CrewStatus>(crewRequest('/absences', 'POST', body)),
   dropAbsence: (id: string) => json<CrewStatus>(crewRequest(`/absences/${id}`, 'DELETE')),

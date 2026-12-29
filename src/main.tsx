@@ -12,7 +12,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './fonts.css'
 import './app.css'
 import { AlarmBar, CrewApp } from './crew/lazy'
-import { isMemberPhone, opensCrew } from './crew/start'
+import { opensCrew, signInMark, takeInvite } from './crew/start'
 import { onAccountKnown } from './lib/accountKnown'
 import { hasCachedUser } from './lib/userCache'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -74,6 +74,7 @@ void bootNativeApp()
 initInstallPrompt()
 
 const bootPath = window.location.pathname
+takeInvite()
 /** the main route: everything but the capture poster, /admin and the link door */
 const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal' && bootPath !== MONITOR_PATH
 
@@ -259,7 +260,7 @@ void (async () => {
             {isAdmin
               ? <Suspense fallback={<Splash />}><AdminApp /></Suspense>
               : <Gate />}
-            {!isAdmin && crewOn && isMemberPhone() && <Suspense><AlarmBar /></Suspense>}
+            {!isAdmin && crewOn && signInMark() && <Suspense><AlarmBar /></Suspense>}
           </AuthProvider>
         )}
       </ErrorBoundary>

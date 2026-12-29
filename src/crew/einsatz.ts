@@ -26,12 +26,15 @@ export function openEinsatz(id: string) {
 }
 
 /** For the card on «Meine Seite». Where the app was started, not sent to this page, it opens the running
- *  Einsatz by itself, once: an alarm without an answer comes first, then the Einsatz, then the page. */
+ *  Einsatz by itself, once: an alarm without an answer comes first, then a tapped message, then the Einsatz,
+ *  then the page. ⚠️ Not before the station was asked for alarms: this phone may have received none of them. */
 export async function findEinsatz(store: CrewStore): Promise<{ found: IncidentMeta | null }> {
   const started = Date.now(), coldStart = location.pathname !== CREW_PATH
   if (coldStart) history.replaceState(null, '', CREW_PATH)
   const [found] = await Promise.all([runningEinsatz(), store.ready()])
-  const { alarms, now } = store.get()
-  if (coldStart && found && !asking(alarms, now).length && Date.now() - started < JUMP_MS) openEinsatz(found.id)
+  const first = () => { const { alarms, now, called } = store.get(); return called?.id === null || asking(alarms, now).length > 0 }
+  if (coldStart && found && !first()) {
+    void store.asked().then(() => { if (!first() && Date.now() - started < JUMP_MS) openEinsatz(found.id) })
+  }
   return { found }
 }

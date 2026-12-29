@@ -33,6 +33,13 @@ describe('an alarm out of phone and station', () => {
     expect(mergeAlarms([server({ my_answer: 'coming' })], [phone({ answer: 'not_coming' })], [], true)[0]).toMatchObject({ answer: 'not_coming', unsent: true })
   })
 
+  it('never shows an answer the station refused as given, and keeps what the station has', () => {
+    const no = phone({ answer: 'coming', refused: true })
+    expect(mergeAlarms([server()], [no], [], false)[0]).toMatchObject({ answer: null, refused: true })
+    expect(mergeAlarms([server({ my_answer: 'not_coming' })], [no], [], true)[0]).toMatchObject({ answer: 'not_coming', unsent: false, refused: true })
+    expect(mergeAlarms([server()], [no], [{ alarmId: 'a', answer: 'coming', at: iso(3) }], false)[0]).toMatchObject({ answer: 'coming', unsent: true, refused: false })
+  })
+
   it('follows the station when nothing waits: another phone of this member may have answered later', () => {
     expect(mergeAlarms([server({ my_answer: 'not_coming' })], [phone({ answer: 'coming' })], [], false)[0]).toMatchObject({ answer: 'not_coming', unsent: false })
   })

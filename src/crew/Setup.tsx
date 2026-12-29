@@ -26,12 +26,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const withSound = step?.id === 'loud' && onIphone()
 
   const allow = async (what: CrewCheck) => {
+    let noArea = false
     const ok = await attempt(async () => {
-      const now = await phone.ask({ what })
-      store.setPhone(now)
-      if (what === 'location' && now.checks.location) await turnAreaOn({ api, phone, store }, state.me?.home_area_version ?? null)
+      store.setPhone(await phone.ask({ what }))
+      // Android calls the place in order only once it watches an area, so the area comes before the check.
+      // Without one there is nothing to watch yet: the member draws it in the settings.
+      noArea = what === 'location' && !await turnAreaOn({ api, phone, store }, state.me?.home_area_version ?? null)
     })
-    if (ok && store.get().phone?.checks[what]) setAt((n) => n + 1)
+    if (ok && (noArea || store.get().phone?.checks[what])) setAt((n) => n + 1)
   }
   return (
     <main className={s.door}>
