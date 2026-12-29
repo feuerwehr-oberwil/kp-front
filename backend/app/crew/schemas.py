@@ -168,5 +168,10 @@ class DirectoryOut(BaseModel):
     devices: list[DirectoryDevice]
 
 
-class DeadTokenIn(BaseModel):
+class DeadToken(BaseModel):
+    device_id: str = Field(max_length=64)
     push_token: str = Field(min_length=1, max_length=2000)
+
+
+class DeadTokensIn(BaseModel):
+    devices: list[DeadToken] = Field(max_length=5000)

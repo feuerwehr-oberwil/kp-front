@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Path, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +35,7 @@ from .auth import (
 )
 from .models import CrewDevice, CrewInvite, CrewMember, CrewSession
 from .schemas import (
-    DeadTokenIn,
+    DeadTokensIn,
     DeviceId,
     DeviceIn,
     DeviceOut,
@@ -240,9 +240,8 @@ async def sender_directory(
     return {**doc, "generated_at": datetime.now(UTC)}
 
 
-@router.post("/sender/devices/{device_id}/dead-token", status_code=status.HTTP_204_NO_CONTENT)
-async def dead_token(
-    device_id: Annotated[str, Path(max_length=64)], body: Annotated[DeadTokenIn, Body()], _sender: Sender, db: Db
-) -> None:
-    """The push service refused this token for good. The phone counts as «rings not» until its next start."""
-    await devices.forget_token(db, device_id, body.push_token)
+@router.post("/sender/dead-tokens", status_code=status.HTTP_204_NO_CONTENT)
+async def dead_tokens(body: DeadTokensIn, _sender: Sender, db: Db) -> None:
+    """The push service refused these for good. Such a phone counts as «rings not» until its next start."""
+    for dead in body.devices:
+        await devices.forget_token(db, dead.device_id, dead.push_token)

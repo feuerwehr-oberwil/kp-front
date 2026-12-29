@@ -17894,25 +17894,15 @@
         }
       }
     },
-    "/api/crew/sender/devices/{device_id}/dead-token": {
+    "/api/crew/sender/dead-tokens": {
       "post": {
         "tags": [
           "crew"
         ],
-        "summary": "Dead Token",
-        "description": "The push service refused this token for good. The phone counts as «rings not» until its next start.",
-        "operationId": "dead_token_api_crew_sender_devices__device_id__dead_token_post",
+        "summary": "Dead Tokens",
+        "description": "The push service refused these for good. Such a phone counts as «rings not» until its next start.",
+        "operationId": "dead_tokens_api_crew_sender_dead_tokens_post",
         "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "maxLength": 64,
-              "title": "Device Id"
-            }
-          },
           {
             "name": "authorization",
             "in": "header",
@@ -17935,7 +17925,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeadTokenIn"
+                "$ref": "#/components/schemas/DeadTokensIn"
               }
             }
           }
@@ -20531,8 +20521,13 @@
         "title": "CrewConfig",
         "description": "The optional crew module (docs/crew.md): members of the brigade sign in on their own phone.\nOff unless switched on; every route of it answers 404 then."
       },
-      "DeadTokenIn": {
+      "DeadToken": {
         "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          },
           "push_token": {
             "type": "string",
             "maxLength": 2000,
@@ -20542,9 +20537,27 @@
         },
         "type": "object",
         "required": [
+          "device_id",
           "push_token"
         ],
-        "title": "DeadTokenIn"
+        "title": "DeadToken"
+      },
+      "DeadTokensIn": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeadToken"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "title": "DeadTokensIn"
       },
       "DeploymentConfigIn": {
         "properties": {

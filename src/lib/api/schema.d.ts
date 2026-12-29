@@ -5056,7 +5056,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/crew/sender/devices/{device_id}/dead-token": {
+    "/api/crew/sender/dead-tokens": {
         parameters: {
             query?: never;
             header?: never;
@@ -5066,10 +5066,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Dead Token
-         * @description The push service refused this token for good. The phone counts as «rings not» until its next start.
+         * Dead Tokens
+         * @description The push service refused these for good. Such a phone counts as «rings not» until its next start.
          */
-        post: operations["dead_token_api_crew_sender_devices__device_id__dead_token_post"];
+        post: operations["dead_tokens_api_crew_sender_dead_tokens_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6167,10 +6167,17 @@ export interface components {
              */
             enabled?: boolean;
         };
-        /** DeadTokenIn */
-        DeadTokenIn: {
+        /** DeadToken */
+        DeadToken: {
+            /** Device Id */
+            device_id: string;
             /** Push Token */
             push_token: string;
+        };
+        /** DeadTokensIn */
+        DeadTokensIn: {
+            /** Devices */
+            devices: components["schemas"]["DeadToken"][];
         };
         /**
          * DeploymentConfigIn
@@ -20361,20 +20368,18 @@ export interface operations {
             };
         };
     };
-    dead_token_api_crew_sender_devices__device_id__dead_token_post: {
+    dead_tokens_api_crew_sender_dead_tokens_post: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
-            path: {
-                device_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DeadTokenIn"];
+                "application/json": components["schemas"]["DeadTokensIn"];
             };
         };
         responses: {

@@ -257,7 +257,9 @@ async def test_a_dead_token_goes_and_a_newer_one_stays(station, client, db_sessi
     await member.put("/api/crew/devices/phone-0001", json=new)
     for token, left in ((old["push_token"], new["push_token"]), (new["push_token"], None)):
         r = await client.post(
-            "/api/crew/sender/devices/phone-0001/dead-token", json={"push_token": token}, headers=bearer()
+            "/api/crew/sender/dead-tokens",
+            json={"devices": [{"device_id": "phone-0001", "push_token": token}]},
+            headers=bearer(),
         )
         assert r.status_code == 204
         assert (await db_session.execute(select(CrewDevice.push_token))).scalar_one() == left

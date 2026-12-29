@@ -79,5 +79,5 @@ held. The last good file stays in both cases. `GET /api/crew/sync` says what hap
 
 `GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
-`POST /api/crew/sender/devices/{device_id}/dead-token {push_token}` when the push service refused a
-token for good; a newer token of the same phone stays.
+`POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused
+tokens for good; a newer token of the same phone stays.
