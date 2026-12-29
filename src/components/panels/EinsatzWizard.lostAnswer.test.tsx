@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
-import { flushCreates, localIncidentList, publishSeparately, setCreateOwner } from '../../lib/api/localIncidents'
+import { flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from '../../lib/api/localIncidents'
 import { clearAllDrafts } from '../../lib/draftKeep'
 import { idbUpdate } from '../../lib/idb'
 import { EinsatzWizard } from './EinsatzWizard'
@@ -164,7 +164,11 @@ it.each([
   expect([...saved.values()].map((body) => (JSON.parse(body) as { title: string }).title)).toEqual([title])
 })
 
-it.each(['the answer arrives', 'the answer is a possible duplicate'])('a correction stored while the queue sends the first attempt is not lost: %s', async (what) => {
+it.each([
+  ['the answer arrives', false, false],
+  ['the answer is a possible duplicate', true, false],
+  ['the answer is a possible duplicate, before the correction is stored', true, true],
+])('a correction stored while the queue sends the first attempt is not lost: %s', async (_name, held, heldFirst) => {
   const cut: (() => void)[] = []
   const hang = () => new Promise<Response>((_, reject) => { cut.push(() => reject(new TypeError('Failed to fetch'))) })
   let answer!: (r: Response) => void
@@ -182,13 +186,17 @@ it.each(['the answer arrives', 'the answer is a possible duplicate'])('a correct
   await opened()
   const sync = flushCreates()
   await waitFor(() => expect(posts()).toBe(3))
+  const reply = async () => {
+    answer(held
+      ? Response.json({ detail: { code: 'possible_duplicate', message: 'x', matches: [{ id: 'm1', title: 'Brand', started_at: '2026-12-29T01:00:00Z' }] } }, { status: 409 })
+      : Response.json({}, { status: 201 }))
+    await sync
+  }
+  if (heldFirst) await reply()
   cut[1]()
   await opened(2)
-  const held = what !== 'the answer arrives'
-  answer(held
-    ? Response.json({ detail: { code: 'possible_duplicate', message: 'x', matches: [{ id: 'm1', title: 'Brand', started_at: '2026-12-29T01:00:00Z' }] } }, { status: 409 })
-    : Response.json({}, { status: 201 }))
-  await sync
+  if (!heldFirst) await reply()
+  expect(heldCreates()).toHaveLength(held ? 1 : 0)
   expect((await localIncidentList()).map((i) => i.title)).toEqual(['Zimmerbrand'])
   if (held) await publishSeparately([...openedIds()][0])
   else await flushCreates()
