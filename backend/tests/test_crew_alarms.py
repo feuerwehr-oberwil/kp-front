@@ -30,6 +30,8 @@ from tests.ov_support import login
 
 URL = "/api/crew/sender/alarms/ruf-1"
 ANSWERS_KEY = "answers-key-0123456789-abcdefghi"  # gitleaks:allow
+#: what the page showed
+LIVE = {"expected_mode": "live"}
 DISPATCH_KEY = "dispatch-key-0123456789-abcdefgh"  # gitleaks:allow
 NOW = datetime.now(UTC)
 
@@ -591,10 +593,10 @@ async def test_a_test_alarm_rings_the_own_phone_only(crew, client, db_session, s
     anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
     test = "/api/crew/devices/phone-0001/test"
     await anna.put("/api/crew/devices/phone-0001", json=device(push_token=None))
-    assert (await anna.post(test)).status_code == 409
+    assert (await anna.post(test, json=LIVE)).status_code == 409
     await anna.put("/api/crew/devices/phone-0001", json=device())
-    assert (await beat.post(test)).status_code == 404
-    assert (await anna.post(test)).status_code == 202
+    assert (await beat.post(test, json=LIVE)).status_code == 404
+    assert (await anna.post(test, json=LIVE)).status_code == 202
     for task in list(dispatch._inflight):
         await task
     (request,) = sender.got
@@ -602,8 +604,9 @@ async def test_a_test_alarm_rings_the_own_phone_only(crew, client, db_session, s
     assert request.headers["authorization"] == f"Bearer {DISPATCH_KEY}"
     assert body["kind"] == "test" and body["device_ids"] == ["phone-0001"]
     assert body["person_id"] == str(crew["anna"].id)  # the sender refuses when it knows another owner
+    assert body["expected_mode"] == "live"
     assert "person_ids" not in body and "group_keys" not in body
-    assert [(await anna.post(test)).status_code for _ in range(3)] == [202, 202, 429]
+    assert [(await anna.post(test, json=LIVE)).status_code for _ in range(3)] == [202, 202, 429]
 
 
 @pytest.mark.parametrize("change", ["ended", "handed_on", "off", "no_token", "muted"])
@@ -612,7 +615,7 @@ async def test_a_test_alarm_checks_again_before_it_rings(crew, client, db_sessio
     anna, beat = await sign_in(db_session, crew["anna"]), await sign_in(db_session, crew["beat"])
     mine = device()
     await anna.put("/api/crew/devices/phone-0001", json=mine)
-    assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 202
+    assert (await anna.post("/api/crew/devices/phone-0001/test", json=LIVE)).status_code == 202
     (task,) = dispatch._inflight
     if change == "ended":
         await login(client, editor)
@@ -623,7 +626,7 @@ async def test_a_test_alarm_checks_again_before_it_rings(crew, client, db_sessio
         await switch_on(db_session, enabled=False)
     elif change == "muted":
         await anna.put("/api/crew/devices/phone-0001", json={**mine, "muted": True})
-        assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 409
+        assert (await anna.post("/api/crew/devices/phone-0001/test", json=LIVE)).status_code == 409
     else:
         dead = {"devices": [{"device_id": "phone-0001", "push_token": mine["push_token"]}]}
         assert (await client.post("/api/crew/sender/dead-tokens", json=dead, headers=bearer())).is_success
@@ -646,7 +649,7 @@ async def test_an_alarm_by_hand_says_to_whom_it_was_not_sent(crew, client, db_se
     await _on_the_list(db_session, crew["cleo"])
     sender.answer = httpx.Response(200, json={"alarm_id": "crew-1", "rev": 1, "mode": "live", **answer})
     await login(client, editor)
-    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
+    order = {"expected_mode": "live", "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
     got = (await client.post("/api/crew/dispatch", json=order)).json()
     assert (got["outcome"], got["without_phone"]) == (outcome, answer["without_phone"])
     assert got["not_on_list"] == 0
@@ -661,22 +664,95 @@ async def test_an_alarm_by_hand_counts_who_is_not_on_the_list(crew, client, db_s
     await _groups(db_session)
     await _on_the_list(db_session, crew["anna"])
     await login(client, editor)
-    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1"]}
+    order = {"expected_mode": "live", "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1"]}
     beat, cleo = str(crew["beat"].id), str(crew["cleo"].id)
-    for who, missing in (([], 1), ([beat], 1), ([beat, cleo], 2)):
-        got = (await client.post("/api/crew/dispatch", json={**order, "person_ids": who})).json()
+    for n, (who, missing) in enumerate((([], 1), ([beat], 1), ([beat, cleo], 2))):
+        body = {**order, "external_ref": f"nachalarm-x{n}", "person_ids": who}
+        got = (await client.post("/api/crew/dispatch", json=body)).json()
         assert (got["outcome"], got["not_on_list"]) == ("partial", missing)
     # switched off by the member: counted like the others
     anna = await sign_in(db_session, crew["anna"])
     await anna.put("/api/crew/devices/phone-0001", json=device(muted=True))
     assert (await client.post("/api/crew/dispatch", json=order)).json()["not_on_list"] == 2
-    await anna.put("/api/crew/devices/phone-0001", json=device())
+    await anna.put("/api/crew/devices/phone-0001", json=device(muted=False))
     # a member the file names and the roster does not have
     row = await db_session.get(CrewSnapshot, "groups")
     row.doc = {"groups": [{"short": None, **group("ag1", "0", "77")}]}
     await db_session.commit()
     got = (await client.post("/api/crew/dispatch", json=order)).json()
     assert (got["outcome"], got["not_on_list"]) == ("partial", 1)
+
+
+async def test_whom_the_sender_left_out_stays_counted(crew, client, db_session, editor, sender):
+    """It may still ring by an older list than ours."""
+    await _groups(db_session)
+    await _on_the_list(db_session, crew["anna"], crew["beat"])
+    await login(client, editor)
+    order = {**LIVE, "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1"]}
+    result = {"alarm_id": "crew-1", "rev": 1, "mode": "live", "phones": 1, "without_phone": 0}
+    sender.answer = httpx.Response(200, json={**result, "not_on_list": 1})
+    got = (await client.post("/api/crew/dispatch", json=order)).json()
+    assert (got["outcome"], got["not_on_list"]) == ("partial", 1)
+
+
+@pytest.mark.parametrize("answer", [{"mode": "shadow"}, {"detail": {"mode": "shadow"}}])
+async def test_a_sender_in_another_mode_sends_nothing_and_the_page_learns_it(
+    crew, client, db_session, editor, sender, answer
+):
+    await _groups(db_session)
+    await login(client, editor)
+    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
+    assert (await client.post("/api/crew/dispatch", json=order)).status_code == 422
+    assert sender.got == []
+    sender.answer = httpx.Response(409, json=answer)
+    r = await client.post("/api/crew/dispatch", json={**order, **LIVE})
+    assert r.status_code == 409
+    assert (r.json()["detail"]["code"], r.json()["detail"]["mode"]) == ("crew_sender_mode", "shadow")
+
+
+async def test_one_reference_is_one_set_of_people(crew, client, db_session, editor, sender):
+    """The sender would answer with the first result, and the further group would hear nothing."""
+    await _groups(db_session)
+    await login(client, editor)
+    anna, beat = str(crew["anna"].id), str(crew["beat"].id)
+    order = {**LIVE, "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag1", "ag2"]}
+    order["person_ids"] = [anna]
+    sender.answer = httpx.Response(500)  # the answer got lost, it may have rung
+    assert (await client.post("/api/crew/dispatch", json=order)).status_code == 502
+    for other in ({"group_keys": ["ag1"]}, {"person_ids": [anna, beat]}):
+        r = await client.post("/api/crew/dispatch", json={**order, **other})
+        assert (r.status_code, r.json()["detail"]["code"]) == (409, "crew_other_target")
+    assert len(sender.got) == 1
+    sender.answer = httpx.Response(200, json={"alarm_id": "crew-1", "mode": "live", "phones": 1, "without_phone": 0})
+    again = {**order, "group_keys": ["ag2", "ag1"], "title": "Nachalarm 2"}
+    assert (await client.post("/api/crew/dispatch", json=again)).status_code == 200
+    further = {**order, "external_ref": "nachalarm-2", "group_keys": ["ag1"]}
+    assert (await client.post("/api/crew/dispatch", json=further)).status_code == 200
+
+
+async def test_a_repeated_alarm_by_hand_says_so(crew, client, db_session, editor, sender):
+    await _groups(db_session)
+    await login(client, editor)
+    first = {"alarm_id": "crew-1", "rev": 1, "mode": "live", "phones": 2, "without_phone": 0}
+    sender.answer = httpx.Response(200, json={**first, "repeated": True})
+    order = {**LIVE, "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
+    got = (await client.post("/api/crew/dispatch", json=order)).json()
+    assert (got["repeated"], got["phones"]) == (True, 2)
+
+
+async def test_a_test_alarm_is_refused_when_the_sender_runs_differently(crew, client, db_session, sender):
+    anna = await sign_in(db_session, crew["anna"])
+    await anna.put("/api/crew/devices/phone-0001", json=device())
+    test = "/api/crew/devices/phone-0001/test"
+    assert (await anna.post(test, json={})).status_code == 422
+    await client.get("/api/crew/sender/directory", headers={**bearer(), "X-Crew-Mode": "shadow"})
+    r = await anna.post(test, json=LIVE)
+    assert (r.status_code, r.json()["detail"]["mode"]) == (409, "shadow")
+    assert not dispatch._inflight and sender.got == []
+    assert (await anna.post(test, json={"expected_mode": "shadow"})).status_code == 202
+    for task in list(dispatch._inflight):
+        await task
+    assert json.loads(sender.got[0].content)["expected_mode"] == "shadow"
 
 
 @pytest.mark.parametrize(
@@ -703,7 +779,13 @@ def test_the_dispatch_key_goes_over_https_only(monkeypatch, url, environment, al
 
 
 async def test_an_alarm_by_hand_goes_to_the_sender(crew, client, db_session, editor, sender, caplog):
-    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "address": "Beispielweg 1", "group_keys": ["ag2"]}
+    order = {
+        "expected_mode": "live",
+        "external_ref": "nachalarm-1",
+        "title": "Nachalarm",
+        "address": "Beispielweg 1",
+        "group_keys": ["ag2"],
+    }
     assert (await client.post("/api/crew/dispatch", json=order)).status_code == 401
     await login(client, editor)
     await _groups(db_session)
@@ -715,19 +797,22 @@ async def test_an_alarm_by_hand_goes_to_the_sender(crew, client, db_session, edi
         "phones": 2,
         "without_phone": 0,
         "not_on_list": 0,
+        "repeated": False,
         "outcome": "all",
     }
     body = json.loads(sender.got[0].content)
     assert (body["kind"], body["external_ref"], body["group_keys"]) == ("alarm", "nachalarm-1", ["ag2"])
+    assert body["expected_mode"] == "live"
     for answer, status in (
         (httpx.Response(422, json={"detail": "Not in the directory: ag2"}), 422),
         (httpx.Response(500), 502),
+        (httpx.Response(409, json={"detail": "something else"}), 502),
         (httpx.Response(302, headers={"location": "https://evil.example.org"}), 502),
         (httpx.Response(200, text="<html>"), 502),
     ):
         sender.answer = answer
         assert (await client.post("/api/crew/dispatch", json=order)).status_code == status
-    assert len(sender.got) == 5  # the redirect was not followed
+    assert len(sender.got) == 6  # the redirect was not followed
     assert DISPATCH_KEY not in caplog.text and "Beispielweg" not in caplog.text
     assert (await client.post("/api/crew/dispatch", json={**order, "group_keys": []})).status_code == 422
 
@@ -735,7 +820,7 @@ async def test_an_alarm_by_hand_goes_to_the_sender(crew, client, db_session, edi
 async def test_without_a_sender_nobody_can_ring(crew, client, db_session, editor):
     anna = await sign_in(db_session, crew["anna"])
     await anna.put("/api/crew/devices/phone-0001", json=device())
-    assert (await anna.post("/api/crew/devices/phone-0001/test")).status_code == 503
+    assert (await anna.post("/api/crew/devices/phone-0001/test", json=LIVE)).status_code == 503
     await login(client, editor)
-    order = {"external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
+    order = {"expected_mode": "live", "external_ref": "nachalarm-1", "title": "Nachalarm", "group_keys": ["ag2"]}
     assert (await client.post("/api/crew/dispatch", json=order)).status_code == 503

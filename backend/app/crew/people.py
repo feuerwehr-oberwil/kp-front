@@ -89,7 +89,7 @@ async def not_on_list(db: AsyncSession, group_keys: Iterable[str], person_ids: I
     who = set(person_ids).union(*(g.members for g in named))
     listed = select(CrewMember.person_id).where(CrewMember.rings.is_(True), CrewMember.person_id.in_(who))
     unknown = frozenset[str]().union(*(g.unknown for g in named))
-    rung = set((await db.execute(listed)).scalars()) - await muted(db)
+    rung = set((await db.execute(listed)).scalars()) - muted_among((await db.execute(live_phones())).scalars())
     return len(who - rung) + len(unknown)
 
 
@@ -105,12 +105,12 @@ def all_muted(phones: Iterable[CrewDevice]) -> bool:
     return bool(able) and all(able)
 
 
-async def muted(db: AsyncSession) -> set[uuid.UUID]:
-    """Who is not to be rung because they switched the alarms off on all their phones."""
-    phones: dict[uuid.UUID, list[CrewDevice]] = defaultdict(list)
-    for device in (await db.execute(live_phones())).scalars():
-        phones[device.person_id].append(device)
-    return {person_id for person_id, theirs in phones.items() if all_muted(theirs)}
+def muted_among(phones: Iterable[CrewDevice]) -> set[uuid.UUID]:
+    """Of the owners of these live phones: who switched the alarms off on all of theirs."""
+    of: dict[uuid.UUID, list[CrewDevice]] = defaultdict(list)
+    for device in phones:
+        of[device.person_id].append(device)
+    return {person_id for person_id, theirs in of.items() if all_muted(theirs)}
 
 
 def live_phones() -> Select[tuple[CrewDevice]]:

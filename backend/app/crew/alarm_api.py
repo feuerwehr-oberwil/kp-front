@@ -22,6 +22,7 @@ from .schemas import (
     DeviceId,
     DispatchIn,
     DispatchOut,
+    ExpectedMode,
     HomeAreaOut,
     PhoneTestOut,
     ReceiptIn,
@@ -67,7 +68,7 @@ async def post_receipts(
 
 
 @router.post("/devices/{device_id}/test", response_model=PhoneTestOut, status_code=status.HTTP_202_ACCEPTED)
-async def test_device(device_id: DeviceId, member: CurrentMember, db: Db) -> PhoneTestOut:
+async def test_device(device_id: DeviceId, body: ExpectedMode, member: CurrentMember, db: Db) -> PhoneTestOut:
     """Ring this phone in some seconds, also when its owner is not on the station's list."""
     device = await devices.own(db, member, device_id)
     if not device.push_token:
@@ -76,9 +77,10 @@ async def test_device(device_id: DeviceId, member: CurrentMember, db: Db) -> Pho
         raise HTTPException(status.HTTP_409_CONFLICT, "Die Alarme sind auf diesem Telefon ausgeschaltet")
     await load_credentials(db)
     dispatch.require_configured()
+    await dispatch.require_mode(db, body.expected_mode)
     if wait := dispatch.test_limiter.check(str(member.person.id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Bitte kurz warten", headers={"Retry-After": str(wait)})
-    dispatch.ring_test(device.id, member.person.id)
+    dispatch.ring_test(device.id, member.person.id, body.expected_mode)
     return PhoneTestOut(in_seconds=dispatch.TEST_DELAY_S)
 
 
@@ -138,12 +140,15 @@ async def operator_answers(alarm_id: AlarmId, _op: Operator, db: Db) -> AnswersO
 
 @router.post("/dispatch", response_model=DispatchOut)
 async def dispatch_by_hand(body: DispatchIn, _op: Operator, db: Db) -> DispatchOut:
-    """Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``."""
+    """Ring groups or people by hand. It opens no Einsatz. Safe to repeat with the same ``external_ref``;
+    other groups or people need a new one."""
     await load_credentials(db)
     dispatch.require_configured()
+    await dispatch.claim(db, body)
     left_out = await people.not_on_list(db, body.group_keys, body.person_ids)
     sent = await dispatch.send({**body.model_dump(mode="json"), "kind": "alarm"})
-    return sent.model_copy(update={"not_on_list": left_out})
+    # The sender may still ring by an older list than ours: whoever it left out stays counted.
+    return sent.model_copy(update={"not_on_list": max(left_out, sent.not_on_list)})
 
 
 # --- the machines -----------------------------------------------------------------------------

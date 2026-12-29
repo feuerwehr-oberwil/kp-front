@@ -47,8 +47,9 @@ class DeviceIn(BaseModel):
     payload_key: str
     app_version: str = Field(max_length=32)
     checks: Checks
-    #: the member switched the alarms off on this phone
-    muted: bool = False
+    #: The member switched the alarms off on this phone. None = it does not say: a new phone is not
+    #: muted, a known one stays as it is.
+    muted: bool | None = None
 
     @field_validator("payload_key")
     @classmethod
@@ -69,6 +70,8 @@ class DeviceOut(BaseModel):
     app_version: str
     checks: Checks
     rings: bool
+    #: it has a push token, so an alarm can be sent to it at all
+    registered: bool
     #: switched off by the member; then ``rings`` is false
     muted: bool
     last_seen_at: datetime
@@ -368,7 +371,13 @@ class StationAlarmsOut(BaseModel):
     alarms: list[StationAlarm]
 
 
-class DispatchIn(BaseModel):
+class ExpectedMode(BaseModel):
+    """What the page showed when the person tapped. The sender rings only when it still runs like that."""
+
+    expected_mode: SenderMode
+
+
+class DispatchIn(ExpectedMode):
     """An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm."""
 
     external_ref: str = Field(min_length=8, max_length=200)
@@ -400,12 +409,14 @@ class DispatchOut(BaseModel):
     #: People it names whom the station does not ring (``rings: false``), who switched all their phones off,
     #: or whom the roster does not have.
     not_on_list: int = 0
+    #: this ``external_ref`` was sent before; the rest is the result of that time
+    repeated: bool = False
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def outcome(self) -> Literal["all", "partial", "none"]:
         """``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
-        ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before."""
+        ``not_on_list``. ``none``: sent to nobody."""
         if self.mode != "live" or not self.phones:
             return "none"
         return "partial" if self.without_phone or self.not_on_list else "all"
