@@ -35,6 +35,11 @@ interface Kept { signIn: string; me: Me; alarms: ServerAlarm[]; at: number }
 /** The station calls the answer itself wrong. A 404 can mean «not yet»: the push was faster than the station. */
 const isRefusal = (e: unknown) => e instanceof ApiError && [400, 409, 422].includes(e.status)
 
+/** The station's own «Nicht angemeldet», in each of its languages (backend/app/i18n.py). */
+const NOT_SIGNED_IN = ['Nicht angemeldet', 'Not signed in', 'Non connecté', 'Non connesso']
+/** ⚠️ Only this ends a sign-in, and with it the ringing. A proxy answers 401 too, and says nothing about the member. */
+const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401 && NOT_SIGNED_IN.includes(e.detail)
+
 export interface CrewState {
   /** the first look at the phone and the kept state is over */
   ready: boolean
@@ -125,12 +130,6 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     set({ phone: now ?? state.phone, phoneRead: !!now })
   }
 
-  /** ⚠️ Any answer of the station that is not a 401 keeps the member signed in: a restart is not an end. */
-  async function refused(error: unknown) {
-    if (!(error instanceof ApiError && error.status === 401)) return set({ reached: false })
-    await end(true)
-  }
-
   /** Nothing of the member stays in this page's memory. */
   function empty(then: Partial<CrewState>) {
     session++
@@ -159,7 +158,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     const mine = session
     try {
       await phone?.stop()
-      if (!known) await api.signOut().catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 401)) throw e })
+      if (!known) await api.signOut().catch((e: unknown) => { if (!isSignedOut(e)) throw e })
     } catch { return false }
     if (mine !== session || !ours()) return false
     sign(null)
@@ -234,7 +233,16 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
     const mine = session
     try {
       if (phone && !state.phone?.waiting) pending = []
-      let [me, alarms] = await Promise.all([api.me(), api.alarms()])
+      const list = api.alarms()
+      list.catch(() => undefined)
+      // `/me` alone says whether the member is still signed in, so its word comes first
+      const me = await api.me().catch(async (e: unknown) => {
+        if (!isSignedOut(e)) throw e
+        if (mine === session && ours()) await end(true)
+        return null
+      })
+      if (!me) return
+      let alarms = await list
       if (mine !== session || !ours()) return
       if (state.me && state.me.person.id !== me.person.id) {
         // another member has the session by now: nothing kept here is theirs
@@ -257,7 +265,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
       if (owed?.person === me.person.id) await takeUp(owed.phone).catch(() => undefined)
       // not waited for: it may take a while, and an alarm must show at once
       else if (phone && !told) { told = true; void phone.register().then(askPhone, () => { told = false }) }
-    } catch (e) { if (mine === session && ours()) await refused(e) }
+    } catch { if (mine === session && ours()) set({ reached: false }) }
   }
 
   async function start() {
@@ -308,7 +316,7 @@ export function createCrewStore(api: CrewApi, phone: CrewPhonePlugin | null) {
           if (!ours()) await follow()
           if (state.ending && !await settle()) throw new ApiError(0, '')
           // ⚠️ a phone that rings lets go only when the station answers: without a network it would stay silent
-          if (phone && isMemberPhone()) await api.me().catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 401)) throw new ApiError(0, '') })
+          if (phone && isMemberPhone()) await api.me().catch((e: unknown) => { if (!isSignedOut(e)) throw new ApiError(0, '') })
           if (isMemberPhone()) before = { mark, phone: state.phone, person: state.me?.person.id }
           session++
           signing = true
