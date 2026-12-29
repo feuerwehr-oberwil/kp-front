@@ -47,8 +47,12 @@ class CrewScreen : Activity() {
         say(R.id.crew_title, now.title)
         say(R.id.crew_address, now.address)
         say(R.id.crew_text, if (locked) "" else now.text)
-        val done = now.answer != null && !rings
-        say(R.id.crew_said, if (done) getString(if (now.answer == CrewStore.COMING) R.string.crew_you_come else R.string.crew_you_do_not) else "")
+        val done = now.given != null && !rings
+        say(R.id.crew_said, when {
+            now.refused -> getString(R.string.crew_refused)
+            done -> getString(if (now.answer == CrewStore.COMING) R.string.crew_you_come else R.string.crew_you_do_not)
+            else -> ""
+        })
         val open = !done && now.kind != "standdown" && now.id.isNotEmpty()
         for (button in intArrayOf(R.id.crew_coming, R.id.crew_not_coming)) findViewById<View>(button).visibility = if (open) View.VISIBLE else View.GONE
         // the word is said: time to read it, then the next one, or the phone goes dark again

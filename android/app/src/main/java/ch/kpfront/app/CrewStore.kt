@@ -27,20 +27,24 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An alarm as this phone got it. [rangAt]: when its tone last sounded here, null = never. [told]: the revision the station has its receipt for. */
+/** An alarm as this phone got it. [rangAt]: when its tone last sounded here, null = never. [told]: the revision the station has its receipt for.
+ *  [refused]: the station will never take [answer]. */
 data class CrewAlarm(
     val id: String, val rev: Long, val kind: String, val title: String, val address: String = "", val text: String = "",
     val group: String = "", val lat: Double? = null, val lng: Double? = null,
-    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null, val told: Long = -1,
+    val receivedAt: Long, val rangAt: Long? = null, val answer: String? = null, val told: Long = -1, val refused: Boolean = false,
 ) {
+    /** The answer that counts. */
+    val given get() = answer.takeUnless { refused }
+
     fun json(): JSONObject = JSONObject().put("id", id).put("rev", rev).put("kind", kind).put("title", title).put("address", address)
-        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer).put("told", told)
+        .put("text", text).put("group", group).put("lat", lat).put("lng", lng).put("receivedAt", receivedAt).put("rangAt", rangAt).put("answer", answer).put("told", told).put("refused", refused)
 
     companion object {
         fun read(json: JSONObject) = CrewAlarm(
             json.getString("id"), json.getLong("rev"), json.getString("kind"), json.getString("title"), json.optString("address"),
             json.optString("text"), json.optString("group"), json.number("lat"), json.number("lng"),
-            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"), json.optLong("told", -1))
+            json.getLong("receivedAt"), if (json.isNull("rangAt")) null else json.getLong("rangAt"), if (json.isNull("answer")) null else json.getString("answer"), json.optLong("told", -1), json.optBoolean("refused"))
         fun JSONObject.number(key: String) = optDouble(key).takeUnless { it.isNaN() }
     }
 }
@@ -114,7 +118,7 @@ object CrewStore {
     fun alarm(context: Context, id: String) = alarms(context).firstOrNull { it.id == id }
     /** Without an answer, as long as the station takes one: 6 hours, a test 10 minutes (docs/crew.md). None before the first unlock. */
     fun open(context: Context, now: Long): List<CrewAlarm> = if (!unlocked(context)) emptyList() else alarms(context).filter {
-        it.answer == null && it.kind != "standdown" && now - it.receivedAt < if (it.kind == "test") 10 * 60_000L else 6 * 3600_000L
+        it.given == null && it.kind != "standdown" && now - it.receivedAt < if (it.kind == "test") 10 * 60_000L else 6 * 3600_000L
     }
     /** In its old place when the phone knows it, else on top. */
     @Synchronized fun keep(context: Context, alarm: CrewAlarm) {

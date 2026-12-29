@@ -105,8 +105,8 @@ it runs before a member signed in and the page called `register`.
   Alarms and messages stand in the app. It holds over a restart, the station hears of it, and a new sign-in starts switched on.
   «Abwesend» never silences a phone.
 - **To the station** (`CrewSync.kt`). Answers, receipts, the phone itself and «in» or «out» wait on the phone until the station
-  has them, for 24 hours; only what the station calls wrong (400, 409, 422) goes at once, and the page
-  hears that its answer was refused. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along, and only
+  has them, for 24 hours; 404, 408, 425, 429 and 5xx go again. Any other
+  refusal is final: the answer is `refused`, the page and the lock-screen page say so, and the member can answer again. It sends at once, then by a job of Android. Only the cookie `crew_session` goes along, and only
   to `/api/crew`. All of it, the buttons too, belongs to one sign-in: with another session nothing is sent, and a 401 ends the
   sign-in on this phone with its alarms.
 - **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border,

@@ -197,7 +197,7 @@ object CrewAlarms {
 
     /** The member's word, from the page or the lock screen. It ends the ring and goes to the station. */
     @Synchronized fun answer(context: Context, id: String, answer: String, at: String) {
-        val alarm = CrewStore.alarm(context, id)?.copy(answer = answer)
+        val alarm = CrewStore.alarm(context, id)?.copy(answer = answer, refused = false)
         alarm?.let { CrewStore.keep(context, it) }
         CrewStore.say(context, "answer:$id", JSONObject().put("answer", answer).put("at", at))
         val rings = CrewStore.ringing(context)?.takeIf { it.id == id }
@@ -206,9 +206,9 @@ object CrewAlarms {
         CrewPhone.answered(id, answer, false)
     }
 
-    /** The station does not take the member's answer: the alarm is open again. */
+    /** The station will never take the member's answer: the alarm is open again and says so. */
     @Synchronized fun refused(context: Context, id: String) {
-        val alarm = CrewStore.alarm(context, id)?.copy(answer = null) ?: return
+        val alarm = CrewStore.alarm(context, id)?.copy(refused = true) ?: return
         CrewStore.keep(context, alarm)
         if (CrewStore.ringing(context)?.id != id) show(context, alarm)
         CrewScreen.renew()
@@ -265,7 +265,7 @@ object CrewAlarms {
         channels(context)
         val note = note(context, NOTICES, alarm).setAutoCancel(true).setSilent(!aloud).setCategory(NotificationCompat.CATEGORY_EVENT)
         if (alarm.kind == "standdown") note.setSubText(context.getString(R.string.crew_standdown))
-        else note.answers(context, alarm).setSubText(context.getString(when (alarm.answer) {
+        else note.answers(context, alarm).setSubText(context.getString(if (alarm.refused) R.string.crew_refused else when (alarm.answer) {
             CrewStore.COMING -> R.string.crew_you_come
             CrewStore.NOT_COMING -> R.string.crew_you_do_not
             else -> R.string.crew_open

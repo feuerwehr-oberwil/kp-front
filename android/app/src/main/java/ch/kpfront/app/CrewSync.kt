@@ -113,8 +113,9 @@ object CrewSync {
                 else -> continue
             }
             if (status == 401 || status == NOT_OURS) return true
-            if (settled(context, word, status) && word.key.startsWith("answer:")) {
-                val sent = status in 200..299
+            val end = outcome(status)
+            if (settled(context, word, status) && word.key.startsWith("answer:") && end != Outcome.LATER) {
+                val sent = end == Outcome.DONE
                 outcomes[word.alarm] = word.body.getString("at") to sent
                 if (!sent) CrewAlarms.refused(context, word.alarm)
                 CrewPhone.answered(word.alarm, word.body.getString("answer"), sent, refused = !sent)
@@ -138,13 +139,19 @@ object CrewSync {
     }
 
     /**
-     * Whether [word] is off the list. ⚠️ 404 can mean «not yet»: the push of an alarm may overtake the
-     * station's own copy of it. So it stays, like after any fault of the network or the server, or a 403
-     * of something in between. What the station itself calls wrong (400, 409, 422) does not get better.
+     * What a status means for a word, the same on the iPhone (CrewCall.outcome). ⚠️ 404 can mean «not yet»: the push of an
+     * alarm may overtake the station's own copy of it. So it goes again, like after a fault of the network or the server.
+     * NEVER = the station refuses it for good.
      */
+    private enum class Outcome { DONE, LATER, NEVER }
+    private fun outcome(status: Int) = when (status) {
+        in 200..299 -> Outcome.DONE
+        0, 404, 408, 425, 429 -> Outcome.LATER
+        else -> if (status >= 500) Outcome.LATER else Outcome.NEVER
+    }
+    /** Whether [word] is off the list. After [CrewStore.WORD_MS] nobody waits for it any more. */
     private fun settled(context: Context, word: CrewWord, status: Int): Boolean {
-        val again = status == 0 || status == 403 || status == 404 || status == 408 || status == 429 || status >= 500
-        if (again && System.currentTimeMillis() - word.since < CrewStore.WORD_MS) return false
+        if (outcome(status) == Outcome.LATER && System.currentTimeMillis() - word.since < CrewStore.WORD_MS) return false
         return CrewStore.done(context, word)
     }
 

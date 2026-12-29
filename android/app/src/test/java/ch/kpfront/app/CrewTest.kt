@@ -420,7 +420,7 @@ class CrewTest {
         assertFalse(CrewStore.active(context))
         press(note, "Ich komme")
         assertTrue(CrewStore.words(context).isEmpty())
-        // something in between is not the station's word
+        // only a 401 is the end of a sign-in
         CrewSync.signIn(context)
         reply = { CrewReply(403) }
         CrewStore.say(context, "device:", JSONObject())
@@ -519,21 +519,44 @@ class CrewTest {
         assertEquals("not_coming", CrewStore.alarm(context, "a")!!.answer)
     }
 
-    @Test fun `an answer is sent only when the station took it, and a refusal opens the alarm again`() {
+    @Test fun `an answer the station refuses for good is refused, never sent, and not tried again`() {
         receive(push())
-        fun outcome(status: Int, at: String): Boolean? {
+        val page = Robolectric.buildActivity(CrewScreen::class.java).setup().get()
+        fun said() = page.findViewById<TextView>(R.id.crew_said).text.toString()
+        fun word() = CrewStore.words(context).none { it.key == "answer:a" }
+        for (status in listOf(302, 400, 403, 409, 422)) {
             reply = { CrewReply(status) }
-            CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", at))
-            CrewSync.round(context)
-            return CrewSync.outcome("a", at)
+            CrewAlarms.answer(context, "a", CrewStore.COMING, "$status")
+            CrewSync.now(context)
+            waitFor { said() == "Die Feuerwehr hat deine Antwort nicht angenommen" && CrewSync.outcome("a", "$status") != null }
+            assertTrue(alarm()!!.refused)
+            assertEquals("$status", false, CrewSync.outcome("a", "$status"))
+            assertTrue(word())
+            assertEquals("not under the next alarm either", listOf("a"), CrewStore.open(context, now).map { it.id })
         }
-        CrewStore.keep(context, alarm()!!.copy(answer = "coming"))
-        assertEquals(true, outcome(200, "1"))
-        assertNull("the word before is not this one", CrewSync.outcome("a", "2"))
-        for (waits in listOf(0, 302, 403, 404, 500)) if (waits != 302) assertNull("$waits", outcome(waits, "3-$waits"))
-        assertEquals("coming", alarm()!!.answer)
-        assertEquals(false, outcome(409, "4"))
-        assertNull(alarm()!!.answer)
+        pass(10_000)
+        assertFalse("nobody has to look for it", page.isFinishing)
+        reply = { CrewReply(200) }
+        assertEquals(View.VISIBLE, page.findViewById<View>(R.id.crew_not_coming).visibility)
+        page.findViewById<View>(R.id.crew_not_coming).performClick()
+        waitFor { word() }
+        assertEquals("Du kommst nicht", said())
+        assertEquals("not_coming", alarm()!!.given)
+    }
+
+    @Test fun `what is not final goes again until the station takes it`() {
+        receive(push())
+        CrewStore.keep(context, alarm()!!.copy(answer = CrewStore.COMING))
+        CrewStore.say(context, "answer:a", JSONObject().put("answer", "coming").put("at", "later"))
+        for (status in listOf(0, 404, 408, 425, 429, 500, 503)) {
+            reply = { CrewReply(status) }
+            assertFalse("$status", CrewSync.round(context))
+            assertNull(CrewSync.outcome("a", "later"))
+            assertEquals("coming", alarm()!!.given)
+        }
+        reply = { CrewReply(200, """{"unknown":[]}""") }
+        assertTrue(CrewSync.round(context))
+        assertEquals(true, CrewSync.outcome("a", "later"))
     }
 
     @Test fun `a receipt the station cannot place is sent again, one it refuses is not`() {

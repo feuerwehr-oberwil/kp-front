@@ -52,6 +52,7 @@
     <string name="crew_not_coming">Ich komme nicht</string>
     <string name="crew_you_come">Du kommst</string>
     <string name="crew_you_do_not">Du kommst nicht</string>
+    <string name="crew_refused">Die Feuerwehr hat deine Antwort nicht angenommen</string>
     <string name="crew_open">Noch keine Antwort</string>
     <string name="crew_app">App öffnen</string>
     <string name="crew_channel">Mannschaft: Alarm</string>

@@ -177,7 +177,7 @@ class CrewPhone : Plugin() {
     @PluginMethod fun alarms(call: PluginCall) = call.resolve(JSObject().put("alarms", JSArray(CrewStore.alarms(context).map {
         JSObject().put("id", it.id).put("rev", it.rev).put("kind", it.kind).put("title", it.title).put("address", it.address).put("text", it.text)
             .put("group", it.group).put("lat", it.lat ?: JSONObject.NULL).put("lng", it.lng ?: JSONObject.NULL)
-            .put("received_at", CrewStore.iso(it.receivedAt)).put("rang", it.rangAt != null).put("answer", it.answer)
+            .put("received_at", CrewStore.iso(it.receivedAt)).put("rang", it.rangAt != null).put("answer", it.answer).put("refused", it.refused)
     })))
 
     @PluginMethod fun answer(call: PluginCall) {
