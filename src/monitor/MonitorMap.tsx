@@ -61,7 +61,7 @@ export default function MonitorMap({ lng, lat, route, mapKey, hydrants, half = f
   // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way, or a
   // corrected place.
   const view = route && !hydrants
-    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: 70, bottom: 50, left: 60, right: 60 } : { top: 130, bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: 92, bottom: 50, left: 60, right: 60 } : { top: 130, bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
     : { longitude: lng, latitude: lat, zoom: hydrants ? CLOSE_ZOOM : ZOOM }
   return (
     <Map key={`${route ? 'route' : 'place'} ${lng} ${lat}`} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
