@@ -23,6 +23,8 @@ export interface CrewPhoneState {
   area: { on: boolean; inside: boolean | null }
   /** answers the station has not taken yet */
   waiting: number
+  /** the member switched the alarms off on this phone (`setMuted`) */
+  muted: boolean
 }
 
 /** An alarm as this phone received it, readable without the station. Times are ISO 8601. */
@@ -61,6 +63,10 @@ export interface CrewPhonePlugin {
   playSound(o: { id: string }): Promise<void>
   stopSound(): Promise<void>
   chooseSound(o: { id: string }): Promise<void>
+  /** The member's own switch for this phone: no alarm and no push for a message; a push that still
+   *  arrives does not ring, `alarms()` has it all the same. The phone keeps it and tells the station
+   *  (`muted` in `PUT /api/crew/devices/{id}`). Being away never does this: such a phone rings. */
+  setMuted(o: { muted: boolean }): Promise<CrewPhoneState>
   /** GeoJSON, WGS84 `[lng, lat]`. null = the phone watches nothing. */
   setAreas(o: { areas: MultiPolygon | null }): Promise<void>
   /** The member is out: key, alarms, queue, areas and fences go. */
@@ -73,6 +79,10 @@ export interface CrewPhonePlugin {
   /** `state()` has something new. */
   addListener(event: 'state', listener: () => void): Promise<PluginListenerHandle>
 }
+
+/** An iPhone may ring only with its ring switch on: louder needs a permission Apple gives the app, not
+ *  the member. `checks.loud` false says so there, and `ask({ what: 'loud' })` can do nothing. */
+export const onIphone = () => Capacitor.getPlatform() === 'ios'
 
 const plugin = registerPlugin<CrewPhonePlugin>('CrewPhone')
 

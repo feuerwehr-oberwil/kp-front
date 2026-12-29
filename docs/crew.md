@@ -263,6 +263,12 @@ a member signed in. Every other device opens the Einsätze as before.
 - **The phone does the ringing.** `src/lib/native/crewPhone.ts` is the interface both apps implement:
   text key, push token, queue of answers, areas. In a browser it is absent, the page says that a
   browser does not ring and still works.
+- **Alarms off on one phone** (`mute.ts`): the member's own switch, asked once. No alarm and no push for a
+  message there; both still stand in the app, and «Meine Seite» says it in red until it is on again.
+  «Abwesend» never does this: such a phone rings.
+- **An iPhone without Apple's permission for critical alerts** (`checks.loud` false) rings only while its ring
+  switch is on. That is amber, «klingelt nur, wenn der Ton an ist», and never «klingelt nicht». A phone with
+  `registered` false always says «klingelt nicht».
 - **An alarm shows at once** from the phone's own list and from what the page kept (`store.ts`); the
   station fills in counts and names. The higher `rev` wins (`alarms.ts`).
 - ⚠️ **An answer is never lost.** On a phone it goes through the phone's queue, in a browser the page

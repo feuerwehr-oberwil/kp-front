@@ -6,7 +6,7 @@ import { crewText } from '../config/copy/crew'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import type { CrewCheck } from '../lib/native/crewPhone'
+import { onIphone, type CrewCheck } from '../lib/native/crewPhone'
 import { CHECKS } from './phoneReady'
 import { attempt, useCrew } from './context'
 import { TestAlarm } from './TestAlarm'
@@ -22,6 +22,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
   if (!phone || !state.phone) return null
   const step = steps[at]
   const total = steps.length + 1
+  // nothing to allow there, so no button that says so
+  const withSound = step?.id === 'loud' && onIphone()
 
   const allow = async (what: CrewCheck) => {
     const ok = await attempt(async () => {
@@ -37,8 +39,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
         {Array.from({ length: total }, (_, i) => <i key={i} className={cx(i <= at && s.past)} />)}
       </div>
       <p className="eyebrow">{fillTemplate(C.setup.step, { n: at + 1, total })}</p>
-      <div className={s.hero}><span><Icon id={step?.icon ?? 'bell'} /></span></div>
-      {step ? (
+      <div className={cx(s.hero, withSound && s.heroWarn)}><span><Icon id={step?.icon ?? 'bell'} /></span></div>
+      {withSound ? (
+        <>
+          <h1 className={s.pageTitle}>{C.phone.withSoundTitle}</h1>
+          <p className={s.lead}>{C.phone.withSoundText}</p>
+          <div className={s.foot}><Button variant="primary" size="lg" block onClick={() => setAt(at + 1)}>{C.setup.next}</Button></div>
+        </>
+      ) : step ? (
         <>
           <h1 className={s.pageTitle}>{C.setup.steps[step.id].title}</h1>
           <p className={s.lead}>{C.setup.steps[step.id].text}</p>
