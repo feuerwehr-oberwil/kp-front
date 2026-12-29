@@ -301,6 +301,36 @@ class AnswersOut(BaseModel):
     people: list[AnsweredPerson]
 
 
+SenderMode = Literal["off", "shadow", "live"]
+
+
+class SenderSeen(BaseModel):
+    """What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings."""
+
+    mode: SenderMode
+    at: datetime
+
+
+class StationAlarm(BaseModel):
+    id: str
+    kind: AlarmKind
+    #: ``shadow``: only for the record, no member sees it
+    mode: Literal["live", "shadow"]
+    title: str
+    address: str
+    dispatched_at: datetime
+    closed_at: datetime | None
+    counts: AlarmCounts
+
+
+class StationAlarmsOut(BaseModel):
+    """The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``."""
+
+    #: None = it never said a mode
+    sender: SenderSeen | None
+    alarms: list[StationAlarm]
+
+
 class DispatchIn(BaseModel):
     """An alarm by hand. The caller makes ``external_ref``: the same one is the same alarm."""
 

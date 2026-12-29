@@ -9,12 +9,14 @@ import contextlib
 import logging
 import uuid
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import connector_state
 from ..auth.capture_limiter import CaptureLimiter
 from ..credentials import get as credential
 from ..credentials import key_may_go_to
@@ -23,10 +25,12 @@ from ..deployment_config import read_config
 from ..models import Personnel
 from . import people
 from .models import CrewDevice
-from .schemas import DispatchOut
+from .schemas import DispatchOut, SenderMode, SenderSeen
 
 logger = logging.getLogger(__name__)
 
+#: The ``connector_states`` row with the sender's mode.
+SENDER = "crew_sender"
 #: Time to put the phone into the pocket and lock it.
 TEST_DELAY_S = 10
 TIMEOUT_S = 10.0
@@ -38,6 +42,20 @@ test_limiter = CaptureLimiter(lambda: (3.0, 1 / 20))
 _inflight: set[asyncio.Task[None]] = set()
 
 _unreachable = HTTPException(status.HTTP_502_BAD_GATEWAY, "Der Alarmversand antwortet nicht. Bitte nochmals versuchen.")
+
+
+async def sender_said(db: AsyncSession, mode: str | None) -> None:
+    """Keep the mode the sender names when it reads the directory. A sender that names none, or one
+    this version does not know, changes nothing."""
+    if mode in get_args(SenderMode):
+        await connector_state.record(db, SENDER, ok=True, detail={"mode": mode})
+
+
+async def sender_seen(db: AsyncSession) -> SenderSeen | None:
+    state = (await connector_state.states(db, (SENDER,)))[SENDER]
+    if not state["counts"]:
+        return None
+    return SenderSeen(mode=state["counts"]["mode"], at=state["lastAttempt"])
 
 
 def configured() -> bool:

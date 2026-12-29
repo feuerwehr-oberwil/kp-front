@@ -17980,6 +17980,7 @@
           "crew"
         ],
         "summary": "Sender Directory",
+        "description": "``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``.",
         "operationId": "sender_directory_api_crew_sender_directory_get",
         "parameters": [
           {
@@ -17996,6 +17997,22 @@
                 }
               ],
               "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "x-crew-mode",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Crew-Mode"
             }
           },
           {
@@ -18680,6 +18697,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crew/station/alarms": {
+      "get": {
+        "tags": [
+          "crew"
+        ],
+        "summary": "Station Alarms",
+        "description": "The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake.",
+        "operationId": "station_alarms_api_crew_station_alarms_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 400,
+              "minimum": 1,
+              "default": 14,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationAlarmsOut"
                 }
               }
             }
@@ -34354,6 +34449,31 @@
         "title": "SenderAlarmIn",
         "description": "An alarm at one revision. The texts come from an alarm message, so none is refused for its length."
       },
+      "SenderSeen": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Mode"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "at"
+        ],
+        "title": "SenderSeen",
+        "description": "What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings."
+      },
       "SessionIn": {
         "properties": {
           "invite": {
@@ -34662,6 +34782,99 @@
         ],
         "title": "SnapshotOut",
         "description": "The nearest workspace snapshot <= a requested instant — the fold anchor."
+      },
+      "StationAlarm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "standdown",
+              "test"
+            ],
+            "title": "Kind"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shadow"
+            ],
+            "title": "Mode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "dispatched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dispatched At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AlarmCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "mode",
+          "title",
+          "address",
+          "dispatched_at",
+          "closed_at",
+          "counts"
+        ],
+        "title": "StationAlarm"
+      },
+      "StationAlarmsOut": {
+        "properties": {
+          "sender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SenderSeen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/StationAlarm"
+            },
+            "type": "array",
+            "title": "Alarms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender",
+          "alarms"
+        ],
+        "title": "StationAlarmsOut",
+        "description": "The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``."
       },
       "StatusIn": {
         "properties": {

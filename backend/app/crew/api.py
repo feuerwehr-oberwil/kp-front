@@ -20,7 +20,7 @@ from ..database import dialect_insert, get_db
 from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import agenda, alarms, availability, devices, mail, messages, people, snapshots
+from . import agenda, alarms, availability, devices, dispatch, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
     INVITE_TTL,
@@ -256,8 +256,14 @@ async def sync_now(body: SyncIn, _admin: Admin, db: Db) -> SyncOut:
 
 @router.get("/sender/directory", response_model=DirectoryOut, responses={304: {"description": "Not modified"}})
 async def sender_directory(
-    _sender: Sender, response: Response, db: Db, if_none_match: Annotated[str | None, Header()] = None
+    _sender: Sender,
+    response: Response,
+    db: Db,
+    if_none_match: Annotated[str | None, Header()] = None,
+    x_crew_mode: Annotated[str | None, Header()] = None,
 ) -> Any:
+    """``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``."""
+    await dispatch.sender_said(db, x_crew_mode)
     doc = await devices.directory(db)
     etag = f'"{doc["version"]}"'
     if etag_matches(if_none_match, etag):

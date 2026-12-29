@@ -275,6 +275,35 @@ async def test_the_station_and_its_machines_read_the_answers(crew, client, db_se
     assert rows == [("Muster Anna", "coming", True, 1_800_000_000, True), ("Muster Beat", None, False, None, False)]
 
 
+async def test_an_operator_sees_the_last_alarms_and_the_senders_mode(crew, client, db_session, editor):
+    station, directory = "/api/crew/station/alarms", "/api/crew/sender/directory"
+    anna = await sign_in(db_session, crew["anna"])
+    await _put(client, _alarm(crew["anna"], crew["beat"]))
+    await _put(client, _alarm(crew["cleo"], mode="shadow", dispatched_at=_at(-5)), URL + "-probe")
+    await _put(client, _alarm(crew["anna"], dispatched_at=_at(-60 * 24 * 20)), URL + "-alt")
+    await anna.put("/api/crew/alarms/ruf-1/answer", json={"answer": "coming", "at": _at(0)})
+    assert (await anna.get(station)).status_code == 401
+    assert [a["id"] for a in (await anna.get("/api/crew/alarms")).json()] == ["ruf-1", "ruf-1-alt"]
+
+    await login(client, editor)
+    assert (await client.get(directory, headers=bearer())).status_code == 200
+    r = await client.get(station)
+    assert "Muster" not in r.text and r.json()["sender"] is None
+    assert [(a["id"], a["mode"], a["counts"]) for a in r.json()["alarms"]] == [
+        ("ruf-1", "live", {"coming": 1, "not_coming": 0, "open": 1}),
+        ("ruf-1-probe", "shadow", {"coming": 0, "not_coming": 0, "open": 1}),
+    ]
+    assert len((await client.get(station, params={"days": 30})).json()["alarms"]) == 3
+    etag = None
+    for said, mode in (("shadow", "shadow"), ("live", "live"), (None, "live"), ("nonsense", "live")):
+        headers = {**bearer(), **({"X-Crew-Mode": said} if said else {}), **({"If-None-Match": etag} if etag else {})}
+        r = await client.get(directory, headers=headers)
+        assert r.status_code == (304 if etag else 200)
+        etag = r.headers["etag"]
+        sender = (await client.get(station)).json()["sender"]
+        assert sender["mode"] == mode and sender["at"]
+
+
 async def test_the_sender_counts_confirmed_phones_without_names(crew, client, db_session):
     anna = await sign_in(db_session, crew["anna"])
     for n in (1, 2):
