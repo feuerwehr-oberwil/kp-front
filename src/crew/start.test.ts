@@ -26,6 +26,11 @@ describe('what the app opens', () => {
   })
 })
 
+it('opens «Meine Seite» after the app was closed in the middle of a sign-in', () => {
+  setSignInMark(CHANGING)
+  expect(opensCrew(true, at('/'))).toBe(true)
+})
+
 it('finds the invite in a personal link, and in nothing else', () => {
   const secret = 'Ab3-_'.repeat(8)
   expect(inviteIn(` https://front.beispiel.ch/crew#${secret}\n`)).toBe(secret)
