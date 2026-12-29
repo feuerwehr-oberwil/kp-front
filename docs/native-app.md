@@ -269,12 +269,12 @@ a healthy alarm, a complete plan copy, full station raster coverage and the conf
   session survives. Close the app, switch on airplane mode, open it and open the last Einsatz. Open
   a copied PDF from the system's file app while the app is closed.
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
-- [ ] iPhone, as a member of the crew, locked and an hour untouched, the app swiped away: a test alarm shows its address and
-  sounds; again with the ring switch on silent (without Critical Alerts it stays quiet). «Ich komme» on the lock screen
-  reaches the station, also after flight mode. Walk out of the area and back.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
 - [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position.
+- [ ] iPhone, as a member of the crew, locked and an hour untouched, the app swiped away: a test alarm shows its address and
+  sounds; again with the ring switch on silent (without Critical Alerts it stays quiet). «Ich komme» on the lock screen
+  reaches the station, also after flight mode. Walk out of the area and back.
 - [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
   its three extensions (`.share`, `.widgets`, `.notify`), the capabilities Push Notifications and Time Sensitive Notifications for the app, and the app group `group.ch.kpfront.app`, configure
   signing in Xcode and create the App Store Connect record. Increment the build number (the same in
