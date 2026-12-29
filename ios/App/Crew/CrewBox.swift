@@ -47,7 +47,8 @@ struct CrewBox {
     func save(_ alarm: CrewAlarm) {
         write(alarm, "alarms/\(Self.name(alarm.id)).json")
         guard names("alarms").count > Self.keepsAlarms else { return }
-        for old in alarms().dropFirst(Self.keepsAlarms) { remove("alarms/\(Self.name(old.id)).json"); remove("answers/\(Self.name(old.id)).json") }
+        let waits = Set(unsent().map(\.alarmId))
+        for old in alarms().dropFirst(Self.keepsAlarms) where !waits.contains(old.id) { remove("alarms/\(Self.name(old.id)).json"); remove("answers/\(Self.name(old.id)).json") }
     }
 
     /// The body is one receipt in a list, as the station takes it. Its file, for the transfer.
@@ -62,10 +63,11 @@ struct CrewBox {
     // MARK: Answers and status
 
     func answer(_ id: String) -> Answer? { read("answers/\(Self.name(id)).json") }
-    /// The newest press wins, here as at the station.
-    func save(_ answer: Answer) {
-        if let before = self.answer(answer.alarmId), before.at > answer.at { return }
-        write(answer, "answers/\(Self.name(answer.alarmId)).json")
+    /// The newest press wins, here as at the station. False when the phone could not keep it.
+    @discardableResult
+    func save(_ answer: Answer) -> Bool {
+        if let before = self.answer(answer.alarmId), before.at > answer.at { return true }
+        return write(answer, "answers/\(Self.name(answer.alarmId)).json")
     }
     var status: Status? {
         get { read("status.json") }
@@ -80,15 +82,16 @@ struct CrewBox {
         nonmutating set { write(newValue, "setup.json") }
     }
 
-    /// Answers that somebody gave and the station does not have.
-    func unsentAnswers() -> Int { names("answers").compactMap { read("answers/\($0)") as Answer? }.filter { !$0.sent }.count }
+    /// Answers that somebody gave and the station does not have, as long as it still wants them.
+    func unsent(now: Date = Date()) -> [Answer] {
+        names("answers").compactMap { read("answers/\($0)") as Answer? }.filter { !$0.sent && now.timeIntervalSince($0.at) < Self.keepsWaiting }
+    }
 
     func waiting(now: Date = Date()) -> [Waiting] {
         var out: [Waiting] = []
-        for file in names("answers") {
-            guard let answer = read("answers/\(file)") as Answer?, !answer.sent, now.timeIntervalSince(answer.at) < Self.keepsWaiting,
-                  let path = CrewCall.answer(answer.alarmId) else { continue }
-            out.append(Waiting(name: "answers/\(file)", method: "PUT", path: path, body: Self.json(["answer": answer.answer, "at": CrewTime.text(answer.at)]), at: answer.at))
+        for answer in unsent(now: now) {
+            guard let path = CrewCall.answer(answer.alarmId) else { continue }
+            out.append(Waiting(name: "answers/\(Self.name(answer.alarmId)).json", method: "PUT", path: path, body: Self.json(["answer": answer.answer, "at": CrewTime.text(answer.at)]), at: answer.at))
         }
         if let status, !status.sent {
             // ⚠️ the only thing about a place that ever leaves the phone: in (true) or out (false)
@@ -116,8 +119,8 @@ struct CrewBox {
             write(now, name)
         }
     }
-    /// The times go through text with milliseconds.
-    private static func same(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 0.002 }
+    /// A time goes through text and loses its last digits; two answers are at least a millisecond apart.
+    private static func same(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 0.0005 }
 
     /// Somebody signs in anew on the same phone: what belonged to the member goes, the device stays.
     func clearPerson() { for part in ["alarms", "answers", "receipts", "out", "status.json", "area.json"] { remove(part) } }
@@ -140,8 +143,9 @@ struct CrewBox {
     private func read<T: Decodable>(_ name: String) -> T? {
         (try? Data(contentsOf: folder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
-    private func write<T: Encodable>(_ value: T?, _ name: String) {
-        guard let value else { return remove(name) }
+    @discardableResult
+    private func write<T: Encodable>(_ value: T?, _ name: String) -> Bool {
+        guard let value else { remove(name); return true }
         let file = folder.appendingPathComponent(name), files = FileManager.default
         #if os(Linux)
         try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -153,11 +157,11 @@ struct CrewBox {
         var kept = folder
         try? kept.setResourceValues(values)
         #endif
-        guard let data = try? JSONEncoder().encode(value) else { return }
+        guard let data = try? JSONEncoder().encode(value) else { return false }
         #if os(iOS)
-        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
         #else
-        try? data.write(to: file, options: .atomic)
+        return (try? data.write(to: file, options: .atomic)) != nil
         #endif
     }
     private func remove(_ name: String) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }

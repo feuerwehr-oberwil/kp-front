@@ -71,9 +71,9 @@ final class CrewSender: NSObject {
 
     private func settle(_ name: String, _ at: Date, _ status: Int?, _ body: Data) {
         guard CrewCall.outcome(status) != .later, !(name.hasPrefix("receipts/") && CrewCall.unknown(body)) else { return }
-        let before = box.unsentAnswers()
+        let before = box.unsent().count
         box.settle(name, madeAt: at)
-        guard name.hasPrefix("answers/"), box.unsentAnswers() < before else { return }
+        guard name.hasPrefix("answers/"), box.unsent().count < before else { return }
         if let alarm = box.alarms().first(where: { "answers/\(CrewBox.name($0.id)).json" == name }), let answer = box.answer(alarm.id) {
             CrewPhone.tell("answer", ["alarmId": alarm.id, "answer": answer.answer, "sent": true])
         }
@@ -90,15 +90,18 @@ final class CrewSender: NSObject {
     private var bodies: [String: Data] = [:]
 
     private func handOver() async {
+        guard !box.waiting().isEmpty else { return }
+        let there = Set(await later.allTasks.compactMap(\.taskDescription))
+        // read after the pause: somebody may have signed out meanwhile
         let items = box.waiting()
         guard !items.isEmpty, let pass = CrewSecrets.pass else { return }
-        let there = Set(await later.allTasks.compactMap(\.taskDescription))
         let folder = box.folder.appendingPathComponent("out", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-        for item in items {
+        // a task that nobody starts would stay with iOS and stand in the way of the next try
+        for item in items where !there.contains(CrewCall.mark(item)) {
             let file = folder.appendingPathComponent(CrewBox.name("\(item.name) \(item.at.timeIntervalSince1970)"))
             guard (try? item.body.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)) != nil,
-                  let task = CrewCall.transfer(item, file, in: later, pass), !there.contains(task.taskDescription ?? "") else { continue }
+                  let task = CrewCall.transfer(item, file, in: later, pass) else { continue }
             task.earliestBeginDate = Date().addingTimeInterval(CrewCall.pause(Date().timeIntervalSince(item.at)))
             task.resume()
         }

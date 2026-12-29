@@ -94,7 +94,7 @@ final class CrewBoxTests: XCTestCase {
         let second = try XCTUnwrap(box.waiting(now: now).first)
         XCTAssertTrue(String(decoding: second.body, as: UTF8.self).contains("not_coming"))
         box.settle(second.name, madeAt: second.at)
-        XCTAssertEqual(box.unsentAnswers(), 0)
+        XCTAssertEqual(box.unsent().count, 0)
         XCTAssertEqual(box.answer("../x/1")?.answer, "not_coming", "the page still shows it")
     }
 
@@ -124,6 +124,10 @@ final class CrewBoxTests: XCTestCase {
         for n in 0..<(CrewBox.keepsAlarms + 3) { box.save(CrewAlarm(id: "\(n)", rev: 1, kind: .alarm, text: .init(), receivedAt: now.addingTimeInterval(Double(n)), rang: true)) }
         XCTAssertEqual(box.alarms().count, CrewBox.keepsAlarms)
         XCTAssertNil(box.alarm("0"))
+        // an answer that still waits outlives its place in the list
+        box.save(.init(alarmId: "3", answer: "coming", at: Date()))
+        box.save(CrewAlarm(id: "new", rev: 1, kind: .alarm, text: .init(), receivedAt: now.addingTimeInterval(1000), rang: true))
+        XCTAssertEqual(box.unsent().map(\.alarmId), ["3"])
         box.clear()
         XCTAssertTrue(box.alarms().isEmpty)
         XCTAssertTrue(box.setup.signedOut)
@@ -181,6 +185,7 @@ final class CrewAreaTests: XCTestCase {
         XCTAssertGreaterThan(two.depth(.init(lat: 47.505, lng: 7.705)), 0)
         XCTAssertLessThan(two.depth(.init(lat: 47.515, lng: 7.515)), 0, "the hole")
         XCTAssertEqual(two.fences.count, 2)
+        XCTAssertNil(CrewArea([[square(7.50, 47.50, 0.03), []]]), "a hole without points")
     }
 
     func testNoMoreCirclesThanIosTakes() {

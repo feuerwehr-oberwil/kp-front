@@ -24,7 +24,7 @@ struct CrewArea {
         var out: [[[Point]]] = []
         for area in areas {
             let rings = area.map { $0.compactMap { $0.count >= 2 && abs($0[1]) <= 90 && abs($0[0]) <= 180 ? Point(lat: $0[1], lng: $0[0]) : nil } }
-            guard let edge = rings.first, edge.count >= 3, !zip(rings, area).contains(where: { $0.count != $1.count }) else { return nil }
+            guard !rings.isEmpty, rings.allSatisfy({ $0.count >= 3 }), !zip(rings, area).contains(where: { $0.count != $1.count }) else { return nil }
             out.append(rings)
         }
         guard !out.isEmpty else { return nil }

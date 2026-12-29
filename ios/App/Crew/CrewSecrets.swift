@@ -67,8 +67,9 @@ extension CrewCall {
         guard var ask = request(pass, item.method, item.path) else { return nil }
         ask.timeoutInterval = 60
         let task = session.uploadTask(with: ask, fromFile: file)
-        task.taskDescription = "\(item.at.timeIntervalSince1970)|\(item.name)"
+        task.taskDescription = mark(item)
         return task
     }
+    static func mark(_ item: CrewBox.Waiting) -> String { "\(item.at.timeIntervalSince1970)|\(item.name)" }
     static let receiptTransfers = "\(AppGroup.id).crew.receipt."
 }

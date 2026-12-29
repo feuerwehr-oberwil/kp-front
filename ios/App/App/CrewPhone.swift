@@ -102,11 +102,11 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         if push.kind == .message { if tapped { tell("message", ["id": push.id], keep: true) } } else { arrived(push.id, push.rev, keep: tapped) }
     }
 
-    /// From the page and from the lock screen. True when the station has it.
+    /// From the page and from the lock screen. True when the station has it, nil when it could not be kept.
     @MainActor @discardableResult
-    static func answer(_ alarm: String, _ answer: String, at: Date) async -> Bool {
+    static func answer(_ alarm: String, _ answer: String, at: Date) async -> Bool? {
+        guard box.active, box.save(.init(alarmId: alarm, answer: answer, at: at)) else { return nil }
         CrewNotices.remove(alarm)
-        box.save(.init(alarmId: alarm, answer: answer, at: at))
         tell("answer", ["alarmId": alarm, "answer": answer, "sent": false])
         await CrewSender.shared.flush()
         return box.answer(alarm)?.sent ?? false
@@ -132,6 +132,8 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
         if CrewSecrets.key == nil { CrewSecrets.key = CrewSecrets.newKey() }
         guard let key = CrewSecrets.key else { return }
         let token = await pushToken(), checks = await checks()
+        // somebody may have signed out or in meanwhile
+        guard box.active, box.setup.deviceId == device else { return }
         let plist = Bundle.main.infoDictionary ?? [:]
         let body: [String: Any] = [
             "platform": "ios", "push_token": token ?? NSNull(), "payload_key": key.base64EncodedString(), "checks": checks,
@@ -218,15 +220,15 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
             let setup = Self.box.setup, area = Self.box.area, checks = await Self.checks()
             call.resolve([
                 "deviceId": setup.deviceId ?? "", "registered": setup.sentToken != nil, "checks": checks, "sound": setup.sound ?? CrewAlarm.sound,
-                "area": ["on": area != nil, "inside": area?.inside.map { $0 as Any } ?? NSNull()], "waiting": Self.box.unsentAnswers(),
+                "area": ["on": area != nil, "inside": area?.inside.map { $0 as Any } ?? NSNull()], "waiting": Self.box.unsent().count,
             ])
         }
     }
     @objc func state(_ call: CAPPluginCall) { answerState(call) }
 
     @objc func register(_ call: CAPPluginCall) {
-        guard let pass = KpProxy.shared.crew else { return call.reject("Not signed in", "denied") }
         Task { @MainActor in
+            guard let pass = KpProxy.shared.crew else { return call.reject("Not signed in", "denied") }
             CrewSecrets.pass = pass
             if !Self.box.active {
                 // the keychain outlives the app: a phone that starts anew has a new key
@@ -269,9 +271,12 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func answer(_ call: CAPPluginCall) {
-        guard let alarm = call.getString("alarmId"), let answer = call.getString("answer"), CrewBox.answers.contains(answer), Self.box.active else { return call.reject("No answer", "failed") }
+        guard let alarm = call.getString("alarmId"), let answer = call.getString("answer"), CrewBox.answers.contains(answer) else { return call.reject("No answer", "failed") }
         let at = call.getString("at").flatMap(CrewTime.date) ?? Date()
-        Task { @MainActor in call.resolve(["sent": await Self.answer(alarm, answer, at: at)]) }
+        Task { @MainActor in
+            guard let sent = await Self.answer(alarm, answer, at: at) else { return call.reject("Not kept", "failed") }
+            call.resolve(["sent": sent])
+        }
     }
 
     @objc func sounds(_ call: CAPPluginCall) { call.resolve(["sounds": CrewSound.all.map { ["id": $0.id, "name": $0.name] }]) }
@@ -293,8 +298,8 @@ class CrewPhone: CAPPlugin, CAPBridgedPlugin {
 
     @objc func setAreas(_ call: CAPPluginCall) {
         let areas = (call.getObject("areas")?["coordinates"] as? [[[[NSNumber]]]])?.map { $0.map { $0.map { $0.map(\.doubleValue) } } }
-        guard Self.box.active, call.getObject("areas") == nil || areas.flatMap(CrewArea.init) != nil else { return call.reject("No area", "failed") }
         DispatchQueue.main.async {
+            guard Self.box.active, call.getObject("areas") == nil || areas.flatMap(CrewArea.init) != nil else { return call.reject("No area", "failed") }
             MainActor.assumeIsolated { CrewFence.shared.set(areas) }
             Self.tell("state")
             call.resolve()

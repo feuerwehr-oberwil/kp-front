@@ -35,8 +35,9 @@ public final class KpPush: NSObject, MessagingDelegate {
         return token
     }
 
-    /// The old token rings nobody any more.
+    /// The old token rings nobody any more. Also where this run of the app never needed it.
     public func forget() async {
+        start()
         guard started else { return }
         known = nil
         try? await Messaging.messaging().deleteToken()

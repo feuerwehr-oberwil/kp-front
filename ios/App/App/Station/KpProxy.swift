@@ -96,7 +96,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         didSet {
             store.setFact("session", signedIn.text)
             if oldValue.user?.id != signedIn.user?.id { onAccount(signedIn.user?.id) }
-            if oldValue.crew != signedIn.crew { onCrew(pass) }
+            // the cookie itself: one that has run out counts as none, and its end must be told too
+            if oldValue.crumbs[CrewCall.cookie]?.value != signedIn.crumbs[CrewCall.cookie]?.value { onCrew(pass) }
         }
     }
     /// Sign-in, renewal and sign-out: one on its way, the others wait. `left` is the session a sign-out
