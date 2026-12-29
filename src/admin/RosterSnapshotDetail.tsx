@@ -26,14 +26,52 @@ export interface RosterSnapshotCounts {
     generatedAt: string
     files: Array<{ kind: string; schema: string; read: boolean; known: boolean }>
   } | null
+  /** set when the run only attached the file's ids (`roster.snapshotApply: "identities"`) */
+  mode?: 'identities'
+  /** that run: people in the file, who is linked by name alone, who is inactive here */
+  listed?: number
+  nameOnly?: string[]
+  inactiveHere?: string[]
   outcome?: {
     refused?: string | null
+    matched?: number
     created?: number
     updated?: number
     deactivated?: number
     unmatched?: Array<{ display_name: string; reason: string }>
     unknown_ranks?: string[]
   } | null
+}
+
+/** What an identities-only run says, a line per question. Every name is spelled out: the lists are
+ *  what somebody works through before other station files rely on the ids. */
+function IdentityLines({ counts }: { counts: RosterSnapshotCounts }) {
+  const C = appConfig.copy.admin.system
+  const outcome = counts.outcome
+  const named = (reason: string) =>
+    (outcome?.unmatched ?? []).filter((u) => u.reason === reason).map((u) => u.display_name)
+  const lists = [
+    [C.snapIdNameOnly, counts.nameOnly ?? []],
+    [C.snapIdNotFound, named('no_identity_match')],
+    [C.snapIdAmbiguous, named('ambiguous_name')],
+    [C.snapIdConflict, named('conflicting_identity')],
+    [C.snapIdInactiveHere, counts.inactiveHere ?? []],
+    [C.snapIdAbsent, named('absent_from_snapshot')],
+  ] as const
+  return (
+    <>
+      <p className="adm-card-cap">
+        {fillTemplate(C.snapIdSummary, {
+          matched: outcome?.matched ?? 0,
+          total: counts.listed ?? 0,
+          linked: outcome?.updated ?? 0,
+        })}
+      </p>
+      {lists.map(([text, names]) => names.length > 0 && (
+        <p key={text} className="adm-card-cap">{fillTemplate(text, { n: names.length, names: names.join(', ') })}</p>
+      ))}
+    </>
+  )
 }
 
 /** How many unmatched names the cell spells out before «…». */
@@ -54,6 +92,7 @@ export function RosterSnapshotDetail({ counts, onReload }: {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const outcome = counts?.outcome ?? null
+  const identities = counts?.mode === 'identities'
   const refused = outcome?.refused ?? null
   const unmatched = (outcome?.unmatched ?? []).filter((u) => u.reason !== 'inactive_in_snapshot')
   const unmatchedTotal = counts?.unmatchedTotal ?? unmatched.length
@@ -86,7 +125,8 @@ export function RosterSnapshotDetail({ counts, onReload }: {
           })}
         </p>
       )}
-      {outcome && !refused && (
+      {identities && !refused && <IdentityLines counts={counts} />}
+      {outcome && !refused && !identities && (
         <p className="adm-card-cap">
           {counts?.unchanged ? C.snapUnchanged : fillTemplate(C.snapSummary, {
             created: outcome.created ?? 0,
@@ -103,7 +143,7 @@ export function RosterSnapshotDetail({ counts, onReload }: {
           })}
         </p>
       )}
-      {!counts?.held && unmatched.length > 0 && (
+      {!counts?.held && !identities && unmatched.length > 0 && (
         <p className="adm-card-cap">
           {fillTemplate(C.snapUnmatched, {
             n: unmatched.length,

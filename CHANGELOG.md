@@ -38,6 +38,9 @@ so this file – not the log – is the record of what shipped up to that point.
   with the call button and «Entfällt», printed in the Details box the same way. It is optional:
   an empty Verursacher does not keep the Rapport «noch offen». The bill for a Strassensperrung or
   an Ölspur goes to the Verursacher, and the name was missing from the paper.
+- **A roster file can bring only its ids.** With `roster.snapshotApply: "identities"` a published
+  roster file tells KP Front who is whom and changes nobody: no new people, names, ranks or
+  deactivations. System › Verbindungen names who could not be matched. Default: as before.
 - **The Einsatzleiter's «Ort, Datum» comes filled in.** A Rapport signed by pen prints the
   station's place and the day of printing on the EL's line («Oberwil, 25.11.2026»; the place is
   the station setting `map.geocoder.defaultLocality`). The Kommandant's line gets the place only

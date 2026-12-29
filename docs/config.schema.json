@@ -2416,6 +2416,16 @@
           "minimum": 0,
           "title": "Snapshotmaxdeactivatepct",
           "type": "integer"
+        },
+        "snapshotApply": {
+          "default": "full",
+          "description": "What a roster file changes: full, or identities (only its ids are attached to people found here).",
+          "enum": [
+            "full",
+            "identities"
+          ],
+          "title": "Snapshotapply",
+          "type": "string"
         }
       },
       "title": "RosterConfig",

@@ -9850,6 +9850,13 @@ export interface components {
              * @default 20
              */
             snapshotMaxDeactivatePct?: number;
+            /**
+             * Snapshotapply
+             * @description What a roster file changes: full, or identities (only its ids are attached to people found here).
+             * @default full
+             * @enum {string}
+             */
+            snapshotApply?: "full" | "identities";
         };
         /**
          * RosterImportPreviewOut
