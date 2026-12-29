@@ -51,10 +51,10 @@ describe('phones the member or Apple keeps quiet', () => {
   const quiet = { rings: false, checks: { notifications: true, loud: false, battery: true, location: true } }
 
   it('names a person whose phones are all switched off by themselves, and rings none of them', () => {
-    const both = phones(member('m', ['g1'], true, 'android', 'ios'), { muted: true }, { muted: true })
+    const both = { ...phones(member('m', ['g1'], true, 'android', 'ios'), { muted: true }, { muted: true }), muted: true }
     expect(phoneWord(both)).toBe('muted')
     expect(reach([both], { groups: ['g1'], people: [] })).toEqual({ phones: 0, withoutPhone: 0, off: 1 })
-    const one = phones(both, {}, { muted: false })
+    const one = { ...phones(both, {}, { muted: false }), muted: false }
     expect(phoneWord(one)).toBe('ready')
     expect(reach([one], { groups: ['g1'], people: [] })).toEqual({ phones: 1, withoutPhone: 0, off: 0 })
   })
