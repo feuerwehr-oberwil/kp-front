@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, delete, or_, select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import dialect_insert, execute_dml
@@ -28,6 +28,7 @@ from .schemas import (
     ReceiptIn,
     ReceiptsOut,
     SenderAlarmIn,
+    StationAlarm,
 )
 
 if TYPE_CHECKING:
@@ -39,6 +40,8 @@ OPEN_FOR = {"alarm": timedelta(hours=6), "test": timedelta(minutes=10)}
 KEEP = timedelta(days=400)
 #: what one phone's list shows
 LIST_LIMIT = 50
+#: what an operator's list shows
+STATION_LIMIT = 200
 
 _not_found = HTTPException(status.HTTP_404_NOT_FOUND, "Alarm nicht gefunden")
 
@@ -47,7 +50,8 @@ async def put(db: AsyncSession, alarm_id: str, body: SenderAlarmIn) -> None:
     """Store the alarm at this revision.
 
     A live alarm takes nothing from a shadow copy, and an older revision changes nothing. A live
-    revision after a shadow one starts over: whoever the test run named did not get this alarm.
+    copy at the same or a later revision than a shadow one starts over: whoever the test run named did
+    not get this alarm.
     """
     values = body.model_dump(exclude={"person_ids"})
     stmt = dialect_insert(db)(CrewAlarm).values(id=alarm_id, revs=[body.rev], **values)
@@ -55,15 +59,16 @@ async def put(db: AsyncSession, alarm_id: str, body: SenderAlarmIn) -> None:
     alarm = await db.get_one(CrewAlarm, alarm_id, with_for_update=True, populate_existing=True)
     if alarm.mode == "live" and body.mode == "shadow":
         return
-    if alarm.mode == "shadow" and body.mode == "live" and body.rev > alarm.rev:
+    goes_live = alarm.mode == "shadow" and body.mode == "live" and body.rev >= alarm.rev
+    if goes_live:
         for table in (CrewAlarmPerson, CrewReceipt):
             await execute_dml(
                 db, delete(table).where(table.alarm_id == alarm_id).execution_options(synchronize_session=False)
             )
         alarm.revs = []
-    if alarm.mode == body.mode or body.rev > alarm.rev:
+    if alarm.mode == body.mode or body.rev > alarm.rev or goes_live:
         alarm.revs = sorted({*alarm.revs, body.rev})
-    if body.rev > alarm.rev:
+    if body.rev > alarm.rev or goes_live:
         for name, value in values.items():
             setattr(alarm, name, value)
     await db.flush()
@@ -200,7 +205,7 @@ async def receive(db: AsyncSession, member: Member, receipts: Sequence[ReceiptIn
     return ReceiptsOut(stored=stored, unknown=sorted(unknown), refused=sorted(refused))
 
 
-async def answers(db: AsyncSession, alarm_id: str) -> AnswersOut:
+async def answers(db: AsyncSession, alarm_id: str, *, names: bool) -> AnswersOut:
     """For the station and its machines: every person of the alarm."""
     alarm = await db.get(CrewAlarm, alarm_id)
     if alarm is None:
@@ -217,15 +222,49 @@ async def answers(db: AsyncSession, alarm_id: str) -> AnswersOut:
         people=[
             AnsweredPerson(
                 person_id=row.person_id,
-                name=name,
+                name=name if names else None,
                 answer=row.answer,  # type: ignore[arg-type]  # only written from AnswerIn
                 answered_at=row.answered_at,
+                received=bool(receipts[row.person_id]),
+                rev=max((r.rev for r in receipts[row.person_id]), default=None),
                 received_at=min((r.received_at for r in receipts[row.person_id]), default=None),
                 rang=any(r.rang for r in receipts[row.person_id]),
             )
             for row, name in rows
         ],
     )
+
+
+async def of_station(db: AsyncSession, days: int) -> list[StationAlarm]:
+    """Shadow alarms too, for an operator."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    stmt = select(CrewAlarm).where(CrewAlarm.dispatched_at > since).order_by(CrewAlarm.dispatched_at.desc())
+    rows = (await db.execute(stmt.limit(STATION_LIMIT))).scalars().all()
+    said: dict[tuple[str, str | None], int] = {}
+    counted = await db.execute(
+        select(CrewAlarmPerson.alarm_id, CrewAlarmPerson.answer, func.count())
+        .where(CrewAlarmPerson.alarm_id.in_([a.id for a in rows]))
+        .group_by(CrewAlarmPerson.alarm_id, CrewAlarmPerson.answer)
+    )
+    for alarm_id, answer, number in counted.tuples():
+        said[alarm_id, answer] = number
+    return [
+        StationAlarm(
+            id=a.id,
+            kind=a.kind,  # type: ignore[arg-type]  # only written from SenderAlarmIn
+            mode=a.mode,  # type: ignore[arg-type]
+            title=a.title,
+            address=a.address,
+            dispatched_at=a.dispatched_at,
+            closed_at=a.closed_at,
+            counts=AlarmCounts(
+                coming=said.get((a.id, "coming"), 0),
+                not_coming=said.get((a.id, "not_coming"), 0),
+                open=said.get((a.id, None), 0),
+            ),
+        )
+        for a in rows
+    ]
 
 
 async def prune(db: AsyncSession) -> None:

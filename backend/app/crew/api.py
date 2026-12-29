@@ -20,7 +20,7 @@ from ..database import dialect_insert, get_db
 from ..deployment_config import read_config
 from ..models import Personnel
 from ..reference_encoding import etag_matches
-from . import agenda, alarms, auth, availability, devices, mail, messages, people, snapshots
+from . import agenda, alarms, auth, availability, devices, dispatch, mail, messages, people, snapshots
 from .auth import (
     CREW_COOKIE,
     Admin,
@@ -28,6 +28,7 @@ from .auth import (
     Operator,
     Sender,
     end_session,
+    hold,
     redeem,
     require_enabled,
     touch,
@@ -74,13 +75,14 @@ async def open_session(
 
 @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 async def close_session(member: CurrentMember, response: Response, db: Db) -> None:
+    await hold(db, member)
     await end_session(db, member.session.id)
     response.delete_cookie(CREW_COOKIE, path="/")
 
 
 @router.get("/me", response_model=MeOut)
 async def me(member: CurrentMember, response: Response, db: Db, cookie: CrewCookie = None) -> MeOut:
-    touch(member, response, cookie)
+    await touch(db, member, response, cookie)
     mine = [g for g in await people.groups(db) if member.person.id in g.members]
     row = await db.get(CrewMember, member.person.id)
     return MeOut(
@@ -163,16 +165,14 @@ async def list_members(_op: Operator, db: Db) -> list[MemberOut]:
     ]
 
 
-async def _person_on_roster(db: AsyncSession, person_id: uuid.UUID) -> Personnel:
-    person = await db.get(Personnel, person_id)
-    if person is None or not person.is_active:
+async def _lock_person(db: AsyncSession, person_id: uuid.UUID) -> None:
+    if person_id not in await people.lock(db, [person_id]):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Person nicht gefunden")
-    return person
 
 
 @router.put("/members/{person_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db) -> None:
-    await _person_on_roster(db, person_id)
+    await _lock_person(db, person_id)
     stmt = dialect_insert(db)(CrewMember).values(person_id=person_id, rings=body.rings)
     await db.execute(stmt.on_conflict_do_update(index_elements=["person_id"], set_={"rings": body.rings}))
 
@@ -180,7 +180,7 @@ async def put_member(person_id: uuid.UUID, body: MemberIn, _op: Operator, db: Db
 @router.delete("/members/{person_id}/phones", status_code=status.HTTP_204_NO_CONTENT)
 async def end_all_phones(person_id: uuid.UUID, _op: Operator, db: Db) -> None:
     """Sign this member out everywhere. They need a new invitation."""
-    await _person_on_roster(db, person_id)
+    await _lock_person(db, person_id)
     await people.end_phones(db, person_id)
 
 
@@ -191,44 +191,50 @@ async def end_one_phone(person_id: uuid.UUID, device_id: DeviceId, _op: Operator
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Gerät nicht gefunden")
 
 
+async def _new_invitations(db: AsyncSession, body: InviteIn) -> dict[uuid.UUID, auth.Invitation]:
+    if body.person_id is not None:
+        await _lock_person(db, body.person_id)
+        return {body.person_id: await auth.invite(db, body.person_id, body.replaces)}
+    with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
+    wanted = select(Personnel.id).where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
+    locked = await people.lock(db, (await db.execute(wanted)).scalars().all())
+    # asked again: somebody may have signed in while this call waited
+    who = (await db.execute(wanted.where(Personnel.id.in_(locked)))).scalars().all()
+    return {person_id: await auth.invite(db, person_id, None) for person_id in who}
+
+
 @router.post("/invites", response_model=list[InviteOut])
 async def invite(body: InviteIn, _op: Operator, db: Db) -> list[InviteOut]:
     """Make personal links, and mail them where the station has a mail service (crew/mail). The
-    operator gets each link too, for the QR code. Who has an open link keeps it."""
-    if body.person_id is not None:
-        who = [await _person_on_roster(db, body.person_id)]
+    operator gets each link too, for the QR code. Who has an open link keeps it. The same
+    ``operation_id`` again answers for the same people and makes no new link."""
+    click, first = await auth.click(db, body.operation_id, body.person_id)
+    if first:
+        made = await _new_invitations(db, body)
+        click.made = {str(person_id): [str(i.id), i.state] for person_id, i in made.items()}
     else:
-        with_phone = people.live_phones().order_by(None).with_only_columns(CrewDevice.person_id)
-        who = list(
-            (
-                await db.execute(
-                    select(Personnel)
-                    .where(Personnel.is_active.is_(True), Personnel.id.not_in(with_phone))
-                    # the same order for everybody: two operators at once wait, and do not block each other
-                    .order_by(Personnel.display_name, Personnel.id)
-                )
-            ).scalars()
-        )
+        made = await auth.made_before(db, click)
     mail_way = mail.available()
     addresses = await people.emails(db) if mail_way else {}
+    who = await db.execute(select(Personnel).where(Personnel.id.in_(made)).order_by(Personnel.display_name))
     out: list[InviteOut] = []
     mails: dict[uuid.UUID, mail.Mail] = {}
-    for person in who:
-        made = await auth.invite(db, person.id, body.operation_id, body.replaces)
+    for person in who.scalars():
+        link = made[person.id]
         # After the «#», so that the secret reaches no server log on the way.
-        url = f"{settings.public_url.strip().rstrip('/')}/crew#{made.secret}" if made.secret else None
+        url = f"{settings.public_url.strip().rstrip('/')}/crew#{link.secret}" if link.secret else None
         # Again with the same reference for the same link: the mail service sends it once.
-        if url and (address := addresses.get(person.id)):
-            mails[person.id] = mail.Mail(f"invite:{made.id}", address, person.display_name, url, made.expires_at)
+        if url and link.expires_at and (address := addresses.get(person.id)):
+            mails[person.id] = mail.Mail(f"invite:{link.id}", address, person.display_name, url, link.expires_at)
         out.append(
             InviteOut(
                 person_id=person.id,
                 name=person.display_name,
-                invite_id=made.id,
-                state=made.state,
+                invite_id=link.id,
+                state=link.state,
                 mail=None if url is None else "no_address" if mail_way else "off",
                 url=url,
-                expires_at=made.expires_at,
+                expires_at=link.expires_at if url else None,
             )
         )
     if mails:
@@ -248,6 +254,7 @@ async def _sync_state(db: AsyncSession) -> SyncOut:
         last_success=state["lastSuccess"],
         last_error=state["lastError"],
         files=state["counts"] or {},
+        roster=await snapshots.compare_with_roster(db),
     )
 
 
@@ -258,9 +265,9 @@ async def sync_state(_admin: Admin, db: Db) -> SyncOut:
 
 @router.post("/sync", response_model=SyncOut)
 async def sync_now(body: SyncIn, _admin: Admin, db: Db) -> SyncOut:
-    """Read the station's files now. ``force`` takes one that was held back."""
+    """Read the station's files now. ``release`` takes one file that was held back, and only that one."""
     try:
-        await snapshots.run(db, force=body.force)
+        await snapshots.run(db, release=body.release)
     except ValueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "Kein Stationsdaten-Index eingerichtet") from e
     return await _sync_state(db)
@@ -271,8 +278,14 @@ async def sync_now(body: SyncIn, _admin: Admin, db: Db) -> SyncOut:
 
 @router.get("/sender/directory", response_model=DirectoryOut, responses={304: {"description": "Not modified"}})
 async def sender_directory(
-    _sender: Sender, response: Response, db: Db, if_none_match: Annotated[str | None, Header()] = None
+    _sender: Sender,
+    response: Response,
+    db: Db,
+    if_none_match: Annotated[str | None, Header()] = None,
+    x_crew_mode: Annotated[str | None, Header()] = None,
 ) -> Any:
+    """``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``."""
+    await dispatch.sender_said(db, x_crew_mode)
     doc = await devices.directory(db)
     etag = f'"{doc["version"]}"'
     if etag_matches(if_none_match, etag):
@@ -284,5 +297,4 @@ async def sender_directory(
 @router.post("/sender/dead-tokens", status_code=status.HTTP_204_NO_CONTENT)
 async def dead_tokens(body: DeadTokensIn, _sender: Sender, db: Db) -> None:
     """The push service refused these for good. Such a phone counts as «rings not» until its next start."""
-    for dead in body.devices:
-        await devices.forget_token(db, dead.device_id, dead.push_token)
+    await devices.forget_tokens(db, body.devices)

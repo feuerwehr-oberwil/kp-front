@@ -5050,7 +5050,8 @@ export interface paths {
         /**
          * Invite
          * @description Make personal links, and mail them where the station has a mail service (crew/mail). The
-         *     operator gets each link too, for the QR code. Who has an open link keeps it.
+         *     operator gets each link too, for the QR code. Who has an open link keeps it. The same
+         *     ``operation_id`` again answers for the same people and makes no new link.
          */
         post: operations["invite_api_crew_invites_post"];
         delete?: never;
@@ -5071,7 +5072,7 @@ export interface paths {
         put?: never;
         /**
          * Sync Now
-         * @description Read the station's files now. ``force`` takes one that was held back.
+         * @description Read the station's files now. ``release`` takes one file that was held back, and only that one.
          */
         post: operations["sync_now_api_crew_sync_post"];
         delete?: never;
@@ -5087,7 +5088,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sender Directory */
+        /**
+         * Sender Directory
+         * @description ``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``.
+         */
         get: operations["sender_directory_api_crew_sender_directory_get"];
         put?: never;
         post?: never;
@@ -5301,6 +5305,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crew/station/alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Station Alarms
+         * @description The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake.
+         */
+        get: operations["station_alarms_api_crew_station_alarms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/crew/alarms/{alarm_id}/answers": {
         parameters: {
             query?: never;
@@ -5362,7 +5386,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Machine Answers */
+        /**
+         * Machine Answers
+         * @description Who comes, for a program with its own key. The sender counts the phones that confirmed; it gets no names.
+         */
         get: operations["machine_answers_api_crew_sender_alarms__alarm_id__answers_get"];
         put?: never;
         post?: never;
@@ -6046,11 +6073,15 @@ export interface components {
              */
             person_id: string;
             /** Name */
-            name: string;
+            name: string | null;
             /** Answer */
             answer: ("coming" | "not_coming") | null;
             /** Answered At */
             answered_at: string | null;
+            /** Received */
+            received: boolean;
+            /** Rev */
+            rev: number | null;
             /** Received At */
             received_at: string | null;
             /** Rang */
@@ -7065,7 +7096,8 @@ export interface components {
         };
         /**
          * DispatchOut
-         * @description The sender's answer. ``mode`` other than ``live`` = no phone rings.
+         * @description To how many phones the alarm was sent. Sent is not received: ``GET …/alarms/{id}/answers`` says who
+         *     confirmed it. ``mode`` other than ``live`` = no phone rings.
          */
         DispatchOut: {
             /** Alarm Id */
@@ -7077,9 +7109,14 @@ export interface components {
             /** Without Phone */
             without_phone: number;
             /**
+             * Not On List
+             * @default 0
+             */
+            not_on_list?: number;
+            /**
              * Outcome
-             * @description ``partial``: somebody on the list has no phone. ``none``: no phone rings now, also when this
-             *     ``external_ref`` rang before.
+             * @description ``all``: sent to everybody it names. ``partial``: not to some, see ``without_phone`` and
+             *     ``not_on_list``. ``none``: sent to nobody now, also when this ``external_ref`` was sent before.
              * @enum {string}
              */
             readonly outcome: "all" | "partial" | "none";
@@ -8146,16 +8183,13 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "new" | "open" | "used";
+            state: "new" | "open" | "used" | "ended";
             /** Mail */
             mail: ("sent" | "no_address" | "not_sent" | "off") | null;
             /** Url */
             url: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
+            /** Expires At */
+            expires_at: string | null;
         };
         /**
          * JournalAppendIn
@@ -10976,6 +11010,16 @@ export interface components {
             updatedAt?: string | null;
         };
         /**
+         * Release
+         * @description The held file an admin looked at. A newer one of the same kind is held again.
+         */
+        Release: {
+            /** Kind */
+            kind: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
          * ReportConfig
          * @description Einsatzrapport form presets. `partnerOrgs` feeds the Partnerorganisationen
          *     checkbox row (paper Erfassungsblatt + rapport form quick-pick); free-text entries
@@ -11156,6 +11200,16 @@ export interface components {
             updated?: number;
         };
         /**
+         * RosterMatch
+         * @description A file in use beside the roster of now.
+         */
+        RosterMatch: {
+            /** Changed */
+            changed: number;
+            /** Unknown */
+            unknown: number;
+        };
+        /**
          * RosterRankOption
          * @description One rank the station's list knows, as the mapping sheet offers it.
          */
@@ -11291,6 +11345,22 @@ export interface components {
             dispatched_at: string;
             /** Closed At */
             closed_at?: string | null;
+        };
+        /**
+         * SenderSeen
+         * @description What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings.
+         */
+        SenderSeen: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "shadow" | "live";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** SessionIn */
         SessionIn: {
@@ -11478,6 +11548,42 @@ export interface components {
             /** Next At */
             next_at?: string | null;
         };
+        /** StationAlarm */
+        StationAlarm: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alarm" | "standdown" | "test";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "shadow";
+            /** Title */
+            title: string;
+            /** Address */
+            address: string;
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            counts: components["schemas"]["AlarmCounts"];
+        };
+        /**
+         * StationAlarmsOut
+         * @description The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``.
+         */
+        StationAlarmsOut: {
+            sender: components["schemas"]["SenderSeen"] | null;
+            /** Alarms */
+            alarms: components["schemas"]["StationAlarm"][];
+        };
         /** StatusIn */
         StatusIn: {
             /** Available */
@@ -11526,11 +11632,7 @@ export interface components {
         };
         /** SyncIn */
         SyncIn: {
-            /**
-             * Force
-             * @default false
-             */
-            force?: boolean;
+            release?: components["schemas"]["Release"] | null;
         };
         /** SyncOut */
         SyncOut: {
@@ -11543,6 +11645,10 @@ export interface components {
             /** Files */
             files: {
                 [key: string]: unknown;
+            };
+            /** Roster */
+            roster: {
+                [key: string]: components["schemas"]["RosterMatch"];
             };
         };
         /** TargetGroup */
@@ -21436,6 +21542,7 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string | null;
+                "x-crew-mode"?: string | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -21833,6 +21940,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    station_alarms_api_crew_station_alarms_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationAlarmsOut"];
                 };
             };
             /** @description Validation Error */

@@ -20,6 +20,7 @@ from ..models import Personnel
 from .auth import hash_secret
 from .models import CrewCalendar
 from .schemas import EventOut
+from .snapshots import last_day
 
 #: Wide: a big calendar service fetches for many members from a few addresses.
 limiter = CaptureLimiter(lambda: (300.0, 5.0))
@@ -85,7 +86,7 @@ def _event(event: EventOut, stamp: datetime) -> list[str]:
     if event.all_day:
         # DTEND is the first day that is no longer part of it. The file ends at 23:59 of the last
         # day; one that ends at midnight means the same.
-        last = max((event.end - timedelta(minutes=1)).date(), event.start.date())
+        last = last_day(event.start, event.end)
         times = [f"DTSTART;VALUE=DATE:{_day(event.start.date())}", f"DTEND;VALUE=DATE:{_day(last + timedelta(days=1))}"]
     else:
         times = [f"DTSTART:{_utc(event.start)}", f"DTEND:{_utc(event.end)}"]

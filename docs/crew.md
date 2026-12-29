@@ -43,16 +43,19 @@ Rules that must hold:
 everybody without a phone. It works once and for 14 days. The secret stands after the `#`, so it
 reaches no server log on the way. The operator shows the link as a QR code or passes it on.
 
-- `operation_id` (a UUID, required): the page makes one per click. The same one again gives the same
-  link and the same mail.
-- A person has one open link. Whoever asks next, also a second operator, gets that one.
+- `operation_id` (a UUID, required): the page makes one per click. The same one again answers for the same
+  people as the first time, also «everybody», and never makes or mails a new link. It is remembered for 400
+  days, also when the operator ended the phone or the member left. For another target it answers 409.
+- A person has one open link. Whoever asks next, also a second operator, gets that one: ⚠️ every operator can open
+  the current invitation again, on purpose.
 - `replaces: <invite_id>`, only with `person_id`, is the action «Neuer Link»: it ends that link and
   makes a new one. When it is no longer the open one, the open one is the answer.
 
 The answer per person: `invite_id`, `state`, `url`, `mail`, `expires_at`. `state` is `new` (made by this
-click), `open` (they had one that still works) or `used` (made by this click, and they are signed in with
-it; then `url` and `mail` are null). The secret is made from the server's `SECRET_KEY` and the
-`invite_id`, and only its hash is stored. After a change of that key the next click makes a new link.
+click) or `open` (they had one that still works); for a repeated click also `used` (they are signed in with it)
+or `ended` (replaced, run out, or taken back). With `used` and `ended`, `url`, `mail` and `expires_at` are null.
+The secret is made from the server's `SECRET_KEY` and the `invite_id`, and only its hash is stored. After a
+change of that key the next click makes a new link.
 
 `POST /api/crew/session {invite}` exchanges it for the session. ⚠️ The page asks for a tap before it
 does that: a mail scanner that opens the link must not use it up. The session lasts 400 days and
@@ -101,7 +104,7 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 - `person_ids` are the people whose phones ring, and only they see the alarm. ⚠️ People are only added:
   a restarted sender that names fewer takes the alarm from nobody.
 - `mode: "shadow"` is stored for the record. No phone sees it, and it adds nobody to a live alarm. When the same
-  id goes from shadow to live, its list of people starts over.
+  id goes from shadow to live, its list of people starts over. At the same `rev` live wins, whichever came first.
 - `closed_at` ends the alarm. One that nobody closes waits for answers for 6 hours, a test for 10 minutes.
 - `PUT /api/crew/alarms/{id}/answer {answer, at}`: the newest `at` wins in whatever order the phones
   deliver, also after the end. ⚠️ **404 can mean «not yet»:** the push may arrive before the server knows
@@ -116,7 +119,12 @@ module **opens no Einsatz** and changes nothing in the incident intake.
 - ⚠️ **Names of who comes go to officers only.** `coming` is null for every other member; they get the numbers
   (`counts`: coming, not coming, open). The operator
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
-  every person with their answer and whether a phone received the alarm. An answer is never presence.
+  every person with their answer, `received` (a phone of theirs confirmed the alarm), `rev` (the newest one
+  confirmed) and `rang` (one made its tone). With the sender's key `name` is null. An answer is never presence.
+- `GET /api/crew/station/alarms?days=14` (operator): `{sender, alarms}`. `alarms` are the last ones, newest first
+  and at most 200, with `mode`, `counts`, `dispatched_at` and `closed_at`, without names. ⚠️ Shadow alarms stand in
+  it too: mark them. `sender` is `{mode, at}`, what the sender said last (null = never). Say it before somebody
+  rings by hand: with `off` and `shadow` no phone rings.
 - Alarms are deleted after 400 days, with their answers and receipts.
 
 ## Ringing by hand, and the test
@@ -126,12 +134,14 @@ the key goes with it; `http://localhost` works in development only. This app nev
 crew.
 
 - `POST /api/crew/dispatch {external_ref, title, address, text, lat, lng, group_keys, person_ids}` (operator)
-  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, outcome}`. The caller makes
+  passes an alarm on and answers `{alarm_id, mode, phones, without_phone, not_on_list, outcome}`. The caller makes
   `external_ref`; the same one is the same alarm, so a repeated call rings nobody twice. ⚠️ Show the
-  `outcome`, never a plain «sent»: `all`, `partial` (`without_phone` people on the list have no phone) or `none`
-  (nobody has one, the sender is not `live`, or this `external_ref` rang before).
+  `outcome` with its numbers. It says to whom the alarm was **sent**, not whom it reached: `all`, `partial`
+  (`without_phone` people have no phone, `not_on_list` people have `rings: false` or are not on the roster) or
+  `none` (nobody has a phone, the sender is not `live`, or this `external_ref` was sent before).
 - `POST /api/crew/devices/{device_id}/test` rings the member's own phone 10 seconds later, also when they are
-  not on the station's list. Right before it rings, the server checks again that the phone is still theirs. A phone that hears nothing after half a minute says so.
+  not on the station's list. Right before it rings, the server checks again that the phone is still theirs, and
+  names them as `person_id` beside `device_ids`: the sender refuses when its directory has another owner. A phone that hears nothing after half a minute says so.
 
 ## Availability
 
@@ -170,7 +180,8 @@ the day after.
 
 An event that is gone from the file before its day, or no longer names the member, leaves their list at once. The
 calendar still shows it as `STATUS:CANCELLED` until its day is over, so that the phone's calendar drops it. The same
-holds for the Termine of the old publisher when the station changes to another one.
+holds for the Termine of the old publisher when the station changes to another one. One `uid` stands in the calendar
+once, whichever publisher it came from.
 
 ## Messages
 
@@ -184,7 +195,8 @@ choices?, answer_until?, quiet?}`. The groups to choose from: `GET /api/crew/mes
 - Two keys for programs. `CREW_MESSAGES_KEY` writes polls and reads the answers to its own. `CREW_NOTICES_KEY` is for
   a program that only reports, such as monitoring: a message with `choices` and every reading route answer 403.
 - A program also gives `external_ref`, and may name people by `person_external_ids`. The same `external_ref`
-  under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on the roster has.
+  under the same key again changes nothing and answers with the message it made, also for two calls at once. `unknown` lists ids nobody on
+  the roster has; the repeated call gets the list of the first one.
 - `GET /api/crew/messages/{id}/answers`: an officer, for a message an officer wrote; a program, with its
   `external_ref`. Messages are deleted after 400 days.
 
@@ -204,11 +216,21 @@ redirect to another address or folder is refused. Each file has `schema`, `gener
   folder and read with the same token. A cancelled event stays in the file until it is over. One that is gone
   counts as removed – unless so many are gone at once that the file is held (below).
 
-A file that cannot be read, is incomplete, is older than the last or comes from the future is refused;
-one that would remove more than `roster.snapshotMaxDeactivatePct` of the entries, or take a whole group away, is
-held. A group is taken away when the file does not name it, or when none of its members is on the roster any
-more (another publisher, other ids). The last good file stays in both cases. `GET /api/crew/sync` says what happened,
-`POST /api/crew/sync {force: true}` takes a held file.
+A file that cannot be read, is incomplete or comes from the future is refused. One that is older than the
+last, would remove more than `roster.snapshotMaxDeactivatePct` of the entries, lose that many coming Termine, or take a
+whole group away, is held. A group is taken away when the file does not name it, or when none of its members is on the roster.
+The last good file stays in both cases.
+
+⚠️ **Who an `external_id` is gets decided when the file is taken, and is stored with it.** Later changes of the
+ids on the roster (another provider, half an import) take nobody out of a group; only who left the roster
+falls out. An id that nobody had is filled in within a minute after the person came. While the roster lacks an
+id that the file before had, the person stays who they were.
+
+`GET /api/crew/sync` (admin) says what happened: `files` per kind `{state, reason?, count?, sha256?, released?}`,
+and `roster` per kind `{changed, unknown}`. `changed` above 0 is a fault: the roster knows that many people of
+the file by other ids now; it stands in `last_error` too. `unknown` = ids nobody on the roster has.
+`POST /api/crew/sync {release: {kind, sha256}}` takes the one held file with this checksum. Another kind, or a
+newer file, stays held. The answer says in `released` why it was held.
 
 ## For the operator
 
@@ -220,8 +242,13 @@ A lost phone: `DELETE /api/crew/members/{person_id}/phones/{device_id}` signs th
 token and the text key are gone at once, and so is an invitation nobody used yet. The sender stops ringing the
 phone when it next reads the directory.
 
+⚠️ Everything that gives or takes access (sign-in, phone, invitation, calendar address, ending a phone, leaving the roster)
+first locks the person's row (`crew/people.py` · `lock`), and then checks again that the person is on the
+roster and the session still exists. New code of this kind does the same, before any other lock.
+
 ## For the sender
 
+The header `X-Crew-Mode: off|shadow|live` is optional and says how the sender runs.
 `GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
 `POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused
