@@ -20885,9 +20885,14 @@
             "title": "Category"
           },
           "title": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Title"
           },
           "street": {
@@ -20927,8 +20932,7 @@
         },
         "type": "object",
         "required": [
-          "opsID",
-          "title"
+          "opsID"
         ],
         "title": "FireHubOperation",
         "description": "The ``operation`` object of a FireHub webhook.\n\nField names mirror FireHub's camelCase JSON via aliases. ``extra=\"ignore\"`` so fields\nFireHub may add later (full address, PLZ/Ort, coordinates) never break intake before we\nmap them."
