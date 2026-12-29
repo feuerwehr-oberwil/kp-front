@@ -199,7 +199,11 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
     monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
     past, now = int((NOW - timedelta(days=20)).timestamp()), int(NOW.timestamp())
     lists = {
-        "/events": {"1": _event(), "2": _event(title="Vorbei", start=past, end=past)},
+        "/events": {
+            "1": _event(),
+            "2": _event(title="Vorbei", start=past, end=past),
+            "3": _event(title="Beginnt", start=now - 600, end=0),
+        },
         "/news": {"1": {"title": "Neu", "date": now - 60}, "2": {"title": "Vergessen", "date": past}},
     }
     down = False
@@ -221,10 +225,10 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
 
     assert shown() == ([], [])  # the wall never waits for Divera
     await divera_wall._running
-    assert shown() == (["Übung"], ["Neu"])
+    assert shown() == (["Beginnt", "Übung"], ["Neu"])
     down = True
     await divera_wall.refresh()
-    assert shown() == (["Übung"], ["Neu"])
+    assert shown() == (["Beginnt", "Übung"], ["Neu"])
 
 
 # --- any vendor, or none ------------------------------------------------------------------
@@ -611,9 +615,15 @@ async def test_the_weather_is_off_until_a_station_wants_it_and_an_old_one_is_not
 # --- the vehicles and the hydrants ----------------------------------------------------------
 
 
-def _tracker(name: str, status: str, lat: float) -> traccar.VehiclePosition:
+def _tracker(name: str, status: str, lat: float, age: timedelta = timedelta()) -> traccar.VehiclePosition:
     return traccar.VehiclePosition(
-        device_id=1, device_name=name, unique_id=name, status=status, latitude=lat, longitude=7.55, last_update=NOW
+        device_id=1,
+        device_name=name,
+        unique_id=name,
+        status=status,
+        latitude=lat,
+        longitude=7.55,
+        last_update=datetime.now(UTC) - age,
     )
 
 
@@ -666,6 +676,8 @@ async def test_the_wall_does_not_wait_for_the_trackers(monkeypatch):
     assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
     await wall_fleet._running
     assert wall_fleet.at_station((7.55, 47.51), fleet) == {"tlf"} and len(asked) == 1
+    wall_fleet._last = (clock[0], [_tracker("tlf", "online", 47.51, wall_fleet.MAX_FIX_AGE)])
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
     clock[0] += wall_fleet.MAX_AGE_SECONDS
     assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
     await wall_fleet._running
@@ -687,3 +699,11 @@ async def test_the_close_up_gets_the_hydrants_around_the_place(terminal, db_sess
     await db_session.commit()
     alarms = (await terminal.get("/api/monitor")).json()["alarms"]
     assert [a["hydrants"] for a in alarms] == [[[7.5501, 47.51]], []]
+
+    def broken(_keys):
+        raise ValueError
+
+    monkeypatch.setattr(hydrant_edge, "_points", broken)
+    monkeypatch.setattr(hydrant_edge, "_near_points", None)
+    alarms = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [a["hydrants"] for a in alarms] == [[], []]

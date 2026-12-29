@@ -95,7 +95,7 @@ function Vehicles({ alarm, order }: { alarm: MonitorAlarm; order: string[] }) {
         {lines.map(({ place, label, vehicle }) => (
           <li key={`${place} ${label}`}>
             <i>{place}</i><b>{label}</b>
-            {moving && vehicle && <span className={cx(vehicle.state && TONE[vehicle.state])}>{vehicleState(vehicle)}</span>}
+            {moving && <span className={cx(vehicle?.state && TONE[vehicle.state])}>{vehicle ? vehicleState(vehicle) : appConfig.copy.monitor.notKnown}</span>}
           </li>
         ))}
       </ol>

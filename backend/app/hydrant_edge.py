@@ -107,11 +107,15 @@ _near_points: tuple[tuple[str, ...], list[Point]] | None = None
 
 async def near(db: AsyncSession, place: Point, radius_m: float) -> list[Point]:
     """The hydrants around a place, for the wall monitor's close-up. The points stay in memory until the
-    station loads another file."""
+    station loads another file. A layer that cannot be read is no hydrants, never a wall without its alarm."""
     global _near_points
     keys = tuple(row.storage_key for row in await _hydrant_datasets(db) if row.storage_key)
     if _near_points is None or _near_points[0] != keys:
-        _near_points = (keys, await asyncio.to_thread(_points, list(keys)))
+        try:
+            _near_points = (keys, await asyncio.to_thread(_points, list(keys)))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Hydrants for the monitor failed: %s", type(e).__name__)
+            return []
     return [p for p in _near_points[1] if haversine_m(p[1], p[0], place[1], place[0]) <= radius_m]
 
 

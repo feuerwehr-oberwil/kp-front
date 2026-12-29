@@ -103,7 +103,7 @@ describe('the wall monitor', () => {
   it('says where each vehicle is once the first one has left', async () => {
     const vehicle = (label: string, state: MonitorVehicle['state'], at: string | null = null): MonitorVehicle => ({ label, state, at })
     await show(answer({ alarms: [alarm({ vehicles: [vehicle('TLF', 'on_scene', '2026-12-28T03:13:00'), vehicle('Pio', 'station'), vehicle('TraWa', null)] })] }))
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLFvor Ort 03:13', '2Hubretter', 'Pioim Magazin', 'TraWakeine Angabe'])
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1TLFvor Ort 03:13', '2Hubretterkeine Angabe', 'Pioim Magazin', 'TraWakeine Angabe'])
   })
 
   it('shows no old number of people when the alerting system stops answering during an alarm', async () => {

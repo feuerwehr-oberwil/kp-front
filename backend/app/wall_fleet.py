@@ -12,7 +12,7 @@ background.
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -20,13 +20,15 @@ from pydantic import BaseModel
 from .geo_util import haversine_m
 from .schemas import FleetVehicle
 from .traccar import VehiclePosition, cached_vehicle_positions, fake_positions, fleet_source
-from .vehicle_presence import fleet_vehicle_for, parse_time
+from .vehicle_presence import _utc, fleet_vehicle_for, parse_time
 
 logger = logging.getLogger(__name__)
 
 REFRESH_SECONDS = 15
 #: An answer older than this no longer says where a vehicle is.
 MAX_AGE_SECONDS = 120
+#: A tracker can stay connected without a place of its own: an older fix is no proof.
+MAX_FIX_AGE = timedelta(minutes=10)
 #: The Magazin's forecourt belongs to it, the street behind it does not.
 AT_STATION_M = 80.0
 
@@ -80,10 +82,12 @@ def at_station(station: LngLat | None, fleet: list[FleetVehicle]) -> set[str]:
     """The ids of the vehicles whose connected tracker stands at the Magazin."""
     if station is None or not fleet:
         return set()
+    oldest = datetime.now(UTC) - MAX_FIX_AGE
     return {
         vehicle
         for p in _positions()
         if p.status == "online"
+        and _utc(p.last_update) > oldest
         and haversine_m(p.latitude, p.longitude, station[1], station[0]) <= AT_STATION_M
         and (vehicle := fleet_vehicle_for(p, fleet))
     }
