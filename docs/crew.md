@@ -88,6 +88,10 @@ module **opens no Einsatz** and changes nothing in the incident intake.
   (`GET /api/crew/alarms/{id}/answers`) and the machines (`GET /api/crew/sender/alarms/{id}/answers`) see
   every person with their answer, `received` (a phone of theirs confirmed the alarm), `rev` (the newest one
   confirmed) and `rang` (one made its tone). With the sender's key `name` is null. An answer is never presence.
+- `GET /api/crew/station/alarms?days=14` (operator): `{sender, alarms}`. `alarms` are the last ones, newest first
+  and at most 200, with `mode`, `counts`, `dispatched_at` and `closed_at`, without names. ⚠️ Shadow alarms stand in
+  it too: mark them. `sender` is `{mode, at}`, what the sender said last (null = never). Say it before somebody
+  rings by hand: with `off` and `shadow` no phone rings.
 - Alarms are deleted after 400 days, with their answers and receipts.
 
 ## Ringing by hand, and the test
@@ -171,6 +175,7 @@ roster and the session still exists. New code of this kind does the same, before
 
 ## For the sender
 
+The header `X-Crew-Mode: off|shadow|live` is optional and says how the sender runs.
 `GET /api/crew/sender/directory` with an `ETag`: groups with their codes and members, every person with
 `rings` and their provider ids, every phone with a push token. No names and no e-mail addresses.
 `POST /api/crew/sender/dead-tokens {devices: [{device_id, push_token}]}` when the push service refused

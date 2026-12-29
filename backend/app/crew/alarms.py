@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, delete, or_, select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import dialect_insert, execute_dml
@@ -28,6 +28,7 @@ from .schemas import (
     ReceiptIn,
     ReceiptsOut,
     SenderAlarmIn,
+    StationAlarm,
 )
 
 if TYPE_CHECKING:
@@ -39,6 +40,8 @@ OPEN_FOR = {"alarm": timedelta(hours=6), "test": timedelta(minutes=10)}
 KEEP = timedelta(days=400)
 #: what one phone's list shows
 LIST_LIMIT = 50
+#: what an operator's list shows
+STATION_LIMIT = 200
 
 _not_found = HTTPException(status.HTTP_404_NOT_FOUND, "Alarm nicht gefunden")
 
@@ -230,6 +233,38 @@ async def answers(db: AsyncSession, alarm_id: str, *, names: bool) -> AnswersOut
             for row, name in rows
         ],
     )
+
+
+async def of_station(db: AsyncSession, days: int) -> list[StationAlarm]:
+    """Shadow alarms too, for an operator."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    stmt = select(CrewAlarm).where(CrewAlarm.dispatched_at > since).order_by(CrewAlarm.dispatched_at.desc())
+    rows = (await db.execute(stmt.limit(STATION_LIMIT))).scalars().all()
+    said: dict[tuple[str, str | None], int] = {}
+    counted = await db.execute(
+        select(CrewAlarmPerson.alarm_id, CrewAlarmPerson.answer, func.count())
+        .where(CrewAlarmPerson.alarm_id.in_([a.id for a in rows]))
+        .group_by(CrewAlarmPerson.alarm_id, CrewAlarmPerson.answer)
+    )
+    for alarm_id, answer, number in counted.tuples():
+        said[alarm_id, answer] = number
+    return [
+        StationAlarm(
+            id=a.id,
+            kind=a.kind,  # type: ignore[arg-type]  # only written from SenderAlarmIn
+            mode=a.mode,  # type: ignore[arg-type]
+            title=a.title,
+            address=a.address,
+            dispatched_at=a.dispatched_at,
+            closed_at=a.closed_at,
+            counts=AlarmCounts(
+                coming=said.get((a.id, "coming"), 0),
+                not_coming=said.get((a.id, "not_coming"), 0),
+                open=said.get((a.id, None), 0),
+            ),
+        )
+        for a in rows
+    ]
 
 
 async def prune(db: AsyncSession) -> None:

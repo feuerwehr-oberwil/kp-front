@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response, status
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from .schemas import (
     ReceiptIn,
     ReceiptsOut,
     SenderAlarmIn,
+    StationAlarmsOut,
     StatusIn,
     StatusOut,
 )
@@ -120,6 +121,12 @@ async def delete_absence(absence_id: uuid.UUID, member: CurrentMember, db: Db) -
 
 
 # --- the station ------------------------------------------------------------------------------
+
+
+@router.get("/station/alarms", response_model=StationAlarmsOut)
+async def station_alarms(_op: Operator, db: Db, days: Annotated[int, Query(ge=1, le=400)] = 14) -> StationAlarmsOut:
+    """The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake."""
+    return StationAlarmsOut(sender=await dispatch.sender_seen(db), alarms=await alarms.of_station(db, days))
 
 
 @router.get("/alarms/{alarm_id}/answers", response_model=AnswersOut)

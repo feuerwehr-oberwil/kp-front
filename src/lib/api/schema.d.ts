@@ -5086,7 +5086,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sender Directory */
+        /**
+         * Sender Directory
+         * @description ``X-Crew-Mode`` is the sender's own mode: ``off``, ``shadow`` or ``live``.
+         */
         get: operations["sender_directory_api_crew_sender_directory_get"];
         put?: never;
         post?: never;
@@ -5295,6 +5298,26 @@ export interface paths {
         post?: never;
         /** Delete Absence */
         delete: operations["delete_absence_api_crew_absences__absence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/crew/station/alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Station Alarms
+         * @description The alarms of the last days and the sender's mode, so that nobody rings by hand in a trial by mistake.
+         */
+        get: operations["station_alarms_api_crew_station_alarms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -11033,6 +11056,22 @@ export interface components {
             /** Closed At */
             closed_at?: string | null;
         };
+        /**
+         * SenderSeen
+         * @description What the sender said when it last read the directory. ``off`` and ``shadow``: no phone rings.
+         */
+        SenderSeen: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "shadow" | "live";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** SessionIn */
         SessionIn: {
             /** Invite */
@@ -11218,6 +11257,42 @@ export interface components {
             } | null;
             /** Next At */
             next_at?: string | null;
+        };
+        /** StationAlarm */
+        StationAlarm: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alarm" | "standdown" | "test";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "shadow";
+            /** Title */
+            title: string;
+            /** Address */
+            address: string;
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            counts: components["schemas"]["AlarmCounts"];
+        };
+        /**
+         * StationAlarmsOut
+         * @description The last alarms for an operator, newest first. Names: ``GET …/alarms/{id}/answers``.
+         */
+        StationAlarmsOut: {
+            sender: components["schemas"]["SenderSeen"] | null;
+            /** Alarms */
+            alarms: components["schemas"]["StationAlarm"][];
         };
         /** StatusIn */
         StatusIn: {
@@ -21101,6 +21176,7 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string | null;
+                "x-crew-mode"?: string | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -21498,6 +21574,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    station_alarms_api_crew_station_alarms_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationAlarmsOut"];
                 };
             };
             /** @description Validation Error */
