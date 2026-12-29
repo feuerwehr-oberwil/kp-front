@@ -229,6 +229,7 @@ async def answers(db: AsyncSession, alarm_id: str, *, names: bool) -> AnswersOut
                 rev=max((r.rev for r in receipts[row.person_id]), default=None),
                 received_at=min((r.received_at for r in receipts[row.person_id]), default=None),
                 rang=any(r.rang for r in receipts[row.person_id]),
+                rang_rev=max((r.rev for r in receipts[row.person_id] if r.rang), default=None),
             )
             for row, name in rows
         ],

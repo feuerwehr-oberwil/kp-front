@@ -99,6 +99,7 @@ async def _still_theirs(device_id: str, person_id: uuid.UUID) -> bool:
             CrewDevice.id == device_id,
             CrewDevice.person_id == person_id,
             CrewDevice.push_token.is_not(None),
+            CrewDevice.muted.is_(False),
             CrewDevice.person_id.in_(select(Personnel.id).where(Personnel.is_active.is_(True))),
         )
         return (await db.execute(phone)).first() is not None

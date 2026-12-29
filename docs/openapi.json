@@ -20076,6 +20076,17 @@
           "rang": {
             "type": "boolean",
             "title": "Rang"
+          },
+          "rang_rev": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rang Rev"
           }
         },
         "type": "object",
@@ -20087,7 +20098,8 @@
           "received",
           "rev",
           "received_at",
-          "rang"
+          "rang",
+          "rang_rev"
         ],
         "title": "AnsweredPerson"
       },
@@ -22302,6 +22314,11 @@
           },
           "checks": {
             "$ref": "#/components/schemas/Checks"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "default": false
           }
         },
         "type": "object",
@@ -22339,6 +22356,10 @@
             "type": "boolean",
             "title": "Rings"
           },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -22352,6 +22373,7 @@
           "app_version",
           "checks",
           "rings",
+          "muted",
           "last_seen_at"
         ],
         "title": "DeviceOut"
@@ -26109,6 +26131,10 @@
             "type": "boolean",
             "title": "Available"
           },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          },
           "invite_open_until": {
             "anyOf": [
               {
@@ -26150,6 +26176,7 @@
           "has_email",
           "phone_ready",
           "available",
+          "muted",
           "invite_open_until",
           "last_contact_at",
           "devices"

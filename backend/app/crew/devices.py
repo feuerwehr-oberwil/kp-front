@@ -32,6 +32,7 @@ def device_out(device: CrewDevice) -> DeviceOut:
         app_version=device.app_version,
         checks=device.checks,  # type: ignore[arg-type]  # validated from the stored dict
         rings=people.phone_rings(device),
+        muted=device.muted,
         last_seen_at=device.last_seen_at,
     )
 
@@ -80,7 +81,7 @@ async def register(db: AsyncSession, member: Member, device_id: str, body: Devic
     device.person_id, device.session_id = member.person.id, member.session.id
     device.platform, device.app_version = body.platform, body.app_version
     device.push_token, device.payload_key = body.push_token, body.payload_key
-    device.checks = body.checks.model_dump()
+    device.checks, device.muted = body.checks.model_dump(), body.muted
     device.last_seen_at = datetime.now(UTC)
     try:
         await db.flush()
@@ -108,10 +109,12 @@ async def directory(db: AsyncSession) -> dict[str, Any]:
     """The whole directory without its time stamp; ``version`` is a hash of the rest.
 
     Everybody on the roster is listed, also without ``rings``, so the sender can compare whom it
-    would ring with whom another system addressed.
+    would ring with whom another system addressed. Who switched all their phones off counts as not to
+    be rung, so nobody is alarmed about them.
     """
     active = select(Personnel.id).where(Personnel.is_active.is_(True))
     ringing = set((await db.execute(select(CrewMember.person_id).where(CrewMember.rings.is_(True)))).scalars())
+    ringing -= await people.muted(db)
     identities: dict[Any, dict[str, str]] = defaultdict(dict)
     for row in (await db.execute(select(PersonnelExternalIdentity))).scalars():
         if "@" not in row.external_id:  # a provider that keys people by e-mail address
@@ -119,7 +122,7 @@ async def directory(db: AsyncSession) -> dict[str, Any]:
     devices = (
         await db.execute(
             people.live_phones()
-            .where(CrewDevice.push_token.is_not(None), CrewDevice.person_id.in_(active))
+            .where(CrewDevice.push_token.is_not(None), CrewDevice.muted.is_(False), CrewDevice.person_id.in_(active))
             .order_by(None)
             .order_by(CrewDevice.id)
         )
