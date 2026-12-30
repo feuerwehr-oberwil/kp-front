@@ -1,0 +1,21 @@
+{
+  "$comment": "A Rapport signed on the tablet with the whole crew on the Personal sheet (scope), and the same Rapport as the reader of its view link builds it, without the people who have no record at the Einsatz (signedPart). Read by src/lib/readerSignature.test.ts and tests/test_link_people.py.",
+  "roster": [
+    { "id": "11111111-0000-4000-8000-000000000001", "name": "Amsler Reto" },
+    { "id": "11111111-0000-4000-8000-000000000002", "name": "Beispiel Céline" },
+    { "id": "11111111-0000-4000-8000-000000000003", "name": "Frei Lea" },
+    { "id": "11111111-0000-4000-8000-000000000004", "name": "Muster Urs" },
+    { "id": "11111111-0000-4000-8000-000000000005", "name": "Zeller Kim" }
+  ],
+  "recorded": ["11111111-0000-4000-8000-000000000002", "11111111-0000-4000-8000-000000000004"],
+  "attendance": {
+    "11111111-0000-4000-8000-000000000002": {
+      "status": "left", "displayNameSnapshot": "Beispiel Céline", "note": "bis Übergabe",
+      "checkedInAt": "2026-10-15T00:51:00.000Z", "leftAt": "2026-10-15T01:40:00.000Z"
+    },
+    "11111111-0000-4000-8000-000000000004": { "status": "present", "displayNameSnapshot": "Muster Urs" },
+    "gast-1": { "status": "present", "displayNameSnapshot": "Gast Gabi" }
+  },
+  "signedPart": "{\"incident\":{\"address\":\"Musterweg 4\",\"id\":\"i1\",\"title\":\"Brand Küche\",\"type\":\"Brand\"},\"meta\":{\"alarmiertAt\":\"15.10.2026 02:47\",\"einsatzleiter\":\"Beispiel Céline\",\"endedAt\":\"15.10.2026 04:05\",\"summary\":\"Küche gelöscht\",\"zeiten\":[]},\"mittelForm\":[],\"personal\":[{\"erfasst\":true,\"name\":\"Beispiel Céline\",\"note\":\"bis Übergabe\",\"times\":[{\"bis\":\"03:40\",\"bisDerived\":false,\"von\":\"02:51\",\"vonDerived\":false}]},{\"erfasst\":true,\"name\":\"Muster Urs\",\"times\":[{\"bis\":\"04:05\",\"bisDerived\":true,\"von\":\"02:47\",\"vonDerived\":true}]},{\"erfasst\":true,\"guest\":true,\"name\":\"Gast Gabi\",\"times\":[{\"bis\":\"04:05\",\"bisDerived\":true,\"von\":\"02:47\",\"vonDerived\":true}]},{\"erfasst\":false,\"name\":\"\"},{\"erfasst\":false,\"name\":\"\"}],\"personalSummary\":{\"hours\":\"3:25\",\"hoursRounded\":\"4:00\",\"present\":3,\"unresolved\":0}}",
+  "scope": "c0e9784cb512d2e44882859dbb188ca742eaa5a0d69e3a196e2b5d63e4229e08"
+}

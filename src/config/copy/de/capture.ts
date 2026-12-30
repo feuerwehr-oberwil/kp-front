@@ -22,7 +22,15 @@ export const captureCopy = {
     title: 'Einsatz erfassen',
     invalid: 'Link ungültig oder Erfassung deaktiviert.',
     noIncidents: 'Zurzeit kein erfassbarer Einsatz.',
-    noIncidentsHint: 'Hier erscheinen laufende und noch nicht rapportierte Einsätze. Fehlt euer Einsatz? Auf dem Papier-Erfassungsblatt notieren oder der Einsatzleitung melden – sie kann ihn später nachtragen.',
+    // unter der Liste und auf der leeren: warum ein Einsatz hier fehlt, und was dann
+    noIncidentsHint: 'Hier erscheinen Einsätze der letzten {days} Tage ohne fertigen Rapport. Fehlt euer Einsatz? Auf dem Papier-Erfassungsblatt notieren oder der Einsatzleitung melden – sie kann ihn später nachtragen.',
+    // the Einsatz left the poster while the form was open, or while a text waited on this phone
+    goneTitle: 'Dieser Einsatz ist hier nicht mehr erfassbar',
+    goneHint: 'Der Rapport ist fertig, der Einsatz ist archiviert, oder er ist älter als {days} Tage. Am KP-Tablet ist er weiterhin vollständig.',
+    goneBack: 'Zur Liste',
+    lostHead: 'Nicht übernommen – am KP-Tablet nachtragen oder der Einsatzleitung melden:',
+    lostPhoto: 'Foto {file}',
+    lostDone: 'Erledigt',
     // the empty list re-reads by itself (mock pick kpf-04 C, 13.12.2026)
     listLive: 'Ein neuer Einsatz erscheint von selbst.',
     listCheckedAt: 'Zuletzt geprüft {time} Uhr',

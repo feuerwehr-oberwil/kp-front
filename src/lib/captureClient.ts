@@ -715,6 +715,54 @@ export async function saveAction(
   }
 }
 
+/** The Verlaufszeilen of one change, `before` → `after`. */
+async function rowsOfChange(
+  steps: CaptureAction[], nowIso: string, before: Workspace | null, after: Workspace,
+): Promise<TimelineEvent[]> {
+  const att = (ws: Workspace | null, id: string) =>
+    ((ws as { attendance?: Record<string, AttendanceEntry> } | null)?.attendance ?? {})[id]
+  const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
+  const rows: TimelineEvent[] = []
+  for (const action of steps) {
+    const ctx: CaptureLogContext = {}
+    if ('personId' in action) {
+      ctx.before = att(before, action.personId)
+      ctx.after = att(after, action.personId)
+      ctx.name = ctx.after?.displayNameSnapshot ?? ctx.before?.displayNameSnapshot
+    }
+    if (action.kind === 'setMeta' || action.kind === 'setZeit') {
+      const { changedReportMetaLines } = await import('./report')
+      ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
+    }
+    rows.push(...captureJournalRows(action, nowIso, ctx))
+  }
+  return rows
+}
+
+/** An entry the server did not take, in words: what the Verlauf would have said, without «(QR)».
+ *  `ws` = the workspace this page last read. */
+export async function unsentLines(ws: Workspace | null, action: CaptureAction): Promise<string[]> {
+  const now = serverNowIso()
+  const steps = captureSteps(ws, action)
+  const after = steps.reduce<Workspace>((w, step) => applyAction(w, step, now), ws ?? {})
+  // a Verlauf row names neither a correction's times nor where the material came from
+  const more = action.kind === 'setMittel' && action.sourceLabel ? ` (${action.sourceLabel})` : await timesOf(action)
+  return (await rowsOfChange(steps, now, ws, after)).map((row) => row.text.replace(' (QR)', '') + more)
+}
+
+/** the times of a correction, in words */
+async function timesOf(action: CaptureAction): Promise<string> {
+  if (action.kind !== 'setTimes') return ''
+  const { formatDateTime } = await import('./report')
+  const C = appConfig.copy.capture
+  const parts = [action.from && `${C.von} ${formatDateTime(action.from)}`, action.to && `${C.bis} ${formatDateTime(action.to)}`].filter(Boolean)
+  return parts.length ? `: ${parts.join(' ')}` : ''
+}
+
+/** The server no longer lets this page reach the Einsatz: rapportiert, archiviert or too old
+ *  (backend api/capture · _get_in_window). Asking again does not help. */
+export const isBeyondPoster = (e: unknown): boolean => e instanceof CaptureError && e.status === 404
+
 /**
  * Append all rows for one accepted change together, including a role and its attendance.
  *
@@ -727,24 +775,9 @@ async function logCaptureActions(
   token: string, incidentId: string, steps: CaptureAction[],
   nowIso: string, before: Workspace | null, after: Workspace, opId?: string,
 ): Promise<void> {
-  const att = (ws: Workspace | null, id: string) =>
-    ((ws as { attendance?: Record<string, AttendanceEntry> } | null)?.attendance ?? {})[id]
-  const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
   const rows: TimelineEvent[] = []
   try {
-    for (const action of steps) {
-      const ctx: CaptureLogContext = {}
-      if ('personId' in action) {
-        ctx.before = att(before, action.personId)
-        ctx.after = att(after, action.personId)
-        ctx.name = ctx.after?.displayNameSnapshot ?? ctx.before?.displayNameSnapshot
-      }
-      if (action.kind === 'setMeta' || action.kind === 'setZeit') {
-        const { changedReportMetaLines } = await import('./report')
-        ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
-      }
-      rows.push(...captureJournalRows(action, nowIso, ctx))
-    }
+    rows.push(...await rowsOfChange(steps, nowIso, before, after))
     // Stable ids make a repeated receipt safe even for a pick with several rows.
     if (opId) rows.forEach((row, i) => { row.id = i ? `${opId}-${i}` : opId })
     if (rows.length) await captureApi.appendJournal(token, incidentId, rows)

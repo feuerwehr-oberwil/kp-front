@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { CaptureError, captureApi } from '../lib/captureClient'
-import { loadDraft } from '../lib/captureDraft'
+import { keptDrafts, loadDraft, saveDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
 import type { MittelEntry } from '../types'
@@ -169,6 +169,66 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     sessionStorage.clear() // text drafts
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     window.history.pushState({}, '', '/')
+  })
+
+  // The Einsatz leaves the poster by itself after some days (backend api/capture): what a phone still
+  // holds for it must not vanish without a word.
+  const beyond = () => new CaptureError(404, 'Einsatz hier nicht mehr erfassbar')
+
+  it.each(['Zur Liste', 'a reload'])('an Einsatz that left the poster names the tap that did not arrive, also after %s', async (way) => {
+    render(<CaptureApp />)
+    const tap = await screen.findByText(A.ortScene)
+    vi.mocked(captureApi.workspace).mockRejectedValue(beyond())
+    fireEvent.click(tap)
+    await screen.findByText(C.goneTitle)
+    expect(screen.getByText(C.lostHead)).toBeTruthy()
+    expect((await screen.findByRole('listitem')).textContent).toContain(name)
+    expect(screen.queryByText(C.retry)).toBeNull()
+    // the phone dropped the page, or «Zur Liste»: neither is a receipt. The list keeps the entry, with its Einsatz, until «Erledigt»
+    if (way === 'Zur Liste') fireEvent.click(screen.getByRole('button', { name: C.goneBack }))
+    else {
+      cleanup()
+      vi.mocked(captureApi.incidents).mockResolvedValue([])
+      render(<CaptureApp />)
+    }
+    expect((await screen.findByText(new RegExp(`^Wasser im Keller: .*${name}`))).tagName).toBe('LI')
+    fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
+    expect(screen.queryByText(C.lostHead)).toBeNull()
+  })
+
+  it('a text the phone kept for an Einsatz no longer listed is shown until somebody says «Erledigt»', async () => {
+    saveDraft(sessionStorage, 'zu-alt', 'summary', 'Küche gelöscht')
+    vi.mocked(captureApi.incidents).mockResolvedValue([])
+    render(<CaptureApp />)
+    expect(await screen.findByText('Kurzbericht: Küche gelöscht')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
+    await waitFor(() => expect(screen.queryByText(C.lostHead)).toBeNull())
+    expect(loadDraft(sessionStorage, 'zu-alt', 'summary')).toBeNull()
+  })
+
+  it('a typed text that is refused stays readable', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    vi.mocked(captureApi.workspace).mockRejectedValue(beyond())
+    const field = screen.getByLabelText(C.kurzberichtHead)
+    fireEvent.change(field, { target: { value: 'Keller ausgepumpt' } })
+    fireEvent.blur(field)
+    expect(await screen.findByText('Kurzbericht: Keller ausgepumpt')).toBeTruthy()
+    // the list was read before the Einsatz left, so it still has the row
+    fireEvent.click(screen.getByRole('button', { name: C.goneBack }))
+    expect(await screen.findByText('Wasser im Keller: Kurzbericht: Keller ausgepumpt')).toBeTruthy()
+  })
+
+  it('an Organisation typed but not added is kept too, with its Einsatz', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.partnersHead))
+    fireEvent.change(screen.getByLabelText(C.partnerAdd, { selector: 'input' }), { target: { value: 'Elektra' } })
+    cleanup()
+    vi.mocked(captureApi.incidents).mockResolvedValue([])
+    render(<CaptureApp />)
+    expect(await screen.findByText(`Wasser im Keller: ${C.partnerOrg}: Elektra`)).toBeTruthy()
   })
 
   it('goes straight to the chosen place, expands without writing, and undoes a departure', async () => {
@@ -387,7 +447,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(screen.getByText(C.retry))
     await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
-    expect(sessionStorage).toHaveLength(0) // no draft left to come back over a later edit
+    expect(keptDrafts(sessionStorage, () => true)).toEqual([]) // no draft left to come back over a later edit
     pdf.ready()
     await waitFor(() => expect(pdf.download).toHaveBeenCalledWith(
       expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller ausgepumpt' }) }) }),

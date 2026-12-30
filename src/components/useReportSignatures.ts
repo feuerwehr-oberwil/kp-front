@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { formatDateTime } from '../lib/report'
 import type { HandoverSignature } from '../lib/handover'
 import type { PrintedHandoverSignature, PrintedSignature } from '../lib/reportPdfDirect'
+import { useServerScope } from '../lib/useServerScope'
 import {
   sha256Hex, shortChecksum, signatureState, SIGNATURE_ROLES, type ReportSignature, type SignatureRole, type SignatureState,
 } from '../lib/reportSignature'
@@ -71,11 +72,14 @@ export async function handoverSignatureToPrint(live: HandoverSignature | undefin
  * reportPdfDirect · signedPartOf – '' while there is no signature to check). The part is hashed
  * whenever it changes; a hash of an earlier content never answers for the current one, so between
  * an edit and its hash a signature is `pending` – shown as neither valid nor «ungültig», and
- * locking nothing. Closing or reopening the Einsatz does not touch a signature (owner,
- * 14.11.2026): only the hash decides.
+ * locking nothing. Closing or reopening the Einsatz does not touch a signature:
+ * only the hash decides. `cutFor` is the Einsatz of a page whose crew list is cut:
+ * there the server checks (useServerScope), and `refreshCrew` reads the list again.
  */
-export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean) {
-  const scopeHash = useHashOf(signedPart)
+export function useSignatureLock(liveSigs: LiveSignatures, signedPart: string, closed: boolean, cutFor?: string, refreshCrew?: () => void) {
+  const ownHash = useHashOf(cutFor ? '' : signedPart)
+  const serverScope = useServerScope(cutFor, signedPart, SIGNATURE_ROLES.map((r) => liveSigs[r]?.id ?? '').join(' '), refreshCrew)
+  const scopeHash = cutFor ? serverScope : ownHash
   const sigState = (r: SignatureRole): SignatureState | undefined => {
     const g = liveSigs[r]
     return g && signatureState(g, scopeHash)

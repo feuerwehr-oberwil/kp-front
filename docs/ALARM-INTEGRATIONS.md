@@ -10,7 +10,8 @@ pagers). KP Front core stays printer- and vendor-agnostic; everything here is co
 alerting system ──POST /api/alarms──► KP Front ──alarms.webhooks──► your adapter (printer/bot/…)
       (or Divera webhook/poll)           │
       │                                  └── auto-opens the incident; the Erfassungs-Poster
-      │                                      (/e/<token>) reaches it for captureWindowHours
+      │                                      (/e/<token>) reaches it for 14 days from its start,
+      │                                      with a finished Rapport for 12 h (both are defaults)
       └── puts /l/<token> in the alert ──► responder's phone: that one incident, read-only
 ```
 
@@ -376,8 +377,9 @@ async def incident_created(req: Request):
 
 The admin UI (Verbindungen, the «Erfassung» row) prints a **static A4
 poster** for the Magazin wall. Scanning it opens `/e/<token>` – attendance, material,
-Einsatzende and notes for incidents of the last `alarms.captureWindowHours` (default 12),
-no login. Trust model: access to the station = permission, like the clipboard it replaces.
+Einsatzende and notes, no login. It shows an Einsatz without a finished Rapport for
+`alarms.captureOpenDays` after its start (default 14), and one with a finished Rapport for
+`alarms.captureWindowHours` (default 12). An older Einsatz stays complete on the KP tablet. Trust model: access to the station = permission, like the clipboard it replaces.
 Rotate the token in the admin UI to invalidate every printed poster at once; delete it to
 turn the surface off (fail-closed).
 
@@ -390,8 +392,8 @@ No login, and nothing that writes, prints, costs money or leaves the building. A
 system can do this; Divera is only the common case.
 
 Two more links land on the same `/l/<token>` door and are minted **in the app**, not by the
-alerting system: the Rapport's view link (`/l/v…`, survives the Einsatz closing, revoked per
-incident) and the **Atemschutz-Link** (`/l/a…`, minted from a running Einsatz by an editor via
+alerting system: the Rapport's view link (`/l/v…`, survives the Einsatz closing, ends
+90 days after it was made or when it is revoked) and the **Atemschutz-Link** (`/l/a…`, minted from a running Einsatz by an editor via
 «Trupps teilen» or «Weitergeben › Nur Atemschutz»). The Atemschutz-Link is the one link that
 writes: it lets a non-FU operate the Atemschutzüberwachung of that Einsatz from their own phone,
 and its writes are exactly three routes – the `trupps` slice of the workspace, `kind: team` Verlauf
@@ -621,9 +623,9 @@ person could reach the paper board on the same wall.
   them to an admin session only (22.10.2026 – a URL with a `sig=` or `?secret=` is a capability);
   the payload contains the capture URL (a capability) – point webhooks only at receivers you
   trust.
-- The capture surface reaches unarchived incidents without a completed Rapport at **any**
-  age (the open backlog), plus anything inside `alarms.captureWindowHours` regardless of
-  report state — and only attendance/material/journal/Einsatzende/Beilagen. The workspace
+- The capture surface reaches unarchived incidents without a completed Rapport for
+  `alarms.captureOpenDays` after their start (default 14), plus those with one inside
+  `alarms.captureWindowHours` — and only attendance/material/journal/Einsatzende/Beilagen. The workspace
   endpoints are key-scoped to `attendance`, `mittel`, `reportMeta` and `attachments`
   (`CAPTURE_WORKSPACE_KEYS` in `backend/app/api/capture.py`): the tactical map is neither
   readable nor writable with a poster token, and a capture save merges over the server's copy

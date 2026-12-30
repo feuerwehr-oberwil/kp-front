@@ -4,7 +4,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 const listPersonnel = vi.fn()
 vi.mock('./incidents', () => ({ listPersonnel: (...a: unknown[]) => listPersonnel(...a) }))
-vi.mock('./idb', () => ({ idbGet: () => Promise.resolve(undefined), idbSet: () => Promise.resolve() }))
+const idbGet = vi.fn((_key: string): Promise<unknown> => Promise.resolve(undefined))
+const idbSet = vi.fn((_key: string, _value: unknown) => Promise.resolve())
+vi.mock('./idb', () => ({ idbGet: (k: string) => idbGet(k), idbSet: (k: string, v: unknown) => idbSet(k, v) }))
 
 import { loadRoster, usePersonnel } from './usePersonnel'
 import type { Person } from '../types'
@@ -20,6 +22,19 @@ beforeEach(() => { listPersonnel.mockReset(); clock += 3_600_000; vi.useFakeTime
 // this project does not auto-clean: without it every earlier test's hook stays mounted, its
 // «online» listener still attached, and one dispatched event fires all of them
 afterEach(() => { cleanup(); vi.useRealTimers() })
+
+describe('usePersonnel for the reader of a Rapport link', () => {
+  it('neither shows the device\'s Mannschaft nor puts its own cut list there', async () => {
+    idbGet.mockResolvedValueOnce([person('of-the-device')])
+    idbSet.mockClear()
+    listPersonnel.mockResolvedValue([person('a')])
+    const { result } = renderHook(() => usePersonnel(true, { shared: false }))
+    expect(result.current.people).toEqual([])
+    await waitFor(() => expect(result.current.people.map((p) => p.id)).toEqual(['a']))
+    expect(idbSet).not.toHaveBeenCalled()
+    idbGet.mockReset().mockResolvedValue(undefined)
+  })
+})
 
 describe('usePersonnel — the roster keeps itself fresh', () => {
   it('refetches in the background and hands back the SAME array when nothing changed', async () => {

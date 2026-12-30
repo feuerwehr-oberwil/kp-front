@@ -47,6 +47,13 @@ describe('exchangeLinkToken', () => {
     await expect(exchangeLinkToken(TOKEN)).resolves.toEqual({ ok: false, reason: 'invalid' })
   })
 
+  it('410 view_link_expired → the Rapport link is past its 90 days', async () => {
+    const e = new ApiError(410, 'abgelaufen')
+    e.code = 'view_link_expired'
+    apiPost.mockRejectedValue(e)
+    await expect(exchangeLinkToken('v-secret')).resolves.toEqual({ ok: false, reason: 'expired' })
+  })
+
   it('404 → not (yet) available — closed, archived and not-ingested are ONE reason', async () => {
     apiPost.mockRejectedValue(new ApiError(404, 'nope'))
     await expect(exchangeLinkToken(TOKEN)).resolves.toEqual({ ok: false, reason: 'notReady' })

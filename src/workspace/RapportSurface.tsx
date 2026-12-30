@@ -89,6 +89,8 @@ export interface RapportSurfaceProps {
   saveNow: () => Promise<void>
   /** the Anzeigename of this session's login, for the line under «Kroki» on the print */
   loginName?: string
+  /** a Rapport link's session, whose crew list is cut: reads that list again (components/useReportSignatures · useSignatureLock) */
+  refreshCutCrew?: () => void
 }
 
 export function RapportSurface({
@@ -98,7 +100,7 @@ export function RapportSurface({
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
-  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, handoverSignatures, signHandover, saveNow, loginName,
+  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, handoverSignatures, signHandover, saveNow, loginName, refreshCutCrew,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -162,6 +164,7 @@ export function RapportSurface({
           onSignHandover={signHandover}
           saveNow={saveNow}
           loginName={loginName}
+          refreshCutCrew={refreshCutCrew}
           onRolePicked={assignRole}
           // the Einsatzleiter / Rückmeldung pickers: a typed name is a Gast, so the EL named on
           // the front page of the rapport is on the Anwesenheit behind it even for a Nachbarwehr

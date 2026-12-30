@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
+import { ApiError } from '../lib/api'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
 import type { HandoverSignature } from '../lib/handover'
 import { handoverSignatureToPrint, printedSignatures, signaturesToPrint, useHandoverSignatureState, useSignatureLock } from './useReportSignatures'
+
+const { apiPost } = vi.hoisted(() => ({ apiPost: vi.fn() }))
+vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), apiPost }))
 
 const sig = (over: Partial<ReportSignature>): ReportSignature => ({
   id: 's1', role: 'el', name: 'Muster Hans', place: 'Oberwil', at: '2026-10-24T22:10:00.000Z',
@@ -54,6 +58,56 @@ describe('useSignatureLock', () => {
     expect((await signaturesToPrint(scoped, 'x')).map((p) => p.role)).toEqual(['el'])
     expect(await signaturesToPrint(scoped, 'y')).toEqual([])
     expect(await signaturesToPrint({}, 'x')).toEqual([])
+  })
+})
+
+// A Rapport link's page holds only the people with a record, so its own hash never matches.
+describe('useSignatureLock on a page whose crew list is cut', () => {
+  const live = { el: sig({}) }
+  const open = () => renderHook(({ p }) => useSignatureLock(live, p, true, 'inc-1'), { initialProps: { p: 'cut part' } })
+  beforeEach(() => { apiPost.mockReset() })
+
+  it('a signature holds when the server says so', async () => {
+    apiPost.mockResolvedValue({ scope: live.el.scope })
+    const { result } = open()
+    expect(result.current.sigState('el')).toBe('pending')
+    await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+    expect(apiPost).toHaveBeenCalledWith('/api/incidents/inc-1/signature-check', { signed_part: 'cut part' })
+  })
+  it('null: the Rapport changed after the signature, so it reads «ungültig»', async () => {
+    apiPost.mockResolvedValue({ scope: null })
+    const { result } = open()
+    await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
+  })
+  it('a new signature on the same content is checked again', async () => {
+    apiPost.mockResolvedValueOnce({ scope: null }).mockResolvedValue({ scope: 'b'.repeat(64) })
+    const { result, rerender } = renderHook(({ s }) => useSignatureLock({ el: s }, 'cut part', true, 'inc-1'), { initialProps: { s: sig({}) } })
+    await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
+    rerender({ s: sig({ id: 's2', scope: 'b'.repeat(64) }) })
+    await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+  })
+  it('asks again by itself: people this page does not have can change', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      apiPost.mockResolvedValueOnce({ scope: live.el.scope }).mockResolvedValue({ scope: null })
+      const { result } = open()
+      await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+      await vi.advanceTimersByTimeAsync(61_000)
+      await waitFor(() => expect(result.current.sigState('el')).toBe('stale'))
+    } finally { vi.useRealTimers() }
+  })
+  it('no answer is not «ungültig»: it stays open and asks again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      apiPost.mockRejectedValueOnce(new ApiError(409, 'behind')).mockResolvedValue({ scope: live.el.scope })
+      const refresh = vi.fn()
+      const { result } = renderHook(() => useSignatureLock(live, 'cut part', true, 'inc-1', refresh))
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(result.current.sigState('el')).toBe('pending')
+      expect(refresh).toHaveBeenCalledOnce() // the crew list was older than the record
+      await vi.advanceTimersByTimeAsync(1_500)
+      await waitFor(() => expect(result.current.sigState('el')).toBe('valid'))
+    } finally { vi.useRealTimers() }
   })
 })
 

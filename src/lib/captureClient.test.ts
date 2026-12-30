@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyAction, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureJournalRows,
-  isStaleAction, returnTimeConflict, saveAction, setAttendance, type AttendanceTarget, type CaptureAction, type CapturePerson,
+  isStaleAction, returnTimeConflict, saveAction, setAttendance, type AttendanceTarget, type CaptureAction, type CapturePerson, unsentLines,
 } from './captureClient'
-import { changedReportMetaLines } from './report'
+import { changedReportMetaLines, formatDateTime } from './report'
 import { resetServerClock } from './serverClock'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
@@ -123,6 +123,18 @@ describe('applyAction', () => {
     const ws = { reportMeta: { einsatzleiter: 'Muster Anna', reportMadeAt: NOW } }
     expect(applyAction(ws, action, NOW).reportMeta).toHaveProperty('einsatzleiter')
     expect((applyAction(ws, action, NOW).reportMeta as ReportMeta).reportMadeAt).toBe(reportMadeAt)
+  })
+
+  it('a time correction that did not arrive names its times, so somebody can add them by hand', async () => {
+    const [ALARM, LATER] = ['2026-09-20T16:45:00Z', '2026-09-20T18:00:00Z']
+    const ws = { attendance: { p1: { status: 'present', checkedInAt: ALARM, displayNameSnapshot: 'Muster Urs' } } } as unknown as Workspace
+    const [line] = await unsentLines(ws, { kind: 'setTimes', personId: 'p1', from: ALARM, to: LATER })
+    expect(line).toContain('Muster Urs')
+    expect(line).toContain(`von ${formatDateTime(ALARM)} bis ${formatDateTime(LATER)}`)
+  })
+
+  it('unsentLines names the vehicle the material came from', async () => {
+    expect((await unsentLines({}, { kind: 'setMittel', label: 'Lüfter', unit: 'Stk', sourceId: 'tlf', sourceLabel: 'TLF', menge: 2 }))[0]).toMatch(/Lüfter.*\(TLF\)$/)
   })
 
   it('setTimes refines an existing entry and never creates one', () => {

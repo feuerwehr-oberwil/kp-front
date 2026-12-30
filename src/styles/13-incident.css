@@ -1500,6 +1500,11 @@ button.rp-sign-row:disabled { cursor: default; }
 /* A page that is ONLY a notice (no .cv-head: a link/terminal failure, «geschlossen», the capture
    app's load error) stands the card in the middle of the screen. It sat flush against the top
    edge, its upper corners cut by the screen's own. */
+.cv-list-hint { padding: 0 var(--sp-1); }
+/* the entries the server did not take (capture/GoneNotice): read off the phone, so left-aligned ink */
+.cv-lost-head { margin: 0; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
+.cv-lost { align-self: stretch; margin: 0; padding-left: var(--sp-5); text-align: left; color: var(--ink);
+  font: var(--fw-medium) var(--fs-2)/1.45 var(--body); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
 .cv-shell:not(:has(.cv-head)) { justify-content: center; padding-top: calc(24px + env(safe-area-inset-top)); }
 .cv-notice { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 /* the same notice on the wall monitor: read from across the room, so no card and type that grows with the

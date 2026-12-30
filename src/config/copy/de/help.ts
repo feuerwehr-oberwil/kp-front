@@ -506,7 +506,7 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: '**Teilen** im Menü eines offenen Einsatzes oder der Abschnitt **Teilen** im Rapport (am Telefon unter **Beilagen**) öffnet die Freigabe: wo die Wahl steht, **Einsatz · lesen** wählen; **Link erstellen** erzeugt QR-Code und Adresse. **Link aufheben** macht den Link nach einer Rückfrage ungültig.' },
           { kind: 'list', items: [
-            '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und bleibt auch nach dem Abschluss gültig.',
+            '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und gilt 90 Tage, auch nach dem Abschluss. Danach mit einem Tipp auf **Link erstellen** einen neuen machen. Im Rapport stehen für den Leser nur die Personen, die beim Einsatz erfasst sind.',
             '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',
             'Wer den QR-Code von **Trupps teilen** öffnet, bekommt die Frage **Übernimmst du die Tafel?**, bis er sie bestätigt hat. Nach **Übernahme bestätigen** steht die Uhrzeit beim KP unter **Trupps teilen**.',
             'Mitarbeiten statt nur ansehen? Auf dem anderen Gerät **anmelden** – ein Link macht niemanden zum Bearbeiter. Im Menü eines Link-Geräts steht dafür **Anmelden**.',
@@ -522,7 +522,7 @@ export const helpCopy = {
       {
         id: 'erfassung', title: 'Erfassung per QR', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Verbindungen** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
+          { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Verbindungen** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben. Ein Einsatz ohne fertigen Rapport bleibt dort einige Tage erfassbar (Vorgabe 14); danach am KP-Tablet nachtragen.' },
           { kind: 'list', items: [
             'Den Einsatz wählen. **Anwesenheit**, **Material**, **Rapport** und **Abschluss** stehen unten am Handy oder links auf dem Tablet.',
             'Neben dem Namen **Magazin** oder **Vor Ort** wählen. Die erste Ankunft zählt ab Alarmzeit. Zum Ändern die Zeit antippen.',

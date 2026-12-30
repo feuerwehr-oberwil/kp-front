@@ -1,7 +1,9 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { useMinuteTick } from '../../lib/minuteClock'
 import { fillTemplate, hhmm } from '../../lib/format'
+import { formatDay } from '../../lib/report'
 import { afterPaint } from '../../lib/idle'
 import { useHandoverWatch } from '../../lib/useLinkHandover'
 import { Icon } from '../../lib/icons'
@@ -22,7 +24,7 @@ import { Modal } from './_shared'
 // It used to be three links, and the top two said the same sentence — «der ganze Einsatz, nur
 // lesen» — differing only in how long they lasted. So they are one link now, and it is the one
 // that always works: the `view` link carries a secret of its own on the incident row, so it
-// needs no station key AND it survives the Abschluss. (The alerting gateway's JWT still exists
+// needs no station key AND it survives the Abschluss, for 90 days. (The alerting gateway's JWT still exists
 // on the wire and in every alarm text — nothing mints one by hand any more; see lib/viewLink.)
 //
 // The two doors (see lib/viewLink · shareDoors; one-line labels since 27.09.2026):
@@ -146,19 +148,21 @@ function ShareLinkCode({ url, children }: { url: string; children?: React.ReactN
   )
 }
 
-/** The sentences that differ per kind — everything else about the surface is shared. */
-function kindCopy(kind: ShareLinkKind) {
+/** The sentences that differ per kind — everything else about the surface is shared. `expiresAt`
+ *  is the end of the `view` link that stands; its live sentence names the day. */
+function kindCopy(kind: ShareLinkKind, expiresAt?: string | null) {
   const C = appConfig.copy.preflight
   return kind === 'atemschutz'
     ? { lede: C.shareAsLede, liveLede: C.shareAsLiveLede, warn: C.shareAsWarn, revokeTitle: C.shareAsRevokeTitle, revokeBody: C.shareAsRevokeBody }
-    : { lede: C.shareLede, liveLede: C.shareLiveLede, warn: C.shareWarn, revokeTitle: C.shareRevokeTitle, revokeBody: C.shareRevokeBody }
+    : { lede: C.shareLede, liveLede: expiresAt ? fillTemplate(C.shareLiveLede, { date: formatDay(expiresAt) }) : C.shareLede, warn: C.shareWarn, revokeTitle: C.shareRevokeTitle, revokeBody: C.shareRevokeBody }
 }
 
 /** What stands once there is a link: the QR and address, and what it hands over. `address=""` is its
  *  size only, for the wait (ShareIncident · linkComing). */
-function LiveLink({ kind, address, busy, onRevoke, time, unreachable }: {
+function LiveLink({ kind, address, expiresAt, busy, onRevoke, time, unreachable }: {
   kind: ShareLinkKind
   address: string
+  expiresAt?: string | null
   busy: boolean
   onRevoke: () => void
   time?: string
@@ -166,7 +170,7 @@ function LiveLink({ kind, address, busy, onRevoke, time, unreachable }: {
 }) {
   const az = appConfig.copy.atemschutz
   const C = appConfig.copy.preflight
-  const kc = kindCopy(kind)
+  const kc = kindCopy(kind, expiresAt)
   return (
     <>
       <p className="esh-lede">{kc.liveLede}</p>
@@ -244,7 +248,10 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
      actually orphan anything — POST hands back the existing secret, api/incidents · idempotent —
      but it is still an answer the sheet has no business inventing.) */
   const [failed, setFailed] = useState<Partial<Record<ShareLinkKind, boolean>>>({})
-  const link = links[kind] ?? null
+  const known = links[kind] ?? null
+  // a link that runs out while this sheet is open reads as ended, not as one to hand out
+  const now = useMinuteTick(!!known?.enabled && !!known.expires_at)
+  const link = known?.enabled && known.expires_at && Date.parse(known.expires_at) <= now ? { ...known, enabled: false } : known
   // ⚠️ «Noch nicht gefragt» and «gibt es keinen» are two different states, and collapsing them
   // into one `null` is what made this sheet flash. See the pending branch below.
   const pending = links[kind] === undefined && !failed[kind]
@@ -368,6 +375,9 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
    *  it is the frame's action right below */
   const create = (
     <>
+      {link?.expires_at && !link.enabled && (
+        <p className="esh-lede" role="status">{fillTemplate(C.shareEnded, { date: formatDay(link.expires_at) })}</p>
+      )}
       <p className="esh-lede">{kc.lede}</p>
       <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
     </>
@@ -433,7 +443,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   return frame(
     <>
       {picker}
-      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} time={hhmm(link?.confirmed_at)} unreachable={unreachable} />
+      <LiveLink kind={kind} address={url} expiresAt={link?.expires_at} busy={busy} onRevoke={revoke} time={hhmm(link?.confirmed_at)} unreachable={unreachable} />
     </>,
     null,
   )

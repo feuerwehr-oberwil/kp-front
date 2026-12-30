@@ -3,7 +3,7 @@
 // sidebar and phone dock share navigation. Only Rapport has collapsible groups.
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
@@ -37,12 +37,13 @@ import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
   CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
-  isNetworkFailure, nextGuestId, onServerTime, saveAction, type AttendanceUndo, type CaptureAction, type CapturePerson,
+  isBeyondPoster, isNetworkFailure, nextGuestId, onServerTime, saveAction, unsentLines, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import { isRefusedStatus } from '../lib/api'
 import { withTimeout } from '../lib/withTimeout'
 import {
-  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
+  clearDraft, keptDrafts, loadDraft, loadLost, makeDebouncedFlush, noteTitle, saveDraft, saveLost, serverSkewMinutes, titleOf,
+  type DebouncedFlush, type LostEntry,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -51,6 +52,8 @@ import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection, type TextField } from './AngabenSection'
+import { GoneNotice, LostEntries } from './GoneNotice'
+import { captureOpenDays, draftLine } from './goneEntries'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
 
@@ -65,6 +68,8 @@ const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
 type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
 const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
+/** the draft of an Organisation that was typed but not added yet */
+const PARTNER_FIELD = 'partner'
 type FailedSave = {
   action: CaptureAction
   reason: 'offline' | 'error'
@@ -110,7 +115,7 @@ const loadError = (e: unknown): LoadError => {
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
  *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
-function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
+function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLost, onGone, onBack }: {
   token: string
   incident: IncidentMeta
   ws: Workspace | null
@@ -118,6 +123,11 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   setWs: (workspace: Workspace) => void
   roster: CapturePerson[]
   skewLine: ReactNode
+  /** the entries of this Einsatz that did not arrive; the page keeps them, also after this form is gone */
+  lost: string[]
+  addLost: (lines: string[]) => void
+  /** the poster no longer reaches this Einsatz, whatever the list read before says */
+  onGone: () => void
   onBack: () => void
 }) {
   const C = appConfig.copy.capture
@@ -135,6 +145,18 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
   const [metaWrites, setMetaWrites] = useState(0)
+  /** the server no longer reaches this Einsatz from the poster: the form gives way to a notice with
+   *  every entry that did not arrive (`lost`), so none is lost without a word */
+  const [gone, setGone] = useState(false)
+  /** true when `e` says so – with the entry that hit it, and those that failed before it */
+  const noteGone = (e: unknown, action?: CaptureAction): boolean => {
+    const cause = e instanceof UnconfirmedSave ? e.cause : e
+    if (!isBeyondPoster(cause)) return false
+    setGone(true)
+    onGone()
+    for (const a of [...failures.map((f) => f.action), ...(action ? [action] : [])]) void unsentLines(ws, a).then(addLost)
+    return true
+  }
   // Keep the dock on short landscape screens and leave space for the form beside the rail.
   const wide = useMediaQuery('(min-width: 760px) and (min-height: 521px)')
   const keyboard = useKeyboardInset(true)
@@ -145,7 +167,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   // rows. A checkmark toggle beside the search box, ANDed with it like the tablet's facets.
   const [onlyRecorded, setOnlyRecorded] = useState(false)
   const [matSearch, setMatSearch] = useState('')
-  const [partnerDraft, setPartnerDraft] = useState('')
+  const [partnerDraft, setPartnerText] = useState(() => loadDraft(sessionStorage, incident.id, PARTNER_FIELD) ?? '')
+  const setPartnerDraft = (text: string) => {
+    setPartnerText(text)
+    if (text) saveDraft(sessionStorage, incident.id, PARTNER_FIELD, text)
+    else clearDraft(sessionStorage, incident.id, PARTNER_FIELD)
+  }
   // Pin the search or expanded section just below the variable-height incident header.
   useEffect(() => {
     const head = document.querySelector<HTMLElement>('.cv-head')
@@ -209,6 +236,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     }))
   }
 
+  const pollGone = useEffectEvent(noteGone) // the poll outlives renders
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
   // true), paused while the tab is hidden; a transient failure just waits for the next tick
   useEffect(() => {
@@ -219,7 +247,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       try {
         const { kp_active } = await captureApi.status(token, incident.id)
         if (alive && kp_active) setKpActive(true)
-      } catch { /* transient — the next tick retries */ }
+      } catch (e) { if (alive) pollGone(e) /* else transient — the next tick retries */ }
     }
     const t = setInterval(() => void check(), KP_POLL_MS)
     return () => { alive = false; clearInterval(t) }
@@ -243,8 +271,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       const blob = await prepareUploadImage(file)
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
       await run({ kind: 'addAttachment', id: up.id, url: up.url })
-    } catch {
-      toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
+    } catch (e) {
+      if (noteGone(e)) addLost([fillTemplate(C.lostPhoto, { file: file.name || C.beilagenHead })])
+      else toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -323,7 +352,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
       if (e instanceof UnconfirmedSave && !retry?.pending) setUndo(null)
-      rememberFailure(action, e, retry)
+      if (!noteGone(e, action)) rememberFailure(action, e, retry)
       return null
     } finally { setBusy(false) }
   }
@@ -392,7 +421,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   // must neither drop text nor disable the field mid-typing (per-field ordering comes
   // from each field's chained flusher)
   const flushMeta = async (
-    patch: Partial<ReportMeta>, failed = (e: unknown) => rememberFailure({ kind: 'setMeta', patch }, e),
+    patch: Partial<ReportMeta>,
+    failed = (e: unknown) => { if (!noteGone(e, { kind: 'setMeta', patch })) rememberFailure({ kind: 'setMeta', patch }, e) },
   ): Promise<boolean> => {
     setMetaWrites((n) => n + 1)
     try {
@@ -414,7 +444,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     textLane.current = textLane.current.then(async () => {
       const sent = { ...typed.current }
       if (!Object.keys(sent).length) return true
-      const ok = await flushMeta(sent, (e) => setTextFailed(failureReason(e)))
+      // a refused text keeps its draft, and the notice reads it from there
+      const ok = await flushMeta(sent, (e) => { if (!noteGone(e)) setTextFailed(failureReason(e)) })
       if (!ok) return false
       for (const field of TEXT_FIELDS) {
         if (!(field in sent) || typed.current[field] !== sent[field]) continue
@@ -562,7 +593,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       }
       return true
     } catch (e) {
-      rememberFailure({ ...base, menge }, e)
+      if (!noteGone(e, { ...base, menge })) rememberFailure({ ...base, menge }, e)
       setMatPending((p) => { const rest = { ...p }; delete rest[key]; return rest }) // reconcile to server truth
       return false
     }
@@ -777,6 +808,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       </div>
     </div>
   )
+  if (gone) {
+    const texts = keptDrafts(sessionStorage, (id) => id === incident.id)
+    return <><GoneNotice lines={[...lost, ...texts.map((d) => draftLine(d.field, d.text))]} onBack={onBack} /><Overlays /></>
+  }
   return (
     <div className={cx('cv-shell cv-form', wide && 'cv-wide', keyboard > 0 && 'cv-typing')}
       style={keyboard ? { paddingBottom: keyboard } : undefined}>
@@ -955,6 +990,15 @@ export default function CaptureApp() {
   // workspace fetch after picking an Einsatz — splash instead of a frozen picker
   const [opening, setOpening] = useState(false)
   // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
+  /** entries the server did not take because their Einsatz left the poster – shown until «Erledigt» */
+  const [lost, setLostState] = useState(() => loadLost(sessionStorage))
+  const setLost = (change: (old: LostEntry[]) => LostEntry[]) => setLostState((old) => {
+    const next = change(old)
+    saveLost(sessionStorage, next)
+    return next
+  })
+  /** Einsätze that left the poster since the list was read: their kept texts show under the list */
+  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set())
   const [skewMin, setSkewMin] = useState<number | null>(null)
 
   /** the list on screen was read while the tab was visible – only such a list may auto-open */
@@ -1043,6 +1087,8 @@ export default function CaptureApp() {
     setOpening(true) // splash while the workspace fetches — a tapped row must react at once
     try {
       const { workspace } = await captureApi.workspace(token, i.id)
+      noteTitle(sessionStorage, i.id, i.title)
+      setGoneIds((old) => new Set([...old].filter((id) => id !== i.id)))
       setOpened({ incident: i, workspace })
       window.scrollTo(0, 0)
     } catch (e) { setError(loadError(e)) }
@@ -1086,6 +1132,8 @@ export default function CaptureApp() {
 
   // --- screen 1: incident picker ---
   if (!opened || !token) {
+    const listHint = fillTemplate(C.noIncidentsHint, { days: captureOpenDays() })
+    const stranded = keptDrafts(sessionStorage, (id) => goneIds.has(id) || !incidents.some((i) => i.id === id))
     return (
       <div className="cv-shell"><IconSprite /><Overlays />
         <header className="cv-head"><h1>{C.title}</h1></header>
@@ -1093,7 +1141,7 @@ export default function CaptureApp() {
         {incidents.length === 0 && (
           <div className="cv-card cv-center">
             <p>{C.noIncidents}</p>
-            <p className="cv-hint">{C.noIncidentsHint}</p>
+            <p className="cv-hint">{listHint}</p>
             {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
                 last good read, so the crew does not reload or fall back to paper too early */}
             <div className="cv-live-check">
@@ -1118,6 +1166,17 @@ export default function CaptureApp() {
           ))
           return incidents.length > 1 ? <ListGroup key={label} label={label}>{rows}</ListGroup> : <ListCard key={label}>{rows}</ListCard>
         })}
+        {incidents.length > 0 && <p className="cv-hint cv-list-hint">{listHint}</p>}
+        {stranded.length + lost.length > 0 && (
+          <div className="cv-card">
+            <LostEntries lines={[...lost, ...stranded.map((d) => ({ title: titleOf(sessionStorage, d.incidentId), text: draftLine(d.field, d.text) }))]
+              .map((l) => (l.title ? `${l.title}: ${l.text}` : l.text))} />
+            <Button onClick={() => {
+              for (const d of stranded) clearDraft(sessionStorage, d.incidentId, d.field)
+              setLost(() => []) // …which also reads the drafts again
+            }}>{C.lostDone}</Button>
+          </div>
+        )}
       </div>
     )
   }
@@ -1126,6 +1185,14 @@ export default function CaptureApp() {
   return (
     <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} ws={opened.workspace}
       setWs={(workspace) => setOpened((now) => now?.incident.id === opened.incident.id ? { ...now, workspace } : now)}
-      roster={roster} skewLine={skewLine} onBack={() => setOpened(null)} />
+      roster={roster} skewLine={skewLine}
+      lost={lost.flatMap((l) => l.incidentId === opened.incident.id ? [l.text] : [])}
+      addLost={(lines) => setLost((old) => [
+        ...old,
+        ...lines.filter((text) => !old.some((l) => l.incidentId === opened.incident.id && l.text === text))
+          .map((text) => ({ incidentId: opened.incident.id, title: opened.incident.title, text })),
+      ])}
+      onGone={() => setGoneIds((old) => new Set(old).add(opened.incident.id))}
+      onBack={() => setOpened(null)} />
   )
 }

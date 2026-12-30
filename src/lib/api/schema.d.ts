@@ -816,12 +816,36 @@ export interface paths {
          *     (app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
          *     what the record says: a record that is wrong, or of a revision number that was given twice (the
          *     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
-         *     older client) → the blob.
+         *     older client) → the blob. Also the blob, always, for a Rapport view link: its blob is cut
+         *     (`link_people`), and the changes and the check are of the whole one.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
         put: operations["put_workspace_api_incidents__incident_id__workspace_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/signature-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Signature
+         * @description Does a signature hold for the Rapport this page shows? Reads only.
+         *
+         *     For a Rapport view link, whose copy of the crew is cut (`link_people · reader_scope`). 409 when
+         *     its copy is behind the record: the page reads the workspace again and asks again.
+         */
+        post: operations["check_signature_api_incidents__incident_id__signature_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1036,13 +1060,13 @@ export interface paths {
         put?: never;
         /**
          * Create View Link
-         * @description Mint the link, or hand back the one that already exists.
+         * @description Mint the link, or hand back the one that already exists. Past its 90 days: a new one.
          */
         post: operations["create_view_link_api_incidents__incident_id__view_link_post"];
         /**
          * Revoke View Link
          * @description Revoke it. The URL stops working AND every session already open on it ends — checked per
-         *     request in auth/incident_link, because a link that cannot expire has to be killable.
+         *     request in auth/incident_link: 90 days are too long for a link that went to the wrong person.
          */
         delete: operations["revoke_view_link_api_incidents__incident_id__view_link_delete"];
         options?: never;
@@ -2161,7 +2185,8 @@ export interface paths {
         /**
          * List Personnel
          * @description The crew roster, ordered by name. Active-only unless ``include_inactive=true``.
-         *     A link session gets the names without the Divera ids (``is_link_session``).
+         *     A link session gets the names without the Divera ids (``is_link_session``); a Rapport view
+         *     link only the people with a record at its Einsatz (``link_people``).
          */
         get: operations["list_personnel_api_personnel_get"];
         put?: never;
@@ -5313,6 +5338,12 @@ export interface components {
              */
             exerciseAutoCloseHours?: number;
             /**
+             * Captureopendays
+             * @description Days the capture poster reaches an Einsatz whose Rapport is not done.
+             * @default 14
+             */
+            captureOpenDays?: number;
+            /**
              * Capturewindowhours
              * @description Hours the capture poster still reaches an Einsatz whose Rapport is done.
              * @default 12
@@ -5372,6 +5403,8 @@ export interface components {
             enabled: boolean;
             /** Token */
             token?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Confirmed At */
             confirmed_at?: string | null;
         };
@@ -10181,6 +10214,23 @@ export interface components {
             removal_kind?: "removed" | "deactivated" | "none";
         };
         /**
+         * SignatureCheckIn
+         * @description The signed part of the Rapport as the asking page builds it (`reportPdfDirect.ts ·
+         *     signedPartOf`): canonical JSON, as text.
+         */
+        SignatureCheckIn: {
+            /** Signed Part */
+            signed_part: string;
+        };
+        /**
+         * SignatureCheckOut
+         * @description `scope` is the hash of that Rapport when a live signature was made for exactly it, else null.
+         */
+        SignatureCheckOut: {
+            /** Scope */
+            scope?: string | null;
+        };
+        /**
          * SnapshotOut
          * @description The nearest workspace snapshot <= a requested instant — the fold anchor.
          */
@@ -10429,12 +10479,17 @@ export interface components {
          * @description The Rapport's view-only link. `token` is what goes in the URL (`/l/<token>`) — the
          *     client builds the full address from its own origin, so nothing here has to be told what
          *     the deployment is reachable under. None whenever `enabled` is False.
+         *
+         *     `expires_at` is when the link ends by itself; in the past = it has ended (`enabled` False).
+         *     Null when there is no link, and on a kind that ends with its Einsatz instead.
          */
         ViewLinkOut: {
             /** Enabled */
             enabled: boolean;
             /** Token */
             token?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
         };
         /**
          * VisitProgrammeOut
@@ -12022,6 +12077,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_signature_api_incidents__incident_id__signature_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignatureCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignatureCheckOut"];
                 };
             };
             /** @description Validation Error */
