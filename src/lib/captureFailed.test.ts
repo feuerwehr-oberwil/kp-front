@@ -89,6 +89,22 @@ describe('sending a failed tap later', () => {
     expect(server.reportMeta).toEqual({ rueckmeldungElz: { name: 'Graf Simon', at } })
   })
 
+  it('people and animals counted together keep the animals once the people were counted again', async () => {
+    const both = tap(meta({ gerettete: { personen: 2, tiere: 1 } }))
+    const again = meta({ gerettete: { personen: 3 } })
+    server = {}
+    await saveAction('tok', 'i1', again)
+    const [left] = stillOpen([both], {}, again, at)
+    await send(afterOwnSave(left, again, {}, at))
+    expect(server.reportMeta).toEqual({ gerettete: { personen: 3, tiere: 1 } })
+  })
+
+  it('does not bring back a material line that was removed since', async () => {
+    const line = { id: 'm1', label: 'Ölbinder', unit: 'Stk', menge: 2, at }
+    server = { mittel: [line, { ...line, id: 'm2', deleted: true }] }
+    expect((await send(tap(mittel('Ölbinder', 3), { mittel: [line] }))).stale).toBe(true)
+  })
+
   it('writes nothing for a count that ended where it began, whatever the tablet counts now', async () => {
     const line = (menge: number) => ({ mittel: [{ id: `m${menge}`, label: 'Ölbinder', unit: 'Stk', menge, at }] })
     server = line(5)

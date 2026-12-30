@@ -27,7 +27,9 @@ function answers(ws: Workspace | null): Map<string, unknown> {
   }
   put('meta', ws?.reportMeta)
   put('attachments', ws?.attachments)
-  for (const [key, line] of deriveCurrentMittel((ws?.mittel as MittelEntry[] | undefined) ?? [])) out.set(`mittel/${key}`, line.menge)
+  for (const [key, line] of deriveCurrentMittel((ws?.mittel as MittelEntry[] | undefined) ?? [])) {
+    if (!line.deleted) out.set(`mittel/${key}`, line.menge) // a removed line keeps its last count
+  }
   return out
 }
 

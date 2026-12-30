@@ -78,18 +78,21 @@ function targets(seen: Workspace | null, action: CaptureAction, at: string): str
   }
 }
 
+const meta = (ws: Workspace | null): ReportMeta => (ws?.reportMeta as ReportMeta | undefined) ?? {}
+
 /** The failed taps that still have to be sent once `action` – pressed on `seen` – is the newest
  *  answer. A write without a reply stays, to ask the server what became of it. */
 export function stillOpen(failures: readonly FailedSave[], seen: Workspace | null, action: CaptureAction, at: string): FailedSave[] {
   const answered = new Set(targets(seen, action, at))
   return failures.flatMap((f) => {
     const its = targets(f.seen, f.action, f.at)
-    if (!its.length || its.some((t) => !answered.has(t))) return [f]
-    return f.pending ? [{ ...f, answered: true }] : []
+    if (its.length && its.every((t) => answered.has(t))) return f.pending ? [{ ...f, answered: true }] : []
+    if (f.pending || f.action.kind !== 'setMeta' || action.kind !== 'setMeta' || !its.some((t) => answered.has(t))) return [f]
+    // people and animals counted in one save, then the people again: the newer number moves in
+    const patch = { ...f.action.patch, ...rebasedPatch(meta(seen), action.patch, f.action.patch) }
+    return [{ ...f, action: { ...f.action, patch } }]
   })
 }
-
-const meta = (ws: Workspace | null): ReportMeta => (ws?.reportMeta as ReportMeta | undefined) ?? {}
 
 /** `f` after this phone saved `action`, which was made on `on`: its own save is not somebody
  *  else's change, so the retry of `f` must not be refused for it. Only what that tap changed moves
