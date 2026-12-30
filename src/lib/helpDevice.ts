@@ -6,7 +6,7 @@
  * carries its own sections array, so a device-specific block goes into all four
  * (`helpDevice.test` checks the phone text of every locale for rail words). **A surface's
  * explanation is one line; the long text lives in Hilfe**: the «Einsatz · lesen» share lede is
- * «Kein Login. Gilt auch nach dem Abschluss – bis du den Link aufhebst.» in the share sheet and in
+ * «Kein Login. Gilt 90 Tage, auch nach dem Abschluss – oder bis du den Link aufhebst.» in the share sheet and in
  * Rapport › Weitergeben alike; audiences and lifetimes are in Hilfe › Rapport & Abschluss.
  */
 

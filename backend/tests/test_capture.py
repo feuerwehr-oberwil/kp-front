@@ -3,9 +3,9 @@
 Contract under test:
 - fail-closed: no capture secret in the DB → 403 for every capture call;
 - wrong/missing token → 401;
-- reachability: unarchived incidents WITHOUT a completed Rapport are listed/writable at any
-  age (open backlog), rapportierte ones only inside alarms.captureWindowHours — everything
-  else answers 404 (no probing);
+- reachability: unarchived incidents WITHOUT a completed Rapport are listed/writable for
+  alarms.captureOpenDays from their start, rapportierte ones only inside
+  alarms.captureWindowHours — everything else answers 404 (no probing);
 - the workspace save shares the editor path (optimistic concurrency, audit) and journal
   appends stay idempotent;
 - the admin endpoints (ADMIN_SECRET session) rotate/disable the secret;
@@ -14,6 +14,7 @@ Contract under test:
   and the workspace live-follow poll).
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -56,7 +57,7 @@ async def test_capture_rejects_wrong_token(client, capture_secret):
 async def test_capture_lists_backlog_and_windowed_incidents(client, capture_secret, db_session):
     now = datetime.now(UTC)
     fresh = _incident(started_at=now - timedelta(hours=1))
-    # old but no Rapport yet → still listed (the open backlog stays reachable at any age)
+    # old but no Rapport yet → still listed (the open backlog, inside alarms.captureOpenDays)
     backlog = _incident(title="Alt ohne Rapport", started_at=now - timedelta(hours=40))
     reported_old = _incident(
         title="Alt rapportiert",
@@ -78,6 +79,58 @@ async def test_capture_lists_backlog_and_windowed_incidents(client, capture_secr
     # …but the unreported backlog incident is
     r = await client.get(f"/api/capture/incidents/{backlog.id}/workspace?t={TOKEN}")
     assert r.status_code == 200
+
+
+async def _set_open_days(db_session, days: int) -> None:
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"alarms": {"captureOpenDays": days}}
+    await db_session.commit()
+
+
+async def test_an_unfinished_einsatz_leaves_the_poster_after_14_days(client, capture_secret, db_session):
+    """Counted from the START of the Einsatz. It leaves the poster only: the record stays whole."""
+    now = datetime.now(UTC)
+    inside = _incident(title="Noch drin", started_at=now - timedelta(days=13, hours=23))
+    ws = {"attendance": {"p1": {"status": "present", "displayNameSnapshot": "Meier"}}}
+    outside = _incident(title="Zu alt", started_at=now - timedelta(days=14, hours=1), map_workspace_json=ws)
+    db_session.add_all([inside, outside])
+    await db_session.commit()
+
+    r = await client.get(f"/api/capture/incidents?t={TOKEN}")
+    assert [i["title"] for i in r.json()] == ["Noch drin"]
+    assert (await client.get(f"/api/capture/incidents/{inside.id}/workspace?t={TOKEN}")).status_code == 200
+
+    refused = [
+        await client.get(f"/api/capture/incidents/{outside.id}/workspace?t={TOKEN}"),
+        await client.get(f"/api/capture/incidents/{outside.id}/journal?t={TOKEN}"),
+        await client.put(
+            f"/api/capture/incidents/{outside.id}/workspace?t={TOKEN}",
+            json={"workspace": {"attendance": {}}, "base_rev": 0},
+        ),
+    ]
+    assert [r.status_code for r in refused] == [404, 404, 404]
+    # why, and what to do next – and the same words for an Einsatz that never existed
+    unknown = await client.get(f"/api/capture/incidents/{uuid.uuid4()}/workspace?t={TOKEN}")
+    assert {r.json()["detail"] for r in [*refused, unknown]} == {refused[0].json()["detail"]}
+    assert "14 Tage" in unknown.json()["detail"] and "KP-Tablet" in unknown.json()["detail"]
+    await db_session.refresh(outside)
+    assert outside.map_workspace_json == ws and outside.is_archived is False
+
+
+async def test_the_station_sets_how_long_an_unfinished_einsatz_stays(client, capture_secret, db_session):
+    now = datetime.now(UTC)
+    old = _incident(title="Zwanzig Tage", started_at=now - timedelta(days=20))
+    # finished ones keep their own clock, however long the open ones stay
+    done = _incident(title="Fertig", started_at=now - timedelta(hours=13), report_done_at=now)
+    db_session.add_all([old, done])
+    await db_session.commit()
+
+    await _set_open_days(db_session, 30)
+    assert [i["title"] for i in (await client.get(f"/api/capture/incidents?t={TOKEN}")).json()] == ["Zwanzig Tage"]
+    # the page says the number too, so it reads it with its other config parts
+    assert (await client.get(f"/api/capture/config?t={TOKEN}")).json()["alarms"]["captureOpenDays"] == 30
+    await _set_open_days(db_session, 3)
+    assert (await client.get(f"/api/capture/incidents?t={TOKEN}")).json() == []
 
 
 async def test_capture_workspace_roundtrip_and_conflict(client, capture_secret, db_session):

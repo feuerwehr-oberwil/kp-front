@@ -2347,7 +2347,7 @@
           "incidents"
         ],
         "summary": "Get Workspace",
-        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.\n\n`after` is the revision a device built a save on that got no answer. The blob then comes\nwith `next_save`: the id of the save that made revision `after + 1`, or null. The device\ncompares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them\nlanded (24.12.2026 — before, it compared the values of the blob, which do not say whose save\nwrote them). Absent → no `next_save` in the answer.\n\n`have` is the revision of the copy the caller holds (-1: none). When what every revision since\nthen changed is on record here, the answer is those `changes` and the `check` of the whole blob\ninstead of the blob – ~38 KB per follower and save on the busiest Einsatz on record\n(app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of\nwhat the record says: a record that is wrong, or of a revision number that was given twice (the\ndemo reset), leads the caller to another blob, and it asks again without `have`. Absent (an\nolder client) → the blob.",
+        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.\n\n`after` is the revision a device built a save on that got no answer. The blob then comes\nwith `next_save`: the id of the save that made revision `after + 1`, or null. The device\ncompares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them\nlanded (24.12.2026 — before, it compared the values of the blob, which do not say whose save\nwrote them). Absent → no `next_save` in the answer.\n\n`have` is the revision of the copy the caller holds (-1: none). When what every revision since\nthen changed is on record here, the answer is those `changes` and the `check` of the whole blob\ninstead of the blob – ~38 KB per follower and save on the busiest Einsatz on record\n(app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of\nwhat the record says: a record that is wrong, or of a revision number that was given twice (the\ndemo reset), leads the caller to another blob, and it asks again without `have`. Absent (an\nolder client) → the blob. Also the blob, always, for a Rapport view link: its blob is cut\n(`link_people`), and the changes and the check are of the whole one.",
         "operationId": "get_workspace_api_incidents__incident_id__workspace_get",
         "parameters": [
           {
@@ -2584,6 +2584,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/signature-check": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Check Signature",
+        "description": "Does a signature hold for the Rapport this page shows? Reads only.\n\nFor a Rapport view link, whose copy of the crew is cut (`link_people · reader_scope`). 409 when\nits copy is behind the record: the page reads the workspace again and asks again.",
+        "operationId": "check_signature_api_incidents__incident_id__signature_check_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureCheckIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureCheckOut"
                 }
               }
             }
@@ -3267,7 +3337,7 @@
           "incidents"
         ],
         "summary": "Create View Link",
-        "description": "Mint the link, or hand back the one that already exists.",
+        "description": "Mint the link, or hand back the one that already exists. Past its 90 days: a new one.",
         "operationId": "create_view_link_api_incidents__incident_id__view_link_post",
         "parameters": [
           {
@@ -3325,7 +3395,7 @@
           "incidents"
         ],
         "summary": "Revoke View Link",
-        "description": "Revoke it. The URL stops working AND every session already open on it ends — checked per\nrequest in auth/incident_link, because a link that cannot expire has to be killable.",
+        "description": "Revoke it. The URL stops working AND every session already open on it ends — checked per\nrequest in auth/incident_link: 90 days are too long for a link that went to the wrong person.",
         "operationId": "revoke_view_link_api_incidents__incident_id__view_link_delete",
         "parameters": [
           {
@@ -7180,7 +7250,7 @@
           "personnel"
         ],
         "summary": "List Personnel",
-        "description": "The crew roster, ordered by name. Active-only unless ``include_inactive=true``.\nA link session gets the names without the Divera ids (``is_link_session``).",
+        "description": "The crew roster, ordered by name. Active-only unless ``include_inactive=true``.\nA link session gets the names without the Divera ids (``is_link_session``); a Rapport view\nlink only the people with a record at its Einsatz (``link_people``).",
         "operationId": "list_personnel_api_personnel_get",
         "parameters": [
           {
@@ -18068,6 +18138,14 @@
             "description": "Hours without a change until an Übung closes. 0 = never.",
             "default": 12
           },
+          "captureOpenDays": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Captureopendays",
+            "description": "Days the capture poster reaches an Einsatz whose Rapport is not done.",
+            "default": 14
+          },
           "captureWindowHours": {
             "type": "integer",
             "maximum": 168.0,
@@ -18209,6 +18287,18 @@
               }
             ],
             "title": "Token"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "confirmed_at": {
             "anyOf": [
@@ -30545,6 +30635,40 @@
         "title": "SheetImpact",
         "description": "What one sheet would do — the numbers the confirmation screen is built on.\n\n``removal_kind`` exists because \"absent\" means two different things in one workbook, and\nthe two need different German words. A person missing from ``Personal`` is DEACTIVATED\n(soft — closed incidents resolve names through the row, so it is never deleted); a vehicle\nid missing from ``Fahrzeuge`` is REMOVED from the list. An operator who reads one and gets\nthe other has been misled by the screen that was supposed to protect them."
       },
+      "SignatureCheckIn": {
+        "properties": {
+          "signed_part": {
+            "type": "string",
+            "maxLength": 1000000,
+            "minLength": 2,
+            "title": "Signed Part"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signed_part"
+        ],
+        "title": "SignatureCheckIn",
+        "description": "The signed part of the Rapport as the asking page builds it (`reportPdfDirect.ts ·\nsignedPartOf`): canonical JSON, as text."
+      },
+      "SignatureCheckOut": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "type": "object",
+        "title": "SignatureCheckOut",
+        "description": "`scope` is the hash of that Rapport when a live signature was made for exactly it, else null."
+      },
       "SnapshotOut": {
         "properties": {
           "found": {
@@ -31262,6 +31386,18 @@
               }
             ],
             "title": "Token"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           }
         },
         "type": "object",
@@ -31269,7 +31405,7 @@
           "enabled"
         ],
         "title": "ViewLinkOut",
-        "description": "The Rapport's view-only link. `token` is what goes in the URL (`/l/<token>`) — the\nclient builds the full address from its own origin, so nothing here has to be told what\nthe deployment is reachable under. None whenever `enabled` is False."
+        "description": "The Rapport's view-only link. `token` is what goes in the URL (`/l/<token>`) — the\nclient builds the full address from its own origin, so nothing here has to be told what\nthe deployment is reachable under. None whenever `enabled` is False.\n\n`expires_at` is when the link ends by itself; in the past = it has ended (`enabled` False).\nNull when there is no link, and on a kind that ends with its Einsatz instead."
       },
       "VisitProgrammeOut": {
         "properties": {

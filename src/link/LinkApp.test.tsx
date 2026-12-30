@@ -11,7 +11,7 @@ import LinkApp from './LinkApp'
  * says «closed», the page shows that — with the time — and asks again once a minute on its own,
  * so the reopen brings the board back without a tap. */
 
-const answers = vi.hoisted(() => ({ next: [] as LinkExchange[], calls: 0, probeOffline: false, picked: [] as (string | undefined)[] }))
+const answers = vi.hoisted(() => ({ next: [] as LinkExchange[], calls: 0, probeOffline: false, refused: false, picked: [] as (string | undefined)[] }))
 vi.mock('../lib/incidentLink', async () => {
   const actual = await vi.importActual<typeof import('../lib/incidentLink')>('../lib/incidentLink')
   const exchange = async (_token?: string, picked?: string): Promise<LinkExchange> => {
@@ -29,7 +29,7 @@ vi.mock('../lib/incidentLink', async () => {
 vi.mock('../App', () => ({ default: () => <div data-testid="the-board" /> }))
 vi.mock('../lib/auth', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useAuth: () => ({ user: answers.probeOffline ? null : { id: 'link' }, loading: false, probeUnreachable: answers.probeOffline }),
+  useAuth: () => ({ user: answers.probeOffline || answers.refused ? null : { id: 'link' }, loading: false, probeUnreachable: answers.probeOffline }),
 }))
 
 const C = appConfig.copy.incidentLink
@@ -37,7 +37,7 @@ const closed: LinkExchange = { ok: false, reason: 'closed', closedAt: '2026-09-2
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  answers.next = []; answers.calls = 0; answers.picked = []; answers.probeOffline = false
+  answers.next = []; answers.calls = 0; answers.picked = []; answers.probeOffline = false; answers.refused = false
   window.history.replaceState(null, '', '/l/a-per-incident-secret')
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -172,6 +172,43 @@ describe('an alarm link while Einsätze run', () => {
 
 // Polish sweep 22.12.2026: the hint sent every reader to «the alarm», also the partner with a
 // view link and the crew at the Atemschutz-Tafel, whose links come from the KP.
+describe('a Rapport link past its 90 days', () => {
+  it.each([
+    ['opened again', () => { answers.next = [{ ok: false, reason: 'expired' }] }],
+    ['ended under the open page', () => { answers.refused = true; answers.next = [{ ok: true, incidentId: 'i' }, { ok: false, reason: 'expired' }] }],
+  ])('%s: says it has ended and whom to ask, with nothing to tap', async (_name, arrange) => {
+    window.history.replaceState(null, '', '/l/v-secret')
+    arrange()
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.expiredTitle)).toBeTruthy()
+    expect(screen.getByText(C.expiredHint)).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('a link that still works offers another try when only its session ran out', async () => {
+    window.history.replaceState(null, '', '/l/v-secret')
+    answers.refused = true
+    answers.next = [{ ok: true, incidentId: 'i' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.queryByText(C.invalidTitle)).toBeNull()
+    answers.refused = false
+    fireEvent.click(screen.getByRole('button', { name: C.retry }))
+    expect(await screen.findByTestId('the-board')).toBeTruthy()
+  })
+
+  it('a link that was taken back does not read as expired', async () => {
+    window.history.replaceState(null, '', '/l/v-secret')
+    answers.refused = true
+    answers.next = [{ ok: true, incidentId: 'i' }, { ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.queryByText(C.expiredTitle)).toBeNull()
+  })
+})
+
 describe('a dead link says where a new one comes from', () => {
   it.each([
     ['the view link', '/l/v-secret', C.invalidHintShared],

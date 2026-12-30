@@ -61,7 +61,7 @@ def token_generation(payload: dict) -> int:
 LINK_GUEST_ID = uuid.UUID("00000000-0000-0000-0000-00000000110c")
 
 
-def _link_kind(claims: dict) -> str:
+def link_kind(claims: dict) -> str:
     """Which of the link kinds minted this session — see auth/incident_link.
 
     Read off the claim that already decides the session's liveness rule, so there is one
@@ -115,7 +115,7 @@ def _link_guest(claims: dict) -> User:
     # checker either — hence the narrow ignores rather than a model change.
     guest.link_scoped = True  # type: ignore[attr-defined]  # read by /api/auth/me
     guest.link_incident_id = incident_id  # type: ignore[attr-defined]
-    guest.link_kind = _link_kind(claims)  # type: ignore[attr-defined]
+    guest.link_kind = link_kind(claims)  # type: ignore[attr-defined]
     # which SESSION this is (the cookie's own random jti): every link holder shares the one guest
     # identity above, so a per-device owner needs this – api/presentation · _owner
     guest.link_session = str(claims.get("jti") or "")  # type: ignore[attr-defined]
@@ -242,6 +242,12 @@ def is_link_session(user: User | None) -> bool:
     record without the station's internal keys: no account UUIDs (an Einsatz's ``created_by``,
     an event's ``user_id``) and no Divera ids on the roster (RBAC audit, 22.10.2026)."""
     return getattr(user, "link_kind", None) is not None
+
+
+def is_view_link(user: User | None) -> bool:
+    """True for a Rapport view link, the one kind made for somebody outside the station: of the
+    crew it reads only the people with a record at its Einsatz (``app/link_people``)."""
+    return getattr(user, "link_kind", None) == "view"
 
 
 def atemschutz_link_source(user: User) -> str:

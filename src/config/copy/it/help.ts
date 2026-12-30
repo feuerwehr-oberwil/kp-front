@@ -482,7 +482,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Condividi** nel menu di un intervento aperto, o la sezione **Condividi** del rapporto (sul telefono sotto **Allegati**), apre la condivisione: dove appare la scelta, scegliere **Intervento · leggere**; **Crea link** dà il codice QR e l’indirizzo. **Revoca link** lo rende non valido dopo una conferma.' },
           { kind: 'list', items: [
-            '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: resta valido oltre la chiusura.',
+            '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: vale 90 giorni, anche dopo la chiusura. Poi **Crea link** ne fa uno nuovo con un tocco. Chi legge vede solo le persone registrate nell’intervento.',
             '**Squadre · operare** – solo le squadre di questo intervento, da portare su un proprio dispositivo (nelle squadre: **Condividi squadre**). Ciò che vi si registra finisce nel rapporto. Vale fino alla chiusura.',
             'Chi apre il codice QR di **Condividi squadre** riceve la domanda **Prendi in consegna il tabellone?** finché non la conferma. Dopo **Conferma la presa in consegna** il posto di comando vede l’ora sotto **Condividi squadre**.',
             'Collaborare invece di guardare soltanto? **Accedere** sull’altro dispositivo – un link non rende nessuno editore. Nel menu di un dispositivo con link c’è per questo **Accedi**.',
@@ -498,7 +498,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'erfassung', title: 'Rilevamento tramite QR', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Connessioni»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet.' },
+          { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Connessioni»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet. Un intervento senza rapporto concluso vi resta un numero di giorni stabilito (14 per impostazione predefinita); dopo, completare sul tablet del PC.' },
           { kind: 'list', items: [
             'Scegliere l’intervento. **Presenze**, **Materiale**, **Rapporto** e **Chiusura** si trovano in basso sul telefono o a sinistra sul tablet.',
             'Scegliere **Rimessa** o **Sul posto** accanto al nome. Il primo arrivo corrisponde all’ora dell’allarme. Toccare l’ora per correggerla.',

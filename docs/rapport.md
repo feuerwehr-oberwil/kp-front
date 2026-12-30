@@ -275,6 +275,11 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   left out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
   no protection from an editor who writes a false signature into the record: that leaves its audit
   event, and a key per person is what would stop it.
+- **A Rapport link's reader sees only the people with a record at the Einsatz**, so its page cannot
+  hash the whole Personal sheet. It sends its signed part to `POST …/signature-check`; the server
+  puts the rows of the absent members back – from the signature's own roster where it froze one –
+  and answers with the hash a live signature was made for, or null (`app/link_people ·
+  reader_scope`, `useReportSignatures · useServerScope`). No stored signature is touched.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station
   account). The Einsatzleiter's name IS the Rapport's Einsatzleiter (written back when signing);
   the Kommandant's defaults to `identity.kommandant`, and a deputy picks themselves.

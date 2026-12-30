@@ -5,7 +5,7 @@ import json
 import uuid
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,13 +19,16 @@ from ..auth.dependencies import (
     UserOrAdmin,
     _admin_session_valid,
     is_link_session,
+    is_view_link,
 )
+from ..auth.incident_link import link_session_incident
 from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
 from ..divera import DiveraApiError
-from ..models import Personnel, PersonnelExternalIdentity
+from ..link_people import recorded_ids
+from ..models import Incident, Personnel, PersonnelExternalIdentity
 from ..schemas import (
     PersonnelCreate,
     PersonnelOut,
@@ -111,16 +114,24 @@ def _personnel_out(
 
 @router.get("", response_model=list[PersonnelOut])
 async def list_personnel(
+    request: Request,
     user: UserOrAdmin,
     include_inactive: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
     """The crew roster, ordered by name. Active-only unless ``include_inactive=true``.
-    A link session gets the names without the Divera ids (``is_link_session``)."""
+    A link session gets the names without the Divera ids (``is_link_session``); a Rapport view
+    link only the people with a record at its Einsatz (``link_people``)."""
     stmt = select(Personnel)
     if not include_inactive:
         stmt = stmt.where(Personnel.is_active.is_(True))
     people = list((await db.execute(stmt)).scalars())
+    if is_view_link(user):
+        workspace = await db.scalar(
+            select(Incident.map_workspace_json).where(Incident.id == uuid.UUID(link_session_incident(request)))
+        )
+        recorded = recorded_ids(workspace)
+        people = [p for p in people if str(p.id) in recorded]
     identities = {} if is_link_session(user) else await _identity_map(db, [p.id for p in people])
     order = await personnel_svc.load_roster_name_order(db) or personnel_svc.DEFAULT_NAME_ORDER
     out = [_personnel_out(p, identities.get(p.id, []), order) for p in people]

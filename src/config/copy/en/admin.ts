@@ -484,7 +484,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posterHint: 'No login, no app. Everything saves instantly.',
       posterFoot: 'Materials, times and the summary are added by incident command.',
       failed: 'Action failed',
-      hint: 'The link covers ongoing and not-yet-reported incidents; reported ones disappear after a few hours (default 12 h, alarms.captureWindowHours). No access to the map, administration, or archived incidents.',
+      hint: 'The link covers incidents without a finished report, for a set number of days from their start (default 14, alarms.captureOpenDays); reported ones disappear after a few hours (default 12 h, alarms.captureWindowHours). On the KP tablet all of them stay complete. No access to the map, administration, or archived incidents.',
       linkWarn: 'This link is the poster key: whoever holds it can record. After sending it out (test, training) renew the link and print a fresh poster.',
     },
     statistik: {
@@ -1959,6 +1959,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       groupDuplicate: 'That key already exists – two groups sharing one key would become a single row on the report.',
       autoArchiveDays: 'Never-touched incidents after (days)',
       staleIncidentDays: 'Worked-on but never closed incidents after (days)',
+      captureOpenDays: 'Incidents without a finished report on the poster (days)',
       captureWindowHours: 'Finished incidents still reachable (hours)',
       groupWebhooks: 'Webhooks',
     },

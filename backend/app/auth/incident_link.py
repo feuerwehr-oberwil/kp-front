@@ -16,8 +16,9 @@ how much they reach:
 
   · alarm (``kf``)      — alive while the station's minting key is unchanged AND the Einsatz
                           is open. Reaches ``LINK_ALLOWED``.
-  · view (``vk``)       — alive while ``Incident.view_link_key`` is unchanged; survives the
-                          Einsatz closing, because that is its normal case. Reaches
+  · view (``vk``)       — alive while ``Incident.view_link_key`` is unchanged and its 90 days
+                          (``VIEW_LINK_TTL``) are not over; survives the Einsatz closing,
+                          because that is its normal case. Reaches
                           ``VIEW_LINK_ALLOWED``, which is strictly smaller: it is the only
                           link that goes OUTSIDE the station, so it gets this Einsatz's own
                           record and nothing that enumerates the station.
@@ -139,6 +140,7 @@ import logging
 import secrets
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Request, status
 from jwt import InvalidTokenError as JWTError
@@ -257,6 +259,33 @@ class ClosedForLink(HTTPException):
                 "closed_at": at,
             },
             headers={"X-Incident-Open": "0", **({"X-Incident-Closed-At": at} if at else {})},
+        )
+
+
+#: How long a Rapport view link works, from the tap that made it. A fixed rule, not a setting: it
+#: protects the people named in the Rapport, whoever the link was forwarded to.
+VIEW_LINK_TTL = timedelta(days=90)
+
+
+def view_link_over(expires_at: datetime | None) -> bool:
+    """Has this link ended? One without an end counts as ended."""
+    return expires_at is None or expires_at <= datetime.now(UTC)
+
+
+class ViewLinkExpired(HTTPException):
+    """A Rapport view link past its 90 days, at the exchange and on a page that is still open.
+
+    Said apart from «invalid» (revoked, mistyped), so the reader knows to ask for a new one. It
+    gives nothing away: only somebody who HOLDS the secret hears it, and it carries nothing about
+    the Einsatz."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_410_GONE,
+            detail={
+                "code": "view_link_expired",
+                "message": "Dieser Link ist nach 90 Tagen abgelaufen – bei der Feuerwehr einen neuen verlangen",
+            },
         )
 
 
@@ -419,7 +448,16 @@ HANDOVER_ALLOWED = frozenset(
     (method, "/api/incidents/{incident_id}/atemschutz-link/confirmation") for method in ("GET", "POST")
 )
 
-#: What a RAPPORT VIEW link may reach — its own, strictly narrower list (2026-09-05).
+#: The one route only a Rapport view link has. It tells nothing the page does not already hold.
+VIEW_LINK_ONLY: frozenset[tuple[str, str]] = frozenset(
+    {
+        # «does the signature hold?» – this page cannot hash the crew rows it does not get
+        ("POST", "/api/incidents/{incident_id}/signature-check"),
+    }
+)
+
+#: What a RAPPORT VIEW link may reach — its own, strictly narrower list (2026-09-05)
+#: but for ``VIEW_LINK_ONLY``.
 #:
 #: The other two links go to somebody INSIDE the station, for an Einsatz that is running. This
 #: one goes outside it, for an Einsatz that is over: a Gemeinde, a Nachbarwehr, an insurer, and
@@ -447,12 +485,14 @@ HANDOVER_ALLOWED = frozenset(
 #:   /api/objects/{object_id}        — only objects surfaced FOR this Einsatz
 #:   /api/reference/{dataset_id}     — station reference data (hydrants, Checklisten, symbols)
 #:                                     yes; an Objektplan only for those same objects
-#:   /api/personnel                  — active roster only; ``?include_inactive`` is refused
+#:   /api/personnel                  — active roster only; ``?include_inactive`` is refused. For
+#:                                     THIS link the route itself cuts it to the people with a
+#:                                     record at the Einsatz (``app/link_people``)
 #:
 #: ⚠️ Kept deliberately: ``/api/auth/roster`` and ``/api/auth/login``. The roster route is
 #: PUBLIC (auth/router · roster takes no session), so refusing it here would protect nothing
 #: while breaking the member who taps a Rapport link and wants their own account back.
-VIEW_LINK_ALLOWED: frozenset[tuple[str, str]] = frozenset(
+VIEW_LINK_ALLOWED: frozenset[tuple[str, str]] = VIEW_LINK_ONLY | frozenset(
     {
         # the app, its manifest, and re-opening the link itself
         ("GET", _SPA_FALLBACK),
@@ -602,13 +642,13 @@ async def _minting_key_unchanged(db: AsyncSession, fingerprint: str | None) -> b
 
 
 async def _view_key_unchanged(db: AsyncSession, incident_id: str, fingerprint: str | None) -> bool:
-    """False once the Rapport's view link is revoked (or re-minted), which ends every session it
-    ever opened — not just the URL nobody has tapped yet.
+    """False once the Rapport's view link is revoked, which ends every session it ever opened —
+    not just the URL nobody has tapped yet. Raises ``ViewLinkExpired`` once its 90 days are over,
+    also when a new link has taken its place since.
 
-    The mirror of ``_minting_key_unchanged``, one incident wide. Revoking is the ONE lever this
-    link has: it outlives the Einsatz on purpose, so «it will expire eventually» is not an
-    answer, and a link that has gone somewhere it should not must stop working everywhere at
-    once — including on the phone that already has it open.
+    The mirror of ``_minting_key_unchanged``, one incident wide. A link that has gone somewhere it
+    should not must stop working everywhere at once — including on the phone that already has it
+    open – and not only when it ends by itself.
     """
     from ..models import Incident
 
@@ -618,10 +658,23 @@ async def _view_key_unchanged(db: AsyncSession, incident_id: str, fingerprint: s
         ident = uuid.UUID(incident_id)
     except (ValueError, AttributeError, TypeError):
         return False
-    current = (await db.execute(select(Incident.view_link_key).where(Incident.id == ident))).scalar_one_or_none()
-    if not current:  # revoked → the link is gone, and so is every session born from it
+    row = (
+        await db.execute(
+            select(Incident.view_link_key, Incident.view_link_expires_at, Incident.view_link_ended_key).where(
+                Incident.id == ident
+            )
+        )
+    ).one_or_none()
+    if row is None:
         return False
-    return secrets.compare_digest(fingerprint, key_fingerprint(current))
+    if row.view_link_ended_key and secrets.compare_digest(fingerprint, key_fingerprint(row.view_link_ended_key)):
+        raise ViewLinkExpired()
+    # no key: revoked → the link is gone, and so is every session born from it
+    if not row.view_link_key or not secrets.compare_digest(fingerprint, key_fingerprint(row.view_link_key)):
+        return False
+    if view_link_over(row.view_link_expires_at):
+        raise ViewLinkExpired()
+    return True
 
 
 async def _atemschutz_key_unchanged(db: AsyncSession, incident_id: str, fingerprint: str | None) -> bool:
@@ -900,7 +953,8 @@ async def _enforce_link_scope(request: Request, db: AsyncSession) -> None:
     # Einsatz is over, and somebody outside the station — a Gemeinde, a Nachbarwehr, an
     # insurer — is being shown what was done. So «still open» is not asked, and the station's
     # minting key is none of its business. Its one liveness condition is that the incident's
-    # own view key still says what the session was born from, i.e. nobody revoked it.
+    # own view key still says what the session was born from, i.e. nobody revoked it, and that its
+    # 90 days are not over.
     if claims.get("vk"):
         if not await _view_key_unchanged(db, str(scoped), claims.get("vk")):
             raise _Denied("view link revoked")
@@ -999,7 +1053,7 @@ def create_view_session_token(incident_id: str, view_key: str) -> str:
     """The same session cookie for a Rapport view link, marked with `vk` instead of `kf`.
 
     That one claim is what tells ``enforce_link_scope`` which liveness rule applies — this
-    session survives the Einsatz closing and dies when the incident's own link is revoked.
+    session survives the Einsatz closing and dies when the incident's own link is revoked or ends.
     The cookie's TTL is unchanged and stays the backstop: the holder re-taps the URL, which is
     a no-op for as long as the station leaves the link standing.
     """

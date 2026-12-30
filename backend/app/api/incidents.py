@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage, workspace_changes
+from .. import personnel as personnel_svc
 from ..alarm_validation import validate_trupp
 from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
 from ..auth.dependencies import (
@@ -35,6 +36,7 @@ from ..auth.dependencies import (
     atemschutz_link_source,
     is_atemschutz_link,
     is_link_session,
+    is_view_link,
 )
 from ..auth.viewer_scope import is_viewer, viewer_history, viewer_window_clause
 from ..database import execute_dml, get_db
@@ -60,6 +62,7 @@ from ..incident_service import (
     save_that_made,
     workspace_revision_conflict,
 )
+from ..link_people import ReaderIsBehindError, for_reader, reader_scope
 from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent
 from ..push import due_trupps
 from ..schemas import (
@@ -69,6 +72,8 @@ from ..schemas import (
     IncidentFull,
     IncidentMeta,
     IncidentPatch,
+    SignatureCheckIn,
+    SignatureCheckOut,
     TruppsPut,
     WorkspaceChangesPut,
     WorkspaceOut,
@@ -415,6 +420,8 @@ async def get_incident(
         update["created_by"] = None
     if not workspace:
         update["map_workspace_json"] = None
+    elif is_view_link(user):
+        update["map_workspace_json"] = for_reader(inc.map_workspace_json)
     return IncidentFull.model_validate(inc).model_copy(update=update) if update else inc
 
 
@@ -541,7 +548,8 @@ async def get_workspace(
     (app/workspace_changes). ⚠️ The check is of the blob THIS read loaded, never of
     what the record says: a record that is wrong, or of a revision number that was given twice (the
     demo reset), leads the caller to another blob, and it asks again without `have`. Absent (an
-    older client) → the blob.
+    older client) → the blob. Also the blob, always, for a Rapport view link: its blob is cut
+    (`link_people`), and the changes and the check are of the whole one.
     """
     # Editors latch on read too (opening an incident GETs the workspace before any edit);
     # viewers (EL-Ansicht) don't — a read-only follower is not "the KP has it".
@@ -584,18 +592,40 @@ async def get_workspace(
     response.headers.update(_lifecycle_headers(lifecycle))
     response.headers[PRESENTATION_HEADER] = await _presentation_marker(db, incident_id, lifecycle.is_open)
     since_then = None
-    if have is not None and isinstance(inc.map_workspace_json, dict):
+    reader = is_view_link(user)
+    if have is not None and not reader and isinstance(inc.map_workspace_json, dict):
         since_then = workspace_changes.changes_between(incident_id, have, inc.workspace_rev)
     if since_then is not None:
         check = workspace_changes.check_of(workspace_changes.text_of(inc.map_workspace_json))
         answer = WorkspaceRead(workspace_rev=inc.workspace_rev, changes=since_then, check=check)
     else:
-        answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+        workspace = for_reader(inc.map_workspace_json) if reader else inc.map_workspace_json
+        answer = WorkspaceRead(workspace=workspace, workspace_rev=inc.workspace_rev)
         if have is not None:
             answer.changes = None  # set, so it is in the answer: this server knows the question
     if after is not None:
         answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
     return answer
+
+
+@router.post("/{incident_id}/signature-check", response_model=SignatureCheckOut)
+async def check_signature(
+    incident_id: uuid.UUID, body: SignatureCheckIn, _user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> SignatureCheckOut:
+    """Does a signature hold for the Rapport this page shows? Reads only.
+
+    For a Rapport view link, whose copy of the crew is cut (`link_people · reader_scope`). 409 when
+    its copy is behind the record: the page reads the workspace again and asks again."""
+    inc = await get_incident_or_404(db, incident_id)
+    try:
+        scope = reader_scope(
+            body.signed_part, inc.map_workspace_json or {}, inc.is_open, await personnel_svc.active_roster(db)
+        )
+    except ReaderIsBehindError as exc:
+        raise HTTPException(status_code=409, detail="Rapport hat sich geändert – wird neu geprüft") from exc
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail="Kein lesbarer Rapport") from exc
+    return SignatureCheckOut(scope=scope)
 
 
 @router.put("/{incident_id}/workspace", response_model=WorkspaceOut)

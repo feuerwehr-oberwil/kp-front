@@ -81,7 +81,11 @@ const BACKGROUND_MS = 5 * 60_000
 // Offline-tolerant: seeds from the local cache so it survives a restart / offline launch,
 // keeps the last list on failure, and flags `error` so the Anwesenheit surface can show a
 // stale/offline hint instead of an empty screen.
-export function usePersonnel(enabled = true) {
+//
+// `shared: false` is the reader of a Rapport link: the server gives that page only the people with a
+// record at the Einsatz. The device's cache belongs to its login, so this list neither comes from
+// it nor goes into it.
+export function usePersonnel(enabled = true, { shared = true }: { shared?: boolean } = {}) {
   const [people, setPeople] = useState<Person[]>([])
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState(false)
@@ -91,18 +95,19 @@ export function usePersonnel(enabled = true) {
   // no signal; the server fetch below then refreshes + re-caches it. Only seed while we don't
   // yet have a (fresher) server result, so a slow cache read can't clobber a fast fetch.
   useEffect(() => {
+    if (!shared) return
     let alive = true
     void readCachedRoster().then((cached) => {
       if (alive && cached.length) setPeople((cur) => (cur.length ? cur : cached))
     })
     return () => { alive = false }
-  }, [])
+  }, [shared])
 
   /** Take a fetched roster without disturbing anything that did not change. */
   const apply = useCallback((list: Person[]) => {
     setPeople((cur) => (sameRoster(cur, list) ? cur : list))
-    cacheRoster(list)
-  }, [])
+    if (shared) cacheRoster(list)
+  }, [shared])
 
   // explicit retry — the only path that may show a spinner and raise `error`
   const reload = useCallback(async () => {

@@ -31,6 +31,8 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedHint: 'Si l’intervention est rouverte, elle réapparaît ici toute seule.',
     unavailable: 'Cette intervention n’est pas accessible pour le moment. Recharge la page dès que tu as de nouveau du réseau.',
     invalidHintShared: 'Demander un nouveau lien au PC.',
+    expiredTitle: 'Ce lien a expiré',
+    expiredHint: 'Les liens de rapport sont valables 90 jours, pour protéger les personnes qui y figurent. Demander un nouveau lien aux sapeurs-pompiers.',
   },
   monitor: {
     coming: 'viennent',

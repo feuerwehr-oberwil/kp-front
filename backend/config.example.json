@@ -288,6 +288,7 @@
   "alarms": {
     "autoArchiveDays": 7,
     "staleIncidentDays": 30,
+    "captureOpenDays": 14,
     "captureWindowHours": 12,
     "webhooks": []
   }

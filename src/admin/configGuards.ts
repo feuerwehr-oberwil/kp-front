@@ -74,6 +74,7 @@ export const NUMBER_GUARDS = {
   'report.attendanceMergeGapMin': { path: ['report', 'attendanceMergeGapMin'], kind: 'int', min: 0, max: 240 },
   'alarms.autoArchiveDays': { path: ['alarms', 'autoArchiveDays'], kind: 'int', min: 0, max: 3650 },
   'alarms.staleIncidentDays': { path: ['alarms', 'staleIncidentDays'], kind: 'int', min: 0, max: 3650 },
+  'alarms.captureOpenDays': { path: ['alarms', 'captureOpenDays'], kind: 'int', min: 1, max: 365 },
   'alarms.captureWindowHours': { path: ['alarms', 'captureWindowHours'], kind: 'int', min: 1, max: 168 },
   'objectVisits.lockAfterHours': { path: ['objectVisits', 'lockAfterHours'], kind: 'int', min: 0, max: 8760, nullable: true },
 } as const satisfies { [K in Dotted<ConfigPathTo<number>>]?: NumberGuard & { path: Undotted<K> } }

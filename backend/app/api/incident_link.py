@@ -31,12 +31,14 @@ a Nachbarwehr, an insurer — «so they can see in one go what we did». It land
 and opens the same read-only session, and every other rule above still holds: one incident,
 the same allowlist, the same scope check.
 
-Two things differ, and both follow from who it is for:
+Three things differ, and all follow from who it is for:
   · it does NOT expire with the Einsatz — the Einsatz being over is the normal case for it;
+  · it ends by itself after 90 days (auth/incident_link · VIEW_LINK_TTL), for the protection of
+    the people in it, and its address then says so; one tap in the app makes a new one;
   · it is revoked ON ITS OWN, per incident, by clearing `Incident.view_link_key`, rather than
     by rotating the station's minting key, which would take every alarm link with it.
-Because it cannot expire, revoking has to be complete: the check runs on every request, so a
-session already open on somebody's phone dies together with the URL.
+Both ends are complete: the check runs on every request, so a session already open on somebody's
+phone dies together with the URL.
 
 THE THIRD KIND OF LINK (2026-09-01)
 -----------------------------------
@@ -101,7 +103,9 @@ from ..auth.cookies import TERMINAL_COOKIE, set_link_cookie, set_terminal_cookie
 from ..auth.dependencies import CurrentAdmin, CurrentAtemschutzWriter, CurrentEditor
 from ..auth.incident_link import (
     LINK_TOKEN_TYPE,
+    VIEW_LINK_TTL,
     ClosedForLink,
+    ViewLinkExpired,
     create_atemschutz_session_token,
     create_link_session_token,
     create_standing_atemschutz_session_token,
@@ -113,6 +117,7 @@ from ..auth.incident_link import (
     read_terminal_device_fingerprint,
     require_handover_qr,
     terminal_device_due,
+    view_link_over,
 )
 from ..auth.secret_token import secret_matches
 from ..database import get_db
@@ -301,20 +306,24 @@ async def _open_view_session(token: str, response: Response, db: AsyncSession) -
     """Trade a Rapport view link for a session on the ONE incident that link belongs to.
 
     No signature to check and none needed: the secret IS the credential, 32 bytes from
-    `secrets.token_urlsafe`, and it is looked up rather than decoded. Which means there is
-    nothing to expire and exactly one way to end it — the station revoking the link, which
-    clears the column and takes every open session with it (auth/incident_link ·
-    `_view_key_unchanged`).
+    `secrets.token_urlsafe`, and it is looked up rather than decoded. It ends when the station
+    revokes it, which clears the column, or after its 90 days; both take every open session with
+    them (auth/incident_link · `_view_key_unchanged`).
 
-    Deliberately says nothing about WHY a token failed. An unknown secret, a revoked link and
-    a deleted Einsatz answer alike; telling them apart only helps somebody guessing.
+    An ENDED link is told so (`ViewLinkExpired`): whoever sends its 32 bytes held it. Otherwise
+    nothing is said about WHY a token failed. An unknown secret, a revoked link and a deleted
+    Einsatz answer alike; telling them apart only helps somebody guessing.
     """
     secret = token[len(VIEW_TOKEN_PREFIX) :]
     if not secret:
         raise _invalid_token()
     inc = (await db.execute(select(Incident).where(Incident.view_link_key == secret))).scalar_one_or_none()
     if inc is None:
+        if await db.scalar(select(Incident.id).where(Incident.view_link_ended_key == secret).limit(1)):
+            raise ViewLinkExpired()
         raise _invalid_token()
+    if view_link_over(inc.view_link_expires_at):
+        raise ViewLinkExpired()
     # NOTE: `is_open` is NOT consulted, and that is the whole point of this link — it is handed
     # out to show a FINISHED Einsatz to somebody outside the station.
     set_link_cookie(response, create_view_session_token(str(inc.id), secret))
@@ -618,7 +627,8 @@ async def open_link_session(body: LinkTokenIn, response: Response, db: AsyncSess
 # an audit trail is read by more people than the link is meant for.
 #
 # They differ in lifetime. The view link does not die when the Einsatz closes (that is its normal
-# case) and can be minted on a closed one; the Atemschutz link has the alarm link's lifetime — it
+# case) and can be minted on a closed one; it ends after its `ttl`, and minting then makes a NEW
+# address, so nobody who held the old one gets back in. The Atemschutz link has the alarm link's lifetime — it
 # cannot be minted on a finished Einsatz (409, the caller is an editor who knows the Einsatz
 # exists, so not the exchange's blind 404) and dies when it is closed or archived. Its GET still
 # answers on a closed Einsatz: the QR panel has to show that a link is still standing, which is
@@ -640,10 +650,21 @@ class _StoredLink:
     payload_key: str
     #: the 409 detail when minting on a closed Einsatz; None = mintable whatever the state
     closed_detail: str | None = None
+    #: how long a minted link works; None = it ends with the Einsatz. With one, the row also has
+    #: `view_link_expires_at` and `view_link_ended_key` (models · Incident)
+    ttl: datetime.timedelta | None = None
+
+    def _ended(self, inc: Incident) -> bool:
+        return self.ttl is not None and view_link_over(inc.view_link_expires_at)
 
     def out(self, inc: Incident) -> ViewLinkOut:
         secret = getattr(inc, self.column)
-        return ViewLinkOut(enabled=bool(secret), token=f"{self.prefix}{secret}" if secret else None)
+        live = bool(secret) and not self._ended(inc)
+        return ViewLinkOut(
+            enabled=live,
+            token=f"{self.prefix}{secret}" if live else None,
+            expires_at=inc.view_link_expires_at if secret and self.ttl else None,
+        )
 
     async def _record(self, db: AsyncSession, inc: Incident, user_id: uuid.UUID, enabled: bool) -> None:
         await audit.append_event(
@@ -665,7 +686,11 @@ class _StoredLink:
         inc = await get_incident_or_404(db, incident_id, lock=True)
         if self.closed_detail and not inc.is_open:
             raise HTTPException(status_code=409, detail=self.closed_detail)
-        if not getattr(inc, self.column):
+        old = getattr(inc, self.column)
+        if not old or self._ended(inc):
+            if self.ttl:
+                inc.view_link_ended_key = old
+                inc.view_link_expires_at = datetime.datetime.now(datetime.UTC) + self.ttl
             setattr(inc, self.column, secrets.token_urlsafe(32))
             await db.flush()
             await self._record(db, inc, user_id, True)
@@ -675,12 +700,20 @@ class _StoredLink:
         inc = await get_incident_or_404(db, incident_id, lock=True)
         if getattr(inc, self.column):
             setattr(inc, self.column, None)
+            if self.ttl:
+                inc.view_link_expires_at = inc.view_link_ended_key = None
             await db.flush()
             await self._record(db, inc, user_id, False)
         return ViewLinkOut(enabled=False, token=None)
 
 
-VIEW_LINK = _StoredLink(column="view_link_key", prefix=VIEW_TOKEN_PREFIX, source="view-link", payload_key="view_link")
+VIEW_LINK = _StoredLink(
+    column="view_link_key",
+    prefix=VIEW_TOKEN_PREFIX,
+    source="view-link",
+    payload_key="view_link",
+    ttl=VIEW_LINK_TTL,
+)
 ATEMSCHUTZ_LINK = _StoredLink(
     column="atemschutz_link_key",
     prefix=ATEMSCHUTZ_TOKEN_PREFIX,
@@ -702,7 +735,7 @@ async def get_view_link(
 async def create_view_link(
     incident_id: uuid.UUID, user: CurrentEditor, db: AsyncSession = Depends(get_db)
 ) -> ViewLinkOut:
-    """Mint the link, or hand back the one that already exists."""
+    """Mint the link, or hand back the one that already exists. Past its 90 days: a new one."""
     return await VIEW_LINK.mint(db, incident_id, user.id)
 
 
@@ -711,7 +744,7 @@ async def revoke_view_link(
     incident_id: uuid.UUID, user: CurrentEditor, db: AsyncSession = Depends(get_db)
 ) -> ViewLinkOut:
     """Revoke it. The URL stops working AND every session already open on it ends — checked per
-    request in auth/incident_link, because a link that cannot expire has to be killable."""
+    request in auth/incident_link: 90 days are too long for a link that went to the wrong person."""
     return await VIEW_LINK.revoke(db, incident_id, user.id)
 
 

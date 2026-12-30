@@ -5,7 +5,8 @@
 //                    and to der Gemeinde or a Nachbarwehr AFTER it — it is one and the same
 //                    thing to the person sending it, so it is one link. It has a secret of its
 //                    own on the incident row, so it needs no station key (it always works) and
-//                    it SURVIVES the Abschluss, until it is revoked.
+//                    it SURVIVES the Abschluss. It ends 90 days after it was made, or when it is
+//                    revoked; a new one is one tap.
 //   · `atemschutz` — one Einsatz, only the Atemschutzüberwachung, and it may be OPERATED: a
 //                    non-FU scans the QR and runs the Tafel from their own phone. It DIES with
 //                    the Einsatz — a closed incident answers 404, which the link app already
@@ -65,6 +66,8 @@ export interface ShareLink {
   enabled: boolean
   /** the `/l/<token>` path segment; null whenever `enabled` is false */
   token: string | null
+  /** When the `view` link ends; still there, in the past, once it has ended. Absent on `atemschutz`. */
+  expires_at?: string | null
   /** The first explicit handover on the current Trupps QR. No statement about presence. */
   confirmed_at?: string | null
 }

@@ -329,6 +329,15 @@ async def load_roster_name_order(db: AsyncSession) -> NameOrder | None:
     return value if value in ("last-first", "first-last") else None
 
 
+async def active_roster(db: AsyncSession) -> list[dict[str, str]]:
+    """The active crew as ``{id, name}``, in the names and the order every device lists them
+    (``GET /api/personnel``) – what the Rapport's Personal sheet prints."""
+    order = await load_roster_name_order(db) or DEFAULT_NAME_ORDER
+    people = (await db.execute(select(Personnel).where(Personnel.is_active.is_(True)))).scalars()
+    rows = [{"id": str(p.id), "name": person_display_name(p, order)} for p in people]
+    return sorted(rows, key=lambda r: name_sort_key(r["name"]))
+
+
 async def load_roster_auto_sync(db: AsyncSession) -> AutoSyncLevel | None:
     """The station's ``roster.autoSync`` (unset → the shipped ``"safe"``), or ``None`` when the
     roster cannot be read (see above).

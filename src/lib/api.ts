@@ -210,11 +210,16 @@ export function isUnverifiable(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)
 }
 
-/** …and its opposite: did the server ANSWER «no» (401/403)? The whole offline story turns on
+/** A Rapport link past its 90 days (backend auth/incident_link · ViewLinkExpired). */
+export function isViewLinkExpired(e: unknown): boolean {
+  return e instanceof ApiError && e.code === 'view_link_expired'
+}
+
+/** …and its opposite: did the server ANSWER «no» (401/403, or a Rapport link that has ended)? The whole offline story turns on
  *  this one distinction – a refusal ends the session and closes every offline fallback (cached
  *  user, cached workspace), silence changes nothing at all. */
 export function isDenial(e: unknown): boolean {
-  return e instanceof ApiError && (e.status === 401 || e.status === 403)
+  return e instanceof ApiError && (e.status === 401 || e.status === 403 || isViewLinkExpired(e))
 }
 
 /** 4xx = the server refused this request for good. 408 and 429 pass in a moment, like a 5xx. Only a
@@ -417,6 +422,10 @@ async function requestResponse(path: string, init?: RequestInit, timeoutMs = DEF
     const m = LINK_CORE_ROUTE.exec(path)
     if (m) window.dispatchEvent(new CustomEvent(LINK_REFUSED_EVENT, { detail: m[1] }))
   }
+
+  // A Rapport link that ended under an open page: nothing to refresh. AuthProvider asks /me, hears
+  // the same and closes the page (LinkApp says why). No other route answers 410.
+  if (res.status === 410 && !isAuthPath && typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
 
   if (res.status === 401 && !isAuthPath && !linkPageOwnsSession()) {
     const outcome = await tryRefresh()

@@ -696,6 +696,11 @@ export function formatDateTime(iso: string): string {
   return `${formatDate(d, DMY)} ${formatTime(d)}`
 }
 
+/** The day alone, «29.03.2027». */
+export function formatDay(iso: string): string {
+  return formatDate(new Date(iso), DMY)
+}
+
 export function proofLabel(proof: AuditProof): string {
   const r = appConfig.copy.report
   if (proof.offline || proof.intact == null) return r.proofOffline

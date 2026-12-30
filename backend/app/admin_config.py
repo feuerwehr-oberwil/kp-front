@@ -265,6 +265,7 @@ EXAMPLE_CONFIG: dict[str, Any] = {
         "staleIncidentDays": 30,
         # Erfassungs-Poster reach: how long after opening an incident the station capture
         # link (/e/<token>) can still record attendance/material/notes for it.
+        "captureOpenDays": 14,
         "captureWindowHours": 12,
         # Outbound: every URL gets a POST on incident creation (see docs/ALARM-INTEGRATIONS.md).
         # Fail-open — retried + logged, never blocking intake. [] = off.
