@@ -42,6 +42,10 @@ last-active tracker.
 
 Übungen are excluded on the same principle (`include_exercises=1` to get them).
 
+**The people an Einsatz happened to** are not in the feed either: contact person, their phone
+number and the Eigentümer / Verursacher (`kontaktperson`, `kontaktpersonTelefon`, `eigentuemer`)
+stay in the Rapport. The free texts (`text`, `summary`) go out as written.
+
 > **Upgrading:** the latch column landed on 2026-07-18 and older incidents never had one.
 > The migration that introduced this filter backfills them from the evidence that a human was
 > in the loop (human-created, or a synced workspace, or a completed Rapport), so a station's
@@ -71,8 +75,7 @@ last-active tracker.
 | `report_done_at` | ISO datetime \| null | |
 | `alarmiertAt` | ISO datetime \| null | the **effective** Alarmierungszeit: the Rapport's own value if edited, else `started_at` when its provenance is known. Null when this record does not know one – see below |
 | `ausgeruecktAt`, `endedAt` | ISO datetime \| null | Rapport times (`ausgeruecktAt` = first physical departure once vehicle milestones exist) |
-| `einsatzleiter`, `kontaktperson`, `kontaktpersonTelefon`, `summary` | string \| null | Rapport fields |
-| `eigentuemer` | string \| null | Eigentümer / Verursacher |
+| `einsatzleiter`, `summary` | string \| null | Rapport fields |
 | `gerettete` | `{personen?, tiere?}` \| null | rescued counts (absent ≠ 0) |
 | `rueckmeldungElz` | `{name?, at?}` \| null | report-back to dispatch |
 | `partner` | `[{org, name?}]` | Partnerorganisationen |
