@@ -30,6 +30,8 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ## [Unreleased]
 
+## [0.14.0] – 2026-12-30
+
 More than 420 updates since 2026-11-19, half of them fixes. The biggest one: **KP Front now works without a
 network**, from opening an Einsatz to the address search. Also new: a persons overview, the signed handover of
 the site, «Geräte» (where a tool lies on which vehicle), a wall monitor for the Magazin, views for large
@@ -5136,7 +5138,8 @@ toolchain on the VPS. Everything else here has been running in production since 
 - A render error on the login screen, landing list, or admin surface now shows the recoverable
   error card instead of a white screen (root-level error boundary + guarded boot init).
 
-[Unreleased]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/feuerwehr-oberwil/kp-front/compare/v0.10.0...v0.11.0
