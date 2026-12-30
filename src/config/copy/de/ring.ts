@@ -20,7 +20,7 @@ export const ringCopy = {
     ask: '{target} alarmieren?',
     askText: 'Der Alarm klingelt laut, auch auf stumm. Das lässt sich nicht zurückrufen.',
     confirm: 'Alarmieren',
-    lost: 'Vielleicht gesendet: Der Alarmserver hat es nicht bestätigt. Sende denselben Alarm nochmals, dann ist es klar: Kein Telefon klingelt zweimal.',
+    lost: '«{title}» ist vielleicht gesendet: Der Alarmserver hat es nicht bestätigt. Sende genau diesen Alarm nochmals, dann ist es klar: Kein Telefon klingelt zweimal.',
     refused: 'Der Alarm ging nicht hinaus.',
     all: 'Geht an {target}. Wer es erhält, zeigen die Antworten.',
     partial: 'Geht an {target}. Nicht alle wissen davon: {left}.',

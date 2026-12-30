@@ -23,7 +23,7 @@ export const ringCopy: Localizable<RingCopy> = {
     ask: 'Alert {target}?',
     askText: 'The alarm rings loudly, even on silent. This cannot be called back.',
     confirm: 'Alert',
-    lost: 'Maybe sent: the alarm server did not confirm it. Send the same alarm again to find out: no phone rings twice.',
+    lost: '“{title}” was maybe sent: the alarm server did not confirm it. Send exactly this alarm again to find out: no phone rings twice.',
     refused: 'The alarm did not go out.',
     all: 'Goes to {target}. The answers show who gets it.',
     partial: 'Goes to {target}. Not everybody knows: {left}.',

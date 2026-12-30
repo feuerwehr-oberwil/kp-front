@@ -23,7 +23,7 @@ export const ringCopy: Localizable<RingCopy> = {
     ask: 'Alarmer {target} ?',
     askText: 'L’alarme sonne fort, même en silencieux. Impossible à annuler.',
     confirm: 'Alarmer',
-    lost: 'Peut-être envoyée : le serveur d’alarme ne l’a pas confirmée. Renvoie la même alarme pour le savoir : aucun téléphone ne sonne deux fois.',
+    lost: '« {title} » est peut-être envoyée : le serveur d’alarme ne l’a pas confirmée. Renvoie exactement cette alarme pour le savoir : aucun téléphone ne sonne deux fois.',
     refused: 'L’alarme n’est pas partie.',
     all: 'Part vers {target}. Les réponses montrent qui la reçoit.',
     partial: 'Part vers {target}. Tous ne sont pas au courant : {left}.',

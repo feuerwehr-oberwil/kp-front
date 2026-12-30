@@ -59,7 +59,8 @@ Mannschaft, a title, an address and a text. A question comes before it goes out.
   it rang. KP Alarm rings nobody twice for one reference. A trial run or a refusal does not hold the reference.
 - **Only KP Alarm's own refusal, or no connection at all, means that nothing went out.** After every other answer (a
   timeout, a page of a proxy, also a 200 that is not its own) the page says «Vielleicht gesendet» and asks for the
-  same order again. A later refusal does not take that away: only a confirmed answer does.
+  same order again. A later refusal, KP Alarm's or our own, does not take that away: only a confirmed answer does.
+  The doubt belongs to that one order: the page names it, also beside a new one.
 - The result says «Geht an N Telefone». Who got it, the answers show.
 - While KP Alarm does not answer, the window says from when its numbers are.
 - The page and the log say our own sentences for the server's codes, never its words.

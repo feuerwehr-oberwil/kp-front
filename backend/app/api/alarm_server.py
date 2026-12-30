@@ -149,15 +149,9 @@ def _refusal(e: alarm_server.AlarmServerError) -> HTTPException:
 async def dispatch(order: AlarmOrder, user: CurrentEditor, db: AsyncSession = Depends(get_db)) -> AlarmOrdered:
     """Ring groups or people by hand. ⚠️ It rings real phones; a staging copy and the demo refuse."""
     await load_credentials(db)
-    if not alarm_server.configured():
-        raise HTTPException(409, {"code": "alarm_not_set_up", "message": "Kein Alarmserver verbunden"})
     if is_staging() or await is_demo_deployment(db):
         raise HTTPException(403, "Auf diesem System wird niemand alarmiert")
-    incident = await get_incident_or_404(db, order.incident_id) if order.incident_id else None
-    ids = await alarm_server.identities_of(db, order.personnel_ids)
-    unlinked = sum(i is None for i in ids.values())
-    if not order.group_keys and unlinked == len(ids):
-        raise HTTPException(409, {"code": "alarm_unlinked", "message": "Der Alarmserver kennt keine dieser Personen"})
+    # ⚠️ Before any refusal: what stops this try says nothing about an earlier one of the same order.
     ref = await alarm_orders.reference(
         db,
         alarm_orders.fingerprint(
@@ -170,10 +164,21 @@ async def dispatch(order: AlarmOrder, user: CurrentEditor, db: AsyncSession = De
         ),
     )
     try:
+        if not alarm_server.configured():
+            raise HTTPException(409, {"code": "alarm_not_set_up", "message": "Kein Alarmserver verbunden"})
+        incident = await get_incident_or_404(db, order.incident_id) if order.incident_id else None
+        ids = await alarm_server.identities_of(db, order.personnel_ids)
+        if not order.group_keys and not any(ids.values()):
+            raise HTTPException(409, {"code": "alarm_unlinked", "message": _SAYS["nobody"]})
+        await db.commit()  # nothing is pending; no connection is held while another server is asked
         sent = await alarm_server.dispatch(
             order.model_dump(include={"expected_mode", "title", "address", "text", "lat", "lng", "group_keys"})
             | {"external_ref": ref, "identities": [i.model_dump() for i in ids.values() if i]}
         )
+    except HTTPException:
+        if await _note(db, alarm_orders.not_sent(db, ref)) is not False:
+            raise _perhaps_sent() from None
+        raise
     except alarm_server.AlarmServerError as e:
         if e.code == "crew_other_target":  # the server has this reference: it went out
             await _note(db, alarm_orders.rang(db, ref))

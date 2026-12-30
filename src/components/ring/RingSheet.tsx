@@ -1,6 +1,6 @@
 // «Mannschaft alarmieren» (docs/alarm-server.md · «Alarm by hand»): an editor rings groups of the alarm
 // server or people of the own Mannschaft, then reads who comes. It opens no Einsatz.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button } from '../Button'
 import { Chip } from '../Chip'
 import { ListCard, ListGroup, ListRow } from '../ListRow'
@@ -29,15 +29,24 @@ const count = (n: number, one: string, many: string) => (n === 1 ? one : fillTem
 const phoneCount = (n: number) => count(n, ringText().phoneOne, ringText().phones)
 
 type Sent = { title: string; order: Order }
+/** An order without an answer: `key` is its words, which make it this order at the backend too. */
+type Lost = { key: string; title: string }
+
+/** ⚠️ They stay until the same order is confirmed, whatever happens to another one. */
+const LostOrders = ({ lost }: { lost: readonly Lost[] }) =>
+  lost.map(({ key, title }) => <p key={key} className="form-warn" role="alert">{fillTemplate(ringText().lost, { title })}</p>)
 
 export default function RingSheet({ incident, onClose }: { incident: IncidentMeta | null; onClose: () => void }) {
   const [sent, setSent] = useState<Sent | null>(null)
+  const [lost, setLost] = useState<readonly Lost[]>([])
   return sent
-    ? <WhoComes {...sent} onAnother={() => setSent(null)} onClose={onClose} />
-    : <Compose incident={incident} onSent={setSent} onClose={onClose} />
+    ? <WhoComes {...sent} lost={lost} onAnother={() => setSent(null)} onClose={onClose} />
+    : <Compose incident={incident} lost={lost} setLost={setLost} onSent={setSent} onClose={onClose} />
 }
 
-function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null; onSent: (sent: Sent) => void; onClose: () => void }) {
+function Compose({ incident, lost, setLost, onSent, onClose }: {
+  incident: IncidentMeta | null; lost: readonly Lost[]; setLost: (lost: readonly Lost[]) => void; onSent: (sent: Sent) => void; onClose: () => void
+}) {
   /** `failed`: the last question had no answer; `data` is then of `at` */
   const [station, setStation] = useState<{ data: Out<'AlarmServerState'> | null; at: Date; failed: boolean }>({ data: null, at: new Date(), failed: false })
   const crew = useFetched(() => listPersonnel())
@@ -49,8 +58,6 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  /** An order of this sheet had no answer: no later refusal may read as «nothing went out». */
-  const uncertain = useRef(false)
   /** learned from a refused order; newer than what the server said at first */
   const [present, setPresent] = useState<Mode | null>(null)
   const C = ringText()
@@ -88,6 +95,8 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
       // the pin belongs to the Einsatz's address, not to another one typed here
       ...(incident && address === (incident.address ?? '') ? { lat: incident.lat, lng: incident.lng } : { lat: null, lng: null }),
     }
+    const key = JSON.stringify(text)
+    const others = lost.filter((l) => l.key !== key)
     let now = mode, changed = false
     for (;;) {
       if (!await confirmDialog({
@@ -98,19 +107,20 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
       setError('')
       try {
         // ⚠️ an unknown mode goes out as «live»: a server that is live rings, any other refuses and names its own
-        return onSent({ title: text.title, order: await sendOrder(text, now ?? 'live') })
+        const order = await sendOrder(text, now ?? 'live')
+        setLost(others)
+        return onSent({ title: text.title, order })
       } catch (e) {
         setBusy(false)
         const other = otherMode(e)
         if (!other) {
           const status = e instanceof ApiError ? e.status : 0
           if (status === 0 || status >= 500) {
-            uncertain.current = true
             const seen = modeOf(e)
             if (seen) setPresent(seen)
-            return setError(C.lost)
+            return setLost([...others, { key, title: text.title }])
           }
-          return setError([uncertain.current ? C.lost : C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
+          return setError([others.length === lost.length && C.refused, e instanceof ApiError && e.detail].filter(Boolean).join(' '))
         }
         setPresent(other)
         now = other
@@ -125,6 +135,7 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
       footer={<div className={cx(s.stack, s.foot)}>
         {/* beside the button, so that it is seen on every phone without a scroll */}
         {silent && <p className={cx(s.note, 'form-warn')} data-mode={mode ?? ''}>{silent}</p>}
+        <LostOrders lost={lost} />
         {error && <p className="form-warn" role="alert">{error}</p>}
         <Button variant="danger" size="lg" block icon={<Icon id="bell" />} disabled={busy || !target || nobody || !title.trim()} onClick={() => void ring()}>{target ? fillTemplate(C.go, { target }) : C.confirm}</Button>
       </div>}>
@@ -159,7 +170,7 @@ function Compose({ incident, onSent, onClose }: { incident: IncidentMeta | null;
   )
 }
 
-function WhoComes({ title, order, onAnother, onClose }: Sent & { onAnother: () => void; onClose: () => void }) {
+function WhoComes({ title, order, lost, onAnother, onClose }: Sent & { lost: readonly Lost[]; onAnother: () => void; onClose: () => void }) {
   const [answers, setAnswers] = useState<Out<'AlarmAnswers'> | null>(null)
   const load = useCallback(async () => setAnswers(await apiGet<Out<'AlarmAnswers'>>(`/api/alarm-server/alarms/${encodeURIComponent(order.alarm_id)}/answers`)), [order.alarm_id])
   useResumingPoll(true, load, ANSWERS_EVERY)
@@ -178,6 +189,7 @@ function WhoComes({ title, order, onAnother, onClose }: Sent & { onAnother: () =
     <Sheet open onClose={onClose} title={title} fit footer={<Button size="lg" block onClick={onAnother}>{C.another}</Button>}>
       <div className={s.stack}>
         <p role="status" className={cx(s.note, key !== 'all' && 'form-warn')} data-outcome={key}>{fillTemplate(C[key], { target: phoneCount(order.phones), left: missed || C.noPhone })}{key === 'again' && missed && ` ${missed}.`}</p>
+        <LostOrders lost={lost} />
         {answers && <p className={s.counts}>{fillTemplate(C.counts, { coming: answers.counts.coming, no: answers.counts.not_coming, open: answers.counts.open })}</p>}
         {people.length > 0 ? (
           <ListGroup label={C.who}>

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.api import alarm_server as api
 from app.credentials import CredentialRefusedError, validate
@@ -383,6 +383,22 @@ async def test_a_refusal_after_a_lost_answer_does_not_say_that_nothing_went_out(
     r = await ring(client)
     assert (r.status_code, r.json()["detail"]["code"]) == (502, "alarm_no_answer")
     assert await db_session.scalar(select(AlarmOrderRef.ref)) == ref
+
+
+async def test_our_own_refusal_after_a_lost_answer_does_not_say_that_nothing_went_out(
+    client, server, incident, db_session
+):
+    """Their only id goes between the two tries."""
+    ours = await db_session.scalar(select(Personnel.id))
+    to = {"group_keys": [], "personnel_ids": [str(ours)]}
+    server.dispatch = lambda order: httpx.Response(504)
+    await ring(client, **to)
+    await db_session.execute(delete(PersonnelExternalIdentity))
+    await db_session.commit()
+    r = await ring(client, **to)
+    assert (r.status_code, r.json()["detail"]["code"]) == (502, "alarm_no_answer")
+    r = await ring(client, **to, title="Anderer Alarm")
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "alarm_unlinked")
 
 
 @pytest.mark.parametrize(
