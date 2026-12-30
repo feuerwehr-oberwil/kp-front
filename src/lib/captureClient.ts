@@ -703,8 +703,11 @@ export async function saveAction(
     const nowIso = pending?.at ?? (tap && action.kind === 'setAttendance' ? tap.at : serverNowIso())
     const applied = (ws: Workspace | null, all: CaptureAction[]) => all.reduce<Workspace>((w, step) => applyAction(w, step, nowIso), ws ?? {})
     const next = applied(workspace, steps)
-    if (tap && !isPick && answeredMeanwhile(tap.seen, applied(tap.seen, captureSteps(tap.seen, action)), workspace, next)) {
-      return { ...fresh, stale: true }
+    if (tap && !isPick) {
+      const wanted = applied(tap.seen, captureSteps(tap.seen, action))
+      // + and − at once: the tap asked for what already stood there, whatever stands there now
+      if (jsonEqual(tap.seen ?? {}, wanted)) return fresh
+      if (answeredMeanwhile(tap.seen, wanted, workspace, next)) return { ...fresh, stale: true }
     }
     const changed = !jsonEqual(workspace ?? {}, next)
     // A role can change without a new check-in. Its retry must still recognise the save.

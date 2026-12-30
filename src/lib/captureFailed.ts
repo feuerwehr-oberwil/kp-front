@@ -90,7 +90,11 @@ const meta = (ws: Workspace | null): ReportMeta => (ws?.reportMeta as ReportMeta
  *  else's change, so the retry of `f` must not be refused for it. Only what that tap changed moves
  *  into `f.seen` – never what the tablet did meanwhile – and the patch of `f` moves with it: a row
  *  this phone added is not one that `f` removes. */
-export function afterOwnSave(f: FailedSave, action: CaptureAction, on: Workspace | null, at: string, undo?: AttendanceUndo): FailedSave {
+export function afterOwnSave(
+  f: FailedSave, action: CaptureAction, on: Workspace | null, at: string, undo?: Pick<AttendanceUndo, 'personId' | 'entry' | 'expected'>,
+): FailedSave {
+  // «Rückgängig» changes the entry the other way round
+  if (action.kind === 'restoreAttendance') undo = { personId: action.personId, entry: action.expected, expected: action.entry }
   let seen = f.seen
   if (action.kind === 'setMeta') {
     seen = applyAction(seen, { ...action, patch: rebasedPatch(meta(on), action.patch, meta(seen)) }, at)

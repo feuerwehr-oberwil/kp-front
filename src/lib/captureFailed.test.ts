@@ -76,6 +76,20 @@ describe('sending a failed tap later', () => {
     expect(server.attendance).toMatchObject({ p1: { intervals: [{ from: '2026-10-15T02:05:00.000Z', to: '2026-10-15T02:50:00.000Z' }] } })
   })
 
+  it('writes nothing for a count that ended where it began, whatever the tablet counts now', async () => {
+    const line = (menge: number) => ({ mittel: [{ id: `m${menge}`, label: 'Ölbinder', unit: 'Stk', menge, at }] })
+    server = line(5)
+    await send(tap(mittel('Ölbinder', 2), line(2)))
+    expect(server).toEqual(line(5))
+  })
+
+  it('clears a departure time and keeps what the GPS wrote on the same vehicle', async () => {
+    const tlf = { id: 'tlf', ausgerueckt: at, manual: true }
+    server = { reportMeta: { fahrzeuge: [{ ...tlf, vorOrt: '2026-10-15T02:20:00.000Z' }] } }
+    await send(tap({ kind: 'setZeit', grid: 'fahrzeuge', id: 'tlf', iso: null }, { reportMeta: { fahrzeuge: [tlf] } }))
+    expect(server.reportMeta).toEqual({ fahrzeuge: [{ id: 'tlf', manual: true, vorOrt: '2026-10-15T02:20:00.000Z' }] })
+  })
+
   it('two organisations added offline both arrive', async () => {
     server = {}
     const first = tap(meta({ partnerContacts: [police] }))

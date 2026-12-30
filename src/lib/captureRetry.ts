@@ -20,7 +20,8 @@ const rowKey = (row: Record<string, unknown>): string =>
 function answers(ws: Workspace | null): Map<string, unknown> {
   const out = new Map<string, unknown>()
   const put = (path: string, value: unknown) => {
-    if (isObj(value)) for (const [k, v] of Object.entries(value)) put(`${path}/${k}`, v)
+    // `id` and `manual` belong to the row, they are no answer of their own
+    if (isObj(value)) for (const [k, v] of Object.entries(value)) { if (k !== 'id' && k !== 'manual') put(`${path}/${k}`, v) }
     else if (Array.isArray(value) && value.some(isObj)) for (const row of value.filter(isObj)) put(`${path}/${rowKey(row)}`, row)
     else if (value !== undefined && !(Array.isArray(value) && !value.length)) out.set(path, value)
   }
