@@ -71,8 +71,27 @@ describe('sending a failed tap later', () => {
     const from = tap({ kind: 'setTimes', personId: 'p1', index: 0, from: '2026-10-15T02:05:00.000Z', expected: entry }, seen)
     const to = tap({ kind: 'setTimes', personId: 'p1', index: 0, to: '2026-10-15T02:50:00.000Z', expected: entry }, seen)
     const first = await send(from)
-    const second = await send(afterOwnSave(to, from.action, at, first.undo))
+    const second = await send(afterOwnSave(to, from.action, from.seen, at, first.undo))
     expect(second.stale).toBeUndefined()
     expect(server.attendance).toMatchObject({ p1: { intervals: [{ from: '2026-10-15T02:05:00.000Z', to: '2026-10-15T02:50:00.000Z' }] } })
+  })
+
+  it('two organisations added offline both arrive', async () => {
+    server = {}
+    const first = tap(meta({ partnerContacts: [police] }))
+    const second = tap(meta({ partnerContacts: [{ org: 'Sanität' }] }))
+    await send(first)
+    await send(afterOwnSave(second, first.action, first.seen, at))
+    expect(server.reportMeta).toEqual({ partnerContacts: [police, { org: 'Sanität' }] })
+  })
+
+  it('a removal stays refused for what the tablet wrote, also after another save of this phone', async () => {
+    const removal = tap(meta({ partnerContacts: [] }), { reportMeta: { partnerContacts: [police] } })
+    const reloaded = { reportMeta: { partnerContacts: [{ ...police, note: 'Patrouille 2' }] } }
+    const added = meta({ partnerContacts: [{ ...police, note: 'Patrouille 2' }, { org: 'Sanität' }] })
+    server = reloaded
+    await saveAction('tok', 'i1', added)
+    expect((await send(afterOwnSave(removal, added, reloaded, at))).stale).toBe(true)
+    expect(server.reportMeta).toEqual({ partnerContacts: [{ ...police, note: 'Patrouille 2' }, { org: 'Sanität' }] })
   })
 })

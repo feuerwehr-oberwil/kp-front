@@ -348,7 +348,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   const acknowledge = (action: CaptureAction, undo?: AttendanceUndo, retry?: FailedSave) => {
     if (!kept.current.length) return
     const at = serverNowIso()
-    keep((old) => (retry ? old.filter((f) => f.id !== retry.id) : stillOpen(old, ws, action, at)).map((f) => afterOwnSave(f, action, at, undo)))
+    keep((old) => (retry ? old.filter((f) => f.id !== retry.id) : stillOpen(old, ws, action, at)).map((f) => afterOwnSave(f, action, retry ? retry.seen : ws, at, undo)))
   }
 
   const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {

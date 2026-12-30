@@ -4,8 +4,9 @@
 
 import type { AttendanceState } from '../types'
 import type { Workspace } from './incidents'
+import type { ReportMeta } from './workspace'
 import { applyAction, type AttendanceUndo, type CaptureAction, type UnconfirmedSave } from './captureClient'
-import { changedAnswers } from './captureRetry'
+import { changedAnswers, rebasedPatch } from './captureRetry'
 import { incidentPrefStore, type PrefStorage } from './incidentPrefStore'
 import { jsonEqual } from './jsonEqual'
 
@@ -83,17 +84,26 @@ export function stillOpen(failures: readonly FailedSave[], seen: Workspace | nul
   })
 }
 
-/** `f` after this phone saved `action` itself: its own save is not somebody else's change, so the
- *  retry of `f` must not be refused for it. */
-export function afterOwnSave(f: FailedSave, action: CaptureAction, at: string, undo?: AttendanceUndo): FailedSave {
-  let seen = action.kind === 'setAttendance' || action.kind === 'setTimes' || action.kind === 'restoreAttendance'
-    ? f.seen : applyAction(f.seen, action, at)
-  if (!undo) return { ...f, seen }
+const meta = (ws: Workspace | null): ReportMeta => (ws?.reportMeta as ReportMeta | undefined) ?? {}
+
+/** `f` after this phone saved `action`, which was made on `on`: its own save is not somebody
+ *  else's change, so the retry of `f` must not be refused for it. Only what that tap changed moves
+ *  into `f.seen` – never what the tablet did meanwhile – and the patch of `f` moves with it: a row
+ *  this phone added is not one that `f` removes. */
+export function afterOwnSave(f: FailedSave, action: CaptureAction, on: Workspace | null, at: string, undo?: AttendanceUndo): FailedSave {
+  let seen = f.seen
+  if (action.kind === 'setMeta') {
+    seen = applyAction(seen, { ...action, patch: rebasedPatch(meta(on), action.patch, meta(seen)) }, at)
+  } else if (action.kind === 'setZeit' || action.kind === 'setMittel') seen = applyAction(seen, action, at)
+  let own = f.action
+  if (own.kind === 'setMeta') own = { ...own, patch: rebasedPatch(meta(f.seen), own.patch, meta(seen)) }
+  if (!undo) return { ...f, seen, action: own }
   const attendance = (seen?.attendance as AttendanceState | undefined) ?? {}
   if (jsonEqual(attendance[undo.personId], undo.entry) && undo.expected) {
     seen = { ...seen, attendance: { ...attendance, [undo.personId]: undo.expected } }
   }
-  const own = 'expected' in f.action && 'personId' in f.action && f.action.personId === undo.personId
-    && jsonEqual(f.action.expected, undo.entry)
-  return own ? { ...f, seen, action: { ...f.action, expected: undo.expected } as CaptureAction } : { ...f, seen }
+  if ((own.kind === 'setAttendance' || own.kind === 'setTimes') && own.personId === undo.personId && jsonEqual(own.expected, undo.entry)) {
+    own = { ...own, expected: undo.expected }
+  }
+  return { ...f, seen, action: own }
 }

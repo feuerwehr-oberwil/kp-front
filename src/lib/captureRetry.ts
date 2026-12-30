@@ -41,8 +41,12 @@ export function changedAnswers(before: Workspace | null, after: Workspace | null
  *  showed `seen`, or the retry (`next`) no longer brings the tap's own answer (`wanted`). */
 export function answeredMeanwhile(seen: Workspace | null, wanted: Workspace, now: Workspace | null, next: Workspace): boolean {
   const [was, mine, is, then] = [seen, wanted, now, next].map(answers)
-  return changedAnswers(seen, wanted).some((path) => !jsonEqual(then.get(path), mine.get(path))
-    || (!jsonEqual(is.get(path), was.get(path)) && !jsonEqual(is.get(path), mine.get(path))))
+  const answered = (path: string) => !jsonEqual(is.get(path), was.get(path)) && !jsonEqual(is.get(path), mine.get(path))
+  return changedAnswers(seen, wanted).some((path) => {
+    if (!jsonEqual(then.get(path), mine.get(path)) || answered(path)) return true
+    // an organisation goes with everything somebody wrote about it since
+    return path.endsWith('/org') && !mine.has(path) && [...is.keys()].some((p) => p.startsWith(path.slice(0, -3)) && answered(p))
+  })
 }
 
 /** `next` over `now`, but only the fields in which `next` differs from `seen`. */
