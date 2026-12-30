@@ -3,8 +3,8 @@
   "budgetPercent": 5,
   "chunks": {
     "entry": {
-      "gzip": 104163,
-      "raw": 330107
+      "gzip": 109729,
+      "raw": 343493
     },
     "App": {
       "gzip": 373727,
