@@ -3412,6 +3412,7 @@ function IncidentWorkspaceView({
         // a closed Einsatz: the Rapport's strip with «Wieder öffnen» (pick B3·24, 25.11.2026)
         closed={!running}
         onReopen={onReactivateActive}
+        plannedUnnamed={linkScoped}
         livePositions={livePeople.byPerson}
         incidentCenter={incidentView.center}
         onShowOnMap={(personId) => { setMode('map'); setPanel(null); focusEntity(`pos-${personId}`) }}

@@ -128,6 +128,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     summary: '{planned} pianificati · {present} presenti',
     summaryEmpty: 'Niente di pianificato',
     add: 'Turno',
+    plannedOnly: 'Solo previsto',
     from: 'da',
     to: 'a',
     remove: 'Elimina il turno',

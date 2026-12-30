@@ -181,6 +181,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     summary: '{planned} scheduled · {present} here now',
     summaryEmpty: 'Nothing scheduled yet',
     add: 'Shift',
+    plannedOnly: 'Planned only',
     from: 'from',
     to: 'to',
     remove: 'Delete shift',

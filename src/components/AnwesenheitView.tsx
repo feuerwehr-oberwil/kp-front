@@ -528,7 +528,7 @@ export function AnwesenheitView({
   shifts, bands, onCreateBand, onSaveBand, onRemoveBand, onCycleCell, onSetCellState, onPutCellState,
   startedAt, onAddShift, onAddShiftSpan, onReplaceShift, onSetShiftTime, onRemoveShift,
   onPrintZeitplan, onDownloadZeitplan, zeitplanPrintOnline,
-  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor, onBackToRapport, endedAt, closed = false, onReopen,
+  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor, onBackToRapport, endedAt, closed = false, onReopen, plannedUnnamed = false,
 }: {
   people: Person[]
   attendance: AttendanceState
@@ -539,6 +539,9 @@ export function AnwesenheitView({
   blockedIds: Set<string>
   /** record somebody who is not on the Mannschaftsliste — see useAttendanceActions · addGuest */
   onAddGuest?: (name: string) => void
+  /** a link reader does not get the name of somebody who was only planned (docs/roles-and-access.md):
+   *  their shift then has a row «Nur geplant» in the Zeitplan */
+  plannedUnnamed?: boolean
   /** the Zeitplan is on screen, or no longer: it asks for the whole width (lib/useSplit) */
   onZeitplan?: (on: boolean) => void
   onMarkPresent: (p: Person) => void
@@ -904,6 +907,14 @@ export function AnwesenheitView({
   // a viewer is worse than no third tab
   const bandsAvailable = planAvailable && !!bands && (canEdit || bands.length > 0)
   const showBands = bandsAvailable && view === 'bands'
+  /** the shifts nobody on the list answers for, one row per person, last. The whole plan only: a
+   *  search or a filter asks for somebody by name or state, and these have neither. */
+  const planOnly = useMemo((): Person[] => {
+    if (!plannedUnnamed || loading || !(showPlan || showBands) || q.trim() || filterOn) return []
+    const listed = new Set([...people, ...guests].map((p) => p.id))
+    return [...new Set((shifts ?? []).map((sh) => sh.personId))].filter((id) => !listed.has(id))
+      .map((id) => ({ id, displayName: appConfig.copy.zeitplan.plannedOnly, active: true, updatedAt: '' }))
+  }, [plannedUnnamed, loading, showPlan, showBands, q, filterOn, people, guests, shifts])
 
   /* the Zeitraum zoom, the first of the head's tiles on every device (Sol review, PR #702: zoom is no
      search and no filter, and the row under the head holds only those – pick 2A). The phone had it
@@ -1289,7 +1300,7 @@ export function AnwesenheitView({
           frames before the IndexedDB seed, and a cold cache's whole fetch */}
       {empty && !guestOffer && loading && !error ? (
         <div className="empty-state empty-fill"><LoadingStatus size="surface">{A.loading}</LoadingStatus></div>
-      ) : empty && !guestOffer ? (
+      ) : empty && !planOnly.length && !guestOffer ? (
         <EmptyState className="empty-fill" icon={error ? 'warn' : 'people'}
           title={error ? A.loadFailedTitle : A.emptyTitle}
           // «Synchronisiere das Personal aus …» is an instruction for whoever keeps the roster;
@@ -1299,14 +1310,14 @@ export function AnwesenheitView({
             : rosterProvider ? fillTemplate(A.emptyHintSync, { provider: rosterProvider }) : A.emptyHint}
           // a retry only for a fetch that FAILED – an empty roster that loaded fine has nothing to retry
           action={error ? <Button icon={<Icon id="rotate" />} onClick={onReload} disabled={loading}>{A.retry}</Button> : undefined} />
-      ) : !rows.length && !guestOffer ? (
+      ) : !rows.length && !planOnly.length && !guestOffer ? (
         // a query says what was searched; ONLY a filter (the quick ✓ while nobody is present yet)
         // gets the shared filter line – never «Keine Treffer für «».» (duck sweep LISTS.4,
         // 17.11.2026). Its way out is the strip right above, «Alle zeigen» (HEADS.3).
         <div className="no-hits">{q.trim() ? fillTemplate(appConfig.copy.noHits, { q: q.trim() }) : appConfig.copy.filterNoHits}</div>
       ) : showBands ? (
         <BandGrid
-          people={rows}
+          people={planOnly.length ? [...rows, ...planOnly] : rows}
           shifts={shifts!}
           bands={bands!}
           canEdit={canEdit && !!onCreateBand}
@@ -1325,7 +1336,7 @@ export function AnwesenheitView({
         />
       ) : showPlan ? (
         <ZeitplanView
-          people={rows}
+          people={planOnly.length ? [...rows, ...planOnly] : rows}
           attendance={attendance}
           shifts={shifts!}
           canEdit={canEdit && !!onAddShift}
