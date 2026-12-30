@@ -112,6 +112,19 @@ describe('a draft belongs to the account that typed it', () => {
     expect([m.readDraft('journal-entry', ''), feedback.readDraft()]).toEqual(['von A', 'Rückmeldung von A'])
   })
 
+  it('a save that is answered after the next person signed in clears only its own draft', async () => {
+    vi.resetModules()
+    const m = await import('./draftKeep')
+    m.setDraftOwner('a')
+    m.keepDraft('einsatz-wizard:new', 'von A')
+    m.setDraftOwner('b')
+    m.keepDraft('einsatz-wizard:new', 'von B')
+    m.clearDraft('einsatz-wizard:new', 'a')
+    expect(m.readDraft('einsatz-wizard:new', '')).toBe('von B')
+    m.setDraftOwner('a')
+    expect(m.readDraft('einsatz-wizard:new', '')).toBe('')
+  })
+
   it('drops what an older build kept without an account', async () => {
     sessionStorage.setItem('kp-draft:journal-entry', '"von wem?"')
     localStorage.setItem('kp-front-feedback-draft', 'von wem?')

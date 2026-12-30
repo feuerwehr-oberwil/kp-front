@@ -56,4 +56,29 @@ describe('AdminApp and an «Abmelden» in another tab', () => {
     expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
     other.close()
   })
+
+  it('closes too when the server gives no answer', async () => {
+    vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: true })
+    render(<AdminApp />)
+    expect(await screen.findByText('Verwaltung offen')).toBeTruthy()
+    vi.mocked(getAdminSession).mockRejectedValue(new TypeError('no network'))
+    const other = new BroadcastChannel(DENIAL_CHANNEL)
+    other.postMessage('denied')
+    expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
+    other.close()
+  })
+
+  it('does not open on an answer from before the sign-out', async () => {
+    let first = (_: Awaited<ReturnType<typeof getAdminSession>>) => {}
+    vi.mocked(getAdminSession).mockReset()
+      .mockReturnValueOnce(new Promise((resolve) => { first = resolve }))
+      .mockResolvedValue({ configured: true, authenticated: false })
+    render(<AdminApp />)
+    const other = new BroadcastChannel(DENIAL_CHANNEL)
+    other.postMessage('denied')
+    await waitFor(() => expect(getAdminSession).toHaveBeenCalledTimes(2))
+    first({ configured: true, authenticated: true })
+    expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
+    other.close()
+  })
 })

@@ -44,7 +44,7 @@ const store = new Map<string, unknown>()
 const RELOADABLE = (key: string) => key === 'journal-entry' || key.startsWith('journal-note:') || key === 'einsatz-wizard:new'
 /** the signed-in account; without one nothing is mirrored (`feedbackDraft` keys its text on it too) */
 export let draftOwner: string | null = null
-const sessionPrefix = () => `kp-draft-of:${draftOwner}:`
+const sessionPrefix = (owner = draftOwner) => `kp-draft-of:${owner}:`
 /** which Einsatz this account's reload-proof drafts were typed on (sessionStorage, like them) */
 const sessionBound = () => `kp-draft-incident-of:${draftOwner}`
 /** the Einsatz `clearAllDrafts` last bound the drafts to since this account signed in on THIS page;
@@ -68,10 +68,11 @@ export function setDraftOwner(account: string | null): void {
   for (const k of session.keys()) if (k.startsWith('kp-draft:') || k === 'kp-draft-incident') session.remove(k)
 }
 
-/** Drop a kept draft — call when the form is submitted or deliberately abandoned. */
-export function clearDraft(key: string): void {
-  store.delete(key)
-  if (RELOADABLE(key)) session.remove(sessionPrefix() + key)
+/** Drop a kept draft — call when the form is submitted or deliberately abandoned. `owner` = the
+ *  account that typed it, for a save whose answer can come after somebody else signed in. */
+export function clearDraft(key: string, owner = draftOwner): void {
+  if (owner === draftOwner) store.delete(key)
+  if (RELOADABLE(key)) session.remove(sessionPrefix(owner) + key)
 }
 
 /** Drop EVERY kept draft — the incident changed, and nothing typed for the old one belongs to

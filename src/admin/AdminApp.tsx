@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuth } from '../lib/auth'
-import { DENIAL_CHANNEL, signOutOwed } from '../lib/signOutOwed'
+import { DENIAL_CHANNEL } from '../lib/signOutOwed'
 import { AdminShell } from './AdminShell'
 import { AdminUnlock } from './AdminUnlock'
 import { adminLogout, getAdminSession } from './adminAuth'
@@ -26,17 +26,23 @@ export default function AdminApp() {
   const copy = useSyncExternalStore(subscribeAdminCopy, getAdminCopy)
   useEffect(() => {
     let alive = true
+    /** an «Abmelden» ended the session while the first answer still waited for the texts */
+    let ended = false
     void Promise.all([getAdminSession().catch(() => null), loadAdminCopy()])
       .then(([s]) => {
         if (!alive) return
-        setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated ? 'unlocked' : 'locked')
+        setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated && !ended ? 'unlocked' : 'locked')
       })
-    // «Abmelden» in another tab (lib/auth) ends the Verwaltung too: ask again, so this one closes
+    // «Abmelden» in another tab (lib/auth) ends the Verwaltung too: ask again, so this one closes.
+    // No answer closes it as well: nobody asks a second time
     const denials = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(DENIAL_CHANNEL)
     if (denials) {
       denials.onmessage = () => {
-        void getAdminSession().then((s) => s.authenticated, () => !signOutOwed())
-          .then((open) => { if (alive && !open) setGate((g) => (g === 'unlocked' ? 'locked' : g)) })
+        void getAdminSession().then((s) => s.authenticated, () => false).then((open) => {
+          if (!alive || open) return
+          ended = true
+          setGate((g) => (g === 'unlocked' ? 'locked' : g))
+        })
       }
     }
     return () => { alive = false; denials?.close() }

@@ -35,7 +35,7 @@ import { CoordHitRow } from '../CoordHitRow'
 import { pointAtField } from '../../lib/pointAtField'
 import { objectPicklistSub, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
-import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
+import { clearDraft, draftOwner, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
@@ -537,10 +537,11 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       keepDraft(draftKey, kept)
       if (coord) keptCoord.set(kept, coord)
     }
+    const author = draftOwner
     try {
       const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident({ ...full, id: sent.current?.id }, changed)
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
-      clearDraft(draftKey) // saved – the next open starts from the record
+      clearDraft(draftKey, author) // saved – the next open starts from the record
       onCreated(inc)
     } catch (e) {
       toast(e instanceof ApiError && e.status !== 0 ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })

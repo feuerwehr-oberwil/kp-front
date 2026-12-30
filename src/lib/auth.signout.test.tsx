@@ -119,8 +119,11 @@ describe('AuthProvider — an «Abmelden» the server never got', () => {
     expect(app.current.user).toBeNull()
     expect(app.current.signOutOpen).toBe(true)
 
+    apiPost.mockClear()
     await act(() => app.current.login('ed-1', '123456'))
     expect(app.current.signOutOpen).toBe(false)
+    // the sign-out never got through, so the Verwaltung of the last person is ended by itself
+    expect(apiPost.mock.calls.map(([path]) => path)).toEqual(['/api/auth/logout', '/api/auth/login', '/api/admin/logout'])
   })
 
   it('is open too when something on the way refused it: the session was not ended', async () => {

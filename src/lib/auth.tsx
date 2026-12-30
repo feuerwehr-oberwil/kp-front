@@ -448,10 +448,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // under the cookie lock, like the sign-out below: a push's refresh answer cannot land after it (lib/authLock)
     // An owed sign-out goes first, under the same lock: it ends the Verwaltung and the link session of
     // the last person too, and cannot be sent for the new session. ⚠️ A server that refuses it does
-    // not keep anybody out.
+    // not keep anybody out; the Verwaltung of the last person is then ended by itself.
     const u = await withAuthLock(async () => {
-      if (signOutOwed()) await endSession()
+      const settled = !signOutOwed() || await endSession()
       const answer = await apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin })
+      if (!settled) await apiPost('/api/admin/logout').catch(() => {})
       setSignOutOwed(false)
       return answer
     })
