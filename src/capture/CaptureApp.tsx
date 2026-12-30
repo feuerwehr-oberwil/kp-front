@@ -356,7 +356,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     setBusy(true)
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending, retry)
+      const { workspace, stale, skipped, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending, retry)
       took(workspace)
       if (stale) {
         if (retry) keep((old) => old.filter((f) => f.id !== retry.id))
@@ -365,6 +365,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
           ? fillTemplate(C.entryChanged, { entry: (await unsentLines(retry.seen, action)).join(' · ') }) : C.attendanceChanged
         toast(text, { icon: 'warn', tone: 'fail' })
         return null
+      }
+      if (skipped) {
+        keep((old) => old.filter((f) => f.id !== retry?.id))
+        return workspace
       }
       acknowledge(send, inverse, retry)
       if (action.kind === 'restoreAttendance') setUndo(null)

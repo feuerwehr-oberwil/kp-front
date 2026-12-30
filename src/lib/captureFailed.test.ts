@@ -76,6 +76,18 @@ describe('sending a failed tap later', () => {
     expect(server.attendance).toMatchObject({ p1: { intervals: [{ from: '2026-10-15T02:05:00.000Z', to: '2026-10-15T02:50:00.000Z' }] } })
   })
 
+  it('a name whose save got no reply still lands after this phone saved the time beside it', async () => {
+    const name: CaptureAction = { kind: 'setMeta', patch: { rueckmeldungElz: { name: 'Graf Simon' } }, pick: { roster: [], vonIso: at } }
+    const time = meta({ rueckmeldungElz: { at } })
+    const pending = { opId: 'op', at, steps: [name], before: {}, after: {} }
+    server = {}
+    await saveAction('tok', 'i1', time)
+    vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace: server, workspace_rev: 1, receipt: 'missing' })
+    const f = afterOwnSave({ ...tap(name), pending }, time, {}, at)
+    await saveAction('tok', 'i1', f.action, pending, f)
+    expect(server.reportMeta).toEqual({ rueckmeldungElz: { name: 'Graf Simon', at } })
+  })
+
   it('writes nothing for a count that ended where it began, whatever the tablet counts now', async () => {
     const line = (menge: number) => ({ mittel: [{ id: `m${menge}`, label: 'Ölbinder', unit: 'Stk', menge, at }] })
     server = line(5)

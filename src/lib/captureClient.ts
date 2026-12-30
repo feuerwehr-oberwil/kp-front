@@ -656,8 +656,9 @@ export class UnconfirmedSave extends Error {
   }
 }
 
-/** A tap that failed before: what the page showed then, and when it was made. */
-interface FailedTap { seen: Workspace | null; at: string }
+/** A tap that failed before: what the page showed then, when it was made, and whether a newer tap
+ *  has answered the same since. */
+interface FailedTap { seen: Workspace | null; at: string; answered?: boolean }
 
 /** Apply the action to a fresh read. On a 409, check the receipt and intent again.
  *  A stale action returns the current workspace without making another write. A retry hands in the
@@ -665,11 +666,11 @@ interface FailedTap { seen: Workspace | null; at: string }
  *  keeps the time of the tap. */
 export async function saveAction(
   token: string, incidentId: string, action: CaptureAction, pending?: UnconfirmedSave['write'], tap?: FailedTap,
-): Promise<{ workspace: Workspace; rev: number; stale?: boolean; undo?: AttendanceUndo }> {
+): Promise<{ workspace: Workspace; rev: number; stale?: boolean; skipped?: boolean; undo?: AttendanceUndo }> {
   const checkOp = action.kind === 'restoreAttendance' ? action.opId : pending?.opId
   const opId = pending?.opId ?? newId('qr')
   const isPick = action.kind === 'setMeta' && !!action.pick
-  let previous = pending ? pending.before : isPick && tap ? tap.seen : undefined
+  let previous = isPick && tap ? tap.seen : pending?.before
   let attempt = 0
   for (;;) {
     const { workspace, workspace_rev, receipt } = await captureApi.workspace(token, incidentId, checkOp)
@@ -685,6 +686,8 @@ export async function saveAction(
       if (receipt !== 'current') return { ...fresh, stale: true }
       return { ...fresh, undo: attendanceUndo(steps, before, after, opId) }
     }
+    // it never landed, and the newer tap says what holds
+    if (tap?.answered) return { ...fresh, skipped: true }
     if (action.kind === 'restoreAttendance' && receipt !== 'current') return { ...fresh, stale: true }
     if (isStaleAction(workspace, action)) return { ...fresh, stale: true }
     const steps = captureSteps(workspace, action, tap)

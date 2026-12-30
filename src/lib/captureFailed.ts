@@ -20,6 +20,8 @@ export interface FailedSave {
   at: string
   /** the write whose reply never came */
   pending?: UnconfirmedSave['write']
+  /** a newer tap answered the same: only ask what became of `pending`, never send it again */
+  answered?: boolean
 }
 
 // JSON drops a key whose value is `undefined`, but in a patch that key means «cleared».
@@ -74,13 +76,13 @@ function targets(seen: Workspace | null, action: CaptureAction, at: string): str
 }
 
 /** The failed taps that still have to be sent once `action` – pressed on `seen` – is the newest
- *  answer. A write without a reply always stays: only the server knows what became of it. */
+ *  answer. A write without a reply stays, to ask the server what became of it. */
 export function stillOpen(failures: readonly FailedSave[], seen: Workspace | null, action: CaptureAction, at: string): FailedSave[] {
   const answered = new Set(targets(seen, action, at))
-  return failures.filter((f) => {
-    if (f.pending) return true
+  return failures.flatMap((f) => {
     const its = targets(f.seen, f.action, f.at)
-    return !its.length || its.some((t) => !answered.has(t))
+    if (!its.length || its.some((t) => !answered.has(t))) return [f]
+    return f.pending ? [{ ...f, answered: true }] : []
   })
 }
 

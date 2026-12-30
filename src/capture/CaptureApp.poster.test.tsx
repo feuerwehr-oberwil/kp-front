@@ -367,6 +367,24 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(captureApi.appendJournal).toHaveBeenCalledTimes(3)
   })
 
+  it('a departure that never arrived is not sent once the same person was put in the Magazin', async () => {
+    const entry = { status: 'present', checkedInAt: alarm, displayNameSnapshot: name, ort: 'scene', intervals: [{ from: alarm }] }
+    workspace = { attendance: { p1: entry } }
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(name))
+    for (const [n, label] of [C.stateLeft, A.ortStation].entries()) {
+      vi.mocked(captureApi.putWorkspace).mockRejectedValueOnce(new CaptureError(500, ''))
+      if (n) fireEvent.click(screen.getByText(name))
+      fireEvent.click(await screen.findByRole('button', { name: `${label} – ${name}` }))
+      await waitFor(() => expect(loadFailed(sessionStorage, 'i1')).toHaveLength(n + 1))
+      await screen.findByText(C.retry)
+    }
+    fireEvent.click(screen.getByText(C.retry))
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(workspace.attendance).toMatchObject({ p1: { status: 'present', ort: 'station', intervals: [{ from: alarm }] } })
+    expect((workspace.attendance as Record<string, { intervals: unknown[] }>).p1.intervals).toHaveLength(1)
+  })
+
   async function pickAndAwaitRetry() {
     fireEvent.click(screen.getByText(appConfig.copy.modes.rapport))
     fireEvent.click(screen.getByText(C.sectionAngaben))
