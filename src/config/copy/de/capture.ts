@@ -111,6 +111,7 @@ export const captureCopy = {
     removePerson: '{name} aus der Anwesenheit entfernen?',
     removeConsequence: 'Alle Zeiten und Bemerkungen dieser Person werden entfernt.',
     attendanceChanged: 'Anwesenheit inzwischen geändert. Bitte den neuen Stand prüfen.',
+    entryChanged: 'Inzwischen anders erfasst – nicht übernommen: {entry}',
     emptyRoster: 'Für einen Gast den Namen ins Suchfeld eingeben.',
     returnEarliest: 'Rückkehr frühestens am {t}. Die bisherige Zeit bleibt.',
     arrivalFirst: 'Zuerst «von» prüfen. Die Ankunft fehlt oder liegt in der Zukunft.',

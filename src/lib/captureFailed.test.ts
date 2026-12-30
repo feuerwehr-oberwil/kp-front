@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { captureApi, saveAction, type CaptureAction } from './captureClient'
+import { afterOwnSave, loadFailed, saveFailed, stillOpen, type FailedSave } from './captureFailed'
+import type { Workspace } from './incidents'
+import type { ReportMeta } from './workspace'
+
+const at = '2026-10-15T02:12:00.000Z'
+const tap = (action: CaptureAction, seen: Workspace | null = {}): FailedSave => ({ id: JSON.stringify(action), action, seen, at, reason: 'offline' })
+const meta = (patch: Partial<ReportMeta>): CaptureAction => ({ kind: 'setMeta', patch })
+const mittel = (label: string, menge: number): CaptureAction => ({ kind: 'setMittel', label, unit: 'Stk', menge })
+
+describe('the failed taps of one phone', () => {
+  it('come back from the storage as they were, a cleared field included', () => {
+    const map = new Map<string, string>()
+    const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v) }, removeItem: (k: string) => { map.delete(k) } }
+    const taps = [tap(meta({ endedAt: undefined }), { reportMeta: { endedAt: at } })]
+    saveFailed(store, 'i1', taps)
+    const [back] = loadFailed(store, 'i1')
+    expect(back).toStrictEqual({ ...taps[0] })
+    expect(back.action.kind === 'setMeta' && 'endedAt' in back.action.patch).toBe(true)
+    expect(loadFailed(store, 'i2')).toEqual([])
+    saveFailed(store, 'i1', [])
+    expect(map.size).toBe(0)
+  })
+
+  it('go only for a newer answer to the same question', () => {
+    const taps = [tap(mittel('Ölbinder', 2)), tap(meta({ gerettete: { personen: 2 } })), tap({ kind: 'addGuest', id: 'g1', name: 'Gast' })]
+    expect(stillOpen(taps, {}, mittel('Ölbinder', 3), at)).toEqual(taps.slice(1))
+    expect(stillOpen(taps, {}, meta({ gerettete: { tiere: 1 } }), at)).toEqual(taps)
+    expect(stillOpen(taps, {}, meta({ gerettete: { personen: 1, tiere: 1 } }), at)).toEqual([taps[0], taps[2]])
+  })
+})
+
+describe('sending a failed tap later', () => {
+  let server: Workspace
+  afterEach(() => { vi.restoreAllMocks() })
+  beforeEach(() => {
+    vi.spyOn(captureApi, 'workspace').mockImplementation(async () => ({ workspace: server, workspace_rev: 1 }))
+    vi.spyOn(captureApi, 'putWorkspace').mockImplementation(async (_t, _i, next) => { server = next; return { workspace: next, workspace_rev: 2 } })
+    vi.spyOn(captureApi, 'appendJournal').mockResolvedValue({ latest_seq: 1 })
+  })
+  const send = (f: FailedSave) => saveAction('tok', 'i1', f.action, undefined, f)
+  const police = { org: 'Polizei' }
+
+  it('adds its own answer and keeps what the tablet filled in', async () => {
+    const seen = { reportMeta: { gerettete: { personen: 1 }, partnerContacts: [police] } }
+    server = { reportMeta: { gerettete: { personen: 1, tiere: 4 }, partnerContacts: [{ ...police, note: 'Patrouille 2' }, { org: 'Sanität' }] } }
+    await send(tap(meta({ gerettete: { personen: 3 } }), seen))
+    await send(tap(meta({ partnerContacts: [police, { org: 'EBL' }] }), seen))
+    expect(server.reportMeta).toEqual({
+      gerettete: { personen: 3, tiere: 4 },
+      partnerContacts: [{ ...police, note: 'Patrouille 2' }, { org: 'Sanität' }, { org: 'EBL' }],
+    })
+  })
+
+  it.each([
+    ['a time', meta({ endedAt: at }), { reportMeta: { endedAt: '2026-10-15T03:00:00.000Z' } }, {}],
+    ['a count', mittel('Ölbinder', 2), { mittel: [{ id: 'm1', label: 'Ölbinder', unit: 'Stk', menge: 5, at }] }, {}],
+    ['a remark on an organisation that was removed', meta({ partnerContacts: [{ ...police, note: 'neu' }] }),
+      { reportMeta: { partnerContacts: [] } }, { reportMeta: { partnerContacts: [police] } }],
+  ] satisfies [string, CaptureAction, Workspace, Workspace][])('leaves alone what somebody answered since: %s', async (_what, action, now, seen) => {
+    server = now
+    expect((await send(tap(action, seen))).stale).toBe(true)
+    expect(captureApi.putWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('is not refused for a change this phone made itself', async () => {
+    const seen = { attendance: { p1: { status: 'present', checkedInAt: at, displayNameSnapshot: 'Bach Lea', intervals: [{ from: at }] } } }
+    server = seen
+    const entry = seen.attendance.p1 as never
+    const from = tap({ kind: 'setTimes', personId: 'p1', index: 0, from: '2026-10-15T02:05:00.000Z', expected: entry }, seen)
+    const to = tap({ kind: 'setTimes', personId: 'p1', index: 0, to: '2026-10-15T02:50:00.000Z', expected: entry }, seen)
+    const first = await send(from)
+    const second = await send(afterOwnSave(to, from.action, at, first.undo))
+    expect(second.stale).toBeUndefined()
+    expect(server.attendance).toMatchObject({ p1: { intervals: [{ from: '2026-10-15T02:05:00.000Z', to: '2026-10-15T02:50:00.000Z' }] } })
+  })
+})

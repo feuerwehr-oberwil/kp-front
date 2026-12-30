@@ -71,6 +71,7 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     removePerson: 'Rimuovere {name} dalle presenze?',
     removeConsequence: 'Verranno rimossi tutti gli orari e le note di questa persona.',
     attendanceChanged: 'Le presenze sono cambiate. Controllare i dati aggiornati.',
+    entryChanged: 'Registrato diversamente nel frattempo – non salvato: {entry}',
     emptyRoster: 'Inserire il nome dell’ospite nel campo di ricerca.',
     returnEarliest: 'Rientro possibile dal {t}. L’orario precedente resta invariato.',
     arrivalFirst: 'Controllare l’ora di arrivo. Manca o è nel futuro.',

@@ -14,6 +14,7 @@ import { closePresence, currentIntervalIndex, intervalsOf, isPresent, openPresen
 import { ortOf } from './attendanceOrt'
 import { setFahrzeugZeit, setGruppeZeit } from './alarmzeiten'
 import { currentLineFor } from './mittel'
+import { answeredMeanwhile, rebasedPatch } from './captureRetry'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm, unitLabel } from './format'
 import { newId } from './ids'
@@ -69,7 +70,7 @@ export type CaptureAction =
   | { kind: 'setTimes'; personId: string; index?: number; from?: string; to?: string; expected?: AttendanceEntry }
   /** Derived role remark. A handwritten note on the server always wins. */
   | { kind: 'setAttendanceNote'; personId: string; note?: string }
-  | { kind: 'setMeta'; patch: Partial<ReportMeta>; pick?: { roster: CapturePerson[]; vonIso: string; retryFrom?: Workspace | null } }
+  | { kind: 'setMeta'; patch: Partial<ReportMeta>; pick?: { roster: CapturePerson[]; vonIso: string } }
   /** One row of the Zeiten grid (a group's alarm time, a vehicle's Ausrückzeit; null clears it).
    *  Its own action, not a `setMeta` with the whole array: `saveAction` applies it to the list it
    *  has just re-read, so a row another device wrote since this page loaded stays. */
@@ -607,8 +608,13 @@ export const captureApi = {
 
 export type AttendanceUndo = Extract<CaptureAction, { kind: 'restoreAttendance' }>
 
-/** Expand a picker or its inverse on the fresh read. One PUT commits every part or none. */
-function captureSteps(ws: Workspace | null, action: CaptureAction): CaptureAction[] {
+/** Expand a picker or its inverse on the fresh read. One PUT commits every part or none.
+ *  `tap`: a retry – its patch was made on `tap.seen`, not on this read. */
+function captureSteps(ws: Workspace | null, action: CaptureAction, tap?: FailedTap): CaptureAction[] {
+  if (tap && action.kind === 'setMeta') {
+    const meta = (of: Workspace | null) => (of?.reportMeta as ReportMeta | undefined) ?? {}
+    action = { ...action, patch: rebasedPatch(meta(tap.seen), action.patch, meta(ws)) }
+  }
   if (action.kind === 'restoreAttendance' && action.role) return [action, { kind: 'setMeta', patch: action.role.before }]
   if (action.kind !== 'setMeta' || !action.pick) return [action]
   const { pick } = action
@@ -650,15 +656,20 @@ export class UnconfirmedSave extends Error {
   }
 }
 
+/** A tap that failed before: what the page showed then, and when it was made. */
+interface FailedTap { seen: Workspace | null; at: string }
+
 /** Apply the action to a fresh read. On a 409, check the receipt and intent again.
- *  A stale action returns the current workspace without making another write. */
+ *  A stale action returns the current workspace without making another write. A retry hands in the
+ *  `tap` it repeats: it leaves alone what somebody answered since, and a check-in or departure
+ *  keeps the time of the tap. */
 export async function saveAction(
-  token: string, incidentId: string, action: CaptureAction, pending?: UnconfirmedSave['write'],
+  token: string, incidentId: string, action: CaptureAction, pending?: UnconfirmedSave['write'], tap?: FailedTap,
 ): Promise<{ workspace: Workspace; rev: number; stale?: boolean; undo?: AttendanceUndo }> {
   const checkOp = action.kind === 'restoreAttendance' ? action.opId : pending?.opId
   const opId = pending?.opId ?? newId('qr')
   const isPick = action.kind === 'setMeta' && !!action.pick
-  let previous = pending ? pending.before : isPick ? action.pick?.retryFrom : undefined
+  let previous = pending ? pending.before : isPick && tap ? tap.seen : undefined
   let attempt = 0
   for (;;) {
     const { workspace, workspace_rev, receipt } = await captureApi.workspace(token, incidentId, checkOp)
@@ -676,7 +687,7 @@ export async function saveAction(
     }
     if (action.kind === 'restoreAttendance' && receipt !== 'current') return { ...fresh, stale: true }
     if (isStaleAction(workspace, action)) return { ...fresh, stale: true }
-    const steps = captureSteps(workspace, action)
+    const steps = captureSteps(workspace, action, tap)
     if (isPick && previous !== undefined) {
       // Re-expanding a role pick after a removal would invent a new arrival at alarm time,
       // even when the original pick was just a name change with no attendance steps.
@@ -688,8 +699,13 @@ export async function saveAction(
     }
     // the deployment's clock, like every other «Jetzt» (docs/rapport.md › Times): a phone that
     // runs 7 min fast must not stamp a departure 7 min late. Typed times ride in the action.
-    const nowIso = pending?.at ?? serverNowIso()
-    const next = steps.reduce<Workspace>((ws, step) => applyAction(ws, step, nowIso), workspace ?? {})
+    // Material keeps the time of the save: its newest line counts (lib/mittel).
+    const nowIso = pending?.at ?? (tap && action.kind === 'setAttendance' ? tap.at : serverNowIso())
+    const applied = (ws: Workspace | null, all: CaptureAction[]) => all.reduce<Workspace>((w, step) => applyAction(w, step, nowIso), ws ?? {})
+    const next = applied(workspace, steps)
+    if (tap && !isPick && answeredMeanwhile(tap.seen, applied(tap.seen, captureSteps(tap.seen, action)), workspace, next)) {
+      return { ...fresh, stale: true }
+    }
     const changed = !jsonEqual(workspace ?? {}, next)
     // A role can change without a new check-in. Its retry must still recognise the save.
     if (isPick && !changed) return fresh

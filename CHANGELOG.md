@@ -34,15 +34,22 @@ so this file – not the log – is the record of what shipped up to that point.
 
 - **Links that are already out end too.** Each existing Rapport link gets its 90 days from this update. Make a
   new link in the Rapport for a reader who needs one for longer.
+- **Three fields are gone from the statistics export** (`GET /api/stats/incidents`): `kontaktperson`,
+  `kontaktpersonTelefon` and `eigentuemer`. Check your own dashboard if it reads them. All other fields stay.
 
 ### Changed
 
 - **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the
   link; one tap makes a new one. The reader sees the people recorded at the Einsatz, no longer the whole
   Mannschaft, and not the name of the configured Kommandant. Signatures stay valid.
+- **A Rapport link no longer names somebody who was only planned.** Their shift stays in the Zeitplan as «Nur
+  geplant». Whoever came is still named, and signatures stay valid.
 - **The Erfassungs-Poster shows an Einsatz without a finished Rapport for 14 days** from its start
   (`alarms.captureOpenDays`). It stays complete on the KP tablet. An entry or a half-typed text that comes too
   late stays on the phone, with the name of its Einsatz, until somebody taps «Erledigt».
+- **A tap on the Erfassungs-Poster that failed without signal survives a reload of the page.** «Erneut
+  versuchen» sends every failed entry, not only the last one, and does not overwrite what was changed at the KP
+  tablet meanwhile.
 - **«Abmelden» leaves nothing of the last person on a shared tablet.** Only entries that still wait for the
   server stay, and the next person cannot see them. A half-typed text comes back when its author signs in
   again. «Abmelden» also ends the Verwaltung. Station plans and maps stay on the device.

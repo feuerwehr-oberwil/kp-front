@@ -5,6 +5,7 @@ import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { CaptureError, captureApi } from '../lib/captureClient'
+import { loadFailed } from '../lib/captureFailed'
 import { keptDrafts, loadDraft, saveDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
@@ -194,6 +195,62 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect((await screen.findByText(new RegExp(`^Wasser im Keller: .*${name}`))).tagName).toBe('LI')
     fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
     expect(screen.queryByText(C.lostHead)).toBeNull()
+  })
+
+  const offline = () => vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  /** the phone dropped the page in the background and loads it again */
+  const reload = () => { cleanup(); render(<CaptureApp />) }
+
+  it('a tap that failed without signal is still offered after a reload, and keeps its time', async () => {
+    render(<CaptureApp />)
+    const tap = await screen.findByRole('button', { name: `${A.ortScene} – ${name}` })
+    fireEvent.click(tap)
+    await waitFor(() => expect(workspace.attendance).toHaveProperty('p1'))
+    offline()
+    fireEvent.click(screen.getByText(name))
+    fireEvent.click(await screen.findByRole('button', { name: `${C.stateLeft} – ${name}` }))
+    await screen.findByText(C.retry)
+    const failedBy = Date.now()
+    await new Promise((done) => setTimeout(done, 30))
+    reload()
+    fireEvent.click(await screen.findByText(C.retry))
+    await waitFor(() => expect(workspace.attendance).toMatchObject({ p1: { status: 'left' } }))
+    expect(Date.parse((workspace.attendance as Record<string, { leftAt: string }>).p1.leftAt)).toBeLessThanOrEqual(failedBy)
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    reload()
+    await screen.findByText(name)
+    expect(screen.queryByText(C.retry)).toBeNull()
+  })
+
+  it('a tap that failed names itself on the list once its Einsatz has left the poster', async () => {
+    render(<CaptureApp />)
+    const tap = await screen.findByText(A.ortScene)
+    offline()
+    fireEvent.click(tap)
+    await screen.findByText(C.retry)
+    vi.mocked(captureApi.incidents).mockResolvedValue([])
+    reload()
+    expect((await screen.findByText(new RegExp(`^Wasser im Keller: .*${name}`))).tagName).toBe('LI')
+    fireEvent.click(screen.getByRole('button', { name: C.lostDone }))
+    reload()
+    await screen.findByText(C.noIncidents)
+    expect(screen.queryByText(C.lostHead)).toBeNull()
+  })
+
+  it('of several failed taps, one «Erneut versuchen» sends every one', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p1', display_name: name }, { id: 'p2', display_name: 'Graf Simon' }])
+    render(<CaptureApp />)
+    for (const [n, who] of [name, 'Graf Simon'].entries()) {
+      const tap = await screen.findByRole<HTMLButtonElement>('button', { name: `${A.ortScene} – ${who}` })
+      await waitFor(() => expect(tap.disabled).toBe(false)) // one save at a time
+      offline()
+      fireEvent.click(tap)
+      await waitFor(() => expect(loadFailed(sessionStorage, 'i1')).toHaveLength(n + 1))
+    }
+    reload()
+    fireEvent.click(await screen.findByText(C.retry))
+    await waitFor(() => expect(Object.keys(workspace.attendance ?? {}).sort()).toEqual(['p1', 'p2']))
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
   })
 
   it('a text the phone kept for an Einsatz no longer listed is shown until somebody says «Erledigt»', async () => {
