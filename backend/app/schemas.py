@@ -3288,6 +3288,8 @@ class ConfigIntegrations(BaseModel):
 
     diveraConfigured: bool = False
     traccarConfigured: bool = False
+    # KP Alarm (app/alarm_server): who comes, and an alarm by hand
+    alarmServerConfigured: bool = False
     # STT engine reachable (env stt_base_url set) — gates the player's Transkribieren button
     sttConfigured: bool = False
     # CARTO Basemaps client key. Public by design: MapLibre sends it as `?key=` on tile URLs.

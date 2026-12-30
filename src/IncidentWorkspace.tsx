@@ -286,6 +286,8 @@ interface WorkspaceProps {
   onOpenObjectVisits?: (objectId?: string | null) => void
   /** opens «Geräte» (App · overlay); undefined = a link session */
   onOpenInventory?: () => void
+  /** opens «Mannschaft alarmieren» (App · overlay); undefined = a link session */
+  onRing?: () => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays
@@ -346,7 +348,7 @@ export const IncidentWorkspace = memo(IncidentWorkspaceView)
 
 function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onRing, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, takeUndoable = false, onUndoTake, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const tabLockLost = tabLockAnswerLost || sync.lockLost
@@ -3216,7 +3218,7 @@ function IncidentWorkspaceView({
   // functions keep one identity (lib/useSteadyFns) and the pill gets only the fields it shows.
   const topBarFns = useSteadyFns({
     onTakeOverTab, startVoiceMemo, startQuickPhoto, onHistoryPress, openWeatherDetails, onShareChangeName,
-    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
+    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onRing, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
     onReactivateActive, confirmAndComplete, syncNow, logout,
     stopVoice: voice.stop,
     startPresentation: presentation.start,
@@ -3403,7 +3405,7 @@ function IncidentWorkspaceView({
         // a replay. NOT gated on `divera_id`: an alarm ATTACHED to a manual Einsatz (api/divera ·
         // attach) has answers too, and the server's `available: false` renders nothing. Nor on
         // being online: offline the block keeps the last answers it had.
-        diveraResponsesFor={getDeploymentConfig().integrations?.diveraConfigured && (isEditor || isEl)
+        diveraResponsesFor={(getDeploymentConfig().integrations?.diveraConfigured || getDeploymentConfig().integrations?.alarmServerConfigured) && (isEditor || isEl)
           && running && !replayActive && !linkScoped ? incidentMeta.id : undefined}
         // «‹ Rapport» in the head while the Rapport opened this page (pick M·8, 25.11.2026)
         onBackToRapport={rapportReturn ? () => { setRapportReturn(false); openRapport() } : undefined}

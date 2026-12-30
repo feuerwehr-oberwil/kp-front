@@ -172,6 +172,9 @@ the same rows:
   new – the alarm's Verlauf row is created once per cycle as before (see above).
 - **Swiping away (✕), take-over navigation, «Zum Trupp»** write nothing – view, not
   content. Taking over an alarm itself writes through its existing path.
+- **«Von Hand alarmiert: {title} ({n} Telefone)»** (`backend/app/api/alarm_server.py`) is the server's row for an
+  alarm by hand that rang phones, once per order. An order in the trial run writes only the audit event
+  `alarm.dispatch`.
 - **«Alarm aktualisiert»** (15.11.2026, `backend/app/alarm_update.py`) is the one row whose ✕
   IS a record: the crew decides for the whole Einsatz whether a Divera follow-up enters it. Every
   row is the server's (`sys…` id, icon `bell`, «System» in the Rapport): the arrival («Alarm

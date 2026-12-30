@@ -6,7 +6,7 @@ import type { AttendanceState } from '../types'
 describe('the «Anrückend» block, as data — yes / no and names', () => {
   it('lists who comes, and counts every answer in the head line', () => {
     const a = buildAnrueckend(FIXTURE, ROSTER, {})!
-    expect(a.counts).toEqual({ coming: 4, notComing: 2 })
+    expect(a.counts).toEqual({ coming: 4, notComing: 2, open: 0 })
     // the crew list's own order: Grad first, then the name
     expect(a.coming.map((p) => p.id)).toEqual(['p103', 'p101', 'p102'])
     // 999 is on nobody's roster: the server sent a number, never who

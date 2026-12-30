@@ -265,6 +265,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         sitePlaceholder: 'https://gemeinde.sharepoint.com/sites/feuerwehr', folderPlaceholder: 'Cartella, p. es. Piani d’intervento',
       },
       vehicles: { title: 'Localizzazione veicoli', none: 'Nessuna localizzazione', noneDetail: 'La carta non mostra veicoli.' },
+      alarmServer: { shadow: 'modalità di prova', silent: 'Nessun telefono suona.', off: 'disattivato', unreachable: 'nessuna risposta', key: 'chiave rifiutata', wrong_server: 'indirizzo sbagliato', insecure: 'non https', refused: 'nessuna risposta', rights: 'alla chiave mancano diritti', right: { read: 'leggere le risposte', names: 'vedere i nomi', dispatch: 'allarmare' } },
       plain: {
         push: { title: 'Notifiche', on: 'Push', off: 'Nessun push', onDetail: 'Gli apparecchi ricevono allarmi e avvisi.', offDetail: 'Gli apparecchi tacciono quando l’app è chiusa.' },
         print: { title: 'Stampa del rapporto', on: 'Stampante della caserma', off: 'Nessuna stampante', onDetail: 'I rapporti vanno alla stampante della caserma.', offDetail: 'I rapporti si salvano in PDF.' },
@@ -273,6 +274,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         login: { title: 'Accesso', on: 'Microsoft e PIN', off: 'Solo PIN', onDetail: 'I conti autorizzati accedono con Microsoft.', offDetail: 'Tutti accedono con il proprio PIN.' },
         speech: { title: 'Note vocali', on: 'Riconoscimento vocale', off: 'Solo audio', onDetail: 'Le note vocali diventano testo.', offDetail: 'Le note vocali restano registrazioni.' },
         basemap: { title: 'Carta di base', on: 'CARTO con chiave', off: 'CARTO senza chiave', onDetail: 'La carta passa dal proprio conto.', offDetail: 'La carta passa dall’accesso libero.' },
+        alarmServer: { title: 'Allarmare i pompieri', on: 'KP Alarm', off: 'Senza KP Alarm', onDetail: 'L’intervento mostra chi viene; si può allarmare a mano.', offDetail: 'Divera annuncia chi viene.' },
         visits: { title: 'Visite agli oggetti', on: 'Organizzatore collegato', off: 'Nessun organizzatore', onDetail: 'Un altro sistema legge le visite e scrive liste.', offDetail: 'Le visite si pianificano solo qui.' },
       },
       agents: {

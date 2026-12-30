@@ -9,7 +9,7 @@ TRUNCATE push_subscriptions, print_jobs;
 -- (hunt 24.11.2026, ops-integrations F1). The read-only SharePoint feed has its own credentials
 -- and stays.
 DELETE FROM integration_credentials WHERE name IN (
-  'healthcheck_ping_url', 'print_agent_secret', 'alarm_webhook_secret', 'divera_webhook_secret',
+  'healthcheck_ping_url', 'print_agent_secret', 'alarm_webhook_secret', 'divera_webhook_secret', 'alarm_server_key',
   'vapid_public_key', 'vapid_private_key', 'vapid_subject',
   'sharepoint_export_tenant_id', 'sharepoint_export_client_id', 'sharepoint_export_client_secret');
 -- A key made for prod must not open staging too. The dump of an older prod has no such table yet.

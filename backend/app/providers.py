@@ -6,6 +6,7 @@ inside a response model — so it serves the process-wide snapshot; every caller
 ``credentials.load(db)`` on the way in, and the scheduler refreshes it every 30 s regardless.
 """
 
+from .alarm_server import configured as alarm_server_configured
 from .credentials import get as credential
 from .schemas import ConfigIntegrations, ProviderCapability, ProviderRegistration
 
@@ -21,6 +22,7 @@ def integrations() -> ConfigIntegrations:
     return ConfigIntegrations(
         diveraConfigured=divera,
         traccarConfigured=traccar,
+        alarmServerConfigured=alarm_server_configured(),
         sttConfigured=bool(credential("stt_base_url")),
         cartoBasemapKey=credential("carto_api_key") or None,
         microsoftLoginConfigured=microsoft_login_enabled(),

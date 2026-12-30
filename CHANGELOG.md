@@ -32,6 +32,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Added
 
+- **KP Alarm can say who comes, and ring the crew by hand.** A station with its own alarm server enters its address
+  and key under Verbindungen. «Anrückend» then shows the answers of KP Alarm with the alarm groups and the one to
+  call next, and the menu gets «Mannschaft alarmieren». Off until both are set ([`docs/alarm-server.md`](docs/alarm-server.md)).
 - **The wall monitor follows the alarm.** The street and the marching order are the largest things on it. Once the
   first vehicle has left, every vehicle has a line: left, on scene, back, at the station, or not known. A close-up
   beside the route shows the houses and the hydrants around the Einsatzort.

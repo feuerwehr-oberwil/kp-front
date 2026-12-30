@@ -125,6 +125,16 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     hint: 'A Divera answer is not attendance – only «here» records somebody.',
     collapse: 'Collapse «On the way»',
     expand: 'Expand «On the way»',
+    sourceAlarm: 'KP Alarm',
+    open: (n: number) => `${n} open`,
+    hintAlarm: 'An answer is not attendance – only «here» records somebody.',
+    unreachable: 'KP Alarm does not answer. These are the answers from Divera.',
+    stale: 'KP Alarm does not answer. This is the last state.',
+    groups: 'Alarm groups · available / total',
+    groupCalled: 'alarmed',
+    groupNext: 'next',
+    groupCount: '{here} / {all}',
+    groupCountLong: '{here} of {all} available',
   },
   // Shift bands (BandGrid) — the schedule transposed: columns are named windows, not hours.
   schichten: {

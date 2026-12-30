@@ -4949,7 +4949,7 @@
           "divera"
         ],
         "summary": "Responses",
-        "description": "Who answered the Divera alarm «kommt» / «kommt nicht» — our personnel ids, nothing else.\n\nRead-only and stored: the server's own poll keeps it (divera · store_responses); this read\nnever calls Divera. Every alarm taken into the incident counts (a Nachalarm attached to it is\none more; the newer alarm's answer wins), but only alarms of the last\n:data:`~app.divera_responses.RESPONSES_MAX_AGE_SECONDS`: the answers to a dispatch that is\nhours over are not «anrückend». ``available: false`` = nothing to show (``reason: no_data``,\nor ``closed`` for an archived Einsatz), and the Anwesenheit shows nothing at all.\n\nThe record writers (an editor, or the ``el`` role, who mark attendance) — the one /api/divera\nread the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.\nThe answers never enter the workspace, an export or a Rapport, and are cleared after the\nEinsatz (divera · prune_responses). A Divera answer is not presence.",
+        "description": "Who answered the Divera alarm «kommt» / «kommt nicht» — our personnel ids, nothing else.\n\nRead-only and stored: the server's own poll keeps it (divera · store_responses); this read\nnever calls Divera. Every alarm taken into the incident counts (a Nachalarm attached to it is\none more; the newer alarm's answer wins), but only alarms of the last\n:data:`~app.divera_responses.RESPONSES_MAX_AGE_SECONDS`: the answers to a dispatch that is\nhours over are not «anrückend». ``available: false`` = nothing to show (``reason: no_data``,\nor ``closed`` for an archived Einsatz), and the Anwesenheit shows nothing at all.\n\nThe record writers (an editor, or the ``el`` role, who mark attendance) — the one /api/divera\nread the ``el`` reaches; a viewer and an Einsatz-Link session are refused. Somebody not on the Mannschaftsliste is a count.\nThe answers never enter the workspace, an export or a Rapport, and are cleared after the\nEinsatz (divera · prune_responses). A Divera answer is not presence.\n\nWith KP Alarm connected (app/alarm_server) its answers stand in the place of Divera's\n(``source: alarm_server``, with ``counts.open``, ``groups`` and ``next_group``) where it rings the\nEinsatz's own alarm. Those to an alarm by hand are added to Divera's. ``unreachable``: it did not\nanswer, so what is shown can lack its answers.",
         "operationId": "responses_api_divera_responses__incident_id__get",
         "parameters": [
           {
@@ -5325,6 +5325,191 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Archive Api Divera Pool  Divera Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarm-server": {
+      "get": {
+        "tags": [
+          "alarm-server"
+        ],
+        "summary": "State",
+        "description": "How the alarm server runs now, and the groups it can ring. Asked live: it is also the check of the\naddress and the key.",
+        "operationId": "state_api_alarm_server_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmServerState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarm-server/dispatch": {
+      "post": {
+        "tags": [
+          "alarm-server"
+        ],
+        "summary": "Dispatch",
+        "description": "Ring groups or people by hand. ⚠️ It rings real phones; a staging copy and the demo refuse.",
+        "operationId": "dispatch_api_alarm_server_dispatch_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlarmOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmOrdered"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarm-server/alarms/{alarm_id}/answers": {
+      "get": {
+        "tags": [
+          "alarm-server"
+        ],
+        "summary": "Answers",
+        "description": "Who comes to one alarm, for the page that has just sent it.",
+        "operationId": "answers_api_alarm_server_alarms__alarm_id__answers_get",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alarm Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmAnswers"
                 }
               }
             }
@@ -17476,6 +17661,73 @@
         ],
         "title": "AgentKeyOut"
       },
+      "AlarmAnswers": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlarmAnswersPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "people"
+        ],
+        "title": "AlarmAnswers"
+      },
+      "AlarmAnswersPerson": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "title": "Person Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "received": {
+            "type": "boolean",
+            "title": "Received"
+          },
+          "rang": {
+            "type": "boolean",
+            "title": "Rang"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "answer",
+          "received",
+          "rang"
+        ],
+        "title": "AlarmAnswersPerson"
+      },
       "AlarmGroup": {
         "properties": {
           "id": {
@@ -17813,6 +18065,152 @@
         "title": "AlarmMatcherDivergence",
         "description": "Documentation of the kp-front/kp-rueck matcher difference; carried so a station can copy\nthe shipped file verbatim. kp-front's matcher does not read it."
       },
+      "AlarmOrder": {
+        "properties": {
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "expected_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Expected Mode"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Address",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text",
+            "default": ""
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "group_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Group Keys"
+          },
+          "personnel_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Personnel Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_mode",
+          "title"
+        ],
+        "title": "AlarmOrder"
+      },
+      "AlarmOrdered": {
+        "properties": {
+          "alarm_id": {
+            "type": "string",
+            "title": "Alarm Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "live"
+            ],
+            "title": "Mode"
+          },
+          "phones": {
+            "type": "integer",
+            "title": "Phones"
+          },
+          "without_phone": {
+            "type": "integer",
+            "title": "Without Phone"
+          },
+          "not_on_list": {
+            "type": "integer",
+            "title": "Not On List"
+          },
+          "unlinked": {
+            "type": "integer",
+            "title": "Unlinked"
+          },
+          "repeated": {
+            "type": "boolean",
+            "title": "Repeated"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "all",
+              "partial",
+              "none"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarm_id",
+          "mode",
+          "phones",
+          "without_phone",
+          "not_on_list",
+          "unlinked",
+          "repeated",
+          "outcome"
+        ],
+        "title": "AlarmOrdered"
+      },
       "AlarmOut": {
         "properties": {
           "incident_id": {
@@ -17831,6 +18229,79 @@
           "created"
         ],
         "title": "AlarmOut"
+      },
+      "AlarmServerState": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "shadow",
+                  "live"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreachable",
+                  "key",
+                  "wrong_server",
+                  "insecure",
+                  "refused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "missing_rights": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "names",
+                    "dispatch"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Rights"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configured"
+        ],
+        "title": "AlarmServerState"
       },
       "AlarmUpdateAccept": {
         "properties": {
@@ -19545,6 +20016,11 @@
             "title": "Traccarconfigured",
             "default": false
           },
+          "alarmServerConfigured": {
+            "type": "boolean",
+            "title": "Alarmserverconfigured",
+            "default": false
+          },
           "sttConfigured": {
             "type": "boolean",
             "title": "Sttconfigured",
@@ -19639,6 +20115,27 @@
         ],
         "title": "ConfigValidationResult",
         "description": "What ``POST /api/config/validate`` answers: everything a PUT would say, without writing.\n\nThe dry-run an agent needs and only a workstation had (``admin_config validate`` / ``diff``).\n``valid`` is about the SCHEMA; the other fields are about the consequences — the sections a\nwrite would empty (which `?force=true` is the answer to), the sections it would change, and\nthe ``version`` to send back as ``If-Match`` so the follow-up PUT is not a blind one."
+      },
+      "Counts": {
+        "properties": {
+          "coming": {
+            "type": "integer",
+            "title": "Coming",
+            "default": 0
+          },
+          "not_coming": {
+            "type": "integer",
+            "title": "Not Coming",
+            "default": 0
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "Counts"
       },
       "CredentialAuditEntry": {
         "properties": {
@@ -21430,6 +21927,67 @@
         ],
         "title": "GeorefPair",
         "description": "One landmark seen on both surfaces. `kind` records how it came to be ('gesetzt' = newly\nplaced, 'korrigiert' = an existing reference re-tapped, 'auto' = derived from an accepted\nautomatic alignment suggestion); it carries no weight in the fit."
+      },
+      "Group": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "alarm"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People",
+            "default": 0
+          },
+          "phones": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phones"
+          },
+          "without_phone": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Without Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "Group"
       },
       "HTTPValidationError": {
         "properties": {

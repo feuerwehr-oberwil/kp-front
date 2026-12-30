@@ -27,7 +27,7 @@ import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
 import { getInstallPlatform } from '../../lib/installPrompt'
 import { appConfig } from '../../config/appConfig'
-import { shortAddress } from '../../lib/deploymentConfig'
+import { getDeploymentConfig, shortAddress } from '../../lib/deploymentConfig'
 import { runningOthers } from '../../lib/switcherLists'
 import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
@@ -95,7 +95,7 @@ function InventoryRow({ onOpen }: { onOpen: () => void }) {
 
 export function AppMenuRows({
   activeId, closed = false, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
-  onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
+  onObjectVisits, onInventory, onRing, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
@@ -125,6 +125,9 @@ export function AppMenuRows({
   /** «Geräte» — absent for an Einsatz-Link session; the row draws itself only where the station has
    *  tool lists (lib/inventory) */
   onInventory?: () => void
+  /** «Mannschaft alarmieren» (components/ring) — absent for an Einsatz-Link session; the row draws
+   *  itself only for editors of a station with an alarm server */
+  onRing?: () => void
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
    *  «Auf diesem Gerät». */
@@ -258,6 +261,7 @@ export function AppMenuRows({
             </button>
           )}
           {isEditor && onCreate && <button type="button" className="ip-menu-act" onClick={onCreate}><Icon id="plus" /><ActLabel>{ci.titleNew}</ActLabel></button>}
+          {isEditor && onRing && getDeploymentConfig().integrations?.alarmServerConfigured && <button type="button" className="ip-menu-act" onClick={onRing}><Icon id="bell" /><ActLabel>{cp.ring}</ActLabel></button>}
         </div>
       )}
       {/* «App»: device + installation, not an Einsatz. It always has rows — Hilfe is
