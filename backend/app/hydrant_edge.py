@@ -30,7 +30,7 @@ import httpx
 import numpy as np
 
 from . import storage
-from .geo_util import M_PER_DEG_EQUATOR, M_PER_DEG_LAT
+from .geo_util import M_PER_DEG_EQUATOR, M_PER_DEG_LAT, haversine_m
 from .models import DeploymentConfig, ReferenceDataset
 from .underground import (
     MAX_REGION_M,
@@ -100,6 +100,23 @@ def _points(keys: list[str]) -> list[Point]:
                 if len(p) >= 2 and all(isinstance(v, int | float) and math.isfinite(v) for v in p[:2]):
                     out.append((float(p[0]), float(p[1])))
     return out
+
+
+_near_points: tuple[tuple[str, ...], list[Point]] | None = None
+
+
+async def near(db: AsyncSession, place: Point, radius_m: float) -> list[Point]:
+    """The hydrants around a place, for the wall monitor's close-up. The points stay in memory until the
+    station loads another file. A layer that cannot be read is no hydrants, never a wall without its alarm."""
+    global _near_points
+    keys = tuple(row.storage_key for row in await _hydrant_datasets(db) if row.storage_key)
+    if _near_points is None or _near_points[0] != keys:
+        try:
+            _near_points = (keys, await asyncio.to_thread(_points, list(keys)))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Hydrants for the monitor failed: %s", type(e).__name__)
+            return []
+    return [p for p in _near_points[1] if haversine_m(p[1], p[0], place[1], place[0]) <= radius_m]
 
 
 def _grow(mask: np.ndarray, cells: float) -> np.ndarray:

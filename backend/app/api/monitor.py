@@ -23,12 +23,12 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_path, forecast, routing
+from .. import alarm_path, forecast, hydrant_edge, routing, wall_fleet
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
 from ..models import Incident
-from ..schemas import MonitorConfig, MonitorGroup
+from ..schemas import FleetVehicle, MonitorConfig, MonitorGroup
 from ..wall import Answers, Categories, MonitorEvent, MonitorFeed, MonitorNews, Ready, WaitingAlarm, WallSource, source
 from .config import stored_document
 from .incident_link import enrolled_terminal, open_incident_rows
@@ -37,6 +37,8 @@ router = APIRouter(prefix="/monitor", tags=["monitor"])
 
 #: Without a list of its own a station sees at most this many categories.
 CATEGORIES_SHOWN = 8
+#: The close-up of the Einsatzort shows about this much around it.
+HYDRANTS_WITHIN_M = 250.0
 
 
 class MonitorCategory(BaseModel):
@@ -61,6 +63,10 @@ class MonitorAlarm(BaseModel):
     #: how many of those coming belong to each category; one person counts in each of theirs
     categories: list[MonitorCategory]
     route: routing.MonitorRoute | None
+    #: the station's own vehicles; empty while the alarm waits to be opened
+    vehicles: list[wall_fleet.MonitorVehicle]
+    #: [lng, lat] of those around the Einsatzort. None says how near or usable one is.
+    hydrants: list[routing.LngLat]
 
 
 class MonitorReadyGroup(BaseModel):
@@ -125,14 +131,17 @@ def count_ready(ready: Ready | None, chosen: list[MonitorGroup]) -> MonitorReady
     )
 
 
-def _alarm(
+async def _alarm(
+    db: AsyncSession,
     row: Incident | WaitingAlarm,
     at: datetime.datetime,
     answers: Answers | None,
     known: Categories | None,
     config: MonitorConfig,
+    fleet: list[FleetVehicle],
 ) -> MonitorAlarm:
     lat, lng = (float(row.lat), float(row.lng)) if row.lat is not None and row.lng is not None else (None, None)
+    place = (lng, lat) if lng is not None and lat is not None else None
     return MonitorAlarm(
         id=row.id,
         title=row.title,
@@ -145,20 +154,33 @@ def _alarm(
         coming=answers.coming if answers else None,
         not_coming=answers.not_coming if answers else None,
         categories=count_categories(answers, known, config.categories),
-        route=routing.route(config.station, (lng, lat) if lng is not None and lat is not None else None, row.address),
+        route=routing.route(config.station, place, row.address),
+        vehicles=wall_fleet.vehicles(row.map_workspace_json, fleet, wall_fleet.at_station(config.station, fleet))
+        if isinstance(row, Incident)
+        else [],
+        hydrants=await hydrant_edge.near(db, place, HYDRANTS_WITHIN_M) if place else [],
     )
 
 
 async def _alarms(
-    db: AsyncSession, wall: WallSource | None, config: MonitorConfig, now: datetime.datetime
+    db: AsyncSession,
+    wall: WallSource | None,
+    config: MonitorConfig,
+    fleet: list[FleetVehicle],
+    now: datetime.datetime,
 ) -> list[MonitorAlarm]:
     """Everything that runs or waits: a real alarm before an Übung, then the newest first."""
     known = wall.categories() if wall else None
     out = [
-        _alarm(inc, inc.started_at, await wall.answers(db, inc.id, now) if wall else None, known, config)
+        await _alarm(
+            db, inc, inc.started_at, await wall.answers(db, inc.id, now) if wall else None, known, config, fleet
+        )
         for inc in await open_incident_rows(db)
     ]
-    out += [_alarm(w, w.alarmed_at, w.answers, known, config) for w in (await wall.waiting(db, now) if wall else [])]
+    out += [
+        await _alarm(db, w, w.alarmed_at, w.answers, known, config, fleet)
+        for w in (await wall.waiting(db, now) if wall else [])
+    ]
     return sorted(out, key=lambda a: (a.is_exercise, -a.alarmed_at.timestamp()))
 
 
@@ -170,16 +192,17 @@ async def monitor(request: Request, response: Response, db: AsyncSession = Depen
     await load_credentials(db)
     now = datetime.datetime.now(datetime.UTC)
     wall = source()
-    config = (await stored_document(db))[0].monitor
+    document = (await stored_document(db))[0]
+    config = document.monitor
     events, news = wall.board(now) if wall else ([], [])
     return MonitorOut(
-        alarms=await _alarms(db, wall, config, now),
+        alarms=await _alarms(db, wall, config, document.fleet.vehicles, now),
         events=events,
         news=news,
         feed=await wall.feed(db, now) if wall else None,
         ready=count_ready(await wall.ready(db), config.groups) if wall and config.groups else None,
         embed=config.embed,
-        weather=forecast.forecast(config.station) if config.weather and not config.embed else None,
+        weather=forecast.forecast(config.station) if config.weather else None,
         alarm_path=alarm_path.state(),
         map_key=credential("carto_api_key") or None,
     )

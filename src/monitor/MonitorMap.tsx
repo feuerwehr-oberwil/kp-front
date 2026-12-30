@@ -10,12 +10,14 @@ import { appConfig } from '../config/appConfig'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, MAP_GLYPHS, labelLayers } from '../lib/basemapLabels'
 import { cartoRasterTiles } from '../lib/carto'
 import { mapLocale } from '../lib/mapLocale'
-import { routeBounds, type MonitorRoute } from '../lib/monitor'
+import { routeBounds, type MonitorAlarm, type MonitorRoute } from '../lib/monitor'
 import s from './Monitor.module.css'
 
 // ⚠️ Not on a half: tiles of 256 px change their level there, and at 16.5 MapLibre asked for one
 // level and drew the other, which left a blank strip.
 const ZOOM = 16.7
+/** The street of the Einsatzort with the houses and hydrants around it. */
+const CLOSE_ZOOM = 17.3
 
 /** Street names for somebody who stands across the room. */
 const NAMES = labelLayers('names', 'names', true, 2.4)
@@ -44,22 +46,56 @@ const FREE_STYLE: StyleSpecification = {
   layers: [{ id: 'base', type: 'raster', source: 'base', paint: { 'raster-brightness-min': 0.52, 'raster-brightness-max': 0.07 } }],
 }
 
+/** The height of a pin above its place (Monitor.module.css · .pin), with a little air. */
+const pinRoom = () => Math.max(44, window.innerWidth * 0.036) * 1.25 + 12
+
+function Pin({ lng, lat, n }: { lng: number; lat: number; n?: string }) {
+  return (
+    <Marker longitude={lng} latitude={lat} anchor="bottom">
+      <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
+        <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" />
+        {n === undefined ? <circle cx="24" cy="23.5" r="8" /> : <text x="24" y="31.5" fontSize="23" textLength={n.length > 2 ? 36 : undefined} lengthAdjust="spacingAndGlyphs">{n}</text>}
+      </svg>
+    </Marker>
+  )
+}
+
+/** All open Einsätze at once, each with the number of its row. A new one frames the map again. */
+export function PlacesMap({ places, mapKey }: { places: { n: number; lng: number; lat: number }[]; mapKey: string | null }) {
+  const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
+  // two alarms for one address share a pin, which has both numbers
+  const pins = new globalThis.Map<string, { lng: number; lat: number; n: string }>()
+  for (const { n, lng, lat } of places) pins.set(`${lng} ${lat}`, { lng, lat, n: [pins.get(`${lng} ${lat}`)?.n, n].filter(Boolean).join('·') })
+  const points = places.map((p): [number, number] => [p.lng, p.lat])
+  return (
+    <Map key={points.join(' ')} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
+      mapStyle={style} style={{ position: 'absolute', inset: 0 }}
+      initialViewState={{ bounds: routeBounds(points, points[0]), fitBoundsOptions: { padding: { top: pinRoom(), bottom: 40, left: 60, right: 60 }, maxZoom: ZOOM } }}>
+      <QuietAttributionControl />
+      {[...pins.values()].map((p) => <Pin key={p.n} {...p} />)}
+    </Map>
+  )
+}
+
 const ROUND = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
 
-export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
+export default function MonitorMap({ lng, lat, route, mapKey, hydrants, half = false }: {
   lng: number; lat: number; route: MonitorRoute | null; mapKey: string | null
+  /** the close-up: the place and these hydrants instead of the whole way */
+  hydrants?: MonitorAlarm['hydrants']
   /** two alarms share the screen: less room around the way */
   half?: boolean
 }) {
   const style = useMemo(() => (mapKey ? kpStyle(mapKey) : FREE_STYLE), [mapKey])
   // the names stay readable on top of the route
   const under = mapKey ? NAMES[0].id : undefined
-  // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way.
-  const view = route
-    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? 60 : 90, maxZoom: ZOOM } }
-    : { longitude: lng, latitude: lat, zoom: ZOOM }
+  // The route comes a poll after the alarm. A new `key` frames the map again: place alone, then the way, or a
+  // corrected place.
+  const view = route && !hydrants
+    ? { bounds: routeBounds(route.line, [lng, lat]), fitBoundsOptions: { padding: half ? { top: pinRoom(), bottom: 50, left: 60, right: 60 } : { top: Math.max(130, pinRoom()), bottom: 80, left: 80, right: 80 }, maxZoom: ZOOM } }
+    : { longitude: lng, latitude: lat, zoom: hydrants ? CLOSE_ZOOM : ZOOM }
   return (
-    <Map key={route ? 'route' : 'place'} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
+    <Map key={`${route ? 'route' : 'place'} ${lng} ${lat}`} locale={mapLocale()} interactive={false} refreshExpiredTiles={false} attributionControl={false}
       mapStyle={style} initialViewState={view} style={{ position: 'absolute', inset: 0 }}>
       <QuietAttributionControl />
       {route && (
@@ -73,11 +109,8 @@ export default function MonitorMap({ lng, lat, route, mapKey, half = false }: {
           </Marker>
         </>
       )}
-      <Marker longitude={lng} latitude={lat} anchor="bottom">
-        <svg className={s.pin} viewBox="0 0 48 60" aria-hidden="true">
-          <path d="M24 58C24 58 45 36.5 45 23.5A21 21 0 0 0 3 23.5C3 36.5 24 58 24 58Z" /><circle cx="24" cy="23.5" r="8" />
-        </svg>
-      </Marker>
+      {hydrants?.map(([x, y]) => <Marker key={`${x} ${y}`} longitude={x} latitude={y} anchor="center"><span className={s.hydrant}>H</span></Marker>)}
+      <Pin lng={lng} lat={lat} />
     </Map>
   )
 }
