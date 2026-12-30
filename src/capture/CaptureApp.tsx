@@ -32,7 +32,7 @@ import type { PartnerContact, ReportMeta } from '../lib/workspace'
 import { Combo } from '../components/Combo'
 import { DateTimeField } from '../components/TimeField'
 import { fahrzeugRows, gruppenRows } from '../lib/alarmzeiten'
-import { serverNow } from '../lib/serverClock'
+import { serverNow, serverNowIso } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
@@ -45,6 +45,8 @@ import {
   clearDraft, keptDrafts, loadDraft, loadLost, makeDebouncedFlush, noteTitle, saveDraft, saveLost, serverSkewMinutes, titleOf,
   type DebouncedFlush, type LostEntry,
 } from '../lib/captureDraft'
+import { afterOwnSave, failedIncidents, loadFailed, saveFailed, stillOpen, type FailedSave } from '../lib/captureFailed'
+import { newId } from '../lib/ids'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { useMediaQuery } from '../lib/useIsPhone'
@@ -70,11 +72,6 @@ type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
 const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
 /** the draft of an Organisation that was typed but not added yet */
 const PARTNER_FIELD = 'partner'
-type FailedSave = {
-  action: CaptureAction
-  reason: 'offline' | 'error'
-  pending?: UnconfirmedSave['write']
-}
 
 /** The tablet's «Zeiten» step asks for Einsatzende. Alarm and turnout times are separate. */
 const STEP_TARGET = {
@@ -113,6 +110,10 @@ const loadError = (e: unknown): LoadError => {
     : { message: c.loadFailedOffline, refused: false }
 }
 
+/** Failed taps in words, for the crew to add at the tablet. */
+const lostLines = async (taps: Pick<FailedSave, 'action' | 'seen' | 'answered'>[]): Promise<string[]> =>
+  [...new Set((await Promise.all(taps.filter((f) => !f.answered).map((f) => unsentLines(f.seen, f.action)))).flat())]
+
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
  *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
 function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLost, onGone, onBack }: {
@@ -132,9 +133,18 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
 }) {
   const C = appConfig.copy.capture
   const [busy, setBusy] = useState(false)
-  // An unrelated save must not dismiss an unconfirmed write. Until its receipt is
-  // checked, this open page holds the only copy of the inverse and the original steps.
-  const [failures, setFailures] = useState<FailedSave[]>([])
+  // Every tap that did not reach the server, oldest first, until «Erneut versuchen» sent it. This
+  // phone holds the only copy, so the list survives a reload (lib/captureFailed); `kept` is the
+  // same list for the async paths, which outlive a render.
+  const [failures, setFailures] = useState(() => loadFailed(sessionStorage, incident.id))
+  const kept = useRef(failures)
+  const keep = (change: (old: FailedSave[]) => FailedSave[]) => {
+    // a save that ends after the form was left adds to what is stored, not to its own old list
+    const next = change(left.current ? loadFailed(sessionStorage, incident.id) : kept.current)
+    kept.current = next
+    saveFailed(sessionStorage, incident.id, next)
+    setFailures(next)
+  }
   const failed = failures[0]
   // …nor a text that did not reach the server: a tap that failed shows on its row, but the text
   // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
@@ -154,7 +164,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     if (!isBeyondPoster(cause)) return false
     setGone(true)
     onGone()
-    for (const a of [...failures.map((f) => f.action), ...(action ? [action] : [])]) void unsentLines(ws, a).then(addLost)
+    const taps = [...kept.current, ...(action ? [{ action, seen: ws }] : [])]
+    kept.current = []
+    // the stored taps go only once their words are on the notice
+    void lostLines(taps).then((lines) => { addLost(lines); saveFailed(sessionStorage, incident.id, []) })
     return true
   }
   // Keep the dock on short landscape screens and leave space for the form beside the rail.
@@ -300,8 +313,13 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
    *  the poster bundle keeps its lazy split. */
   const normalizedMetaPatch = async (patch: Partial<ReportMeta>): Promise<Partial<ReportMeta>> => {
     const { normalizeReportMeta } = await import('../lib/report')
-    return normalizeReportMeta(patch, rm ?? {}, { mittelCount: mittelLineCount(mittel) })
+    const now = latest.current
+    return normalizeReportMeta(patch, (now?.reportMeta as ReportMeta | undefined) ?? {},
+      { mittelCount: mittelLineCount((now?.mittel as MittelEntry[] | undefined) ?? []) })
   }
+  /** the record as last read – several retries run within one render */
+  const latest = useRef(ws)
+  const took = (workspace: Workspace) => { latest.current = workspace; setWs(workspace) }
 
   /** the form has been left – a save still running (a text field, an «Rückgängig» tapped on the list
    *  or in the next Einsatz) writes to its own Einsatz, but its banner is gone */
@@ -314,23 +332,23 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     if (left.current) toast(reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail', kind: 'capture-left' })
     return reason
   }
-  /** Ordinary failures keep the last retry. Resolve uncertain writes individually. */
+  /** Keep a failed tap for «Erneut versuchen». A newer tap on the same thing replaces an older one. */
   const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
     const cause = error instanceof UnconfirmedSave ? error.cause : error
     const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
-    // A failed first read has no attempted PUT. Keep the workspace the operator saw
-    // so Retry still detects a removal or a new role assignment on the tablet.
-    if (!retry && !pending && action.kind === 'setMeta' && action.pick) {
-      action = { ...action, pick: { ...action.pick, retryFrom: ws } }
+    const reason = failureReason(cause)
+    if (retry) {
+      keep((old) => old.map((f) => f.id === retry.id ? { ...f, pending, reason } : f))
+      return
     }
-    const item: FailedSave = { action, pending, reason: failureReason(cause) }
-    setFailures((old) => {
-      if (retry) return old.map((f) => f === retry ? item : f)
-      return [...old.filter((f) => f.pending), item]
-    })
+    const at = pending?.at ?? serverNowIso()
+    keep((old) => [...stillOpen(old, ws, action, at), { id: newId('tap'), action, reason, seen: ws, at, pending }])
   }
-  const acknowledge = (retry?: FailedSave) => {
-    setFailures((old) => old.length ? old.filter((f) => retry ? f !== retry : !!f.pending) : old)
+  /** `action` is on the server: it answers what it answers, and every other failed tap stays. */
+  const acknowledge = (action: CaptureAction, undo?: AttendanceUndo, retry?: FailedSave) => {
+    if (!kept.current.length) return
+    const at = serverNowIso()
+    keep((old) => (retry ? old.filter((f) => f.id !== retry.id) : stillOpen(old, ws, action, at)).map((f) => afterOwnSave(f, action, retry ? retry.seen : ws, at, undo)))
   }
 
   const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
@@ -338,23 +356,40 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     setBusy(true)
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending)
-      setWs(workspace)
-      acknowledge(retry)
+      const { workspace, stale, skipped, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending, retry)
+      took(workspace)
       if (stale) {
+        if (retry) keep((old) => old.filter((f) => f.id !== retry.id))
         if (action.kind === 'restoreAttendance') setUndo(null)
-        toast(C.attendanceChanged, { icon: 'warn', tone: 'fail' })
+        const text = retry && !('personId' in action) && !('pick' in action)
+          ? fillTemplate(C.entryChanged, { entry: (await unsentLines(retry.seen, action)).join(' · ') }) : C.attendanceChanged
+        toast(text, { icon: 'warn', tone: 'fail' })
         return null
       }
+      if (skipped) {
+        keep((old) => old.filter((f) => f.id !== retry?.id))
+        return workspace
+      }
+      acknowledge(send, inverse, retry)
       if (action.kind === 'restoreAttendance') setUndo(null)
       else if (inverse) setUndo(inverse)
       return workspace
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
       if (e instanceof UnconfirmedSave && !retry?.pending) setUndo(null)
-      if (!noteGone(e, action)) rememberFailure(action, e, retry)
+      if (!noteGone(e, retry ? undefined : action)) rememberFailure(action, e, retry)
       return null
     } finally { setBusy(false) }
+  }
+  /** «Erneut versuchen»: every failed tap in the order it was made, then the typed texts. Without
+   *  a connection the first one is enough to know. */
+  const retryAll = async () => {
+    for (const { id } of kept.current) {
+      const f = kept.current.find((k) => k.id === id) // as the retries before it left it
+      if (f) await run(f.action, f)
+      if (kept.current.find((k) => k.id === id)?.reason === 'offline') return
+    }
+    if (textFailed) await sendTyped()
   }
 
   // memoized because the roster filter below depends on it: the `?? {}` fallback mints a fresh
@@ -427,9 +462,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     setMetaWrites((n) => n + 1)
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
-      const { workspace } = await saveAction(token, incident.id, { kind: 'setMeta', patch: await normalizedMetaPatch(patch) })
-      setWs(workspace)
-      acknowledge()
+      const action = { kind: 'setMeta' as const, patch: await normalizedMetaPatch(patch) }
+      const { workspace } = await saveAction(token, incident.id, action)
+      took(workspace)
+      acknowledge(action)
       return true
     } catch (e) {
       failed(e)
@@ -580,8 +616,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     const prev = currentLineFor(mittel, { ...probe })?.menge ?? 0
     try {
       const { workspace } = await saveAction(token, incident.id, { ...base, menge })
-      setWs(workspace)
-      acknowledge()
+      took(workspace)
+      acknowledge({ ...base, menge })
       setMatPending((p) => {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
         const rest = { ...p }; delete rest[key]; return rest
@@ -834,8 +870,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
           <Icon id="warn" />
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
           <button type="button" className="form-warn-act" disabled={busy || (!failed && metaWrites > 0)} onClick={() => {
-            if (failed) void run(failed.action, failed)
-            else void sendTyped()
+            void retryAll()
           }}>{C.retry}</button>
         </div>
       )}
@@ -992,11 +1027,11 @@ export default function CaptureApp() {
   // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
   /** entries the server did not take because their Einsatz left the poster – shown until «Erledigt» */
   const [lost, setLostState] = useState(() => loadLost(sessionStorage))
-  const setLost = (change: (old: LostEntry[]) => LostEntry[]) => setLostState((old) => {
+  const setLost = useCallback((change: (old: LostEntry[]) => LostEntry[]) => setLostState((old) => {
     const next = change(old)
     saveLost(sessionStorage, next)
     return next
-  })
+  }), [])
   /** Einsätze that left the poster since the list was read: their kept texts show under the list */
   const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set())
   const [skewMin, setSkewMin] = useState<number | null>(null)
@@ -1005,6 +1040,15 @@ export default function CaptureApp() {
   const listReadVisible = useRef(false)
   /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
+  /** The failed taps of an Einsatz that left the poster can no longer be sent: name them under the list. */
+  const nameStranded = useCallback(async (list: IncidentMeta[]) => {
+    for (const id of failedIncidents(sessionStorage).filter((f) => !list.some((i) => i.id === f))) {
+      const title = titleOf(sessionStorage, id) ?? ''
+      const lines = await lostLines(loadFailed(sessionStorage, id))
+      setLost((old) => [...old, ...lines.filter((text) => !old.some((l) => l.incidentId === id && l.text === text)).map((text) => ({ incidentId: id, title, text }))])
+      saveFailed(sessionStorage, id, [])
+    }
+  }, [setLost])
   const load = useCallback(async () => {
     if (!token) { setError({ message: appConfig.copy.capture.invalid, refused: true }); return }
     try {
@@ -1023,10 +1067,11 @@ export default function CaptureApp() {
       setCheckedAt(listAt)
       setRoster(people)
       setError(null)
+      void nameStranded(list)
     } catch (e) {
       setError(loadError(e))
     }
-  }, [token])
+  }, [token, nameStranded])
   useEffect(() => { void load() }, [load])
 
   // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
@@ -1049,11 +1094,12 @@ export default function CaptureApp() {
       setIncidents(list)
       setCheckedAt(new Date())
       goodReads.current++
+      void nameStranded(list)
     })()
     listRead.current = read
     read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
     return read
-  }, [token])
+  }, [token, nameStranded])
   const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
   // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
   // a poll reads (the guard drops the tap's own round) stays busy until that read is back.

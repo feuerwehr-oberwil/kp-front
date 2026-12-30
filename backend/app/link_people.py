@@ -4,9 +4,11 @@ The view link goes outside the station, and the whole crew list is not part of a
 places hold it: ``GET /api/personnel``, and the roster each signature froze inside the workspace
 (``reportSignatures[].roster``). Both are cut here, for every answer a view link reads.
 
-A person has a record when the workspace names them by id anywhere – Anwesenheit, a Trupp, the
-Zeitplan, a function in the Rapport, a signature. Read from the whole blob rather than from a list
-of keys: a new surface that names somebody then shows the name instead of an unknown id.
+A person has a record when the workspace names them by id anywhere – Anwesenheit, a Trupp, a
+function in the Rapport, a signature. Read from the whole blob rather than from a list of keys: a
+new surface that names somebody then shows the name instead of an unknown id. The Zeitplan is the
+exception: it says who was PLANNED, and somebody who never came is not named. The shift itself
+stays; the app shows it without a name.
 
 ⚠️ What was cut is part of what was SIGNED: the Personal sheet lists the crew with the absent ones,
 and the signature is a SHA-256 over it (report/signed_part). The stored signature is never touched.
@@ -50,8 +52,11 @@ def _with_rosters(workspace: dict[str, Any], keep: set[str] | None) -> dict[str,
 
 
 def recorded_ids(workspace: dict[str, Any] | None) -> set[str]:
-    """Every id the Einsatz's own record names (and every other string in it: compare, don't list)."""
-    return set(_strings(_with_rosters(workspace, None))) if isinstance(workspace, dict) else set()
+    """Every id the Einsatz's own record names (and every other string in it: compare, don't list).
+    A shift alone is no record (module docstring)."""
+    if not isinstance(workspace, dict):
+        return set()
+    return set(_strings({k: v for k, v in _with_rosters(workspace, None).items() if k != "shifts"}))
 
 
 def for_reader(workspace: dict[str, Any] | None) -> dict[str, Any] | None:

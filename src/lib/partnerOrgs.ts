@@ -12,7 +12,7 @@ import type { PartnerContact } from './workspace'
 
 /** One organisation, however it was spelled: trimmed and case-folded. «Polizei», «polizei » and
  *  « POLIZEI» are one organisation, and one organisation gets one row. */
-const key = (o?: string): string => (o ?? '').trim().toLowerCase()
+export const orgKey = (o?: string): string => (o ?? '').trim().toLowerCase()
 
 /** The station's own organisations that are NOT on this incident yet — what the add picker
  *  offers without typing. Whatever is already recorded has its own row above it, and offering
@@ -20,7 +20,7 @@ const key = (o?: string): string => (o ?? '').trim().toLowerCase()
 export function unlistedPartnerOrgs(
   presets: readonly string[], partners: readonly PartnerContact[],
 ): string[] {
-  return presets.filter((o) => !partners.some((p) => key(p.org) === key(o)))
+  return presets.filter((o) => !partners.some((p) => orgKey(p.org) === orgKey(o)))
 }
 
 /**
@@ -39,7 +39,7 @@ export function addPartnerOrg(
 ): PartnerContact[] | null {
   const org = typed.trim()
   if (!org) return null
-  if (partners.some((p) => key(p.org) === key(org))) return null
+  if (partners.some((p) => orgKey(p.org) === orgKey(org))) return null
   return [...partners, { org }]
 }
 
@@ -80,9 +80,9 @@ export function partnerOrgsFromLage(
   const map = appConfig.symbols.partnerOrgSymbols
   const onMap = new Set<string>()
   for (const p of placed) {
-    for (const alias of (p.symbol && map[p.symbol]) || []) onMap.add(key(alias))
+    for (const alias of (p.symbol && map[p.symbol]) || []) onMap.add(orgKey(alias))
   }
-  return presets.filter((o) => onMap.has(key(o)))
+  return presets.filter((o) => onMap.has(orgKey(o)))
 }
 
 /** What is left to offer: the organisations the Kroki shows that the sheet does not record yet.

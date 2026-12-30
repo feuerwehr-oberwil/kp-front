@@ -202,7 +202,8 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   its events) and no Divera ids on the roster (`is_link_session`). The Traccar host and the
   upstream error text reach the deployment admin only; `/traccar/trails?minutes=` stops at 240.
 - **A Rapport view link reads only the people with a record at the Einsatz** (`app/link_people`):
-  Anwesenheit, Trupps, Rapport roles, a signature. The roster, the workspace and the
+  Anwesenheit, Trupps, Rapport roles, a signature. Somebody who was only planned in the Zeitplan is
+  not named: the shift stays, and the app shows it as «Nur geplant». The roster, the workspace and the
   roster inside a signature are cut the same way; the alarm, terminal and Trupps links keep the
   active roster. The configured Kommandant's name is left out too. The signatures still show as valid ([`rapport.md`](rapport.md)).
 - **A Rapport view link ends after 90 days** (`auth/incident_link · VIEW_LINK_TTL`), counted from

@@ -54,6 +54,8 @@ WS = {
         "ausgeruecktAt": "2026-03-01T14:03:00Z",
         "einsatzleiter": "Maj Muster",
         "kontaktperson": "Frau Beispiel",
+        "kontaktpersonTelefon": "061 555 01 02",
+        "eigentuemer": "Herr Eigner",
         "summary": "Öl gebunden.",
         "partnerContacts": [{"org": "Polizei", "name": "Wm Graf"}],
     },
@@ -106,6 +108,9 @@ async def test_stats_record_shape(client, stats_secret, db_session):
     assert rec["endedAt"] == "2026-03-01T16:45:00Z"
     assert rec["rapport"] == "open"
     assert rec["partner"] == [{"org": "Polizei", "name": "Wm Graf"}]
+    # the people an Einsatz happened to are nobody's statistics
+    assert not {"kontaktperson", "kontaktpersonTelefon", "eigentuemer"} & rec.keys()
+    assert not [x for x in ("Frau Beispiel", "061 555 01 02", "Herr Eigner") if x in r.text]
     # derived attendance, alphabetical, von–bis carried through
     assert [a["name"] for a in rec["attendance"]] == ["Huber Beat", "Meier Anna"]
     assert rec["attendance"][1]["bis"] == "2026-03-01T16:30:00Z"

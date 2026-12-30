@@ -283,13 +283,12 @@ def _record(inc: Incident, alarm_ref: str | None = None) -> dict:
         "confirmed_at": _iso(inc.editor_opened_at),
         "rapport": _rapport_state(inc.report_done_at, inc.updated_at),
         "report_done_at": _iso(inc.report_done_at),
-        # reportMeta slices (ISO strings maintained by the app; passed through verbatim)
+        # reportMeta slices (ISO strings maintained by the app; passed through verbatim).
+        # People from outside (contact person, phone, Eigentümer) stay out: statistics need none.
         "alarmiertAt": _alarmiert_at(inc, rm),
         "ausgeruecktAt": _ausgerueckt_at(rm),
         "endedAt": rm.get("endedAt"),
         "einsatzleiter": rm.get("einsatzleiter"),
-        "kontaktperson": rm.get("kontaktperson"),
-        "kontaktpersonTelefon": rm.get("kontaktpersonTelefon"),
         "summary": rm.get("summary"),
         "partner": [
             {"org": p.get("org"), "name": p.get("name")}
@@ -299,7 +298,6 @@ def _record(inc: Incident, alarm_ref: str | None = None) -> dict:
         # Phase-3 fields (Gruppen/Fahrzeuge grids, G4) pass through once the app writes them
         "gruppen": rm.get("gruppen") or [],
         "fahrzeuge": rm.get("fahrzeuge") or [],
-        "eigentuemer": rm.get("eigentuemer"),
         "gerettete": rm.get("gerettete"),
         "rueckmeldungElz": rm.get("rueckmeldungElz"),
         "attendance": _attendance(ws.get("attendance")),

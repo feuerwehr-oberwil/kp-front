@@ -249,6 +249,8 @@ export const anwesenheitCopy = {
     summary: '{planned} eingeplant · {present} jetzt da',
     summaryEmpty: 'Noch nichts geplant',
     add: 'Schicht',
+    // the row of somebody a link reader does not get by name
+    plannedOnly: 'Nur geplant',
     from: 'von',
     to: 'bis',
     remove: 'Schicht löschen',

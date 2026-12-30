@@ -430,6 +430,27 @@ describe('a viewer reads the Zeitplan and the Zeiten', () => {
     expect(screen.getByRole('button', { name: A.viewBands })).toBeTruthy()
   })
 
+  it('keeps the shift of somebody a link reader does not get by name, and only there', () => {
+    const shift = (id: string, personId: string) => ({ id, personId, from: '2026-09-18T06:00:00.000Z', to: '2026-09-18T14:00:00.000Z' })
+    const plan = { canEdit: false, startedAt: '2026-09-18T05:00:00.000Z', shifts: [shift('s1', 'p1'), shift('s2', 'gone')], bands: [] }
+    const { plannedOnly, openFor } = appConfig.copy.zeitplan
+    mount({ ...plan, plannedUnnamed: true })
+    expect(screen.queryByText(plannedOnly)).toBeNull() // the crew list names people, not plans
+    fireEvent.click(screen.getByRole('button', { name: A.viewPlan }))
+    expect(screen.getByRole('button', { name: fillTemplate(openFor, { name: plannedOnly }) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: fillTemplate(openFor, { name: 'Meier Anna' }) })).toBeTruthy()
+    cleanup()
+    sessionStorage.clear()
+    mount({ ...plan, people: [], plannedUnnamed: true }) // nobody came
+    fireEvent.click(screen.getByRole('button', { name: A.viewPlan }))
+    expect(screen.getAllByText(plannedOnly)).toHaveLength(2)
+    cleanup()
+    sessionStorage.clear()
+    mount(plan) // an editor whose crew list is still on its way
+    fireEvent.click(screen.getByRole('button', { name: A.viewPlan }))
+    expect(screen.queryByText(plannedOnly)).toBeNull()
+  })
+
   it('opens a person’s Zeiten and Bemerkung read-only', () => {
     const attendance = {
       p1: { status: 'present', note: 'Fahrer TLF', intervals: [{ from: '2026-09-18T10:00:00.000Z' }] },

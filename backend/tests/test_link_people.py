@@ -86,17 +86,41 @@ async def test_a_view_link_reads_only_the_people_with_a_record(client, editor, c
     assert names == ["Beispiel Céline", "Muster Urs"]
 
 
-async def test_somebody_in_a_trupp_or_the_zeitplan_has_a_record_too(client, editor, crew, db_session):
+async def test_somebody_in_a_trupp_has_a_record_too(client, editor, crew, db_session):
     inc = await _signed(db_session)
-    amsler, _, frei, _, _ = (str(p.id) for p in crew)
     inc.map_workspace_json = {
         "attendance": {},
-        "trupps": [{"id": "t1", "name": "Amsler Reto", "leaderPersonId": amsler}],
-        "shifts": [{"id": "s1", "personId": frei}],
+        "trupps": [{"id": "t1", "name": "Amsler Reto", "leaderPersonId": str(crew[0].id)}],
     }
     await db_session.commit()
     await _open_view_link(client, editor, inc)
-    assert [p["display_name"] for p in (await client.get("/api/personnel")).json()] == ["Amsler Reto", "Frei Lea"]
+    assert [p["display_name"] for p in (await client.get("/api/personnel")).json()] == ["Amsler Reto"]
+
+
+async def test_somebody_who_was_only_planned_is_not_named(client, editor, crew, db_session):
+    """The shift stays, without a name; somebody planned who then came stays named, and the
+    signature made over the whole crew still holds."""
+    inc = await _signed(db_session)
+    came, planned = min(RECORDED), next(p for p in ROSTER if p["id"] not in RECORDED)
+    shifts = [{"id": "s1", "personId": planned["id"]}, {"id": "s2", "personId": came}]
+    inc.map_workspace_json = {**_workspace(), "shifts": shifts}
+    await db_session.commit()
+    await audit.snapshot_workspace(db_session, incident_id=inc.id, workspace=inc.map_workspace_json)
+    await db_session.commit()
+    await _open_view_link(client, editor, inc)
+    now = datetime.now(UTC).isoformat()
+    workspace = await client.get(f"/api/incidents/{inc.id}/workspace")
+    assert workspace.json()["workspace"]["shifts"] == shifts
+    came_name = next(p["name"] for p in ROSTER if p["id"] == came)
+    for r in (
+        workspace,
+        await client.get(f"/api/incidents/{inc.id}"),
+        await client.get(f"/api/incidents/{inc.id}/snapshot", params={"at": now}),
+        await client.get("/api/personnel"),
+    ):
+        assert r.status_code == 200, r.text
+        assert came_name in r.text and planned["name"] not in r.text
+    assert (await _check(client, inc)).json() == {"scope": EXAMPLE["scope"]}
 
 
 async def test_no_answer_of_a_view_link_names_the_rest_of_the_crew(client, editor, crew, db_session):
