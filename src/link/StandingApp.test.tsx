@@ -37,7 +37,7 @@ vi.mock('../lib/swUpdate', () => ({
   onUpdateAvailable: (cb: (available: boolean) => void) => { cb(true); return () => {} },
 }))
 
-const nothing: MonitorData = { alarms: [], events: [], news: [], feed: null, alarm_path: null, embed: null, weather: null, map_key: null }
+const nothing: MonitorData = { alarms: [], events: [], news: [], feed: null, alarm_path: null, ready: null, embed: null, weather: null, map_key: null }
 beforeEach(() => { vi.mocked(fetchMonitor).mockResolvedValue(nothing) })
 afterEach(cleanup)
 
@@ -48,7 +48,7 @@ describe('the standing waiting screen', () => {
     vi.mocked(fetchMonitor).mockResolvedValue({ ...nothing, events: [{ title: 'Übung Atemschutz', place: null, start: new Date().toISOString(), end: null, all_day: true }] })
     render(<StandingApp token={null} />)
     expect(await screen.findByText(new RegExp(C.terminalKicker))).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe(C.idleTitle)
+    expect(screen.queryByText(C.idleTitle)).toBeNull()
     expect(screen.getByText('Übung Atemschutz')).toBeTruthy()
     expect(screen.getByText(C.idleHintTerminal)).toBeTruthy()
     expect(document.querySelector('.sl-ring')).toBeNull()
@@ -64,13 +64,13 @@ describe('the standing waiting screen', () => {
   it('asks for the Einsatz at once when an alarm comes in, and shows the alarm until there is one', async () => {
     vi.mocked(fetchMonitor).mockResolvedValue({ ...nothing, alarms: [{
       id: 'a', title: 'Brand mittel', address: null, text: null, lat: null, lng: null, alarmed_at: new Date().toISOString(),
-      is_exercise: false, coming: null, not_coming: null, categories: [], route: null,
+      is_exercise: false, coming: null, not_coming: null, categories: [], route: null, vehicles: [], hydrants: [],
     }] })
     vi.mocked(exchangeTerminalSession).mockClear()
     render(<StandingApp token={null} />)
     expect(await screen.findByRole('heading', { name: 'Brand mittel' })).toBeTruthy()
     await waitFor(() => expect(exchangeTerminalSession).toHaveBeenCalledTimes(2))
-    expect(screen.queryByText(C.idleTitle)).toBeNull()
+    expect(screen.queryByText(C.idleHintTerminal)).toBeNull()
   })
 
   it('gives the laminated Atemschutz code the breathing ring and its own sentence', async () => {
@@ -111,7 +111,7 @@ describe('a terminal nobody operates', () => {
 
   it('takes a waiting build and keeps the screen lit while no Einsatz runs', async () => {
     render(<StandingApp token={null} />)
-    await screen.findByText(C.idleTitle)
+    await screen.findByText(C.idleHintTerminal)
     await waitFor(() => expect(waitingBuild.apply).toHaveBeenCalledTimes(1))
     expect(requestLock).toHaveBeenCalled()
   })

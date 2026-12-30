@@ -7586,6 +7586,10 @@ export interface components {
             /** Categories */
             categories: components["schemas"]["MonitorCategory"][];
             route: components["schemas"]["MonitorRoute"] | null;
+            /** Vehicles */
+            vehicles: components["schemas"]["MonitorVehicle"][];
+            /** Hydrants */
+            hydrants: components["schemas"]["app__routing__LngLat"][];
         };
         /** MonitorAlarmPath */
         MonitorAlarmPath: {
@@ -7624,6 +7628,11 @@ export interface components {
              * @description Qualifications the wall monitor counts, in this order.
              */
             categories?: string[];
+            /**
+             * Groups
+             * @description Alarm groups whose ready people the waiting monitor counts, in this order.
+             */
+            groups?: components["schemas"]["MonitorGroup"][];
             /**
              * Embed
              * @description https page shown while no alarm runs.
@@ -7664,6 +7673,27 @@ export interface components {
             /** Last Success */
             last_success: string | null;
         };
+        /**
+         * MonitorGroup
+         * @description One alarm group on the waiting wall monitor.
+         */
+        MonitorGroup: {
+            /**
+             * Group
+             * @description The group's name in the alerting system.
+             */
+            group: string;
+            /**
+             * Label
+             * @description What the monitor calls it. Empty = its name.
+             */
+            label?: string | null;
+            /**
+             * Color
+             * @description Colour of its bar.
+             */
+            color?: ("red" | "green" | "blue" | "amber") | null;
+        };
         /** MonitorNews */
         MonitorNews: {
             /** Title */
@@ -7685,6 +7715,7 @@ export interface components {
             /** News */
             news: components["schemas"]["MonitorNews"][];
             feed: components["schemas"]["MonitorFeed"] | null;
+            ready: components["schemas"]["MonitorReady"] | null;
             /** Embed */
             embed: string | null;
             weather: components["schemas"]["MonitorWeather"] | null;
@@ -7692,10 +7723,42 @@ export interface components {
             /** Map Key */
             map_key: string | null;
         };
+        /**
+         * MonitorReady
+         * @description How many people could come now. One person counts in each of their groups.
+         */
+        MonitorReady: {
+            /** Ready */
+            ready: number;
+            /** Total */
+            total: number;
+            /** Groups */
+            groups: components["schemas"]["MonitorReadyGroup"][];
+        };
+        /** MonitorReadyGroup */
+        MonitorReadyGroup: {
+            /** Label */
+            label: string;
+            /** Color */
+            color: ("red" | "green" | "blue" | "amber") | null;
+            /** Ready */
+            ready: number;
+            /** Total */
+            total: number;
+        };
         /** MonitorRoute */
         MonitorRoute: {
             /** Line */
             line: components["schemas"]["app__routing__LngLat"][];
+        };
+        /** MonitorVehicle */
+        MonitorVehicle: {
+            /** Label */
+            label: string;
+            /** State */
+            state: ("left" | "on_scene" | "back" | "station") | null;
+            /** At */
+            at: string | null;
         };
         /** MonitorWeather */
         MonitorWeather: {
@@ -7704,6 +7767,8 @@ export interface components {
             hours: components["schemas"]["WeatherHour"][];
             /** Days */
             days: components["schemas"]["WeatherDay"][];
+            /** Gusts */
+            gusts: components["schemas"]["WeatherGust"][];
         };
         /** NativeTokenIn */
         NativeTokenIn: {
@@ -10440,6 +10505,16 @@ export interface components {
             gust: number;
             /** Code */
             code: number;
+        };
+        /** WeatherGust */
+        WeatherGust: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Gust */
+            gust: number;
         };
         /** WeatherHour */
         WeatherHour: {

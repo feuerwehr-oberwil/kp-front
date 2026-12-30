@@ -10,10 +10,28 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import alarm_path, connector_state, divera_responses, divera_wall, forecast, routing, wall
+from app import (
+    alarm_path,
+    connector_state,
+    divera_responses,
+    divera_wall,
+    forecast,
+    hydrant_edge,
+    routing,
+    traccar,
+    wall,
+    wall_fleet,
+)
 from app.auth.cookies import TERMINAL_COOKIE
-from app.models import DeploymentConfig, DiveraEmergency, Incident, Personnel, PersonnelExternalIdentity
-from app.schemas import MonitorConfig
+from app.models import (
+    DeploymentConfig,
+    DiveraEmergency,
+    Incident,
+    Personnel,
+    PersonnelExternalIdentity,
+    ReferenceDataset,
+)
+from app.schemas import FleetVehicle, MonitorConfig
 
 KEY = "terminal-standing-key-0123456789-32-bytes"  # gitleaks:allow
 NOW = datetime.now(UTC)
@@ -32,11 +50,11 @@ def _divera_by_webhook(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_events():
-    for module in (divera_wall, routing, alarm_path, forecast):
+    for module in (divera_wall, routing, alarm_path, forecast, wall_fleet):
         module.reset()
     divera_responses.reset_catalogue_cache()
     yield
-    for module in (divera_wall, routing, alarm_path, forecast):
+    for module in (divera_wall, routing, alarm_path, forecast, wall_fleet):
         module.reset()
     divera_responses.reset_catalogue_cache()
 
@@ -181,7 +199,11 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
     monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
     past, now = int((NOW - timedelta(days=20)).timestamp()), int(NOW.timestamp())
     lists = {
-        "/events": {"1": _event(), "2": _event(title="Vorbei", start=past, end=past)},
+        "/events": {
+            "1": _event(),
+            "2": _event(title="Vorbei", start=past, end=past),
+            "3": _event(title="Beginnt", start=now - 600, end=now - 60),
+        },
         "/news": {"1": {"title": "Neu", "date": now - 60}, "2": {"title": "Vergessen", "date": past}},
     }
     down = False
@@ -203,10 +225,10 @@ async def test_the_lists_are_read_in_the_background_and_a_failure_keeps_the_last
 
     assert shown() == ([], [])  # the wall never waits for Divera
     await divera_wall._running
-    assert shown() == (["Übung"], ["Neu"])
+    assert shown() == (["Beginnt", "Übung"], ["Neu"])
     down = True
     await divera_wall.refresh()
-    assert shown() == (["Übung"], ["Neu"])
+    assert shown() == (["Beginnt", "Übung"], ["Neu"])
 
 
 # --- any vendor, or none ------------------------------------------------------------------
@@ -310,6 +332,85 @@ async def test_the_categories_count_those_who_are_coming(terminal, db_session, c
     (alarm,) = r.json()["alarms"]
     assert [(c["name"], c["short"], c["count"]) for c in alarm["categories"]] == shown
     assert not any(i in r.text for i in ids)
+
+
+def _crew_feed(monkeypatch, statuses: dict[int, int]) -> dict:
+    """Divera with three people in two groups; `state["down"]` stops its answers."""
+    monkeypatch.setattr(wall, "credential", lambda _name: "geheim")
+    monkeypatch.setattr(divera_wall, "credential", lambda _name: "geheim")
+    cluster = {
+        "status": {
+            "1": {"name": "nicht einsatzbereit"},
+            "2": {"name": "einsatzbereit"},
+            "3": {"name": "ich komme nicht"},
+            "4": {"name": "ich komme"},
+        },
+        "group": {"7": {"name": "Gruppe 2 Rot"}, "8": {"name": "Gruppe 9 Tagespikett"}},
+        "consumer": {"101": {"groups": [7, 8]}, "102": {"groups": [7]}, "103": {"groups": [8]}},
+    }
+    people = [{"user_cluster_relation_id": u, "status_id": s, "lastname": "Muster"} for u, s in statuses.items()]
+    state = {"down": False}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        data = {"/api/v2/pull/all": {"cluster": cluster}, "/api/users": people}.get(request.url.path, {"items": {}})
+        return httpx.Response(500) if state["down"] else httpx.Response(200, json={"success": True, "data": data})
+
+    init = httpx.AsyncClient.__init__
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "__init__",
+        lambda self, **kw: init(self, **(kw | {"transport": httpx.MockTransport(answer)})),
+    )
+    return state
+
+
+async def test_the_waiting_wall_counts_who_is_ready_per_group(terminal, db_session, monkeypatch):
+    _crew_feed(monkeypatch, {101: 2, 102: 1, 103: 2})
+    assert (await terminal.get("/api/monitor")).json()["ready"] is None
+    assert divera_wall._crew_running is None  # a station without groups reads nobody's status
+
+    (await db_session.get(DeploymentConfig, 1)).config_json = {
+        "monitor": {
+            "groups": [
+                {"group": "gruppe 9 tagespikett", "label": "TgP (9)"},
+                {"group": "Gruppe 2 Rot", "label": "Rot (2)", "color": "red"},
+                {"group": "Gibt es nicht"},
+            ]
+        }
+    }
+    await db_session.commit()
+    assert (await terminal.get("/api/monitor")).json()["ready"] is None  # the wall never waits for Divera
+    await divera_wall._crew_running
+    r = await terminal.get("/api/monitor")
+    assert r.json()["ready"] == {
+        "ready": 2,
+        "total": 3,
+        "groups": [
+            {"label": "TgP (9)", "color": None, "ready": 2, "total": 2},
+            {"label": "Rot (2)", "color": "red", "ready": 1, "total": 2},
+        ],
+    }
+    assert "Muster" not in r.text
+
+
+async def test_old_ready_numbers_leave_the_wall(monkeypatch):
+    state = _crew_feed(monkeypatch, {101: 2})
+    await divera_wall.refresh_crew()
+    state["down"] = True
+    await divera_wall.refresh_crew()
+    assert divera_wall.ready_now({}).ready == 1
+    for kept, age in (("_crew", divera_wall.CREW_MAX_AGE_SECONDS), ("_groups", divera_wall.MAX_AGE_SECONDS)):
+        with monkeypatch.context() as m:
+            at, value = getattr(divera_wall, kept)
+            m.setattr(divera_wall, kept, (at - age - 1, value))
+            assert divera_wall.ready_now({}) is None
+
+
+async def test_who_is_on_the_way_counts_as_ready(monkeypatch):
+    _crew_feed(monkeypatch, {101: 1, 102: 2, 103: 3, 104: 4})
+    await divera_wall.refresh_crew()
+    ready = divera_wall.ready_now({})
+    assert (ready.ready, ready.total) == (2, 4)
 
 
 def test_a_key_that_may_not_see_the_qualifications_says_nothing():
@@ -472,6 +573,8 @@ def test_the_forecast_runs_in_steps_of_the_stations_own_clock():
     assert [h.at.hour for h in seen.hours] == [23, 2, 5, 8, 11, 14]  # 00, 03, 06 … local time
     assert [(h.rain, h.code) for h in seen.hours[:3]] == [(0.0, 3), (1.2, 61), (0.0, 3)]
     assert seen.hours[0].gust == 27  # the strongest of the three hours that follow
+    # the day ahead from the running hour on, the strongest of each two hours
+    assert [(g.at.hour, g.gust) for g in seen.gusts[:3]] == [(21, 24), (23, 26), (1, 28)] and len(seen.gusts) == 12
     assert [d.day.isoformat() for d in seen.days] == ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
 
 
@@ -507,3 +610,100 @@ async def test_the_weather_is_off_until_a_station_wants_it_and_an_old_one_is_not
     assert asked == ["47.52"]  # the place is rounded before it leaves
     clock[0] += forecast.MAX_AGE_SECONDS
     assert await shown() is None
+
+
+# --- the vehicles and the hydrants ----------------------------------------------------------
+
+
+def _tracker(name: str, status: str, lat: float, age: timedelta = timedelta()) -> traccar.VehiclePosition:
+    return traccar.VehiclePosition(
+        device_id=1,
+        device_name=name,
+        unique_id=name,
+        status=status,
+        latitude=lat,
+        longitude=7.55,
+        last_update=datetime.now(UTC) - age,
+    )
+
+
+async def test_each_vehicle_shows_the_last_thing_known_and_silence_is_not_known(terminal, db_session, monkeypatch):
+    fleet = [{"id": i.lower(), "label": i} for i in ("TLF", "Pio", "MoWa", "MaWa", "TraWa")]
+    row = await db_session.get(DeploymentConfig, 1)
+    row.config_json = {"monitor": {"station": [7.55, 47.51]}, "fleet": {"vehicles": fleet}}
+    left, there = "2026-12-29T18:04:10+00:00", "2026-12-29T18:09:00+00:00"
+    times = [
+        {"id": "tlf", "ausgerueckt": left, "vorOrt": there},
+        {"id": "pio", "ausgerueckt": left, "vorOrt": left},  # both in one breath
+    ]
+    db_session.add(
+        Incident(
+            title="Brand", source="manual", status="offen", map_workspace_json={"reportMeta": {"fahrzeuge": times}}
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setattr(wall_fleet, "fleet_source", lambda: "fake")
+    # the MaWa's tracker is gone: its last place is no proof. The TraWa is somewhere else.
+    trackers = [
+        _tracker("mowa", "online", 47.5102),
+        _tracker("mawa", "offline", 47.51),
+        _tracker("trawa", "online", 47.52),
+    ]
+    monkeypatch.setattr(wall_fleet, "fake_positions", trackers)
+    (alarm,) = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [(v["label"], v["state"]) for v in alarm["vehicles"]] == [
+        ("TLF", "on_scene"),
+        ("Pio", "on_scene"),
+        ("MoWa", "station"),
+        ("MaWa", None),
+        ("TraWa", None),
+    ]
+    assert datetime.fromisoformat(alarm["vehicles"][0]["at"]) == datetime.fromisoformat(there)
+
+
+async def test_the_wall_does_not_wait_for_the_trackers(monkeypatch):
+    asked = []
+
+    async def positions():
+        asked.append(1)
+        return [_tracker("tlf", "online", 47.51)]
+
+    monkeypatch.setattr(wall_fleet, "fleet_source", lambda: "traccar")
+    monkeypatch.setattr(wall_fleet, "cached_vehicle_positions", positions)
+    clock = [1000.0]
+    monkeypatch.setattr(wall_fleet.time, "monotonic", lambda: clock[0])
+    fleet = [FleetVehicle(id="tlf", label="TLF")]
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
+    await wall_fleet._running
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == {"tlf"} and len(asked) == 1
+    wall_fleet._last = (clock[0], [_tracker("tlf", "online", 47.51, wall_fleet.MAX_FIX_AGE)])
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
+    clock[0] += wall_fleet.MAX_AGE_SECONDS
+    assert wall_fleet.at_station((7.55, 47.51), fleet) == set()
+    await wall_fleet._running
+
+
+async def test_the_close_up_gets_the_hydrants_around_the_place(terminal, db_session, monkeypatch):
+    async def datasets(_db):
+        return [ReferenceDataset(id="h", storage_key="h.json")]
+
+    monkeypatch.setattr(hydrant_edge, "_hydrant_datasets", datasets)
+    monkeypatch.setattr(hydrant_edge, "_points", lambda _keys: [(7.5501, 47.51), (7.56, 47.51)])
+    monkeypatch.setattr(hydrant_edge, "_near_points", None)
+    db_session.add_all(
+        [
+            Incident(title="Brand", source="manual", status="offen", lat=47.51, lng=7.55, started_at=NOW),
+            Incident(title="Ohne Ort", source="manual", status="offen", started_at=NOW - timedelta(minutes=5)),
+        ]
+    )
+    await db_session.commit()
+    alarms = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [a["hydrants"] for a in alarms] == [[[7.5501, 47.51]], []]
+
+    def broken(_keys):
+        raise ValueError
+
+    monkeypatch.setattr(hydrant_edge, "_points", broken)
+    monkeypatch.setattr(hydrant_edge, "_near_points", None)
+    alarms = (await terminal.get("/api/monitor")).json()["alarms"]
+    assert [a["hydrants"] for a in alarms] == [[], []]

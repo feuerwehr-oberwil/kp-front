@@ -278,18 +278,37 @@ monitor shows the alarm. An alarm that waits to be opened stands on both.
   the one that exists. A station without it sees the Einsätze, the map and the route.
 - **The people categories** (in Divera the Qualifikationen) are counted on the server among those who are
   coming. One person counts in each of theirs. `monitor.categories` picks them and their order.
+- **It can count who is ready** while no alarm runs: the total, and one bar for each alarm group in
+  `monitor.groups` (`group` = its name in the alerting system, `label` and `color` = how the monitor shows it). A person
+  counts in each of their groups. The numbers are the status people set for themselves, read every 5 minutes, and only
+  when the list is not empty. In Divera this needs a key that may see people (`DIVERA_PERSONNEL_ACCESS_KEY`). Numbers
+  older than 15 minutes are not shown.
 - **The route starts at `monitor.station`** and comes from the OSRM server in `ROUTING_URL`. It ends on
   the street of the address. It knows no closed road and no fire engine, so the monitor names its
   source and shows no driving time.
+- **It says where the vehicles are** (`backend/app/wall_fleet.py`). Until the first one has left, it shows the marching
+  order alone. Then each of `fleet.vehicles` has a line with the latest of its times from the Einsatz. «Im Magazin»
+  needs a connected tracker at `monitor.station`; without one the line says «keine Angabe».
+- **A close-up of the Einsatzort** shows the hydrants of the station's own layer. No hydrant is named as the nearest:
+  distance alone does not say which one can be used.
 - **It does not show the Lage.** What a crew draws in KP Front stays off the wall.
 - **It writes nothing and opens no link session.**
 - **An alarm that waits to be opened is on the wall too.** During an Einsatz a second alarm is not
   opened by itself.
 - **Two alarms share the screen**, each with its map and its answers. An Übung does not take half of it
-  from a real alarm. More than two are named below.
+  from a real alarm.
+- **From three open Einsätze on it is a list with a map**, the oldest first, with the same numbers on the map. A place
+  shows the vehicles that were reported there last, before that the vehicles of its marching order that are not out
+  elsewhere, else «offen». Two columns from the ninth on; above 16 the oldest stand on the map only. It knows the Einsätze of KP Front, not the ones typed into
+  KP Rück.
 - **It says when alarms may not get through.** `ALARM_STATUS_URL` names the station's own monitoring. A red
   bar shows an outage, an amber one a partial outage. A monitoring that does not answer for 5 minutes
   counts as unknown, not as fine. The bar stands on the waiting screen only.
+- **It says when the answers are old.** When the alerting system stops answering during an alarm, a red bar says
+  since when, and no number of people is shown.
+- **One card while it waits, by rule** (`src/lib/monitor.ts` · `waitingCard`): gusts of 70 km/h or more in the next
+  24 hours, else a Termin from 2 hours before to 15 minutes after its start, else a dark screen from 23:00 to 06:00.
+  The storm card needs `monitor.weather`. A warning takes the place of all three. The terminal has no dark screen.
 - **It can show the weather.** `monitor.weather` puts a strip below the waiting screen: now, the next hours and
   four days at `monitor.station`. Gusts of 40 km/h and more are amber. It is left out when the last answer is
   an hour old.

@@ -23856,6 +23856,20 @@
                 "type": "null"
               }
             ]
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorVehicle"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "hydrants": {
+            "items": {
+              "$ref": "#/components/schemas/app__routing__LngLat"
+            },
+            "type": "array",
+            "title": "Hydrants"
           }
         },
         "type": "object",
@@ -23871,7 +23885,9 @@
           "coming",
           "not_coming",
           "categories",
-          "route"
+          "route",
+          "vehicles",
+          "hydrants"
         ],
         "title": "MonitorAlarm"
       },
@@ -23967,6 +23983,14 @@
             "type": "array",
             "title": "Categories",
             "description": "Qualifications the wall monitor counts, in this order."
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorGroup"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "Alarm groups whose ready people the waiting monitor counts, in this order."
           },
           "embed": {
             "anyOf": [
@@ -24072,6 +24096,51 @@
         "title": "MonitorFeed",
         "description": "The connection to the alerting system."
       },
+      "MonitorGroup": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group",
+            "description": "The group's name in the alerting system."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "What the monitor calls it. Empty = its name."
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "red",
+                  "green",
+                  "blue",
+                  "amber"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "Colour of its bar."
+          }
+        },
+        "type": "object",
+        "required": [
+          "group"
+        ],
+        "title": "MonitorGroup",
+        "description": "One alarm group on the waiting wall monitor."
+      },
       "MonitorNews": {
         "properties": {
           "title": {
@@ -24136,6 +24205,16 @@
               }
             ]
           },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitorReady"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "embed": {
             "anyOf": [
               {
@@ -24185,12 +24264,81 @@
           "events",
           "news",
           "feed",
+          "ready",
           "embed",
           "weather",
           "alarm_path",
           "map_key"
         ],
         "title": "MonitorOut"
+      },
+      "MonitorReady": {
+        "properties": {
+          "ready": {
+            "type": "integer",
+            "title": "Ready"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorReadyGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready",
+          "total",
+          "groups"
+        ],
+        "title": "MonitorReady",
+        "description": "How many people could come now. One person counts in each of their groups."
+      },
+      "MonitorReadyGroup": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "red",
+                  "green",
+                  "blue",
+                  "amber"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "ready": {
+            "type": "integer",
+            "title": "Ready"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "color",
+          "ready",
+          "total"
+        ],
+        "title": "MonitorReadyGroup"
       },
       "MonitorRoute": {
         "properties": {
@@ -24207,6 +24355,50 @@
           "line"
         ],
         "title": "MonitorRoute"
+      },
+      "MonitorVehicle": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "on_scene",
+                  "back",
+                  "station"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "state",
+          "at"
+        ],
+        "title": "MonitorVehicle"
       },
       "MonitorWeather": {
         "properties": {
@@ -24226,13 +24418,21 @@
             },
             "type": "array",
             "title": "Days"
+          },
+          "gusts": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherGust"
+            },
+            "type": "array",
+            "title": "Gusts"
           }
         },
         "type": "object",
         "required": [
           "now",
           "hours",
-          "days"
+          "days",
+          "gusts"
         ],
         "title": "MonitorWeather"
       },
@@ -31270,6 +31470,25 @@
           "code"
         ],
         "title": "WeatherDay"
+      },
+      "WeatherGust": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "gust": {
+            "type": "number",
+            "title": "Gust"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "gust"
+        ],
+        "title": "WeatherGust"
       },
       "WeatherHour": {
         "properties": {

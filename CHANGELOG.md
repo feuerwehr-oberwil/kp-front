@@ -171,6 +171,29 @@ code. A browser shows none of it, and you have nothing to set up.
 - **Smaller things.** A line end snaps to a hydrant of the Hydranten Ebene. The symbol search knows your
   vehicles («TLF»). KP Rück's Einsatz number stands on the card. After the close, a receipt offers «Rapport
   öffnen».
+- **The wall monitor follows the alarm.** The street and the marching order are the largest things on it. Once the
+  first vehicle has left, every vehicle has a line: left, on scene, back, at the station, or not known. A close-up
+  beside the route shows the houses and the hydrants around the Einsatzort.
+- **Three or more open Einsätze are a list with a map on the wall monitor.** Each place shows who is there, or who goes.
+- **The waiting wall monitor shows what matters now:** a Termin from two hours before it starts, strong wind in the
+  next 24 hours, and from 23:00 to 06:00 a dark screen with the clock.
+- **The wall monitor counts who is ready.** While no alarm runs, it can show below the clock how many people
+  set themselves «einsatzbereit», in total and per alarm group. A station switches it on with `monitor.groups`.
+- **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,
+  with the call button and «Entfällt», printed in the Details box the same way. It is optional:
+  an empty Verursacher does not keep the Rapport «noch offen». The bill for a Strassensperrung or
+  an Ölspur goes to the Verursacher, and the name was missing from the paper.
+- **The Einsatzleiter's «Ort, Datum» comes filled in.** A Rapport signed by pen prints the
+  station's place and the day of printing on the EL's line («Oberwil, 25.11.2026»; the place is
+  the station setting `map.geocoder.defaultLocality`). The Kommandant's line gets the place only
+  («Oberwil, ____») – he may sign days later. A reprint on another day does not break an
+  on-screen signature.
+
+### Fixed
+
+- **The wall monitor no longer shows old answers as current.** When the alerting system stops answering during an
+  alarm, a bar says since when, and the number of people who are coming is gone. An order of one vehicle is
+  shown as an order too.
 
 ### Changed
 
@@ -264,6 +287,18 @@ code. A browser shows none of it, and you have nothing to set up.
 - The Rapport of the crew's QR page never carries a signature.
 - A picture is measured before it is decoded, so a small file cannot fill the server's memory. Over 64
   megapixels (WebP 24, a baseline JPEG from a camera 268) it is refused.
+- **The waiting screen is quieter.** The wall monitor and the Stations-Terminal no longer say «Kein laufender
+  Einsatz» while they wait. Warnings still stand there.
+- **Without a connection the whole top bar is amber.** «Offline» stands under the Einsatz's name, on
+  the phone beside the clock, and no button moves when the connection goes or comes back. On «Karte &
+  Objekte» the word stands where the weather was.
+- **Small ends of the polish round.** «Aufnehmen» over a finished recording asks first. The handed-over
+  Atemschutz board says «Server antwortet nicht · 18:12» when other devices' Trupps do not arrive; on the
+  phone its warnings are one row across the head, and a removed Trupp no longer squeezes the Einsatz title
+  to one letter per line. The page of a closed Einsatz notices when its link was
+  revoked. The Verwaltung says «Link erneuern», not «Token rotieren».
+- **A screen reader says when the connection fails.** «Offline», «Nicht synchronisiert» and «Server antwortet
+  nicht» were only to be seen: in the head of an Einsatz, on the Karte and on the handed-over Atemschutz board.
 
 ## [0.13.0] – 2026-11-19
 
