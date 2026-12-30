@@ -4,6 +4,8 @@
 // session for every request.
 
 import { ApiError, apiPost, isViewLinkExpired } from './api'
+import { linkPageOwnsSession } from './linkMode'
+import { settleSignOut } from './signOutOwed'
 import { isIncidentClosedRefusal, refusalClosedAt } from './incidentClosed'
 import { SLOW_FOLLOW_MS } from './pollBackoff'
 import { exchangeFailure, type StandingCandidate, type StandingFailure } from './standingLink'
@@ -49,6 +51,9 @@ export type LinkExchange =
  */
 export async function exchangeLinkToken(token: string, incidentId?: string): Promise<LinkExchange> {
   try {
+    // an owed sign-out clears the link cookie too, so it goes before the exchange sets one. The
+    // Atemschutz board opens in any case.
+    if (!(await settleSignOut()) && !linkPageOwnsSession()) return { ok: false, reason: 'offline' }
     const res = await apiPost<{ incident_id?: string; status?: string; candidates?: LinkCandidate[]; original?: string }>(
       '/api/incident-link/session', { token, ...(incidentId ? { incident_id: incidentId } : {}) })
     if (res?.status === 'awaiting' && res.candidates?.length && res.original) {

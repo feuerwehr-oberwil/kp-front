@@ -10897,6 +10897,7 @@ export interface operations {
             cookie?: {
                 access_token?: string | null;
                 refresh_token?: string | null;
+                admin_session?: string | null;
             };
         };
         requestBody?: never;

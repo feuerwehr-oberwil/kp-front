@@ -14,6 +14,8 @@ import { isNativeApp } from './nativePlatform'
 import { setPushSession } from './nativePushSession'
 import { forgetPushRegistration } from './push'
 import { withAuthLock } from './authLock'
+import { setDraftOwner } from './draftKeep'
+import { DENIAL_CHANNEL, endSession, setSignOutOwed, settleSignOut, signOutOwed } from './signOutOwed'
 import { appConfig } from '../config/appConfig'
 
 // The demo's public PIN (shown to every visitor) — used to auto-sign-in on demo instances so
@@ -80,9 +82,9 @@ interface AuthContextValue {
    *  clears it, and a refusal ends the session outright (see the listener below). Cleared by a
    *  fresh login or a logout. */
   sessionExpired: boolean
-  /** the server did not confirm the last «Abmelden» on this page: this device is locked, but the
-   *  session may still stand there, and then the next start with network opens the app without a PIN.
-   *  Said on the login screen, read by nothing else (owner pick, 22.12.2026). Cleared by a login. */
+  /** the server has not confirmed the last «Abmelden» on this device (lib/signOutOwed). It is sent
+   *  again until it does, and nothing opens on the old session meanwhile, a new start included. Said
+   *  on the login screen; a sign-in with the PIN lifts it. */
   signOutOpen: boolean
   login: (userId: string, pin: string) => Promise<void>
   logout: () => Promise<void>
@@ -127,6 +129,13 @@ const CACHED_PROBE_TIMEOUT_MS = 7_000
  *  waits for the read itself (bounded by the request's own timeout). */
 const SESSION_CONFIG_BUDGET_MS = 4_000
 
+/** How often the login screen sends an owed sign-out again. Nothing else asks the server there, and
+ *  a network that comes back does not always say so (lib/connectivity). */
+const SIGN_OUT_RETRY_MS = 15_000
+
+/** Apart from the login's chunk; the service worker holds it, so it runs offline too. */
+const sweepCopies = () => { void import('./signOutSweep').then((m) => m.sweepSignedOut()).catch(() => { /* the copies stay, locked */ }) }
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
@@ -141,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCreateOwner(u?.role === 'editor' && !u.link_scoped ? u.id : null)
     setWorkspaceCacheOwner(u?.id ?? null)
     setRequestAccount(u?.id ?? null)
+    setDraftOwner(u?.id ?? null)
     noteSessionUntil(u?.session_until)
     setUser(u)
   }, [])
@@ -191,11 +201,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return // e.g. an old WebView: falls back to next-401 convergence
-    const channel = new BroadcastChannel('kp-auth-denial')
+    const channel = new BroadcastChannel(DENIAL_CHANNEL)
     denialChannel.current = channel
     // Another tab was refused. Do NOT re-broadcast (denyLocally, not denySession) — the sender
     // already told everyone, and echoing would loop.
-    channel.onmessage = (e) => { if (e.data === 'denied') denyLocally() }
+    channel.onmessage = (e) => { if (e.data === 'denied') { denyLocally(); setSignOutOpen(signOutOwed() && !linkPageOwnsSession()) } }
     return () => { channel.close(); denialChannel.current = null }
   }, [denyLocally]) // stable: one channel for the page's life
 
@@ -253,6 +263,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // to it — see the isUnverifiable branch.
       const denialEpochAtStart = denialEpoch.current
       const signInAtStart = signInEpoch.current
+      // Somebody signed out here and the server has not heard it: the cookies still open the app as
+      // that person. So nobody is asked who is signed in – the login screen, until it is settled.
+      if (signOutOwed()) {
+        await idbDel(USER_CACHE) // the page may have died before it was gone
+        // a page that speaks for its own link session (lib/linkMode) never uses those cookies
+        if (!linkPageOwnsSession()) {
+          setSignOutOpen(true)
+          setLoading(false)
+          sweepCopies()
+          return
+        }
+      }
       const cached = await readCachedUser()
       // At once only on a device that also holds the station's config (the boot seeded it from
       // the offline copy). One that holds the public parts alone waits for the read below.
@@ -392,6 +414,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [adoptUser, refuseSession]) // stable: one listener for the page's life
 
+  // Send an owed sign-out until the server confirms it.
+  useEffect(() => {
+    if (!signOutOpen) return
+    let alive = true
+    const send = () => { void settleSignOut().then((settled) => { if (alive && settled) setSignOutOpen(false) }) }
+    send()
+    const timer = setInterval(send, SIGN_OUT_RETRY_MS)
+    window.addEventListener('online', send)
+    return () => { alive = false; clearInterval(timer); window.removeEventListener('online', send) }
+  }, [signOutOpen])
+
   // Whoever needs the session to load something says so through lib/accountKnown.
   const userId = user?.id
   useEffect(() => {
@@ -413,7 +446,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // the backend's German `detail` (and disable the pad on a Retry-After).
   const login = async (userId: string, pin: string) => {
     // under the cookie lock, like the sign-out below: a push's refresh answer cannot land after it (lib/authLock)
-    const u = await withAuthLock(() => apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin }))
+    // An owed sign-out goes first, under the same lock: it ends the Verwaltung and the link session of
+    // the last person too, and cannot be sent for the new session. ⚠️ A server that refuses it does
+    // not keep anybody out; the Verwaltung of the last person is then ended by itself.
+    const u = await withAuthLock(async () => {
+      const settled = !signOutOwed() || await endSession()
+      const answer = await apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin })
+      if (!settled) await apiPost('/api/admin/logout').catch(() => {})
+      setSignOutOwed(false)
+      return answer
+    })
     signInEpoch.current++
     // ⚠️ Re-read the deployment config now that there IS a session, and BEFORE the user is
     // adopted: adopting mounts the app. A caller without a session gets the public parts only
@@ -445,14 +487,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A phone app awaits it: the logout ends its token in the same transaction.
     const cleanup = forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
     const token = isNativeApp() ? await cleanup : undefined
-    let open = false
-    try { await withAuthLock(() => apiPost('/api/auth/logout', token ? { token } : undefined)) }
-    catch (e) { open = !(e instanceof ApiError && e.status === 401) } // clear locally regardless; a 401 says there is no session left to end
+    // written down before it is sent: a page that dies meanwhile finds it at the next start
+    setSignOutOwed(true)
+    const ended = await withAuthLock(() => endSession(token ? { token } : undefined))
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()
     setSessionExpired(false)
-    setSignOutOpen(open)
+    setSignOutOpen(!ended)
+    sweepCopies()
   }
 
   return (

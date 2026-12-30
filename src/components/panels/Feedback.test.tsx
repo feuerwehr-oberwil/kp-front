@@ -6,6 +6,7 @@ import { FeedbackSheet } from './FeedbackSheet'
 import { appConfig } from '../../config/appConfig'
 import { readTrouble, type TroubleEvent } from '../../lib/trouble'
 import { fetchDiagnostics, saveDiagnostics } from '../../lib/feedbackDiagnostics'
+import { setDraftOwner } from '../../lib/draftKeep'
 import { MAX_MESSAGE, readDraft, writeDraft } from '../../lib/feedbackDraft'
 
 // The guarantees worth pinning, because breaking any of them turns a helpful prompt into the
@@ -60,6 +61,7 @@ function installLocalStorage() {
 
 beforeEach(() => {
   installLocalStorage()
+  setDraftOwner('a')
   mockFetch.mockReset()
   mockFetch.mockResolvedValue(aBundle(3))
   mockSave.mockClear()

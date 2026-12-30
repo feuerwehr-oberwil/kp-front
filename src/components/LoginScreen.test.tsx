@@ -328,12 +328,12 @@ describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => 
 describe('LoginScreen — after an «Abmelden» without network', () => {
   afterEach(() => { session.signOutOpen = false })
 
-  it('asks for another one with network, above the accounts and not over the PIN pad', async () => {
+  it('says that it is not confirmed yet, above the accounts and not over the PIN pad', async () => {
     session.signOutOpen = true
     await openPad()
-    expect(screen.queryByText('Bitte mit Netz nochmals abmelden.')).toBeNull()
+    expect(screen.queryByText('Abmeldung noch nicht bestätigt.')).toBeNull()
     fireEvent.click(document.querySelector('.pin-backuser')!)
-    expect(screen.getByText('Bitte mit Netz nochmals abmelden.')).toBeTruthy()
+    expect(screen.getByText('Abmeldung noch nicht bestätigt.')).toBeTruthy()
   })
 })
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from '../../lib/api/localIncidents'
-import { clearAllDrafts } from '../../lib/draftKeep'
+import { clearAllDrafts, setDraftOwner } from '../../lib/draftKeep'
 import { idbUpdate } from '../../lib/idb'
 import { EinsatzWizard } from './EinsatzWizard'
 
@@ -18,7 +18,7 @@ vi.mock('../../lib/idb', async (orig) => {
 })
 
 const ix = appConfig.copy.intake
-const DRAFT = 'kp-draft:einsatz-wizard:new'
+const DRAFT = 'kp-draft-of:a:einsatz-wizard:new'
 /** How an answer gets lost after the server saved the Einsatz. */
 const LOST: Record<string, () => Response> = {
   'the network drops': () => { throw new TypeError('Failed to fetch') },
@@ -36,6 +36,7 @@ let editors = 0
 let editor = ''
 
 beforeEach(() => {
+  setDraftOwner('a')
   saved = new Map()
   answers = []
   editor = `editor-${++editors}`

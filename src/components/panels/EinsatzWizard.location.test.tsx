@@ -7,7 +7,7 @@ import { loadAddresses } from '../../lib/karte/stationAddresses'
 import { storedStationObjects } from '../../lib/api/stationReference'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
-import { clearAllDrafts, keepDraft } from '../../lib/draftKeep'
+import { clearAllDrafts, keepDraft, setDraftOwner } from '../../lib/draftKeep'
 import type { GeoHit, IncidentMeta, IncidentFull, ObjectWithPlans } from '../../lib/incidents'
 import { fillTemplate } from '../../lib/format'
 
@@ -45,6 +45,7 @@ vi.mock('./_shared', async (orig) => ({
 const { EinsatzWizard } = await import('./EinsatzWizard')
 
 const ix = appConfig.copy.intake
+setDraftOwner('a')
 // a typed address is kept as a draft (lib/draftKeep) – it must not open the next test's form
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -370,7 +371,7 @@ describe('saving dispatch corrections', () => {
     fireEvent.change(field(), { target: { value: 'Tramdepot' } })
     fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
     first.unmount()
-    const stored = sessionStorage.getItem('kp-draft:einsatz-wizard:new')
+    const stored = sessionStorage.getItem('kp-draft-of:a:einsatz-wizard:new')
     if (!stored) throw new Error('missing wizard text draft')
     expect(JSON.parse(stored)).not.toHaveProperty('coord')
     const reopened = form()
@@ -378,7 +379,7 @@ describe('saving dispatch corrections', () => {
     reopened.unmount()
     // A reload restores the serialized text into a fresh page; the picked position has gone.
     clearAllDrafts()
-    sessionStorage.setItem('kp-draft:einsatz-wizard:new', stored)
+    sessionStorage.setItem('kp-draft-of:a:einsatz-wizard:new', stored)
     form()
     expect((field() as HTMLInputElement).value).toBe(DEPOT.address)
     expect(warning()).toBeTruthy()

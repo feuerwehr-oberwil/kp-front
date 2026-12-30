@@ -43,7 +43,12 @@ describe('a draft that survives its own component', () => {
 // module over the same sessionStorage.
 describe('a draft across a reload', () => {
   afterEach(() => { sessionStorage.clear(); vi.resetModules() })
-  const reload = () => { vi.resetModules(); return import('./draftKeep') }
+  const reload = async (account = 'a') => {
+    vi.resetModules()
+    const m = await import('./draftKeep')
+    m.setDraftOwner(account)
+    return m
+  }
 
   it('brings the composer text and the new-Einsatz wizard back – into the same Einsatz', async () => {
     const before = await reload()
@@ -77,6 +82,58 @@ describe('a draft across a reload', () => {
     b.keepDraft('journal-entry', 'für Einsatz 2')
     b.clearAllDrafts('inc-2')                                 // a remount, no reload: as today
     expect(b.readDraft('journal-entry', '')).toBe('')
+  })
+})
+
+// a shared tablet: what one person typed is never shown to the next, and waits for its author
+describe('a draft belongs to the account that typed it', () => {
+  afterEach(() => { sessionStorage.clear(); localStorage.clear(); vi.resetModules() })
+
+  it.each([false, true])('hidden from the next person, back for its author (page loaded again: %s)', async (reloaded) => {
+    vi.resetModules()
+    let m = await import('./draftKeep')
+    let feedback = await import('./feedbackDraft')
+    const signIn = async (account: string) => {
+      m.setDraftOwner(null)
+      if (reloaded) { vi.resetModules(); m = await import('./draftKeep'); feedback = await import('./feedbackDraft') }
+      m.setDraftOwner(account)
+      m.clearAllDrafts('inc-1')
+    }
+    await signIn('a')
+    m.keepDraft('journal-entry', 'von A')
+    m.keepDraft('mittel:inc-1', 'Schaum')
+    feedback.writeDraft('Rückmeldung von A')
+
+    await signIn('b')
+    expect([m.readDraft('journal-entry', ''), m.readDraft('mittel:inc-1', ''), feedback.readDraft()]).toEqual(['', '', ''])
+    m.keepDraft('journal-entry', 'von B')
+
+    await signIn('a')
+    expect([m.readDraft('journal-entry', ''), feedback.readDraft()]).toEqual(['von A', 'Rückmeldung von A'])
+  })
+
+  it('a save that is answered after the next person signed in clears only its own draft', async () => {
+    vi.resetModules()
+    const m = await import('./draftKeep')
+    m.setDraftOwner('a')
+    m.keepDraft('einsatz-wizard:new', 'von A')
+    m.setDraftOwner('b')
+    m.keepDraft('einsatz-wizard:new', 'von B')
+    m.clearDraft('einsatz-wizard:new', 'a')
+    expect(m.readDraft('einsatz-wizard:new', '')).toBe('von B')
+    m.setDraftOwner('a')
+    expect(m.readDraft('einsatz-wizard:new', '')).toBe('')
+  })
+
+  it('drops what an older build kept without an account', async () => {
+    sessionStorage.setItem('kp-draft:journal-entry', '"von wem?"')
+    localStorage.setItem('kp-front-feedback-draft', 'von wem?')
+    vi.resetModules()
+    const m = await import('./draftKeep')
+    m.setDraftOwner('b')
+    expect(m.readDraft('journal-entry', '')).toBe('')
+    expect((await import('./feedbackDraft')).readDraft()).toBe('')
+    expect(sessionStorage.length + localStorage.length).toBe(0)
   })
 })
 

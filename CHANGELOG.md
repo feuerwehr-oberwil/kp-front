@@ -30,6 +30,25 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **Links that are already out end too.** Each existing Rapport link gets its 90 days from this update. Make a
+  new link in the Rapport for a reader who needs one for longer.
+
+### Changed
+
+- **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the
+  link; one tap makes a new one. The reader sees the people recorded at the Einsatz, no longer the whole
+  Mannschaft, and not the name of the configured Kommandant. Signatures stay valid.
+- **The Erfassungs-Poster shows an Einsatz without a finished Rapport for 14 days** from its start
+  (`alarms.captureOpenDays`). It stays complete on the KP tablet. An entry or a half-typed text that comes too
+  late stays on the phone, with the name of its Einsatz, until somebody taps «Erledigt».
+- **«Abmelden» leaves nothing of the last person on a shared tablet.** Only entries that still wait for the
+  server stay, and the next person cannot see them. A half-typed text comes back when its author signs in
+  again. «Abmelden» also ends the Verwaltung. Station plans and maps stay on the device.
+- **«Abmelden» without a network stays signed out.** The app used to open as the last person at the next start.
+  Now it keeps the login screen and sends the sign-out as soon as the network is back.
+
 ## [0.14.0] – 2026-12-30
 
 More than 420 updates since 2026-11-19, half of them fixes. The biggest one: **KP Front now works without a

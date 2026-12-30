@@ -12,6 +12,9 @@ import { idbKeys, idbRead } from '../idb'
 
 /** The main cache slot of one Einsatz. */
 export const cacheKey = (id: string) => `kp-front-ws-${id}`
+/** The lock name of Einsatz `id` – one per Einsatz, shared by every tab of the browser
+ *  (lib/tabLock). Here, because lib/signOutSweep takes it without React. */
+export const incidentLockName = (id: string) => `kp-front-incident-${id}`
 /** Marks an owner slot as a terminal quota recovery (workspaceSync · quotaKey). */
 export const quotaPrefix = '__quota__:'
 

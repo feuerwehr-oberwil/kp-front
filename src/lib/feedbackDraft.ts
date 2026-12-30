@@ -16,7 +16,15 @@
 // hundred bytes of throwaway text written on every keystroke, with no reason to outlive a
 // cleared browser profile.
 
-const KEY = 'kp-front-feedback-draft'
+//
+// One text per ACCOUNT (draftKeep · draftOwner): the next person on a shared tablet never reads it,
+// and its writer finds it again. Without an account nothing is kept.
+
+import { draftOwner } from './draftKeep'
+
+/** Without an account behind it: the text of an older build, which is nobody's. */
+const OLD_KEY = 'kp-front-feedback-draft'
+const key = () => `${OLD_KEY}:${draftOwner}`
 
 /** The server's cap on `message` (backend/app/api/diag.py · ProblemReport).
  *
@@ -28,7 +36,8 @@ export const MAX_MESSAGE = 4000
 
 export function readDraft(): string {
   try {
-    return localStorage.getItem(KEY)?.slice(0, MAX_MESSAGE) ?? ''
+    localStorage.removeItem(OLD_KEY)
+    return localStorage.getItem(key())?.slice(0, MAX_MESSAGE) ?? ''
   } catch {
     return '' // unreadable storage (private mode) → start empty, never throw
   }
@@ -37,7 +46,7 @@ export function readDraft(): string {
 /** Persist what has been typed so far. Empty text removes the row rather than storing "". */
 export function writeDraft(text: string): void {
   try {
-    if (text) localStorage.setItem(KEY, text.slice(0, MAX_MESSAGE))
-    else localStorage.removeItem(KEY)
+    if (text && draftOwner) localStorage.setItem(key(), text.slice(0, MAX_MESSAGE))
+    else localStorage.removeItem(key())
   } catch { /* quota or private mode — a lost draft must never break the sheet */ }
 }

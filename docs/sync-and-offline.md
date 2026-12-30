@@ -98,7 +98,13 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Two of them also survive a reload (owner call C2, 17.11.2026 – iOS drops a backgrounded PWA):
   the Verlauf composer's TEXT and the «Neuer Einsatz» wizard, mirrored to `sessionStorage` as
   plain JSON – never a photo or a clip – and kept only when the reload lands back in the same
-  Einsatz. Every other form stays memory-only.
+  Einsatz. Every other form stays memory-only. A draft belongs to the account that typed it
+  (`setDraftOwner`): the next person on a shared tablet never sees it, its author finds it again.
+- **What «Abmelden» leaves on the device** (`src/lib/signOutSweep.ts`): only what still waits for the
+  server, locked to its author, plus typed drafts and station data (plans, maps, register). An
+  Einsatz with one waiting entry keeps all its copies; the others are deleted. Without a network the
+  sign-out itself is owed (`src/lib/signOutOwed.ts`): the login screen stays, also after a new start,
+  and sends it until the server confirms it.
 - **A Leitung's pumps keep their terrain offline** (05.11.2026). The pumps a Leitung draws
   («Pumpen auf Karte», `lib/linePumps`) are planned on the swisstopo height profile of its path.
   The page shares one in-memory copy per path (`lib/profile · loadProfile`); across a reload the
