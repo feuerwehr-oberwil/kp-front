@@ -899,6 +899,8 @@ export function AnwesenheitView({
   // writer wired – gating on those hid the two tabs and the paper menu from every driver.
   // The views take their writers unconditionally and call none of them while `canEdit` is off.
   const planAvailable = !!shifts
+  /** …and on an empty list only for the plan of people a link reader does not get by name */
+  const planTabs = planAvailable && (!empty || (plannedUnnamed && shifts.length > 0))
   const showPlan = planAvailable && view === 'plan'
   // the time axis takes the whole screen, whatever stands beside the page (lib/useSplit)
   useWholeWidth(showPlan, onZeitplan)
@@ -1272,7 +1274,7 @@ export function AnwesenheitView({
             into the docked strip above the nav bar (PhoneTabBar, at the foot of this surface), so
             the head is the title and the counts and nothing else — the control that changes what
             you are looking at sits where the thumb already is, and the list starts ~60px sooner. */}
-        {!empty && planAvailable && !isPhone && (
+        {planTabs && !isPhone && (
           <div className={s.headTabs}>
             <Segmented<AnwesenheitTab> tabs ariaLabel={A.viewLabel} value={view} onChange={pickView}
               options={viewOptions} />
@@ -1412,7 +1414,7 @@ export function AnwesenheitView({
       {/* PHONE: the three readings as the docked strip above the nav bar — the Rapport's own
           (PhoneTabBar · 15-mobile.css `.rp-tabs`). Rendering it is what reserves its lane:
           `--rp-tabs-safe` lifts this shell's bottom edge and the FAB. */}
-      {!empty && planAvailable && isPhone && (
+      {planTabs && isPhone && (
         <PhoneTabBar<AnwesenheitTab> ariaLabel={A.viewLabel} value={view} onChange={pickView} options={viewOptions} />
       )}
     </div>

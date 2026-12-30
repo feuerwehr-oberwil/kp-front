@@ -9,6 +9,7 @@ import { applyAction, type AttendanceUndo, type CaptureAction, type UnconfirmedS
 import { changedAnswers, rebasedPatch } from './captureRetry'
 import { incidentPrefStore, type PrefStorage } from './incidentPrefStore'
 import { jsonEqual } from './jsonEqual'
+import { mittelKey } from './mittel'
 
 export interface FailedSave {
   id: string
@@ -70,6 +71,8 @@ function targets(seen: Workspace | null, action: CaptureAction, at: string): str
     case 'setTimes':
       return (['from', 'to'] as const).filter((k) => action[k] !== undefined).map((k) => `times/${action.personId}/${action.index}/${k}`)
     case 'setAttendance': case 'restoreAttendance': case 'setAttendanceNote': return [`attendance/${action.personId}`]
+    // a count that ends where it stood is an answer too
+    case 'setMittel': return [`mittel/${mittelKey(action)}`]
     case 'addGuest': return [`attendance/${action.id}`]
     default: return changedAnswers(seen, applyAction(seen, action, at))
   }

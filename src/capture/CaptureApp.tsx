@@ -111,8 +111,8 @@ const loadError = (e: unknown): LoadError => {
 }
 
 /** Failed taps in words, for the crew to add at the tablet. */
-const lostLines = async (taps: Pick<FailedSave, 'action' | 'seen'>[]): Promise<string[]> =>
-  [...new Set((await Promise.all(taps.map((f) => unsentLines(f.seen, f.action)))).flat())]
+const lostLines = async (taps: Pick<FailedSave, 'action' | 'seen' | 'answered'>[]): Promise<string[]> =>
+  [...new Set((await Promise.all(taps.filter((f) => !f.answered).map((f) => unsentLines(f.seen, f.action)))).flat())]
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
  *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */

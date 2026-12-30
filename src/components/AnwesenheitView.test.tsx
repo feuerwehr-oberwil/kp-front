@@ -441,6 +441,11 @@ describe('a viewer reads the Zeitplan and the Zeiten', () => {
     expect(screen.getByRole('button', { name: fillTemplate(openFor, { name: 'Meier Anna' }) })).toBeTruthy()
     cleanup()
     sessionStorage.clear()
+    mount({ ...plan, people: [], plannedUnnamed: true }) // nobody came
+    fireEvent.click(screen.getByRole('button', { name: A.viewPlan }))
+    expect(screen.getAllByText(plannedOnly)).toHaveLength(2)
+    cleanup()
+    sessionStorage.clear()
     mount(plan) // an editor whose crew list is still on its way
     fireEvent.click(screen.getByRole('button', { name: A.viewPlan }))
     expect(screen.queryByText(plannedOnly)).toBeNull()

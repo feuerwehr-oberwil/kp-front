@@ -478,7 +478,7 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
   const probe = { materialId: action.materialId, label: action.label, unit: action.unit, sourceId: action.sourceId, sourceLabel: action.sourceLabel }
   const cur = currentLineFor(mittel, probe)
   if ((cur?.menge ?? 0) === menge) return base
-  mittel.push({ id: `m${Date.parse(nowIso)}-${mittel.length}`, ...probe, menge, status: cur?.status, at: nowIso, by: action.by })
+  mittel.push({ id: `m${Date.parse(nowIso)}-${mittel.length}`, ...probe, menge, status: cur?.status, note: cur?.note, stock: cur?.stock, at: nowIso, by: action.by })
   base.mittel = mittel
   return base
 }

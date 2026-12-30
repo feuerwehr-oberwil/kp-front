@@ -26,6 +26,7 @@ describe('the failed taps of one phone', () => {
   it('go only for a newer answer to the same question', () => {
     const taps = [tap(mittel('Ölbinder', 2)), tap(meta({ gerettete: { personen: 2 } })), tap({ kind: 'addGuest', id: 'g1', name: 'Gast' })]
     expect(stillOpen(taps, {}, mittel('Ölbinder', 3), at)).toEqual(taps.slice(1))
+    expect(stillOpen(taps, {}, mittel('Ölbinder', 0), at)).toEqual(taps.slice(1))
     expect(stillOpen(taps, {}, meta({ gerettete: { tiere: 1 } }), at)).toEqual(taps)
     expect(stillOpen(taps, {}, meta({ gerettete: { personen: 1, tiere: 1 } }), at)).toEqual([taps[0], taps[2]])
   })
