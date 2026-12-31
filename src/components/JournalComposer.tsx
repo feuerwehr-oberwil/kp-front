@@ -1152,7 +1152,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   ⚠️ NOT while recording: then the lit mic (stop square + seconds) stands here instead
                   – the one way to end a recording never hides behind a menu. A red button with a
                   square and a clock reads as «tap to stop» without a word, as the TopBar's does. */}
-              {/* ⚠️ always in the row, only switched off while recording: the row must not move then */}
+              {/* ⚠️ always in the row, only switched off while recording: a phone's row must not move then */}
               <button
                 type="button"
                 disabled={saving || recording}
