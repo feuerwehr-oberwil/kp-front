@@ -110,7 +110,6 @@ import { useGeorefPlan, useKarteEbenen, useObjectCategories, useViewerLayers } f
 import { useObjectOutlines } from './useKarteOutlines'
 import { useKarteTools, type Tool } from './useKarteTools'
 import { useOnResume } from '../../lib/useOnResume'
-import { markBoot } from '../../lib/bootTiming'
 import { useKarteAddress, useKarteBack, useKeepKarteView, useReturnToasts } from './useKarteSession'
 import { useKarteMenu } from './useKarteMenu'
 import { routeEscape } from '../../lib/hotkeyRoute'
@@ -659,7 +658,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
           onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
-          onSettled={() => { markBoot('map'); setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
+          onSettled={() => { setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
           measurePoints={tool === 'measure' ? measure.path : []}
           measureKind={tool === 'measure' ? measure.mode : null}
           measureLabels={measure.labels}

@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { isDenial } from '../../lib/api'
-import { markBoot } from '../../lib/bootTiming'
 import { onReachable } from '../../lib/connectivity'
 import { deploymentDefaultCenter } from '../../lib/deploymentConfig'
 import { loadStationObjects, type StationObject, type StationObjects } from '../../lib/api/stationReference'
@@ -68,14 +67,14 @@ export function useKarteCatalogue(start: ReturnType<typeof karteStart>, mapRef: 
     loadStationObjects((copy) => {
       if (!alive) return
       held = copy
-      markBoot('objs')
+      window.dispatchEvent(new Event('kp-objects-in')) // lib/bootTiming
       setCat({ data: copy, fromDevice: true, failed: false, asking: true })
       restore(copy)
     }).then((r) => {
       if (!alive) return
       const fresh = r.source === 'network'
       const data = fresh ? r.value : held ?? r.value
-      markBoot('objs')
+      window.dispatchEvent(new Event('kp-objects-in')) // lib/bootTiming
       setCat({ data, fromDevice: !fresh, failed: false })
       restore(data)
     }).catch((e: unknown) => {

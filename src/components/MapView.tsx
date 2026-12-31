@@ -57,7 +57,6 @@ import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
 import { HydrantEdge } from './HydrantEdge'
 import { firstMapStyle } from '../lib/baseRasters'
-import { noteMapDrawn } from '../lib/bootTiming'
 import { WeatherRadarSource } from './weatherLazy'
 // long-press to delete a path vertex (touch — desktop right-click kept); the placed-object
 // move threshold lives in MapMarkers with the entity-drag logic.
@@ -795,7 +794,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The first COMPLETE frame, once per MapView: framed, and every tile and source of that view
   // loaded or failed (MapOpening · onWhole). Before it, the basemap arrives in patches.
   const settled = useRef(false)
-  const whole = () => { if (!settled.current) { settled.current = true; noteMapDrawn(); onSettled?.() } }
+  const whole = () => { if (!settled.current) { settled.current = true; window.dispatchEvent(new Event('kp-map-whole')); onSettled?.() } }
 
   // The point symbols (hydrant, Schieber …), the arrowheads and the Schraffur tiles are
   // registered by <MapImages> — the first child of <Map>, because an effect waiting for

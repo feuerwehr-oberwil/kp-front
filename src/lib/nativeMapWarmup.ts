@@ -1,7 +1,6 @@
 // Keep the full station GeoJSON used by both native maps in the authenticated worker cache.
 import { useEffect } from 'react'
 import { layerFileUrl } from './compactReference'
-import { mapDrawn } from './bootTiming'
 import { isNativeApp } from './nativePlatform'
 import { referenceLayersFromConfig, subscribeDeploymentConfig } from './deploymentConfig'
 
@@ -45,6 +44,15 @@ export function startNativeMapWarmup() {
     window.removeEventListener('online', prepare)
   }
 }
+
+/** A page without a map (an open list, a plan), or a map whose tiles hang, holds nothing back for longer. */
+const MAX_WAIT_MS = 6_000
+const drawn = new Promise<void>((resolve) => { window.addEventListener('kp-map-whole', () => resolve(), { once: true }) })
+let first: Promise<void> | null = null
+/** Resolves once the first map of this page stands complete (MapView · `kp-map-whole`), or MAX_WAIT_MS after the
+ *  first caller asked. Work that only prepares or counts what the device holds waits for it: at the start
+ *  of a phone app it would run against the map's own tiles. */
+export const mapDrawn = () => first ??= Promise.race([drawn, new Promise<void>((resolve) => { setTimeout(resolve, MAX_WAIT_MS) })])
 
 /** Prepare the exit screen and station layers even when boot resumes an incident directly. */
 export function useNativeMapWarmup(account: string | null, loadKarte: () => Promise<unknown>) {
