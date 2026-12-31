@@ -58,7 +58,13 @@ export function BoardTemplatesView() {
   const [deleting, setDeleting] = useState<Row | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
 
-  const reload = useCallback(() => readRows().then((st) => setState((cur) => st.kind === 'error' && cur.kind === 'ok' ? cur : st)), [])
+  /** the last read failed: the rows are older */
+  const [stale, setStale] = useState(false)
+
+  const reload = useCallback(() => readRows().then((st) => {
+    setStale(st.kind === 'error')
+    setState((cur) => st.kind === 'error' && cur.kind === 'ok' ? cur : st)
+  }), [])
   useEffect(() => {
     let live = true
     void readRows().then((st) => { if (live) setState(st) })
@@ -79,8 +85,8 @@ export function BoardTemplatesView() {
       >
         {flash && <p className="adm-save-ok">{flash}</p>}
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-        {state.kind === 'error' && <NotLoaded failed message={C.loadError} onRetry={reload} />}
-        {state.kind === 'ok' && rows.length === 0 && (
+        {(state.kind === 'error' || stale) && <NotLoaded failed message={C.loadError} onRetry={reload} />}
+        {state.kind === 'ok' && !stale && rows.length === 0 && (
           <EmptyState message={C.none} hint={`${C.noneHint} ${fillTemplate(C.bundled, { title: labelText(fks.title), n: fks.pages.length })}`} />
         )}
         {state.kind === 'ok' && rows.length > 0 && (

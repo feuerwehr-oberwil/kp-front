@@ -7,7 +7,7 @@
 // Every endpoint here already existed and had no caller: `POST/PUT /api/objects`,
 // `PUT /api/objects/{id}/plans/{module}`, `PUT /api/reference/{id}` and
 // `POST /api/reference/checklists/prune`.
-import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
 import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
 import type { VehicleInventory } from '../lib/inventory'
 import type { ParsedVehicle } from './inventoryImport'
@@ -321,9 +321,11 @@ export async function deleteBoardTemplates(ids: string[]): Promise<{ pruned: str
 export const saveInventory = (list: VehicleInventory) =>
   uploadChecklistFile(`inventory:${list.id}`, new Blob([JSON.stringify(list)], { type: 'application/json' }), `${list.id}.json`, { title: list.label })
 
-/** Store a photo under an id of its own, before the list that shows it (lib/inventory · photoUrl). */
+/** Store a photo under an id of its own, before the list that shows it (lib/inventory · photoUrl).
+ *  A 409 says the id is stored: an earlier try of this photo arrived and only its answer got lost. */
 export const saveVehiclePhoto = (vehicle: string, id: string, photo: Blob) =>
   uploadChecklistFile(`inventory:${vehicle}:${id}`, photo, `${id}.jpg`)
+    .catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 409)) throw e })
 
 /** Delete a vehicle's list with every photo of it. */
 export const deleteInventory = (vehicle: string) => apiDelete(`/api/reference/inventory/${vehicle}`)

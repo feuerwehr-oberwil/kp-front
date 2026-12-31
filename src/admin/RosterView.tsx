@@ -99,6 +99,8 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
     if (!valid || busy) return
     setBusy(true)
     setErr(null)
+    // before it goes out: a form opened again while this one waits is the same person
+    keepDraft(NEW_PERSON, { id: seed.id, displayName, rank, status })
     try {
       const wanted = { display_name: displayName.trim(), rank: rank || null }
       const person = await createPerson({ id: seed.id, ...wanted })
@@ -106,11 +108,10 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
       const corrected = person.display_name !== wanted.display_name || (person.rank ?? null) !== wanted.rank
       // A second write, because the create body carries no Status: the server always creates an
       // ACTIVE person (backend/app/api/personnel.py · create_person, schemas · PersonnelCreate).
-      if (corrected || status !== ACTIVE) await updatePerson(person.id, { ...(corrected && wanted), is_active: status === ACTIVE })
+      if (corrected || (status === ACTIVE) !== person.is_active) await updatePerson(person.id, { ...(corrected && wanted), is_active: status === ACTIVE })
       clearDraft(NEW_PERSON)
       onCreated()
     } catch (e2) {
-      keepDraft(NEW_PERSON, { id: seed.id, displayName, rank, status })
       setErr(apiErrorText(e2, undefined, personLabels()))
     } finally {
       setBusy(false)

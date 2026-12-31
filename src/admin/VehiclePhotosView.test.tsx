@@ -14,6 +14,7 @@ vi.mock('./ConfigContext', () => ({
   getPath: (o: Record<string, Record<string, unknown>>, [a, b]: string[]) => o[a]?.[b],
 }))
 
+import { ApiError } from '../lib/api'
 import { VehiclePhotosView } from './VehiclePhotosView'
 import { appConfig } from './adminAppConfig'
 
@@ -114,7 +115,8 @@ it('a photo that did not go up stays with its side, also after the page is left'
   fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
   await screen.findByRole('button', { name: appConfig.copy.admin.common.retry })
   first.unmount()
-  apiUpload.mockResolvedValue({ current_version: 2 })
+  // it had arrived, only its answer got lost: the server refuses a photo it has
+  apiUpload.mockImplementation(async (p: string) => { if (!p.endsWith('inventory%3Arw')) throw new ApiError(409, 'Dieses Foto ist schon gespeichert'); return { current_version: 2 } })
   render(<VehiclePhotosView />)
   fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.admin.common.retry }))
   await waitFor(async () => expect((await saved())[0]?.sides).toMatchObject([{ id: 'links' }, { label: C.sideRear }]))
