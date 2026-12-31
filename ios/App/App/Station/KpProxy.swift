@@ -260,15 +260,16 @@ final class KpProxy: NSObject, @unchecked Sendable {
         // belongs to that address
         if let station, host.hasSuffix(".cartocdn.com") { out.setValue(station.absoluteString + "/", forHTTPHeaderField: "Referer") }
         if let agent = request.header("User-Agent") { out.setValue(agent + " KPFront", forHTTPHeaderField: "User-Agent") }
-        if wish == "only" { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit)) }
+        // a height profile is about an Einsatz: kept for an account only, and nobody gets it once the visit is over
+        let personal = cache.access != .anyone
+        if wish == "only" || !may(cache.access) { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit, personal: personal)) }
         var copy = store.entry(cache.name, key)
         if copy == nil, let area = store.entry(KpRules.stationTiles, key) {
             copy = area
             if wish == "keep", store.put(cache.name, key, area) { store.remove(KpRules.stationTiles, [key]) }
         }
         if let copy, !old(copy, cache) { return answer(job, copy) }
-        // a height profile is about an Einsatz: nobody gets it once the visit is over
-        send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, personal: cache.access != .anyone, failed: { error in
+        send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, personal: personal, failed: { error in
             if let copy { self.answer(job, copy) } else { self.fail(job, error) }
         }))
     }
