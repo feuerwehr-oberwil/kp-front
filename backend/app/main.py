@@ -697,13 +697,22 @@ async def health() -> dict:
 @app.get("/ready")
 async def ready() -> JSONResponse:
     """Readiness: can this instance do real work? Probes the database and the storage volume
-    so the orchestrator restarts/alerts on a data-layer outage instead of serving green."""
+    so the orchestrator restarts/alerts on a data-layer outage instead of serving green.
+
+    `vehicles_with_tracker` is for a monitor and never changes the status: the station vehicles
+    that find their GPS tracker by name, null while that is not known (`app.fleet_trackers`)."""
+    from . import fleet_trackers
     from .readiness import check_readiness
 
     checks = await check_readiness(engine)
     ok = all(v == "ok" for v in checks.values())
     return JSONResponse(
-        {"status": "ok" if ok else "error", "version": settings.version, **checks},
+        {
+            "status": "ok" if ok else "error",
+            "version": settings.version,
+            **checks,
+            "vehicles_with_tracker": fleet_trackers.matched(),
+        },
         status_code=200 if ok else 503,
     )
 

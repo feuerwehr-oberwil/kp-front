@@ -56,7 +56,13 @@ async def test_ready_ok(client, engine, monkeypatch):
     r = await client.get("/ready")
     assert r.status_code == 200
     body = r.json()
-    assert body == {"status": "ok", "version": body["version"], "database": "ok", "storage": "ok"}
+    assert body == {
+        "status": "ok",
+        "version": body["version"],
+        "database": "ok",
+        "storage": "ok",
+        "vehicles_with_tracker": None,
+    }
 
 
 async def test_ready_503_when_storage_not_writable(client, engine, monkeypatch):
