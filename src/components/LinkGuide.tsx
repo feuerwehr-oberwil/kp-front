@@ -12,8 +12,8 @@ import { fmtTime } from './truppCardText'
 import s from './Atemschutz.module.css'
 
 /** Call this Trupp / it is overdue and what to do without an answer / its Kontakt is saved / who is
- *  next. Where ANOTHER Trupp is due the band is the way to it (`onGo`): the page never changes by
- *  itself for an amber Trupp. Says nothing over an Alarmdruck, which has its own words. */
+ *  next. Where ANOTHER Trupp is due or at its Alarmdruck the band is the way to it (`onGo`), a red one
+ *  before an amber one. Says nothing over this Trupp's own Alarmdruck, which has its own words. */
 export function LinkGuide({ t, trupps, now, rules, ack, onGo }: {
   t: Trupp; trupps: readonly Trupp[]; now: number; rules: GuideRules
   ack: ContactAck | null
@@ -39,12 +39,14 @@ export function LinkGuide({ t, trupps, now, rules, ack, onGo }: {
   const saved = freshContact(t, ack, now)
   const receipt = saved && <><Icon id="check" />{fillTemplate(g.saved, { time: fmtTime(saved) })}</>
   const next = calls[0]
-  if (next && next.t.id !== t.id && next.inSec <= 0) {
+  const other = calls.filter((c) => c.t.id !== t.id && (c.inSec <= 0 || c.alarm.reason === 'pressure')).sort((a, b) => b.alarm.sev - a.alarm.sev)[0]
+  if (other) {
     return (
       // the receipt in the same band: a second one would push «Zeigen» under the tiles on a short phone
-      <div className={cx(s.guide, s.guideGo, next.alarm.sev === 2 ? s.guideCrit : s.guideWarn)}>
-        <div role="status">{receipt && <small>{receipt}</small>}<b>{fillTemplate(g.otherDue, { name: next.t.name })}</b></div>
-        <Button onClick={() => onGo(next.t.id)}>{g.otherDueGo}</Button>
+      <div className={cx(s.guide, s.guideGo, other.alarm.sev === 2 ? s.guideCrit : s.guideWarn)}>
+        <div role="status">{receipt && <small>{receipt}</small>}<b>{other.alarm.reason === 'pressure'
+          ? `${other.t.name} · ${appConfig.copy.atemschutz.clockAlarmPressure}` : fillTemplate(g.otherDue, { name: other.t.name })}</b></div>
+        <Button onClick={() => onGo(other.t.id)}>{g.otherDueGo}</Button>
       </div>
     )
   }

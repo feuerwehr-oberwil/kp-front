@@ -2080,7 +2080,7 @@ export function AtemschutzView({
             quiet={notfallTrupps.length > 0} warning={syncLoud ? syncLine : null}
             place={lite.subtitle} trupps={trupps} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} />
         )}
-        {lite && canEdit && frozenAt == null && <LinkReturnNote watching={trupps.some((t) => isAtemschutzTrupp(t) && truppInside(t))} />}
+        {lite && canEdit && frozenAt == null && <LinkReturnNote trupps={trupps} />}
         {trupps.length === 0 ? (
           /* the shared EmptyState (duck sweep LISTS.5, 17.11.2026): the board's own glyph – the
              stopwatch of its rail door, never ⚠, which is this board's ALARM glyph – a title, and
@@ -2103,7 +2103,8 @@ export function AtemschutzView({
              tap at the bottom») — the strip that used to sit above it moved to the rail below
              (mock 03: «status where the eyes land, actions where the thumb lives»). Taller than
              the port, the page scrolls and the tiles follow its content. */
-          <div className={s.focusCard} onClickCapture={() => { if (focusId) setPicked(focusId) }}>{cards(board.filter((t) => t.id === focusId))}</div>
+          /* held from the press on: a Notfall is a long one, and the page must not change under it */
+          <div className={s.focusCard} onPointerDown={freezeOrder} onClickCapture={() => { if (focusId) setPicked(focusId) }}>{cards(board.filter((t) => t.id === focusId))}</div>
         ) : phoneMode ? (
           // `.phoneBoard`: the one rule for the air above every section after the first (30.09.2026)
           <div ref={listRef} onClickCapture={touch} className={cx(s.phoneBoard, s.rowListRoom)}>

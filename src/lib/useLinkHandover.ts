@@ -18,8 +18,10 @@ export function usePhoneHandover(incidentId: string, notfall = false) {
   useEffect(() => {
     if (known && !notfall) return
     const touched = () => setWorking(true)
-    document.addEventListener('pointerdown', touched, { capture: true, once: true })
-    return () => document.removeEventListener('pointerdown', touched, { capture: true })
+    // a tap, or a key on an iPad with a keyboard
+    const on = ['pointerdown', 'keydown'] as const
+    for (const type of on) document.addEventListener(type, touched, { capture: true, once: true })
+    return () => { for (const type of on) document.removeEventListener(type, touched, { capture: true }) }
   }, [known, notfall])
   useEffect(() => {
     let active = true

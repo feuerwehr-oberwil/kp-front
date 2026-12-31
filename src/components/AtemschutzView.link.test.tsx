@@ -85,6 +85,15 @@ describe('a Trupp that becomes überfällig comes forward', () => {
     expect(recorded).toEqual(['a'])
   })
 
+  it('not under a finger that is still down (a Notfall is a long press)', () => {
+    render(<Board start={[crew('a', 'Schmid', 3 * MIN), crew('b', 'Weber', 6 * MIN - 6000)]} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
+    act(() => { vi.advanceTimersByTime(5000) })
+    fireEvent.pointerDown(screen.getByRole('button', { name: az.actContact }))
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(shown()).toContain('Schmid')
+  })
+
   it('also behind an older alarm, from a calm page', () => {
     render(<Board start={[crew('a', 'Schmid', MIN), crew('b', 'Weber', 9 * MIN), crew('c', 'Keller', 5 * MIN + 50_000)]} />)
     fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
@@ -145,6 +154,16 @@ describe('the band says what to do now', () => {
     kontakt()
     expect(shown()).toContain('Schmid')
     expect(screen.getByText(fillTemplate(g.otherDue, { name: 'Weber' }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: g.otherDueGo }))
+    expect(shown()).toContain('Weber')
+  })
+
+  it('names another Trupp at its Alarmdruck instead of its next call', () => {
+    render(<Board start={[crew('a', 'Schmid', 8 * MIN), crew('b', 'Weber', MIN, { lastPressureBar: 20 })]} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
+    kontakt()
+    expect(screen.queryByText(/Nächster Kontakt/)).toBeNull()
+    expect(screen.getByText(`Weber · ${az.clockAlarmPressure}`)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: g.otherDueGo }))
     expect(shown()).toContain('Weber')
   })
