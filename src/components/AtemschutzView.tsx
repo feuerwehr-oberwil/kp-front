@@ -2104,7 +2104,7 @@ export function AtemschutzView({
              (mock 03: «status where the eyes land, actions where the thumb lives»). Taller than
              the port, the page scrolls and the tiles follow its content. */
           /* held from the press on: a Notfall is a long one, and the page must not change under it */
-          <div className={s.focusCard} onPointerDown={freezeOrder} onClickCapture={() => { if (focusId) setPicked(focusId) }}>{cards(board.filter((t) => t.id === focusId))}</div>
+          <div className={s.focusCard} onPointerDown={() => { if (focusId) showTrupp(focusId) }} onClickCapture={() => { if (focusId) setPicked(focusId) }}>{cards(board.filter((t) => t.id === focusId))}</div>
         ) : phoneMode ? (
           // `.phoneBoard`: the one rule for the air above every section after the first (30.09.2026)
           <div ref={listRef} onClickCapture={touch} className={cx(s.phoneBoard, s.rowListRoom)}>

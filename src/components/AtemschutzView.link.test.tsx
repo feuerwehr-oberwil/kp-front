@@ -94,6 +94,18 @@ describe('a Trupp that becomes überfällig comes forward', () => {
     expect(shown()).toContain('Schmid')
   })
 
+  it('not under the finger either on the Trupp the page opened with', () => {
+    const view = (weber: Partial<Trupp>) => <AtemschutzView {...propsFor({ lite: { subtitle: 'Brand' }, intervalMin: 5, graceSec: 60,
+      trupps: [crew('a', 'Schmid', 3 * MIN), crew('b', 'Weber', 2 * MIN, weber)] })} />
+    const { rerender } = render(view({}))
+    expect(shown()).toContain('Schmid')
+    fireEvent.pointerDown(screen.getByRole('button', { name: az.actContact }))
+    rerender(view({ lastPressureBar: 20 }))
+    expect(shown()).toContain('Schmid')
+    act(() => { vi.advanceTimersByTime(4500) })
+    expect(shown()).toContain('Weber')
+  })
+
   it('also behind an older alarm, from a calm page', () => {
     render(<Board start={[crew('a', 'Schmid', MIN), crew('b', 'Weber', 9 * MIN), crew('c', 'Keller', 5 * MIN + 50_000)]} />)
     fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
