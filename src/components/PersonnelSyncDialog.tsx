@@ -3,6 +3,7 @@ import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
+import { ApiError } from '../lib/api'
 import { toast } from '../lib/ui'
 import { Sheet } from '../lib/overlays'
 import { fillTemplate } from '../lib/format'
@@ -37,6 +38,13 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
       setResult(res)
       onSynced()
     } catch (e: unknown) {
+      // our clock ran out, the run goes on at the server: the list below shows what it did
+      if (e instanceof ApiError && e.timedOut) {
+        toast(ps.stillRunning, { icon: 'info' })
+        onSynced()
+        onClose()
+        return
+      }
       toast(e instanceof Error ? e.message : ps.syncFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setBusy(false)

@@ -587,7 +587,7 @@ function CsvImportCard({ onImported }: { onImported: () => void }) {
 
 type Async =
   | { kind: 'loading' }
-  | { kind: 'ok'; data: RosterPerson[] }
+  | { kind: 'ok'; data: RosterPerson[]; /** the last read failed: the rows are older */ stale?: string }
   | { kind: 'error'; detail: string }
 
 /** Station-wide name order. Sits on THIS page rather than under Doktrin because the list it
@@ -768,7 +768,7 @@ export function RosterView() {
       const data = await listRoster(showInactive)
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error', detail: apiErrorText(e) })
+      setState((cur) => cur.kind === 'ok' ? { ...cur, stale: apiErrorText(e) } : { kind: 'error', detail: apiErrorText(e) })
     }
   }, [showInactive])
 
@@ -866,6 +866,7 @@ export function RosterView() {
           </div>
           {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
           {state.kind === 'error' && <NotLoaded failed message={state.detail} onRetry={load} />}
+          {state.kind === 'ok' && state.stale && <NotLoaded failed message={state.stale} onRetry={load} />}
           {/* «Einrichtung» sends a fresh station straight here for «Personal erfassen», and the
               answer for a whole Wehr is the Arbeitsmappe — which is named nowhere on this page.
               No button of its own: «Person hinzufügen» is in the card header two lines above,

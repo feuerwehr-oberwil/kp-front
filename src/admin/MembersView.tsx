@@ -295,7 +295,7 @@ function EditRow({ user, canDemote, onSaved, onCancel }: {
 
 type Async =
   | { kind: 'loading' }
-  | { kind: 'ok'; data: AdminUser[] }
+  | { kind: 'ok'; data: AdminUser[]; /** the last read failed: the rows are older */ stale?: string }
   | { kind: 'error'; detail: string }
 
 /**
@@ -328,7 +328,7 @@ export function MembersView() {
       const data = await apiGet<AdminUser[]>('/api/auth/users')
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error', detail: apiErrorText(e) })
+      setState((cur) => cur.kind === 'ok' ? { ...cur, stale: apiErrorText(e) } : { kind: 'error', detail: apiErrorText(e) })
     }
   }, [])
 
@@ -406,6 +406,7 @@ export function MembersView() {
         </div>
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
         {state.kind === 'error' && <NotLoaded failed message={state.detail} onRetry={load} />}
+        {state.kind === 'ok' && state.stale && <NotLoaded failed message={state.stale} onRetry={load} />}
         {/* No button of its own: «Mitglied hinzufügen» is in the card header two lines above,
             and the same action twice in one card is what makes the page look improvised. */}
         {state.kind === 'ok' && state.data.length === 0 && (

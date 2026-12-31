@@ -264,13 +264,15 @@ export function ObjectEditor({ object, onChanged, plans }: {
       // was in flight — that is a typed character the autosave would silently eat. The fresh
       // `saved` makes the form dirty again, and the effect below writes the rest.
       if (fieldsRef.current === sent) setFields(fieldsOf(merged))
-      clearDraft(draftKey(objectId))
+      // …typed while it was on its way: the open page saves it next, a page left meanwhile keeps it
+      if (left.current && fieldsRef.current !== sent) keepDraft(draftKey(objectId), fieldsRef.current)
+      else clearDraft(draftKey(objectId))
       setSave({ kind: 'idle' })
       setFlash(true)
       onChanged(merged)
     } catch (e) {
       const detail = apiErrorText(e, C.saveFailed)
-      if (objectId) keepDraft(draftKey(objectId), sent)
+      if (objectId) keepDraft(draftKey(objectId), fieldsRef.current)
       // the page is left: its error line is gone, and the next visit finds the text
       if (left.current) toast(`${name.trim()}: ${detail}`, { icon: 'warn', tone: 'fail' })
       setSave({ kind: 'error', detail })

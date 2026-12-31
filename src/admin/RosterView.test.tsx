@@ -504,6 +504,15 @@ describe('daily personnel list', () => {
     expect(updatePerson).not.toHaveBeenCalled()
   })
 
+  it('says so when the list could not be read again after a change, and keeps the rows', async () => {
+    listRoster.mockResolvedValueOnce([person('p1', 'Müller Anna')]).mockRejectedValueOnce(new Error('down')).mockResolvedValue([])
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: C.showInactive })) })
+    expect(screen.getByText('Müller Anna')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.retry })) })
+    expect(screen.queryByText('Müller Anna')).toBeNull()
+  })
+
   it('keeps a failed row action and its error visible when the name no longer matches', async () => {
     listRoster.mockResolvedValue([person('p1', 'Müller Anna')])
     let fail!: (e: Error) => void

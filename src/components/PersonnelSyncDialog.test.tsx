@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
+import { ApiError } from '../lib/api'
 
 const api = vi.hoisted(() => ({ execute: vi.fn() }))
 vi.mock('../lib/incidents', () => ({
@@ -25,5 +26,14 @@ describe('PersonnelSyncDialog – a sync that fails', () => {
     await waitFor(() => expect(ui.toast).toHaveBeenCalledWith('Divera antwortet nicht', expect.objectContaining({ tone: 'fail' })))
     expect(await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync })).toBeTruthy()
     expect(screen.queryByText('Divera antwortet nicht')).toBeNull()
+  })
+
+  it('without an answer in time it goes on at the server: no failure, and the list is read again', async () => {
+    api.execute.mockRejectedValueOnce(Object.assign(new ApiError(0, 'Keine Antwort'), { timedOut: true }))
+    const onSynced = vi.fn()
+    render(<PersonnelSyncDialog provider="Divera" onClose={() => {}} onSynced={onSynced} />)
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync }))
+    await waitFor(() => expect(onSynced).toHaveBeenCalled())
+    expect(ui.toast).toHaveBeenLastCalledWith(appConfig.copy.personnelSync.stillRunning, expect.anything())
   })
 })

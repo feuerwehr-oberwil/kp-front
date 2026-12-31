@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ObjectWithPlans } from '../lib/incidents'
 import { clearAllDrafts } from '../lib/draftKeep'
 
@@ -28,4 +28,18 @@ it('a refused save keeps the text for the next visit and offers itself again', a
   render(<ObjectEditor object={object} onChanged={() => {}} plans={() => null} />)
   expect(screen.getByDisplayValue('ARA Birsig Süd')).toBeTruthy()
   await waitFor(() => expect(save).toHaveBeenLastCalledWith('o1', expect.objectContaining({ name: 'ARA Birsig Süd' })), { timeout: 3000 })
+})
+
+it('keeps what was typed while a refused save was on its way, also after the page is left', async () => {
+  let refuse = (_: Error) => {}
+  save.mockImplementationOnce((() => new Promise((_, no) => { refuse = no })) as never)
+  const first = render(<ObjectEditor object={object} onChanged={() => {}} plans={() => null} />)
+  const field = screen.getByDisplayValue('ARA Birsig')
+  fireEvent.change(field, { target: { value: 'ARA Birsig Süd' } })
+  fireEvent.blur(field)
+  fireEvent.change(field, { target: { value: 'ARA Birsig Südost' } })
+  first.unmount()
+  await act(async () => refuse(new TypeError('Failed to fetch')))
+  render(<ObjectEditor object={object} onChanged={() => {}} plans={() => null} />)
+  expect(screen.getByDisplayValue('ARA Birsig Südost')).toBeTruthy()
 })

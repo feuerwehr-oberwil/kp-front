@@ -105,6 +105,23 @@ it('takes one photo at a time, and keeps a refused change for the next visit', a
   vi.unstubAllGlobals()
 })
 
+it('a photo that did not go up stays with its side, also after the page is left', async () => {
+  apiUpload.mockRejectedValue(new Error('down'))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  const first = render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'heck.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
+  await screen.findByRole('button', { name: appConfig.copy.admin.common.retry })
+  first.unmount()
+  apiUpload.mockResolvedValue({ current_version: 2 })
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.admin.common.retry }))
+  await waitFor(async () => expect((await saved())[0]?.sides).toMatchObject([{ id: 'links' }, { label: C.sideRear }]))
+  expect(screen.queryByRole('button', { name: appConfig.copy.admin.common.retry })).toBeNull()
+  vi.unstubAllGlobals()
+})
+
 it('stores a new picture of a side beside the old one, so that there is a way back', async () => {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
   render(<VehiclePhotosView />)

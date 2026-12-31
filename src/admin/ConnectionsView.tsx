@@ -83,7 +83,7 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
   const load = useCallback(() => Promise.all([
     apiGet<CredentialState[]>('/api/integrations/credentials').then(setCreds, () => setCreds('failed')),
     // the page stands without them: a row then says that its state is not known
-    apiGet<SystemResponse>('/api/system').then((s) => { setConnectors(s.connectors ?? []); setNow(Date.now()) }, () => setConnectors('failed')),
+    apiGet<SystemResponse>('/api/system').then((s) => { setConnectors(s.connectors ?? 'failed'); setNow(Date.now()) }, () => setConnectors('failed')),
     loadSharePoint(),
   ]).then(() => undefined), [loadSharePoint])
   useReadOnMount(load)

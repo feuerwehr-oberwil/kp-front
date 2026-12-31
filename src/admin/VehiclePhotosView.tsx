@@ -93,6 +93,10 @@ export function VehiclePhotosView() {
   )
 }
 
+interface PhotoSend { file: File; label: string; instead?: string }
+/** A photo per vehicle whose upload failed: it stays here when the page is left, for «Erneut versuchen». */
+const unsentPhotos = new Map<string, PhotoSend>()
+
 /** Which compartments and tools a vehicle has, in their order. */
 const contents = (v: VehicleInventory) => JSON.stringify([v.id, v.places.map((p) => [p.label, p.items.map((i) => i.label)])])
 /** A compartment as the Excel gives it, without frame and points. */
@@ -116,7 +120,7 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
   /** a new photo whose side is still to be named */
   const [photo, setPhoto] = useState<File | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => (unsentPhotos.has(vehicle.id) ? C.photoFailed : null))
   const fileRef = useRef<HTMLInputElement>(null)
   /** the photo the next one replaces */
   const replaces = useRef<string | null>(null)
@@ -141,11 +145,13 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
    *  picture of the same side usually shows them in place. */
   const storePhoto = async (file: File, label: string, instead?: string) => {
     setPhoto(null); setError(null); setPhotoBusy(true)
+    unsentPhotos.set(vehicle.id, { file, label, instead })
     try {
       const small = await prepareUploadImage(file, PHOTO_EDGE)
       const { width: w, height: h } = await createImageBitmap(small)
       const next = { id: newId('p'), label, w, h }
       await saveVehiclePhoto(vehicle.id, next.id, small)
+      unsentPhotos.delete(vehicle.id)
       onChange((v) => (instead
         ? { ...v, sides: v.sides.map((s) => (s.id === instead ? next : s)), places: v.places.map((p) => (p.side === instead ? { ...p, side: next.id } : p)) }
         : { ...v, sides: [...v.sides, next] }))
@@ -154,6 +160,8 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
   }
   /** Take a photo out of the list, with the frames and points on it. */
   const removeSide = (id: string) => onChange((v) => ({ ...v, sides: v.sides.filter((s) => s.id !== id), places: v.places.map((p) => (p.side === id ? bare(p) : p)) }))
+
+  const unsent = unsentPhotos.get(vehicle.id)
 
   const row = (p: InventoryPlace, k: number) => (
     <ListRow key={k} on={k === placeAt} title={p.label || C.noPlace} sub={C.entries(p.items.length)}
@@ -165,7 +173,11 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
 
   return (
     <>
-      {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
+      {error && (
+        <p className="adm-state adm-state-err" role="alert">
+          {error} {unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent.file, unsent.label, unsent.instead)}>{appConfig.copy.admin.common.retry}</button>}
+        </p>
+      )}
       <div className="adm-vp-sides">
         {vehicle.sides.map((s) => (
           <div key={s.id} className={cx('adm-vp-side', s.id === side?.id && 'on')}>

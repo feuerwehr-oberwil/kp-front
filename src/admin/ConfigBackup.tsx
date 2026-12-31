@@ -134,7 +134,7 @@ export function ConfigBackup({ config, onImported }: {
   }
 
   /** Step 2 — the operator confirmed the replace. */
-  const runImport = async ({ payload, empties }: Pending) => {
+  const runImport = async ({ name, payload, empties }: Pending) => {
     setPending(null)
     setState({ kind: 'busy' })
     // One-click rollback: save the pre-import config before replacing it (3am tenet —
@@ -151,6 +151,13 @@ export function ConfigBackup({ config, onImported }: {
       // keeps the import deliberate without letting an hour-old page overwrite silently.
       const current = await apiGet<DeploymentConfig>('/api/config')
       before = current.version ?? null
+      // filled in another tab since the question: ask again, with that section on the list
+      const emptiesNow = emptiedSections(current as unknown as Record<string, unknown>, payload)
+      if (emptiesNow.some((section) => !empties.includes(section))) {
+        setState({ kind: 'idle' })
+        setPending({ name, payload, empties: emptiesNow })
+        return
+      }
       const saved = await apiPut<DeploymentConfig>(
         // the sheet named what this file empties, and that was the question the server would ask
         empties.length ? '/api/config?force=true' : '/api/config', payload,
@@ -160,7 +167,7 @@ export function ConfigBackup({ config, onImported }: {
       setState({ kind: 'ok', message: C.imported })
       refreshMeta()
     } catch (e: unknown) {
-      const landed = before === undefined ? null : await landedConfig(e, before)
+      const landed = before === undefined ? null : await landedConfig(e, before, payload)
       if (landed) {
         onImported(landed)
         setState({ kind: 'ok', message: C.importedUnheard })
