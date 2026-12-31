@@ -883,6 +883,8 @@ export function AtemschutzView({
   // page stays on that Trupp
   const [picked, setPicked] = useState<string | null>(null)
   const [ack, setAck] = useState<ContactAck | null>(null)
+  // the way to a Trupp by hand: the page holds as after an act, so the tap that follows is for this one
+  const showTrupp = (id: string) => { freezeOrder(); setPicked(id) }
   const ackContact = (id: string) => {
     setPicked(id)
     setAck({ id, at: serverNow(), before: trupps.find((t) => t.id === id)?.lastContactTime })
@@ -1435,7 +1437,7 @@ export function AtemschutzView({
       // what to do now, on the ticker; nothing on a closed Einsatz, for a viewer or in a Notfall
       pageGuide={focusMode && canEdit && frozenAt == null && !nfPage ? (
         <BoardNow>{(n) => (
-          <LinkGuide t={t} trupps={trupps} now={n} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} ack={ack} onGo={setPicked} />
+          <LinkGuide t={t} trupps={trupps} now={n} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} ack={ack} onGo={showTrupp} />
         )}</BoardNow>
       ) : undefined}
       pageSafety={nfPage ? (
@@ -2067,7 +2069,7 @@ export function AtemschutzView({
           )}</BoardNow>
         ))}</div>}
         {focusMode && nfStrips.map((st) => (
-          <BoardNow key={st.kind === 'one' ? st.t.id : 'many'}>{(n) => <NotfallStrip strip={st} now={n} onGo={setPicked} />}</BoardNow>
+          <BoardNow key={st.kind === 'one' ? st.t.id : 'many'}>{(n) => <NotfallStrip strip={st} now={n} onGo={showTrupp} />}</BoardNow>
         ))}
         {/* one person in two active Trupps after a sync (audit F05) — under the Notfall, above the
             sections, on every board; the choice only where this session may write */}
@@ -2267,7 +2269,7 @@ export function AtemschutzView({
                     // idle grey = a crew that is out — its break clock ticks in this quiet tone; a crew
                     // at the door says «Bereit» in green instead (R1, 30.10.2026)
                     lv.status === 'raus' && s.tabIdle)}
-                  onClick={() => setPicked(t.id)}
+                  onClick={() => showTrupp(t.id)}
                 >
                   {/* ⚠️ NO Truppfarbe dot here (round 2 review): the lite board drops every
                       colour accent — the Lage/plan identity a colour normally carries means

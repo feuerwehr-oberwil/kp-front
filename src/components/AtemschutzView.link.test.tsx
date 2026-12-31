@@ -77,6 +77,14 @@ describe('a Trupp that becomes überfällig comes forward', () => {
     expect(shown()).toContain('Weber')
   })
 
+  it('not right after a tap on a tab: «Kontakt» is for the Trupp just chosen', () => {
+    render(<Board start={[crew('a', 'Schmid', 3 * MIN), crew('b', 'Weber', 6 * MIN - 2000)]} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
+    act(() => { vi.advanceTimersByTime(3000) })
+    kontakt()
+    expect(recorded).toEqual(['a'])
+  })
+
   it('also behind an older alarm, from a calm page', () => {
     render(<Board start={[crew('a', 'Schmid', MIN), crew('b', 'Weber', 9 * MIN), crew('c', 'Keller', 5 * MIN + 50_000)]} />)
     fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
