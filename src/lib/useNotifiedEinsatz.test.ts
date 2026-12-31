@@ -57,7 +57,7 @@ describe('the icon shortcuts', () => {
   it('«Neuer Einsatz» asks for the form once the start is over', async () => {
     const app = await boot('/?kpn=neu')
     const create = vi.fn()
-    const { rerender } = renderHook(({ ready }) => app.useStartShortcuts(ready, { create }), { initialProps: { ready: false } })
+    const { rerender } = renderHook(({ ready }) => app.useStartShortcuts(ready, { create, log: vi.fn() }), { initialProps: { ready: false } })
     expect(create).not.toHaveBeenCalled()
     rerender({ ready: true })
     expect(create).toHaveBeenCalledOnce()
@@ -69,7 +69,7 @@ describe('the icon shortcuts', () => {
     const app = await boot('/?kpn=neu')
     app.keepLaunchedShortcuts()
     const create = vi.fn()
-    renderHook(() => app.useStartShortcuts(true, { create }))
+    renderHook(() => app.useStartShortcuts(true, { create, log: vi.fn() }))
     const url = new URL('/?kpn=neu', window.location.href).href
     launch({ targetURL: url })
     expect(create).toHaveBeenCalledOnce()
@@ -78,7 +78,7 @@ describe('the icon shortcuts', () => {
     vi.unstubAllGlobals()
   })
 
-  it('«Verlauf» without an Einsatz answers now and leaves nothing for the next one', async () => {
+  it('«Verlauf» is asked for once and leaves nothing behind', async () => {
     const app = await boot('/?kpn=journal')
     const log = vi.fn()
     renderHook(() => app.useStartShortcuts(true, { create: vi.fn(), log }))

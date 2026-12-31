@@ -811,13 +811,21 @@ function IncidentApp() {
   const noEinsatz = screen === 'karte' && !activeId && incidents !== null
   useNoTruppWatch(noEinsatz)
   useTruppWatchLost()
-  /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
-  const openFromPhone = (incidentId: string) => {
+  /** the app-level sheets, away for a place that was asked for from outside the app */
+  const closeSheets = () => {
     setLandingSheet(null); setFeedbackFor(null); setEditMeta(null); setOverlay(null)
     window.dispatchEvent(new Event('kp-close-offline'))
-    if (incidentId !== activeId) {
+  }
+  /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
+  const openFromPhone = (incidentId: string) => {
+    closeSheets()
+    // …also the open one while another is on its way: the last tap wins (WorkspaceSync · open)
+    if (incidentId !== activeId || opening) {
       // not opened: the next Einsatz must not jump to what this one was tapped for
-      void openIncident(incidentId, { fromPhone: true }).then((ok) => { if (!ok) handOverNotifyTarget(null) })
+      void openIncident(incidentId, { fromPhone: true, ...(incidentId === activeId && activeMeta ? { meta: activeMeta } : {}) }).then((ok) => {
+        if (ok) window.dispatchEvent(new Event('kp-notify-target'))
+        else handOverNotifyTarget(null)
+      })
       return false
     }
     if (einsatzBehind) uncoverEinsatz()
@@ -833,8 +841,11 @@ function IncidentApp() {
   useTruppWatchOpened(settled, (incidentId, truppId) => openAlarmed(incidentId, `atemschutz:${truppId}`))
   useNotifiedEinsatz(settled, openAlarmed)
   useStartShortcuts(settled, {
-    create: startCreate,
-    ...(activeId ? {} : { log: () => toast(appConfig.copy.incidentSwitcher.noOpenIncidents, { icon: 'doc' }) }),
+    create: () => { closeSheets(); startCreate() },
+    log: () => {
+      if (activeId) openAlarmed(activeId, 'journal')
+      else toast(appConfig.copy.incidentSwitcher.noOpenIncidents, { icon: 'doc' })
+    },
   })
   useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, openFromPhone)
   useSharedWaiting(noEinsatz)

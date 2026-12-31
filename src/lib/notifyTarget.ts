@@ -99,7 +99,7 @@ export function keepLaunchedShortcuts(): void {
     const target = targetURL && !own ? extractNotifyTarget(new URL(targetURL).search) : null
     if (!target) return
     handOverNotifyTarget(target)
-    window.dispatchEvent(new Event('kp-notify-target'))
+    window.dispatchEvent(new Event('kp-shortcut'))
   })
 }
 
