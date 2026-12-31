@@ -87,14 +87,12 @@ export function useKarteCatalogue(start: ReturnType<typeof karteStart>, mapRef: 
   const catStale = !!cat && !cat.asking && (cat.fromDevice || cat.failed)
   useEffect(() => {
     if (!catStale) return
-    // one at a time: a slow answer must not bring back what a refusal has taken away
-    let asking = false
+    // a slow answer to an earlier ask must not bring back what a refusal has taken away
+    let asks = 0, refused = 0
     const refresh = () => {
-      if (asking) return
-      asking = true
-      loadStationObjects().then((r) => { if (r.source === 'network') setCat({ data: r.value, fromDevice: false, failed: false }) })
-        .catch((e: unknown) => { if (isDenial(e)) setCat({ data: null, fromDevice: false, failed: true }) })
-        .finally(() => { asking = false })
+      const ask = ++asks
+      loadStationObjects().then((r) => { if (r.source === 'network' && ask > refused) setCat({ data: r.value, fromDevice: false, failed: false }) })
+        .catch((e: unknown) => { if (isDenial(e)) { refused = asks; setCat({ data: null, fromDevice: false, failed: true }) } })
     }
     const offReach = onReachable(refresh)
     window.addEventListener('online', refresh)
