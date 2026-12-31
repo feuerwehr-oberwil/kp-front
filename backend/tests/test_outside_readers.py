@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from app.api import print_relay
 from app.api.stats import _attendance, _record
 from app.config import settings
 from app.main import app
@@ -197,6 +198,7 @@ async def test_the_organizer_console_can_place_an_object_on_a_work_list(client, 
 
 
 async def test_the_print_agent_reads_the_job_it_claims(client, db_session, monkeypatch):
+    monkeypatch.setattr(print_relay, "_last_seen", None)  # a claim sets it for the whole process
     monkeypatch.setattr(settings, "print_agent_secret", "print-agent-secret-0123456789ab")
     incident = Incident(title="Brand", source="manual")
     db_session.add(incident)
