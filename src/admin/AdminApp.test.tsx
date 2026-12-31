@@ -7,8 +7,7 @@ import { DENIAL_CHANNEL } from '../lib/signOutOwed'
 import { getAdminSession } from './adminAuth'
 import AdminApp from './AdminApp'
 
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ logout: vi.fn() }) }))
-vi.mock('./AdminShell', () => ({ AdminShell: () => <p>Verwaltung offen</p> }))
+vi.mock('./AdminShell', () => ({ AdminShell: ({ onSignedOut }: { onSignedOut: () => void }) => <><p>Verwaltung offen</p><button onClick={onSignedOut}>Abmelden</button></> }))
 vi.mock('./adminAuth', () => ({
   getAdminSession: vi.fn(async () => ({ configured: true, authenticated: false })),
   adminLogin: vi.fn(),
@@ -88,4 +87,15 @@ it('a server that does not answer is not «entsperren»: it is asked again', asy
   render(<AdminApp />)
   fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }))
   expect(await screen.findByText('Verwaltung offen')).toBeTruthy()
+})
+
+describe('AdminApp and the way out', () => {
+  it('«Abmelden» locks the Verwaltung, and the locked page leads back to the Karte', async () => {
+    vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: true })
+    render(<AdminApp />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abmelden' }))
+    expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '← Zur Karte' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: 'Abmelden' })).toBeNull()
+  })
 })

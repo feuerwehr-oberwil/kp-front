@@ -9,6 +9,8 @@ export const intakeCopy = {
   // got wrong on an incident that is already running.
   intake: {
     titleNew: 'Einsatz eröffnen',
+    // …the answer to an icon shortcut of somebody who may not
+    editorsOnly: 'Einsätze eröffnen nur Bearbeiterinnen und Bearbeiter.',
     // …and with «Übung: Ja» the form says what it is about to open (sweep F.8)
     titleNewExercise: 'Übung eröffnen',
     // --- Standort section ---

@@ -13,7 +13,7 @@ import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
 import { useScreenBack } from '../lib/useScreenBack'
 import { isNativeApp } from '../lib/nativePlatform'
-import { PHONE_APP } from '../lib/appOrigin'
+import { appOrigin, PHONE_APP } from '../lib/appOrigin'
 import { cx } from '../lib/cx'
 import { FIRST_READS_MAX_MS } from '../lib/firstReads'
 import { useLate } from '../lib/useLate'
@@ -386,7 +386,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       onSubmit={(full) => void submit(full)}
       disabled={disabled}
       message={error ?? (locked ? appConfig.copy.login.pleaseWait : undefined)}
-      note={missed ? appConfig.copy.login.pinForgotten : undefined}
+      note={missed ? fillTemplate(appConfig.copy.login.pinForgotten, { address: `${new URL(appOrigin()).host}/admin` }) : undefined}
       header={
         <button className="pin-backuser" onClick={onBack}>
           <Icon id="chevron" />

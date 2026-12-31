@@ -59,13 +59,13 @@ function useUnlock(onUnlocked: () => void) {
       {busy && <ShellLoader />}{busy ? c.submitting : c.submit}
     </button>
   )
-  return { busy, submit, fields, button }
+  return { submit, fields, button }
 }
 
 /** The gate before the admin shell, whenever this browser holds no valid admin session. */
-export function AdminUnlock({ onUnlocked, onLogout }: { onUnlocked: () => void; onLogout: () => void }) {
+export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
   const c = appConfig.copy.admin.unlock
-  const { busy, submit, fields, button } = useUnlock(onUnlocked)
+  const { submit, fields, button } = useUnlock(onUnlocked)
   return (
     <div className="adm-denied">
       <form className="adm-denied-card" onSubmit={submit}>
@@ -73,7 +73,7 @@ export function AdminUnlock({ onUnlocked, onLogout }: { onUnlocked: () => void; 
         {fields}
         <div className="adm-denied-actions">
           {button}
-          <button type="button" className="btn adm-int-btn" onClick={onLogout} disabled={busy}>{c.logout}</button>
+          <a className="btn adm-int-btn" href="/">{appConfig.copy.admin.shell.toLageMap}</a>
         </div>
       </form>
     </div>

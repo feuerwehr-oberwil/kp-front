@@ -196,7 +196,6 @@ export const adminCopy = {
       label: 'Adminschlüssel',
       submit: 'Entsperren',
       submitting: 'Wird geprüft …',
-      logout: 'Abmelden',
       disabledTitle: 'Verwaltung nicht eingerichtet',
       disabledBody: 'Auf diesem Server ist kein Adminschlüssel (ADMIN_SECRET) konfiguriert. Die Verwaltung ist deshalb gesperrt. Bitte richte ADMIN_SECRET in der Deployment-Konfiguration ein.',
     },

@@ -979,6 +979,38 @@ describe('KarteApp', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Abbrechen' })).toBeNull())
   })
 
+  it.each([
+    ['Messen', () => screen.queryByRole('button', { name: 'Abbrechen' })],
+    ['Gefahrgut', () => document.querySelector('[data-karte-keysheet]')],
+  ])('on a phone the browser’s back puts %s away and stays on the Karte', async (name, shown) => {
+    rec.phone = true
+    mount()
+    const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+    fireEvent.click(within(nav).getByRole('button', { name }))
+    await waitFor(() => expect(shown()).toBeTruthy())
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+    act(() => window.history.back())
+    await waitFor(() => expect(shown()).toBeNull())
+    expect(window.location.pathname).toBe('/karte')
+  })
+
+  it('on a phone the browser’s back closes the search first, then the object under it', async () => {
+    rec.phone = true
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    const open = () => document.querySelector('[data-karte-search-open]')
+    fireEvent.click(open()!)
+    await waitFor(() => expect(open()!.getAttribute('aria-expanded')).toBe('true'))
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+    act(() => window.history.back())
+    await waitFor(() => expect(open()!.getAttribute('aria-expanded')).toBe('false'))
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+    act(() => window.history.back())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull())
+  })
+
   // button round 17.11.2026 (CHROME.10): Ebenen OPENS a panel – open it is expanded (the open wash),
   // not pressed, and the Karte stays «here»; the two map squares say their word under the glyph
   it('on a phone: open Ebenen is expanded, not pressed, and the map squares are worded', async () => {

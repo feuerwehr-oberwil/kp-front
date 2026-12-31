@@ -16,7 +16,7 @@ function isDispatch(tag, data) {
 }
 
 // Server Web Push (killed-app alarms: Atemschutz überfällig, Wiedervorlage fällig). The
-// backend sends {title, body, tag, target, newAlarm}; the tag matches the in-app notification's tag
+// backend sends {title, body, tag, target, newAlarm, incidentId?}; the tag matches the in-app notification's tag
 // so a foregrounded app's own notification and the push coalesce into one tray entry.
 self.addEventListener('push', (event) => {
   let data = {}
@@ -46,7 +46,7 @@ self.addEventListener('push', (event) => {
       badge: '/icons/icon-192.png',
       vibrate: alarm ? [300, 100, 300, 100, 300] : [200, 100, 200],
       requireInteraction: alarm,
-      data: { target: data.target || null, newAlarm: !!alarm },
+      data: { target: data.target || null, newAlarm: !!alarm, ...(data.incidentId ? { incidentId: data.incidentId } : {}) },
     })
     if (alarm && self.navigator && self.navigator.setAppBadge) {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
@@ -117,16 +117,19 @@ async function renewLogin(signal) {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const target = (event.notification.data && event.notification.data.target) || null
+  // the Einsatz the alarm is of: the app opens it before it shows the Trupp or the Verlauf
+  const incidentId = (event.notification.data && event.notification.data.incidentId) || null
   event.waitUntil((async () => {
     if (self.navigator && self.navigator.clearAppBadge) {
       try { await self.navigator.clearAppBadge() } catch { /* not supported */ }
     }
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const alarm = isDispatch(event.notification.tag, event.notification.data)
-    const client = all.find((c) => 'focus' in c && (!alarm || showsDispatch(c)))
+    // only the app itself can change its Einsatz, not a shared board or the Verwaltung
+    const needsApp = isDispatch(event.notification.tag, event.notification.data) || !!incidentId
+    const client = all.find((c) => 'focus' in c && (!needsApp || showsDispatch(c)))
     if (client) {
       try { await client.focus() } catch { /* focus can reject if not allowed */ }
-      if (target) client.postMessage({ type: 'kp-notification-click', target })
+      if (target) client.postMessage({ type: 'kp-notification-click', target, ...(incidentId ? { incidentId } : {}) })
     } else {
       // Cold start (app was killed — the case server push exists for): a postMessage would
       // arrive before the page mounts its listener and be lost, so carry the target in the
@@ -135,7 +138,7 @@ self.addEventListener('notificationclick', (event) => {
       // page, which the app opens as a deep link (objectVisits/route).
       const visit = target && target.indexOf('besuch:') === 0 ? target.slice(7) : null
       await self.clients.openWindow(visit ? '/besuche/' + encodeURIComponent(visit)
-        : target ? '/?kpn=' + encodeURIComponent(target) : '/')
+        : target ? '/?kpn=' + encodeURIComponent(target) + (incidentId ? '&einsatz=' + encodeURIComponent(incidentId) : '') : '/')
     }
   })())
 })

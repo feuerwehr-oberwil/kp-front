@@ -1933,7 +1933,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       label: 'Clé d’administration',
       submit: 'Déverrouiller',
       submitting: 'Vérification…',
-      logout: 'Se déconnecter',
       disabledTitle: 'Administration non configurée',
       disabledBody: 'Aucune clé d’administration (ADMIN_SECRET) n’est configurée sur ce serveur, l’administration est donc verrouillée. Configure ADMIN_SECRET dans la configuration du déploiement.',
     },

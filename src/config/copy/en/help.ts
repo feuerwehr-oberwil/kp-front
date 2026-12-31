@@ -80,7 +80,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Tools' },
           { kind: 'list', items: [
-            '**Drop pin** – a point with its address and coordinates (LV95 + WGS84) to copy. A long press on free map drops one too – on a phone that is the only way.',
+            '**Drop pin** – a point with its address and coordinates (LV95 + WGS84) to copy. A long press on free map drops one too.',
             '**Measure** – distance or area.',
             '**Dangerous goods** – enter the UN number: the ADR/ERG facts and the distances as rings around the chosen point.',
             '**Layers** – utilities, hydrants, weather radar and the station data; a setting of its own, independent of any incident.',
@@ -148,7 +148,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ], only: 'wide' },
           { kind: 'list', only: 'phone', items: [
             'On the left, the incident name with the **Menu** (close incident, the other running incidents, settings, this help …); on the right, **Undo** and the **Log**.',
-            'The round button at the bottom right is **Entry**.',
+            'The button at the bottom right is **Entry**.',
           ] },
           { kind: 'list', items: [
             'When the Tafel page **Briefing** has a **Time** under «Next briefing», the incident bar shows it beside the incident clock while there is room. The **Menu** always shows it with the open incident.',
@@ -382,7 +382,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Undo / Redo** in the incident bar takes back the last tap. The log keeps both: the tap and the correction.',
             'Times wrong? The **clock** in the row opens the person’s **Recorded times**: correct from/to, also for an earlier block if somebody was here twice. Somebody coming back gets a new time with **Back again**.',
-            'The three views on top: **Attendance** (who is here), **Schedule** (who is available when), **Shifts** (relief as bands).',
+            'The three views: **Attendance** (who is here), **Schedule** (who is available when), **Shifts** (relief as bands).',
           ] },
           { kind: 'note', text: 'Recording also runs **by QR** (a poster at the station): whoever signs in there appears here – and both sides may touch the same person without anything being lost.' },
         ],
@@ -405,11 +405,11 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'The second and third view of the attendance: not «who is here» but **who is available when** – for an incident that outlasts one shift.' },
           { kind: 'list', items: [
-            'In the **Schedule** every person has a row; dragging (or the pen) plans an availability window. It is a **plan**, not a record: it writes no attendance – that only happens when somebody actually taps.',
+            'In the **Schedule** every person has a row; dragging plans an availability window, and a tap on the name opens the times to type. It is a **plan**, not a record: it writes no attendance – that only happens when somebody actually taps.',
             '**Available** (pale fill) or **assigned** (outline) – the difference between «could come» and «is booked». Who was actually there sits underneath in **filled green**, from the attendance.',
             'The **Window** on top decides how many hours are visible at once.',
             'In **Shifts** the same windows are grouped into named bands («night 22–06»): creating a band writes no shift, and deleting a row deletes no availability.',
-            'Both views print: **To paper** (the printer in the header) – **Availability**, and as soon as there are bands **Shift plan**; as a PDF or straight to the station printer.',
+            'Both views print: **Print** in the header – **Availability**, and as soon as there are bands **Shift plan**; as a PDF or straight to the station printer.',
           ] },
         ],
       },
@@ -437,7 +437,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Significant actions (symbol placed, drawing created/removed …) land in the log automatically.',
             '**Undo/Redo** applies to the whole incident – map, plan, teams, material, checklist, report – and to **Attendance**, where it takes back the last tap.',
             'A log entry with a location jumps back to the spot in map or plan when tapped; photos and voice memos can be opened/played directly in the log.',
-            'A **typo** can be corrected: the **pencil** in the row sits on everything somebody typed themselves – not on what the app wrote about an action («Team 2 back in»). The row then carries **Corrected HH:MM**; the original wording stays in the record and in the audit chain.',
+            'A **typo** can be corrected: tap the row, then **Edit text**. It is there for everything somebody typed themselves – not for what the app wrote about an action («Team 2 back in»). The row then carries **Corrected HH:MM**; the original wording stays in the record and in the audit chain.',
             '**Playback** (▶ by the log, on a phone at the time ruler) plays map and plan back to an earlier point in time (time slider; editing is locked meanwhile). On a running incident it opens at «Now», and **Play** starts from the beginning; on a closed one it opens at the beginning.',
             'Half-typed text in the **Entry** stays, even if the app reloads – photos and voice memos do not.',
           ] },
@@ -445,7 +445,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'The **Open item** button next to «Info · Order · Immediate measure» turns an entry into an open item: it stays open until it is ticked off. Its menu: **No reminder**, **Urgent** or **No open item** – and under **Update on** the items already open, to which this entry is attached as an **Update**.',
             'Open items stand **at the top of the log**, urgent ones first, then the oldest. The time says **when they were given**; a tap on it shows the age instead. The ring on the left ticks them off.',
-            'An open item collects **updates**: tapping the row writes one – with everything an entry can do, so as a voice memo or photo too. All updates stand under their open item, and in the log each carries the start of the open item as a reference; a tap on it jumps there.',
+            'An open item collects **updates**: a tap on the row opens the details, where **Add an update** writes one – with everything an entry can do, so as a voice memo or photo too. All updates stand under their open item, and in the log each carries the start of the open item as a reference; a tap on it jumps there.',
             'An open item has **no due time** by itself – on the incident ground nobody reports back on the clock. If you want one, choose it in the same menu under **Open item – remind in**: **10 min**, **30 min**, **60 min** or **Time …** with day and time in the same time picker as everywhere (wheels, or type the time), today or on one of the next days; a moment that has already passed cannot be applied. A reminder makes the entry an open item as well; on an **Update** it sets or moves the reminder of its open item instead. So a reminder is no longer a row of its own kind, but an entry that also reports by itself – with type, photo and voice memo like any other. In the list the due time stands as a time next to the row.',
             'On the report they appear as **«Tasks / open items»** with what, who, given and done; ones still open stand as **open**. The section can be deselected under **More print options** (the **▾** beside the PDF). On the **board** the same list stands as the page «Tasks / open items» – ticked off on one side is ticked off on both.',
           ] },
@@ -460,7 +460,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'On wide screens the report stands in two columns, on large monitors in three or four: on the left the **form** to type in (alerting, short report, times, remarks, report back to dispatch), beside it the **reconciliation** to tick off (attendance, material, partner organisations, photos).',
           ] },
           { kind: 'list', only: 'phone', items: [
-            'At the top you switch between **Report**, **Personnel & Material** and **Attachments**.',
+            'At the bottom you switch between **Report**, **Personnel & Material** and **Attachments**.',
           ] },
           { kind: 'list', items: [
             'Under the title stands what has been captured – and a **Checks** chip that counts what is **still open** («4 open · 1 note»). A tap opens the list of what is still open of: summary, incident commander, contact person, incident end, report back to ELZ, attendance, material, divergences. None of it ever blocks printing.',
@@ -522,7 +522,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
-            '**Offline preparation**: the installed app fetches map, plans, symbols and reference layers by itself shortly after an incident is opened – no dialog, no toast. **Every** configured map layer comes along, including the one currently hidden: experience says it gets switched on once the network is already gone. The **Load everything for offline** button fetches the same at any time by hand.',
+            '**Offline preparation**: the installed app fetches map, plans, symbols and reference layers by itself shortly after an incident is opened – no dialog, no toast. **Every** configured map layer comes along, including the one currently hidden: experience says it gets switched on once the network is already gone. While an incident is open, **Load everything for offline** under **Settings › This device** fetches the same by hand. In the phone and tablet apps the button is **Sync now** in **This device**, and it works without an incident too.',
             'How much is loaded is set by the station’s **Offline radius** (in the administration, the same for every device).',
             'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** needs a connection. Stored addresses and objects are searchable offline.',
             'Only the **installed app** is reliably offline. In a browser tab the storage can be cleared at any time, and the tab would have to still be open at the next incident.',
@@ -571,7 +571,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'verwaltung', title: 'Administration & station data', icon: 'gear',
         blocks: [
-          { kind: 'lead', text: 'Anything that holds for the whole brigade – personnel, ranks, vehicles, material, map layers, object plans, checklists – is maintained under **Administration**, not during an incident. Getting in takes its own **Admin key**, not the incident PIN.' },
+          { kind: 'lead', text: 'Anything that holds for the whole brigade – personnel, ranks, vehicles, material, map layers, object plans, checklists – is maintained under **Administration**, not during an incident. Getting in takes its own **Admin key**, not the incident PIN. The administration opens in a browser: the station’s address, followed by **/admin**.' },
           { kind: 'sub', text: 'The workbook (Excel)' },
           { kind: 'list', items: [
             'Under **Objects & templates › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',

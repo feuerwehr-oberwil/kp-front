@@ -370,7 +370,7 @@ export default defineConfig(({ mode }) => {
             { src: 'screenshots/narrow.webp', sizes: '780x1592', type: 'image/webp', form_factor: 'narrow', label: 'Karte eines Einsatzes auf dem Telefon' },
           ],
           shortcuts: [
-            { name: 'Neuer Einsatz', url: '/?kpn=divera', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+            { name: 'Neuer Einsatz', url: '/?kpn=neu', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
             { name: 'Verlauf', url: '/?kpn=journal', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
           ],
         },

@@ -197,3 +197,8 @@ def test_android_notification_without_channels(urgent, sound, priority):
     assert notification["notification_priority"] == priority
     assert notification["default_vibrate_timings"] is True
     assert notification["visibility"] == "PUBLIC"
+
+
+def test_the_tap_names_the_einsatz_the_alarm_is_of():
+    msg = fcm.Message("Test", "Body", "alarm", "journal", 120, False, "inc-1")
+    assert msg.payload("fake")["message"]["data"] == {"url": "/?kpn=journal&einsatz=inc-1"}

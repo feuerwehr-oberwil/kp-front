@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLauncherShortcuts } from './lib/native/shortcuts'
+import { useNotifiedEinsatz, useStartShortcuts } from './lib/useNotifiedEinsatz'
 import { useSharedWaiting } from './lib/native/useSharedIn'
 import { truppAlarmsSet, useNoTruppWatch, useTruppWatchLost, useTruppWatchOpened } from './lib/native/useTruppWatch'
 import { useUnsentNotice } from './lib/native/useUnsentNotice'
@@ -300,18 +301,23 @@ function IncidentApp() {
   // existing incident opened in the wizard for in-place correction (PATCH, not create)
   const [editMeta, setEditMeta] = useState<IncidentMeta | null>(null)
   const openCreate = () => setOverlay('create')
+  /** «Einsatz eröffnen» from an icon shortcut: who may not open one reads why */
+  const startCreate = () => {
+    if (isEditor) openCreate()
+    else toast(appConfig.copy.intake.editorsOnly, { icon: 'info' })
+  }
   // A launcher shortcut is a navigation: it closes the app-level sheets first, so its target
   // never paints under one. Nothing is lost – the wizard and Rückmeldung keep their drafts.
   // Sheets owned by an open Einsatz are not closed here.
   useLauncherShortcuts(bootDecided && !!user && !linkScoped, target => {
-    if (target === 'einsatz' && !isEditor) return
+    if (target === 'einsatz' && !isEditor) { startCreate(); return }
     setLandingSheet(null)
     setFeedbackFor(null)
     setEditMeta(null)
     if (target === 'offline') { setOverlay(null); openOfflineScreen(); return }
     window.dispatchEvent(new Event('kp-close-offline'))
     if (target === 'karte') { setOverlay(null); enterKarte() }
-    else openCreate()
+    else startCreate()
   })
 
   // always-on Divera watch: surfaces fresh alarms wherever the EL is (editor only).
@@ -534,15 +540,18 @@ function IncidentApp() {
   // own {detail} wins where it exists; a proxy error leads with «Einsatz nicht geöffnet» and its
   // reason in brackets (lib/actFailed); silence (status 0) means the workspace is not on this
   // device, which is the one thing worth saying then.
-  const openIncident = useCallback(async (id: string, opts?: Parameters<typeof selectIncident>[1]): Promise<void> => {
+  /** false: it could not be opened, and a toast says why */
+  const openIncident = useCallback(async (id: string, opts?: Parameters<typeof selectIncident>[1]): Promise<boolean> => {
     setOpening(id)
     try {
       await selectIncident(id, opts)
+      return true
     } catch (e) {
       const C = appConfig.copy.incidentSwitcher
       // silence (status 0) is «not on this device»; else the act leads with the reason in it (lib/actFailed)
       const text = e instanceof ApiError && e.status === 0 ? C.openFailedNoCache : actFailedText(e, C.openFailed)
       toast(text, { icon: 'warn', tone: 'fail' })
+      return false
     } finally {
       setOpening((cur) => (cur === id ? null : cur)) // a newer open may already own the state
     }
@@ -802,19 +811,39 @@ function IncidentApp() {
   const noEinsatz = screen === 'karte' && !activeId && incidents !== null
   useNoTruppWatch(noEinsatz)
   useTruppWatchLost()
-  /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
-  const openFromPhone = (incidentId: string) => {
+  /** the app-level sheets, away for a place that was asked for from outside the app */
+  const closeSheets = () => {
     setLandingSheet(null); setFeedbackFor(null); setEditMeta(null); setOverlay(null)
     window.dispatchEvent(new Event('kp-close-offline'))
-    if (incidentId !== activeId) { void openIncident(incidentId, { fromPhone: true }); return false }
+  }
+  /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
+  const openFromPhone = (incidentId: string) => {
+    closeSheets()
+    if (incidentId !== activeId) {
+      // not opened: the next Einsatz must not jump to what this one was tapped for
+      void openIncident(incidentId, { fromPhone: true }).then((ok) => { if (!ok) handOverNotifyTarget(null) })
+      return false
+    }
+    // another one may still be on its way: the last tap wins. A reopen of this one goes on (reopenTakenOver)
+    if (syncRef.opening && syncRef.opening !== incidentId) { syncRef.stay(); setOpening(null) }
     if (einsatzBehind) uncoverEinsatz()
     return true
   }
-  // «Öffnen» on an alarm, or a tap on the clock: the Trupp's card, in the Einsatz the alarm is of.
+  // «Öffnen» on an alarm, a tap on the clock or on a push: the target, in the Einsatz the alarm is of.
   // A workspace that mounts for it claims the target; the open one is told.
-  useTruppWatchOpened(bootDecided && !bootOpening && !!user && !linkScoped, (incidentId, truppId) => {
-    handOverNotifyTarget(`atemschutz:${truppId}`)
+  const openAlarmed = (incidentId: string, target: string) => {
+    handOverNotifyTarget(target, incidentId)
     if (openFromPhone(incidentId)) window.dispatchEvent(new Event('kp-notify-target'))
+  }
+  const settled = bootDecided && !bootOpening && !!user && !linkScoped
+  useTruppWatchOpened(settled, (incidentId, truppId) => openAlarmed(incidentId, `atemschutz:${truppId}`))
+  useNotifiedEinsatz(settled, openAlarmed)
+  useStartShortcuts(settled, {
+    create: () => { closeSheets(); startCreate() },
+    log: () => {
+      if (activeId) openAlarmed(activeId, 'journal')
+      else toast(appConfig.copy.incidentSwitcher.noOpenIncidents, { icon: 'doc' })
+    },
   })
   useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, openFromPhone)
   useSharedWaiting(noEinsatz)
@@ -947,7 +976,7 @@ function IncidentApp() {
   // mounts for it claims the target; one already open behind the viewer is only uncovered
   const openOnTrupp = (i: IncidentMeta, truppId: string) => {
     muteAtemschutzFor(i.id)
-    if (!(i.id === activeId && activeMeta && einsatzBehind)) handOverNotifyTarget(`atemschutz:${truppId}`)
+    if (!(i.id === activeId && activeMeta && einsatzBehind)) handOverNotifyTarget(`atemschutz:${truppId}`, i.id)
     openOrUncover(i)
   }
 

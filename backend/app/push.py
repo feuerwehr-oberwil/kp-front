@@ -371,6 +371,7 @@ async def notify_notfall_changes(db: AsyncSession, inc: Incident, previous: obje
                     # the same tray entry as the alarm, so «beendet» replaces «Notfall»
                     tag=f"atemschutz-{trupp_id}",
                     target=f"atemschutz:{trupp_id}",
+                    incident_id=inc.id,
                     # the sweep's ledger only for the sweep's key: an undelivered «Notfall» is
                     # retried by the next sweep, an «beendet» has no sweep behind it
                     dedup_key=key if swept else None,
@@ -635,6 +636,7 @@ async def broadcast(
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
     new_alarm: bool = False,
+    incident_id: uuid.UUID | None = None,
 ) -> int:
     """Push to every subscribed browser of an ACTIVE user; prunes dead endpoints.
 
@@ -643,6 +645,8 @@ async def broadcast(
 
     ``new_alarm`` marks a dispatch. The worker alerts for it persistently. Its payload carries
     ``NEW_ALARM_TITLE`` and no other text (the gate at the payload below).
+
+    ``incident_id`` names the Einsatz the target is in, so the tap opens that one first.
 
     ``user_ids`` narrows the audience to those accounts' browsers (no kiosk rows): the
     «Neuer Objektbesuch» push goes to the accounts an admin picked, «Neuer Einsatz» and
@@ -693,7 +697,10 @@ async def broadcast(
     # caller passed. It replaces the text and never refuses, because a refusal costs the alarm.
     if new_alarm:
         title, body = NEW_ALARM_TITLE, ""
-    payload = json.dumps({"title": title, "body": body, "tag": tag, "target": target, "newAlarm": new_alarm})
+    message_data = {"title": title, "body": body, "tag": tag, "target": target, "newAlarm": new_alarm}
+    if incident_id is not None:
+        message_data["incidentId"] = str(incident_id)
+    payload = json.dumps(message_data)
 
     # Concurrently, not one after another. Sequentially the worst case was
     # len(subs) x PUSH_TIMEOUT_SECONDS — twenty subscribed devices with one dead push service
@@ -717,7 +724,15 @@ async def broadcast(
     # Android can show this notification publicly. An external sender also controls the tag.
     # Preserve replacement of the same alarm without forwarding its external reference.
     native_tag = hashlib.sha256(tag.encode()).hexdigest() if new_alarm else tag
-    message = fcm.Message(title, None if new_alarm else body, native_tag, target, ttl, urgency == "high")
+    message = fcm.Message(
+        title,
+        None if new_alarm else body,
+        native_tag,
+        target,
+        ttl,
+        urgency == "high",
+        str(incident_id) if incident_id else None,
+    )
 
     async def send_native(token: str) -> tuple[str, SendOutcome]:
         async with gate:
@@ -903,6 +918,7 @@ async def _broadcast_committed(
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
     new_alarm: bool = False,
+    incident_id: uuid.UUID | None = None,
 ) -> None:
     """Best-effort post-commit delivery with independent dead-endpoint pruning.
 
@@ -928,9 +944,17 @@ async def _broadcast_committed(
                 )
             elif dedup_key is not None:
                 # the sweep's crossing key, where the caller has one (an Atemschutznotfall)
-                await broadcast(send_db, title=title, body=body, tag=tag, target=target, dedup_key=dedup_key)
+                await broadcast(
+                    send_db,
+                    title=title,
+                    body=body,
+                    tag=tag,
+                    target=target,
+                    dedup_key=dedup_key,
+                    incident_id=incident_id,
+                )
             else:
-                await broadcast(send_db, title=title, body=body, tag=tag, target=target)
+                await broadcast(send_db, title=title, body=body, tag=tag, target=target, incident_id=incident_id)
             await send_db.commit()
     except Exception:  # push must never affect already-committed intake
         logger.exception("Push after commit failed (%s)", tag)
@@ -1128,6 +1152,7 @@ async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
                     # a Trupp without an id falls back to the bare surface target.
                     target=f"atemschutz:{t['id']}" if t.get("id") else "atemschutz",
                     dedup_key=key,
+                    incident_id=inc.id,
                 )
         closed_at = inc.closed_at.isoformat() if inc.closed_at else None
         # read after the Atemschutz pushes above, so a snooze saved meanwhile counts
@@ -1144,5 +1169,6 @@ async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
                     target="journal",
                     dedup_key=key,
                     user_ids=reminder_audience,
+                    incident_id=inc.id,
                 )
     return sent

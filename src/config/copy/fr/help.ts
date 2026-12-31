@@ -78,7 +78,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Outils' },
           { kind: 'list', items: [
-            '**Poser un point** – un point avec son adresse et ses coordonnées (LV95 + WGS84) à copier. Un appui long sur la carte libre en pose un aussi – sur le téléphone, c’est le seul moyen.',
+            '**Poser un point** – un point avec son adresse et ses coordonnées (LV95 + WGS84) à copier. Un appui long sur la carte libre en pose un aussi.',
             '**Mesurer** – distance ou surface.',
             '**Matières dangereuses** – saisir le numéro UN : les indications ADR/ERG et les distances en cercles autour du point choisi.',
             '**Couches** – conduites, hydrantes, radar météo et les données de la station ; un réglage propre, indépendant de toute intervention.',
@@ -146,7 +146,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ], only: 'wide' },
           { kind: 'list', only: 'phone', items: [
             'À gauche, le nom de l’intervention avec le **Menu** (clore l’intervention, les autres interventions en cours, réglages, cette aide …), à droite **Annuler** et le **Journal**.',
-            'Le bouton rond en bas à droite est **Entrée**.',
+            'Le bouton en bas à droite est **Entrée**.',
           ] },
           { kind: 'list', items: [
             'Quand la page **Rapport** du Tableau porte une **Heure** sous «Rapport suivant», la barre d’intervention l’affiche à côté de l’horloge tant qu’il y a la place. Dans le **Menu**, elle figure toujours avec l’intervention ouverte.',
@@ -380,7 +380,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Annuler / Rétablir** dans la barre d’intervention reprend le dernier toucher. Le journal garde les deux : le toucher et la correction.',
             'Heures fausses ? L’**horloge** de la ligne ouvre les **Plages saisies** de la personne : corriger de/à, aussi pour une plage antérieure si quelqu’un est venu deux fois. Qui revient reçoit une nouvelle plage avec **De retour**.',
-            'Les trois vues en haut : **Présence** (qui est là), **Planning** (qui est disponible quand), **Tours** (relèves en bandes).',
+            'Les trois vues : **Présence** (qui est là), **Planning** (qui est disponible quand), **Tours** (relèves en bandes).',
           ] },
           { kind: 'note', text: 'La saisie fonctionne aussi **par QR** (affiche à la caserne) : qui s’y inscrit apparaît ici – et les deux côtés peuvent toucher la même personne sans rien perdre.' },
         ],
@@ -403,11 +403,11 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Les deuxième et troisième vues de la présence : non pas «qui est là» mais **qui est disponible quand** – pour une intervention qui dure plus d’un tour.' },
           { kind: 'list', items: [
-            'Dans le **Planning**, chaque personne a sa ligne ; tirer (ou le crayon) planifie une fenêtre de disponibilité. C’est un **plan**, pas un procès-verbal : il n’écrit aucune présence – celle-ci naît quand quelqu’un touche vraiment.',
+            'Dans le **Planning**, chaque personne a sa ligne ; tirer planifie une fenêtre de disponibilité, et un toucher sur le nom ouvre les heures à saisir. C’est un **plan**, pas un procès-verbal : il n’écrit aucune présence – celle-ci naît quand quelqu’un touche vraiment.',
             '**Disponible** (rempli pâle) ou **affecté** (contour) – la différence entre «pourrait venir» et «est prévu». Qui était vraiment là figure dessous en **vert plein**, d’après la présence.',
             'La **Période** en haut décide du nombre d’heures visibles à la fois.',
             'Dans **Tours**, les mêmes fenêtres sont groupées en bandes nommées («nuit 22–06») : créer une bande n’écrit aucun tour, et une ligne supprimée ne supprime aucune disponibilité.',
-            'Les deux vues s’impriment : **Sur papier** (l’imprimante dans l’en-tête) – **Disponibilités**, et dès qu’il y a des bandes **Plan des tours** ; en PDF ou directement sur l’imprimante de caserne.',
+            'Les deux vues s’impriment : **Imprimer** dans l’en-tête – **Disponibilités**, et dès qu’il y a des bandes **Plan des tours** ; en PDF ou directement sur l’imprimante de caserne.',
           ] },
         ],
       },
@@ -435,7 +435,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Les actions importantes (symbole posé, dessin créé/supprimé …) sont consignées automatiquement au journal.',
             '**Annuler/Rétablir** s’applique à toute l’intervention – carte, plan, équipes, matériel, checklist, rapport – et à la **Présence**, où il reprend le dernier toucher.',
             'Une entrée de journal avec un lieu ramène à l’endroit dans la carte ou le plan quand on la touche ; photos et notes vocales s’ouvrent/se lisent directement dans le journal.',
-            'Une **faute de frappe** se corrige : le **crayon** de la ligne figure sur tout ce que quelqu’un a tapé lui-même – pas sur ce que l’app a écrit au sujet d’une action («équipe 2 rentrée»). La ligne porte ensuite **Corrigé HH:MM** ; le texte d’origine reste dans le journal et dans la chaîne de vérification.',
+            'Une **faute de frappe** se corrige : touche la ligne, puis **Modifier le texte**. C’est possible pour tout ce que quelqu’un a tapé lui-même – pas pour ce que l’app a écrit au sujet d’une action («équipe 2 rentrée»). La ligne porte ensuite **Corrigé HH:MM** ; le texte d’origine reste dans le journal et dans la chaîne de vérification.',
             '**Lecture** (▶ au journal) rejoue la carte et le plan à un instant antérieur (curseur temporel ; l’édition est bloquée pendant ce temps). Pendant l’intervention elle s’ouvre à «Maintenant», et **Lire** repart du début ; après la clôture elle s’ouvre au début. Sur un téléphone, ▶ se trouve à la règle temporelle.',
             'Le texte à moitié saisi dans l’**Entrée** reste, même si l’app se recharge – photos et notes vocales non.',
           ] },
@@ -443,7 +443,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Le bouton **Point** à côté de «Info · Ordre · Mesure immédiate» fait d’une entrée un point en suspens : il reste ouvert jusqu’à ce qu’il soit coché. Son menu : **Sans rappel**, **Urgent** ou **Pas de point en suspens** – et sous **Message sur** les points déjà ouverts, auxquels cette entrée est rattachée comme **Message**.',
             'Les points ouverts figurent **en haut du journal**, les urgents tout en haut, puis les plus anciens. L’heure dit **quand ils ont été donnés** ; un toucher dessus montre plutôt leur âge. L’anneau à gauche les coche.',
-            'Un point en suspens rassemble des **Messages** : toucher la ligne en écrit un – avec tout ce qu’une entrée sait faire, donc aussi en note vocale ou en photo. Tous les messages figurent sous leur point, et dans le journal chacun porte le début du point comme renvoi ; un toucher dessus y saute.',
+            'Un point en suspens rassemble des **Messages** : un toucher sur la ligne ouvre les détails, où **Saisir un message** en écrit un – avec tout ce qu’une entrée sait faire, donc aussi en note vocale ou en photo. Tous les messages figurent sous leur point, et dans le journal chacun porte le début du point comme renvoi ; un toucher dessus y saute.',
             'Un point en suspens n’a de lui-même **aucune échéance** – sur le lieu du sinistre, personne ne rappelle à l’heure. Qui en veut une la choisit dans le même menu sous **Point en suspens – rappel dans** : **10 min**, **30 min**, **60 min** ou **Heure …** avec jour et heure – dans le même sélecteur d’heure que partout (rouleaux, ou saisir l’heure), aujourd’hui ou l’un des prochains jours ; un moment déjà passé ne peut pas être repris. Un rappel fait aussi de l’entrée un point en suspens ; sur un **Message**, il fixe ou déplace plutôt le rappel de son point. Un rappel n’est donc plus une sorte de ligne à part, mais une entrée qui se signale en plus d’elle-même – avec type, photo et note vocale comme toute autre. Dans la liste, l’échéance figure comme heure à côté de la ligne.',
             'Sur le rapport, ils apparaissent comme **«Ordres / points en suspens»** avec Quoi, Qui, Donné et Fait ; ceux encore ouverts figurent comme **ouvert**. La section peut être décochée sous **Autres options d’impression** (le **▾** à côté du PDF). Sur le **tableau**, la même liste est une page «Ordres / points en suspens» – coché d’un côté, coché de l’autre.',
           ] },
@@ -458,7 +458,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Sur les écrans larges, le rapport est en deux colonnes, sur les grands écrans en trois ou quatre : à gauche le **formulaire** à remplir (alarme, bref rapport, heures, remarques, retour à la centrale d’engagement), à côté la **mise en concordance** à cocher (présences, matériel, organisations partenaires, photos).',
           ] },
           { kind: 'list', only: 'phone', items: [
-            'En haut, on passe de **Rapport** à **Personnel & Matériel** et à **Annexes**.',
+            'En bas, on passe de **Rapport** à **Personnel & Matériel** et à **Annexes**.',
           ] },
           { kind: 'list', items: [
             'Sous le titre figure ce qui est saisi – et une puce **Contrôle** qui compte ce qui est **en suspens** («4 en suspens · 1 remarque»). Un toucher ouvre la liste de ce qui reste ouvert parmi : rapport succinct, chef d’intervention, personne de contact, fin d’intervention, retour à la CET, présences, matériel, divergences. Rien de tout cela ne bloque jamais l’impression.',
@@ -520,7 +520,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Hors ligne' },
           { kind: 'list', items: [
-            '**Préparation hors ligne** : l’app installée va chercher d’elle-même carte, plans, symboles et couches de référence peu après l’ouverture d’une intervention – sans dialogue, sans notification. **Toutes** les couches cartographiques configurées sont chargées, y compris celle qui est masquée : l’expérience montre qu’on l’active une fois le réseau déjà perdu. Le bouton **Tout charger pour le hors ligne** fait de même à tout moment, à la main.',
+            '**Préparation hors ligne** : l’app installée va chercher d’elle-même carte, plans, symboles et couches de référence peu après l’ouverture d’une intervention – sans dialogue, sans notification. **Toutes** les couches cartographiques configurées sont chargées, y compris celle qui est masquée : l’expérience montre qu’on l’active une fois le réseau déjà perdu. Tant qu’une intervention est ouverte, **Tout charger pour le hors ligne** sous **Réglages › Cet appareil** fait de même à la main. Dans les apps pour téléphone et tablette, le bouton s’appelle **Synchroniser**, dans **Cet appareil** ; il fonctionne aussi sans intervention.',
             'La quantité chargée dépend du **Rayon hors ligne** de la station (dans l’administration, le même pour tous les appareils).',
             'Ce qui est réellement prêt est indiqué par **Réglages › Cet appareil** dans le menu – ligne par ligne : carte, plans, symboles, matières dangereuses, couches de référence, effectif, stockage de l’appareil. La **météo** nécessite le réseau. Les adresses et les objets enregistrés restent consultables hors ligne.',
             'Seule l’**app installée** est fiable hors ligne. Dans un onglet de navigateur, le stockage peut être vidé à tout moment, et l’onglet devrait encore être ouvert à la prochaine intervention.',
@@ -569,7 +569,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'verwaltung', title: 'Administration et données de la station', icon: 'gear',
         blocks: [
-          { kind: 'lead', text: 'Tout ce qui vaut pour l’ensemble du corps – personnel, grades, véhicules, matériel, couches cartographiques, plans d’objet, checklists – se gère sous **Administration**, pas pendant une intervention. L’accès est une **Clé d’administration** propre, ce n’est pas le NIP d’intervention.' },
+          { kind: 'lead', text: 'Tout ce qui vaut pour l’ensemble du corps – personnel, grades, véhicules, matériel, couches cartographiques, plans d’objet, checklists – se gère sous **Administration**, pas pendant une intervention. L’accès est une **Clé d’administration** propre, ce n’est pas le NIP d’intervention. L’administration s’ouvre dans un navigateur : l’adresse de la station, suivie de **/admin**.' },
           { kind: 'sub', text: 'Le classeur (Excel)' },
           { kind: 'list', items: [
             'Sous **Objets & modèles › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',

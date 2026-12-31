@@ -48,10 +48,11 @@ describe('the mute reaches the OS notification, not only the tone', () => {
   it('posts the überfällig notification while the alarm is on', () => {
     render(
       <AtemschutzAlarmHost trupps={[trupp()]} muted={false} active logAlarm={() => {}} logAlarmCleared={() => {}}
-        intervalMin={5} graceSec={60} onState={() => {}} />,
+        intervalMin={5} graceSec={60} incidentId="inc-1" onState={() => {}} />,
     )
     act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
-    expect(notify).toHaveBeenCalled()
+    // …and it names its Einsatz: it replaces the server's push, which has the same tag
+    expect(notify).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ incidentId: 'inc-1' }))
   })
 
   it('stays silent on the same crossing while muted', () => {

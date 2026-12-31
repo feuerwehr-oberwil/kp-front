@@ -39,6 +39,17 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Changed
 
+- **A tapped alarm of a Trupp or a reminder opens its own Einsatz.** Before, it opened the Trupps or the Verlauf of
+  whatever Einsatz was on screen, or nothing.
+- **On a phone, Back closes the search, Gefahrgut, Messen, Ebenen and «Punkt setzen»** on «Karte & Objekte» before it
+  leaves the page.
+- **The icon shortcut «Neuer Einsatz» opens the form.** Who may not open an Einsatz reads why. «Verlauf» says when no
+  Einsatz is open. An installed app takes the new shortcut over by itself, within a day or so.
+- **The phone apps open the Einsatz whose QR code found the station.** Before, only the station was connected.
+- **«Abmelden» in the Verwaltung ends only the Verwaltung.** The device stays signed in to KP Front. The locked page
+  has «← Zur Karte».
+- **The search in the Anwesenheit says that it also adds guests**, and the hint about a forgotten PIN names the
+  address of the Verwaltung. The help no longer describes controls that are not there.
 - **On a tablet the lower bars stand above the system's own bar.** Android's three buttons covered half of «Ebenen»,
   «Ansichten» and the Gebäude-Info; on an iPad they stand clear of the line at the foot.
 - **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the
