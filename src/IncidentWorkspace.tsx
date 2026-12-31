@@ -1929,7 +1929,7 @@ function IncidentWorkspaceView({
   useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId: keptPlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, keptPlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
-  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', mapBusy: mode === 'map' && !mapSettled, asLink, resolvedPlanDocs, activePlanId })
+  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', mapBusy: mapShown && !mapSettled, asLink, resolvedPlanDocs, activePlanId })
 
   // Layers the MAP renders: during replay, apply the reconstructed layerState so
   // `layer.toggle` history (which layer was on/off at that moment) is faithful too.

@@ -70,6 +70,8 @@ export async function storedObjectsNear(id: string, where: string): Promise<Obje
   return held.where === where && Array.isArray(held.objects) ? held.objects : null
 }
 const OBJECT_CACHE = (id: string) => `kp-front-object-${id}`
+/** The object as this device keeps it; null when it does not. */
+export const storedObject = (id: string) => idbGet<ObjectWithPlans>(OBJECT_CACHE(id))
 export async function getObjectResilient(id: string): Promise<ObjectWithPlans> {
   // No fallback: with neither network nor cache the caller must learn the object is unknown.
   const { value } = await readThrough<ObjectWithPlans>(OBJECT_CACHE(id), () => getObject(id))

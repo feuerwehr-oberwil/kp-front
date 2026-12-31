@@ -11,11 +11,11 @@ import { georefSnapshot, startGeorefMode } from './georefMode'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { appConfig } from '../config/appConfig'
 
-const { near, stored, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
-  near: vi.fn(), stored: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
+const { near, stored, held, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
+  near: vi.fn(), stored: vi.fn(), held: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
 }))
 vi.mock('./incidents', () => ({
-  objectsNearIncidentResilient: near, storedObjectsNear: stored, getObjectResilient: getObject,
+  objectsNearIncidentResilient: near, storedObjectsNear: stored, storedObject: held, getObjectResilient: getObject,
   referenceUrl: (id: string, version: number) => `/api/reference/${encodeURIComponent(id)}?v=${version}`,
 }))
 vi.mock('./api/reference', () => ({ getApprovedPlanAlignments: metadata }))
@@ -50,14 +50,28 @@ describe('a server that does not answer', () => {
     let answer = (_: { objects: ObjectWithPlans[]; fresh: boolean }) => {}
     near.mockReturnValue(new Promise((done) => { answer = done }))
     stored.mockResolvedValue([object])
-    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
     expect(hook.result.current.plansSettled).toBe(false)
     await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'), { timeout: 3_000 })
     expect(hook.result.current.plansSettled).toBe(true)
+    // a binding is for good: not to a sheet the server may have replaced
+    expect(metadata).not.toHaveBeenCalled()
     await act(async () => answer({ objects: [], fresh: true }))
     expect(hook.result.current.activeObjectId).toBeUndefined()
     hook.unmount()
   })
+})
+
+it('shows the device’s copy of a picked object while the server is silent, then the server’s', async () => {
+  let answer = (_: ObjectWithPlans) => {}
+  getObject.mockReturnValue(new Promise((done) => { answer = done }))
+  held.mockResolvedValue({ ...object, id: 'a', name: 'A' })
+  const hook = renderHook(() => useObjectPlans(incident, center, noop, 'a', noop))
+  await waitFor(() => expect(hook.result.current.manualObject?.name).toBe('A'), { timeout: 3_000 })
+  expect(hook.result.current.plansSettled).toBe(true)
+  await act(async () => answer({ ...object, id: 'a', name: 'A, neu' }))
+  expect(hook.result.current.manualObject?.name).toBe('A, neu')
+  hook.unmount()
 })
 
 describe('object plans bind before field use', () => {
