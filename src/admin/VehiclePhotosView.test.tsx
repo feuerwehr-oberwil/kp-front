@@ -118,6 +118,10 @@ it('a photo that did not go up stays with its side, also after the page is left'
   render(<VehiclePhotosView />)
   fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.admin.common.retry }))
   await waitFor(async () => expect((await saved())[0]?.sides).toMatchObject([{ id: 'links' }, { label: C.sideRear }]))
+  // the first try may have arrived: the second one goes to the same place
+  const photos = apiUpload.mock.calls.map(([p]) => String(p)).filter((p) => !p.endsWith('inventory%3Arw'))
+  expect(photos).toHaveLength(2)
+  expect(photos[1]).toBe(photos[0])
   expect(screen.queryByRole('button', { name: appConfig.copy.admin.common.retry })).toBeNull()
   vi.unstubAllGlobals()
 })

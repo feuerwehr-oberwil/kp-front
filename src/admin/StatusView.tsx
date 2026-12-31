@@ -135,6 +135,7 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
       </div>
       <div className="st-cols">
         <div className="adm-editor">
+          {unread && <Card><NotLoaded failed message={C.unread} onRetry={load} /></Card>}
           {(todos.length > 0 || first.length > 0) && (
             <Card title={C.todo}>
               <div className="job-list">

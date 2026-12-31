@@ -513,6 +513,29 @@ describe('daily personnel list', () => {
     expect(screen.queryByText('Müller Anna')).toBeNull()
   })
 
+  it('a creation without an answer comes back with its id, and a corrected name still arrives', async () => {
+    listRoster.mockResolvedValue([])
+    createPerson.mockRejectedValueOnce(new Error('down'))
+    const add = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.addPerson })) }) }
+    const submit = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.create })) })
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await add()
+    fireEvent.change(screen.getByPlaceholderText(C.namePlaceholder), { target: { value: 'Berger Luka' } })
+    await submit()
+    cleanup()
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await add()
+    const name = screen.getByPlaceholderText<HTMLInputElement>(C.namePlaceholder)
+    expect(name.value).toBe('Berger Luka')
+    fireEvent.change(name, { target: { value: 'Berger Luca' } })
+    const first = createPerson.mock.calls[0][0]
+    createPerson.mockResolvedValueOnce({ ...person(first.id, 'Berger Luka'), rank: null })
+    updatePerson.mockResolvedValue({})
+    await submit()
+    expect(createPerson.mock.calls[1][0].id).toBe(first.id)
+    expect(updatePerson).toHaveBeenCalledWith(first.id, expect.objectContaining({ display_name: 'Berger Luca' }))
+  })
+
   it('keeps a failed row action and its error visible when the name no longer matches', async () => {
     listRoster.mockResolvedValue([person('p1', 'Müller Anna')])
     let fail!: (e: Error) => void

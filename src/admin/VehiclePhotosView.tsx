@@ -93,7 +93,7 @@ export function VehiclePhotosView() {
   )
 }
 
-interface PhotoSend { file: File; label: string; instead?: string }
+interface PhotoSend { file: File; label: string; instead?: string; /** kept for the next try: it may have arrived */ id: string }
 /** A photo per vehicle whose upload failed: it stays here when the page is left, for «Erneut versuchen». */
 const unsentPhotos = new Map<string, PhotoSend>()
 
@@ -143,13 +143,14 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
   /** Store a photo under an id of its own. The one it replaces stays stored until the vehicle goes,
    *  for «Rückgängig» and for a device that still holds the older list. Frames and points stay: a new
    *  picture of the same side usually shows them in place. */
-  const storePhoto = async (file: File, label: string, instead?: string) => {
+  const storePhoto = async (send: PhotoSend) => {
+    const { file, label, instead, id } = send
     setPhoto(null); setError(null); setPhotoBusy(true)
-    unsentPhotos.set(vehicle.id, { file, label, instead })
+    unsentPhotos.set(vehicle.id, send)
     try {
       const small = await prepareUploadImage(file, PHOTO_EDGE)
       const { width: w, height: h } = await createImageBitmap(small)
-      const next = { id: newId('p'), label, w, h }
+      const next = { id, label, w, h }
       await saveVehiclePhoto(vehicle.id, next.id, small)
       unsentPhotos.delete(vehicle.id)
       onChange((v) => (instead
@@ -175,7 +176,7 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
     <>
       {error && (
         <p className="adm-state adm-state-err" role="alert">
-          {error} {unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent.file, unsent.label, unsent.instead)}>{appConfig.copy.admin.common.retry}</button>}
+          {error} {unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent)}>{appConfig.copy.admin.common.retry}</button>}
         </p>
       )}
       <div className="adm-vp-sides">
@@ -195,7 +196,7 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
           onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = ''
             const old = vehicle.sides.find((s) => s.id === replaces.current)
-            if (f && old) void storePhoto(f, old.label, old.id)
+            if (f && old) void storePhoto({ file: f, label: old.label, instead: old.id, id: newId('p') })
             else if (f) setPhoto(f)
           }} />
       </div>
@@ -235,7 +236,7 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
       <div className="adm-vp-foot">
         <ActionMenu ariaLabel={C.vehicleMenu} actions={[{ label: C.removeVehicle, onClick: () => setRemoving(true), danger: true }]} />
       </div>
-      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto(photo, label)} />}
+      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto({ file: photo, label, id: newId('p') })} />}
       {removing && <RemoveSheet name={vehicle.label} onClose={() => setRemoving(false)} onRemove={onRemove} />}
     </>
   )

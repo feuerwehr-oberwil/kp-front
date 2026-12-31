@@ -79,17 +79,16 @@ function statusOptions(): SelectOption[] {
 // up the page, which is where it used to appear. A control in one place that opens a form in
 // another leaves you hunting for what just happened (and above the fold, off screen entirely).
 // Inline also makes adding and editing the same gesture: `EditRow` opens the same shape in the row.
+const NEW_PERSON = 'admin-person:new'
 function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
-  const [displayName, setDisplayName] = useState('')
-  const [rank, setRank] = useState('')
-  const [status, setStatus] = useState(ACTIVE)
+  // A creation that got no answer or a refusal comes back when the page was left. Its id goes out
+  // with every try: the server knows the same person again by it, also when the answer got lost.
+  const [seed] = useState(() => readDraft(NEW_PERSON, { id: newId('person'), displayName: '', rank: '', status: ACTIVE }))
+  const [displayName, setDisplayName] = useState(seed.displayName)
+  const [rank, setRank] = useState(seed.rank)
+  const [status, setStatus] = useState(seed.status)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  // ⚠️ The person exists on the server as soon as the POST returns, even when the Status step
-  // after it fails — pressing «Erstellen» again has to finish that person, not add a second one.
-  const createdId = useRef<string | null>(null)
-  /** …and also when its answer got lost: the server knows the same person again by it */
-  const [newPersonId] = useState(() => newId('person'))
 
   const C = appConfig.copy.admin.roster
   const Cc = appConfig.copy.admin.common2
@@ -101,15 +100,17 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
     setBusy(true)
     setErr(null)
     try {
-      if (!createdId.current) {
-        const person = await createPerson({ id: newPersonId, display_name: displayName.trim(), rank: rank || null })
-        createdId.current = person.id
-      }
+      const wanted = { display_name: displayName.trim(), rank: rank || null }
+      const person = await createPerson({ id: seed.id, ...wanted })
+      // an earlier try made the person, and the fields were corrected since
+      const corrected = person.display_name !== wanted.display_name || (person.rank ?? null) !== wanted.rank
       // A second write, because the create body carries no Status: the server always creates an
       // ACTIVE person (backend/app/api/personnel.py · create_person, schemas · PersonnelCreate).
-      if (status !== ACTIVE) await updatePerson(createdId.current, { is_active: false })
+      if (corrected || status !== ACTIVE) await updatePerson(person.id, { ...(corrected && wanted), is_active: status === ACTIVE })
+      clearDraft(NEW_PERSON)
       onCreated()
     } catch (e2) {
+      keepDraft(NEW_PERSON, { id: seed.id, displayName, rank, status })
       setErr(apiErrorText(e2, undefined, personLabels()))
     } finally {
       setBusy(false)
@@ -141,7 +142,7 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
         {err && <div className="adm-state adm-state-err">{err}</div>}
 
         <div className="adm-members-formbtns">
-          <button type="button" className="btn adm-int-btn" onClick={onClose} disabled={busy}>
+          <button type="button" className="btn adm-int-btn" onClick={() => { clearDraft(NEW_PERSON); onClose() }} disabled={busy}>
             {Cc.cancel}
           </button>
           <button type="submit" className="btn adm-save-btn" disabled={!valid || busy}>
@@ -858,7 +859,8 @@ export function RosterView() {
           {addOpen && (
             <AddPersonForm
               onCreated={() => { setAddOpen(false); void load() }}
-              onClose={() => setAddOpen(false)}
+              // read again: a try without an answer may have made the person
+              onClose={() => { setAddOpen(false); void load() }}
             />
           )}
           <div className="adm-toolbar">

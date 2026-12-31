@@ -43,3 +43,18 @@ it('keeps what was typed while a refused save was on its way, also after the pag
   render(<ObjectEditor object={object} onChanged={() => {}} plans={() => null} />)
   expect(screen.getByDisplayValue('ARA Birsig Südost')).toBeTruthy()
 })
+
+it('a refused creation comes back with its key and its text', async () => {
+  save.mockRejectedValueOnce(new TypeError('Failed to fetch') as never)
+  const C = appConfig.copy.admin.objects
+  const first = render(<ObjectEditor object={null} onChanged={() => {}} />)
+  const [key, name] = screen.getAllByRole<HTMLInputElement>('textbox')
+  fireEvent.change(key, { target: { value: 'ara-birsig' } })
+  fireEvent.change(name, { target: { value: 'ARA Birsig' } })
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: C.create })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  await act(async () => { fireEvent.click(create) })
+  first.unmount()
+  render(<ObjectEditor object={null} onChanged={() => {}} />)
+  expect(screen.getAllByRole<HTMLInputElement>('textbox').slice(0, 2).map((i) => i.value)).toEqual(['ara-birsig', 'ARA Birsig'])
+})

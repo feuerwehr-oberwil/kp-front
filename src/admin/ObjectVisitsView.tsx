@@ -247,8 +247,10 @@ function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
 function DeliveriesCard() {
   const T = C()
   const [rows, setRows] = useState<DeliveryRow[] | null | 'failed'>(null)
+  /** the last read failed: the rows are older */
+  const [stale, setStale] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
-  const reload = useCallback(() => adminDeliveries().then(setRows).catch(() => setRows((cur) => Array.isArray(cur) ? cur : 'failed')), [])
+  const reload = useCallback(() => adminDeliveries().then((r) => { setRows(r); setStale(false) }, () => { setRows((cur) => Array.isArray(cur) ? cur : 'failed'); setStale(true) }), [])
   const firstRead = useFirstRead()
   useEffect(() => { firstRead(reload()) }, [firstRead, reload])
   const [busy, setBusy] = useState(false)
@@ -279,7 +281,7 @@ function DeliveriesCard() {
     >
       {result && <ResultChip key={result.text} tone={result.tone} onExpire={() => setResult(null)}>{result.text}</ResultChip>}
       {rows === null && <EmptyState loading message={appConfig.copy.admin.common.configLoading} />}
-      {rows === 'failed' && <NotLoaded failed message={T.loadFailed} onRetry={reload} />}
+      {(rows === 'failed' || stale) && <NotLoaded failed message={T.loadFailed} onRetry={reload} />}
       {Array.isArray(rows) && rows.length === 0 && <EmptyState message={T.deliveriesEmpty} />}
       {Array.isArray(rows) && rows.length > 0 && (
         <Table columns={[

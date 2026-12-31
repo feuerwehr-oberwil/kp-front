@@ -149,6 +149,10 @@ const AUTOSAVE_DELAY_MS = 700
 /** where a refused save keeps its fields until the next one is stored */
 const draftKey = (id: string) => `admin-object:${id}`
 
+/** …and a refused creation, which has no object of its own yet */
+const NEW_OBJECT = 'admin-object:new'
+interface NewObject { key: string; fields: ReturnType<typeof fieldsOf> }
+
 function fieldsOf(obj: ObjectWithPlans | null) {
   return {
     name: obj?.name ?? '',
@@ -189,9 +193,10 @@ export function ObjectEditor({ object, onChanged, plans }: {
   // `saved` is the object as the server has it: the prop when editing, and what the first
   // save returned when creating. Plans hang off it, so it also gates the second half.
   const [saved, setSaved] = useState<ObjectWithPlans | null>(object)
-  const [key, setKey] = useState('')
+  const [refused] = useState(() => (object ? null : readDraft<NewObject | null>(NEW_OBJECT, null)))
+  const [key, setKey] = useState(refused?.key ?? '')
   const [derivedId, setDerivedId] = useState<{ key: string; id: string } | null>(null)
-  const [fields, setFields] = useState(() => object ? readDraft(draftKey(object.id), fieldsOf(object)) : fieldsOf(object))
+  const [fields, setFields] = useState(() => object ? readDraft(draftKey(object.id), fieldsOf(object)) : refused?.fields ?? fieldsOf(object))
   const [save, setSave] = useState<Save>({ kind: 'idle' })
   const [keyError, setKeyError] = useState<string | null>(null)
   const [flash, setFlash] = useState(false)
@@ -267,12 +272,14 @@ export function ObjectEditor({ object, onChanged, plans }: {
       // …typed while it was on its way: the open page saves it next, a page left meanwhile keeps it
       if (left.current && fieldsRef.current !== sent) keepDraft(draftKey(objectId), fieldsRef.current)
       else clearDraft(draftKey(objectId))
+      if (!saved) clearDraft(NEW_OBJECT)
       setSave({ kind: 'idle' })
       setFlash(true)
       onChanged(merged)
     } catch (e) {
       const detail = apiErrorText(e, C.saveFailed)
-      if (objectId) keepDraft(draftKey(objectId), fieldsRef.current)
+      if (!saved) keepDraft<NewObject>(NEW_OBJECT, { key, fields: fieldsRef.current })
+      else if (objectId) keepDraft(draftKey(objectId), fieldsRef.current)
       // the page is left: its error line is gone, and the next visit finds the text
       if (left.current) toast(`${name.trim()}: ${detail}`, { icon: 'warn', tone: 'fail' })
       setSave({ kind: 'error', detail })

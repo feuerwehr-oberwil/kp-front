@@ -69,6 +69,9 @@ describe('the headline', () => {
     apiGet.mockImplementation((p: string) => p.startsWith('/api/sharepoint') ? Promise.reject(new Error('down')) : read(p))
     await act(async () => { render(<StatusView onNavigate={vi.fn()} />) })
     expect(heading()).toBe(C.unread)
+    apiGet.mockImplementation(read)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.retry })) })
+    expect(heading()).toBe(C.allFine)
   })
 
   it.each([['attention'], ['setup'], ['connectors']])('does not call an unread «%s» fine', async (section) => {
