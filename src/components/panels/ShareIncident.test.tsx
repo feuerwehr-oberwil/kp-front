@@ -43,13 +43,13 @@ beforeEach(() => {
   vi.mocked(revokeShareLink).mockReset().mockResolvedValue(off)
   confirmDialog.mockReset()
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllEnvs() })
 
 describe('the phone’s own «Teilen» sheet', () => {
   beforeEach(() => { vi.mocked(fetchShareLink).mockResolvedValue(on); nativeShare.mockReset() })
 
   it('opens through the plugin in the Android app, whose web view has no navigator.share', async () => {
-    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    vi.stubEnv('MODE', 'android')
     nativeShare.mockRejectedValue(new Error('Share canceled'))
     render(<ShareIncident incidentId="i1" />)
     fireEvent.click(await screen.findByText(C.shareSend))
