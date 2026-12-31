@@ -74,16 +74,6 @@ export function Thumb({ visitId, attId, alt, pending, uploaded }: { visitId: str
   )
 }
 
-/** Something of this page that did not load, with the way to ask again. */
-export function NotLoaded({ text, onRetry }: { text: string; onRetry: () => void }) {
-  return (
-    <div className="form-warn form-warn-amber form-warn-compact" role="status">
-      <Icon id="warn" /><span className="form-warn-text">{text}</span>
-      <button type="button" className="form-warn-act" onClick={onRetry}>{appConfig.copy.objectVisits.retry}</button>
-    </div>
-  )
-}
-
 /** Why the lists and objects are not here: still loading, never loaded on this device, or refused. */
 export function CatalogueNote() {
   const { cat, reloadCatalogue } = useOv()

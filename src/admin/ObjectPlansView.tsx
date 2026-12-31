@@ -27,7 +27,7 @@ import { sortPlanModules, sortPlansByModule } from '../lib/planOrder'
 import { ObjectEditor, PlanSourceBadge, moduleShortForm, planSlots, usePlanUpload, type Slot } from './ObjectEditor'
 import { PlanAlignmentEditor, PlanAlignmentReview } from './PlanAlignmentReview'
 import { loadAlignmentQueue, type AlignmentListItem, type AlignmentQueue } from './planAlignmentApi'
-import { ActionMenu, Card, EmptyState, StatusBadge, Table, fmtDate, type MenuAction } from './ui'
+import { ActionMenu, Card, EmptyState, RetryButton, StatusBadge, Table, fmtDate, type MenuAction } from './ui'
 import { stackComplete, stackFromFloors } from './floorPack'
 import { hasMarkerWarnings } from './markerNotes'
 import './objectPlans.css'
@@ -201,6 +201,7 @@ export function ObjectPlansView({ modules, overview }: {
   /** One decided sheet back into the page's copy – whoever decided it, the wall or the editor. */
   const merge = useCallback((next: AlignmentListItem) => {
     ++request.current // a list request from before the decision must not overwrite its response
+    setBusy(false) // …nor will it end the wait
     setQueue(q => q ? { ...q, items: q.items.map(item => item.id === next.id ? next : item) } : q)
   }, [])
   const update = (next: AlignmentListItem) => { merge(next); setOpened(next) }
@@ -212,7 +213,7 @@ export function ObjectPlansView({ modules, overview }: {
     setObjects(prev => [...(prev ?? []).filter(row => row.id !== obj.id), obj].sort((a, b) => a.name.localeCompare(b.name)))
     void refresh()
   }
-  const retry = <button className="btn adm-int-btn" type="button" onClick={() => void refresh()} disabled={busy}>{C.refresh}</button>
+  const retry = <RetryButton onRetry={refresh} running={busy} />
 
   return <section className="adm-object-plans">
     {selected !== null ? <>

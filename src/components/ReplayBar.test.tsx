@@ -66,19 +66,52 @@ describe('ReplayBar', () => {
     expect(p.onExit).toHaveBeenCalledTimes(1)
   })
 
+  it('takes no second tap while it asks again', async () => {
+    loadReplay.mockRejectedValueOnce(new Error('offline'))
+    setup()
+    await screen.findByText(appConfig.copy.replay.loadFailed)
+    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.capture.retry })
+    await waitFor(() => expect(retry().disabled).toBe(false))
+    let fail: (e: Error) => void = () => {}
+    loadReplay.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
+    fireEvent.click(retry())
+    expect(retry().disabled).toBe(true)
+    await act(async () => fail(new Error('offline')))
+    expect(retry().disabled).toBe(false)
+  })
+
+  it('keeps waiting for the retry when the playhead moves over the old bundle', async () => {
+    loadReplay.mockResolvedValueOnce({ ...bundle, samplesFailed: true })
+    const seekRef: { current: ((ms: number) => void) | null } = { current: null }
+    setup({ seekRef })
+    await screen.findByText(appConfig.copy.replay.vehiclesFailed)
+    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.capture.retry })
+    loadReplay.mockReturnValueOnce(new Promise(() => {}))
+    fireEvent.click(retry())
+    await act(async () => seekRef.current?.(1_030_000))
+    expect(stateAt).toHaveBeenLastCalledWith(expect.anything(), 1_030_000)
+    expect(retry().disabled).toBe(true)
+  })
+
   it('asks again for what it could not read, and leaves the playhead where it is', async () => {
-    const retry = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
+    /** the button once it is open: every read of the try before has its answer then */
+    const ready = () => waitFor(() => {
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.capture.retry })
+      expect(button.disabled).toBe(false)
+      return button
+    })
     // each read is a bundle of its own
     loadReplay.mockImplementation(async () => ({ ...bundle }))
     loadReplay.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ ...bundle, samplesFailed: true })
     setup()
     expect(await screen.findByText(appConfig.copy.replay.loadFailed)).toBeTruthy()
-    retry()
+    fireEvent.click(await ready())
     expect(await screen.findByText(appConfig.copy.replay.vehiclesFailed)).toBeTruthy()
+    const second = await ready()
     stateAt.mockRejectedValueOnce(new Error('down'))
-    retry()
+    fireEvent.click(second)
     expect(await screen.findByText(appConfig.copy.replay.stateFailed)).toBeTruthy()
-    retry()
+    fireEvent.click(await ready())
     await waitFor(() => expect(screen.queryByText(appConfig.copy.replay.stateFailed)).toBeNull())
     expect(loadReplay).toHaveBeenCalledTimes(4)
   })
@@ -199,7 +232,7 @@ describe('ReplayBar', () => {
   it('shows the error state when the bundle fails to load', async () => {
     loadReplay.mockReset().mockRejectedValue(new Error('boom'))
     setup()
-    await waitFor(() => expect(screen.getByText('Verlauf konnte nicht geladen werden.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(appConfig.copy.replay.loadFailed)).toBeTruthy())
     // the banner + exit still render in the error state
     expect(screen.getByRole('button', { name: /Zurück zu Live/ })).toBeTruthy()
   })

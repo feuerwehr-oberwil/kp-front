@@ -50,6 +50,8 @@ so this file – not the log – is the record of what shipped up to that point.
   has «← Zur Karte».
 - **The search in the Anwesenheit says that it also adds guests**, and the hint about a forgotten PIN names the
   address of the Verwaltung. The help no longer describes controls that are not there.
+- **«Erneut versuchen» stands inside the message it belongs to**: the share sheet, a voice note, the Wiedergabe, the
+  Personalabgleich and the Verwaltung. It has the same name everywhere, and the message says only what is missing.
 - **«Mein Standort» has its own button on a phone's map**, round and above «Eintrag». One tap moves the map to you.
   It is blue while the map is on you.
 - **«Neuer Eintrag» has a camera button beside the paper clip.** A photo no longer needs the menu.

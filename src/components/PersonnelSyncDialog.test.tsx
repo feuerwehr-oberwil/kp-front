@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 import { ApiError } from '../lib/api'
 
-const api = vi.hoisted(() => ({ execute: vi.fn() }))
+const api = vi.hoisted(() => ({ execute: vi.fn(), preview: vi.fn() }))
 vi.mock('../lib/incidents', () => ({
-  personnelSyncPreview: () => Promise.resolve({ new: [{}], updated: [], unchanged: [], stale: [] }),
+  personnelSyncPreview: api.preview,
   personnelSyncExecute: api.execute,
 }))
 const ui = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('../lib/ui', () => ({ toast: ui.toast }))
 const { PersonnelSyncDialog } = await import('./PersonnelSyncDialog')
 
+beforeEach(() => { api.preview.mockReset().mockResolvedValue({ new: [{}], updated: [], unchanged: [], stale: [] }) })
 afterEach(cleanup)
 
 // duck sweep FEEDBACK.12 (17.11.2026): a failed sync replaced the whole sheet with its error line,
@@ -36,4 +37,12 @@ describe('PersonnelSyncDialog – a sync that fails', () => {
     await waitFor(() => expect(onSynced).toHaveBeenCalled())
     expect(ui.toast).toHaveBeenLastCalledWith(appConfig.copy.personnelSync.stillRunning, expect.anything())
   })
+})
+
+it('a preview that did not load is asked for again from inside its message', async () => {
+  api.preview.mockRejectedValueOnce(new Error('Divera antwortet nicht'))
+  render(<PersonnelSyncDialog provider="Divera" onClose={() => {}} onSynced={() => {}} />)
+  const box = (await screen.findByText('Divera nicht abgefragt: Divera antwortet nicht')).closest<HTMLElement>('.form-warn')!
+  fireEvent.click(within(box).getByRole('button', { name: appConfig.copy.capture.retry }))
+  expect(await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync })).toBeTruthy()
 })

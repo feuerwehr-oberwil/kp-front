@@ -288,7 +288,7 @@ function DeliveriesCard() {
           { key: 'visit', label: T.colVisit }, { key: 'dest', label: T.colDestination },
           { key: 'rev', label: T.colRevision, num: true }, { key: 'state', label: T.colState },
           { key: 'att', label: T.colAttempts, num: true }, { key: 'next', label: T.colNext },
-          { key: 'err', label: T.colError }, { key: 'act', label: '' },
+          { key: 'err', label: T.colError },
         ]}>
           {rows.map((r) => (
             <tr key={`${r.destination}:${r.visitId}`}>
@@ -301,10 +301,9 @@ function DeliveriesCard() {
               </td>
               <td className="adm-num">{r.attempts}</td>
               <td>{r.nextAttemptAt ? fmtDateTime(r.nextAttemptAt) : ''}</td>
-              <td>{r.lastError ?? ''}</td>
-              <td>{r.state === 'failed' && (
-                <button type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void retry(r.destination, r.visitId)}>{T.retry}</button>
-              )}</td>
+              <td>{r.state === 'failed'
+                ? <NotLoaded failed message={r.lastError ?? appConfig.copy.admin.incidentHistory.archive.none} running={busy} onRetry={() => retry(r.destination, r.visitId)} />
+                : r.lastError ?? ''}</td>
             </tr>
           ))}
         </Table>

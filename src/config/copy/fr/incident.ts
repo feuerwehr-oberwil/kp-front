@@ -256,7 +256,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   },
   personnelSync: {
     title: 'Rapprocher l’effectif avec {provider}',
-    unknownError: 'Erreur inconnue',
+    queryFailed: '{provider} non interrogé',
     syncFailed: 'Rapprochement du personnel échoué – réessayer',
     stillRunning: 'La synchronisation est en cours – recharger la liste sous peu',
     countNew: 'nouveau(x)',
@@ -295,7 +295,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     subtitle: 'Vue du passé en lecture seule',
     vehicle: 'Véhicule {id}',
     backToLive: 'Retour au direct',
-    loadFailed: 'Le journal n’a pas pu être chargé.',
+    loadFailed: 'Journal non chargé',
     loading: 'Chargement du journal …',
     transport: 'Lecture',
     skipBack: 'Événement précédent',

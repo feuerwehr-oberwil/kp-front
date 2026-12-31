@@ -366,7 +366,7 @@ export const incidentCopy = {
   // sync the roster with the configured personnel source
   personnelSync: {
     title: 'Personal mit {provider} abgleichen',
-    unknownError: 'Unbekannter Fehler',
+    queryFailed: '{provider} nicht abgefragt',
     syncFailed: 'Personalabgleich fehlgeschlagen – erneut versuchen',
     stillRunning: 'Abgleich läuft noch – die Liste gleich nochmals laden',
     countNew: 'neu',
@@ -409,7 +409,7 @@ export const incidentCopy = {
     // replay names it like the live feed did (lib/replay · vehiclesAt) ({id}: its device id)
     vehicle: 'Fahrzeug {id}',
     backToLive: 'Zurück zu Live',
-    loadFailed: 'Verlauf konnte nicht geladen werden.',
+    loadFailed: 'Verlauf nicht geladen',
     loading: 'Verlauf wird geladen …',
     transport: 'Wiedergabe',
     skipBack: 'Vorheriges Ereignis',

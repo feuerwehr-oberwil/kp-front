@@ -254,7 +254,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   },
   personnelSync: {
     title: 'Match personnel with {provider}',
-    unknownError: 'Unknown error',
+    queryFailed: '{provider} not queried',
     syncFailed: 'Personnel match failed – try again',
     stillRunning: 'Sync is still running – reload the list shortly',
     countNew: 'new',
@@ -293,7 +293,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     subtitle: 'Read-only view of the past',
     vehicle: 'Vehicle {id}',
     backToLive: 'Back to live',
-    loadFailed: 'Log could not be loaded.',
+    loadFailed: 'Log not loaded',
     loading: 'Loading log …',
     transport: 'Playback',
     skipBack: 'Previous event',

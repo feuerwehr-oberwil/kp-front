@@ -225,7 +225,7 @@ export const reportCopy = {
     notRecorded: 'Nicht erfasst',
     /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
     alarmNotLoaded: 'Alarmmeldung nicht geladen',
-    alarmReload: 'Erneut laden',
+    alarmReload: 'Erneut versuchen',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',
@@ -447,8 +447,7 @@ export const reportCopy = {
     // ewig auf «wird geladen» oder — schlimmer — auf «Link erstellen» über einem Link, den es
     // längst gab. Also sagt es, was passiert ist, und bietet die Frage nochmals an; erstellt
     // wird erst wieder, wenn die Antwort da ist.
-    shareLoadFailed: 'Link konnte nicht geladen werden.',
-    shareRetry: 'Erneut versuchen',
+    shareLoadFailed: 'Link nicht geladen',
     shareCreateFailed: 'Link nicht erhalten – erneut versuchen',
     shareCopy: 'Adresse kopieren',
     shareManualCopy: 'Automatisches Kopieren fehlgeschlagen. Adresse manuell kopieren.',

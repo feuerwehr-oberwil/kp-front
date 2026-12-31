@@ -1,3 +1,4 @@
+import { NotLoaded } from '../NotLoaded'
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -418,13 +419,10 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     return frame(
       <>
         {picker}
-        <p className="esh-warn" role="status"><Icon id="warn" />{C.shareLoadFailed}</p>
         {/* clearing the failure first is what puts the sheet back on the quiet «wird geladen» row
             while the second attempt is in flight — otherwise the retry looks like it did nothing */}
-        <button type="button" className="ip-btn"
-          onClick={() => { setFailed((prev) => ({ ...prev, [kind]: false })); load(kind) }}>
-          <Icon id="rotate" />{C.shareRetry}
-        </button>
+        <NotLoaded text={C.shareLoadFailed}
+          onRetry={() => { setFailed((prev) => ({ ...prev, [kind]: false })); load(kind) }} />
       </>,
       null,
     )

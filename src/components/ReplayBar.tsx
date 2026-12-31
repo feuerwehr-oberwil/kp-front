@@ -15,6 +15,7 @@ import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/for
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
 import { Button } from './Button'
+import { NotLoaded } from './NotLoaded'
 import { LoadingStatus } from './ShellLoader'
 import s from './ReplayBar.module.css'
 import {
@@ -95,7 +96,11 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const [loadError, setLoadError] = useState(false)
   /** the picture at the playhead could not be read: what stands is an older one */
   const [stateFailed, setStateFailed] = useState(false)
+  /** the retry is out, and the bundle it started from: its box stays, the button waits */
+  const [retryFrom, setRetryFrom] = useState<{ bundle: ReplayBundle | null } | null>(null)
+  const reading = retryFrom !== null
   const { attempt, again } = useAttempt(loadError || stateFailed || !!bundle?.samplesFailed)
+  const retry = () => { setRetryFrom({ bundle }); again() }
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
   // jumps the moment the bundle arrives
   const [tMs, setTMs] = useState<number>(() => (running ? Date.now() : startMsOf(startedAt)))
@@ -126,7 +131,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         if (!opened.current) setTMs(runningAtOpen.current ? b.endMs : b.startMs)
         opened.current = true
       })
-      .catch(() => { if (alive) setLoadError(true) })
+      .catch(() => { if (alive) { setLoadError(true); setRetryFrom(null) } })
     return () => { alive = false }
   }, [incidentId, startedAt, attempt])
 
@@ -211,6 +216,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     if (!bundle) return
     let alive = true
     void stateAt(bundle, tMs).then((ws) => { if (alive) { setStateFailed(false); onState(ws, tMs) } }, () => { if (alive) setStateFailed(true) })
+      .finally(() => { if (alive) setRetryFrom((r) => r?.bundle === bundle ? r : null) }) // a retry ends with the picture of ITS bundle
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
@@ -313,13 +319,10 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
       </div>
 
       {bundle && (stateFailed || bundle.samplesFailed) && (
-        <div className="form-warn form-warn-amber form-warn-compact" role="status">
-          <Icon id="warn" /><span className="form-warn-text">{stateFailed ? rp.stateFailed : rp.vehiclesFailed}</span>
-          <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button>
-        </div>
+        <NotLoaded text={stateFailed ? rp.stateFailed : rp.vehiclesFailed} onRetry={retry} busy={reading} />
       )}
       {loadError && !bundle ? (
-        <div className={s['replay-empty']}>{rp.loadFailed} <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button></div>
+        <NotLoaded text={rp.loadFailed} onRetry={retry} busy={reading} />
       ) : !bundle ? (
         <div className={s['replay-empty']}><LoadingStatus>{rp.loading}</LoadingStatus></div>
       ) : (

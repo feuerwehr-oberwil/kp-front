@@ -17,7 +17,7 @@ import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Slider } from '../components/Slider'
 import { Segmented } from '../components/Segmented'
 import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
-import { fmtDate, RetryButton, StatusBadge } from './ui'
+import { fmtDate, NotLoaded, StatusBadge } from './ui'
 import { InfoTip } from './InfoTip'
 import { alignmentPreview, approveAlignment, loadAlignmentDetail, loadAlignmentQueue, rejectAlignment, retryAlignment, undoAlignmentApproval, type AlignmentItem, type AlignmentListItem, type AlignmentQueue, type AlignmentStatus } from './planAlignmentApi'
 import { AlignmentGrid, reasonText, type CardDecision, type CardMark } from './AlignmentGrid'
@@ -410,12 +410,13 @@ function ResolvedAlignmentDetail(props: SeededDetailProps) {
   const [detail, setDetail] = useState<AlignmentItem | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [retrying, setRetrying] = useState(false)
   const { id, edit_version } = props.item
   useEffect(() => {
     let alive = true
     void loadAlignmentDetail(id).then(next => {
       if (alive) { setDetail(next); setError(false) }
-    }).catch(() => { if (alive) setError(true) })
+    }).catch(() => { if (alive) setError(true) }).finally(() => { if (alive) setRetrying(false) })
     return () => { alive = false }
   }, [id, edit_version, attempt])
   // A decision bumps the queue row before the re-read lands: the newer row's fields go over the
@@ -425,7 +426,7 @@ function ResolvedAlignmentDetail(props: SeededDetailProps) {
   // A replacement leaves this row's edit_version alone, so a newer queue read's `is_current` is
   // taken over by itself – a revision once replaced never becomes current again.
   const resolved = merged && { ...merged, is_current: merged.is_current && props.item.is_current }
-  const retry = <p className="am-error" role="alert">{C.loadFailed} <button className="btn" type="button" onClick={() => setAttempt(n => n + 1)}>{C.refresh}</button></p>
+  const retry = <div className="adm-editor-fail" role="alert"><NotLoaded failed message={C.loadFailed} running={retrying} onRetry={async () => { setRetrying(true); setAttempt(n => n + 1) }} /></div>
   // The frame – header, back action and all – stands from the first frame: a slow or failed read
   // must not leave the full-screen editor without a way out.
   if (!resolved) return <section className="adm-align-review adm-editor-detail" aria-label={props.item.object_name}>
@@ -564,7 +565,7 @@ function FloorPackDetail({ item, onChange, onConflict, onDirty, saveRef, onSaveS
         ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={60} /></Suspense>
         : undefined} />
     <div className="adm-pack-map adm-editor-pane" hidden={tab !== 'map'}>
-      {tab === 'map' && (imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed} <RetryButton onRetry={async () => { setImageResult(null); setTries((n) => n + 1) }} /></p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
+      {tab === 'map' && (imageFailed ? <div className="adm-editor-fail" role="alert"><NotLoaded failed message={C.previewFailed} onRetry={async () => { setImageResult(null); setTries((n) => n + 1) }} /></div> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
         : editable && tab === 'map' ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Pairing item={item} pairs={pairs} onPairs={(p) => setPairsDraft({ pairs: p, editVersion: item.edit_version })} onDone={() => {}} onReset={() => setPairsDraft(null)} previewUrl={image} /></Suspense>
         : <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={60} /></Suspense>)}
     </div>
@@ -650,7 +651,7 @@ function SheetDetail({ item, onChange, onConflict, onDirty }: DetailProps) {
     {!item.is_current && <p className="adm-align-notice">{C.superseded}</p>}
     {reason && <p className="adm-hint adm-align-reason">{reason}</p>}
     <div className="adm-editor-pane adm-editor-map-pane">
-    {imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed} <RetryButton onRetry={async () => { setImageFailed(false); setTries((n) => n + 1) }} /></p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
+    {imageFailed ? <div className="adm-editor-fail" role="alert"><NotLoaded failed message={C.previewFailed} onRetry={async () => { setImageFailed(false); setTries((n) => n + 1) }} /></div> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
       : pairing ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Pairing item={item} pairs={pairs} onPairs={setPairs} onDone={() => setManual(false)} onReset={reset} previewUrl={image} /></Suspense>
       : <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={opacity} /></Suspense>}
     </div>

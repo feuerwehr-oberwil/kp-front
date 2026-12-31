@@ -25,7 +25,7 @@ const archiveTone = (state: ArchiveRow['state']) =>
  *  destination the state, the folder (copyable), the error while it fails and «Erneut
  *  versuchen»; «Ablegen» for a closed Einsatz the Ablage has not seen (closed before it was on).
  *  A completed pass with zero filed files is neutral, never «abgelegt». */
-function ArchiveCell({ incident, rows, busy, onRetry }: { incident: IncidentMeta; rows: ArchiveRow[]; busy: boolean; onRetry: () => void }) {
+function ArchiveCell({ incident, rows, busy, onRetry }: { incident: IncidentMeta; rows: ArchiveRow[]; busy: boolean; onRetry: () => Promise<void> }) {
   const A = appConfig.copy.admin.incidentHistory.archive
   if (incident.is_exercise) return <span className="adm-ref-note">{A.exercise}</span>
   if (!rows.length) {
@@ -33,25 +33,26 @@ function ArchiveCell({ incident, rows, busy, onRetry }: { incident: IncidentMeta
     return (
       <span className="adm-archive">
         <span className="adm-ref-note">{A.none}</span>
-        <button type="button" className="btn adm-int-btn" disabled={busy} onClick={onRetry}>{A.file}</button>
+        <button type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void onRetry()}>{A.file}</button>
       </span>
     )
   }
   return (
-    <span className="adm-archive">
+    <div className="adm-archive">
       {rows.map((r) => {
         const empty = r.state === 'delivered' && r.reportVersions === 0 && r.filedMedia === 0
         return (
-          <span key={r.destination} className="adm-archive-row">
+          <div key={r.destination} className="adm-archive-row">
             <StatusBadge label="" state={empty ? A.empty : A.states[r.state]} tone={empty ? 'off' : archiveTone(r.state)} />
             {r.folders.map((f) => <CopyChip key={f} value={f} display={f.split('/').pop() ?? f} />)}
             {r.state === 'delivered' && !empty && r.reportVersions === 0 && <span className="adm-ref-note">{A.noReport}</span>}
-            {r.state !== 'delivered' && r.lastError && <span className="adm-archive-err">{r.lastError}</span>}
-            {r.state === 'failed' && <button type="button" className="btn adm-int-btn" disabled={busy} onClick={onRetry}>{A.retry}</button>}
-          </span>
+            {r.state === 'failed'
+              ? <NotLoaded failed message={r.lastError ?? A.none} onRetry={onRetry} running={busy} />
+              : r.state !== 'delivered' && r.lastError && <span className="adm-archive-err">{r.lastError}</span>}
+          </div>
         )
       })}
-    </span>
+    </div>
   )
 }
 
@@ -152,7 +153,7 @@ export function IncidentHistoryView() {
                   <td><span className="adm-view-badge adm-view-badge-muted">{sourceLabel(incident.source)}</span></td>
                   <td>{incident.report_done_at ? C.complete : C.incomplete}</td>
                   {archive?.enabled && <td>
-                    <ArchiveCell incident={incident} rows={archiveRows.get(incident.id) ?? []} busy={busy.has(incident.id)} onRetry={() => void retryArchive(incident.id)} />
+                    <ArchiveCell incident={incident} rows={archiveRows.get(incident.id) ?? []} busy={busy.has(incident.id)} onRetry={() => retryArchive(incident.id)} />
                   </td>}
                   <td className="adm-time">{fmtDateTime(incident.updated_at)}</td>
                   {/* The backend's two doors, mirrored: an Übung (created as one, never marked
