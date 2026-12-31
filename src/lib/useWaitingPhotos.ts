@@ -17,7 +17,8 @@ import { serverNowIso } from './serverClock'
 /** The poster has no account: its photos are apart from what an editor captured on the same phone. */
 const OWNER: JournalOwner = { key: 'poster', adoptsLegacy: false }
 
-/** A photo whose Beilage is not saved yet, with a picture of it (none when its bytes cannot be read). */
+/** A photo whose Beilage is not saved yet, with a picture of it: none when this phone does not hold
+ *  its bytes any more, and the server gives a poster without a login none. */
 export interface WaitingPhoto { id: string; preview?: string }
 
 export function useWaitingPhotos({ token, incidentId, link, onGone }: {
@@ -41,8 +42,7 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
     for (const [id, url] of urls) if (!items.some((i) => i.id === id)) { URL.revokeObjectURL(url); urls.delete(id) }
     setWaiting(items.map((i) => {
       if ('blob' in i && i.blob instanceof Blob && !urls.has(i.id)) urls.set(i.id, URL.createObjectURL(i.blob))
-      // one that is uploaded but not recorded has its picture on the server
-      return { id: i.id, preview: urls.get(i.id) ?? (isReceipt(i) ? i.url : undefined) }
+      return { id: i.id, preview: urls.get(i.id) }
     }))
   }, [])
   useEffect(() => { const urls = previews.current; return () => { urls.forEach((url) => URL.revokeObjectURL(url)); urls.clear() } }, [])

@@ -277,7 +277,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   const photos = useWaitingPhotos({
     token, incidentId: incident.id,
     // not a tap to repeat: the photo's own receipt asks again
-    link: ({ id, url }) => lane(async () => took((await saveAction(token, incident.id, { kind: 'addAttachment', id, url, arrived: true })).workspace)),
+    link: ({ id, url }) => lane(async () => took(await saveAction(token, incident.id, { kind: 'addAttachment', id, url, arrived: true }))),
     onGone: (e, files) => { if (noteGone(e)) addLost(files.map(lostPhotoLine)) },
   })
   const uploading = photos.sending
@@ -298,7 +298,15 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   }
   /** the record as last read – several retries run within one render */
   const latest = useRef(ws)
-  const took = (workspace: Workspace) => { latest.current = workspace; setWs(workspace) }
+  const latestRev = useRef(0)
+  /** Typed texts and material counts do not wait for a tap's save, so an older answer can come last:
+   *  it does not replace the newer record. */
+  const took = ({ workspace, rev }: { workspace: Workspace; rev: number }) => {
+    if (rev < latestRev.current) return
+    latestRev.current = rev
+    latest.current = workspace
+    setWs(workspace)
+  }
 
   /** the form has been left – a save still running (a text field, an «Rückgängig» tapped on the list
    *  or in the next Einsatz) writes to its own Einsatz, but its banner is gone */
@@ -343,8 +351,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       ? { ...made, patch: rebasedPatch((seen?.reportMeta as ReportMeta | undefined) ?? {}, made.patch, (on?.reportMeta as ReportMeta | undefined) ?? {}) } : made
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace, stale, skipped, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending, retry)
-      took(workspace)
+      const answer = await saveAction(token, incident.id, send, retry?.pending, retry)
+      const { workspace, stale, skipped, undo: inverse } = answer
+      took(answer)
       if (stale) {
         if (retry) keep((old) => old.filter((f) => f.id !== retry.id))
         if (action.kind === 'restoreAttendance') setUndo(null)
@@ -451,8 +460,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const action = { kind: 'setMeta' as const, patch: await normalizedMetaPatch(patch) }
-      const { workspace } = await saveAction(token, incident.id, action)
-      took(workspace)
+      took(await saveAction(token, incident.id, action))
       acknowledge(action)
       return true
     } catch (e) {
@@ -603,8 +611,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     const base = { kind: 'setMittel' as const, ...probe }
     const prev = currentLineFor(mittel, { ...probe })?.menge ?? 0
     try {
-      const { workspace } = await saveAction(token, incident.id, { ...base, menge })
-      took(workspace)
+      took(await saveAction(token, incident.id, { ...base, menge }))
       acknowledge({ ...base, menge })
       setMatPending((p) => {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count

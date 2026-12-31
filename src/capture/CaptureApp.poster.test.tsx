@@ -589,6 +589,27 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await waitFor(() => expect(lines()).toBe(1), { timeout: 3000 })
   })
 
+  it('an older answer that comes last does not take a newer count off the page', async () => {
+    workspace = { mittel: [{ id: 'm1', at: alarm, label: 'Tauchpumpe', unit: 'Stk', menge: 1 }] } as Workspace
+    const old = workspace
+    let answer = () => {}
+    vi.mocked(captureApi.putWorkspace)
+      .mockImplementationOnce(() => new Promise((done) => { answer = () => done({ workspace: old, workspace_rev: 1 }) }))
+      .mockImplementationOnce(async (_t, _id, next) => { workspace = next; return { workspace: next, workspace_rev: 2 } })
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(await screen.findByText(A.ortStation))
+    await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByText(C.sectionMaterial))
+    const pump = () => screen.getByRole('group', { name: 'Tauchpumpe' })
+    fireEvent.click(within(pump()).getByRole('button', { name: appConfig.copy.stepper.more }))
+    await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    const shown = pump().textContent
+    await act(async () => { answer() })
+    expect(pump().textContent).toBe(shown)
+  })
+
   it('keeps «nicht gespeichert» for a Kurzbericht while other saves succeed, and one tap sends it', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
