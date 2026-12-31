@@ -1437,14 +1437,15 @@ function IncidentWorkspaceView({
   // During replay the badge reads the folded reading.
   const liveWeather = useWeather(incidentView.center, liveFeeds)
   const displayWeather = replayActive ? (replayWs?.weather ?? null) : liveWeather.data
-  const weatherStale = !replayActive && !!liveWeather.error
+  const weatherStale = !replayActive && liveWeather.stale
   // …and the Karte's weather LAYER: the MeteoSwiss radar (live only)
   const weather = useKarteWeather(mapShown && !replayActive && liveFeeds, einsatzRadarStore(incidentMeta.id))
 
   // The opening cover (lib/bootCover): the boot Splash's snail stays over the whole workspace
-  // until its first screen is whole — the symbol pack, the Karte framed with its first view drawn
-  // (when the Karte is the surface it opens on), the rail's plan tiles, the weather and the open
-  // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
+  // until its first screen is whole. On a weak link the Karte's last tiles, the plan tiles, the
+  // weather and the open Pendenzen's count may come after it, each into room that is held for it.
+  const [mapDrawn, setMapDrawn] = useState(false)
+  const onMapDrawn = useCallback(() => setMapDrawn(true), [])
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
   // Is it the KARTE the cover waits for? (Opened on another surface, the map comes into view while it
@@ -1453,13 +1454,22 @@ function IncidentWorkspaceView({
   // …and only of the map it opened with: another surface in front takes that one down, and the next is in view
   if (covered && openedUnderCover) setOpenedUnderCover(false)
   const coverPhase = useBootCover(!!openCover, {
-    sym: sym.ready || !!sym.error,
-    map: mode !== 'map' || mapSettled,
-    plans: plansSettled,
-    wx: !liveFeeds || !!liveWeather.data || !!liveWeather.error,
-    // «Verlauf · 1 offen»: the count came a second after the bar and pushed «Eintrag» along
-    log: journal.loaded,
+    needed: {
+      sym: sym.ready || !!sym.error,
+      drawn: mode !== 'map' || mapDrawn || mapSettled,
+    },
+    rest: {
+      map: mode !== 'map' || mapSettled,
+      plans: plansSettled,
+      // the server's word, not the device's copy: that one would change right after the cover lifts
+      wx: !liveFeeds || !!liveWeather.error || (!!liveWeather.data && !liveWeather.stale),
+      // «Verlauf · 1 offen»: a count that comes after the bar pushes «Eintrag» along
+      log: journal.loaded,
+    },
   }, onOpenCoverDone)
+  // …so a count that is not in by the time the cover lifts stands in the button's corner instead
+  const [countLate, setCountLate] = useState(false)
+  if (openCover && coverPhase !== 'on' && !journal.loaded && !countLate) setCountLate(true)
   // The Gebäude card opens by itself the first time THIS device shows the Karte of this Einsatz
   // whose building has anything to show (lib/buildingFirstOpen): after the cover
   // has lifted (never under the snail), on the Karte only — an Einsatz that opens on another
@@ -1919,7 +1929,7 @@ function IncidentWorkspaceView({
   useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId: keptPlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, keptPlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
-  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
+  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', mapBusy: mode === 'map' && !mapSettled, asLink, resolvedPlanDocs, activePlanId })
 
   // Layers the MAP renders: during replay, apply the reconstructed layerState so
   // `layer.toggle` history (which layer was on/off at that moment) is faithful too.
@@ -3455,7 +3465,7 @@ function IncidentWorkspaceView({
         sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge: !linkScoped,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
         symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
-        onBasemapUnavailable, onMapSettled, underCover: openedUnderCover, selection, store, mapDrawing, mapActions, truppActions,
+        onBasemapUnavailable, onMapDrawn, onMapSettled, underCover: openedUnderCover, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm: pictureAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
         deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mapShown,
@@ -3466,7 +3476,7 @@ function IncidentWorkspaceView({
         incidentView, incidentMeta, reportMeta, running, journalOpen, setJournalOpen,
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-        canEditRecord, displayWeather, weatherStale, camera, azAlarm, mode, azRowsShown, setMode,
+        canEditRecord, displayWeather, weatherStale, weatherRoom: liveFeeds && !replayActive, countLate, camera, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale,
         isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,

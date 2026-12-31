@@ -807,7 +807,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
           {!phone && (
             <span className={s.offSlot}>
-              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} stale={!!liveWeather.error} camera={camera} covered={!online} /></span>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} stale={liveWeather.stale} camera={camera} covered={!online} /></span>
               {offlineChip}
             </span>
           )}
@@ -833,7 +833,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
         {phoneWx && (
-          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={!!liveWeather.error} camera={camera} floating />}</div>
+          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={liveWeather.stale} camera={camera} floating />}</div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}

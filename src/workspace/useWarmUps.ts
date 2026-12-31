@@ -2,8 +2,10 @@
 // work no surface on screen needs yet, done ahead so the first switch to it is instant.
 
 import { useEffect } from 'react'
+import { BOOT_COVER_MAX_MS } from '../lib/bootCover'
 import { useDispatchTextAhead } from '../lib/dispatchText'
 import { whenIdle } from '../lib/idle'
+import { useElapsed } from '../lib/useElapsed'
 import { warmInventory } from '../lib/inventory'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
@@ -25,17 +27,20 @@ import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBa
  *
  * ⚠️ The rest only once the opening cover is off (`coverOff`, lib/bootCover): WebKit has no idle callback,
  * so «idle» there is a fixed 600 ms — under the cover, competing with the Karte's first frame. A
- * surface the Einsatz OPENS on loads its own chunk (lazy) and is not waited for here. Neither for
+ * …nor while the Karte in view still loads its tiles (`mapBusy`, up to BOOT_COVER_MAX_MS): on a weak link
+ * the plans would take their room. A surface the Einsatz OPENS on loads its own chunk (lazy) and is not waited for here. Neither for
  * an Atemschutz-Link phone (`asLink`): it is shown the Tafel and nothing else.
  */
-export function useWarmUps({ incidentId, coverOff, asLink, resolvedPlanDocs, activePlanId }: {
+export function useWarmUps({ incidentId, coverOff, mapBusy, asLink, resolvedPlanDocs, activePlanId }: {
   incidentId: string
   coverOff: boolean
+  mapBusy: boolean
   asLink: boolean
   resolvedPlanDocs: readonly { id: string; imageUrl: string }[]
   activePlanId: string
 }): void {
-  const warm = coverOff && !asLink
+  const waited = useElapsed(BOOT_COVER_MAX_MS)
+  const warm = coverOff && (!mapBusy || waited) && !asLink
   useEffect(() => {
     if (!warm) return
     return whenIdle(() => {

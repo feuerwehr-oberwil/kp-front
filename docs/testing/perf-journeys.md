@@ -28,7 +28,7 @@ Trupps inside. The journeys never measure an empty app.
 | `idle` | Leaves the Karte alone for a minute | API requests per minute; saves (should be 0); script/task ms, layouts and style recalcs per minute; heap growth |
 | `env` | — | `calibration`: how fast the runner is today (not gated, see below) |
 
-`cold-start` and `warm-reload` also record `ready_<wait>_ms` (`sym`, `map`, `plans`, `wx`, and `cap` when the 8 s cap lifted it, `cover` when it was off): when each wait of the opening cover held (`lib/bootCover`, `harness · coverMarks`), so the last one names what kept the snail up. Not in the baseline (26.11.2026): they show as 🆕 and gate nothing until a baseline is accepted.
+`cold-start` and `warm-reload` also record `ready_<wait>_ms` (`sym`, `drawn`, `map`, `plans`, `wx`, `log`, and `calm` when it lifted after 2 s without all of them, `cap` when the 8 s cap lifted it, `cover` when it was off): when each wait of the opening cover held (`lib/bootCover`, `harness · coverMarks`), so the last one names what kept the snail up. Not in the baseline (26.11.2026): they show as 🆕 and gate nothing until a baseline is accepted.
 `cold-start.login_cover_off_ms` (27.11.2026, not in the baseline either) is when the boot cover is gone over the kiosk roster – what a kiosk user waits for, later than `login_screen_ms` by the snail's entrance.
 
 CI walks the journeys in three parts (`e2e/suites.ts` · `JOURNEY_PARTS`: `idle`, `taps`, `edits`),

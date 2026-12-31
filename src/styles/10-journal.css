@@ -952,15 +952,15 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 18px; text-align: center;
   font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tb-rem-n { display: none; }
-/* Folded to tiles (fit-7, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
+/* Folded to tiles (fit-7, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word, and a late count (`data-count-corner`) may not push its neighbours: the bare number in
    the corner, as before 25.11.2026. ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px
    it stood 2px under the bar's top edge, where the bar's corner seemed to clip it; at -1px it sits
    6px in, and a 2px ring in the bar's own glass cuts it off the button's corner instead of the bar's
    edge (day and night). */
-.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
+.topbar:is(.fit-7, [data-tiles], [data-bare], [data-count-corner]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
   line-height: 16px; box-shadow: 0 0 0 2px var(--glass); }
-.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-word { display: none; }
-.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
+.topbar:is(.fit-7, [data-tiles], [data-bare], [data-count-corner]) .tb-rem-word { display: none; }
+.topbar:is(.fit-7, [data-tiles], [data-bare], [data-count-corner]) .tb-rem-n { display: inline; }
 
 /* ── the messages put aside on this device (components/MeldungenSign) ── a button like «Verlauf»
    while something is open: tinted in the tone of the most important message, its glyph, «Meldungen»

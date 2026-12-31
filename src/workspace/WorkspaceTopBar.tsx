@@ -73,6 +73,8 @@ export interface WorkspaceTopBarProps {
   canEditRecord: boolean
   displayWeather: WeatherData | null
   weatherStale: boolean
+  weatherRoom: boolean
+  countLate: boolean
   openWeatherDetails: () => void
   /** where the Karte looks (IncidentWorkspace · camera): the wind arrow turns by its bearing and
    *  keeps the last one while the Karte is not mounted (review of #902) */
@@ -183,7 +185,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   incidentView, incidentMeta, reportMeta, running, recording, recStartedAt, stopVoice, journalOpen, setJournalOpen, reminderCount,
   linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor, onTakeOverTab, startVoiceMemo,
   startQuickPhoto, onHistoryPress, histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-  canEditRecord, displayWeather, weatherStale, openWeatherDetails, camera, azAlarm, mode, azRowsShown, setMode,
+  canEditRecord, displayWeather, weatherStale, weatherRoom, countLate, openWeatherDetails, camera, azAlarm, mode, azRowsShown, setMode,
   setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, saveStatus,
   unsentEntries, user, setSettingsOpen,
@@ -385,6 +387,8 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // map-only float (.phone-wx) — that bar is genuinely too narrow everywhere else.
         weather={displayWeather}
         weatherStale={weatherStale}
+        weatherRoom={weatherRoom}
+        countLate={countLate}
         onOpenWeather={openWeatherDetails}
         camera={camera}
         azAlarm={azAlarm}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDispatchTextAhead } from '../lib/dispatchText'
 import { prewarmPlans } from '../lib/pdfRaster'
@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe('useWarmUps — speculative warm-ups wait for the opening cover', () => {
   it('starts nothing under the cover but the dispatch text, and everything once it is off', () => {
-    const { rerender } = renderHook(({ coverOff }) => useWarmUps({ incidentId: 'e1', coverOff, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }),
+    const { rerender } = renderHook(({ coverOff }) => useWarmUps({ incidentId: 'e1', coverOff, mapBusy: false, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }),
       { initialProps: { coverOff: false } })
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
@@ -47,13 +47,22 @@ describe('useWarmUps — speculative warm-ups wait for the opening cover', () =>
   })
 
   it('warms up a session that opened without a cover', () => {
-    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, mapBusy: false, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    vi.advanceTimersByTime(600)
+    expect(started()).toBe(loaders.length + 1)
+  })
+
+  it('leaves the link to the Karte in view while its tiles load, but not for ever', () => {
+    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, mapBusy: true, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    vi.advanceTimersByTime(5_000)
+    expect(started()).toBe(0)
+    act(() => { vi.advanceTimersByTime(3_000) })
     vi.advanceTimersByTime(600)
     expect(started()).toBe(loaders.length + 1)
   })
 
   it('never warms up an Atemschutz-Link phone', () => {
-    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, asLink: true, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, mapBusy: false, asLink: true, resolvedPlanDocs: plans, activePlanId: 'p1' }))
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
     expect(useDispatchTextAhead).toHaveBeenLastCalledWith(null)

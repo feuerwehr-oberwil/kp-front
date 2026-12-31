@@ -106,8 +106,7 @@ describe('the stored copy on screen, the server reached later', () => {
     expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
   })
 
-  // 5 s of boot wait + one spacing and one 6 s round trip of the follow ≈ 13 s (before: ≈ 12 s,
-  // with nothing on screen until then)
+  // the boot wait + one spacing and one 6 s round trip of the follow
   it('(b) slow link (6 s per request): the server’s state follows the stored copy within one follow round', async () => {
     server.latency = 6_000
     await storeCopy(false)

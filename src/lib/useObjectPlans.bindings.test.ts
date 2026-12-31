@@ -11,11 +11,11 @@ import { georefSnapshot, startGeorefMode } from './georefMode'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { appConfig } from '../config/appConfig'
 
-const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
-  near: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
+const { near, stored, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
+  near: vi.fn(), stored: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
 }))
 vi.mock('./incidents', () => ({
-  objectsNearIncidentResilient: near, getObjectResilient: getObject,
+  objectsNearIncidentResilient: near, storedObjectsNear: stored, getObjectResilient: getObject,
   referenceUrl: (id: string, version: number) => `/api/reference/${encodeURIComponent(id)}?v=${version}`,
 }))
 vi.mock('./api/reference', () => ({ getApprovedPlanAlignments: metadata }))
@@ -43,6 +43,21 @@ const object: ObjectWithPlans = {
 beforeEach(() => {
   vi.clearAllMocks(); near.mockResolvedValue({ objects: [object], fresh: true }); legacy.mockReturnValue(null)
   loaded.mockReturnValue(true); load.mockResolvedValue({}); subscribe.mockReturnValue(() => {})
+})
+
+describe('a server that does not answer', () => {
+  it('gives way to the device’s own listing, and its late answer still counts', async () => {
+    let answer = (_: { objects: ObjectWithPlans[]; fresh: boolean }) => {}
+    near.mockReturnValue(new Promise((done) => { answer = done }))
+    stored.mockResolvedValue([object])
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop))
+    expect(hook.result.current.plansSettled).toBe(false)
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'), { timeout: 3_000 })
+    expect(hook.result.current.plansSettled).toBe(true)
+    await act(async () => answer({ objects: [], fresh: true }))
+    expect(hook.result.current.activeObjectId).toBeUndefined()
+    hook.unmount()
+  })
 })
 
 describe('object plans bind before field use', () => {

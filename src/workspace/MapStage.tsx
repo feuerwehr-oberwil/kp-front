@@ -112,6 +112,7 @@ export interface MapStageProps {
   /** where the Karte looks (IncidentWorkspace · camera): MapView writes it on every move end */
   camera: LiveValue<MapCamera>
   onBasemapUnavailable: () => void
+  onMapDrawn: () => void
   onMapSettled: () => void
   /** this Einsatz opened under the cover (IncidentWorkspace · openCover) */
   underCover?: boolean
@@ -157,7 +158,7 @@ export interface MapStageProps {
 export function MapStage({
   sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays, hydrantEdge,
   georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
-  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, underCover, selection, store, mapDrawing,
+  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapDrawn, onMapSettled, underCover, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,
   trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mapShown, planTwins,
@@ -337,6 +338,7 @@ export function MapStage({
           }}
           onView={camera.set}
           onBasemapUnavailable={onBasemapUnavailable}
+          onDrawn={onMapDrawn}
           onSettled={onMapSettled}
           picking={coord.mode === 'aim'}
           onCursor={coord.setAim}

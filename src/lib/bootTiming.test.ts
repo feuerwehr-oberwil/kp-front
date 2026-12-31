@@ -76,7 +76,7 @@ describe('reportBoot', () => {
     const send = vi.fn()
     reportBoot(send, 'x')
     const lift = () => document.querySelector('.splash')?.remove()
-    const { rerender } = renderHook(({ wx }) => useBootCover(true, { sym: true, wx }, lift), { initialProps: { wx: false } })
+    const { rerender } = renderHook(({ wx }) => useBootCover(true, { needed: { sym: true }, rest: { wx } }, lift), { initialProps: { wx: false } })
     rerender({ wx: true })
     await act(async () => { await new Promise((r) => setTimeout(r, BOOT_COVER_FADE_MS + 20)) })
     await vi.waitFor(() => expect(send).toHaveBeenCalled())

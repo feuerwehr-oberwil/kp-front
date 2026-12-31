@@ -20,9 +20,9 @@ import { fillTemplate, fmtWhen } from './format'
 import { isDemoMode } from './deploymentConfig'
 import { offlineAge } from './offlineFacts'
 
-/** The owner's pick (27.11.2026, round «perf-start-wait-rule»): 5 s – longer than a healthy link
- *  ever needs, a phone waking its radio included (1–3 s), and the dead-link start goes from 40 s to 5 s. */
-export const BOOT_STORED_WAIT_MS = 5_000
+/** The owner's pick. A healthy link answers within it; a phone that wakes its radio (1–3 s) may not,
+ *  and then shows the stored copy for a moment before the server's state lands in it. */
+export const BOOT_STORED_WAIT_MS = 1_500
 
 export type BootList =
   /** the list in time, or no stored copy to fall back to: the boot as before */

@@ -102,6 +102,11 @@ interface Props {
   weather?: WeatherData | null
   /** the last refresh failed: the readout says from when its reading is */
   weatherStale?: boolean
+  /** a reading may still come: until then the bar holds its room, as the Karte home's does */
+  weatherRoom?: boolean
+  /** the count of open Wiedervorlagen came after the bar was on screen: it stands in the button's
+   *  corner, where it moves nothing, instead of in the row */
+  countLate?: boolean
   /** open the MeteoSwiss details for the incident location */
   onOpenWeather?: () => void
   /** where the Karte looks (IncidentWorkspace · camera) — the wind arrow follows the map rotation
@@ -145,7 +150,7 @@ function SecondsSince({ since, format }: { since: number; format: (sec: number) 
 // state: the Einsatzuhr renders it once a minute, and the two second-clocks (the voice memo, the
 // Atemschutz chip) are `SecondsSince` leaves. `memo`: it renders when a prop changes – its parent
 // hands it steady handlers and slots (workspace/WorkspaceTopBar).
-export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextRapport = null, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, weatherStale = false, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
+export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextRapport = null, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, weatherStale = false, weatherRoom = false, countLate = false, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
   useLateText()
   const hasWind = weather?.wind_dir_deg != null
   // ⚠️ The pair's word IS its promise. Both buttons are icon-only, so the app-wide hold-tooltip
@@ -203,7 +208,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
   }
   const rapport = nextRapport && rapportWords(nextRapport)
   useHeadFit(barRef, [
-    incident.title, incident.address, clockText.length, rapport?.label ?? '', hasWind, weatherStale, gpsStale ? 1 : 0,
+    incident.title, incident.address, clockText.length, rapport?.label ?? '', hasWind || weatherRoom, weatherStale, gpsStale ? 1 : 0,
     azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount,
     worded ? 1 : 0,
   ].join('|'))
@@ -217,7 +222,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
     // `data-tiles`: a phone's actions are always tiles, glyph OVER word – the tablet's fold
     // (`fit-7`, lib/useHeadFit · 'action-words') worn from the start (10-journal · «the fold»).
     // An attribute, not a class: the ladder owns the bar's `fit-N` classes on the DOM.
-    <div className="topbar" data-tiles={isPhone || undefined} data-bare={!worded || undefined} ref={barRef}>
+    <div className="topbar" data-tiles={isPhone || undefined} data-bare={!worded || undefined} data-count-corner={countLate || undefined} ref={barRef}>
       {titleSlot ?? (
         <>
           <div className="ename">{incident.title}</div>
@@ -337,7 +342,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
         {/* wrapped in a stable class so the phone rule can lift it out of the bar — see
             .tb-share in app.css. The bar's four 44px actions do not fit a 390px screen. */}
         {shareSlot && <span className="tb-share" ref={readsStrip}>{shareSlot}</span>}
-        {hasWind && <WeatherBadge weather={weather!} stale={weatherStale} onOpenMeteo={onOpenWeather} camera={camera} />}
+        {(hasWind || (weatherRoom && !isPhone)) && <WeatherBadge weather={weather ?? null} stale={weatherStale} onOpenMeteo={onOpenWeather} camera={camera} />}
         {/* GPS feed chip. The Fahrzeuge deliberately stay on the map when the feed dies —
             letting them disappear would read as «abgerückt» rather than as «Feed weg». That
             is exactly why the freeze needs a visible caveat: without one, hours-old positions

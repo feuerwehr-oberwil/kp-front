@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { planDocuments } from '../data/demoIncident'
-import { objectsNearIncidentResilient, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
+import { objectsNearIncidentResilient, storedObjectsNear, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
 import { buildingWhere } from './api/building'
 import { onReachable } from './connectivity'
 import { stackPackBinding } from './buildingPackBinding'
@@ -248,6 +248,9 @@ type ManualObject = { id: string; name: string; address?: string | null } & Retu
 /** What an object switch shows: a loaded pick, the bare id of a saved pick not loaded here yet, or
  *  null for the auto-surfaced nearest object. */
 type ShownObject = ManualObject | string | null
+/** How long the server has for the plans of the Einsatzort before the device's own listing shows. */
+const PLANS_STORED_WAIT_MS = 1_500
+
 const shownId = (o: ShownObject) => (typeof o === 'string' ? o : o?.id) ?? null
 
 export function useObjectPlans(
@@ -393,9 +396,19 @@ export function useObjectPlans(
         }
         : { plans: {}, titles: {}, datasets: {}, none })
     }
+    // a slow server: the device's own listing first, or the plan tiles come late and push the rail's along
+    let answered = false
+    const slow = setTimeout(() => {
+      void storedObjectsNear(incidentId, where).then((objects) => {
+        if (!alive || answered || !objects) return
+        show(objects[0], false)
+        setAnsweredFor(where)
+      })
+    }, PLANS_STORED_WAIT_MS)
     objectsNearIncidentResilient(incidentId, where) // offline → falls back to the IDB-cached listing
       .then(({ objects, fresh }) => {
         if (!alive) return
+        answered = true
         if (!fresh && lookup.current === 'back') setReached((n) => n + 1)
         lookup.current = fresh ? 'answered' : 'unanswered'
         show(objects[0], fresh)
@@ -407,8 +420,8 @@ export function useObjectPlans(
         lookup.current = 'unanswered'
         if (shown.current && shown.current.where !== where) show(undefined, false)
       })
-      .finally(() => { if (alive) setAnsweredFor(where) })
-    return () => { alive = false }
+      .finally(() => { answered = true; clearTimeout(slow); if (alive) setAnsweredFor(where) })
+    return () => { alive = false; clearTimeout(slow) }
   }, [incidentId, where, reached])
 
   // Bind the active object's module sheets, once each: the FIRST answer freezes which dataset
