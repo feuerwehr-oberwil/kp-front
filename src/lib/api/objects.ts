@@ -1,7 +1,7 @@
 // Objects (Feuerwehrpläne / Einsatzobjekte) + their plan datasets, with offline-resilient
 // per-incident listing so switching incidents with no signal keeps the plans.
 import { apiGet } from '../api'
-import { idbGet, readThrough } from '../idb'
+import { idbGet, idbSet, readThrough } from '../idb'
 import type { CachedWithout, Out } from './wire'
 
 /** One object with its plan datasets. `source_key` is the station's key for it, read-only (set
@@ -72,6 +72,8 @@ export async function storedObjectsNear(id: string, where: string): Promise<Obje
 const OBJECT_CACHE = (id: string) => `kp-front-object-${id}`
 /** The object as this device keeps it; null when it does not. */
 export const storedObject = (id: string) => idbGet<ObjectWithPlans>(OBJECT_CACHE(id))
+/** Keep an object that came another way than `getObjectResilient` (the picker's own answer). */
+export const keepObject = (obj: ObjectWithPlans) => { void idbSet(OBJECT_CACHE(obj.id), obj).catch(() => {}) }
 export async function getObjectResilient(id: string): Promise<ObjectWithPlans> {
   // No fallback: with neither network nor cache the caller must learn the object is unknown.
   const { value } = await readThrough<ObjectWithPlans>(OBJECT_CACHE(id), () => getObject(id))

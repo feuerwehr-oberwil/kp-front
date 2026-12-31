@@ -199,6 +199,11 @@
 .tb-weather b { font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap; }
 .tb-weather-cond { display: grid; place-items: center; flex: none; color: var(--ink); }
 .tb-weather-cond svg { width: 18px; height: 18px; display: block; }
+/* a fresh reading over the room of the stamp it replaced (TopBar · heldStamp) */
+.tb-weather-held { display: inline-grid; justify-items: end; align-items: center; }
+.tb-weather-held > * { grid-area: 1 / 1; }
+.tb-weather-held > .tb-weather-stamp { visibility: hidden; }
+.tb-weather-now { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .tb-weather-temp { padding-right: 8px; }   /* the wind wears its own arrow; no rule between the two readings (22.09.2026) */
 /* in a bar both readings keep the room of two digits, right-aligned: 9 → 10 km/h must not push the
    chips after it (22.12.2026). Alone in the phone's corner there is nothing to push. */

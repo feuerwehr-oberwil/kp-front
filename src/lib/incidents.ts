@@ -45,7 +45,7 @@ export { geocodeSearch, geocodeReverse } from './api/geo'
 export type { GeoHit } from './api/geo'
 
 export {
-  listObjects, objectsNearIncidentResilient, storedObjectsNear, storedObject, getObjectResilient,
+  listObjects, objectsNearIncidentResilient, storedObjectsNear, storedObject, keepObject, getObjectResilient,
 } from './api/objects'
 export type { ObjectWithPlans } from './api/objects'
 

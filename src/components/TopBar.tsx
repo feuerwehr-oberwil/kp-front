@@ -444,6 +444,10 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
   const liveBearing = useMapBearing(camera)
   const observedAt = stale ? parseWeatherTime(weather?.observed_at) : null
   const stamp = observedAt && fillTemplate(appConfig.copy.checklists.manualUpdated, { date: fmtWhen(observedAt.toISOString(), { todayShort: true }) })
+  // In the bar the chips after this one may not move when a fresh reading replaces a stamped one:
+  // the wider stamp keeps its room under the sky and temperature.
+  const [heldStamp, setHeldStamp] = useState<string | null>(null)
+  if (!floating && stamp && stamp !== heldStamp) setHeldStamp(stamp)
   // no reading, or one without a wind direction: the chip shows nothing and keeps its room
   if (weather?.wind_dir_deg == null || (stale && !stamp)) {
     return (
@@ -453,6 +457,10 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
       </div>
     )
   }
+  const now = <>
+    {cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
+    {weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
+  </>
   return (
     <div className="tb-weather-wrap">
       <Popover
@@ -469,8 +477,9 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
             title={`${cond ? `${cond.label} · ` : ''}${fillTemplate(appConfig.copy.weather.windTitle, { dir: fromLabel(weather.wind_dir_deg), deg: Math.round(weather.wind_dir_deg) })}${appConfig.copy.weather.detailsHint}`}
             aria-label={stamp ? `${appConfig.copy.weather.label} · ${stamp}` : appConfig.copy.weather.label}>
             {stamp && <b className="tb-weather-stamp">{stamp}</b>}
-            {!stamp && cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
-            {!stamp && weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
+            {!stamp && (heldStamp
+              ? <span className="tb-weather-held"><b className="tb-weather-stamp" aria-hidden>{heldStamp}</b><span className="tb-weather-now">{now}</span></span>
+              : now)}
             {/* arrow points DOWNWIND (where the wind/smoke is going); follows the map rotation */}
             <span className="tb-wind-arr" style={{ transform: `rotate(${windArrowRotation(weather.wind_dir_deg, liveBearing)}deg)` }} aria-hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 L12 21" /><path d="M6 15 L12 21 L18 15" /></svg>

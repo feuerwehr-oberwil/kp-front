@@ -11,11 +11,11 @@ import { georefSnapshot, startGeorefMode } from './georefMode'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { appConfig } from '../config/appConfig'
 
-const { near, stored, held, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
-  near: vi.fn(), stored: vi.fn(), held: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
+const { near, stored, held, keep, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
+  near: vi.fn(), stored: vi.fn(), held: vi.fn(), keep: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
 }))
 vi.mock('./incidents', () => ({
-  objectsNearIncidentResilient: near, storedObjectsNear: stored, storedObject: held, getObjectResilient: getObject,
+  objectsNearIncidentResilient: near, storedObjectsNear: stored, storedObject: held, keepObject: keep, getObjectResilient: getObject,
   referenceUrl: (id: string, version: number) => `/api/reference/${encodeURIComponent(id)}?v=${version}`,
 }))
 vi.mock('./api/reference', () => ({ getApprovedPlanAlignments: metadata }))
@@ -398,6 +398,29 @@ describe('an object switch on the ↶ timeline', () => {
     act(() => { history.undo() })
     expect(hook.result.current.activeObjectId).toBe('house')
     expect(history.canUndo()).toBe(false)
+    hook.unmount()
+  })
+
+  it('keeps the picked object on the device for the next slow opening', async () => {
+    const { hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    expect(keep).toHaveBeenCalledWith(school)
+    hook.unmount()
+  })
+
+  it('↶ back to a pick shown from the device\'s copy loads it again, never the copy as confirmed', async () => {
+    const { history, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    getObject.mockReturnValue(new Promise(() => {}))
+    held.mockResolvedValue({ ...object, id: 'b', name: 'B' })
+    hook.rerender({ pick: 'b' })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('b'), { timeout: 3_000 })
+    act(() => hook.result.current.pickObject(school))
+    getObject.mockClear()
+    act(() => { history.undo() })
+    expect(hook.result.current.activeObjectId).toBe('house')
+    expect(getObject).toHaveBeenCalledWith('b')
     hook.unmount()
   })
 

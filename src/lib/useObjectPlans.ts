@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { planDocuments } from '../data/demoIncident'
-import { objectsNearIncidentResilient, storedObjectsNear, storedObject, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
+import { objectsNearIncidentResilient, storedObjectsNear, storedObject, keepObject, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
 import { buildingWhere } from './api/building'
 import { onReachable } from './connectivity'
 import { stackPackBinding } from './buildingPackBinding'
@@ -365,7 +365,8 @@ export function useObjectPlans(
   // the saved pick and what is shown, for callbacks that run later (the lookup, a ↶ step)
   const pickedRef = useRef(pickedObjectId)
   const manualRef = useRef(manualObject)
-  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject })
+  const manualProvisionalRef = useRef(manualProvisional)
+  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject; manualProvisionalRef.current = manualProvisional })
 
   // surface the nearest Einsatzobjekt's module plans (served from the backend) onto the
   // Plan tab; on failure or no object, only Umrisse + Tafel remain (no bundled plans).
@@ -612,7 +613,9 @@ export function useObjectPlans(
       if (next) { setManualObject(next); jumpToFirstModule(next) }
       return
     }
-    const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
+    // …and only its id while the device's copy stands in for the server's answer: the step may not
+    // bring that copy back as a confirmed one
+    const before: ShownObject = savedId && (manualRef.current?.id !== savedId || manualProvisionalRef.current) ? savedId : manualRef.current
     showObject(next)
     const step = (from: ShownObject, to: ShownObject) => () => {
       if ((pickedRef.current ?? null) !== shownId(from)) return false
@@ -630,6 +633,7 @@ export function useObjectPlans(
   // manually surface another object's module plans (overrides the auto-surface) — the same
   // modulN → referenceUrl map the auto path builds
   const pickObject = useCallback((obj: ObjectWithPlans) => {
+    keepObject(obj) // the next opening on a slow link shows it from the device
     switchObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })
   }, [switchObject])
   // back to the auto-surfaced nearest object (and forget the synced pick for this incident)
