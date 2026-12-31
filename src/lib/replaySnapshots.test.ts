@@ -3,9 +3,10 @@
 // next snapshot, and an ask while one request is out waits for it.
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const calls = vi.hoisted(() => ({ snapshot: [] as string[] }))
+const calls = vi.hoisted(() => ({ snapshot: [] as string[], down: '' }))
 vi.mock('./api', () => ({
   apiGet: async (path: string) => {
+    if (calls.down && path.includes(calls.down)) throw new Error('down')
     if (path.includes('/snapshot')) {
       calls.snapshot.push(path)
       await new Promise((r) => setTimeout(r, 5))
@@ -26,10 +27,10 @@ vi.mock('./api', () => ({
 // the server's «now» when the last anchor is fetched: it serves up to here, no further
 vi.mock('./serverClock', () => ({ serverNow: () => Date.parse('2026-11-24T11:00:00Z') }))
 
-const { loadReplay } = await import('./replay')
+const { loadReplay, stateAt } = await import('./replay')
 const t = (hhmm: string) => Date.parse(`2026-11-24T${hhmm}:00Z`)
 
-beforeEach(() => { calls.snapshot = [] })
+beforeEach(() => { calls.snapshot = []; calls.down = '' })
 
 it('one request per snapshot interval, however many frames ask', async () => {
   const bundle = await loadReplay('i', t('09:00'), t('11:00'))
@@ -74,3 +75,14 @@ it('an ask a newer one overtook while it waited starts no request', async () => 
   expect(calls.snapshot).toHaveLength(1)
 })
 
+it('what could not be read is an error, never an empty past', async () => {
+  calls.down = '/events'
+  await expect(loadReplay('i', t('09:00'), t('11:00'))).rejects.toThrow()
+  calls.down = '/samples'
+  const bundle = await loadReplay('i', t('09:00'), t('11:00'))
+  expect(bundle.samplesFailed).toBe(true)
+  calls.down = '/snapshot'
+  await expect(stateAt(bundle, t('10:05'))).rejects.toThrow()
+  calls.down = ''
+  expect(await stateAt(bundle, t('10:05'))).not.toBeNull()
+})

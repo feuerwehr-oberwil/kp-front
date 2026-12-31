@@ -5420,6 +5420,8 @@ export interface components {
         Body_capture_report_print_api_capture_incidents__incident_id__report_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /** Body_capture_upload_media_api_capture_incidents__incident_id__media_post */
         Body_capture_upload_media_api_capture_incidents__incident_id__media_post: {
@@ -5504,6 +5506,8 @@ export interface components {
         Body_report_print_api_incidents__incident_id__report_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /** Body_report_print_prewarm_api_incidents__incident_id__report_print_prewarm_post */
         Body_report_print_prewarm_api_incidents__incident_id__report_print_prewarm_post: {
@@ -5561,6 +5565,8 @@ export interface components {
         Body_zeitplan_print_api_incidents__incident_id__zeitplan_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /**
          * BootTiming

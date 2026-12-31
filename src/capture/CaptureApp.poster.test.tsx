@@ -544,6 +544,16 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     ))
   })
 
+  it('a Rapport made without its Verlauf says so', async () => {
+    vi.spyOn(captureApi, 'journal').mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByRole('button', { name: C.rapportPdf }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.rapportPdf }))
+    expect(await screen.findByText(C.reportNoJournal)).toBeTruthy()
+    pdf.ready()
+  })
+
   /** «Angaben» open: `type` leaves a text in a field, `during` runs steps while an earlier save hangs,
    *  then lets that save go on – the test waits for the end it expects */
   const openAngaben = async () => {

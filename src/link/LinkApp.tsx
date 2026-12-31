@@ -26,7 +26,7 @@ type State =
   | { phase: 'ok' }
   | { phase: 'failed'; reason: LinkFailure; closedAt?: string | null }
   /** the alarm waits for the EL's assignment while Einsätze run – see AwaitingCard */
-  | { phase: 'awaiting'; candidates: LinkCandidate[]; original: string }
+  | { phase: 'awaiting'; candidates: LinkCandidate[]; original: string; /** the tapped one, until the answer */ picked?: string }
 
 /** One card, one instruction. Retry is offered only where waiting or tapping can change the
  *  answer — an expired link and a station that never enabled the feature will not fix
@@ -97,7 +97,7 @@ function stateOf(r: LinkExchange): State {
  * Einsatz is a card, the FIRST one (where a Nachalarm is merged) marked and on top, and a tap
  * opens one now.
  */
-function AwaitingCard({ candidates, original, onPick }: { candidates: LinkCandidate[]; original: string; onPick: (id: string) => void }) {
+function AwaitingCard({ candidates, original, picked, onPick }: { candidates: LinkCandidate[]; original: string; picked?: string; onPick: (id: string) => void }) {
   const C = appConfig.copy.incidentLink
   const ordered = [...candidates.filter((c) => c.id === original), ...candidates.filter((c) => c.id !== original)]
   return (
@@ -107,7 +107,7 @@ function AwaitingCard({ candidates, original, onPick }: { candidates: LinkCandid
         {ordered.map((c) => (
           <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })}
             tag={c.id === original ? C.awaitingOriginal : undefined}
-            className={c.id === original ? 'link-original' : undefined} onClick={() => onPick(c.id)} />
+            className={c.id === original ? 'link-original' : undefined} busy={picked === c.id} disabled={!!picked} onClick={() => onPick(c.id)} />
         ))}
       </ListCard>
     </NoticePage>
@@ -186,12 +186,13 @@ function LinkBoot({ token }: { token: string }) {
     const pick = (id: string) => {
       if (picking.current) return
       picking.current = true
+      setState({ ...state, picked: id })
       void inFlight.current.then(() => exchangeLinkToken(token, id)).then((r) => {
         picking.current = r.ok // an open board needs no further exchange; anything else resumes the wait
         setState(stateOf(r))
       })
     }
-    return <AwaitingCard candidates={state.candidates} original={state.original} onPick={pick} />
+    return <AwaitingCard candidates={state.candidates} original={state.original} picked={state.picked} onPick={pick} />
   }
   if (state.reason === 'closed') return <ClosedCard closedAt={state.closedAt} />
   return <LinkMessage reason={state.reason} onRetry={retry} />

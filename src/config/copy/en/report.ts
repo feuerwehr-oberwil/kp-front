@@ -385,6 +385,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     blankSheet: 'Blank capture sheet (PDF)',
   },
   printRelay: {
+    unclear: 'No answer – unclear whether it prints. Printing again makes no duplicate.',
     send: 'Print',
     sendShort: 'Print',
     sending: 'Sending …',

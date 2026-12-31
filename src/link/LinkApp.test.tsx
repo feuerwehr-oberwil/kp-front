@@ -146,6 +146,16 @@ describe('an alarm link while Einsätze run', () => {
     expect(answers.picked[answers.picked.length - 1]).toBe('b')
   })
 
+  it('shows which Einsatz is opening, and takes no second tap meanwhile', async () => {
+    answers.next = [awaiting]
+    render(<LinkApp />)
+    const row = await screen.findByRole('button', { name: /Ölspur/ })
+    answers.next = [new Promise(() => {}) as never]
+    fireEvent.click(row)
+    expect(row.getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Zimmerbrand/ }).disabled).toBe(true)
+  })
+
   it('opens the Einsatz by itself once the EL assigns the alarm', async () => {
     answers.next = [awaiting]
     render(<LinkApp />)

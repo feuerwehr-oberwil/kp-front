@@ -5,6 +5,7 @@ import type { Copy, Localizable } from '../index'
 
 export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
+    reportNoJournal: 'Nel rapporto manca il giornale – rifarlo più tardi',
     title: 'Registrare l’intervento',
     invalid: 'Link non valido o rilevamento disattivato.',
     noIncidents: 'Al momento nessun intervento registrabile.',

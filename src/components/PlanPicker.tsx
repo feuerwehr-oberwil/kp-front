@@ -60,7 +60,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
   const night = useNightTheme()
   const style = useMemo(() => pickerBaseStyle(night), [night])
   const [q, setQ] = useState('')
-  const { data, error } = usePickerObjects(true, center)
+  const { data, error, again } = usePickerObjects(true, center)
   const loading = !data && !error
   const [hoverId, setHoverId] = useState<string | null>(null)
   // the row ↔ pin link is the MOUSE's (design pass A5, as KartePanel's Nearby): a finger's
@@ -132,7 +132,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
             )}
             {data?.source === 'device' && <div className="ip-ac-note">{appConfig.copy.karte.deviceObjects}</div>}
             {loading && <div className="pp-empty"><LoadingStatus size="surface">{pp.loading}</LoadingStatus></div>}
-            {!loading && error && <div className="form-warn form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{pp.loadFailed}</span></div>}
+            {!loading && error && <div className="form-warn form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{pp.loadFailed}</span><button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button></div>}
             {!loading && !error && filtered.length === 0 && (
               <p className="no-hits">{q.trim() ? fillTemplate(appConfig.copy.noHits, { q: q.trim() }) : pp.noObject}</p>
             )}

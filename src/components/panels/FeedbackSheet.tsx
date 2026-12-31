@@ -45,15 +45,15 @@ export function FeedbackSheet({ trouble, onClose }: {
   // typed must survive both — see lib/feedbackDraft. «Abbrechen» is the one discard (`cancel`).
   const [message, setMessage] = useState(readDraft)
   const [route, setRoute] = useState<Route>('github')
-  const [bundle, setBundle] = useState<DiagnosticsBundle | null>(null)
+  const [read, setRead] = useState<DiagnosticsBundle | 'failed' | null>(null)
 
   // Fetched on open, not on Weiter: the count belongs in front of the decision, and a sheet
   // that only discovers at the last moment that it has nothing to attach has already told the
-  // operator otherwise. A failure here is silent and simply leaves `bundle` null — the routes
+  // operator otherwise. A failure leaves `bundle` null and the note says so — the routes
   // still work, and a report without traces beats no report.
   useEffect(() => {
     let live = true
-    fetchDiagnostics().then((b) => { if (live) setBundle(b) }).catch(() => { /* no file, no note */ })
+    fetchDiagnostics().then((b) => { if (live) setRead(b) }).catch(() => { if (live) setRead('failed') })
     return () => { live = false }
   }, [])
 
@@ -73,6 +73,7 @@ export function FeedbackSheet({ trouble, onClose }: {
     }),
   }
 
+  const bundle = read === 'failed' ? null : read
   const errorCount = bundle?.errors.length ?? 0
   const countLabel = errorCount === 1
     ? cp.diagCountOne
@@ -206,7 +207,7 @@ export function FeedbackSheet({ trouble, onClose }: {
         </div>
 
         <p className="fb-diag-note">
-          {errorCount > 0 ? cp.diagNote.replace('{n}', countLabel) : cp.diagNoteEmpty}
+          {errorCount > 0 ? cp.diagNote.replace('{n}', countLabel) : read === 'failed' ? cp.diagNoteFailed : read && cp.diagNoteEmpty}
         </p>
 
         <p className="fb-privacy"><Icon id="info" /> {cp.privacy}</p>

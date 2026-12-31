@@ -59,6 +59,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     stale: 'Stato {time} – non aggiornato',
   },
   pdf: {
+    openFailed: 'Non aperto – controllare la rete e riprovare',
     loading: 'Caricamento del PDF…',
     failed: 'Impossibile caricare il PDF.',
     retry: 'Riprova',
@@ -231,6 +232,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     tap: 'Durata dell\'intervento · da {t}',
   },
   feedback: {
+    diagNoteFailed: 'In entrambi i casi: i log di errore non sono disponibili. Descrivi semplicemente cosa è successo.',
     title: 'Riscontro',
     promptTitle: 'Una domanda veloce',
     promptDismiss: 'Non adesso',

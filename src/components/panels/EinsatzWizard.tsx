@@ -1,5 +1,6 @@
 import { useAddressSearch } from '../../lib/karte/useAddressSearch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAttempt } from '../../lib/useAttempt'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -263,6 +264,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // the Alarmmeldung fetch FAILED — the textarea is disabled and says so, and `text` stays out of
   // the PATCH body, so a save cannot blank what could not be read (see the fetch below)
   const [textFailed, setTextFailed] = useState(false)
+  const { attempt: textAttempt, again: readTextAgain } = useAttempt(textFailed)
 
   /** What the incident looked like when this panel opened — the baseline the save diffs against
    *  (see submit). Frozen on mount on purpose: it is «what the operator started from», so a
@@ -408,6 +410,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         fetchedText.current = full.text ?? ''
         if (!textTouched.current) setText(fetchedText.current)
         setTextReady(true)
+        setTextFailed(false)
       })
       // ⚠️ NOT setTextReady(true). The guard exists so a save before the fetch lands cannot
       // blank an existing Meldungstext — and the failure path is exactly when that matters:
@@ -417,7 +420,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       .catch(() => { if (alive) setTextFailed(true) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edit?.id])
+  }, [edit?.id, textAttempt])
 
   const pickHit = (h: GeoHit) => {
     newPlace()
@@ -736,8 +739,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
             would mean typing over something invisible, and saving would blank it */}
         <textarea className="ip-textarea" rows={edit ? 3 : 2} value={text} maxLength={10_000} disabled={!textReady}
           onChange={(e) => { textTouched.current = true; setText(e.target.value) }}
-          placeholder={textFailed ? ix.alarmTextUnavailable : ix.detailsPlaceholder} />
+          placeholder={ix.detailsPlaceholder} />
       </label>
+      {textFailed && (
+        <div className="form-warn form-warn-amber form-warn-compact" role="status">
+          <Icon id="warn" /><span className="form-warn-text">{ix.alarmTextUnavailable}</span>
+          <button type="button" className="form-warn-act" onClick={readTextAgain}>{appConfig.copy.capture.retry}</button>
+        </div>
+      )}
       {textReady && <AlarmNew field={alarmNew('text')} value={text} onTake={(v) => { textTouched.current = true; setText(v) }} />}
 
       {demoBlocked && <p ref={demoRef} className="ip-demo-block"><Icon id="info" /> {ix.demoBlocked}</p>}

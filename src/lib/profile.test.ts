@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LngLat } from '../types'
-import { labelledNodes, profileNodes, reverseProfile, type ProfileResult } from './profile'
+import { fetchElevationProfile, labelledNodes, profileNodes, reverseProfile, type ProfileResult } from './profile'
 
 const profile = (pts: [number, number][]): ProfileResult => ({
   points: pts.map(([dist, alt]) => ({ dist, alt })), min: 0, max: 0, gain: 0, loss: 0, start: pts[0][1], end: pts[pts.length - 1][1],
@@ -46,5 +46,17 @@ describe('reverseProfile', () => {
       points: [{ dist: 0, alt: 310 }, { dist: 60, alt: 320 }, { dist: 100, alt: 300 }],
       gain: 10, loss: 20, start: 310, end: 300,
     })
+  })
+})
+
+describe('fetchElevationProfile', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+  it('gives up on a service that never answers', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('AbortSignal', { timeout: (ms: number) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal } })
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_, no) => { init.signal?.addEventListener('abort', () => no(new Error('aborted'))) }))
+    const asked = fetchElevationProfile([[7.5, 47.5], [7.501, 47.5]])
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(await asked).toBeNull()
   })
 })

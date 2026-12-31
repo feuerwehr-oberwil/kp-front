@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint } from './printRelay'
+import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint, PrintUnclear } from './printRelay'
 
 const jsonResponse = (body: unknown, ok = true, status = 200) =>
   ({ ok, status, json: async () => body }) as Response
@@ -64,6 +64,23 @@ describe('enqueuePrint / cancelPrint', () => {
   it('throws on non-2xx enqueue (fail-closed backend)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, false, 403)))
     await expect(enqueuePrint(editorPrintTransport(''), 'inc-1', {})).rejects.toThrow('403')
+  })
+
+  it('the same paper sent again after no answer goes out under the same id, and the next print under a new one', async () => {
+    const sent: string[] = []
+    const answers = [() => { throw new TypeError('Failed to fetch') }, () => jsonResponse({}, false, 504), () => jsonResponse({ job_id: 'j1' }), () => jsonResponse({ job_id: 'j2' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()!()
+    }))
+    const press = (at: string) => enqueuePrint(editorPrintTransport(''), 'inc-1', { generatedAt: at, text: 'x', plans: [{ caption: `Stand ${at}` }] })
+    await expect(press('08:00')).rejects.toBeInstanceOf(PrintUnclear)
+    await expect(press('08:01')).rejects.toBeInstanceOf(PrintUnclear)
+    expect((await press('08:02')).jobId).toBe('j1')
+    await press('08:03')
+    expect(sent[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sent.slice(1, 3)).toEqual([sent[0], sent[0]])
+    expect(sent[3]).not.toBe(sent[0])
   })
 
   // Four outcomes, because they get four different sentences: «zu spät» is only true when the

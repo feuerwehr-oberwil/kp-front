@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ChecklistsView } from './ChecklistsView'
-import { warmTemplates, type ChecklistTemplate } from '../lib/checklists'
+import { templatesIncomplete, warmTemplates, type ChecklistTemplate } from '../lib/checklists'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { appConfig } from '../config/appConfig'
 import { appHistoryDepth } from '../objectVisits/route'
@@ -10,6 +10,7 @@ import { appHistoryDepth } from '../objectVisits/route'
 vi.mock('../lib/checklists', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/checklists')>(),
   warmTemplates: vi.fn(),
+  templatesIncomplete: vi.fn(() => false),
 }))
 vi.mock('../lib/useIsPhone', () => ({ useMediaQuery: vi.fn() }))
 
@@ -31,6 +32,15 @@ describe('Checklist chooser loading', () => {
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.getByText(appConfig.copy.checklists.none)).toBeTruthy()
   })
+})
+
+it('says that the station’s checklists are not all here', async () => {
+  vi.mocked(useMediaQuery).mockReturnValue(false)
+  vi.mocked(templatesIncomplete).mockReturnValue(true)
+  vi.mocked(warmTemplates).mockReturnValue({ list: Promise.resolve([{ id: 'x', kind: 'action', title: 'Beispiel', phases: [] }] as unknown as ChecklistTemplate[]), newer: null })
+  await act(async () => { render(<ChecklistsView checklists={{}} canTick onTick={() => {}} onBranch={() => {}} onAction={() => {}} />) })
+  expect(screen.getByText(appConfig.copy.checklists.stationMissing)).toBeTruthy()
+  vi.mocked(templatesIncomplete).mockReturnValue(false)
 })
 
 // 05.10.2026 (owner, iPhone): the open list's chooser row carries no 🔍 and says the list's «n/m»

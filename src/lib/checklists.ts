@@ -296,6 +296,9 @@ export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
 /** the newest list that has LANDED (see warmTemplatesNow) */
 let landed: ChecklistTemplate[] | undefined
+/** the list that landed lacks templates of the station (only the example, or one that did not arrive) */
+let incomplete = false
+export const templatesIncomplete = () => incomplete
 /** surfaces on screen, told when a list lands that a failed load had left out */
 const readers = new Set<(list: ChecklistTemplate[]) => void>()
 /** set while something is missing and the server does not answer */
@@ -305,6 +308,7 @@ function load(): Promise<ChecklistTemplate[]> {
   const list = read.then((r) => r.templates)
   void read.then(({ templates, missing }) => {
     landed = templates
+    incomplete = missing
     void warmManualImages(templates)
     if (warm?.list !== list) return
     if (missing) {
@@ -348,7 +352,7 @@ export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTempla
  */
 export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null; stopWaiting?.(); stopWaiting = null; landed = undefined; resetSharedReferenceList() }
+export function resetWarmTemplates() { warm = null; stopWaiting?.(); stopWaiting = null; landed = undefined; incomplete = false; resetSharedReferenceList() }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what

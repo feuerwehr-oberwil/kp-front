@@ -1180,8 +1180,10 @@ export function ReportPreflight({
   // What stays here is what only this surface knows: a completed rapport should re-open at the
   // top and from its seeds, so the whole kept box — scroll position, tab, print sections, Kroki
   // Stand — is forgotten. But only if the Abschluss actually happened.
+  const [completing, setCompleting] = useState(false)
   const complete = async () => {
-    if (await onComplete?.()) forgetPlace()
+    setCompleting(true)
+    try { if (await onComplete?.()) forgetPlace() } finally { setCompleting(false) }
   }
 
   // THE close, in the head (owner pick H2 C, 11.11.2026): once a rapport has been produced – a PDF,
@@ -1380,9 +1382,9 @@ export function ReportPreflight({
         {/* in the chip's place, beside the title (13-incident · .rp-head-close); folded it keeps
             a WORD («Abschliessen»), never a bare archive box (council 04.11.2026) */}
         {closeReady && (
-          <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()}
+          <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()} disabled={completing} aria-busy={completing || undefined}
             aria-label={A.complete} title={A.complete}>
-            <Icon id="archive" /><span className="rp-btn-label fold-long">{A.complete}</span>
+            {completing ? <ShellLoader /> : <Icon id="archive" />}<span className="rp-btn-label fold-long">{A.complete}</span>
             <span className="rp-btn-short fold-short" aria-hidden="true">{A.completeShort}</span>
           </button>
         )}

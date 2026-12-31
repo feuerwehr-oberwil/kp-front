@@ -444,6 +444,7 @@ async def capture_print_status() -> dict:
 @router.post("/incidents/{incident_id}/report/print")
 async def capture_report_print(
     payload: str = Form(...),
+    job_id: uuid.UUID | None = Form(None),
     inc: Incident = Depends(_reachable_incident),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -455,7 +456,7 @@ async def capture_report_print(
     from .print_relay import enqueue_print_job
 
     job, _ = await enqueue_print_job(
-        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc)
+        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc), job_id=job_id
     )
     return {"job_id": str(job.id), "status": job.status}
 

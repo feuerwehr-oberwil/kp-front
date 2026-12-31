@@ -1,24 +1,30 @@
 // The hooks behind the visit's «Pläne» (PlansCard): the object's sheets, and the reader's open/close.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError, isRefusedStatus } from '../../lib/api'
+import { useAttempt } from '../../lib/useAttempt'
 import { getObjectResilient } from '../../lib/incidents'
 import { moduleCatalogue } from '../../lib/planOrder'
 import { visitPlanRows, type VisitPlanRow } from '../../objectVisits/plans'
 
-/** The object's plan rows, read through the offline cache. Empty while loading and for an object without plans. */
-export function useVisitPlans(objectId: string | null | undefined): VisitPlanRow[] {
+/** The object's plan rows, read through the offline cache. Empty while loading and for an object without plans;
+ *  `failed` = nobody could say which, and `again` asks once more. */
+export function useVisitPlans(objectId: string | null | undefined): { rows: VisitPlanRow[]; failed: boolean; again: () => void } {
   // keyed on the object, so a page reused for another visit never shows the previous one's plans
   const [loaded, setLoaded] = useState<{ objectId: string; rows: VisitPlanRow[] } | null>(null)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const failed = !!objectId && failedFor === objectId
+  const { attempt, again } = useAttempt(failed)
   useEffect(() => {
     if (!objectId) return
     let alive = true
-    // an object without plans, or one this device cannot reach and never saw, simply has no card
+    // an object without plans, or one the station no longer has, simply has no card
     getObjectResilient(objectId)
-      .then((o) => { if (alive) setLoaded({ objectId, rows: visitPlanRows(moduleCatalogue(), o.plans ?? []) }) })
-      .catch(() => {})
+      .then((o) => { if (alive) { setFailedFor(null); setLoaded({ objectId, rows: visitPlanRows(moduleCatalogue(), o.plans ?? []) }) } })
+      .catch((e: unknown) => { if (alive) setFailedFor(e instanceof ApiError && isRefusedStatus(e.status) ? null : objectId) })
     return () => { alive = false }
-  }, [objectId])
-  return loaded && loaded.objectId === objectId ? loaded.rows : []
+  }, [objectId, attempt])
+  return { rows: loaded && loaded.objectId === objectId ? loaded.rows : [], failed, again }
 }
 
 /** How long after the reader closes a tap on the visit's ‹ — the same spot as the reader's — is
