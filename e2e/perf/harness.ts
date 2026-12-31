@@ -472,7 +472,7 @@ export async function coverMarks(page: Page, from = 0): Promise<Record<string, n
     .filter(([name]) => COVER_MARKS.includes(name))
     .map(([name, at]) => [`ready_${name}_ms`, Math.max(0, at - from)]))
 }
-const COVER_MARKS = ['sym', 'map', 'plans', 'wx', 'cap', 'cover']
+const COVER_MARKS = ['sym', 'drawn', 'map', 'plans', 'wx', 'log', 'calm', 'cap', 'cover']
 
 /** The Einsatz is on screen and its opening cover (lib/bootCover) has lifted. */
 export async function waitForWorkspace(page: Page, timeout = 60_000) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { planDocuments } from '../data/demoIncident'
-import { objectsNearIncidentResilient, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
+import { objectsNearIncidentResilient, storedObjectsNear, storedObject, keepObject, getObjectResilient, referenceUrl, type IncidentMeta, type ObjectWithPlans, type ReferenceDataset } from './incidents'
 import { buildingWhere } from './api/building'
 import { onReachable } from './connectivity'
 import { stackPackBinding } from './buildingPackBinding'
@@ -248,6 +248,9 @@ type ManualObject = { id: string; name: string; address?: string | null } & Retu
 /** What an object switch shows: a loaded pick, the bare id of a saved pick not loaded here yet, or
  *  null for the auto-surfaced nearest object. */
 type ShownObject = ManualObject | string | null
+/** How long the server has for the plans of the Einsatzort before the device's own listing shows. */
+const PLANS_STORED_WAIT_MS = 1_500
+
 const shownId = (o: ShownObject) => (typeof o === 'string' ? o : o?.id) ?? null
 
 export function useObjectPlans(
@@ -280,6 +283,10 @@ export function useObjectPlans(
   // the Einsatzort the object answers have come back for (or failed): until the first one the rail
   // does not yet know its plan tiles, and the Einsatz's opening cover waits for them (lib/bootCover)
   const [answeredFor, setAnsweredFor] = useState<string>()
+  /** what shows is the device's copy and the server may still name newer sheets: nothing binds to it */
+  const [autoProvisional, setAutoProvisional] = useState(false)
+  const [manualProvisional, setManualProvisional] = useState(false)
+  const provisional = manualObject ? manualProvisional : autoProvisional
   const [manualSettledFor, setManualSettledFor] = useState<string | null>(null)
   const effectiveBindings = useMemo(
     () => fillBindingFloors(addPlanBindings(bindingOpts?.bindings ?? [], proposed), proposed),
@@ -358,7 +365,8 @@ export function useObjectPlans(
   // the saved pick and what is shown, for callbacks that run later (the lookup, a ↶ step)
   const pickedRef = useRef(pickedObjectId)
   const manualRef = useRef(manualObject)
-  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject })
+  const manualProvisionalRef = useRef(manualProvisional)
+  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject; manualProvisionalRef.current = manualProvisional })
 
   // surface the nearest Einsatzobjekt's module plans (served from the backend) onto the
   // Plan tab; on failure or no object, only Umrisse + Tafel remain (no bundled plans).
@@ -393,22 +401,35 @@ export function useObjectPlans(
         }
         : { plans: {}, titles: {}, datasets: {}, none })
     }
+    // a slow server: the device's own listing first, or the plan tiles come late and push the rail's along
+    let answered = false
+    let held = false
+    const slow = setTimeout(() => {
+      void storedObjectsNear(incidentId, where).then((objects) => {
+        if (!alive || answered || !objects) return
+        held = true
+        show(objects[0], false)
+        setAutoProvisional(true)
+        setAnsweredFor(where)
+      })
+    }, PLANS_STORED_WAIT_MS)
     objectsNearIncidentResilient(incidentId, where) // offline → falls back to the IDB-cached listing
       .then(({ objects, fresh }) => {
         if (!alive) return
+        answered = true
         if (!fresh && lookup.current === 'back') setReached((n) => n + 1)
         lookup.current = fresh ? 'answered' : 'unanswered'
         show(objects[0], fresh)
       })
       // refused (not silence, which the cache answers): no object → Umrisse + Tafel only. What this
-      // Einsatzort already shows stays; another one's plans do not
+      // Einsatzort already shows stays; another one's plans do not, nor the copy that stood in for this answer
       .catch(() => {
         if (!alive) return
         lookup.current = 'unanswered'
-        if (shown.current && shown.current.where !== where) show(undefined, false)
+        if (held || (shown.current && shown.current.where !== where)) show(undefined, false)
       })
-      .finally(() => { if (alive) setAnsweredFor(where) })
-    return () => { alive = false }
+      .finally(() => { answered = true; clearTimeout(slow); if (alive) { setAutoProvisional(false); setAnsweredFor(where) } })
+    return () => { alive = false; clearTimeout(slow) }
   }, [incidentId, where, reached])
 
   // Bind the active object's module sheets, once each: the FIRST answer freezes which dataset
@@ -429,7 +450,7 @@ export function useObjectPlans(
   }), [])
   useEffect(() => {
     const opts = bindingRef.current
-    if (!opts || !activeObjectId) return
+    if (!opts || !activeObjectId || provisional) return
     const bound = new Set(boundIdsKey ? boundIdsKey.split('|') : [])
     const targets = Object.entries(backendDatasets)
       .filter(([planId]) => !bound.has(objectPlanGeorefKey(activeObjectId, planId)))
@@ -488,7 +509,7 @@ export function useObjectPlans(
       }
     })()
     return () => { alive = false }
-  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey, buildingName, stationRev])
+  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey, buildingName, stationRev, provisional])
 
   // …and a sheet bound WITHOUT floors asks once per session whether its revision has them by now
   // (lib/incidentPlanBindings · fillBindingFloors): bound before the station published the pack,
@@ -529,16 +550,30 @@ export function useObjectPlans(
   // object (we just picked it locally). Object gone or unreachable → silently drop back to the
   // auto-surface too: the object held so far is not the one the Einsatz points at any more.
   useEffect(() => {
+    setManualProvisional(false)
     if (!pickedObjectId) { setManualObject(null); return }
     if (manualObject?.id === pickedObjectId) return
     let alive = true
+    let answered = false
+    const take = (obj: ObjectWithPlans): ManualObject => ({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })
+    // a slow server: the device's own copy first, as for the Einsatzort's plans above
+    let stand: ManualObject | null = null
+    const slow = setTimeout(() => {
+      void storedObject(pickedObjectId).then((obj) => {
+        if (!alive || answered || !obj) return
+        const mine = stand = take(obj)
+        setManualProvisional(true)
+        setManualObject((held) => (held?.id === pickedObjectId ? held : mine))
+        setManualSettledFor(pickedObjectId)
+      })
+    }, PLANS_STORED_WAIT_MS)
     getObjectResilient(pickedObjectId) // offline → falls back to the IDB-cached object
       // …but plans the picker handed over for this very object meanwhile stay (switchObject): the
       // load may answer from an older cache, or fail
-      .then((obj) => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : { id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })) })
-      .catch(() => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : null)) })
-      .finally(() => { if (alive) setManualSettledFor(pickedObjectId) })
-    return () => { alive = false }
+      .then((obj) => { if (alive) setManualObject((held) => (held?.id === pickedObjectId && held !== stand ? held : take(obj))) })
+      .catch(() => { if (alive) setManualObject((held) => (held?.id === pickedObjectId && held !== stand ? held : null)) })
+      .finally(() => { answered = true; clearTimeout(slow); if (alive) { setManualProvisional(false); setManualSettledFor(pickedObjectId) } })
+    return () => { alive = false; clearTimeout(slow) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedObjectId, incidentId])
 
@@ -578,7 +613,9 @@ export function useObjectPlans(
       if (next) { setManualObject(next); jumpToFirstModule(next) }
       return
     }
-    const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
+    // …and only its id while the device's copy stands in for the server's answer: the step may not
+    // bring that copy back as a confirmed one
+    const before: ShownObject = savedId && (manualRef.current?.id !== savedId || manualProvisionalRef.current) ? savedId : manualRef.current
     showObject(next)
     const step = (from: ShownObject, to: ShownObject) => () => {
       if ((pickedRef.current ?? null) !== shownId(from)) return false
@@ -596,6 +633,7 @@ export function useObjectPlans(
   // manually surface another object's module plans (overrides the auto-surface) — the same
   // modulN → referenceUrl map the auto path builds
   const pickObject = useCallback((obj: ObjectWithPlans) => {
+    keepObject(obj) // the next opening on a slow link shows it from the device
     switchObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })
   }, [switchObject])
   // back to the auto-surfaced nearest object (and forget the synced pick for this incident)

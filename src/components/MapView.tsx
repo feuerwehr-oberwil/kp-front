@@ -345,12 +345,12 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 /** `offScreen` for the map it is mounted in. */
 function MapOffScreen({ on }: { on: boolean }) { useMapOffScreen(on); return null }
 /** …and that map's first moments (lib/useMapOpening). */
-function MapOpening({ onStyled, loaded, onWhole }: { onStyled?: (map: MlMap) => void; loaded: boolean; onWhole: () => void }) { useMapOpening(onStyled, loaded, onWhole); return null }
+function MapOpening(props: Parameters<typeof useMapOpening>[0]) { useMapOpening(props); return null }
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
     readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft: writtenDraft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
-    onView, onBasemapUnavailable, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
+    onView, onBasemapUnavailable, onDrawn, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, hydrantEdge = false, underCover } = props
@@ -1602,7 +1602,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
       <MapOffScreen on={offScreen} />
-      <MapOpening onStyled={covered ? mapStands : undefined} loaded={mapLoaded} onWhole={whole} />
+      <MapOpening onStyled={covered ? mapStands : undefined} stands={mapReady} onDrawn={() => onDrawn?.()} loaded={mapLoaded} onWhole={whole} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} bornStyle={covered ? bornStyle : undefined} />
       {hydrantEdge && mapReady && <HydrantEdge layers={layers} isVisible={isVisible} />}
 

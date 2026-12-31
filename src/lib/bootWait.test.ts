@@ -122,8 +122,8 @@ afterEach(async () => {
 
 const ONE_LAUNCH = ['/api/incidents', '/api/incidents/a/workspace']
 
-describe('with a stored copy, the start waits 5 s for the server', () => {
-  it('(a) dead link: the stored copy is on screen after 5 s, not 40', async () => {
+describe('with a stored copy, the start waits 1.5 s for the server', () => {
+  it('(a) dead link: the stored copy is on screen after 1.5 s, not 40', async () => {
     net.link = 'dead'
     await seedCache('a')
     const { ms, opened, kind } = await drive(boot({ incidentId: 'a' }), 25_000)
@@ -137,7 +137,7 @@ describe('with a stored copy, the start waits 5 s for the server', () => {
   })
 
   // the server's state then follows within one round of the live follow (bootWait.follow.test.ts)
-  it('(b) slow link: the stored copy at 5 s, the open’s own request still sent once', async () => {
+  it('(b) slow link: the stored copy at 1.5 s, the open’s own request still sent once', async () => {
     net.link = 'slow'
     await seedCache('a')
     const out = await drive(boot({ incidentId: 'a' }), 10_000)

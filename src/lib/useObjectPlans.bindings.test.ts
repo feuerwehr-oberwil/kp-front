@@ -11,11 +11,11 @@ import { georefSnapshot, startGeorefMode } from './georefMode'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { appConfig } from '../config/appConfig'
 
-const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
-  near: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
+const { near, stored, held, keep, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
+  near: vi.fn(), stored: vi.fn(), held: vi.fn(), keep: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
 }))
 vi.mock('./incidents', () => ({
-  objectsNearIncidentResilient: near, getObjectResilient: getObject,
+  objectsNearIncidentResilient: near, storedObjectsNear: stored, storedObject: held, keepObject: keep, getObjectResilient: getObject,
   referenceUrl: (id: string, version: number) => `/api/reference/${encodeURIComponent(id)}?v=${version}`,
 }))
 vi.mock('./api/reference', () => ({ getApprovedPlanAlignments: metadata }))
@@ -43,6 +43,35 @@ const object: ObjectWithPlans = {
 beforeEach(() => {
   vi.clearAllMocks(); near.mockResolvedValue({ objects: [object], fresh: true }); legacy.mockReturnValue(null)
   loaded.mockReturnValue(true); load.mockResolvedValue({}); subscribe.mockReturnValue(() => {})
+})
+
+describe('a server that does not answer', () => {
+  it('gives way to the device’s own listing, and its late answer still counts', async () => {
+    let answer = (_: { objects: ObjectWithPlans[]; fresh: boolean }) => {}
+    near.mockReturnValue(new Promise((done) => { answer = done }))
+    stored.mockResolvedValue([object])
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    expect(hook.result.current.plansSettled).toBe(false)
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'), { timeout: 3_000 })
+    expect(hook.result.current.plansSettled).toBe(true)
+    // a binding is for good: not to a sheet the server may have replaced
+    expect(metadata).not.toHaveBeenCalled()
+    await act(async () => answer({ objects: [], fresh: true }))
+    expect(hook.result.current.activeObjectId).toBeUndefined()
+    hook.unmount()
+  })
+})
+
+it('shows the device’s copy of a picked object while the server is silent, then the server’s', async () => {
+  let answer = (_: ObjectWithPlans) => {}
+  getObject.mockReturnValue(new Promise((done) => { answer = done }))
+  held.mockResolvedValue({ ...object, id: 'a', name: 'A' })
+  const hook = renderHook(() => useObjectPlans(incident, center, noop, 'a', noop))
+  await waitFor(() => expect(hook.result.current.manualObject?.name).toBe('A'), { timeout: 3_000 })
+  expect(hook.result.current.plansSettled).toBe(true)
+  await act(async () => answer({ ...object, id: 'a', name: 'A, neu' }))
+  expect(hook.result.current.manualObject?.name).toBe('A, neu')
+  hook.unmount()
 })
 
 describe('object plans bind before field use', () => {
@@ -369,6 +398,29 @@ describe('an object switch on the ↶ timeline', () => {
     act(() => { history.undo() })
     expect(hook.result.current.activeObjectId).toBe('house')
     expect(history.canUndo()).toBe(false)
+    hook.unmount()
+  })
+
+  it('keeps the picked object on the device for the next slow opening', async () => {
+    const { hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    expect(keep).toHaveBeenCalledWith(school)
+    hook.unmount()
+  })
+
+  it('↶ back to a pick shown from the device\'s copy loads it again, never the copy as confirmed', async () => {
+    const { history, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    getObject.mockReturnValue(new Promise(() => {}))
+    held.mockResolvedValue({ ...object, id: 'b', name: 'B' })
+    hook.rerender({ pick: 'b' })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('b'), { timeout: 3_000 })
+    act(() => hook.result.current.pickObject(school))
+    getObject.mockClear()
+    act(() => { history.undo() })
+    expect(hook.result.current.activeObjectId).toBe('house')
+    expect(getObject).toHaveBeenCalledWith('b')
     hook.unmount()
   })
 

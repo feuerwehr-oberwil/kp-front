@@ -112,7 +112,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   runtimeCaching: network first, 4 s timeout, 300 paths / 30 days). In the iPhone app its proxy keeps
   them (`KpRules · outside`, the copy first). A path never fetched online
   has no profile and plans on flat ground, as the editor says («Ohne Höhenprofil gerechnet»).
-- **With a stored copy, the start waits 5 s for the server** (owner's rule, 27.11.2026 –
+- **With a stored copy, the start waits 1.5 s for the server** (owner's rule –
   `lib/bootWait`). When the remembered Einsatz has a stored copy this session may read, the boot
   waits `BOOT_STORED_WAIT_MS` for the Einsatz list; if the list is late (or comes from the
   device's copy: silence too), it opens that copy at once (`WorkspaceSync` option `storedFirst`) and the launcher's line names its last sync

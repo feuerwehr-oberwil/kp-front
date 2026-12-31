@@ -50,6 +50,8 @@ export interface MapViewBaseProps {
   /** a base-layer tile failed while offline — there is no cached basemap for this view. Fires
    *  per failed tile; the caller decides how often to say so (IncidentWorkspace · NoBasemapMeldung). */
   onBasemapUnavailable?: () => void
+  /** ONCE per MapView: the incident is framed and its drawings stand, tiles or not (lib/useMapOpening). */
+  onDrawn?: () => void
   /** ONCE per MapView: the incident is framed and the first view has drawn everything it asked
    *  for (tiles and sources loaded or failed). The opening cover lifts on it (lib/bootCover). */
   onSettled?: () => void

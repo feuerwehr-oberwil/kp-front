@@ -235,6 +235,13 @@ describe('WeatherBadge · a reading that could not be refreshed', () => {
     expect(screen.getByRole('button').textContent).toContain('4°')
     expect(screen.getByRole('button').textContent).not.toContain('Stand')
   })
+  it('keeps the room of the time when a fresh reading replaces it, so the chips after it stay put', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    const { rerender } = render(<WeatherBadge weather={dated} stale camera={camera} />)
+    rerender(<WeatherBadge weather={dated} camera={camera} />)
+    expect(document.querySelector('.tb-weather-held > .tb-weather-stamp')?.textContent).toBe('Stand 08:30')
+    expect(document.querySelector('.tb-weather-now')?.textContent).toBe('4°')
+  })
   it('is not shown without a time', () => {
     show(WIND, true)
     expect(screen.queryByRole('button')).toBeNull()

@@ -551,7 +551,7 @@ function IncidentApp() {
   // boot: list → open remembered/first incident.
   // Offline (network error), fall back to the cached list so the last incident reopens
   // from the WorkspaceSync cache — with an honest one-shot toast that the list is cached.
-  // With a stored copy of the remembered Einsatz the wait for the list is 5 s (lib/bootWait).
+  // With a stored copy of the remembered Einsatz the wait for the list is 1.5 s (lib/bootWait).
   // The auto-open itself stays silent when it fails: it lands on home, whose «Einsätze» sheet
   // says what is wrong the moment it is tapped (openIncident).
   useEffect(() => {
