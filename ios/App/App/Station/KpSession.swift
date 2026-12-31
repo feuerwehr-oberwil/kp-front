@@ -6,7 +6,7 @@ import FoundationNetworking
 
 struct KpSession: Codable {
     struct Crumb: Codable { var value: String, path: String, until: Double? }
-    struct User: Codable { var id: String, media: Bool, until: Double? }
+    struct User: Codable { var id: String, media: Bool }
     /// the cookies by name
     var crumbs: [String: Crumb] = [:]
     /// as the station last said
@@ -34,12 +34,5 @@ struct KpSession: Codable {
             else { crumbs[cookie.name] = Crumb(value: cookie.value, path: cookie.path, until: cookie.expiresDate?.timeIntervalSince1970) }
         }
         return true
-    }
-
-    static func date(_ text: String) -> Double? {
-        let read = ISO8601DateFormatter()
-        read.formatOptions = [.withInternetDateTime]
-        // the station writes microseconds, which this reader does not know
-        return read.date(from: text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))?.timeIntervalSince1970
     }
 }

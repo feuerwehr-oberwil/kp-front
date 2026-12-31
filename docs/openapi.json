@@ -18368,6 +18368,19 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "upload_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Id"
           }
         },
         "type": "object",

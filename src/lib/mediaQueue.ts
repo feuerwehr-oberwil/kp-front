@@ -351,9 +351,18 @@ export async function waitingCaptures(owner: string, unreadable?: () => void): P
   return queues.flatMap((q) => q.items).filter((item) => readable(item, { key: owner, adoptsLegacy: true })).map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
 }
 
-/** Drop the whole queue for an incident (called when an incident is archived/closed). */
-export const clearIncidentMedia = (incidentId: string): Promise<void> =>
-  laneFor(incidentId).edit(() => { unstored.delete(incidentId); return writeQueue(incidentId, []).then(() => {}) })
+/** Drop the whole queue for an incident (called when an incident is archived/closed), or only what
+ *  `owner` captured. */
+export const clearIncidentMedia = (incidentId: string, owner?: JournalOwner): Promise<void> =>
+  laneFor(incidentId).edit(async () => {
+    if (owner) {
+      const { items, known } = await readQueue(incidentId)
+      await storeQueue(incidentId, items.filter((i) => !readable(i, owner)), known)
+      return
+    }
+    unstored.delete(incidentId)
+    await writeQueue(incidentId, [])
+  })
 
 /**
  * Drop an archived incident's queue — UNLESS something is still waiting in it.

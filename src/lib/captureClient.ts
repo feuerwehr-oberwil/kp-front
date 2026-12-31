@@ -23,7 +23,6 @@ import { jsonEqual } from './jsonEqual'
 import { withoutOldPaper } from './reportUndo'
 import { linkSessionHeaders } from './linkMode'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
-import { withTimeout } from './withTimeout'
 
 // --- pure mutations -------------------------------------------------------------------
 
@@ -80,7 +79,9 @@ export type CaptureAction =
   | { kind: 'setMittel'; materialId?: string; label: string; unit: string; sourceId?: string; sourceLabel?: string; menge: number; by?: string }
   /** Rapport-Beilage: a photo that belongs to the report (an Ausweis, a damage close-up). The
    *  bytes are already on the server (captureApi.uploadPhoto) — this only records the row. */
-  | { kind: 'addAttachment'; id: string; url: string; caption?: string }
+  | { kind: 'addAttachment'; id: string; url: string; caption?: string
+    /** a photo that just arrived: one already recorded stays as it is, with its caption */
+    arrived?: true }
   | { kind: 'removeAttachment'; id: string }
 
 /**
@@ -400,6 +401,7 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
   const base: Record<string, unknown> = { ...(ws ?? {}) }
   if (action.kind === 'addAttachment' || action.kind === 'removeAttachment') {
     const list = [...((base.attachments as { id: string }[] | undefined) ?? [])]
+    if (action.kind === 'addAttachment' && action.arrived && list.some((a) => a.id === action.id)) return base
     // a stale page removing a photo that is already gone changes nothing
     if (action.kind === 'removeAttachment' && !list.some((a) => a.id === action.id)) return base
     base.attachments = action.kind === 'removeAttachment'
@@ -591,14 +593,20 @@ export const captureApi = {
     req<{ entries: { seq: number; row: TimelineEvent }[]; latest_seq: number }>(token, `/incidents/${id}/journal`),
   /** Upload one Beilage photo. Multipart, so it bypasses `req`'s JSON envelope; the capture
    *  token still rides the same header, and the server keeps it to photos of ONE incident. */
-  uploadPhoto: async (token: string, id: string, blob: Blob, filename: string) => {
+  uploadPhoto: async (token: string, id: string, blob: Blob, filename: string, uploadId?: string) => {
     const form = new FormData()
     form.append('file', blob, filename)
-    const res = await withTimeout(fetch(`/api/capture/incidents/${id}/media`, {
-      method: 'POST', headers: { ...linkSessionHeaders(), 'X-Capture-Token': token }, body: form,
-    }), 60_000)
-    if (!res.ok) throw new CaptureError(res.status, `HTTP ${res.status}`)
-    return (await res.json()) as { id: string; url: string }
+    // the same on every attempt: a photo whose answer got lost is not stored twice (api/media · upload_id)
+    if (uploadId) form.append('upload_id', uploadId)
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 60_000)
+    try {
+      const res = await fetch(`/api/capture/incidents/${id}/media`, {
+        method: 'POST', headers: { ...linkSessionHeaders(), 'X-Capture-Token': token }, body: form, signal: ctl.signal,
+      })
+      if (!res.ok) throw new CaptureError(res.status, `HTTP ${res.status}`)
+      return (await res.json()) as { id: string; url: string }
+    } finally { clearTimeout(timer) }
   },
   appendJournal: (token: string, id: string, rows: TimelineEvent[]) =>
     req<{ latest_seq: number }>(token, `/incidents/${id}/journal`, {

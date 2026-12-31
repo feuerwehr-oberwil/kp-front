@@ -88,6 +88,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     hydrantFrom: '{m} {dir} de {place}',
     nearNote: 'À vol d’oiseau. Un objet à proximité n’appartient pas forcément à ce bâtiment.',
     nearNone: 'Aucun objet à proximité.',
+    nearHydrantsFailed: 'Hydrants non chargés.',
     visitsTitle: 'Visites d’objet',
     visitsNever: 'Jamais visité.',
     visitsReadOnly: 'Avec ce compte, tu peux lire les visites mais pas en saisir.',

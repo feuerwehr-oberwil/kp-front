@@ -410,10 +410,14 @@ final class KpProxy: NSObject, @unchecked Sendable {
     /// Signed out, or refused by the station. The cookies go here, whatever the station heard of it;
     /// only the mark of a known device stays, as in the browser.
     private func signOut() {
-        endVisit()
+        endSession()
         // a sign-in or a renewal that still waits is from before it
         for turn in turns where turn.left == nil { fail(turn.job, URLError(.cancelled)) }
         turns.removeAll { $0.left == nil }
+    }
+
+    private func endSession() {
+        endVisit()
         signedIn = KpSession(crumbs: signedIn.crumbs.filter { $0.key == "known_device" })
         KpRules.onSignOut.forEach { store.drop($0) }
         dropHTTPCache()
@@ -427,15 +431,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
     }
 
     /// The station answered who this is («/api/auth/login», «me», «refresh»): its cookies and the account
-    /// in one step. A refusal only brings cookies that end.
+    /// in one step. A renewal that the station refuses ends the session here too: the page may not reach the
+    /// station again to confirm it. Any other refusal only brings cookies that end.
     private func adopt(_ answer: HTTPURLResponse, _ body: Data) {
         var next = signedIn
         let before = next.user
         _ = next.take(answer)
+        if answer.statusCode == 401, KpRules.plain(answer.url?.path ?? "") == KpRules.renewal { return endSession() }
         guard answer.statusCode == 200 else { return signedIn = next }
         guard let said = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let id = said["id"] as? String, said["link_scoped"] as? Bool != true else { return }
         let role = said["role"] as? String
-        let user = KpSession.User(id: id, media: role == "editor" || role == "el", until: (said["session_until"] as? String).flatMap(KpSession.date))
+        let user = KpSession.User(id: id, media: role == "editor" || role == "el")
         next.user = user
         signedIn = next
         // the pictures of an Einsatz are kept for one account in one role; the rest is the station's
@@ -447,9 +453,10 @@ final class KpProxy: NSObject, @unchecked Sendable {
         dropHTTPCache()
     }
 
+    /// Not a matter of the session's age: only a refusal by the station or a sign-out takes the copies away.
     private func may(_ access: KpCache.Access, _ link: Bool = false) -> Bool {
         if access == .anyone { return true }
-        guard !link, let user = signedIn.user, user.until.map({ $0 > Date().timeIntervalSince1970 }) ?? true else { return false }
+        guard !link, let user = signedIn.user else { return false }
         return access == .account || user.media
     }
 

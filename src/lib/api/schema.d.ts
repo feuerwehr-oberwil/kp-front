@@ -5428,6 +5428,8 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Upload Id */
+            upload_id?: string | null;
         };
         /** Body_handover_pdf_api_incidents__incident_id__handover_pdf_post */
         Body_handover_pdf_api_incidents__incident_id__handover_pdf_post: {

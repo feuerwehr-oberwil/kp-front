@@ -107,6 +107,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     beilagenCaption: 'Didascalia',
     beilagenRemove: 'Elimina la foto',
     beilagenFailed: 'Impossibile sincronizzare la foto.',
+    photoWaiting: 'Non ancora sincronizzata',
+    photoUnkept: 'Non salvata sul dispositivo – lasciare aperta la pagina',
     beilagenCount: '{n} foto',
     beilagenNone: 'nessuna',
     loadFailedOffline: 'Server non raggiungibile',

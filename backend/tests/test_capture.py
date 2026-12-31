@@ -607,6 +607,30 @@ async def test_capture_uploads_a_beilage_photo_but_refuses_audio(client, capture
     assert anon.status_code in (401, 403)
 
 
+async def test_capture_upload_stores_a_repeated_photo_once(client, capture_secret, db_session):
+    """The poster sends a photo again when its first answer got lost."""
+    import io as _io
+
+    from PIL import Image as _Image
+
+    inc = _incident()
+    db_session.add(inc)
+    await db_session.commit()
+    buf = _io.BytesIO()
+    _Image.new("RGB", (40, 30), (200, 210, 220)).save(buf, "PNG")
+
+    async def send():
+        r = await client.post(
+            f"/api/capture/incidents/{inc.id}/media?t={TOKEN}",
+            files={"file": ("beilage.png", buf.getvalue(), "image/png")},
+            data={"upload_id": "mq-1"},
+        )
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    assert await send() == await send()
+
+
 async def test_capture_upload_checks_magic_bytes(client, capture_secret, db_session):
     """Same rule as the editor route (api/media): a body merely LABELLED image/png must not be
     stored under that trusted label — this is the one upload path a poster token holds."""
