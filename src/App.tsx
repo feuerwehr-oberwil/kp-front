@@ -824,8 +824,8 @@ function IncidentApp() {
       void openIncident(incidentId, { fromPhone: true }).then((ok) => { if (!ok) handOverNotifyTarget(null) })
       return false
     }
-    // another one may still be on its way: the last tap wins
-    if (syncRef.opening) { syncRef.stay(); setOpening(null) }
+    // another one may still be on its way: the last tap wins. A reopen of this one goes on (reopenTakenOver)
+    if (syncRef.opening && syncRef.opening !== incidentId) { syncRef.stay(); setOpening(null) }
     if (einsatzBehind) uncoverEinsatz()
     return true
   }
