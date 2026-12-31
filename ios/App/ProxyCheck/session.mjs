@@ -6,6 +6,7 @@ import { mkdtempSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 const PORT = 8961, STATION = 8962, OTHER = 8963
 const app = `http://127.0.0.1:${PORT}`
@@ -38,7 +39,8 @@ const cookieNow = async () => { await ask('/api/incidents'); return got.at(-1).s
 const login = (id) => status(ask('/api/auth/login', { user_id: id }))
 
 const servers = [station('Wehr').listen(STATION), station('Andere').listen(OTHER)]
-const proxy = spawn(process.argv[2], [String(PORT), tmpdir(), mkdtempSync(join(tmpdir(), 'kp-'))], { stdio: 'inherit' })
+const data = mkdtempSync(join(tmpdir(), 'kp-'))
+const proxy = spawn(process.argv[2], [String(PORT), tmpdir(), data], { stdio: 'inherit' })
 try {
   for (let i = 0; i < 50 && await status(ask('/__kp/station')) !== 200; i++) await pause(100)
 
@@ -143,6 +145,33 @@ try {
   assert.equal(await status(ask('/api/auth/login', { user_id: 'a' }, { signal: AbortSignal.timeout(100) })), 'none')
   await pause(); go(); await pause()
   assert.equal(await cookieNow(), '-')
+  // copies past their age, and a station that does not answer: a picture shows at once, reference data
+  // after 3 s. The late answer renews both, and each is asked for once
+  assert.equal(await login('a'), 200)
+  const photo = '/api/reference/checklists:brand:p1?v=1', layer = '/api/reference/geo:wasser'
+  const took = async (path) => { const from = Date.now(); assert.equal(await status(ask(path)), 200, path); return Date.now() - from }
+  const asks = (path) => got.filter((l) => l.startsWith(`GET ${path} `)).length
+  await took(photo); await took(layer); await pause()
+  const age = new DatabaseSync(join(data, 'station.sqlite'))
+  age.exec("UPDATE entries SET at = at - 200 * 86400 WHERE cache IN ('checklist-assets', 'station-geodata')")
+  age.close()
+  const goes = [hold(photo.split('?')[0]), hold(layer)]
+  assert.ok(await took(photo) < 1000, 'the old picture at once')
+  assert.ok(await took(photo) < 1000)
+  const waited = await took(layer)
+  assert.ok(waited > 2500 && waited < 5000, `the old layer after 3 s (${waited} ms)`)
+  assert.equal(asks(photo), 2, 'renewed by one request')
+  for (const g of goes) g()
+  await pause()
+  assert.ok(await took(photo) < 1000)
+  assert.equal(asks(photo), 2, 'fresh again')
+
+  // …and a map tile, whatever its map server does
+  const tile = 'a.basemaps.cartocdn.com/rastertiles/voyager/17/1/1.png', old = Date.now() - 40 * 86_400_000
+  const put = await fetch(`${app}/__kp/entry?cache=tile%3Astation&at=${old}&url=${encodeURIComponent(`https://${tile}`)}`, { method: 'PUT', body: 'old tile' })
+  assert.equal(put.status, 200)
+  assert.ok(await took(`/__kp/t/${tile}`) < 1000, 'the old tile at once')
+
   // a server that sleeps is asked again after 3 s, but not once a station is taken
   await fetch(`${app}/__kp/station`, { method: 'DELETE' })
   asleep.add('Andere')
