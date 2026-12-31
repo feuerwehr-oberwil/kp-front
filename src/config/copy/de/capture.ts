@@ -73,6 +73,8 @@ export const captureCopy = {
     beilagenCaption: 'Bildlegende',
     beilagenRemove: 'Foto löschen',
     beilagenFailed: 'Foto konnte nicht synchronisiert werden.',
+    photoWaiting: 'Noch nicht synchronisiert',
+    photoUnkept: 'Nicht auf dem Gerät gespeichert – Seite offen lassen',
     beilagenCount: '{n} Foto(s)',
     beilagenNone: 'keine',
     kurzberichtPlaceholder: 'Was ist passiert, was wurde gemacht?',

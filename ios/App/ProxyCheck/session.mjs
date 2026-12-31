@@ -13,7 +13,8 @@ const app = `http://127.0.0.1:${PORT}`
 /** what the station got, and the answers a test holds back */
 const got = [], held = new Map(), asleep = new Set()
 const hold = (path) => { let go; const until = new Promise((r) => { go = r }); held.set(path, until); return () => { held.delete(path); go() } }
-const user = (id, role = 'editor') => JSON.stringify({ id, role })
+/** the session has always run out: the copies stay readable until the station refuses it */
+const user = (id, role = 'editor') => JSON.stringify({ id, role, session_until: '2020-01-01T00:00:00.123456+00:00' })
 const station = (name) => createServer(async (req, res) => {
   let body = ''
   for await (const part of req) body += part

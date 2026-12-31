@@ -118,6 +118,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     beilagenCaption: 'Caption',
     beilagenRemove: 'Delete photo',
     beilagenFailed: 'The photo could not be synced.',
+    photoWaiting: 'Not synced yet',
+    photoUnkept: 'Not stored on this device – keep the page open',
     beilagenCount: '{n} photo(s)',
     beilagenNone: 'none',
     beilageRemoved: 'Attachment removed',

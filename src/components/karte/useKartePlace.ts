@@ -2,13 +2,14 @@
 // «The viewer», «Die Häuser»): the building register, the tapped house's and the pin's address,
 // the object's visits, and «In der Nähe» with its hydrants.
 
-import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { geocodeReverse, type GeoHit } from '../../lib/incidents'
 import { loadStationBuilding, type StationObject } from '../../lib/api/stationReference'
 import { isHydrantLayer, nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint, type NearRow } from '../../lib/karte/places'
 import type { Sel } from '../../lib/karte/selection'
 import { fetchLayerFile, plainReference } from '../../lib/compactReference'
+import { noteUnreached, onReachable } from '../../lib/connectivity'
 import { withTimeout } from '../../lib/withTimeout'
 import { listVisits } from '../../objectVisits/api'
 import type { LayerDef, LngLat } from '../../types'
@@ -113,22 +114,49 @@ const HYDRANTS_HOLD_MS = 5000
 
 /** The deployment's hydrant layer and its points, fetched once when first needed: for «In der
  *  Nähe» (`selected`), and for the mouse over the map's hydrants while their layer is on.
- *  `pending`: wanted, not answered yet (a failed answer is one, and so is a stalled one). */
+ *  `pending`: wanted, not answered yet (a failed answer is one, and so is a stalled one).
+ *  `failed`: they did not come – the list says so, and they are asked again with the network or `retry`. */
 export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
   const hydrantLayer = useMemo(() => layers.find(isHydrantLayer), [layers])
   const [hydrants, setHydrants] = useState<NamedPoint[]>([])
   const [answered, setAnswered] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const wantHydrants = !!hydrantLayer?.geojson && (selected || hydrantLayer.visible)
   useEffect(() => {
-    if (!wantHydrants || !hydrantLayer?.geojson || hydrants.length) return
+    const url = hydrantLayer?.geojson
+    if (!wantHydrants || !url || hydrants.length) return
     let alive = true
-    const read = fetchLayerFile(hydrantLayer.geojson, { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(plainReference(fc), 'h')) })
-    withTimeout(read, HYDRANTS_HOLD_MS).catch(() => {}).finally(() => { if (alive) setAnswered(true) })
-    return () => { alive = false }
-  }, [wantHydrants, hydrantLayer, hydrants.length])
-  return { hydrantLayer, hydrants, pending: wantHydrants && !answered && !hydrants.length }
+    let state: 'asking' | 'failed' | 'ok' = 'asking'
+    const ask = () => {
+      state = 'asking'
+      let reached = false
+      const read = fetchLayerFile(url, { credentials: 'same-origin' })
+        .then((r) => { reached = r.status < 502; if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
+        .then((fc) => {
+          // also an answer after the hold: it fills the list
+          if (!alive) return
+          setHydrants(pointsFromGeoJson(plainReference(fc), 'h'))
+          state = 'ok'
+          setFailed(false)
+        })
+      withTimeout(read, HYDRANTS_HOLD_MS)
+        .catch(() => {
+          if (!alive || state !== 'asking') return
+          state = 'failed'
+          setFailed(true)
+          if (!reached) noteUnreached() // the next answer of the server asks again
+        })
+        .finally(() => { if (alive) setAnswered(true) })
+    }
+    const again = () => { if (state === 'failed') ask() }
+    ask()
+    const offReach = onReachable(again)
+    window.addEventListener('online', again)
+    return () => { alive = false; offReach(); window.removeEventListener('online', again) }
+  }, [wantHydrants, hydrantLayer, hydrants.length, tries])
+  const retry = useCallback(() => setTries((n) => n + 1), [])
+  return { hydrantLayer, hydrants, pending: wantHydrants && !answered && !hydrants.length, failed: wantHydrants && failed, retry }
 }
 
 /** «In der Nähe»: ONE list by distance, objects and hydrants (lib/karte/places · nearbyPlaces),

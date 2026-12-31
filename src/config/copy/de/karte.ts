@@ -114,6 +114,7 @@ export const karteCopy = {
     hydrantFrom: '{m} {dir} von {place}',
     nearNote: 'Nach Luftlinie. Ein Objekt in der Nähe gehört nicht unbedingt zu diesem Gebäude.',
     nearNone: 'Keine Objekte in der Nähe.',
+    nearHydrantsFailed: 'Hydranten nicht geladen.',
     // Objektbesuche
     visitsTitle: 'Objektbesuche',
     visitsNever: 'Noch nie besucht.',

@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto'
+import { Blob as NodeBlob } from 'node:buffer'
+import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
@@ -7,6 +10,7 @@ import * as printRelay from '../lib/printRelay'
 import { CaptureError, captureApi } from '../lib/captureClient'
 import { loadFailed } from '../lib/captureFailed'
 import { keptDrafts, loadDraft, saveDraft } from '../lib/captureDraft'
+import { __resetIdbForTests } from '../lib/idb'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
 import type { MittelEntry } from '../types'
@@ -22,6 +26,8 @@ vi.mock('../lib/reportPdfDirect', async () => {
   await pdf.loading
   return { downloadDirectReportPdf: pdf.download }
 })
+
+vi.mock('../lib/imagePrep', () => ({ prepareUploadImage: async () => new Blob(['jpeg'], { type: 'image/jpeg' }) })) // jsdom decodes no picture
 
 // The page loads this chunk at its first save. Here it is loaded before, so no test pays for it.
 beforeAll(() => import('../lib/report'))
@@ -220,6 +226,74 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     reload()
     await screen.findByText(name)
     expect(screen.queryByText(C.retry)).toBeNull()
+  })
+
+  it('a name picked while another entry is still being saved is saved after it', async () => {
+    render(<CaptureApp />)
+    const tap = await screen.findByRole('button', { name: `${A.ortScene} – ${name}` })
+    let through = () => {}
+    vi.mocked(captureApi.workspace).mockImplementationOnce(() => new Promise((done) => {
+      through = () => done({ workspace, workspace_rev: 0, receipt: 'missing' })
+    }))
+    fireEvent.click(tap)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.modes.rapport })) })
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    fireEvent.click(screen.getByText(C.rueckName))
+    fireEvent.click(await screen.findByText(name, { selector: '.combo-menu *' }))
+    through()
+    await waitFor(() => expect(workspace.reportMeta).toMatchObject({ einsatzleiter: name }))
+    expect(workspace.attendance).toHaveProperty('p1')
+  })
+
+  const photosOpen = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.modes.rapport }))
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${C.beilagenHead}`) }))
+    return document.querySelector<HTMLInputElement>('.cv-beilagen input[type=file]')!
+  }
+
+  const photoStore = () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    vi.stubGlobal('Blob', NodeBlob) // jsdom's own does not survive a store
+    __resetIdbForTests()
+    URL.createObjectURL ??= () => 'blob:photo'
+    URL.revokeObjectURL ??= () => {}
+  }
+  const pick = (input: HTMLInputElement) => fireEvent.change(input, { target: { files: [new File(['jpeg'], 'schaden.jpg', { type: 'image/jpeg' })] } })
+
+  it('a photo whose Beilage was saved by «Erneut versuchen» does not come back once deleted', async () => {
+    photoStore()
+    vi.spyOn(captureApi, 'uploadPhoto').mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
+    render(<CaptureApp />)
+    const input = await photosOpen()
+    offline()
+    pick(input)
+    fireEvent.click(await screen.findByText(C.retry))
+    await waitFor(() => expect(workspace.attachments).toHaveLength(1))
+    const bin = await screen.findByRole<HTMLButtonElement>('button', { name: C.beilagenRemove })
+    await waitFor(() => expect(bin.disabled).toBe(false))
+    fireEvent.click(bin)
+    await waitFor(() => expect(workspace.attachments).toEqual([]))
+    reload()
+    await photosOpen()
+    await act(async () => { await new Promise((done) => setTimeout(done, 100)) })
+    expect(workspace.attachments).toEqual([])
+  })
+
+  it('a photo that did not upload stays on the phone, also over a reload, and goes up once', async () => {
+    photoStore()
+    const upload = vi.spyOn(captureApi, 'uploadPhoto').mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<CaptureApp />)
+    pick(await photosOpen())
+    expect(await screen.findByText(C.photoWaiting)).toBeTruthy()
+    expect(await screen.findByText(C.retry)).toBeTruthy()
+    const sentAs = upload.mock.calls[0][4]
+    upload.mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
+    reload()
+    await waitFor(() => expect(workspace.attachments).toMatchObject([{ id: 'm1', url: '/api/media/m1' }]))
+    expect(sentAs).toBeTruthy()
+    expect(upload.mock.calls.every((call) => call[4] === sentAs)).toBe(true) // the server knows the same photo again
+    await photosOpen()
+    expect(screen.queryByText(C.photoWaiting)).toBeNull()
   })
 
   it('a tap that failed names itself on the list once its Einsatz has left the poster', async () => {

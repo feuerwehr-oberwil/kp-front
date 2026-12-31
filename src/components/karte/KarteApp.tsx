@@ -329,7 +329,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const hitStreet = useHitStreet(hitAt, lang)
   const { pinHit, pinNearHit } = usePinAddress(sel, online)
   const visitsState = useObjectVisits(selObj?.id ?? null, ov.enabled)
-  const { hydrantLayer, hydrants, pending: hydrantsPending } = useHydrants(layers, !!sel)
+  const { hydrantLayer, hydrants, pending: hydrantsPending, failed: hydrantsFailed, retry: askHydrants } = useHydrants(layers, !!sel)
   // a house never lists its own object
   const exceptId = selObj?.id ?? (sel?.kind === 'building' ? sel.of ?? null : null)
   // measured from the house that was tapped when there is one (owner, Karte Haus round 1: a row of 21
@@ -882,6 +882,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             sel={panelSel}
             register={register}
             nearby={nearby}
+            onHydrantsRetry={hydrantsFailed ? askHydrants : undefined}
             litHydrant={litHydrant}
             onHydrant={onHydrant}
             level={level}

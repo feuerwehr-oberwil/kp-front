@@ -435,7 +435,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         guard answer.statusCode == 200 else { return signedIn = next }
         guard let said = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let id = said["id"] as? String, said["link_scoped"] as? Bool != true else { return }
         let role = said["role"] as? String
-        let user = KpSession.User(id: id, media: role == "editor" || role == "el", until: (said["session_until"] as? String).flatMap(KpSession.date))
+        let user = KpSession.User(id: id, media: role == "editor" || role == "el")
         next.user = user
         signedIn = next
         // the pictures of an Einsatz are kept for one account in one role; the rest is the station's
@@ -447,9 +447,10 @@ final class KpProxy: NSObject, @unchecked Sendable {
         dropHTTPCache()
     }
 
+    /// Not a matter of the session's age: only a refusal by the station or a sign-out takes the copies away.
     private func may(_ access: KpCache.Access, _ link: Bool = false) -> Bool {
         if access == .anyone { return true }
-        guard !link, let user = signedIn.user, user.until.map({ $0 > Date().timeIntervalSince1970 }) ?? true else { return false }
+        guard !link, let user = signedIn.user else { return false }
         return access == .account || user.media
     }
 

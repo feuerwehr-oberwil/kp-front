@@ -13,6 +13,7 @@ import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
 import { AccSection } from './AccSection'
 import { useFieldDraft } from '../lib/useFieldDraft'
+import type { WaitingPhoto } from '../lib/useWaitingPhotos'
 
 
 /** the shell's wiring for one section (CaptureApp owns which one is open) */
@@ -23,6 +24,10 @@ type Props = Shell & {
   attachments: { id: string; url: string; caption?: string }[]
   /** a batch upload is running (CaptureApp · addBeilagen) */
   uploading: boolean
+  /** the photos still on this phone (lib/useWaitingPhotos) */
+  waiting: WaitingPhoto[]
+  /** …which could not store them: they go when the page closes */
+  unkept: boolean
   addBeilagen: (files: File[]) => Promise<void>
   /** the bin: removes it and offers «Rückgängig» (CaptureApp · removeBeilage) */
   removeBeilage: (a: { id: string; url: string; caption?: string }) => void
@@ -40,14 +45,14 @@ function CaptionField({ saved, write, label, disabled }: { saved: string; write:
 }
 
 /** The Beilagen section: the photos with their captions, and the picker. */
-export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments, uploading, addBeilagen, removeBeilage, run }: Props) {
+export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments, uploading, waiting, unkept, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
   return (
     <AccSection open={open} label={C.beilagenHead}
       sub={attachments.length ? fillTemplate(C.beilagenCount, { n: attachments.length }) : C.beilagenNone}
       onToggle={onToggle} sectionRef={sectionRef}>
       <div className="cv-beilagen">
-        {attachments.length > 0 && (
+        {attachments.length + waiting.length > 0 && (
           <ul className="cv-beilagen-list">
             {attachments.map((a) => (
               <li key={a.id}>
@@ -61,6 +66,12 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
                 <IconButton className="cv-row-glyph" label={C.beilagenRemove} disabled={busy} onClick={() => removeBeilage(a)}>
                   <Icon id="trash" />
                 </IconButton>
+              </li>
+            ))}
+            {waiting.map((photo) => (
+              <li key={photo.id}>
+                {photo.preview && <img src={photo.preview} alt="" />}
+                <span>{unkept ? C.photoUnkept : C.photoWaiting}</span>
               </li>
             ))}
           </ul>

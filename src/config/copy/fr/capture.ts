@@ -107,6 +107,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     beilagenCaption: 'Légende',
     beilagenRemove: 'Supprimer la photo',
     beilagenFailed: 'La photo n’a pas pu être synchronisée.',
+    photoWaiting: 'Pas encore synchronisée',
+    photoUnkept: 'Pas enregistrée sur l’appareil – garder la page ouverte',
     beilagenCount: '{n} photo(s)',
     beilagenNone: 'aucune',
     loadFailedOffline: 'Serveur injoignable',
