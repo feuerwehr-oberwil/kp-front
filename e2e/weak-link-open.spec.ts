@@ -33,7 +33,8 @@ const places = (page: Page) => page.evaluate(() => Object.fromEntries(
     return [`${i} ${b.getAttribute('aria-label') ?? b.textContent}`, [r.x, r.y, r.width].map(Math.round).join(' ')]
   })))
 
-test('the opening cover lifts without tiles and weather, and their arrival moves no button', async ({ page, context, baseURL = '' }) => {
+test('the opening cover lifts without tiles and weather, and their arrival moves no button', async ({ page, context, baseURL }) => {
+  if (!baseURL) throw new Error('needs a base URL')
   await isolateFromOutside(context, baseURL, [])
   await remember(context, baseURL, seeded.id)
   await buildingAlreadyRead(context, seeded)
