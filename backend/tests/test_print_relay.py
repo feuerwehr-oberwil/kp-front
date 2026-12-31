@@ -317,6 +317,27 @@ async def _set_capture_secret(db_session, token: str) -> None:
     await db_session.commit()
 
 
+async def test_the_same_print_sent_twice_is_one_job(client, editor, relay_secret):
+    """Again after a lost answer, or while the first still composes: one paper."""
+    await _login(client, editor)
+    inc = await _create_incident(client)
+
+    async def send(job_id: str, einsatz: str = inc):
+        return await client.post(
+            f"/api/incidents/{einsatz}/report/print",
+            data={"payload": json.dumps(_payload(einsatz)), "job_id": job_id},
+        )
+
+    first = "7f6c0d0e-6a53-4c0b-9a55-1f7a3f1f2c01"
+    answers = [*await asyncio.gather(send(first), send(first)), await send(first)]
+    assert [r.json().get("job_id") for r in answers] == [first] * 3, [r.text for r in answers]
+    # another id is another paper, and an id of another Einsatz is refused
+    assert (await send("7f6c0d0e-6a53-4c0b-9a55-1f7a3f1f2c02")).json()["job_id"] != first
+    assert (await send(first, await _create_incident(client))).status_code == 409
+    claimed = [(await client.post("/api/print-agent/claim", headers=H)).status_code for _ in range(3)]
+    assert claimed == [200, 200, 204]
+
+
 async def test_capture_print_flow(client, editor, db_session, relay_secret):
     await _set_capture_secret(db_session, "poster-token-1")
     ch = {"X-Capture-Token": "poster-token-1"}

@@ -8,7 +8,7 @@ import { fillTemplate } from '../../lib/format'
 import { knownVisits, lastSeen, listProgress, visitsAtStop } from '../../objectVisits/catalogue'
 import { answerStats } from '../../objectVisits/doc'
 import { pendingUploads } from '../../objectVisits/outbox'
-import { Head } from './common'
+import { CatalogueNote, Head } from './common'
 import { fmtDate, fmtDayShort, plural } from './ovFormat'
 import { useOv } from './ovContext'
 import { listClosed } from '../../lib/visitSchedule'
@@ -27,7 +27,7 @@ export function WorkList({ listRef }: { listRef: string }) {
     return (
       <>
         <Head title={C.title} onBack={back} />
-        <div className={s.body}><div className={s.col}><p className={s.lead}>{C.listUnknown}</p></div></div>
+        <div className={s.body}><div className={s.col}>{catalogue ? <p className={s.lead}>{C.listUnknown}</p> : <CatalogueNote />}</div></div>
       </>
     )
   }

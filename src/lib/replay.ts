@@ -91,6 +91,8 @@ export interface ReplayBundle {
   events: ReplayEvent[]
   /** vehicle GPS samples for the window (empty today — capture job not wired yet) */
   samples: VehicleSampleRow[]
+  /** the vehicles' track could not be read: no positions, which is not «no vehicles» */
+  samplesFailed?: boolean
   /** incident window in epoch ms — slider domain */
   startMs: number
   endMs: number
@@ -402,10 +404,11 @@ export async function loadReplay(
   windowStartMs: number,
   windowEndMs: number,
 ): Promise<ReplayBundle> {
-  const [events, samples] = await Promise.all([
-    fetchEvents(incidentId).catch(() => [] as ReplayEvent[]),
-    fetchSamples(incidentId).catch(() => [] as VehicleSampleRow[]),
+  const [events, read] = await Promise.all([
+    fetchEvents(incidentId),
+    fetchSamples(incidentId).catch(() => null),
   ])
+  const samples: VehicleSampleRow[] = read ?? []
   // The slider spans only the active period (first → last change), not the whole incident
   // start → now, so idle stretches don't eat the track (see activeReplayRange).
   const { startMs, endMs } = activeReplayRange(events, samples, windowStartMs, windowEndMs)
@@ -441,20 +444,22 @@ export async function loadReplay(
     inflight = req
     const res = await req
     if (inflight === req) inflight = null
-    if (!res) return { workspace: null, occurredMs: null }
+    if (!res) throw new Error('snapshot not read')
     const untilMs = res.next_at ? msCeil(res.next_at) : askedAt
     if (!res.found || res.occurred_at == null) {
       // before the first snapshot: everything up to it folds from the empty start
       anchors.push({ fromMs: Number.NEGATIVE_INFINITY, untilMs, workspace: null, occurredMs: null })
       return { workspace: null, occurredMs: null }
     }
+    // its record is gone from the store: an empty start would drop what it held
+    if (!res.workspace) throw new Error('snapshot without its record')
     const occurredMs = ms(res.occurred_at)
     snapshotCache.set(occurredMs, res.workspace)
-    if (res.workspace) anchors.push({ fromMs: msCeil(res.occurred_at), untilMs, workspace: res.workspace, occurredMs })
+    anchors.push({ fromMs: msCeil(res.occurred_at), untilMs, workspace: res.workspace, occurredMs })
     return { workspace: res.workspace, occurredMs }
   }
 
-  return { incidentId, events, samples, startMs, endMs, snapshotCache, loadSnapshotAt }
+  return { incidentId, events, samples, samplesFailed: read === null, startMs, endMs, snapshotCache, loadSnapshotAt }
 }
 
 // --- The fold ----------------------------------------------------------------------

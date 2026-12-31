@@ -59,6 +59,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     stale: 'État {time} – obsolète',
   },
   pdf: {
+    openFailed: 'Non ouvert – vérifier le réseau et réessayer',
     loading: 'Chargement du PDF…',
     failed: 'Le PDF n’a pas pu être chargé.',
     retry: 'Réessayer',
@@ -231,6 +232,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     tap: 'Durée de l’intervention · depuis {t}',
   },
   feedback: {
+    diagNoteFailed: 'Dans les deux cas : les journaux d’erreurs ne sont pas disponibles. Décris simplement ce qui s’est passé.',
     title: 'Retour',
     promptTitle: 'Une petite question',
     promptDismiss: 'Pas maintenant',

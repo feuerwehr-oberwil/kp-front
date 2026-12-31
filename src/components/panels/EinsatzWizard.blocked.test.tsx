@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
-import { patchIncident, type IncidentMeta } from '../../lib/incidents'
+import { getIncident, patchIncident, type IncidentMeta } from '../../lib/incidents'
 import { clearAllDrafts } from '../../lib/draftKeep'
 
 // UX sweep F2 (20.10.2026): a save the wizard cannot make yet stays tappable (aria-disabled) and
@@ -75,5 +75,16 @@ describe('«Ernstfall | Übung» is the first question of the form', () => {
   it('shows an Übung as «Übung» when editing', () => {
     render(<EinsatzWizard edit={{ ...edit, is_exercise: true }} onClose={() => {}} onCreated={() => {}} />)
     expect(kind().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+  })
+})
+
+describe('an alarm text that could not be read', () => {
+  it('is asked for again, and typed over only once it is here', async () => {
+    vi.mocked(getIncident).mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ text: 'BMA Schulhaus' } as never)
+    render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
+    expect(await screen.findByText(ix.alarmTextUnavailable)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
+    expect((await screen.findByDisplayValue<HTMLTextAreaElement>('BMA Schulhaus')).disabled).toBe(false)
+    expect(screen.queryByText(ix.alarmTextUnavailable)).toBeNull()
   })
 })

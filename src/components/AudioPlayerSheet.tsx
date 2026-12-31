@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { pointAtField } from '../lib/pointAtField'
 import { caretToEnd } from '../lib/ui'
 import type { TimelineEvent } from '../types'
+import { useAttempt } from '../lib/useAttempt'
 import { Icon } from '../lib/icons'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { Button } from './Button'
@@ -226,6 +227,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
     setEditMarker(null)
   }
 
+  const { attempt, again } = useAttempt(errored)
   // one <audio> for the sheet's lifetime; ~4 Hz timeupdate drives readout + canvas redraws
   useEffect(() => {
     setErrored(false) // the flag belongs to THIS row's load — a new row starts clean
@@ -254,7 +256,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
       a.pause(); a.src = ''; audioRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.id])
+  }, [row.id, attempt])
 
   const durationSec = mediaDur > 0 ? mediaDur : baseWin?.durationSec ?? 0
   const win = useMemo(
@@ -476,7 +478,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
           </div>
 
           {errored ? (
-            <p className="ap-offline"><Icon id="warn" />{C.playerOffline}</p>
+            <p className="ap-offline"><Icon id="warn" />{C.playerOffline}{row.audioUrl && <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button>}</p>
           ) : (
             <div className="ap-transport">
               <button className="ap-btn" onClick={() => seek(cur - SKIP_SEC)} title={C.playerSkipBack} aria-label={C.playerSkipBack}>

@@ -386,6 +386,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     blankSheet: 'Foglio di registrazione vuoto (PDF)',
   },
   printRelay: {
+    unclear: 'Nessuna risposta – stampa incerta. Ristampare non crea un doppione.',
     send: 'Stampa',
     sendShort: 'Stampa',
     sending: 'Invio in corso …',

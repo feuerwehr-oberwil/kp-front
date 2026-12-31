@@ -5,10 +5,11 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { NotSaved } from '../lib/download'
 import { confirmDialog, toast } from '../lib/ui'
-import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
+import { enqueuePrint, fetchJobStatus, fetchPrintStatus, PrintUnclear } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import { downloadDirectReportPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { serverRoundTrip } from '../lib/jsonb.test-utils'
+import { noteAnswered, noteUnreached } from '../lib/connectivity'
 import { noteServerTime, resetServerClock, serverNow } from '../lib/serverClock'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { useReportOutput } from './useReportOutput'
@@ -343,5 +344,25 @@ describe('useReportOutput · the station printer', () => {
     unmount()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(fetchJobStatus).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useReportOutput · the printer on a weak link', () => {
+  it('asks for the printer again when the server answers again', async () => {
+    vi.mocked(fetchPrintStatus).mockResolvedValueOnce(null)
+    const { result } = setup()
+    await vi.waitFor(() => expect(fetchPrintStatus).toHaveBeenCalledTimes(1))
+    await flush()
+    expect(result.current.printStatus).toBeNull()
+    act(() => { noteUnreached(); noteAnswered() })
+    await vi.waitFor(() => expect(result.current.printStatus).toMatchObject({ available: true }))
+  })
+
+  it('a print without an answer is unclear, never failed', async () => {
+    vi.mocked(enqueuePrint).mockRejectedValueOnce(new PrintUnclear())
+    const { result } = setup()
+    await act(() => result.current.sendToPrinter())
+    expect(toast).toHaveBeenCalledWith(R.unclear, expect.anything())
+    expect(toast).not.toHaveBeenCalledWith(R.failed, expect.anything())
   })
 })

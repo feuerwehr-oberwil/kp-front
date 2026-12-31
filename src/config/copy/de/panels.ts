@@ -110,6 +110,7 @@ export const panelsCopy = {
   },
   // PDF rendering — status line in PdfScroller + first-load placeholder in PdfViewport (Plan)
   pdf: {
+    openFailed: 'Nicht geöffnet – Netz prüfen und erneut versuchen',
     loading: 'PDF wird geladen …',
     failed: 'PDF konnte nicht geladen werden.',
     retry: 'Erneut versuchen',
@@ -195,6 +196,7 @@ export const panelsCopy = {
   // Rückmeldung — the feedback composer + the prompt after something went wrong. Nothing here
   // is sent automatically: the app writes the text, the operator sends it (see lib/feedbackReport).
   feedback: {
+    diagNoteFailed: 'Beide Wege: die Fehlerprotokolle sind nicht verfügbar. Beschreibe einfach, was passiert ist.',
     title: 'Rückmeldung',
     // shown on the launcher when a trouble event is waiting to be asked about
     promptTitle: 'Kurz gefragt',

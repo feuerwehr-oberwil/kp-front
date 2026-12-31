@@ -35,7 +35,7 @@ import { warmImages } from './warmImages'
 import { readReferenceDocument, resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { ApiError, isRefusedStatus } from './api'
 import { onReachable } from './connectivity'
-import { idbGet, readThrough } from './idb'
+import { idbGet, idbSet, readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
 import { matchesAnyQuery, matchesQuery, searchQuery, type SearchQuery } from './search'
@@ -253,6 +253,9 @@ const hasTemplates = (v: unknown): v is ChecklistTemplate[] => Array.isArray(v) 
  *  this one overrides `readThrough`'s default «only silence falls back». */
 export const loadTemplates = async (): Promise<ChecklistTemplate[]> => (await readTemplates()).templates
 
+/** whether the list under CACHE_KEY lacks a template of the station */
+const PARTIAL_KEY = `${CACHE_KEY}:partial`
+
 /** …and whether anything is `missing`: nothing but the example, or a template the server has that did
  *  not arrive and that this device never kept. */
 async function readTemplates(): Promise<{ templates: ChecklistTemplate[]; missing: boolean }> {
@@ -282,7 +285,10 @@ async function readTemplates(): Promise<{ templates: ChecklistTemplate[]; missin
     },
     { validate: hasTemplates, fallback: () => FALLBACK, shouldFallback: () => true },
   )
-  return { templates: value.filter((t) => t.kind !== 'visit'), missing: missing || source === 'fallback' }
+  // the kept list can itself lack one: that is kept beside it
+  if (source === 'network') void idbSet(PARTIAL_KEY, missing)
+  else missing = source === 'fallback' || (await idbGet(PARTIAL_KEY)) === true
+  return { templates: value.filter((t) => t.kind !== 'visit'), missing }
 }
 
 /** The kinds that are ticked: everything that is neither read (reference, manual) nor a visit. */
@@ -296,6 +302,9 @@ export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
 /** the newest list that has LANDED (see warmTemplatesNow) */
 let landed: ChecklistTemplate[] | undefined
+/** the list that landed lacks templates of the station (only the example, or one that did not arrive) */
+let incomplete = false
+export const templatesIncomplete = () => incomplete
 /** surfaces on screen, told when a list lands that a failed load had left out */
 const readers = new Set<(list: ChecklistTemplate[]) => void>()
 /** set while something is missing and the server does not answer */
@@ -304,9 +313,10 @@ function load(): Promise<ChecklistTemplate[]> {
   const read = readTemplates()
   const list = read.then((r) => r.templates)
   void read.then(({ templates, missing }) => {
+    if (warm?.list !== list) return // a newer read has taken over
     landed = templates
+    incomplete = missing
     void warmManualImages(templates)
-    if (warm?.list !== list) return
     if (missing) {
       // not worth keeping: the next surface asks again, and so does the first answer of the server
       warm.at = -Infinity
@@ -314,6 +324,13 @@ function load(): Promise<ChecklistTemplate[]> {
     } else for (const tell of readers) tell(templates)
   }, () => {})
   return list
+}
+/** «Erneut versuchen»: read the lists now, whatever is warmed. */
+export function reloadTemplates(): Promise<ChecklistTemplate[]> {
+  stopWaiting?.()
+  stopWaiting = null
+  warm = { at: Date.now(), list: load() }
+  return warm.list
 }
 /** Hear about each complete list that lands while a surface is on screen. */
 export function onTemplates(tell: (list: ChecklistTemplate[]) => void): () => void {
@@ -348,7 +365,7 @@ export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTempla
  */
 export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null; stopWaiting?.(); stopWaiting = null; landed = undefined; resetSharedReferenceList() }
+export function resetWarmTemplates() { warm = null; stopWaiting?.(); stopWaiting = null; landed = undefined; incomplete = false; resetSharedReferenceList() }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what

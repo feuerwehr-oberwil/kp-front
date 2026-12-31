@@ -184,6 +184,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     groupLastClosed: 'Chiuso per ultimo',
   },
   abschluss: {
+    closing: 'Chiusura dell’intervento …',
     leftEarly: 'fino alle {t}',
     steps: {
       zeiten: 'Fine intervento',
@@ -287,6 +288,8 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     showMap: 'Mostra carta',
   },
   replay: {
+    stateFailed: 'Questo stato non si è potuto caricare.',
+    vehiclesFailed: 'Veicoli non caricati.',
     region: 'Riproduzione diario',
     banner: 'DIARIO · RIPRODUZIONE',
     subtitle: 'Vista in sola lettura del passato',

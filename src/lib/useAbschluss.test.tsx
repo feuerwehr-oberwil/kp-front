@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 
-vi.mock('./ui', () => ({ confirmDialog: vi.fn(), toast: vi.fn() }))
+vi.mock('./ui', () => ({ confirmDialog: vi.fn(), toast: vi.fn(), dismissToast: vi.fn() }))
 import { confirmDialog, toast } from './ui'
 import * as deploymentConfig from './deploymentConfig'
 import { useAbschluss } from './useAbschluss'
@@ -48,6 +48,22 @@ describe('useAbschluss', () => {
     expect(h.result.current.azFrozenAt).toBe(Date.parse('2026-09-25T12:45:00Z'))
     // …and «closed» is the backend's `is_open`: a status moved off the running ones ends it too
     expect(renderHook(() => useAbschluss(args({ incidentMeta: { is_archived: false, status: 'abgeschlossen', closed_at: null } }))).result.current.azMonitoring).toBe(false)
+  })
+
+  it('a second press while the first close runs is the same close', async () => {
+    let done = (_: boolean) => {}
+    const onCompleteRapport = vi.fn(() => new Promise<boolean>((r) => { done = r }))
+    vi.mocked(confirmDialog).mockResolvedValue(true)
+    const r = renderHook(() => useAbschluss(args({ onCompleteRapport }))).result.current
+    const first = r.confirmAndComplete(), second = r.confirmAndComplete()
+    await vi.waitFor(() => expect(onCompleteRapport).toHaveBeenCalled())
+    // …and it is said while it takes its time
+    expect(toast).toHaveBeenCalledWith(appConfig.copy.abschluss.closing, expect.objectContaining({ sticky: true }))
+    done(true)
+    expect(await Promise.all([first, second])).toEqual([true, true])
+    expect(onCompleteRapport).toHaveBeenCalledTimes(1)
+    void r.confirmAndComplete()
+    await vi.waitFor(() => expect(onCompleteRapport).toHaveBeenCalledTimes(2))
   })
 
   it('an empty Rapport misses its Mindestangaben; no Trupps means none still out', () => {

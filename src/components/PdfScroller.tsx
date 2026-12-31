@@ -59,11 +59,14 @@ const pageBoxes = (host: HTMLElement | null): Box[] =>
 
 /** `bare`: no rail lanes to keep clear — the reader fills a surface of its own (the plans on an
  *  object visit, components/objectVisits/PlansCard), so the pages get a plain margin. */
-export function PdfScroller({ url, bare = false, fileName, row }: {
+export function PdfScroller({ url, bare = false, fileName, onShareFailed, row }: {
   url: string
   bare?: boolean
   /** what the shared / downloaded file is called (without «.pdf»); «Plan» when absent */
   fileName?: string
+  /** «Öffnen in …» did not get the file out. The surface says it: lib/ui in here would add a file
+   *  to every start of the app */
+  onShareFailed: () => void
   /** the board's floating row (Whiteboard: the object chips). The reader renders that row
    *  (`.wb-botleft`) so its section bar can stand IN it on a tablet; absent ⇒ no row */
   row?: ReactNode
@@ -238,7 +241,8 @@ export function PdfScroller({ url, bare = false, fileName, row }: {
             canvas.height = Math.max(1, Math.floor(vp.height))
             const t = page.render({ canvas, canvasContext: ctx, viewport: vp })
             task = t
-            await t.promise.catch(() => {})
+            // a cancelled pass is dropped below; a page that failed is no blank page
+            await t.promise.catch((e: unknown) => { if (!cancelled) throw e })
             task = null
             // …and the next mount of this reader draws that pass instead of repeating it.
             // ⚠️ Snapshotted only once the column is COMMITTED (below): an abandoned pass hands
@@ -436,7 +440,7 @@ export function PdfScroller({ url, bare = false, fileName, row }: {
   const openIn = (
     <Button variant="quiet" className={s.openIn} disabled={sharing} aria-busy={sharing || undefined} aria-label={P.openIn} title={P.openIn}
       icon={sharing ? <ShellLoader /> : <Icon id="external" />}
-      onClick={() => { setSharing(true); void sharePdf(url, fileName).catch(() => {}).finally(() => setSharing(false)) }}>
+      onClick={() => { setSharing(true); void sharePdf(url, fileName).catch(onShareFailed).finally(() => setSharing(false)) }}>
       {P.openInWord}
     </Button>
   )

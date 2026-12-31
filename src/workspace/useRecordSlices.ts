@@ -17,7 +17,7 @@ import { useMittelActions } from '../lib/useMittelActions'
 import { useShiftActions } from '../lib/useShiftActions'
 import { useUndoableSlice, type UndoableSlice } from '../lib/useUndoableSlice'
 import type { InitialState, Doc, ReportMeta } from '../lib/workspace'
-import { editorPrintTransport } from '../lib/printRelay'
+import { editorPrintTransport, PrintUnclear } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import { buildZeitplanPayload, downloadZeitplanPdf, printZeitplan, type ZeitplanSheet } from '../lib/zeitplanPrint'
 import type { MittelEntry, Person, Shift, ShiftBand, TimelineEvent, BoardDoc, AttendanceState, AttendanceEntry } from '../types'
@@ -222,6 +222,6 @@ export function useRecordSlices({
   const onPrintZeitplan = (rowPeople: Person[], sheet: ZeitplanSheet) =>
     printZeitplan(incidentMeta.id, zeitplanPayload(rowPeople, sheet))
       .then((jobId) => { trackPrintJob(editorPrintTransport(), jobId) })
-      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
+      .catch((e: unknown) => { toast(e instanceof PrintUnclear ? appConfig.copy.printRelay.unclear : appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
   return { checklistSet, checklistDescribeRef, bandActions, addShift, addShiftSpan, replaceShift, setShiftTime, removeShift, onDownloadZeitplan, onPrintZeitplan, saveMittel, placedSymbols }
 }

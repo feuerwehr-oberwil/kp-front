@@ -7,6 +7,7 @@
 // swaps it in for the live document while replay is active.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAttempt } from '../lib/useAttempt'
 import { Icon } from '../lib/icons'
 import { useEscapeMode } from '../lib/overlays/layer'
 import { useScreenBack } from '../lib/useScreenBack'
@@ -92,6 +93,9 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   useScreenBack(onExit)
   const [bundle, setBundle] = useState<ReplayBundle | null>(null)
   const [loadError, setLoadError] = useState(false)
+  /** the picture at the playhead could not be read: what stands is an older one */
+  const [stateFailed, setStateFailed] = useState(false)
+  const { attempt, again } = useAttempt(loadError || stateFailed || !!bundle?.samplesFailed)
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
   // jumps the moment the bundle arrives
   const [tMs, setTMs] = useState<number>(() => (running ? Date.now() : startMsOf(startedAt)))
@@ -111,13 +115,20 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // opens at the beginning – there the past is the reason to come, and the end is no «now».
   // ⚠️ Read once: a close while the bar is open does not move the playhead.
   const runningAtOpen = useRef(running)
+  const opened = useRef(false)
   useEffect(() => {
     let alive = true
     loadReplay(incidentId, startMsOf(startedAt), Date.now())
-      .then((b) => { if (alive) { setBundle(b); setTMs(runningAtOpen.current ? b.endMs : b.startMs) } })
+      .then((b) => {
+        if (!alive) return
+        setBundle(b); setLoadError(false)
+        // a second read (`again`) leaves the playhead where the reader put it
+        if (!opened.current) setTMs(runningAtOpen.current ? b.endMs : b.startMs)
+        opened.current = true
+      })
       .catch(() => { if (alive) setLoadError(true) })
     return () => { alive = false }
-  }, [incidentId, startedAt])
+  }, [incidentId, startedAt, attempt])
 
 
   const moments = useMemo(() => (bundle ? activityMoments(bundle.events, journal) : []), [bundle, journal])
@@ -199,7 +210,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   useEffect(() => {
     if (!bundle) return
     let alive = true
-    void stateAt(bundle, tMs).then((ws) => { if (alive) onState(ws, tMs) })
+    void stateAt(bundle, tMs).then((ws) => { if (alive) { setStateFailed(false); onState(ws, tMs) } }, () => { if (alive) setStateFailed(true) })
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
@@ -301,8 +312,14 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         </button>
       </div>
 
-      {loadError ? (
-        <div className={s['replay-empty']}>{rp.loadFailed}</div>
+      {bundle && (stateFailed || bundle.samplesFailed) && (
+        <div className="form-warn form-warn-amber form-warn-compact" role="status">
+          <Icon id="warn" /><span className="form-warn-text">{stateFailed ? rp.stateFailed : rp.vehiclesFailed}</span>
+          <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button>
+        </div>
+      )}
+      {loadError && !bundle ? (
+        <div className={s['replay-empty']}>{rp.loadFailed} <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button></div>
       ) : !bundle ? (
         <div className={s['replay-empty']}><LoadingStatus>{rp.loading}</LoadingStatus></div>
       ) : (

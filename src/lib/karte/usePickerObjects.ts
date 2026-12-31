@@ -6,6 +6,7 @@ import { storedStationObjects, type StationObjects } from '../api/stationReferen
 import { ApiError, isUnverifiable } from '../api'
 import { onLinkPage } from '../linkMode'
 import { hasCachedUser } from '../userCache'
+import { useAttempt } from '../useAttempt'
 import { useOnline } from '../useOnline'
 import { haversineM } from '../geo'
 import type { LngLat } from '../../types'
@@ -21,6 +22,7 @@ export function usePickerObjects(open: boolean, center?: LngLat | null) {
   const near = center?.join(',')
   const [data, setData] = useState<Catalogue | null>(null)
   const [error, setError] = useState(false)
+  const { attempt, again } = useAttempt(error)
   useEffect(() => {
     if (!open) return
     let active = true
@@ -38,8 +40,8 @@ export function usePickerObjects(open: boolean, center?: LngLat | null) {
     void load().then((value) => { if (active) setData(value) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [open, near, online])
-  return { data, error }
+  }, [open, near, online, attempt])
+  return { data, error, again }
 }
 
 /** Convert device hits to the picker contract only after matching aliases and ranking the rows. */

@@ -12,7 +12,7 @@ import { truppInNotfall, truppLogName, truppStillDeployed, truppStillRegistered 
 import { fieldWhen, fillTemplate } from './format'
 import { mittelLineCount } from './mittel'
 import { paperMadeAt } from './reportPaper'
-import { confirmDialog, toast } from './ui'
+import { confirmDialog, dismissToast, toast } from './ui'
 import { isDemoMode } from './deploymentConfig'
 import { einsatzSubject } from './einsatzSubject'
 import type { ConfirmSpec } from './overlays/ConfirmCard'
@@ -156,6 +156,7 @@ export function useAbschluss({
   const azMonitoring = running
   /** Resolves TRUE when the Einsatz was actually handed over for closing — the Rapport uses that
    *  to decide whether to forget its scroll position, and a cancelled confirm must not. */
+  const closing = useRef<number | null>(null)
   const confirmNow = useCallback(async (): Promise<boolean> => {
     const A = appConfig.copy.abschluss
     const P = appConfig.copy.preflight
@@ -339,6 +340,8 @@ export function useAbschluss({
     // one write, one task for React to commit it, so the handover's flush carries it
     // (useIncidentLifecycle · completeRapport flushes the sync). The Einsatzleiter also goes onto
     // the Anwesenheit in that task, as a pick in the field would have put them there.
+    // said on every door: the uploads below can take a while on a weak link
+    closing.current = toast(A.closing, { icon: 'archive', sticky: true })
     const fill: Partial<ReportMeta> = {
       ...(pendingEnde ? { endedAt: pendingEnde } : {}),
       ...(patchReportMeta && pendingEl ? { einsatzleiter: pendingEl } : {}),
@@ -394,7 +397,16 @@ export function useAbschluss({
   // toast keeps the door of the press for minutes, and that one still knew a paper which a
   // correction had made old – its sheet did not list «Rapport noch nicht erstellt».
   const latest = useLatest(confirmNow)
-  const confirmAndComplete = useCallback(() => latest.current(), [latest])
+  // One close at a time: a second press while the first runs gets that one's answer
+  const underWay = useRef<Promise<boolean> | null>(null)
+  const confirmAndComplete = useCallback(() => {
+    underWay.current ??= latest.current().finally(() => {
+      underWay.current = null
+      if (closing.current !== null) dismissToast(closing.current)
+      closing.current = null
+    })
+    return underWay.current
+  }, [latest])
 
   return { abschlussMissing, truppsStillOut, azFrozenAt, azMonitoring, confirmAndComplete }
 }

@@ -1,3 +1,4 @@
+import { timeoutSignal } from './api'
 import type { LngLat } from '../types'
 import { pathLengthM, wgs84ToLV95 } from './geo'
 
@@ -21,13 +22,16 @@ const ENDPOINT = 'https://api3.geo.admin.ch/rest/services/profile.json'
 type Row = { dist: number; alts: Record<string, number | null> }
 const altOf = (r: Row): number | null => r.alts.COMB ?? r.alts.DTM2 ?? r.alts.DTM25 ?? Object.values(r.alts).find((v) => v != null) ?? null
 
+/** A service that hangs is one without an answer: the paper and the pumps go on without heights. */
+const PROFILE_TIMEOUT_MS = 8_000
+
 export async function fetchElevationProfile(coords: LngLat[], signal?: AbortSignal): Promise<ProfileResult | null> {
   if (coords.length < 2) return null
   const geom = JSON.stringify({ type: 'LineString', coordinates: coords.map(([lon, lat]) => wgs84ToLV95(lon, lat)) })
   const url = `${ENDPOINT}?geom=${encodeURIComponent(geom)}&sr=2056&nb_points=200&distinct_points=true`
   let rows: Row[]
   try {
-    const res = await fetch(url, { signal })
+    const res = await fetch(url, { signal: signal ?? timeoutSignal(PROFILE_TIMEOUT_MS) })
     if (!res.ok) return null
     rows = await res.json()
   } catch { return null }

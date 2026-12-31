@@ -265,6 +265,7 @@ export const incidentCopy = {
   // Abschluss-Assistent — the guided closing ritual over the EXISTING views. Every small
   // incident is a training run on the big-incident tool (practice rationale, 2026-07-08).
   abschluss: {
+    closing: 'Einsatz wird abgeschlossen …',
     leftEarly: 'bis {t}',
     steps: {
       zeiten: 'Einsatzende',
@@ -399,6 +400,8 @@ export const incidentCopy = {
   },
   // time-travel replay scrubber (ReplayBar)
   replay: {
+    stateFailed: 'Dieser Stand liess sich nicht laden.',
+    vehiclesFailed: 'Fahrzeuge nicht geladen.',
     region: 'Verlauf-Wiedergabe',
     banner: 'VERLAUF · WIEDERGABE',
     subtitle: 'Schreibgeschützte Ansicht der Vergangenheit',

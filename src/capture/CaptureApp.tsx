@@ -24,7 +24,7 @@ import { isPresent } from '../lib/attendanceIntervals'
 import { addPartnerOrg } from '../lib/partnerOrgs'
 import { Overlays, toast, undoToast } from '../lib/ui'
 import { Overlay } from '../lib/overlays'
-import { capturePrintTransport, enqueuePrint, fetchPrintStatus, type PrintRelayStatus } from '../lib/printRelay'
+import { capturePrintTransport, enqueuePrint, fetchPrintStatus, PrintUnclear, type PrintRelayStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import type { AttendanceEntry, MittelEntry } from '../types'
 import type { PartnerContact, ReportMeta } from '../lib/workspace'
@@ -39,6 +39,7 @@ import {
   isBeyondPoster, isNetworkFailure, nextGuestId, onServerTime, saveAction, unsentLines, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import { isRefusedStatus } from '../lib/api'
+import { useAttempt } from '../lib/useAttempt'
 import { withTimeout } from '../lib/withTimeout'
 import {
   clearDraft, keptDrafts, loadDraft, loadLost, makeDebouncedFlush, noteTitle, saveDraft, saveLost, serverSkewMinutes, titleOf,
@@ -665,7 +666,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
     // walking it backwards (lib/report), and the API lists oldest first (Sol review, K8)
-    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { /* PDF without Verlauf beats no PDF */ }
+    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { toast(C.reportNoJournal, { icon: 'warn', tone: 'warn' }) } // a PDF without Verlauf beats no PDF
     return {
       incident,
       draft: {
@@ -702,12 +703,13 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   const AB = appConfig.copy.abschluss
   const [printStatus, setPrintStatus] = useState<PrintRelayStatus | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const { attempt } = useAttempt(!printStatus)
   // re-asked per opened Einsatz so the dot is fresh; the button only exists on that screen
   useEffect(() => {
     let alive = true
     void fetchPrintStatus(capturePrintTransport(token)).then((s) => { if (alive) setPrintStatus(s) })
     return () => { alive = false }
-  }, [token])
+  }, [token, attempt])
   // The modal in front of PDF + Ausdrucken. It used to ask «Wer erfasst?» and that question is
   // gone (2026-08-15) — it was put to whoever happened to be holding the phone, and the answer
   // printed on the rapport as a fact. What is worth saying at this moment is where the real
@@ -738,12 +740,11 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       const { readyDirectReportPayload } = await import('../lib/reportPdfDirect')
       const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
-      // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
-      const { jobId } = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
+      const { jobId } = await enqueuePrint(t, incident.id, payload) // bounded by itself (lib/printRelay)
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
-    } catch { toast(R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
+    } catch (e) { toast(e instanceof PrintUnclear ? R.unclear : R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
   }
 
   // Zeiten grid (Gruppen/Fahrzeuge) — same rows as the EL's Rapport form, prefilled by

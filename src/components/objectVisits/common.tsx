@@ -5,6 +5,8 @@ import { Icon } from '../../lib/icons'
 import { IconButton } from '../Button'
 import { MeldungenSign } from '../MeldungenSign'
 import { appConfig } from '../../config/appConfig'
+import { LoadingStatus } from '../ShellLoader'
+import { useOv } from './ovContext'
 import { usePhotoUrl } from './ovFormat'
 import s from './ObjectVisits.module.css'
 
@@ -69,5 +71,38 @@ export function Thumb({ visitId, attId, alt, pending, uploaded }: { visitId: str
         <span className={s.thumbBadge} title={C.photoPending} aria-label={C.photoPending}><Icon id="upload" /></span>
       )}
     </span>
+  )
+}
+
+/** Something of this page that did not load, with the way to ask again. */
+export function NotLoaded({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="form-warn form-warn-amber form-warn-compact" role="status">
+      <Icon id="warn" /><span className="form-warn-text">{text}</span>
+      <button type="button" className="form-warn-act" onClick={onRetry}>{appConfig.copy.objectVisits.retry}</button>
+    </div>
+  )
+}
+
+/** Why the lists and objects are not here: still loading, never loaded on this device, or refused. */
+export function CatalogueNote() {
+  const { cat, reloadCatalogue } = useOv()
+  const C = appConfig.copy.objectVisits
+  if (cat === null) return <div className={s.loadingLine}><LoadingStatus>{C.loading}</LoadingStatus></div>
+  if (cat.state === 'missing') {
+    return (
+      <div className={`form-warn form-warn-amber ${s.msg}`} role="status">
+        <div className={s.msgHead}><Icon id="warn" /><span className={s.msgTitle}>{C.notPreparedTitle}</span></div>
+        <p className={s.msgBody}>{C.notPreparedBody}</p>
+        <div className={s.msgActs}><button type="button" className="form-warn-act" onClick={reloadCatalogue}>{C.retry}</button></div>
+      </div>
+    )
+  }
+  if (cat.state !== 'refused') return null
+  return (
+    <div className={`form-warn ${s.msg}`} role="status">
+      <div className={s.msgHead}><Icon id="lock" /><span className={s.msgTitle}>{C.refusedTitle}</span></div>
+      <p className={s.msgBody}>{cat.error.detail || C.refusedBody}</p>
+    </div>
   )
 }

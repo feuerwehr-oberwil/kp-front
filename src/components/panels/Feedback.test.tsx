@@ -114,6 +114,13 @@ describe('FeedbackSheet', () => {
     await waitFor(() => expect(screen.getByText(cp.diagNoteEmpty)).toBeTruthy())
   })
 
+  it('a log that could not be read is not «nothing to attach»', async () => {
+    mockFetch.mockRejectedValue(new Error('offline'))
+    render(<FeedbackSheet onClose={() => {}} />)
+    expect(await screen.findByText(cp.diagNoteFailed)).toBeTruthy()
+    expect(screen.queryByText(cp.diagNoteEmpty)).toBeNull()
+  })
+
   it('carries the trouble question through from the prompt', () => {
     render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
     expect(screen.getByText(cp.promptFor.crashLoop)).toBeTruthy()

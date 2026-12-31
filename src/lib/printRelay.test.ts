@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint } from './printRelay'
+import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint, PrintUnclear } from './printRelay'
+import { captureApi } from './captureClient'
+import { onReachable } from './connectivity'
+import { buildZeitplanPayload, printZeitplan } from './zeitplanPrint'
 
 const jsonResponse = (body: unknown, ok = true, status = 200) =>
   ({ ok, status, json: async () => body }) as Response
@@ -64,6 +67,63 @@ describe('enqueuePrint / cancelPrint', () => {
   it('throws on non-2xx enqueue (fail-closed backend)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, false, 403)))
     await expect(enqueuePrint(editorPrintTransport(''), 'inc-1', {})).rejects.toThrow('403')
+  })
+
+  it('the same paper sent again after no answer goes out under the same id, and the next print under a new one', async () => {
+    const sent: string[] = []
+    const answers = [() => { throw new TypeError('Failed to fetch') }, () => jsonResponse({}, false, 504), () => jsonResponse({ job_id: 'j1' }), () => jsonResponse({ job_id: 'j2' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()!()
+    }))
+    const press = (at: string) => enqueuePrint(editorPrintTransport(''), 'inc-1', { generatedAt: at, text: 'x', plans: [{ caption: `Stand ${at}` }] })
+    await expect(press('08:00')).rejects.toBeInstanceOf(PrintUnclear)
+    await expect(press('08:01')).rejects.toBeInstanceOf(PrintUnclear)
+    expect((await press('08:02')).jobId).toBe('j1')
+    await press('08:03')
+    expect(sent[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sent.slice(1, 3)).toEqual([sent[0], sent[0]])
+    expect(sent[3]).not.toBe(sent[0])
+  })
+
+  it('a Zeitplan whose answer broke off keeps its id for the next press', async () => {
+    const sent: string[] = []
+    const answers = [{ ok: true, status: 200, json: () => Promise.reject(new TypeError('network error')) }, jsonResponse({ job_id: 'j1' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()
+    }))
+    const press = (now: string) => printZeitplan('inc-1', buildZeitplanPayload([], {}, [], { title: 'Brand' }, now))
+    await expect(press('2026-12-31T08:00:00Z')).rejects.toBeInstanceOf(PrintUnclear)
+    expect(await press('2026-12-31T08:01:00Z')).toBe('j1')
+    expect(sent[1]).toBe(sent[0])
+  })
+
+  it('an Einsatzende in the minute of the first press, or a login that ran out in between, makes no second paper', async () => {
+    const sent: string[] = []
+    const answers = [jsonResponse({}, false, 504), jsonResponse({}, false, 401), jsonResponse({ job_id: 'j1' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()
+    }))
+    const press = (at: string) => enqueuePrint(editorPrintTransport(''), 'inc-1', { generatedAt: at, endedAt: '08:00', plans: [{ caption: `Stand ${at}` }] })
+    await expect(press('08:00')).rejects.toBeInstanceOf(PrintUnclear)
+    await expect(press('08:01')).rejects.toThrow('401')
+    expect((await press('08:02')).jobId).toBe('j1')
+    expect(new Set(sent).size).toBe(1)
+  })
+
+  it.each([['no answer', () => { throw new TypeError('Failed to fetch') }], ['a proxy’s 503', () => jsonResponse({}, false, 503)]])('the poster hears of its next answer after %s to the printer question', async (_, answer) => {
+    const heard = vi.fn()
+    const off = onReachable(heard)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/print/status')) return answer()
+      return { ...jsonResponse([]), headers: new Headers() }
+    }))
+    expect(await fetchPrintStatus(capturePrintTransport('t'))).toBeNull()
+    await captureApi.roster('t')
+    expect(heard).toHaveBeenCalledTimes(1)
+    off()
   })
 
   // Four outcomes, because they get four different sentences: «zu spät» is only true when the

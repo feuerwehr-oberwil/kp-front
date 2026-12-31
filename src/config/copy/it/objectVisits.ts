@@ -6,6 +6,8 @@ import type { Copy, Localizable } from '../index'
 export const objectVisitsCopy: Localizable<Pick<Copy, 'objectVisits'>> = {
 
   objectVisits: {
+    plansNotLoaded: 'Piani non caricati',
+    stopNotLoaded: 'Altre visite qui non caricate',
     launcher: 'Visite agli oggetti',
     title: 'Visite agli oggetti',
     back: 'Indietro',

@@ -21,6 +21,7 @@ export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'chec
     photoAlt: '{vehicle}, {side}',
   },
   checklists: {
+    stationMissing: 'Liste di controllo della stazione non tutte caricate',
     railLabel: 'Checklist',
     showList: 'Mostra elenco',
     groupTasks: 'Compiti',
