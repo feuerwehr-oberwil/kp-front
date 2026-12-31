@@ -23,7 +23,7 @@ import s from './LoginScreen.module.css'
 const NativeLoginUpdate = lazy(() => import('./NativeLoginUpdate'))
 const StationLine = PHONE_APP ? lazy(() => import('../native/StationLine')) : null
 
-const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assigned colour
+const NEUTRAL_COLOR = '#556071' // --ink-faint by day, in both themes: white initials stand on it
 
 // Kiosk login gate. Built for fast, gloved 3am use on shared station/vehicle
 // tablets: pick a face (no typed identity), then tap a PIN and confirm with ✓.

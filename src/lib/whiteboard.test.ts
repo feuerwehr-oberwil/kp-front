@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_VPAD, laneTopUnder, sheetLanes } from './whiteboard'
+import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, edgeLift, sideInsets, annoMiddle, STACK_LABEL_LANE, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_VPAD, laneTopUnder, sheetLanes } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -160,7 +160,7 @@ describe('storeyTowards', () => {
 
 describe('sheetLanes — what a sheet keeps clear', () => {
   const lanes = (over: Partial<Parameters<typeof sheetLanes>[0]> = {}) =>
-    sheetLanes({ width: 1180, phone: false, oneLineHead: false, replay: false, keepsRow: false, aspect: 0.7, stack: null, readings: false, safeTop: 0, ...over })
+    sheetLanes({ width: 1180, phone: false, oneLineHead: false, replay: false, keepsRow: false, aspect: 0.7, stack: null, readings: false, safeTop: 0, safeBottom: 0, ...over })
   const sideways = { width: 844, phone: true, oneLineHead: true }
 
   it('upright: the bar, the rails and the bottom row; the Gebäude its chip row, its labels and the air for «+ OG»', () => {
@@ -207,6 +207,13 @@ describe('containFit — a plan opens WHOLE between the bars (sweep B8)', () => 
     // the sheet's foot (centred in the free lane) ends at the view bar's top less its air — the
     // taller of the two bottom corners (07-toolrail · --view-bar-reserve)
     expect(TOP_INSET + f.h).toBe(900 - 94)
+  })
+
+  it('a system bar lifts the foot of the sheet, on a tablet only', () => {
+    expect(bottomInset(false, 48)).toBe(94 + 40)
+    expect(bottomInset(false, 8)).toBe(94)
+    expect(bottomInset(true, 48)).toBe(bottomInset(true))
+    expect(edgeLift(false, 48)).toBe(40)
   })
 
   it('laptop 1440×900, landscape: whole sheet inside both the rails and the bars', () => {

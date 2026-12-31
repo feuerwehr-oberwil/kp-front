@@ -112,7 +112,7 @@
   position: fixed;
   left: calc(var(--rail-w) + 16px);
   right: 16px;
-  bottom: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom) + var(--float-gap));
   /* above the whiteboard (z 20) so it also lies over the borrowed map half */
   z-index: var(--z-mode-pill);
   flex-wrap: nowrap;

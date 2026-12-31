@@ -172,7 +172,7 @@ import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
 import { markEscapeUsed } from '../lib/overlays/layer'
 import { readsStripAndDock, stripFoot } from '../lib/laneVars'
-import { useSafeTop } from '../lib/useSafeTop'
+import { useSafeBottom, useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
@@ -795,11 +795,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the room the head, the rails, the chips and the folded storeys take around the sheet
   // (lib/whiteboard · sheetLanes)
   const safeTop = useSafeTop()
+  const safeBottom = useSafeBottom()
   const lanes = useMemo(() => sheetLanes({
     width: vp.w, phone: isPhone, oneLineHead, replay, keepsRow: onTafel || !!active.osm, aspect,
     stack: stack ? { above: allFloorsTTB.indexOf(floorsTTB[0]), below: allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1]) } : null,
-    readings: stackReadings.length > 0, safeTop,
-  }), [vp.w, isPhone, oneLineHead, replay, onTafel, active.osm, aspect, stack, allFloorsTTB, floorsTTB, N, stackReadings.length, safeTop])
+    readings: stackReadings.length > 0, safeTop, safeBottom,
+  }), [vp.w, isPhone, oneLineHead, replay, onTafel, active.osm, aspect, stack, allFloorsTTB, floorsTTB, N, stackReadings.length, safeTop, safeBottom])
   const { bottom: botRes, shift: vShift, beside, pad } = lanes
   /** …and where the free lane starts NOW, under the message strip while one stands (Meldeleiste) */
   const laneTop = laneTopUnder(lanes, useSyncExternalStore(stripFoot.subscribe, stripFoot.get, () => null))

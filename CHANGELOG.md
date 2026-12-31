@@ -39,6 +39,8 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Changed
 
+- **On a tablet the lower bars stand above the system's own bar.** Android's three buttons covered half of «Ebenen»,
+  «Ansichten» and the Gebäude-Info; on an iPad they stand clear of the line at the foot.
 - **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the
   link; one tap makes a new one. The reader sees the people recorded at the Einsatz, no longer the whole
   Mannschaft, and not the name of the configured Kommandant. Signatures stay valid.

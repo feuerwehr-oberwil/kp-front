@@ -9,11 +9,11 @@
    43 of this rail's 60px under the sensor housing, leaving 17px of tappable rail. The phone
    blocks now cover landscape too, so the inset reaches them; this stays unconditional because it
    is a no-op wherever there is no inset. */
-.navrail { position: absolute; left: max(16px, env(safe-area-inset-left)); top: var(--rail-top); bottom: 16px; height: max-content; margin-block: 0 auto;
+.navrail { position: absolute; left: max(16px, env(safe-area-inset-left)); top: var(--rail-top); bottom: var(--edge-bottom); height: max-content; margin-block: 0 auto;
   z-index: var(--z-chrome);
   /* hangs from the SAME top as the right .tool-rail (--rail-top · 04b-rail.css) and ends where its
-     content ends; a list taller than the band (top → 16px off the bottom) scrolls. */
-  max-height: calc(100dvh - var(--rail-top) - 16px);
+     content ends; a list taller than the band (top → --edge-bottom) scrolls. */
+  max-height: calc(100dvh - var(--rail-top) - var(--edge-bottom));
   width: var(--rail-w); }
 /* the press wash is the LEFT rail's alone: its chevron pages a list of surfaces, which is a
    navigation act — the right rail's pages a tool list and has never carried one */

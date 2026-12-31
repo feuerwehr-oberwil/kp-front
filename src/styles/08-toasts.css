@@ -1146,7 +1146,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
    floating baseline (--float-bottom) and over the Eintrag-FAB's row, and the phone's chip row
    rises above IT (lib/floatRow · OBSTACLE_SEL). The colour is the presenter's (--present): the
    avatar, «Zeigen» on, the «Wieder folgen» chip. */
-.present-row { position: fixed; left: 50%; bottom: calc(28px + var(--present-lift, 0px)); transform: translateX(-50%); z-index: var(--z-map-util);
+.present-row { position: fixed; left: 50%; bottom: calc(var(--edge-bottom) + 12px + var(--present-lift, 0px)); transform: translateX(-50%); z-index: var(--z-map-util);
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: calc(100vw - 32px); pointer-events: none; }
 .present-pill { pointer-events: auto; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 100%;
   padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--r-bar);

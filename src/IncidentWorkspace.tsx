@@ -1945,7 +1945,7 @@ function IncidentWorkspaceView({
   // theme, first in the list: under the ERG rings, the drawings and every Lage symbol.
   const undergroundOn = !linkScoped && isVisible(UNDERGROUND_LAYER_ID)
   const underground = useUnderground(undergroundOn)
-  const undergroundInk = themeToken('--ink-dim', '#4d586a')
+  const undergroundInk = themeToken('--ink-dim', '#424d5e')
   const undergroundRings = underground?.rings
   const undergroundMapOverlay = useMemo(() => (undergroundRings?.length ? undergroundOverlay(undergroundRings, undergroundInk, UNDERGROUND_LAYER_ID) : null),
     [undergroundRings, undergroundInk])

@@ -148,8 +148,8 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .levelText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── the one panel ────────────────────────────────────────────────────────────────────────── */
-.panel { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); bottom: 16px; width: 404px; height: max-content;
-  max-height: calc(100% - 104px - env(safe-area-inset-top)); z-index: var(--z-chrome); display: flex; flex-direction: column;
+.panel { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); bottom: var(--edge-bottom); width: 404px; height: max-content;
+  max-height: calc(100% - 88px - var(--edge-bottom) - env(safe-area-inset-top)); z-index: var(--z-chrome); display: flex; flex-direction: column;
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 /* beside the NavRail, which a tablet always shows (Karte · Checkliste — 05-navrail · .navrail is 16px in, --rail-w wide) */
 .panel.withRail { left: calc(max(16px, env(safe-area-inset-left)) + var(--rail-w, 60px) + 16px); }
@@ -460,7 +460,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
    the screen's foot — the chrome floats over the plan. A touch on that part of the page still
    reaches the stage (the board is its child). Pinned by site check «drag» (PR #384). */
 .root.phone .surface :global(.wb-canvas) { overflow: visible; }
-.chipRow { position: absolute; left: calc(var(--rail-w) + 28px); bottom: 16px; z-index: var(--z-chrome); display: flex; gap: var(--float-gap); flex-wrap: wrap; --float-h: var(--line-h); }
+.chipRow { position: absolute; left: calc(var(--rail-w) + 28px); bottom: var(--edge-bottom); z-index: var(--z-chrome); display: flex; gap: var(--float-gap); flex-wrap: wrap; --float-h: var(--line-h); }
 .phone .chipRow { left: max(8px, env(safe-area-inset-left)); bottom: calc(var(--rail-h, 60px) + 16px + env(safe-area-inset-bottom)); }
 /* «Schärfere Ansicht wird geladen …» (owner, review round 3: zoomed in fast, the plan was a blurry
    upscale with no word why): top centre of the plan, under the bar, the floating family's look and

@@ -7,7 +7,7 @@ import { Sheet } from '../lib/overlays'
 import { PinPad, isValidPin, PIN_MIN_LENGTH, PIN_MAX_LENGTH } from '../components/PinPad'
 import { apiErrorText } from './apiErrors'
 
-const NEUTRAL_COLOR = '#6c7686' // --ink-faint, same fallback as the login roster tiles
+const NEUTRAL_COLOR = '#556071' // --ink-faint by day, same fallback as the login roster tiles
 
 /** PINs that are not secrets, whatever the deployment — mirrors `TRIVIAL_PINS` in
  *  backend/app/auth/security.py.

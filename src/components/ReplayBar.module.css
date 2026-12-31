@@ -10,7 +10,7 @@
    (`--view-bar-reserve`, below) and takes the band to the screen's edge. It was centred on the
    screen and ran over the nav rail at 820px. */
 .replay {
-  position: absolute; bottom: 18px;
+  position: absolute; bottom: calc(var(--edge-bottom) + 2px);
   left: calc(max(16px, env(safe-area-inset-left)) + var(--rail-w) + var(--float-gap));
   right: calc(max(16px, env(safe-area-inset-right)) + var(--view-bar-w, 0px) + var(--float-gap) + 24px + var(--float-gap));
   max-width: 760px; margin-inline: auto;

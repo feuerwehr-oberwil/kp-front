@@ -164,7 +164,7 @@
 .tb-gps { display: inline-flex; align-items: center; gap: var(--sp-2); border: none; border-radius: var(--r-sm);
   font-family: var(--body); font-size: var(--fs-1); font-weight: var(--fw-bold); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); margin-right: 2px;
   flex: none; cursor: pointer; position: relative;
-  background: var(--amber-16); color: var(--amber-strong, #b45309); }
+  background: var(--amber-16); color: var(--amber-strong); }
 .tb-gps .i { width: 15px; height: 15px; flex: none; }
 .tb-gps-age { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 /* a button since S6 (20.10.2026): a tap opens its sentence. The chip keeps its in-bar size; the
@@ -403,7 +403,7 @@
    border, exactly where the 12px corner stops curving, and the sliced row read as broken against
    the radius. 16 sets the cut in a padded band of its own. (The phone's sheet is flush with the
    screen and pays its inset on the list instead, 15-mobile.) */
-.journal-drawer { position: fixed; top: calc(88px + env(safe-area-inset-top)); right: 92px; bottom: 16px; width: 612px; max-width: calc(100vw - 108px); z-index: var(--z-drawer);
+.journal-drawer { position: fixed; top: calc(88px + env(safe-area-inset-top)); right: 92px; bottom: var(--edge-bottom); width: 612px; max-width: calc(100vw - 108px); z-index: var(--z-drawer);
   display: flex; flex-direction: column; background: linear-gradient(var(--glass), var(--glass)) var(--surface);
   border-radius: var(--r-surface); box-shadow: var(--e4); padding: var(--sp-3) var(--sp-3) var(--sp-4);
   animation: drawerIn .18s var(--ease); }
@@ -429,7 +429,7 @@
    its insets (13-incident.css · `.is-kb`, 30.09.2026). The phone's drawer is a bottom sheet
    (15-mobile), hence the tablet-only gate — the complement of its query. */
 @media (--not-phone) {
-  .journal-drawer.is-kb { top: calc(88px + env(safe-area-inset-top) + var(--vv-pan, 0px)); }
+  .journal-drawer.is-kb { top: calc(88px + env(safe-area-inset-top) + var(--vv-pan, 0px)); bottom: 16px; }
 }
 .journal-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px var(--sp-2); }
 /* the drawer's title is THE sheet title, `--sheet-title` 16/800 (hill climb r35, 06.11.2026: it was
@@ -1050,7 +1050,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   padding: 1px var(--sp-2); border-radius: var(--r-xs); white-space: nowrap; /* a tag's corner, never a pill */
   color: var(--amber-strong); background: color-mix(in srgb, var(--amber-strong) 14%, transparent); }
 .jr-media-state .i { width: 12px; height: 12px; }
-.jr-media-state.failed { color: var(--red-strong, #d33); background: color-mix(in srgb, var(--red-strong, #d33) 14%, transparent); }
+.jr-media-state.failed { color: var(--red-strong); background: color-mix(in srgb, var(--red-strong) 14%, transparent); }
 /* `.jr-tx-miss` (missing transcript, on the row meta) rides the same amber chip — no own rule. */
 /* …and so does the row only on this device (`.jr-unsent-mark`, B2·37); the row itself wears the
    notice's amber wash, so the one the notice counts is found at a glance */
