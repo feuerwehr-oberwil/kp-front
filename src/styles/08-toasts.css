@@ -342,7 +342,7 @@
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-sub::before { content: '· '; }
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act { order: 0; flex: none; flex-wrap: nowrap; }
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act .ml-btn { flex: none; }
-  /* …and «Übernimmst du die Tafel?» wraps beside its button: on a row of its own the button took
+  /* …and «Übernimmst du die Überwachung?» wraps beside its button: on a row of its own the button took
      49px of the 390px the crew's clock needs */
   .ml-row.ask { flex-wrap: nowrap; }
   .ml-row.ask .ml-act { order: 0; flex: none; }

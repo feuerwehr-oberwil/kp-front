@@ -486,7 +486,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Incident · read** – map, plans, log, photos, times. No login, nothing can be changed. For dispatch, the IC and a neighbouring brigade during the incident, for the municipality and neighbouring brigades afterwards: it holds for 90 days, also after the close. Then **Create link** makes a new one with one tap. The reader sees only the people recorded at the incident.',
             '**Teams · operate** – only this incident’s teams, to carry along on a device of their own (in the teams: **Share teams**). What is entered there stands in the report. Holds until the close.',
-            'Whoever opens the QR code from **Share teams** gets the question **Are you taking over the board?** until it is confirmed. After **Confirm handover** the command post sees the time under **Share teams**.',
+            'Whoever opens the QR code from **Share teams** first sees a page that says in three sentences what to do. After **I’m taking over** the command post sees the time under **Share teams**.',
             'Want to work along instead of only watching? **Sign in** on the other device – a link makes nobody an editor. The menu of a link device carries **Sign in** for that.',
           ] },
           { kind: 'sub', text: 'Present' },

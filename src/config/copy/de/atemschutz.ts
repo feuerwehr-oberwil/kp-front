@@ -49,9 +49,9 @@ export const atemschutzCopy = {
     // …und wenn schon ein Link läuft. Der Knopf sagt nur, DASS es einen gibt – wer ihn drückt,
     // sieht im Blatt alles Weitere.
     shareLinkOn: 'Trupps teilen – ein Link ist aktiv',
-    handoverAsk: 'Übernimmst du die Tafel?',
+    handoverAsk: 'Übernimmst du die Überwachung?',
     handoverHint: 'Deine Bestätigung erscheint mit Uhrzeit beim KP.',
-    handoverConfirm: 'Übernahme bestätigen',
+    handoverConfirm: 'Ich übernehme',
     handoverAt: 'Übernahme bestätigt · {time} Uhr',
     handoverStatus: 'Bestätigung über den Trupps-Link. Der Bildschirmstatus des Handys ist unbekannt.',
     handoverWaiting: 'Bestätigung ausstehend',
@@ -63,6 +63,42 @@ export const atemschutzCopy = {
     // Reassurance, not an instruction. ⚠️ Es geht um den LINK, nie um dieses Gerät: der Link
     // meldet niemanden an, und genau diesen Eindruck darf der Satz nicht erwecken (02.09.).
     linkReentryHint: 'Der Link führt hierher zurück – wird die Seite versehentlich geschlossen, einfach den QR-Code nochmals öffnen.',
+    // Die Tafel auf dem geteilten Link (components/LinkGuide, LinkStart, LinkReturnNote): für jemanden,
+    // der sie ein- oder zweimal im Leben sieht. Jeder Satz sagt, was JETZT zu tun ist.
+    guide: {
+      limit: 'alle {n} Min.',
+      answered: 'hat sich gemeldet',
+      dueTitle: 'Jetzt über Funk rufen',
+      dueText: 'Meldet sich der Trupp, tippe «Kontakt».',
+      overdueTitle: 'Überfällig – sofort rufen',
+      noAnswer: 'Keine Antwort?',
+      noAnswerSteps: ['Nochmals rufen', 'EL informieren', '«Notfall» gedrückt halten'],
+      saved: 'Kontakt gespeichert · {time} Uhr',
+      next: 'Nächster Kontakt: {name} in {t}',
+      nextSelf: 'Nächster Kontakt in {t}',
+      otherDue: 'Jetzt {name} rufen',
+      otherDueGo: 'Zeigen',
+      startTitle: 'Du überwachst die Trupps unter Atemschutz',
+      step1: 'Rufe jeden Trupp alle {n} Minuten über Funk.',
+      step1Kanal: 'Kanal {n}',
+      step2: 'Meldet sich der Trupp, tippe «Kontakt».',
+      step2Sub: 'Das Handy zeigt, wer als Nächstes dran ist.',
+      step3: 'Lass diese Seite offen und das Handy an.',
+      step3Sub: 'Gesperrt oder in der Tasche warnt es dich nicht.',
+      startTone: 'spielt kurz den Alarmton',
+      insideOne: '1 Trupp drin',
+      inside: '{n} Trupps drin',
+      insideNone: 'Noch kein Trupp drin',
+      liveNext: 'Als Nächstes: {name}',
+      liveIn: 'in {t}',
+      liveDue: 'Jetzt {name} rufen',
+      liveOverdue: '{name} ist überfällig',
+      awayTitle: 'Seite war {t} nicht offen',
+      awayText: 'So lange kann der Alarm ausbleiben. Lass sie offen und das Handy an.',
+      awayMin: '{n} Min.',
+      awaySec: '{n} Sek.',
+      awayOk: 'OK',
+    },
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
     /* ── Der Stapel: das Trupp-Formular auf dem Telefon (TruppForm · stack, 04.09.) ───────────
      * Löst den zweischrittigen Wizard ab (02.–04.09.). DREI Abschnitte, die immer alle sichtbar
@@ -563,7 +599,7 @@ export const atemschutzCopy = {
     // konnte: ohne freigegebenen Ton meldete er «an» über einem stummen AudioContext.
     alarmArmed: 'Alarm an – Ton und Benachrichtigung. Antippen schaltet stumm.',
     alarmMuted: 'Alarm stumm – Ton und Benachrichtigung, bis zum Ende dieses Einsatzes. Antippen schaltet ein.',
-    alarmBlocked: 'Ton nicht freigegeben – der Browser hat die Freigabe verweigert. Antippen, sonst meldet nur die Benachrichtigung.',
+    alarmBlocked: 'Ton noch nicht freigegeben – antippen aktiviert ihn. Bis dahin meldet nur die Benachrichtigung.',
     // …und wo selbst DIE Benachrichtigung nicht existiert (notificationsSupported() false – ein
     // gewöhnlicher Safari-Tab auf iOS kennt keine Web Notifications): das obige Versprechen wäre
     // hier eine falsche Beruhigung, also sagt der Knopf ehrlich, dass antippen die einzige
@@ -856,6 +892,8 @@ export const atemschutzCopy = {
     notfall: {
       // die Kachel auf der Karte – halten löst aus (lib/nodeHold; die Kachel füllt sich, bis es gilt)
       act: 'Notfall',
+      // …auf der Seite des Links sagt die Kachel gleich, dass man sie hält
+      actHold: 'Notfall – halten',
       actHint: 'Gedrückt halten löst den Notfall aus',
       end: 'Notfall beendet',
       endHint: 'Gedrückt halten beendet den Notfall',
@@ -886,6 +924,7 @@ export const atemschutzCopy = {
       // «Anderer» öffnet die Liste aller anderen Trupps; auf einem anderen Reiter ein rotes Band
       pageSince: 'seit Notfall',
       pageContact: 'seit letztem Kontakt',
+      pageRadio: 'Auch über Funk dem EL melden',
       sitrOther: 'Anderer',
       sitrOtherLabel: 'Einen anderen Trupp als Sicherungstrupp bestimmen',
       stripOne: 'Notfall · {name}',
@@ -930,7 +969,7 @@ export const atemschutzCopy = {
       noSafetySub: '{n} Trupps drin',
       noSafetyGo: 'Zu den Trupps',
       noSafetySubOne: '1 Trupp drin',
-      // …and the count as the end of a single line, under «Übernimmst du die Tafel?» (Meldeleiste · asLine)
+      // …and the count as the end of a single line, under «Übernimmst du die Überwachung?» (Meldeleiste · asLine)
       noSafetyShort: '{n} drin',
       // the contact deadline passed DURING the Notfall – an alarm line of its own
       // (atemschutzAlarmLedger), worded apart so the Verlauf never folds it into the

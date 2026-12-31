@@ -65,6 +65,15 @@ so this file – not the log – is the record of what shipped up to that point.
   already in; that word now only names the status.
 - **The iPhone and iPad app says that it does not report a new Einsatz yet**, and to keep KP Front as a web app
   on the home screen for that. The Atemschutz alarms ring in the app as before.
+- **The Trupps link explains itself to somebody who opens it for the first time.** It opens on one page with three
+  sentences and the button «Ich übernehme», which plays the alarm tone once. On the phone a band under the name
+  says what to do now: call by radio, what to do without an answer, or that the Kontakt is saved and who is next.
+  «Kontakt» and «Notfall» stay in view on small phones, and the page says how long it was not open.
+
+### Fixed
+
+- **A second tap on «Kontakt» on the Trupps link no longer confirms the next Trupp.** The page stays on the Trupp
+  that answered. Another Trupp comes forward only at the moment it becomes überfällig.
 
 ## [0.14.0] – 2026-12-30
 

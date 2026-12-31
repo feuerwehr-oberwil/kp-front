@@ -10,7 +10,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRuns, useClockNow } from '../lib/boardClock'
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
+import { LinkGuide, type ContactAck } from './LinkGuide'
 import { LinkHandover } from './LinkHandover'
+import { LinkReturnNote } from './LinkReturnNote'
 import { SpokenWarning } from './SpokenWarning'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
@@ -875,6 +877,12 @@ export function AtemschutzView({
     }))
   }
 
+  // the link phone's receipt for the last Kontakt or Druck of this hand (components/LinkGuide), and its
+  // page stays on that Trupp
+  const [picked, setPicked] = useState<string | null>(null)
+  const [ack, setAck] = useState<ContactAck | null>(null)
+  const ackContact = (id: string) => { setPicked(id); setAck({ id, at: serverNow() }) }
+
   // A Kontakt another device confirmed a moment ago asks first – on every board, the handed-over
   // Tafel included (lib/askContactEcho).
   const contactTap = async (id: string): Promise<boolean> => {
@@ -883,6 +891,7 @@ export function AtemschutzView({
     if (go !== true && !await go) return false
     freezeOrder()
     recordContact(id)
+    ackContact(id)
     return true
   }
 
@@ -912,10 +921,12 @@ export function AtemschutzView({
       // the answer is the intent – whether it is still possible, recordPressure decides on the
       // Trupp as it stands now (and says so when it is not)
       recordPressure(t.id, bar, { as: asEntry ? 'entry' : 'reading' })
+      ackContact(t.id)
       return
     }
     freezeOrder()
     recordPressure(t.id, bar)
+    ackContact(t.id)
   }
 
   // roster of everyone already entered on any Trupp (GF + AdF) — offered as quick-select chips
@@ -1167,14 +1178,15 @@ export function AtemschutzView({
   /* «Ein Trupp, ein Bildschirm» — the handed-over board on a PHONE (decided 02.09.): a strip with
    * one tab per Trupp and its live clock on top, and ONE Trupp filling the rest of the screen —
    * the clock as large as the screen allows, a Kontakt the thumb cannot miss, every other clock
-   * still in view in the strip. A tablet keeps the card grid. An überfällig Trupp pulls itself
-   * forward the moment it becomes one; a tap on a tab is a deliberate choice that stands until
-   * the next alarm or an external jump (`focus`). */
+   * still in view in the strip. A tablet keeps the card grid. A Trupp pulls itself forward the
+   * moment it BECOMES überfällig, and only then: one that was red already does not take the page
+   * when the Trupp before it is confirmed, or a second tap on «Kontakt» lands on the wrong crew. A
+   * tap on a tab or on the page itself is a choice that stands until the next alarm or an external
+   * jump (`focus`). */
   const focusMode = !!lite && compact
   // the pair's word IS its promise — the hold-tooltip reads it off `aria-label` (lib/holdTooltip)
   const undoWord = undoLabel ? fillTemplate(appConfig.copy.undoNamed, { action: undoLabel }) : appConfig.copy.undo
   const redoWord = redoLabel ? fillTemplate(appConfig.copy.redoNamed, { action: redoLabel }) : appConfig.copy.redo
-  const [picked, setPicked] = useState<string | null>(null)
   /* The handed-over phone board OPENS on the crew that needs the Überwacher first — the most
    * urgent one inside (the «Drin» order: tier, how far past its line, longest running) — never
    * simply the first Trupp of the board (staging walk-through r2, N18: it opened on a Trupp that
@@ -1187,12 +1199,13 @@ export function AtemschutzView({
   const focusId = focusMode
     ? (picked && board.some((t) => t.id === picked) ? picked : firstFocus?.id ?? null)
     : null
-  const lastOverdue = useRef<string | null>(null)
+  const wasOverdue = useRef<ReadonlySet<string>>(new Set())
   const mostOverdueId = mostOverdue?.id ?? null
+  const overdueKey = alarmTrupps.map((t) => t.id).join('\n')
   useEffect(() => {
-    if (mostOverdueId && mostOverdueId !== lastOverdue.current) setPicked(mostOverdueId)
-    lastOverdue.current = mostOverdueId
-  }, [mostOverdueId])
+    if (mostOverdueId && !wasOverdue.current.has(mostOverdueId)) setPicked(mostOverdueId)
+    wasOverdue.current = new Set(overdueKey.split('\n'))
+  }, [mostOverdueId, overdueKey])
   useEffect(() => { if (activeFocus?.id) setPicked(activeFocus.id) }, [activeFocus?.id, activeFocus?.nonce])
 
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -1368,8 +1381,9 @@ export function AtemschutzView({
       intervalMin={intervalMin} frozen={frozenAt != null}
       place={spot(t, i)}
       // the phone's opened row is PARKED by the board (lib/rowGlide), below
-      // the Notfall banners — a centring scroll of its own fought that and won (10.10.2026)
-      focusNonce={nonce} focusScroll={activeFocus?.id === t.id && !(compact && !focusMode)} flashSeen={h.flashSeen} onFlashed={h.flashed}
+      // the Notfall banners, and the link's page opens at
+      // its top — a centring scroll of its own fought that and won
+      focusNonce={nonce} focusScroll={activeFocus?.id === t.id && !compact} flashSeen={h.flashSeen} onFlashed={h.flashed}
       onContact={h.contact}
       onStatus={h.status}
       onStandDown={h.standDown}
@@ -1401,6 +1415,12 @@ export function AtemschutzView({
         // a leaf on the ticker: both of its clocks run
         <BoardNow>{(n) => (
           <NotfallPageHead t={t} now={n} sinceContactSec={deriveTruppLive(t, n, intervalMin, graceSec).sinceContactSec} crew={crew} />
+        )}</BoardNow>
+      ) : undefined}
+      // what to do now, on the ticker; nothing on a closed Einsatz, for a viewer or in a Notfall
+      pageGuide={focusMode && canEdit && frozenAt == null && !nfPage ? (
+        <BoardNow>{(n) => (
+          <LinkGuide t={t} trupps={trupps} now={n} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} ack={ack} onGo={setPicked} />
         )}</BoardNow>
       ) : undefined}
       pageSafety={nfPage ? (
@@ -1583,9 +1603,8 @@ export function AtemschutzView({
   const skewMin = clockSkewMs != null ? Math.round(clockSkewMs / 60_000) : null
   const skewLoud = skewMin != null && Math.abs(skewMin) > CLOCK_SKEW_WARN_MIN
   /* ⚠️ The link phone head says only the stuck save (owner pick UX journeys M·13, 25.11.2026 –
-   * «Nur Fehler laut»): no orange dot after every Kontakt. «✓ 22:09» stays while a save is on its
-   * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
-   * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
+   * «Nur Fehler laut»): nothing while a save is on its way; only one
+   * pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
   const lineStatus = focusMode && shownSync === 'pending' ? 'synced' : shownSync
   const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
@@ -1597,32 +1616,19 @@ export function AtemschutzView({
     <span className="az-syncline" data-fit-check>
       {lineStatus === 'synced' || lineStatus === 'pending' ? (
         <span className={cx('az-sync-quiet', lineStatus === 'pending' && 'az-sync-pending')}
-          data-fold={focusMode ? undefined : `${HEAD_FOLD.saved} ${HEAD_FOLD.savedMark}`}
+          data-fold={`${HEAD_FOLD.saved} ${HEAD_FOLD.savedMark}`}
           title={lineStatus === 'pending' ? cpSync.badgePending : savedAtText}>
           {lineStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
-          {/* ⚠️ On the phone focus board the QUIET state is the mark ALONE — no «18:05» beside
-              it (09.09., maintainer review of the one-row head). It shrank to the bare time on
-              03.09. because there was no room for the sentence; on a one-row head there is no
-              room for the time either, and a naked clock in a header is the one thing on this
-              screen that could be read as an operational time rather than a save stamp.
-              ⚠️ The Stand is NOT gone: it stands in full — «Gespeichert um 18:05» — behind the
-              Einsatz title beside it (`headDetail`), and in `title` here. The 01.09. safety rule
-              is that this surface says ITSELF whether what it shows is saved; the mark still
-              says it, at a glance, and so do the LOUD states below, which keep printing their
-              Stand inline because they are the states that rule exists for. */}
+          {/* (the link phone shows no quiet state at all, only the loud one in `.headBand`; its Stand
+              stands in full behind the Einsatz title, `headDetail`) */}
           {/* …and on the full board the word loses its time FIRST when the head runs out of room
               (owner, staging 26.09.2026: «Gespeichert um 14:49» was cut to «Gespeichert um …» —
               the time lost anyway, the sentence broken). Measured since 28.09.2026: the first rung
               of the head's ladder (`HEAD_FOLD.saved`); the time stands in `title` either way. */}
-          {/* …and since 30.10.2026 (link redesign R1) the focus board's head has its second line
-              back, so the mark carries its bare time again — «✓ 12:12» after the address, where
-              it reads as the save stamp of that line, not as an operational time. */}
-          {focusMode ? (lastSyncedAt != null && <span>{formatTime(new Date(lastSyncedAt))}</span>) : (
             <span>
               <span className="fold-long">{savedAtText}</span>
               <span className="fold-short">{cpSync.saved}</span>
             </span>
-          )}
         </span>
       ) : lineStatus ? (
         <span className={cx('ip-offline-chip', lineStatus !== 'offline' && lineStatus !== 'stale' && 'ip-error-chip')}
@@ -1795,32 +1801,18 @@ export function AtemschutzView({
                      otherwise sit at `auto` UNDER this very surface, which is `--z-surface` 20. */
                   zIndex={60}
                   trigger={
-                    /* ⚠️ ONE target, and the sync mark is INSIDE it (09.09., maintainer review).
-                       The ✓ lost its time in this pass, and a bare mark sitting beside a door is
-                       the kind of ornament a thumb aims at and nothing happens — while the thing
-                       it stands for (the full «Gespeichert um 18:05») is exactly what the door
-                       opens. So the mark travels with the title, the whole line is the button,
-                       and `--tap` keeps it a real target rather than a line of text.
-                       ⚠️ The a11y NAME stays the door's — «Einsatzangaben anzeigen». The mark is
-                       `aria-hidden` inside it: read out, «Häkchen» in the middle of a button
-                       label names neither the button nor the state, and the state is spoken in
-                       full by the panel the button opens. */
+                    /* The whole title is the button, and `--tap` keeps it a real target rather than
+                       a line of text. Its a11y name is the door's — «Einsatzangaben anzeigen». */
                     /* ⚠️ TWO lines since 30.10.2026 (Atemschutz-Link redesign, owner pick R1 on AB):
-                       the Einsatz in full — its title, then «Adresse · ✓ 12:12» — instead of one
-                       cut line «Zimm…». The popover behind it stays the door to the long voice. */
+                       the Einsatz in full — its title, then its address — instead of one cut line
+                       «Zimm…». The popover behind it is the door to «Gespeichert um …». */
                     <button type="button" className={s.headTitleBtn}
                       title={az.headDetailOpen} aria-label={az.headDetailOpen}>
                       <span className={s.headTitle2}>
                         <b>{lite?.title ?? lite?.subtitle ?? az.boardTitle}</b>
-                        {(lite?.address || (syncLine && !syncLoud)) && (
-                          <small>
-                            {lite?.address && <span className={s.headTitleAddr}>{lite.address}</span>}
-                            {/* the «· ✓ 12:12» stays glued to the end of the address however it wraps;
-                                the LOUD line (M·13: the only state this head says aloud) stands in
-                                `.headBand` below */}
-                            {syncLine && !syncLoud && <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>}
-                          </small>
-                        )}
+                        {/* no «✓ 12:12» after it: to somebody who sees this once it is one more unexplained
+                            time. A Stand that is NOT saved is the loud line, in `.headBand` below. */}
+                        {lite?.address && <small>{lite.address}</small>}
                       </span>
                       <Icon id="chevron-down" className="chev" />
                     </button>
@@ -2067,19 +2059,21 @@ export function AtemschutzView({
         <DoubleAssignmentBanner trupps={trupps} personnel={personnel}
           onKeep={canEdit && frozenAt == null && keepInOneTrupp ? (keepId, personId) => { freezeOrder(); keepInOneTrupp(keepId, personId) } : undefined} />
         {lite && canEdit && notfallTrupps.length === 0 && (
-          <LinkHandover key={lite.handoverIncidentId} incidentId={lite.handoverIncidentId} screenMaySleep={lite.screenMaySleep} />
+          <LinkHandover key={lite.handoverIncidentId} incidentId={lite.handoverIncidentId} screenMaySleep={lite.screenMaySleep}
+            place={lite.subtitle} trupps={trupps} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} />
         )}
+        {lite && canEdit && frozenAt == null && <LinkReturnNote watching={trupps.some((t) => isAtemschutzTrupp(t) && truppInside(t))} />}
         {trupps.length === 0 ? (
           /* the shared EmptyState (duck sweep LISTS.5, 17.11.2026): the board's own glyph – the
              stopwatch of its rail door, never ⚠, which is this board's ALARM glyph – a title, and
              for a writer the hint that names the button plus the button itself. A session that
              cannot add a Trupp keeps the plain line. */
           <EmptyState className="empty-fill" icon="stopwatch" title={az.empty} sub={canEdit ? az.emptyHint : undefined}
-            action={canEdit && !focusMode && (
+            action={canEdit && (
               /* The door the empty board is asking for (staging walk-through 25.09.2026): the big
                  round «+» at the bottom right is the app's Verlauf-Eintrag, and on an empty board it
-                 is the one a first-timer taps. On the handed-over phone board «+ Trupp» is the
-                 bottom rail's own cell, so it is not repeated here. The whole «Trupp anmelden»
+                 is the one a first-timer taps. The handed-over phone board has it too: its
+                 «+ Trupp» cell alone left the middle of an empty screen without a way on. The whole «Trupp anmelden»
                  (newTrupp): `start` is the form's one-verb footer since 27.09.2026. */
               <Button variant="primary" size="lg" icon={<Icon id="plus" />} onClick={() => openForm('create')}>
                 {az.newTrupp}
@@ -2091,7 +2085,7 @@ export function AtemschutzView({
              tap at the bottom») — the strip that used to sit above it moved to the rail below
              (mock 03: «status where the eyes land, actions where the thumb lives»). Taller than
              the port, the page scrolls and the tiles follow its content. */
-          <div className={s.focusCard}>{cards(board.filter((t) => t.id === focusId))}</div>
+          <div className={s.focusCard} onClickCapture={() => { if (focusId) setPicked(focusId) }}>{cards(board.filter((t) => t.id === focusId))}</div>
         ) : phoneMode ? (
           // `.phoneBoard`: the one rule for the air above every section after the first (30.09.2026)
           <div ref={listRef} onClickCapture={touch} className={cx(s.phoneBoard, s.rowListRoom)}>

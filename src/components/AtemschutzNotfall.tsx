@@ -55,9 +55,11 @@ export const NOTFALL_FIRED_MS = 450
  * ⚠️ `data-holdaction` rides in on the hold's props, so the app-wide hold-tooltip never claims the
  * press (docs/ui-conventions.md · Touch vocabulary).
  */
-export function NotfallHold({ end = false, onFire, className }: {
+export function NotfallHold({ end = false, sayHold = false, onFire, className }: {
   /** the «Notfall beendet» face of the tile */
   end?: boolean
+  /** say «Notfall – halten» on the resting tile: the link board's page, for a hand that never saw it */
+  sayHold?: boolean
   onFire: () => void
   className?: string
 }) {
@@ -103,7 +105,7 @@ export function NotfallHold({ end = false, onFire, className }: {
       }}>
       {/* the glyph keeps the 24px box the ring had, so the resting tile did not move a pixel */}
       <span className={s.holdGlyph} aria-hidden><Icon id={isEnd ? 'check' : 'warn'} /></span>
-      <span>{tapHint && !fired ? nf.holdHint : isEnd ? nf.end : nf.act}</span>
+      <span>{tapHint && !fired ? nf.holdHint : isEnd ? nf.end : sayHold ? nf.actHold : nf.act}</span>
     </button>
   )
 }
@@ -299,6 +301,7 @@ export function NotfallPageHead({ t, now, sinceContactSec, crew }: {
     <div className={s.nfPage}>
       <h3 className={s.nfPageName}>{truppHeadName(t)}</h3>
       {crew}
+      <p className={s.nfPageRadio}>{nf.pageRadio}</p>
       <div className={s.nfPageClocks}>
         <span className={s.nfPageSince}>{fmtClock(f.sinceSec)}<small>{nf.pageSince}</small></span>
         {sinceContactSec != null && <span className={s.nfPageContact}>{fmtClock(sinceContactSec)}<small>{nf.pageContact}</small></span>}
