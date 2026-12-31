@@ -183,10 +183,12 @@ function kpRenewTile(event, kind, epoch) {
   const { url } = event.request
   if (kpRenewing.has(url)) return
   kpRenewing.add(url)
-  const renewed = fetch(event.request, { ...KP_TILE_KINDS[kind].fetchOptions, signal: AbortSignal.timeout(KP_RENEW_MS) })
+  const limit = new AbortController() // AbortSignal.timeout is missing on the oldest iPads
+  const timer = setTimeout(() => limit.abort(), KP_RENEW_MS)
+  const renewed = fetch(event.request, { ...KP_TILE_KINDS[kind].fetchOptions, signal: limit.signal })
     .then((response) => kpWriteTile(url, kind, response, epoch))
   // until it is stored: asked again before that, the map still gets the old copy
-  event.waitUntil(renewed.catch(() => {}).finally(() => kpRenewing.delete(url)))
+  event.waitUntil(renewed.catch(() => {}).finally(() => { clearTimeout(timer); kpRenewing.delete(url) }))
 }
 
 async function kpServeTile(event, kind) {

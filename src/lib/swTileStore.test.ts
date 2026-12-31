@@ -149,18 +149,18 @@ describe('sw-tile-store', () => {
 
   it('gives a renewal that hangs up, so a later view asks again', async () => {
     await seedTiles('map', [MAP(1)], () => Date.now() - 31 * 24 * 3600 * 1000)
-    const giveUp = new AbortController()
-    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(giveUp.signal)
+    const timers = vi.spyOn(globalThis, 'setTimeout')
     const w = worker()
     w.fetchMock.mockImplementationOnce((_req, init) => new Promise((_, reject) => {
       init!.signal!.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')))
     }))
     expect(await w.shown(MAP(1))).toBe('t')
-    giveUp.abort()
+    const giveUp = timers.mock.calls.find(([, ms]) => ms === 30_000)![0]
+    timers.mockRestore()
+    giveUp()
     await new Promise((r) => setTimeout(r))
     expect(await w.get(MAP(1))).toBe('t')
     expect(await w.get(MAP(1))).toBe('net-1')
-    limit.mockRestore()
   })
 
   it('asks once also while the new tile is on its way into the store', async () => {
