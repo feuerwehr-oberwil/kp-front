@@ -85,6 +85,26 @@ it('keeps what was framed while a photo was still uploading', async () => {
   vi.unstubAllGlobals()
 })
 
+it('takes one photo at a time, and keeps a refused change for the next visit', async () => {
+  let done = (_: unknown) => {}
+  apiUpload.mockImplementation((p: string) => (p.endsWith('inventory%3Arw') ? Promise.reject(new Error('down')) : new Promise((r) => { done = r })))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  const first = render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'heck.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
+  await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.adm-vp-add')!.disabled).toBe(true))
+  done({})
+  await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.adm-vp-add')!.disabled).toBe(false))
+  await waitFor(async () => expect(await saved()).toHaveLength(1))
+  await waitFor(() => expect(screen.queryByText(C.saving)).toBeNull())
+  first.unmount()
+  apiUpload.mockClear().mockResolvedValue({ current_version: 2 })
+  render(<VehiclePhotosView />)
+  await waitFor(async () => expect((await saved())[0]?.sides).toHaveLength(2))
+  vi.unstubAllGlobals()
+})
+
 it('stores a new picture of a side beside the old one, so that there is a way back', async () => {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
   render(<VehiclePhotosView />)

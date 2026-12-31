@@ -6,7 +6,7 @@ import { fillTemplate, localeDateTime } from '../lib/format'
 import { downloadBlob } from '../lib/download'
 import { Sheet } from '../lib/overlays'
 import { SettingRow, SettingsNote } from './ui'
-import { apiErrorText, describeRejectedFields, rejectedFieldLabel } from './apiErrors'
+import { apiErrorText, landedConfig, describeRejectedFields, rejectedFieldLabel } from './apiErrors'
 
 // Config backup (Batch A · A1): export the current config to a JSON file, import one back,
 // and show who last changed it & when. `integrations` is env-derived/read-only so it's
@@ -134,12 +134,13 @@ export function ConfigBackup({ config, onImported }: {
   }
 
   /** Step 2 — the operator confirmed the replace. */
-  const runImport = async ({ payload }: Pending) => {
+  const runImport = async ({ payload, empties }: Pending) => {
     setPending(null)
     setState({ kind: 'busy' })
     // One-click rollback: save the pre-import config before replacing it (3am tenet —
     // nothing that can't be undone). Best-effort; a failed download must not block import.
     try { exportConfig('kp-front-config-vorher.json') } catch { /* rollback file is a safety net */ }
+    let before: string | null | undefined
     try {
       // ⚠️ The version is read FRESH here, not taken from this page's draft. Importing a backup
       // IS «replace the whole document with this file» — the user picked it, confirmed it, and
@@ -149,14 +150,23 @@ export function ConfigBackup({ config, onImported }: {
       // tab that does the damage is always an old one. Re-reading immediately before the write
       // keeps the import deliberate without letting an hour-old page overwrite silently.
       const current = await apiGet<DeploymentConfig>('/api/config')
+      before = current.version ?? null
       const saved = await apiPut<DeploymentConfig>(
-        '/api/config', payload,
+        // the sheet named what this file empties, and that was the question the server would ask
+        empties.length ? '/api/config?force=true' : '/api/config', payload,
         current.version ? { 'If-Match': current.version } : undefined,
       )
       onImported(saved && typeof saved === 'object' ? saved : (payload as DeploymentConfig))
       setState({ kind: 'ok', message: C.imported })
       refreshMeta()
     } catch (e: unknown) {
+      const landed = before === undefined ? null : await landedConfig(e, before)
+      if (landed) {
+        onImported(landed)
+        setState({ kind: 'ok', message: C.importedUnheard })
+        refreshMeta()
+        return
+      }
       // ⚠️ A 422 carries the exact answer — which field, which entry, what was found — and it
       // used to be dropped for «Konfiguration ungültig (422) – Datei passt nicht zum Schema»,
       // which is a restatement of «it did not work». Say what the server said, in German.

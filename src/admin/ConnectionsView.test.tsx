@@ -50,6 +50,15 @@ describe('one row per job', () => {
     expect(screen.getByText(`${window.location.origin}/api/alarms`)).toBeTruthy()
   })
 
+  it('a state that could not be read is not «verbunden»', async () => {
+    await open(['divera_access_key'])
+    cleanup()
+    const read = apiGet.getMockImplementation()!
+    apiGet.mockImplementation((p: string) => p === '/api/system' ? Promise.reject(new Error('down')) : read(p))
+    await act(async () => { render(<ConnectionsView onNavigate={vi.fn()} />) })
+    expect(within(row(C.alarms.title)).getByText(C.unread)).toBeTruthy()
+  })
+
   it('opens the job a link names', async () => {
     await open([], [], '#ortung')
     expect(screen.getByLabelText('traccar_url')).toBeTruthy()

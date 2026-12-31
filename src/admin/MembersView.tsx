@@ -9,7 +9,7 @@ import { SearchField } from '../components/SearchField'
 import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { ActionMenu, Card, ColorField, ConfirmPrompt, EmptyState, Field, StatusBadge, fmtDate } from './ui'
+import { ActionMenu, Card, ColorField, ConfirmPrompt, EmptyState, NotLoaded, Field, StatusBadge, fmtDate } from './ui'
 import { useCellLabels } from './useCellLabels'
 import { RoleChoice, type MemberRole } from './RoleChoice'
 import { PinSheet } from './PinSheet'
@@ -328,7 +328,7 @@ export function MembersView() {
       const data = await apiGet<AdminUser[]>('/api/auth/users')
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState({ kind: 'error', detail: apiErrorText(e) })
+      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error', detail: apiErrorText(e) })
     }
   }, [])
 
@@ -405,7 +405,7 @@ export function MembersView() {
           <SearchField className="adm-person-search" value={query} onChange={setQuery} placeholder={C.search} aria-label={C.search} />
         </div>
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-        {state.kind === 'error' && <EmptyState tone="err" message={state.detail} />}
+        {state.kind === 'error' && <NotLoaded failed message={state.detail} onRetry={load} />}
         {/* No button of its own: «Mitglied hinzufügen» is in the card header two lines above,
             and the same action twice in one card is what makes the page look improvised. */}
         {state.kind === 'ok' && state.data.length === 0 && (

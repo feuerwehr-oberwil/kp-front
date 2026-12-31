@@ -1,5 +1,6 @@
+import { Button } from './Button'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { toast } from '../lib/ui'
@@ -21,14 +22,11 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<PersonnelSyncResult | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    personnelSyncPreview()
-      .then((p) => { if (alive) setPreview(p) })
-      .catch((e: unknown) => { if (alive) setError(e instanceof Error ? e.message : ps.unknownError) })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [])
+  const read = useCallback(() => personnelSyncPreview()
+    .then(setPreview, (e: unknown) => setError(e instanceof Error ? e.message : ps.unknownError))
+    .finally(() => setLoading(false)), [ps])
+  useEffect(() => { void read() }, [read])
+  const again = () => { setError(null); setLoading(true); void read() }
 
   // the inline line is for the PREVIEW that did not load; a sync that fails is said by a toast and
   // leaves the sheet as it stood, so «Synchronisieren» is right there again (duck sweep FEEDBACK.12)
@@ -59,7 +57,10 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
       {loading ? (
         <p className="ip-note"><LoadingStatus>{fillTemplate(ps.querying, { provider })}</LoadingStatus></p>
       ) : error && !result ? (
-        <p className="ip-note"><Icon id="warn" /> {error}</p>
+        <>
+          <p className="ip-note"><Icon id="warn" /> {error}</p>
+          <div className="ip-actions"><Button icon={<Icon id="rotate" />} onClick={again}>{appConfig.copy.capture.retry}</Button></div>
+        </>
       ) : result ? (
         <>
           <p className="ip-note"><Icon id="check" /> {ps.done}</p>

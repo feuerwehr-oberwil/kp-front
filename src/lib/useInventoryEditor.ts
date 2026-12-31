@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { clearDraft, keepDraft, readDraft } from './draftKeep'
 import type { VehicleInventory } from './inventory'
+import { useLatest } from './useLatest'
 
 /** Where the lists live (admin/stationDataApi): read them all, store one, erase one with its photos. */
 interface Doors {
   read: () => Promise<VehicleInventory[]>
   store: (list: VehicleInventory) => Promise<unknown>
   erase: (id: string) => Promise<unknown>
+  /** a save failed after the page was left: its error line is gone. The change waits for the next visit. */
+  onLeftUnsaved: (error: unknown) => void
 }
+
+/** the changes that did not reach the server, for the next visit of the page */
+const UNSAVED = 'vehicle-inventory-unsaved'
 
 /** vehicles, each with the list it gets – none: it goes */
 type Step = [id: string, list: VehicleInventory | undefined][]
@@ -18,7 +25,7 @@ type Step = [id: string, list: VehicleInventory | undefined][]
  * screen, is offered again (`send`) and goes along with the next change. `undo` walks back through
  * this visit's changes; only `remove` has no way back.
  */
-export function useInventoryEditor({ read, store, erase }: Doors) {
+export function useInventoryEditor({ read, store, erase, onLeftUnsaved }: Doors) {
   const [load, setLoad] = useState<'loading' | 'error' | 'ok'>('loading')
   const [lists, setLists] = useState<VehicleInventory[]>([])
   const [save, setSave] = useState<'saved' | 'saving' | { failed: unknown }>('saved')
@@ -31,10 +38,6 @@ export function useInventoryEditor({ read, store, erase }: Doors) {
   const unsaved = useRef(new Set<string>())
   const queue = useRef(Promise.resolve())
 
-  useEffect(() => {
-    read().then((now) => { latest.current = now; setLists(now); setLoad('ok') }, () => setLoad('error'))
-  }, [read])
-
   const send = () => {
     setSave('saving')
     queue.current = queue.current.then(async () => {
@@ -43,7 +46,11 @@ export function useInventoryEditor({ read, store, erase }: Doors) {
         unsaved.current.delete(id)
         try { await (list ? store(list) : erase(id)) } catch (e) { unsaved.current.add(id); throw e }
       }
-    }).then(() => setSave(unsaved.current.size ? 'saving' : 'saved'), (failed: unknown) => setSave({ failed }))
+    }).then(() => { clearDraft(UNSAVED); setSave(unsaved.current.size ? 'saving' : 'saved') }, (failed: unknown) => {
+      keepDraft<Step>(UNSAVED, [...unsaved.current].map((id) => [id, latest.current.find((v) => v.id === id)]))
+      if (left.current) onLeftUnsaved(failed)
+      setSave({ failed })
+    })
   }
   const put = (step: Step) => {
     const now = new Map(latest.current.map((v) => [v.id, v]))
@@ -56,6 +63,20 @@ export function useInventoryEditor({ read, store, erase }: Doors) {
     setLists(latest.current)
     send()
   }
+  const left = useRef(false)
+  useEffect(() => { left.current = false; return () => { left.current = true } }, [])
+  const putNow = useLatest(put)
+  const reload = useCallback(async () => {
+    setLoad('loading')
+    try {
+      latest.current = await read()
+      setLists(latest.current)
+      setLoad('ok')
+      const kept = readDraft<Step>(UNSAVED, [])
+      if (kept.length) putNow.current(kept)
+    } catch { setLoad('error') }
+  }, [read, putNow])
+  useEffect(() => { void reload() }, [reload])
   /** Put these lists in the place of the ones with their ids, new ones beside them – one step back. */
   const take = (next: VehicleInventory[]) => {
     const before: Step = next.map(({ id }) => [id, latest.current.find((v) => v.id === id)])
@@ -79,5 +100,5 @@ export function useInventoryEditor({ read, store, erase }: Doors) {
     put([[id, undefined]])
   }
 
-  return { load, lists, save, change, take, send, undo, canUndo: history.length > 0, remove }
+  return { load, reload, lists, save, change, take, send, undo, canUndo: history.length > 0, remove }
 }

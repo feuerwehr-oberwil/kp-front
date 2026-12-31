@@ -1,4 +1,5 @@
-import { ApiError } from '../lib/api'
+import { ApiError, apiGet } from '../lib/api'
+import type { DeploymentConfig } from '../lib/deploymentConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
@@ -184,4 +185,13 @@ export function describeApiError(
 export function apiErrorText(e: unknown, fallback?: string, labels?: Readonly<Record<string, string>>): string {
   const { message, hint } = describeApiError(e, fallback, labels)
   return hint ? `${message} ${hint}` : message
+}
+
+/** An import of the config document failed with `e`. When its answer got lost, and the server holds
+ *  another version than `before` now, the import landed: answers the document it wrote, for the
+ *  shared editor – which would else write the old one back over it. Null: it did not land. */
+export async function landedConfig(e: unknown, before: string | null): Promise<DeploymentConfig | null> {
+  if (!(e instanceof ApiError) || e.status !== 0) return null
+  const now = await apiGet<DeploymentConfig>('/api/config').catch(() => null)
+  return now && !now.partial && (now.version ?? null) !== before ? now : null
 }

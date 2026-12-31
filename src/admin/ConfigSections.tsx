@@ -10,7 +10,7 @@ import { ALARM_BAR_STATION_MIN, NUMBER_GUARDS, TEXT_MAX_LENGTH, type NumberField
 // No `Field` any more: every setting on these pages is a row of the settings table now, and
 // the list editors' records are a divider plus their fields as rows of the same grid.
 import {
-  ColorField, Card, ConfirmButton, InlineRecord, InlineRecords, NameCombo, Offer, RecordRows, RecordTable, Select, SettingRow,
+  ColorField, Card, ConfirmButton, InlineRecord, InlineRecords, NameCombo, NotLoaded, Offer, RecordRows, RecordTable, Select, SettingRow,
   SettingsGroup, SettingsNote, SettingsSheet, fmtDate, standardNote,
 } from './ui'
 import { AVAILABLE_LOCALES } from '../config/copy'
@@ -870,17 +870,18 @@ export function LayersSection() {
   const C = appConfig.copy.admin.layers
   // The loaded reference datasets (geo:*) give each configured layer a load-status, back the
   // «Datei ersetzen» control below AND are listed in full at the bottom (the merged Geodaten
-  // view). Optional fetch — silent on failure, the status is a nicety. `nonce` also remounts
+  // view). Null until read, 'failed' without an answer: then no layer is said to have lost its
+  // file. `nonce` also remounts
   // GeodataView, whose own fetch happens on mount: after a replace the dataset's VERSION is the
   // thing that changed, and a page still showing v1 is the one place this would be doubted.
-  const [datasets, setDatasets] = useState<ReferenceDataset[]>([])
+  const [datasets, setDatasets] = useState<ReferenceDataset[] | 'failed' | null>(null)
   // One counter drives both: it re-runs the fetch below AND remounts GeodataView, whose own
   // fetch happens on mount.
   const [nonce, setNonce] = useState(0)
   const reloadDatasets = useCallback(() => setNonce((n) => n + 1), [])
   useEffect(() => {
     let alive = true
-    void listReference().then((rows) => { if (alive) setDatasets(rows) }).catch(() => { /* status is a nicety */ })
+    void listReference().then((rows) => { if (alive) setDatasets(rows) }).catch(() => { if (alive) setDatasets('failed') })
     return () => { alive = false }
   }, [nonce])
 
@@ -1138,7 +1139,7 @@ function ReferenceRasterEditor({ all, write }: {
 function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
   all: DeploymentReferenceLayer[]
   write: (next: LayerUpdate) => void
-  datasets: ReferenceDataset[]
+  datasets: ReferenceDataset[] | 'failed' | null
   onUploaded: () => void
 }) {
   const C = appConfig.copy.admin.layers
@@ -1225,7 +1226,7 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
   const idTaken = all.some((l) => l.id?.trim().toLowerCase() === effectiveId)
   /** A dataset already in the store under this id, with no layer pointing at it: uploading
    *  REPLACES it, which is worth saying out loud before it happens. */
-  const datasetTaken = !idTaken && datasets.some((d) => d.id === `geo:${effectiveId}`)
+  const datasetTaken = !idTaken && Array.isArray(datasets) && datasets.some((d) => d.id === `geo:${effectiveId}`)
   const ready = !!file && !!label.trim() && !!effectiveId && !idTaken
 
   const commit = async () => {
@@ -1279,18 +1280,19 @@ function ReferenceGeojsonEditor({ all, write, datasets, onUploaded }: {
 
   return (
     <>
+      {datasets === 'failed' && geoIdx.length > 0 && <NotLoaded failed message={C.geojsonUnread} onRetry={async () => onUploaded()} />}
       {geoIdx.length === 0 && <p className="adm-hint">{C.geojsonEmpty}</p>}
       {geoIdx.map(([row, i]) => {
         const warn = problem(row, i)
         const datasetId = geoDatasetId(row.geojson)
-        const ds = datasetId ? datasets.find((d) => d.id === datasetId) : undefined
+        const ds = datasetId && Array.isArray(datasets) ? datasets.find((d) => d.id === datasetId) : undefined
         const facts = ds
           ? [
               fillTemplate(C.geojsonVersion, { v: ds.current_version }),
               ds.feature_count != null ? fillTemplate(C.features, { n: ds.feature_count }) : null,
               fillTemplate(C.updated, { date: fmtDate(ds.updated_at) }),
             ].filter(Boolean).join(' · ')
-          : datasetId ? C.geojsonDatasetMissing : String(row.geojson ?? '')
+          : datasetId ? (Array.isArray(datasets) ? C.geojsonDatasetMissing : datasets === 'failed' ? C.geojsonDatasetUnread : '') : String(row.geojson ?? '')
         const msg = rowMsg?.i === i ? rowMsg : null
         return (
           // ⚠️ The facts (Version · Features · Aktualisiert) live in the HEAD, not in the Datei

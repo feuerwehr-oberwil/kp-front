@@ -10,7 +10,7 @@ import { Icon } from '../lib/icons'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
 import { areaTone } from './connectorHealth'
-import { Card, EmptyState, ProgressBar, ResultChip, StatusBadge, fmtDateTime } from './ui'
+import { Card, NotLoaded, ProgressBar, ResultChip, StatusBadge, fmtDateTime } from './ui'
 import { useCellLabels } from './useCellLabels'
 
 export interface SharePointArea {
@@ -177,7 +177,7 @@ export function SharePointCard({
     }
   }
 
-  if (failed) return <Card title={C.sharepoint} tip={C.sharepointTip}><EmptyState tone="err" message={C.error} /></Card>
+  if (failed) return <Card title={C.sharepoint} tip={C.sharepointTip}><NotLoaded failed message={C.error} onRetry={onReload} /></Card>
   if (status === null) return null
 
   const days = status.secretExpiresInDays

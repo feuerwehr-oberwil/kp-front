@@ -8820,9 +8820,12 @@ export interface components {
         /**
          * PersonnelCreate
          * @description Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
-         *     name is enough.
+         *     name is enough. ``id``: chosen by the client, so that a request sent again after a lost
+         *     answer finds the person it made.
          */
         PersonnelCreate: {
+            /** Id */
+            id?: string | null;
             /** Display Name */
             display_name: string;
             /** Divera Id */

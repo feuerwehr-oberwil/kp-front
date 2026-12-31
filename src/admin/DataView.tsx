@@ -18,7 +18,7 @@ import type { VehiclePosition } from '../types'
 import { providerLabel } from '../lib/deploymentConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
-import { Card, StatusBadge, Table, EmptyState, ResultChip, fmtDate, fmtRelTime } from './ui'
+import { Card, StatusBadge, Table, EmptyState, NotLoaded, ResultChip, fmtDate, fmtRelTime } from './ui'
 import { apiErrorText } from './apiErrors'
 
 // The three read-only "Daten" pages — Integrationen, Objekte & Pläne, Geodaten. Each is
@@ -532,7 +532,7 @@ export function ObjectsView({ title }: {
       >
         {state.kind === 'loading' && <EmptyState loading message={C.objectsLoading} />}
         {state.kind === 'unconfigured' && <EmptyState message={C.objectsUnavailable} />}
-        {state.kind === 'error' && <EmptyState tone="err" message={C.objectsError} />}
+        {state.kind === 'error' && <NotLoaded failed message={C.objectsError} onRetry={load} />}
         {state.kind === 'ok' && state.data.length === 0 && (
           <EmptyState
             message={C.objectsNone}
@@ -619,6 +619,7 @@ export function GeodataView({ title }: {
   const [state, setState] = useState<Async<ReferenceDataset[]>>({ kind: 'loading' })
   const C = appConfig.copy.admin.data
 
+  const [asks, setAsks] = useState(0)
   useEffect(() => {
     let alive = true
     void (async () => {
@@ -633,14 +634,14 @@ export function GeodataView({ title }: {
       }
     })()
     return () => { alive = false }
-  }, [])
+  }, [asks])
 
   return (
     <div className="adm-editor">
       <Card title={title}>
         {state.kind === 'loading' && <EmptyState loading message={C.geodataLoading} />}
         {state.kind === 'unconfigured' && <EmptyState message={C.geodataUnavailable} />}
-        {state.kind === 'error' && <EmptyState tone="err" message={C.geodataError} />}
+        {state.kind === 'error' && <NotLoaded failed message={C.geodataError} onRetry={async () => { setState({ kind: 'loading' }); setAsks((n) => n + 1) }} />}
         {state.kind === 'ok' && state.data.length === 0 && (
           <EmptyState
             message={C.geodataNone}

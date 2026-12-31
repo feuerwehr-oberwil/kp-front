@@ -2,6 +2,7 @@ import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { caretToEnd } from '../lib/ui'
 import { apiGet } from '../lib/api'
+import { newId } from '../lib/ids'
 import { apiErrorText } from './apiErrors'
 import { downloadBlob } from '../lib/download'
 import { PersonnelSyncDialog } from '../components/PersonnelSyncDialog'
@@ -27,10 +28,11 @@ import { activeRanks, rankAbbr, rankDisplay, rankLabel } from '../lib/rank'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
+import { useReadOnMount } from '../lib/firstReads'
 import type { TagFormat } from './tagPrint'
 import { tagsCsv } from '../lib/tagCode'
 import {
-  ActionMenu, Card, EmptyState, Field, Select, SettingRow, SettingsSheet, standardNote, StatusBadge,
+  ActionMenu, Card, EmptyState, Field, NotLoaded, Select, SettingRow, SettingsSheet, standardNote, StatusBadge,
   type SelectOption,
 } from './ui'
 import { useCellLabels } from './useCellLabels'
@@ -86,6 +88,8 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
   // ⚠️ The person exists on the server as soon as the POST returns, even when the Status step
   // after it fails — pressing «Erstellen» again has to finish that person, not add a second one.
   const createdId = useRef<string | null>(null)
+  /** …and also when its answer got lost: the server knows the same person again by it */
+  const [newPersonId] = useState(() => newId('person'))
 
   const C = appConfig.copy.admin.roster
   const Cc = appConfig.copy.admin.common2
@@ -98,7 +102,7 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
     setErr(null)
     try {
       if (!createdId.current) {
-        const person = await createPerson({ display_name: displayName.trim(), rank: rank || null })
+        const person = await createPerson({ id: newPersonId, display_name: displayName.trim(), rank: rank || null })
         createdId.current = person.id
       }
       // A second write, because the create body carries no Status: the server always creates an
@@ -753,7 +757,7 @@ export function RosterView() {
   // pushing the list down; the read below only corrects it. What writes waits for that read:
   // the CSV import is only offered once `providerRead`.
   const [personnelProvider, setPersonnelProvider] = useState(() => configuredProvider(getDeploymentConfig().integrations))
-  const [providerRead, setProviderRead] = useState(false)
+  const [providerRead, setProviderRead] = useState<boolean | 'failed'>(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
@@ -764,7 +768,7 @@ export function RosterView() {
       const data = await listRoster(showInactive)
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState({ kind: 'error', detail: apiErrorText(e) })
+      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error', detail: apiErrorText(e) })
     }
   }, [showInactive])
 
@@ -772,19 +776,11 @@ export function RosterView() {
 
   // Provider capability gates synchronization and CSV import. Manual entry remains available
   // for temporary/external personnel who are not managed by the configured source.
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      try {
-        const cfg = await apiGet<Pick<DeploymentConfig, 'integrations'>>('/api/config')
-        if (alive) setPersonnelProvider(configuredProvider(cfg.integrations) ?? null)
-      } catch {
-        if (alive) setPersonnelProvider(null)
-      }
-      if (alive) setProviderRead(true)
-    })()
-    return () => { alive = false }
-  }, [])
+  const readProvider = useCallback(() => apiGet<Pick<DeploymentConfig, 'integrations'>>('/api/config').then((cfg) => {
+    setPersonnelProvider(configuredProvider(cfg.integrations) ?? null)
+    setProviderRead(true)
+  }, () => setProviderRead('failed')), [])
+  useReadOnMount(readProvider)
 
   const mutate = async (id: string, fn: () => Promise<unknown>) => {
     setBusyId(id)
@@ -818,7 +814,8 @@ export function RosterView() {
       {/* What the SOURCE of this roster is — the one thing here that is not a card: either the
           provider's sync, or the sentence saying there is no provider (and the CSV card below is
           then the way in). Nothing renders while capability discovery is still out. */}
-      {personnelProvider !== undefined && (
+      {providerRead === 'failed' && !personnelProvider ? <NotLoaded failed message={C.providerUnread} onRetry={readProvider} />
+        : personnelProvider !== undefined && (
         <div className="adm-toolbar">
           {personnelProvider === null
             ? <span className="adm-int-stat adm-int-muted">{C.providerNotConfigured}</span>
@@ -868,7 +865,7 @@ export function RosterView() {
             <SearchField className="adm-person-search" value={query} onChange={setQuery} placeholder={C.search} aria-label={C.search} />
           </div>
           {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-          {state.kind === 'error' && <EmptyState tone="err" message={state.detail} />}
+          {state.kind === 'error' && <NotLoaded failed message={state.detail} onRetry={load} />}
           {/* «Einrichtung» sends a fresh station straight here for «Personal erfassen», and the
               answer for a whole Wehr is the Arbeitsmappe — which is named nowhere on this page.
               No button of its own: «Person hinzufügen» is in the card header two lines above,
@@ -956,7 +953,7 @@ export function RosterView() {
         <summary>{C.settingsAndImport}</summary>
         <NameOrderCard />
         <AutoSyncCard provider={personnelProvider} />
-        {providerRead && personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
+        {providerRead === true && personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
       </details>
 
       {syncOpen && (

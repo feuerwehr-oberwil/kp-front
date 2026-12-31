@@ -2,6 +2,7 @@
 // once, when it is made; after that the list says who used it last, and can revoke it.
 
 import { useCallback, useState } from 'react'
+import { ShellLoader } from '../components/ShellLoader'
 import { apiDelete, apiGet, apiPost } from '../lib/api'
 import type { components } from '../lib/api/schema'
 import { useReadOnMount } from '../lib/firstReads'
@@ -24,10 +25,14 @@ export function AgentKeys() {
   const load = useCallback(() => apiGet<AgentKey[]>('/api/admin/agent-keys').then(setKeys, () => setKeys('failed')), [])
   useReadOnMount(load)
 
+  const [busy, setBusy] = useState(false)
   const run = async (act: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
     setError(null)
     try { await act() } catch (e) { setError(apiErrorText(e, C.failed, { name: C.name })) }
     await load()
+    setBusy(false)
   }
   const create = () => run(async () => {
     setCreated((await apiPost<components['schemas']['AgentKeyCreated']>('/api/admin/agent-keys', { name: name.trim(), scope })).key)
@@ -44,7 +49,7 @@ export function AgentKeys() {
               {k.scope === 'change' ? C.scopeChange : C.scopeRead} · {k.last_used_at ? fillTemplate(C.lastUsed, { at: fmtDateTime(k.last_used_at) }) : C.neverUsed}
             </p>
           </div>
-          <ConfirmButton label={C.revoke} question={fillTemplate(C.revokeAsk, { name: k.name })} danger
+          <ConfirmButton label={C.revoke} question={fillTemplate(C.revokeAsk, { name: k.name })} danger disabled={busy}
             onConfirm={() => void run(() => apiDelete(`/api/admin/agent-keys/${k.id}`))} />
         </div>
       ))}
@@ -60,7 +65,7 @@ export function AgentKeys() {
           onChange={(e) => setName(e.target.value)} />
         <Select value={scope} onChange={setScope} ariaLabel={C.scope}
           options={[{ value: 'read', label: C.scopeRead }, { value: 'change', label: C.scopeChange }]} />
-        <button type="submit" className="btn adm-int-btn" disabled={!name.trim()}>{C.create}</button>
+        <button type="submit" className="btn adm-int-btn" disabled={busy || !name.trim()} aria-busy={busy || undefined}>{busy && <ShellLoader />}{C.create}</button>
       </div>
       {error && <p className="adm-hint" role="alert">{error}</p>}
     </Card>

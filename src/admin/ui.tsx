@@ -686,7 +686,8 @@ export function Table({ columns, className, children }: { columns: Column[]; cla
 
 /** Transient async-result chip (the "OK" / "Fehler" / "geleert" pills). Announces itself
  *  to screen readers via `role="status"` (the bare spans before were silent), and—when
- *  `onExpire` is given—auto-clears after `clearAfterMs` so a stale result can't linger.
+ *  `onExpire` is given—auto-clears after `clearAfterMs` so a stale result can't linger. A failure
+ *  (`err`) stays until the next result: somebody who looked away has to find it.
  *  Parents that want the auto-clear must remount per result (pass a changing `key`), since
  *  the timer is armed on mount. */
 export function ResultChip({ tone, children, onExpire, clearAfterMs = 6000 }: {
@@ -696,10 +697,10 @@ export function ResultChip({ tone, children, onExpire, clearAfterMs = 6000 }: {
   clearAfterMs?: number
 }) {
   useEffect(() => {
-    if (!onExpire) return
+    if (!onExpire || tone === 'err') return
     const t = window.setTimeout(onExpire, clearAfterMs)
     return () => window.clearTimeout(t)
-  }, [onExpire, clearAfterMs])
+  }, [onExpire, clearAfterMs, tone])
   return (
     <span className={`adm-test-chip ${tone}`} role="status" aria-live="polite">{children}</span>
   )

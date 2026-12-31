@@ -9,7 +9,7 @@ import genericAction from '../data/checklists/generic-action.json'
 import genericReference from '../data/checklists/generic-reference.json'
 import genericManual from '../data/checklists/generic-manual.json'
 import type { ReferenceDataset } from '../lib/incidents'
-import { ActionMenu, Card, EmptyState, Field, Table, fmtDate } from './ui'
+import { ActionMenu, Card, EmptyState, NotLoaded, Field, Table, fmtDate } from './ui'
 import { PlanSourceBadge } from './ObjectSheet'
 import {
   checklistSlug,
@@ -112,7 +112,7 @@ export function ChecklistsView() {
     try {
       setState({ kind: 'ok', data: await listReferenceDatasets() })
     } catch {
-      setState({ kind: 'error' })
+      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error' })
     }
   }, [])
 
@@ -178,7 +178,7 @@ export function ChecklistsView() {
       >
         {flash && <p className="adm-save-ok">{flash}</p>}
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-        {state.kind === 'error' && <EmptyState tone="err" message={C.loadError} />}
+        {state.kind === 'error' && <NotLoaded failed message={C.loadError} onRetry={reload} />}
         {state.kind === 'ok' && rows.length === 0 && <EmptyState message={C.none} hint={C.noneHint} />}
         {/* Typ und Quelle mirror the Geodaten table (DataView · GeodataView), down to the
             column names — the same two facts, asked of the same registry. */}
@@ -342,13 +342,13 @@ function UploadSheet({ existing, onClose, onDone }: {
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose() }}
       fit
       title={C.uploadTitle}
       sheetClassName="adm-ck-sheet"
       footer={
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" disabled={busy} onClick={onClose}>{Cc.cancel}</button>
           <button type="button" className="ip-btn primary" disabled={!parsed || !orderOk || busy} onClick={() => void submit()}>
             {busy && <ShellLoader />}{busy ? C.uploadingLabel : C.uploadConfirm}
           </button>
@@ -460,13 +460,13 @@ function AssetSheet({ row, onClose, onDone }: {
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose() }}
       fit
       title={fillTemplate(C.assetTitle, { title: row.dataset.title ?? row.slug })}
       sheetClassName="adm-ck-sheet"
       footer={
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" disabled={busy} onClick={onClose}>{Cc.cancel}</button>
           <button type="button" className="ip-btn primary" disabled={!file || !pageOk || busy} onClick={() => void submit()}>
             {busy && <ShellLoader />}{busy ? C.uploadingLabel : C.uploadConfirm}
           </button>
@@ -558,13 +558,13 @@ function DeleteSheet({ row, onClose, onDone }: {
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose() }}
       fit
       title={C.deleteTitle}
       sheetClassName="adm-ck-sheet"
       footer={
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" disabled={busy} onClick={onClose}>{Cc.cancel}</button>
           <button type="button" className="ip-btn ip-btn-danger" disabled={busy} onClick={() => void submit()}>
             {busy && <ShellLoader />}{busy ? C.deleting : C.delete}
           </button>

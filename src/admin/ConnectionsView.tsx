@@ -71,7 +71,7 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
   const C = appConfig.copy.admin.jobs
   const { draft, set } = useConfig()
   const [creds, setCreds] = useState<CredentialState[] | 'failed' | null>(null)
-  const [connectors, setConnectors] = useState<SystemConnector[]>([])
+  const [connectors, setConnectors] = useState<SystemConnector[] | 'failed'>([])
   const [now, setNow] = useState(() => Date.now())
   const [sharePoint, setSharePoint] = useState<SharePointStatus | null>(null)
   const [sharePointFailed, setSharePointFailed] = useState(false)
@@ -82,8 +82,8 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
     (s) => { setSharePoint(s); setSharePointFailed(false) }, () => setSharePointFailed(true)), [])
   const load = useCallback(() => Promise.all([
     apiGet<CredentialState[]>('/api/integrations/credentials').then(setCreds, () => setCreds('failed')),
-    // the page stands without them: a row then says «verbunden» and not since when
-    apiGet<SystemResponse>('/api/system').then((s) => { setConnectors(s.connectors ?? []); setNow(Date.now()) }, () => undefined),
+    // the page stands without them: a row then says that its state is not known
+    apiGet<SystemResponse>('/api/system').then((s) => { setConnectors(s.connectors ?? []); setNow(Date.now()) }, () => setConnectors('failed')),
     loadSharePoint(),
   ]).then(() => undefined), [loadSharePoint])
   useReadOnMount(load)
@@ -94,7 +94,9 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
 
   const has = (name: string) => creds.some((c) => c.name === name && c.configured)
   const rows = (...names: string[]) => <CredentialRows creds={creds} names={names} onChanged={() => void load()} />
+  const unread = { tone: 'off', state: C.unread, detail: '' } as const
   const health = (id: string): Pick<Job, 'tone' | 'state' | 'detail'> => {
+    if (connectors === 'failed') return unread
     const conn = connectors.find((c) => c.id === id)
     if (!conn) return { tone: 'ok', state: C.connected, detail: '' }
     const { tone, state } = connectorHealth(conn, now)
@@ -124,7 +126,8 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
   const states = [...areas.values()]
   const failing = states.find((a) => areaTone(a.status) === 'err') ?? states.find((a) => areaTone(a.status) === 'warn')
   const expired = (sharePoint?.secretExpiresInDays ?? 0) < 0
-  const plans = pulled.length === 0 || !sharePoint?.credentials
+  const plans = pulled.length > 0 && sharePointFailed ? { ...unread, source: 'SharePoint' }
+    : pulled.length === 0 || !sharePoint?.credentials
     ? { ...off, detail: C.plans.none, source: C.plans.byHand }
     : {
       source: 'SharePoint',
@@ -171,7 +174,7 @@ function Connections({ onNavigate }: { onNavigate: (id: string) => void }) {
             {rows('sharepoint_tenant_id', 'sharepoint_client_id', 'sharepoint_client_secret', 'sharepoint_secret_expires')}
           </SettingsSheet>
           <SharePointFolders sources={pulled} onChange={(next) => set(['sharepoint', 'sources'], next)} />
-          {sharePoint?.credentials && <SharePointCard status={sharePoint} failed={sharePointFailed} onReload={loadSharePoint} />}
+          {(sharePoint?.credentials || sharePointFailed) && <SharePointCard status={sharePoint} failed={sharePointFailed} onReload={loadSharePoint} />}
         </>
       ),
     },

@@ -1,14 +1,13 @@
 import { LoadingStatus } from '../components/ShellLoader'
 import { useRef, useState } from 'react'
-import { apiGet, apiUpload, ApiError } from '../lib/api'
+import { apiGet, apiRequestRaw, apiUpload, ApiError, UPLOAD_REQUEST_TIMEOUT_MS } from '../lib/api'
 import { downloadBlob } from '../lib/download'
-import { linkSessionHeaders } from '../lib/linkMode'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { useConfig } from './ConfigContext'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
 import { Card, Table } from './ui'
-import { apiErrorText } from './apiErrors'
+import { apiErrorText, landedConfig } from './apiErrors'
 
 // Verwaltung › Daten › Arbeitsmappe. Download the station's list-shaped data as one .xlsx,
 // edit it in Excel/Numbers/LibreOffice, upload it back.
@@ -69,10 +68,7 @@ type State =
  *  and so does the session-mode header every /api call owes (api · rawFetch) — /admin is the
  *  ordinary app and must never be answered as some link cookie's viewer. */
 async function downloadWorkbook(): Promise<void> {
-  const res = await fetch('/api/station-workbook/export', {
-    credentials: 'include',
-    headers: linkSessionHeaders(),
-  })
+  const res = await apiRequestRaw('/api/station-workbook/export', {}, UPLOAD_REQUEST_TIMEOUT_MS)
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
   const today = new Date().toISOString().slice(0, 10)
   void downloadBlob(await res.blob(), `stationsdaten-${today}.xlsx`)
@@ -140,10 +136,13 @@ export function StationWorkbookView() {
     form.append('file', file)
     form.append('digest', preview.digest)
     let result: ImportResult
+    const before = await apiGet<DeploymentConfig>('/api/config').then((c) => c.version ?? null, () => undefined)
     try {
       result = await apiUpload<ImportResult>('/api/station-workbook/import', form)
     } catch (e) {
-      setState({ kind: 'error', message: apiErrorText(e, C.importFailed) })
+      const landed = before === undefined ? null : await landedConfig(e, before)
+      if (landed) applyServerConfig(landed)
+      setState({ kind: 'error', message: landed ? C.importedUnheard : apiErrorText(e, C.importFailed) })
       return
     }
     try {

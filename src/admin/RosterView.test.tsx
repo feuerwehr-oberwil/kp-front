@@ -337,7 +337,7 @@ describe('Grad und Status — erfassen und bearbeiten', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.create }))
 
     await waitFor(() => expect(createPerson).toHaveBeenCalled())
-    expect(createPerson.mock.calls[0][0]).toEqual({ display_name: 'Berger Luca', rank: 'zgf' })
+    expect(createPerson.mock.calls[0][0]).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: 'Berger Luca', rank: 'zgf' })
     // ⚠️ Der Status braucht den zweiten Schreibvorgang: PersonnelCreate kennt kein is_active,
     // der Server legt IMMER aktiv an (backend/app/api/personnel.py · create_person).
     await waitFor(() => expect(updatePerson).toHaveBeenCalledWith('p1', { is_active: false }))

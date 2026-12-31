@@ -152,7 +152,11 @@ async def create_person(
     db: AsyncSession = Depends(get_db),
 ):
     """Manually add a crew member (hand entry; ``divera_id`` normally null)."""
+    if body.id is not None and (made := await db.get(Personnel, body.id)) is not None:
+        return made
     person = Personnel(display_name=body.display_name.strip(), rank=body.rank, is_active=True)
+    if body.id is not None:
+        person.id = body.id
     db.add(person)
     await db.flush()
     if body.divera_id is not None:

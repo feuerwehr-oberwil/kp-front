@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
 import { loadAdminCopy } from '../config/copy/admin'
@@ -81,4 +81,11 @@ describe('AdminApp and an «Abmelden» in another tab', () => {
     expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
     other.close()
   })
+})
+
+it('a server that does not answer is not «entsperren»: it is asked again', async () => {
+  vi.mocked(getAdminSession).mockReset().mockRejectedValueOnce(new TypeError('no network')).mockResolvedValue({ configured: true, authenticated: true })
+  render(<AdminApp />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }))
+  expect(await screen.findByText('Verwaltung offen')).toBeTruthy()
 })
