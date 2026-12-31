@@ -200,7 +200,7 @@ const sentence = (m: Meldung) => (m.said ? [m.said] : [m.title, m.sub, m.sub2, m
 const plainText = (t: MeldungText | undefined) => typeof t === 'string' ? t
   : (t ?? []).map((s) => (typeof s === 'string' ? s : Object.values(s).join(''))).join('')
 
-/** «Kein Sicherungstrupp» right under the open handover question («Übernimmst du die Tafel?»)
+/** «Kein Sicherungstrupp» right under the open handover question («Übernimmst du die Überwachung?»)
  *  stands as ONE line, its whole width opening the choice «Bestimmen» opens: the question keeps the
  *  strip's only button, and the warning never leaves the screen (owner pick 23.12.2026, #1060). */
 const asLine = ([first, m]: readonly Meldung[]): { m: Meldung; a: MeldungAction } | null => {

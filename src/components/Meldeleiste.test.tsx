@@ -221,7 +221,7 @@ describe('the count the Tafel folds the rest into', () => {
   })
 
   it('does not count the missing Sicherungstrupp that stands as a line under the handover question', () => {
-    const ask: Meldung = { id: 'handover', kind: 'handover', tone: 'info', title: 'Übernimmst du die Tafel?' }
+    const ask: Meldung = { id: 'handover', kind: 'handover', tone: 'info', title: 'Übernimmst du die Überwachung?' }
     const safety: Meldung = { id: 'safety', kind: 'safety', tone: 'warn', icon: 'warn', title: 'Kein Sicherungstrupp bereit', actions: [{ label: 'Bestimmen', menu: [] }] }
     render(<Host items={[update, safety, ask]} />)
     expect(rows().map((r) => r.querySelector('.ml-title')!.textContent)).toEqual([ask.title, update.title])

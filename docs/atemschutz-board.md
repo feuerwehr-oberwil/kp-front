@@ -222,19 +222,36 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
 
 ## The Atemschutz-Link board (the handed-over phone board, `lite && compact`)
 
-**Handover (21.12.2026).** A tap on «Übernahme bestätigen» tells the KP when someone took the board.
-The board works immediately. Opening it or recording a Kontakt leaves the handover pending.
-The first tap records the server time for this QR. An unsuccessful request needs a deliberate retry.
-«Übernimmst du die Tafel?» is the strip's first message, one question at a time (owner pick
-23.12.2026). «Kein Sicherungstrupp» stands under it as one line, and a tap on the line opens
-the same choice as «Bestimmen». After the tap the question goes and the full row returns.
+The person who holds it may see it once or twice in their life. So the board says what to do NOW, one
+thing at a time, and nothing it does by itself may put another Trupp under the finger.
+
+**The start page** (`LinkStart`, shown by `LinkHandover`). The QR of an Einsatz opens on it until this
+phone has taken over: the job in three sentences, how many are inside and who is next, and one button,
+«Ich übernehme». That tap tells the KP when someone took the board, plays the alarm tone once
+(`lib/alarm · alarmSample`) and asks for the notifications. It ALWAYS leads to the board. If the
+server did not answer, the strip says «Bestätigung unklar – nochmals versuchen», never queued, until a
+deliberate retry. The page also shows the board's loud line (not synchronised, clock wrong). The page never comes over a board somebody already touched; the
+question goes to the strip then, too. During a Notfall both are quiet. Under the open question «Kein
+Sicherungstrupp» is one line, and a tap on it opens the same choice as «Bestimmen».
 The open «Trupps teilen» sheet checks every five seconds. It shows the time, without implying that anyone still watches.
 Closing the Einsatz or revoking the QR ends the confirmation. The fixed station URL has no handover.
 
-When the screen can sleep, the question says so. After it, and on the station link, one small line
-under the head says it. During a Notfall the emergency controls take priority.
+When the screen can sleep, one small line under the head says it (the open question carries it itself).
+Back on the page after 20 s or more with a Trupp inside, a message says how long it was not open
+(`LinkReturnNote`, `lib/usePageAway`): a locked phone gives no alarm from this page. During a Notfall the emergency controls take priority.
 An offline reload waits for connectivity and asks the server to validate the QR again.
 See [roles and access](roles-and-access.md) for the access checks.
+
+**Which Trupp the page shows.** A Trupp comes forward by itself only at the moment it BECOMES
+überfällig or gets its Notfall, and never in the 4 s after a tap that acts or picks a Trupp (then right after them). From a page
+that is red itself it takes the page only if it is the most urgent of all. After «Kontakt» the page
+stays: a second tap confirms the same Trupp again. One that was overdue already does not take the page.
+
+**The band under the head** (`LinkGuide`, facts from `lib/linkGuide`), the first that is true:
+«Überfällig – sofort rufen» with the three steps without an answer; «Jetzt über Funk rufen»; the
+receipt «✓ Kontakt gespeichert · 12:29 Uhr» for 30 s (↶ takes it back); «Jetzt Weber Fabian rufen»
+when another Trupp is due, or its name with «Alarmdruck», with «Zeigen» to go there (the receipt stands in it, small); else who is next and when. An Alarmdruck has its
+own words, so the band is silent. Under the clock stands its limit, «alle 5 Min.».
 
 Redesigned 30.10.2026 (sweep #20/#21/#24, owner pick R1 on AB after three mock rounds: «r1 is
 good but we don't need the triangle thing. red and notfall is already enough»):
@@ -243,10 +260,8 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   a hairline on its inner side (`.head.headCompact`), where Surface.module.css makes the in-app
   phone board's head «the page's first row, not a band» (it sits flat between the app's top bar
   and bottom bars). The link board has no top bar, so head and rail frame the screen
-  symmetrically; the notch is the shell's padding (`.as-link-shell`). It is the Einsatz in full on two lines — its title, then «Adresse · ✓ 12:12» (the save
-  stamp's bare time is back now that it has a line of its own; a save on its way keeps the last
-  «✓ 12:12» – no orange dot – and only a save pending 10 s turns into the red «⚠ Nicht
-  synchronisiert · 12:12», owner pick UX journeys M·13, 25.11.2026) — still the door to the ⌄ popover
+  symmetrically; the notch is the shell's padding (`.as-link-shell`). It is the Einsatz in full on two lines — its title, then its address. No quiet
+  save stamp; only a save pending 10 s turns into the red «⚠ Nicht synchronisiert · 12:12» — still the door to the ⌄ popover
   (title, address, the long «Gespeichert um …», and the link's way back «Der Link führt zurück …»
   as one line; it was a once-per-device toast until the link dropped toasts, sweep #23). ↶ ↷ 🔔
   without frames and without words, 44px glyphs (owner pick UX journeys M·18, 25.11.2026: pick 24a's
@@ -265,7 +280,9 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   Im Einsatz with «Nicht eingesetzt», Wieder in den Einsatz) – only their place moves. The order
   is the DOM's (`TruppCard · page`), so the tab order follows it; the page grows to the port's
   height and `.pageActs` takes the free air with `margin-top: auto`. Taller than the screen, the
-  page scrolls and the tiles follow the content – never a fixed bar over it. The Notfall page
+  page scrolls behind the tiles, which stay at the port's foot (`sticky`, from 500px of height): on a
+  small phone in the browser «Kontakt» stood under the rail. The two tiles of the pair say what they
+  are for («Druck», «hat sich gemeldet»), and «Notfall – halten» how it is raised. The Notfall page
   follows the same order under its own head (its «Sicherungstrupp einsetzen» stays in the head).
   The in-app board, the tablet grid and the wide Tafel keep the card's order (tiles under the line).
 - *The Notfall Trupp's own page IS the Notfall* (`AtemschutzNotfall · NotfallPageHead`): a red

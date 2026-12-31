@@ -484,7 +484,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il est valable 90 jours, aussi après la clôture. Ensuite, **Créer le lien** en fait un nouveau d’un seul toucher. Le lecteur ne voit que les personnes saisies à l’intervention.',
             '**Équipes · utiliser** – seulement les équipes de cette intervention, à tenir sur un appareil à part (aux équipes : **Partager les équipes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
-            'Qui ouvre le QR code de **Partager les équipes** reçoit la question **Tu reprends le tableau ?** tant qu’elle n’est pas confirmée. Après **Confirmer la reprise**, le PC voit l’heure sous **Partager les équipes**.',
+            'Qui ouvre le QR code de **Partager les équipes** voit d’abord une page qui dit en trois phrases ce qu’il faut faire. Après **Je reprends**, le PC voit l’heure sous **Partager les équipes**.',
             'Collaborer plutôt que regarder ? **Se connecter** sur l’autre appareil – un lien ne fait de personne un éditeur. Le menu d’un appareil à lien propose pour cela **Se connecter**.',
           ] },
           { kind: 'sub', text: 'Présenter' },

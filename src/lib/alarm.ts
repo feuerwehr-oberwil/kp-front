@@ -134,6 +134,46 @@ function sinePip(c: AudioContext, freq: number, t: number) {
   o.stop(t + 0.22)
 }
 
+/** The Atemschutz alarm's own voice, once: a square pip at 820 Hz (warn), a double one at 1100 Hz
+ *  (critical). A soft gain, still clearly an alarm and not a notification blip. */
+function squarePips(c: AudioContext, critical: boolean) {
+  const freq = critical ? 1100 : 820
+  const pips = critical ? 2 : 1
+  const t0 = c.currentTime
+  for (let i = 0; i < pips; i++) {
+    const start = t0 + i * 0.22
+    const o = c.createOscillator()
+    const g = c.createGain()
+    o.type = 'square'
+    o.frequency.value = freq
+    g.gain.setValueAtTime(0.0001, start)
+    g.gain.exponentialRampToValueAtTime(0.14, start + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
+    o.connect(g).connect(c.destination)
+    o.start(start)
+    o.stop(start + 0.18)
+  }
+}
+
+/** Play the überfällig tone ONCE, so the person who takes over a board hears that the phone can sound
+ *  and what it will sound like (components/LinkStart). MUST run inside a user gesture: it unlocks the
+ *  audio itself. Sounds on a silent iPhone, like the alarm. */
+export async function alarmSample(): Promise<void> {
+  const c = getCtx()
+  if (!c) return
+  const sample = {}
+  soundOnSilent(sample, true)
+  try {
+    if (c.state !== 'running') await c.resume()
+    squarePips(c, true)
+    await new Promise((done) => setTimeout(done, 600))
+  } catch {
+    /* refused – the bell says so */
+  } finally {
+    soundOnSilent(sample, false)
+  }
+}
+
 /** Prime audio from a user gesture so a later alarm tone may play (alias of primeAudio,
  *  named for the Atemschutz call sites that "unlock" the alarm on the first wizard tap). */
 export function unlockAlarm() {
@@ -324,24 +364,7 @@ export class Alarm {
     if (!c) return
     resumeIfNeeded(c) // every pip retries — an interrupted context comes back on the next beat
     const critical = this.level >= 2
-    // softer pitch + gentler gain than the old piercing beeper (kept a double-pip so it still
-    // reads as an urgent alarm, not a notification blip)
-    const freq = critical ? 1100 : 820
-    const pips = critical ? 2 : 1
-    const t0 = c.currentTime
-    for (let i = 0; i < pips; i++) {
-      const start = t0 + i * 0.22
-      const o = c.createOscillator()
-      const g = c.createGain()
-      o.type = 'square'
-      o.frequency.value = freq
-      g.gain.setValueAtTime(0.0001, start)
-      g.gain.exponentialRampToValueAtTime(0.14, start + 0.01)
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
-      o.connect(g).connect(c.destination)
-      o.start(start)
-      o.stop(start + 0.18)
-    }
+    squarePips(c, critical)
     // Same cadence, the device's own channel, where it has one: Android's vibration, the iPhone app's
     // «Warnung» (Safari has none). Alongside every tone repeat, not just the notification's one-shot above.
     try { warnBuzz(critical ? [120, 90, 120] : [90]) } catch { /* unsupported / blocked */ }

@@ -6,12 +6,23 @@ import { visibleInterval } from './visibleInterval'
 /** Read a previous confirmation on reload. Only a deliberate tap can send a new one.
  *  `known` turns true with the server's answer: the question waits for it, so a phone that already
  *  took over is never asked again, not on a reload and not when the read fails. A failed read is
- *  asked again every five seconds while the board is on screen. */
-export function usePhoneHandover(incidentId: string) {
+ *  asked again every five seconds while the board is on screen.
+ *  `working`: this person is at the board – past the start page (`setWorking`), or by a touch while
+ *  that page was not up: before the answer came, or during a Notfall. A page that covers the board must not come over a working hand. */
+export function usePhoneHandover(incidentId: string, notfall = false) {
   const [taken, setTaken] = useState(false)
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [known, setKnown] = useState(false)
+  const [working, setWorking] = useState(false)
+  useEffect(() => {
+    if (known && !notfall) return
+    const touched = () => setWorking(true)
+    // a tap, or a key on an iPad with a keyboard
+    const on = ['pointerdown', 'keydown'] as const
+    for (const type of on) document.addEventListener(type, touched, { capture: true, once: true })
+    return () => { for (const type of on) document.removeEventListener(type, touched, { capture: true }) }
+  }, [known, notfall])
   useEffect(() => {
     let active = true
     let asking = false
@@ -42,7 +53,7 @@ export function usePhoneHandover(incidentId: string) {
     }
   }
 
-  return { taken, known, failed, sending, confirm }
+  return { taken, known, failed, sending, working, setWorking, confirm }
 }
 
 /** Follow the receipt on the open share sheet. Stop before revocation or a change of QR. */
