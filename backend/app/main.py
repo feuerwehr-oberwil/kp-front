@@ -109,7 +109,7 @@ from .auth.router import router as auth_router
 from .auth.token_blocklist import token_blocklist
 from .config import settings
 from .csp import csp_for
-from .cut_requests import AnswerCutRequests
+from .cut_requests import AnswerCutRequests, settle_cut_requests
 from .database import Base, engine
 from .i18n import set_locale, translate_detail
 from .object_visits import ObjectVisitError
@@ -214,6 +214,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
+    await settle_cut_requests()  # they still need the database
     sweep.cancel()
     await keep_build
     await token_blocklist.stop_cleanup_task()

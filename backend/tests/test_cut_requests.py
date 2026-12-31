@@ -14,20 +14,33 @@ from sqlalchemy import func, select
 import app.storage as storage_mod
 from app import main, scheduler
 from app.config import settings
-from app.cut_requests import AnswerCutRequests
+from app.cut_requests import AnswerCutRequests, settle_cut_requests
 from app.models import Media
 
 
 async def test_a_request_held_past_the_limit_is_answered_like_a_restarting_server():
     held = asyncio.Event()
+    order: list[str] = []
 
-    async def hold(_scope, _receive, _send) -> None:
+    async def hold(scope, receive, send) -> None:
+        if scope["type"] == "lifespan":  # as main · lifespan: the shutdown waits for the cut ones
+            await receive()
+            await send({"type": "lifespan.startup.complete"})
+            await receive()
+            await settle_cut_requests()
+            order.append("shutdown goes on")
+            await send({"type": "lifespan.shutdown.complete"})
+            return
         held.set()
-        await asyncio.Event().wait()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.3)  # the rollback
+            order.append("request rolled back")
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        config = uvicorn.Config(AnswerCutRequests(hold), lifespan="off", log_config=None, timeout_graceful_shutdown=1)
+        config = uvicorn.Config(AnswerCutRequests(hold), log_config=None, timeout_graceful_shutdown=1)
         server = uvicorn.Server(config)
         serving = asyncio.create_task(server.serve(sockets=[sock]))
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{sock.getsockname()[1]}") as http:
@@ -38,6 +51,7 @@ async def test_a_request_held_past_the_limit_is_answered_like_a_restarting_serve
             await asyncio.wait_for(serving, timeout=5)
     assert answer.status_code == 502
     assert answer.content == b""
+    assert order == ["request rolled back", "shutdown goes on"]
 
 
 async def test_a_cut_after_the_answer_began_stays_a_broken_answer():
