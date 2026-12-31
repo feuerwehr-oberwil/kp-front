@@ -147,6 +147,18 @@ describe('sw-tile-store', () => {
     expect(w.fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('asks once also while the new tile is on its way into the store', async () => {
+    await seedTiles('map', [MAP(1)], () => Date.now() - 31 * 24 * 3600 * 1000)
+    const w = worker()
+    let end = () => {}
+    w.fetchMock.mockResolvedValue(new Response(new ReadableStream({ start: (c) => { end = () => c.close() } })))
+    await w.shown(MAP(1))
+    await new Promise((r) => setTimeout(r, 20)) // the headers are in, the body is not
+    await w.shown(MAP(1))
+    expect(w.fetchMock).toHaveBeenCalledOnce()
+    end()
+  })
+
   it('waits for the new tile when an Einsatz’s prefetch asks', async () => {
     await seedTiles('map', [MAP(1)], () => Date.now() - 31 * 24 * 3600 * 1000)
     expect(await worker().get(MAP(1), { cache: 'reload' })).toBe('net-1')

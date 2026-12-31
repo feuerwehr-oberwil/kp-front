@@ -591,7 +591,9 @@ extension KpProxy: URLSessionDataDelegate {
             call.retries.removeFirst()
             let next = call
             queue.asyncAfter(deadline: .now() + pause) {
-                if next.visit == self.visit { self.send(next) } else { self.fail(next.job, URLError(.cancelled)) }
+                if next.visit == self.visit { return self.send(next) }
+                self.fail(next.job, URLError(.cancelled))
+                next.done?()
             }
             return
         }
