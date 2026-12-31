@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 vi.mock('../lib/api', async (orig) => ({ ...await orig<typeof import('../lib/api')>(), apiGet: vi.fn(async () => { throw new Error('down') }) }))
 const deliveries = vi.hoisted(() => ({ adminDeliveries: vi.fn(async (): Promise<object[]> => { throw new Error('down') }) }))
@@ -10,6 +10,7 @@ vi.mock('./ConfigContext', () => ({ useConfig: () => ({ draft: { objectVisits: {
 const { ObjectVisitsView } = await import('./ObjectVisitsView')
 const { appConfig } = await import('./adminAppConfig')
 const { apiGet } = await import('../lib/api')
+const { adminRetryDeliveries } = await import('../objectVisits/api')
 const T = appConfig.copy.admin.objectVisits
 
 afterEach(cleanup)
@@ -31,4 +32,12 @@ it('says so when the filings could not be read again after «Erneut versuchen»,
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: T.retryAll })) })
   expect(screen.getByText('ARA')).toBeTruthy()
   expect(screen.getAllByText(T.loadFailed)).toHaveLength(unread + 1)
+})
+
+it('puts the retry of a failed filing in the box with its error', async () => {
+  deliveries.adminDeliveries.mockResolvedValueOnce([{ visitId: 'v1', objectName: 'ARA', destination: 'sp', state: 'failed', attempts: 3, lastError: 'folder missing' }])
+  await act(async () => { render(<ObjectVisitsView onNavigate={() => {}} />) })
+  const box = screen.getByText('folder missing').closest<HTMLElement>('.adm-empty')!
+  await act(async () => { fireEvent.click(within(box).getByRole('button', { name: appConfig.copy.admin.common.retry })) })
+  expect(adminRetryDeliveries).toHaveBeenCalledWith('sp', 'v1')
 })

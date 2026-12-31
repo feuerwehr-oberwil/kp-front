@@ -96,10 +96,11 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const [loadError, setLoadError] = useState(false)
   /** the picture at the playhead could not be read: what stands is an older one */
   const [stateFailed, setStateFailed] = useState(false)
-  /** the retry is out: its box stays, the button waits */
-  const [reading, setReading] = useState(false)
+  /** the retry is out, and the bundle it started from: its box stays, the button waits */
+  const [retryFrom, setRetryFrom] = useState<{ bundle: ReplayBundle | null } | null>(null)
+  const reading = retryFrom !== null
   const { attempt, again } = useAttempt(loadError || stateFailed || !!bundle?.samplesFailed)
-  const retry = () => { setReading(true); again() }
+  const retry = () => { setRetryFrom({ bundle }); again() }
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
   // jumps the moment the bundle arrives
   const [tMs, setTMs] = useState<number>(() => (running ? Date.now() : startMsOf(startedAt)))
@@ -130,7 +131,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         if (!opened.current) setTMs(runningAtOpen.current ? b.endMs : b.startMs)
         opened.current = true
       })
-      .catch(() => { if (alive) { setLoadError(true); setReading(false) } })
+      .catch(() => { if (alive) { setLoadError(true); setRetryFrom(null) } })
     return () => { alive = false }
   }, [incidentId, startedAt, attempt])
 
@@ -215,7 +216,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     if (!bundle) return
     let alive = true
     void stateAt(bundle, tMs).then((ws) => { if (alive) { setStateFailed(false); onState(ws, tMs) } }, () => { if (alive) setStateFailed(true) })
-      .finally(() => { if (alive) setReading(false) }) // a retry ends with the picture, not with the list
+      .finally(() => { if (alive) setRetryFrom((r) => r?.bundle === bundle ? r : null) }) // a retry ends with the picture of ITS bundle
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
