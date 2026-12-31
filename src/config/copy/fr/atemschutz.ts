@@ -62,7 +62,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       liveIn: 'dans {t}',
       liveDue: 'Appeler {name} maintenant',
       liveOverdue: '{name} est en retard',
-      awayTitle: 'Page fermée pendant {t}',
+      awayTitle: 'Page en arrière-plan pendant {t}',
       awayText: 'Pendant ce temps, l’alarme peut rester muette. Laisse-la ouverte et le téléphone allumé.',
       awayMin: '{n} min',
       awaySec: '{n} s',

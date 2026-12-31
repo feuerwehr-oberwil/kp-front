@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fillTemplate } from '../lib/format'
+import { freshContact } from '../lib/linkGuide'
 import { useIsPhone } from '../lib/useIsPhone'
 import type { Trupp } from '../types'
 import { AtemschutzView } from './AtemschutzView'
@@ -56,6 +57,39 @@ describe('the link phone stays on the Trupp in hand', () => {
     act(() => { vi.advanceTimersByTime(4 * MIN + 1000) })
     expect(shown()).toContain('Weber')
   })
+})
+
+describe('a Trupp that becomes überfällig comes forward', () => {
+  it('not between two taps: the second one still confirms the Trupp in hand', () => {
+    render(<Board start={[crew('a', 'Schmid', 3 * MIN), crew('b', 'Weber', 6 * MIN - 2000)]} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
+    kontakt()
+    act(() => { vi.advanceTimersByTime(3000) })
+    kontakt()
+    expect(recorded).toEqual(['a', 'a'])
+    expect(shown()).toContain('Schmid')
+    act(() => { vi.advanceTimersByTime(4500) })
+    expect(shown()).toContain('Weber')
+  })
+
+  it('also behind an older alarm, from a calm page', () => {
+    render(<Board start={[crew('a', 'Schmid', MIN), crew('b', 'Weber', 9 * MIN), crew('c', 'Keller', 5 * MIN + 50_000)]} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Schmid/ }))
+    act(() => { vi.advanceTimersByTime(15_000) })
+    expect(shown()).toContain('Keller')
+  })
+
+  it('never away from a page that is red itself', () => {
+    render(<Board start={[crew('b', 'Weber', 9 * MIN), crew('c', 'Keller', 5 * MIN + 50_000)]} />)
+    act(() => { vi.advanceTimersByTime(15_000) })
+    expect(shown()).toContain('Weber')
+  })
+})
+
+it('takes the receipt back with the Kontakt, also when the one before is seconds old', () => {
+  const ack = { id: 'a', at: Date.now(), before: iso(1000) }
+  expect(freshContact(crew('a', 'Schmid', 0), ack, Date.now())).toBeTruthy()
+  expect(freshContact(crew('a', 'Schmid', 1000), ack, Date.now())).toBeNull()
 })
 
 describe('the band says what to do now', () => {

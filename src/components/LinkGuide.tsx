@@ -5,14 +5,11 @@ import { fmtClock } from '../lib/atemschutz'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { dueCalls, freshContact, type GuideRules } from '../lib/linkGuide'
+import { dueCalls, freshContact, type ContactAck, type GuideRules } from '../lib/linkGuide'
 import type { Trupp } from '../types'
 import { Button } from './Button'
 import { fmtTime } from './truppCardText'
 import s from './Atemschutz.module.css'
-
-/** The Trupp this hand confirmed last, and when (serverNow ms). */
-export interface ContactAck { id: string; at: number }
 
 /** Call this Trupp / it is overdue and what to do without an answer / its Kontakt is saved / who is
  *  next. Where ANOTHER Trupp is due the band is the way to it (`onGo`): the page never changes by

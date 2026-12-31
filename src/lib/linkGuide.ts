@@ -25,10 +25,22 @@ export function dueCalls(trupps: readonly Trupp[], now: number, { intervalMin, g
 /** How long a Kontakt's receipt stands. */
 export const RECEIPT_MS = 30_000
 
+/** The Kontakt this hand confirmed last: which Trupp, when (serverNow ms), and the Kontakt before it. */
+export interface ContactAck { id: string; at: number; before?: string }
+
 /** The Kontakt this hand logged a moment ago (ISO), or null. Read off the Trupp, so ↶ takes the
- *  receipt with it. */
-export function freshContact(t: Trupp, ack: { id: string; at: number } | null, now: number): string | null {
-  if (!ack || ack.id !== t.id || now - ack.at >= RECEIPT_MS) return null
+ *  receipt with it, also when the Kontakt before was only seconds old. */
+export function freshContact(t: Trupp, ack: ContactAck | null, now: number): string | null {
+  if (!ack || ack.id !== t.id || t.lastContactTime === ack.before || now - ack.at >= RECEIPT_MS) return null
   const at = Date.parse(t.lastContactTime)
   return at >= ack.at - 2_000 ? t.lastContactTime : null
+}
+
+/** The Trupp the page turns to by itself when the red ones change: the most urgent that turned red just
+ *  now (`ranked`: every red one, the most urgent first; `seen`: the red ones before). From a page that
+ *  is red itself it turns only to one that outranks everything. */
+export function pullTo(ranked: readonly string[], seen: readonly string[], shown: string | null): string | null {
+  const next = ranked.find((id) => !seen.includes(id))
+  if (!next) return null
+  return next === ranked[0] || !shown || !ranked.includes(shown) ? next : null
 }

@@ -38,7 +38,7 @@ it('opens on the start page, and its button leads to the board whatever the serv
   await act(async () => { window.dispatchEvent(new Event('online')) })
   expect(confirmHandover).toHaveBeenCalledTimes(1)
   fireEvent.click(await tap())
-  await waitFor(() => expect(screen.queryByText(az.handoverAsk)).toBeNull())
+  await waitFor(() => expect(screen.queryByText(az.handoverFailed)).toBeNull())
   expect(alarmSample).toHaveBeenCalledOnce()
 })
 
@@ -50,6 +50,26 @@ it('never covers a board somebody already works on: the answer comes late, the q
   await act(async () => answer({ confirmed_at: null }))
   expect(await screen.findByText(az.handoverAsk)).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps quiet during a Notfall, and does not come back over the board that was worked on', async () => {
+  vi.mocked(readHandover).mockResolvedValue({ confirmed_at: null })
+  const view = (quiet: boolean) => <><LinkHandover incidentId="incident" {...start} quiet={quiet} /><Meldeleiste /></>
+  const { rerender } = render(view(false))
+  await screen.findByRole('dialog')
+  rerender(view(true))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByText(az.handoverAsk)).toBeNull()
+  rerender(view(false))
+  expect(await screen.findByText(az.handoverAsk)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('says on the start page what the covered head warns of', async () => {
+  vi.mocked(readHandover).mockResolvedValue({ confirmed_at: null })
+  render(<LinkHandover incidentId="incident" {...start} warning="Nicht synchronisiert" />)
+  expect((await screen.findByRole('dialog')).textContent).toContain('Nicht synchronisiert')
 })
 
 it('says on the start page who is next, and who is overdue', async () => {

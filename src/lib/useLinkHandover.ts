@@ -7,20 +7,20 @@ import { visibleInterval } from './visibleInterval'
  *  `known` turns true with the server's answer: the question waits for it, so a phone that already
  *  took over is never asked again, not on a reload and not when the read fails. A failed read is
  *  asked again every five seconds while the board is on screen.
- *  `working`: this person is at the board – past the start page (`setWorking`), or by a touch before
- *  the answer came. A page that covers the board must not come over a working hand. */
-export function usePhoneHandover(incidentId: string) {
+ *  `working`: this person is at the board – past the start page (`setWorking`), or by a touch while
+ *  that page was not up: before the answer came, or during a Notfall. A page that covers the board must not come over a working hand. */
+export function usePhoneHandover(incidentId: string, notfall = false) {
   const [taken, setTaken] = useState(false)
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [known, setKnown] = useState(false)
   const [working, setWorking] = useState(false)
   useEffect(() => {
-    if (known) return
+    if (known && !notfall) return
     const touched = () => setWorking(true)
     document.addEventListener('pointerdown', touched, { capture: true, once: true })
     return () => document.removeEventListener('pointerdown', touched, { capture: true })
-  }, [known])
+  }, [known, notfall])
   useEffect(() => {
     let active = true
     let asking = false

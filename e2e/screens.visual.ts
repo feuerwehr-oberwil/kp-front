@@ -282,8 +282,7 @@ for (const login of LOGINS) {
 }
 
 /** The Atemschutz-Link Tafel on a phone while the link is gone and nothing waits to be sent: its
- *  own head says «Offline · 19:05» (sweep 03.12.2026, the Einsatz card's
- *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
+ *  own head says «Offline · 19:05», as the Einsatz card does. The station mints the link; a fresh context opens it as the person it was handed to.
  *  Synced first, so no save is in flight; then every /api request fails, as in
  *  `einsatz-menu-offline-phone`. */
 test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) => {

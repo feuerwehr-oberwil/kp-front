@@ -229,9 +229,9 @@ thing at a time, and nothing it does by itself may put another Trupp under the f
 phone has taken over: the job in three sentences, how many are inside and who is next, and one button,
 «Ich übernehme». That tap tells the KP when someone took the board, plays the alarm tone once
 (`lib/alarm · alarmSample`) and asks for the notifications. It ALWAYS leads to the board. If the
-server did not answer, the question «Übernimmst du die Überwachung?» stands in the strip, never
-queued, until a deliberate retry. The page never comes over a board somebody already touched; the
-question goes to the strip then, too. A Notfall takes it away. Under the open question «Kein
+server did not answer, the strip says «Bestätigung unklar – nochmals versuchen», never queued, until a
+deliberate retry. The page also shows the board's loud line (not synchronised, clock wrong). The page never comes over a board somebody already touched; the
+question goes to the strip then, too. During a Notfall both are quiet. Under the open question «Kein
 Sicherungstrupp» is one line, and a tap on it opens the same choice as «Bestimmen».
 The open «Trupps teilen» sheet checks every five seconds. It shows the time, without implying that anyone still watches.
 Closing the Einsatz or revoking the QR ends the confirmation. The fixed station URL has no handover.
@@ -243,7 +243,8 @@ An offline reload waits for connectivity and asks the server to validate the QR 
 See [roles and access](roles-and-access.md) for the access checks.
 
 **Which Trupp the page shows.** A Trupp comes forward by itself only at the moment it BECOMES
-überfällig. After «Kontakt» the page stays: a second tap confirms the same Trupp again. One that was
+überfällig, and never in the 4 s after a tap (then right after them). From a page that is red itself it
+takes the page only if it is the most urgent of all. After «Kontakt» the page stays: a second tap confirms the same Trupp again. One that was
 overdue already does not take the page.
 
 **The band under the head** (`LinkGuide`, facts from `lib/linkGuide`), the first that is true:

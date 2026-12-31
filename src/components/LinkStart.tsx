@@ -1,6 +1,6 @@
 // The first thing a person sees who opened the QR of an Einsatz: what the job is, in three sentences,
 // and one button. Shown by LinkHandover until this phone has taken over.
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fmtClock, isAtemschutzTrupp } from '../lib/atemschutz'
 import { BoardNow } from '../lib/boardClock'
@@ -16,10 +16,12 @@ import s from './Atemschutz.module.css'
 
 /** Covers the board and its strip. No way out but the button, and the button always leads to the
  *  board: what the server answers is said there (LinkHandover). */
-export function LinkStart({ place, trupps, rules, onStart }: {
+export function LinkStart({ place, trupps, rules, warning, onStart }: {
   /** the Einsatz in one line, so a wrong QR shows at once */
   place: string
   trupps: readonly Trupp[]; rules: GuideRules
+  /** the board's loud line (not synchronised, clock wrong): this page covers the head that says it */
+  warning?: ReactNode
   onStart: () => void
 }) {
   const g = appConfig.copy.atemschutz.guide
@@ -44,6 +46,7 @@ export function LinkStart({ place, trupps, rules, onStart }: {
         </ol>
       </div>
       <div className={s.startFoot}>
+        {warning && <div className={s.startSync} role="status">{warning}</div>}
         <BoardNow>{(now) => <LiveCard trupps={trupps} now={now} rules={rules} />}</BoardNow>
         <Button variant="primary" size="lg" block onClick={onStart} aria-label={appConfig.copy.atemschutz.handoverConfirm} aria-describedby={tone}>
           <span className={s.startGo}>{appConfig.copy.atemschutz.handoverConfirm}{!isDemoMode() && <small id={tone}>{g.startTone}</small>}</span>

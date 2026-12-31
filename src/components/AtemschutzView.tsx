@@ -10,7 +10,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRuns, useClockNow } from '../lib/boardClock'
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
-import { LinkGuide, type ContactAck } from './LinkGuide'
+import { LinkGuide } from './LinkGuide'
+import { pullTo, type ContactAck } from '../lib/linkGuide'
 import { LinkHandover } from './LinkHandover'
 import { LinkReturnNote } from './LinkReturnNote'
 import { SpokenWarning } from './SpokenWarning'
@@ -881,7 +882,10 @@ export function AtemschutzView({
   // page stays on that Trupp
   const [picked, setPicked] = useState<string | null>(null)
   const [ack, setAck] = useState<ContactAck | null>(null)
-  const ackContact = (id: string) => { setPicked(id); setAck({ id, at: serverNow() }) }
+  const ackContact = (id: string) => {
+    setPicked(id)
+    setAck({ id, at: serverNow(), before: trupps.find((t) => t.id === id)?.lastContactTime })
+  }
 
   // A Kontakt another device confirmed a moment ago asks first – on every board, the handed-over
   // Tafel included (lib/askContactEcho).
@@ -1199,14 +1203,22 @@ export function AtemschutzView({
   const focusId = focusMode
     ? (picked && board.some((t) => t.id === picked) ? picked : firstFocus?.id ?? null)
     : null
-  const wasOverdue = useRef<ReadonlySet<string>>(new Set())
-  const mostOverdueId = mostOverdue?.id ?? null
-  const overdueKey = alarmTrupps.map((t) => t.id).join('\n')
-  useEffect(() => {
-    if (mostOverdueId && !wasOverdue.current.has(mostOverdueId)) setPicked(mostOverdueId)
-    wasOverdue.current = new Set(overdueKey.split('\n'))
-  }, [mostOverdueId, overdueKey])
-  useEffect(() => { if (activeFocus?.id) setPicked(activeFocus.id) }, [activeFocus?.id, activeFocus?.nonce])
+  // …and a Trupp that BECOMES überfällig comes forward by itself (lib/linkGuide · pullTo) – never in the
+  // seconds after a tap (`frozen`), or a second tap on the same place would confirm another Trupp.
+  const alarmKey = alarmTrupps.map((t) => t.id).join('\n')
+  const [seenAlarms, setSeenAlarms] = useState('')
+  if (!frozen && alarmKey !== seenAlarms) {
+    setSeenAlarms(alarmKey)
+    const ranked = [...alarmTrupps].sort((a, b) => urgency(b) - urgency(a)).map((t) => t.id)
+    const next = pullTo(ranked, seenAlarms.split('\n'), focusId)
+    if (next) setPicked(next)
+  }
+  // …and whoever points at a Trupp (chip, badge, notification) wins over both
+  const [seenFocus, setSeenFocus] = useState<typeof activeFocus>(null)
+  if (activeFocus && (activeFocus.id !== seenFocus?.id || activeFocus.nonce !== seenFocus.nonce)) {
+    setSeenFocus(activeFocus)
+    if (activeFocus.id) setPicked(activeFocus.id)
+  }
 
   const bodyRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -2058,8 +2070,9 @@ export function AtemschutzView({
             sections, on every board; the choice only where this session may write */}
         <DoubleAssignmentBanner trupps={trupps} personnel={personnel}
           onKeep={canEdit && frozenAt == null && keepInOneTrupp ? (keepId, personId) => { freezeOrder(); keepInOneTrupp(keepId, personId) } : undefined} />
-        {lite && canEdit && notfallTrupps.length === 0 && (
+        {lite && canEdit && (
           <LinkHandover key={lite.handoverIncidentId} incidentId={lite.handoverIncidentId} screenMaySleep={lite.screenMaySleep}
+            quiet={notfallTrupps.length > 0} warning={syncLoud ? syncLine : null}
             place={lite.subtitle} trupps={trupps} rules={{ intervalMin, graceSec, doctrine: { alarmBar, alarmBarRueckzug } }} />
         )}
         {lite && canEdit && frozenAt == null && <LinkReturnNote watching={trupps.some((t) => isAtemschutzTrupp(t) && truppInside(t))} />}

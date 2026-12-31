@@ -44,7 +44,12 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     await expect(board.locator('.ml').getByText('Bestätigung unklar – nochmals versuchen')).toBeVisible()
     await expect(board.getByRole('dialog')).toHaveCount(0)
     const contact = board.getByRole('button', { name: 'Kontakt', exact: true })
-    await expect(contact).toBeInViewport({ ratio: 1 })
+    // both stay whole under the strip, on the shortest phone too
+    for (const viewport of [{ width: 375, height: 553 }, { width: 390, height: 664 }, PHONE.viewport]) {
+      await board.setViewportSize(viewport)
+      await expect(contact).toBeInViewport({ ratio: 1 })
+      await expect(board.getByRole('button', { name: /^Notfall/ })).toBeInViewport({ ratio: 1 })
+    }
     await phone.setOffline(false)
     const saved = board.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/workspace/trupps') && r.ok())
     await contact.click()
