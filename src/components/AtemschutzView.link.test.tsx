@@ -4,8 +4,9 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { noteOwnContact, recentOwnContact, resetOwnContacts } from '../lib/contactEcho'
 import { fillTemplate } from '../lib/format'
-import { freshContact } from '../lib/linkGuide'
+import { freshContact, pullTo } from '../lib/linkGuide'
 import { useIsPhone } from '../lib/useIsPhone'
 import type { Trupp } from '../types'
 import { AtemschutzView } from './AtemschutzView'
@@ -24,6 +25,9 @@ function Board({ start }: { start: Trupp[] }) {
     lite: { subtitle: 'Brand' }, trupps, intervalMin: 5, graceSec: 60,
     recordContact: (id: string) => {
       recorded.push(id)
+      // the same tap twice writes nothing, as truppActions · recordContact
+      if (recentOwnContact(id, Date.parse(iso(0)))) return
+      noteOwnContact(id, iso(0))
       setTrupps((all) => all.map((t) => t.id === id ? { ...t, lastContactTime: iso(0) } : t))
     },
   })} />
@@ -33,6 +37,7 @@ const kontakt = () => fireEvent.click(screen.getByRole('button', { name: az.actC
 
 beforeEach(() => {
   recorded.length = 0
+  resetOwnContacts()
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-09-09T12:00:00Z'))
   vi.mocked(useIsPhone).mockReturnValue(true)
@@ -84,6 +89,21 @@ describe('a Trupp that becomes überfällig comes forward', () => {
     act(() => { vi.advanceTimersByTime(15_000) })
     expect(shown()).toContain('Weber')
   })
+})
+
+it('turns to a new Notfall of a Trupp that was red already, and not when it ends', () => {
+  const red = (id: string, notfall = false) => ({ id, notfall })
+  expect(pullTo([red('b', true), red('a')], ['a', 'b'], 'a')).toBe('b')
+  expect(pullTo([red('a'), red('b')], ['b!', 'a'], 'a')).toBeNull()
+  expect(pullTo([red('a', true), red('b', true)], ['a!', 'b'], 'a')).toBeNull()
+})
+
+it('keeps the receipt when the same tap comes twice', () => {
+  render(<Board start={[crew('a', 'Schmid', 3 * MIN)]} />)
+  kontakt()
+  act(() => { vi.advanceTimersByTime(700) })
+  kontakt()
+  expect(screen.getByText(/^Kontakt gespeichert/)).toBeTruthy()
 })
 
 it('takes the receipt back with the Kontakt, also when the one before is seconds old', () => {

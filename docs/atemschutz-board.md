@@ -243,9 +243,9 @@ An offline reload waits for connectivity and asks the server to validate the QR 
 See [roles and access](roles-and-access.md) for the access checks.
 
 **Which Trupp the page shows.** A Trupp comes forward by itself only at the moment it BECOMES
-überfällig, and never in the 4 s after a tap (then right after them). From a page that is red itself it
-takes the page only if it is the most urgent of all. After «Kontakt» the page stays: a second tap confirms the same Trupp again. One that was
-overdue already does not take the page.
+überfällig or gets its Notfall, and never in the 4 s after a tap (then right after them). From a page
+that is red itself it takes the page only if it is the most urgent of all. After «Kontakt» the page
+stays: a second tap confirms the same Trupp again. One that was overdue already does not take the page.
 
 **The band under the head** (`LinkGuide`, facts from `lib/linkGuide`), the first that is true:
 «Überfällig – sofort rufen» with the three steps without an answer; «Jetzt über Funk rufen»; the

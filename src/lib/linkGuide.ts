@@ -36,11 +36,15 @@ export function freshContact(t: Trupp, ack: ContactAck | null, now: number): str
   return at >= ack.at - 2_000 ? t.lastContactTime : null
 }
 
-/** The Trupp the page turns to by itself when the red ones change: the most urgent that turned red just
- *  now (`ranked`: every red one, the most urgent first; `seen`: the red ones before). From a page that
- *  is red itself it turns only to one that outranks everything. */
-export function pullTo(ranked: readonly string[], seen: readonly string[], shown: string | null): string | null {
-  const next = ranked.find((id) => !seen.includes(id))
+/** A red Trupp as `pullTo` remembers it. */
+export const redKey = (id: string, notfall: boolean) => notfall ? `${id}!` : id
+
+/** The Trupp the page turns to by itself when the red ones change: the most urgent that turned red, or
+ *  got its Notfall, just now (`ranked`: every red one, the most urgent first; `seen`: their keys before).
+ *  From a page that is red itself it turns only to one that outranks everything. A Notfall that ended
+ *  is no news. */
+export function pullTo(ranked: readonly { id: string; notfall: boolean }[], seen: readonly string[], shown: string | null): string | null {
+  const next = ranked.find(({ id, notfall }) => !seen.includes(redKey(id, true)) && (notfall || !seen.includes(id)))
   if (!next) return null
-  return next === ranked[0] || !shown || !ranked.includes(shown) ? next : null
+  return next === ranked[0] || !shown || !ranked.some((r) => r.id === shown) ? next.id : null
 }

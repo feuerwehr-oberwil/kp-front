@@ -11,7 +11,7 @@ import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRu
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
 import { LinkGuide } from './LinkGuide'
-import { pullTo, type ContactAck } from '../lib/linkGuide'
+import { pullTo, redKey, type ContactAck } from '../lib/linkGuide'
 import { LinkHandover } from './LinkHandover'
 import { LinkReturnNote } from './LinkReturnNote'
 import { SpokenWarning } from './SpokenWarning'
@@ -30,6 +30,7 @@ import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type S
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
 import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
 import { askContactEcho } from '../lib/askContactEcho'
+import { recentOwnContact } from '../lib/contactEcho'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { isPresent } from '../lib/attendanceIntervals'
 import { ortOf } from '../lib/attendanceOrt'
@@ -894,8 +895,10 @@ export function AtemschutzView({
     const go = t ? askContactEcho(t) : true
     if (go !== true && !await go) return false
     freezeOrder()
+    // the same tap twice writes nothing (truppActions · recordContact), so its first receipt stands
+    const repeat = recentOwnContact(id, serverNow())
     recordContact(id)
-    ackContact(id)
+    if (!repeat) ackContact(id)
     return true
   }
 
@@ -1203,13 +1206,13 @@ export function AtemschutzView({
   const focusId = focusMode
     ? (picked && board.some((t) => t.id === picked) ? picked : firstFocus?.id ?? null)
     : null
-  // …and a Trupp that BECOMES überfällig comes forward by itself (lib/linkGuide · pullTo) – never in the
+  // …and a Trupp that BECOMES überfällig, or gets its Notfall, comes forward by itself (lib/linkGuide · pullTo) – never in the
   // seconds after a tap (`frozen`), or a second tap on the same place would confirm another Trupp.
-  const alarmKey = alarmTrupps.map((t) => t.id).join('\n')
+  const alarmKey = alarmTrupps.map((t) => redKey(t.id, truppInNotfall(t))).join('\n')
   const [seenAlarms, setSeenAlarms] = useState('')
   if (!frozen && alarmKey !== seenAlarms) {
     setSeenAlarms(alarmKey)
-    const ranked = [...alarmTrupps].sort((a, b) => urgency(b) - urgency(a)).map((t) => t.id)
+    const ranked = [...alarmTrupps].sort((a, b) => urgency(b) - urgency(a)).map((t) => ({ id: t.id, notfall: truppInNotfall(t) }))
     const next = pullTo(ranked, seenAlarms.split('\n'), focusId)
     if (next) setPicked(next)
   }
