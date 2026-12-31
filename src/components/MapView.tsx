@@ -41,6 +41,7 @@ import { hoseLines } from '../lib/hydraulics'
 import { useVehicleTrails } from '../lib/useVehicleTrails'
 import { useMapCanvasGestures, type Circle } from './useMapCanvasGestures'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
+import { ownPosition } from '../lib/ownPosition'
 import { itemCache } from '../lib/itemCache'
 import { mapMagnetTargets } from './mapMagnetTargets'
 import { useMapMagnet } from './useMapMagnet'
@@ -708,14 +709,14 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // "Mein Standort" (locateNonce bumps), then fly to it. A failure is SAID (rare-user round F9,
   // 17.11.2026 – the row closed and nothing happened): blocked names where to allow it, anything
   // else says try again (lib/permissionPath). `maximumAge` lets a very recent fix answer instantly.
-  const [userPos, setUserPos] = useState<LngLat | null>(null)
+  const userPos = useLiveValue(ownPosition)
   useEffect(() => {
     if (!locateNonce) return
     if (!('geolocation' in navigator)) { toast(locateFailedText(null), { icon: 'locate', tone: 'fail' }); return }
     navigator.geolocation.getCurrentPosition(
       (p) => {
         const c: LngLat = [p.coords.longitude, p.coords.latitude]
-        setUserPos(c)
+        ownPosition.set(c)
         const m = mapInst.current
         if (m) m.flyTo({ center: c, zoom: Math.max(m.getZoom(), 16), duration: motionDuration(600) })
       },
@@ -733,14 +734,16 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // this asks the platform for whatever it already knows. The one thing that can turn it off is
   // the device's own location permission, and a denial is silently honoured (no dot, no prompt
   // twice, and the «Mein Standort» row still works the moment it is granted).
+  // The dot goes with the map that shows it: the next map asks again.
   useEffect(() => {
-    if (!autoCoarseFixWanted()) return
-    if (!('geolocation' in navigator)) return
+    const clear = () => ownPosition.set(null)
+    if (!autoCoarseFixWanted() || !('geolocation' in navigator)) return clear
     navigator.geolocation.getCurrentPosition(
-      (p) => setUserPos((prev) => prev ?? [p.coords.longitude, p.coords.latitude]),
+      (p) => { if (!ownPosition.get()) ownPosition.set([p.coords.longitude, p.coords.latitude]) },
       () => { /* denied / unavailable — no dot, and nothing said about it */ },
       { enableHighAccuracy: false, maximumAge: 300_000, timeout: 15_000 },
     )
+    return clear
   }, [])
 
   // Frame the incident's existing content — ONCE per incident, not once per map instance.

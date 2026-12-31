@@ -1310,6 +1310,7 @@
     display: grid; place-items: center; width: var(--line-h); height: var(--line-h); padding: 0; border: none; border-radius: 50%;
     background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge); color: var(--ink); cursor: pointer; }
   .fab-locate:active { background-image: linear-gradient(var(--press), var(--press)); }
+  .fab-locate[data-on-me] { color: var(--blue-strong); }
   .fab-locate .i { width: 24px; height: 24px; }
   .fab-locate[data-float-placed] { bottom: calc(var(--float-floor) + var(--row-lift, 0px)); }
   .app:has(.ctx, .wb-georef-dock, .wb-dock, .sel-bar, [data-float-stack], .wb-pill-card, .ip-menu, .wb-botleft [role="dialog"]) .fab-locate, .phone-georef .fab-locate { display: none; }

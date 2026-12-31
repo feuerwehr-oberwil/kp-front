@@ -18,6 +18,7 @@ import type { LngLat, MapCamera } from '../../types'
 import type { LiveValue } from '../../lib/liveValue'
 import type { ViewsApi } from '../MapViewsMenu'
 import { toast } from '../../lib/ui'
+import { ownPosition } from '../../lib/ownPosition'
 import { locateFailedText } from '../../lib/permissionPath'
 
 /** how much of a phone's height the object sheet may cover (Ebenen's cap, 15-mobile · .layers-card):
@@ -112,7 +113,12 @@ export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: reado
   /** one GPS fix, then zoom (≥ 17) onto it; `orElse` when there is no position (null: no GPS at all) */
   const locate = (orElse: (err: GeolocationPositionError | null) => void) => {
     if (!navigator.geolocation) { orElse(null); return }
-    navigator.geolocation.getCurrentPosition((p) => mapRef.current?.easeTo({ center: [p.coords.longitude, p.coords.latitude], zoom: Math.max(view.zoom, 17) }), orElse, { enableHighAccuracy: true, timeout: 10_000 })
+    navigator.geolocation.getCurrentPosition((p) => {
+      const me: LngLat = [p.coords.longitude, p.coords.latitude]
+      ownPosition.set(me)
+      // a closed selection may have left its padding: the dot belongs in the middle of the screen
+      mapRef.current?.easeTo({ center: me, zoom: Math.max(view.zoom, 17), padding: { top: 0, bottom: 0, left: 0, right: 0 } })
+    }, orElse, { enableHighAccuracy: true, timeout: 10_000 })
   }
   return {
     list: [], camera, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
