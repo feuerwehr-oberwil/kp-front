@@ -38,11 +38,24 @@ class AppController: CAPBridgeViewController {
         }
         #endif
         if let webView { SwipeBack.start(on: webView) }
+        largeText()
+        NotificationCenter.default.addObserver(self, selector: #selector(largeText), name: UIContentSizeCategory.didChangeNotification, object: nil)
         // the start screen's ground, until the page paints its own
         let ground = UIColor(named: "Boot")
         view.backgroundColor = ground
         webView?.backgroundColor = ground
         webView?.scrollView.backgroundColor = ground
+    }
+
+    /// The page's text goes with the system's text size, up to 115 %: from there on the words of the bars are cut off.
+    /// The web view does nothing by itself for sizes in px. For the page that is there and for each new one, where the
+    /// last script wins.
+    @objc private func largeText() {
+        let size = Int(min(max(UIFontMetrics.default.scaledValue(for: 100), 100), 115))
+        let script = "document.documentElement.style.webkitTextSizeAdjust = '\(size)%'"
+        webView?.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // what the page fitted to its words is fitted again (lib/useHeadFit)
+        webView?.evaluateJavaScript(script + "; window.dispatchEvent(new Event('resize'))")
     }
 
     #if DEBUG
