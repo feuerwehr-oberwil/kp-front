@@ -116,7 +116,8 @@ export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: reado
     navigator.geolocation.getCurrentPosition((p) => {
       const me: LngLat = [p.coords.longitude, p.coords.latitude]
       ownPosition.set(me)
-      mapRef.current?.easeTo({ center: me, zoom: Math.max(view.zoom, 17) })
+      // a closed selection may have left its padding: the dot belongs in the middle of the screen
+      mapRef.current?.easeTo({ center: me, zoom: Math.max(view.zoom, 17), padding: { top: 0, bottom: 0, left: 0, right: 0 } })
     }, orElse, { enableHighAccuracy: true, timeout: 10_000 })
   }
   return {
