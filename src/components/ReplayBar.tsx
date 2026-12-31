@@ -130,8 +130,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         if (!opened.current) setTMs(runningAtOpen.current ? b.endMs : b.startMs)
         opened.current = true
       })
-      .catch(() => { if (alive) setLoadError(true) })
-      .finally(() => { if (alive) setReading(false) })
+      .catch(() => { if (alive) { setLoadError(true); setReading(false) } })
     return () => { alive = false }
   }, [incidentId, startedAt, attempt])
 
@@ -216,6 +215,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     if (!bundle) return
     let alive = true
     void stateAt(bundle, tMs).then((ws) => { if (alive) { setStateFailed(false); onState(ws, tMs) } }, () => { if (alive) setStateFailed(true) })
+      .finally(() => { if (alive) setReading(false) }) // a retry ends with the picture, not with the list
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])

@@ -1042,7 +1042,8 @@ between them. Below that nothing of it exists. The rules are `lib/splitView`, th
     text 13/700, the leading glyph in the tone over a 10% tint of it — `--warn-tone` red by
     default, `.form-warn-amber` when it does not block; `.form-warn-text` for the sentence,
     `.form-warn-act` for its one compact framed action in the tone (12.5/700, never 800, never
-    filled), `.form-warn-compact` for the one-line note under a field. The Rapport
+    filled), `.form-warn-compact` for the one-line note under a field. A failed load or save never puts
+    its retry beside or under the box: `components/NotLoaded` holds both (`admin/ui` has its own). The Rapport
     Kontrolle/Zeiten, the QR-Bogen save error, Georef quality, Demo and the share sheet's note
     under the address (`.esh-warn`, amber) wear it; a module class only places it. It is never a
     full-width band, never red body text. A press on its sentence is the `--press` wash, never an

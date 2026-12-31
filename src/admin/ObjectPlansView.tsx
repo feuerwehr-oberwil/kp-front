@@ -201,6 +201,7 @@ export function ObjectPlansView({ modules, overview }: {
   /** One decided sheet back into the page's copy – whoever decided it, the wall or the editor. */
   const merge = useCallback((next: AlignmentListItem) => {
     ++request.current // a list request from before the decision must not overwrite its response
+    setBusy(false) // …nor will it end the wait
     setQueue(q => q ? { ...q, items: q.items.map(item => item.id === next.id ? next : item) } : q)
   }, [])
   const update = (next: AlignmentListItem) => { merge(next); setOpened(next) }
