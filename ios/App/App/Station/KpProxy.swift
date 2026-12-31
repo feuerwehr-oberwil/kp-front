@@ -245,29 +245,31 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
     }
 
-    /// «/__kp/t/<host>/<path>»: a tile of the map, from the device or its map server. `X-Kp-Tile`
+    /// «/__kp/t/<host>/<path>»: a tile of the map or a height profile, from the device or its server. `X-Kp-Tile`
     /// is what the page's fetch asked for: `keep` takes a tile of the station's area over into the
     /// Einsatz, `only` just loads it (the area download stores it itself).
     private func mapTile(_ request: KpRequest, _ job: Job) {
         let address = String(request.path.dropFirst("/__kp/t/".count))
-        guard request.method == "GET", let url = URL(string: "https://" + address), let host = url.host, KpRules.isMapHost(host), url.port == nil, url.user == nil else {
+        guard request.method == "GET", let url = URL(string: "https://" + address), let host = url.host, let cache = KpRules.outside(address, host: host), url.port == nil, url.user == nil else {
             return answer(job, 404)
         }
-        let key = "https://" + address, cache = KpRules.mapTiles, wish = request.header("X-Kp-Tile")
+        let key = "https://" + address, wish = request.header("X-Kp-Tile")
         var out = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         out.httpShouldHandleCookies = false
         // the map servers see that KP Front asks. Only CARTO also sees the station's address: its key
         // belongs to that address
         if let station, host.hasSuffix(".cartocdn.com") { out.setValue(station.absoluteString + "/", forHTTPHeaderField: "Referer") }
         if let agent = request.header("User-Agent") { out.setValue(agent + " KPFront", forHTTPHeaderField: "User-Agent") }
-        if wish == "only" { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit)) }
+        // a height profile is about an Einsatz: kept for an account only, and nobody gets it once the visit is over
+        let personal = cache.access != .anyone
+        if wish == "only" || !may(cache.access) { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit, personal: personal)) }
         var copy = store.entry(cache.name, key)
         if copy == nil, let area = store.entry(KpRules.stationTiles, key) {
             copy = area
             if wish == "keep", store.put(cache.name, key, area) { store.remove(KpRules.stationTiles, [key]) }
         }
         if let copy, !old(copy, cache) { return answer(job, copy) }
-        send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, failed: { error in
+        send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, personal: personal, failed: { error in
             if let copy { self.answer(job, copy) } else { self.fail(job, error) }
         }))
     }

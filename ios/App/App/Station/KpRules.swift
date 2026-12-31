@@ -30,7 +30,14 @@ enum KpRules {
 
     /// The map hosts the app may ask, and nothing else outside the station.
     private static let mapHost = expression(#"^([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|(wmts|vectortiles)\.geo\.admin\.ch|geowms\.bl\.ch)$"#)
-    static func isMapHost(_ host: String) -> Bool { matches(mapHost, host) }
+    private static let profile = expression(#"^api3\.geo\.admin\.ch/rest/services/profile\.json\?"#)
+    /// Where the answer to «<host>/<path>» outside the station is kept; nil = the app does not ask there.
+    /// The height profile of a path has a store of its own, so that map tiles never push it out. Its
+    /// ground does not change, so the copy comes first here (the browser asks the network first).
+    static func outside(_ address: String, host: String) -> KpCache? {
+        if matches(mapHost, host) { return mapTiles }
+        return matches(profile, address) ? KpCache(name: "height-profiles", max: 300, maxAge: 30 * day) : nil
+    }
 
     /// «/api/…» as the station will read it: no way out by «..», an empty part or a backslash.
     static func isStationPath(_ path: String) -> Bool {
@@ -52,7 +59,7 @@ enum KpRules {
 
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",
-                            "checklist-assets", "tile:plan", "tile:manifest"]
+                            "checklist-assets", "height-profiles", "tile:plan", "tile:manifest"]
 
     private static let reference: [(NSRegularExpression, KpRule)] = ([
         (#"^/api/reference/[^/?]+/tiles/\d+/\d+/\d+/\d+/\d+$"#, .copyFirst(KpCache(name: "tile:plan", max: 12_000, maxAge: 90 * day))),
@@ -64,7 +71,8 @@ enum KpRules {
         (#"^/api/reference/(?:underground|houses|hydrant-edge|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
         (#"^/api/reference/(?:checklists|tafel|inventory)(?:%3[Aa]|:)(?:[^/?:%]|%(?!3[Aa]))+\?v=\d+&at=\d+$"#, .network(keep: true)),
         (#"^/api/reference/plan(?:%3[Aa]|:)[^?]*\?(?:[^#]*&)?v=\d+"#, .copyFirst(KpCache(name: "reference-plans", max: 60))),
-        (#"^/api/reference/checklists(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)p\d+(?:\?v=\d+)?$"#, .copyFirst(KpCache(name: "checklist-assets", max: 400, maxAge: 180 * day))),
+        // the pictures of the checklists and the vehicle photos of «Geräte»
+        (#"^/api/reference/(?:checklists(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)p\d+|inventory(?:%3[Aa]|:)[^/?:%]+(?:%3[Aa]|:)[^/?:%]+)(?:\?v=\d+)?$"#, .copyFirst(KpCache(name: "checklist-assets", max: 400, maxAge: 180 * day))),
         (#"^/api/reference/plans/manifest(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/geo(?:%3[Aa]|:)[^/?]+(?:\?(?:v=\d+)?&?(?:form=c1)?)?$"#, .copyThenFresh(KpCache(name: "station-geodata", max: 100, maxAge: 30 * day))),
         (#"^/api/reference/"#, .copyThenFresh(KpCache(name: "reference-data", max: 50, maxAge: 30 * day))),
