@@ -457,6 +457,8 @@ async def _print_jobs_sweep() -> None:
 #: at: this is a TRACK for the replay, and half-minute resolution draws the same route with a
 #: fraction of the rows.
 VEHICLE_SAMPLE_SECONDS = 30
+#: How often the vehicles are matched with their trackers for `/ready`. Names change rarely.
+FLEET_TRACKERS_SECONDS = 600
 
 #: A vehicle that has not moved this far is not sampled again — a fleet parked at the Magazin
 #: would otherwise write a row per truck every 30 s for the whole Einsatz, and the replay would
@@ -859,6 +861,16 @@ async def _heartbeat() -> None:
         logger.warning("Heartbeat ping failed (non-fatal)")
 
 
+async def _fleet_trackers_tick() -> None:
+    """Count the vehicles that find their tracker, for `/ready` (`app.fleet_trackers`)."""
+    from .fleet_trackers import refresh
+
+    try:
+        await refresh(async_session_maker)
+    except Exception:
+        logger.warning("Fleet trackers not read", exc_info=True)
+
+
 async def _offsite_backup_tick() -> None:
     from .offsite_backup import tick
 
@@ -950,6 +962,18 @@ def _start_scheduler_jobs() -> None:
         misfire_grace_time=VEHICLE_SAMPLE_SECONDS // 2,
     )
     jobs.append(f"vehicle samples + presence ({VEHICLE_SAMPLE_SECONDS}s, idle without Traccar or a fake fleet)")
+    _scheduler.add_job(
+        _fleet_trackers_tick,
+        "interval",
+        seconds=FLEET_TRACKERS_SECONDS,
+        id="fleet_trackers",
+        max_instances=1,
+        coalesce=True,
+        # late rather than skipped: a skipped run leaves an old number in `/ready`
+        misfire_grace_time=FLEET_TRACKERS_SECONDS // 2,
+        next_run_time=datetime.now(UTC) + timedelta(seconds=30),
+    )
+    jobs.append(f"fleet trackers ({FLEET_TRACKERS_SECONDS}s, idle without Traccar)")
     from .observations import WEATHER_OBSERVE_SECONDS
 
     _scheduler.add_job(
