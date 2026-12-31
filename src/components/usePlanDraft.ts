@@ -137,12 +137,14 @@ export function usePlanDraft({
   const [ring, setRing] = useState<SnapRing | null>(null)
   // A preset belongs to its armed tool: putting the Linie down puts it down too, so the next
   // Linie is a plain one again («Weiterzeichnen» re-arms both at once, see releaseDraft); the
-  // ring goes with any tool change. Adjusted while rendering (the tool it was armed for is kept
+  // ring goes with any tool change, and so does a half-dragged cordon: its overlay unmounts with
+  // the tool, so nothing would ever end that gesture. Adjusted while rendering (the tool it was armed for is kept
   // beside it), so no effect re-renders the board a second time.
   const [armedFor, setArmedFor] = useState(tool)
   if (armedFor !== tool) {
     setArmedFor(tool)
     setRing(null)
+    setCircleDraft(null)
     if (tool !== 'line') setPreset(null)
   }
   // the magnet of a line being DRAWN — the Karte's own machine (lib/useDraftMagnet), in board px
@@ -535,11 +537,8 @@ export function usePlanDraft({
   }
 
   // Another tool in the hand is a leave. «Weiterzeichnen» arms the drawing's own tool, so it is none.
-  // …and a half-dragged cordon goes with the tool: its overlay unmounts with it, so nothing would
-  // ever end the gesture and the preview ring would hang on the sheet
   useEffect(() => {
     if (held && held.under !== tool) releaseDraft()
-    setCircleDraft(null)
   }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps -- a leave is a change of the tool only
 
   return {
