@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { readThrough } = vi.hoisted(() => ({ readThrough: vi.fn() }))
-vi.mock('./idb', () => ({ readThrough }))
-vi.mock('./api', () => ({ apiGet: vi.fn() }))
+const { readThrough, kept } = vi.hoisted(() => ({ readThrough: vi.fn(), kept: new Map<string, unknown>() }))
+vi.mock('./idb', () => ({ readThrough, idbGet: async (k: string) => kept.get(k), idbSet: async (k: string, v: unknown) => { kept.set(k, v) } }))
+vi.mock('./api', () => ({ apiGet: vi.fn(), ApiError: class extends Error {} }))
 
+import { apiGet } from './api'
 import { TEMPLATES_FRESH_MS, reloadTemplates, resetWarmTemplates, templatesIncomplete, warmTemplates, warmTemplatesNow } from './checklists'
 
 const list = (title: string) => ({ value: [{ id: title, kind: 'action', title }], source: 'network' })
@@ -40,6 +41,20 @@ describe('warmTemplates', () => {
     expect(templatesIncomplete()).toBe(true)
     await warmTemplates(2_000).newer
     expect(templatesIncomplete()).toBe(false)
+  })
+
+  it('a kept list that lacked one still lacks it when the server is silent', async () => {
+    vi.mocked(apiGet).mockImplementation(async (p: string) => {
+      if (p === '/api/reference') return [{ id: 'checklists:a', current_version: 1 }, { id: 'checklists:b', current_version: 1 }]
+      if (p.includes('checklists:a') || p.includes('checklists%3Aa')) return { id: 'a', kind: 'action', title: 'a' }
+      throw new Error('down')
+    })
+    readThrough.mockImplementationOnce(async (_k: string, fetcher: () => Promise<unknown>) => ({ value: await fetcher(), source: 'network' }))
+      .mockResolvedValueOnce({ ...list('a'), source: 'cache' })
+    await reloadTemplates()
+    expect(templatesIncomplete()).toBe(true)
+    await reloadTemplates()
+    expect(templatesIncomplete()).toBe(true)
   })
 
   it('a failed read that ends last does not replace the complete list', async () => {

@@ -68,7 +68,7 @@ export function ChecklistsView({
     const apply = (t: ChecklistTemplate[]) => {
       if (alive) {
         setIncomplete(templatesIncomplete())
-        setTemplates(t)
+        setTemplates(warmTemplatesNow() ?? t) // an older read that ends last has nothing to say
         setReady(true)
       }
     }

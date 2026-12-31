@@ -113,11 +113,11 @@ describe('enqueuePrint / cancelPrint', () => {
     expect(new Set(sent).size).toBe(1)
   })
 
-  it('the poster asks for the printer again after its own next answer', async () => {
+  it.each([['no answer', () => { throw new TypeError('Failed to fetch') }], ['a proxy’s 503', () => jsonResponse({}, false, 503)]])('the poster hears of its next answer after %s to the printer question', async (_, answer) => {
     const heard = vi.fn()
     const off = onReachable(heard)
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/print/status')) throw new TypeError('Failed to fetch')
+      if (url.includes('/print/status')) return answer()
       return { ...jsonResponse([]), headers: new Headers() }
     }))
     expect(await fetchPrintStatus(capturePrintTransport('t'))).toBeNull()

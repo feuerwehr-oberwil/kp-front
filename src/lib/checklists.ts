@@ -35,7 +35,7 @@ import { warmImages } from './warmImages'
 import { readReferenceDocument, resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { ApiError, isRefusedStatus } from './api'
 import { onReachable } from './connectivity'
-import { idbGet, readThrough } from './idb'
+import { idbGet, idbSet, readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
 import { matchesAnyQuery, matchesQuery, searchQuery, type SearchQuery } from './search'
@@ -253,6 +253,9 @@ const hasTemplates = (v: unknown): v is ChecklistTemplate[] => Array.isArray(v) 
  *  this one overrides `readThrough`'s default «only silence falls back». */
 export const loadTemplates = async (): Promise<ChecklistTemplate[]> => (await readTemplates()).templates
 
+/** whether the list under CACHE_KEY lacks a template of the station */
+const PARTIAL_KEY = `${CACHE_KEY}:partial`
+
 /** …and whether anything is `missing`: nothing but the example, or a template the server has that did
  *  not arrive and that this device never kept. */
 async function readTemplates(): Promise<{ templates: ChecklistTemplate[]; missing: boolean }> {
@@ -282,7 +285,10 @@ async function readTemplates(): Promise<{ templates: ChecklistTemplate[]; missin
     },
     { validate: hasTemplates, fallback: () => FALLBACK, shouldFallback: () => true },
   )
-  return { templates: value.filter((t) => t.kind !== 'visit'), missing: missing || source === 'fallback' }
+  // the kept list can itself lack one: that is kept beside it
+  if (source === 'network') void idbSet(PARTIAL_KEY, missing)
+  else missing = source === 'fallback' || (await idbGet(PARTIAL_KEY)) === true
+  return { templates: value.filter((t) => t.kind !== 'visit'), missing }
 }
 
 /** The kinds that are ticked: everything that is neither read (reference, manual) nor a visit. */

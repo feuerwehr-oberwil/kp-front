@@ -69,6 +69,7 @@ export function capturePrintTransport(token: string): PrintTransport {
 export async function fetchPrintStatus(t: PrintTransport): Promise<PrintRelayStatus | null> {
   try {
     const res = await fetch(t.statusUrl, { credentials: 'include', headers: relayHeaders(t), ...bounded() })
+    if ([502, 503, 504].includes(res.status)) noteUnreached()
     if (!res.ok) return null
     const body = await res.json()
     return { available: !!body.available, online: !!body.online }
