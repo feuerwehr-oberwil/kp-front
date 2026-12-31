@@ -50,6 +50,8 @@ so this file – not the log – is the record of what shipped up to that point.
   has «← Zur Karte».
 - **The search in the Anwesenheit says that it also adds guests**, and the hint about a forgotten PIN names the
   address of the Verwaltung. The help no longer describes controls that are not there.
+- **«Mein Standort» has its own button on a phone's map**, round and above «Eintrag». One tap moves the map to you.
+- **«Neuer Eintrag» has a camera button beside the paper clip.** A photo no longer needs the menu.
 - **On a tablet the lower bars stand above the system's own bar.** Android's three buttons covered half of «Ebenen»,
   «Ansichten» and the Gebäude-Info; on an iPad they stand clear of the line at the foot.
 - **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the

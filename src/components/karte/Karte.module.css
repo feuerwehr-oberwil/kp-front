@@ -498,6 +498,8 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
    height and the bars' corner like every piece of the bottom line (01-tokens · --line-h, owner
    picks 20 + 21, 17.11.2026). */
 .phoneUtil { align-items: stretch; --float-h: var(--line-h); }
+/* «Mein Standort» leads the column (FabLocate): round, on the tiles' right edge */
+.phoneUtil > :global(.fab-locate) { position: static; align-self: flex-end; }
 .utilBtn { min-width: var(--float-h); max-width: 136px; height: var(--float-h); padding: 0 var(--sp-2); box-sizing: border-box;
   display: grid; grid-template-rows: 22px auto; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center;
   border: none; border-radius: var(--r-bar);
