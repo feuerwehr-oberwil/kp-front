@@ -250,7 +250,7 @@ stays: a second tap confirms the same Trupp again. One that was overdue already 
 **The band under the head** (`LinkGuide`, facts from `lib/linkGuide`), the first that is true:
 «Überfällig – sofort rufen» with the three steps without an answer; «Jetzt über Funk rufen»; the
 receipt «✓ Kontakt gespeichert · 12:29 Uhr» for 30 s (↶ takes it back); «Jetzt Weber Fabian rufen»
-when another Trupp is due, with «Zeigen» to go there (under the receipt while that stands); else who is next and when. An Alarmdruck has its
+when another Trupp is due, with «Zeigen» to go there (the receipt stands in it, small); else who is next and when. An Alarmdruck has its
 own words, so the band is silent. Under the clock stands its limit, «alle 5 Min.».
 
 Redesigned 30.10.2026 (sweep #20/#21/#24, owner pick R1 on AB after three mock rounds: «r1 is

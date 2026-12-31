@@ -37,22 +37,20 @@ export function LinkGuide({ t, trupps, now, rules, ack, onGo }: {
     return <div className={cx(s.guide, s.guideWarn)}><b role="status">{g.dueTitle}</b><p>{g.dueText}</p></div>
   }
   const saved = freshContact(t, ack, now)
-  const receipt = saved && <b role="status"><Icon id="check" />{fillTemplate(g.saved, { time: fmtTime(saved) })}</b>
+  const receipt = saved && <><Icon id="check" />{fillTemplate(g.saved, { time: fmtTime(saved) })}</>
   const next = calls[0]
   if (next && next.t.id !== t.id && next.inSec <= 0) {
     return (
-      <>
-        {receipt && <div className={cx(s.guide, s.guideOk)}>{receipt}</div>}
-        <div className={cx(s.guide, s.guideGo, next.alarm.sev === 2 ? s.guideCrit : s.guideWarn)}>
-          <b role="status">{fillTemplate(g.otherDue, { name: next.t.name })}</b>
-          <Button onClick={() => onGo(next.t.id)}>{g.otherDueGo}</Button>
-        </div>
-      </>
+      // the receipt in the same band: a second one would push «Zeigen» under the tiles on a short phone
+      <div className={cx(s.guide, s.guideGo, next.alarm.sev === 2 ? s.guideCrit : s.guideWarn)}>
+        <div role="status">{receipt && <small>{receipt}</small>}<b>{fillTemplate(g.otherDue, { name: next.t.name })}</b></div>
+        <Button onClick={() => onGo(next.t.id)}>{g.otherDueGo}</Button>
+      </div>
     )
   }
   if (!next) return null
   const when = fillTemplate(next.t.id === t.id ? g.nextSelf : g.next, { name: next.t.name, t: fmtClock(next.inSec) })
   return receipt
-    ? <div className={cx(s.guide, s.guideOk)}>{receipt}<p>{when}</p></div>
+    ? <div className={cx(s.guide, s.guideOk)}><b role="status">{receipt}</b><p>{when}</p></div>
     : <p className={s.guideNext}>{when}</p>
 }

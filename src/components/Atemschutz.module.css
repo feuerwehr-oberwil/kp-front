@@ -1724,7 +1724,7 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .guide { display: block; width: 100%; margin: var(--sp-1) 0 0; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-ctl);
   font: var(--fw-medium) var(--fs-2)/1.4 var(--body); text-align: left; }
 .guide b { font: var(--fw-heavy) var(--fs-3)/1.25 var(--body); }
-.guide b :global(.i) { width: 18px; height: 18px; margin-right: var(--sp-1); vertical-align: -3px; stroke-width: 2.6; }
+.guide :is(b, small) :global(.i) { width: 18px; height: 18px; margin-right: var(--sp-1); vertical-align: -3px; stroke-width: 2.6; }
 .guide p { margin: 2px 0 0; }
 .guideStep { display: inline-block; margin-right: var(--sp-1); }
 @media (max-width: 380px) { .guide { padding-inline: var(--sp-2); } }
@@ -1732,7 +1732,9 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .guideCrit { background: color-mix(in srgb, var(--red) 16%, var(--surface)); color: var(--red-strong); }
 .guideOk { background: color-mix(in srgb, var(--green) 14%, var(--surface)); color: var(--green-strong); }
 .guideGo { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.guideGo b { min-width: 0; overflow-wrap: anywhere; }
+.guideGo > div { min-width: 0; overflow-wrap: anywhere; }
+.guideGo small { display: block; font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--green-strong); }
+.guideGo small :global(.i) { width: 14px; height: 14px; vertical-align: -2px; }
 .guideNext { margin: var(--sp-1) 0 0; font: var(--fw-medium) var(--fs-2)/1.4 var(--body); color: var(--ink-dim); }
 /* a crew at the door: «Bereit» where the clock would stand (TruppCard · `page`) */
 .pageReady { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--r-xs);
