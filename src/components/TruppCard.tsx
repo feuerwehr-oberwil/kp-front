@@ -223,7 +223,7 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
   const inNotfall = truppInNotfall(t)
   /* ⚠️ A Trupp still at the door has no clock — «–:––» was an empty time where the next act
    * belongs (owner, 30.10.2026: «for all trupps already show the next action (i.e. im einsatz)
-   * rather than the empty time»). The phone row puts «Im Einsatz» there (`act` = RowEnter, the
+   * rather than the empty time»). The phone row puts «In den Einsatz» there (`act` = RowEnter, the
    * Sicherungstrupp row's button); the opened card leaves the cell empty, because its «Im Einsatz»
    * tile stands right under this line, and a viewer has nothing to press. The link board's page
    * says «Bereit» there instead (TruppCard · `page`, R1 30.10.2026). */
@@ -1017,7 +1017,7 @@ export const TruppCard = memo(function TruppCard({
           <div className={s.actions}>
             <button className={cx(s.actBtn, s.actReenter)} onClick={() => onReenter(t.id)}>
               {/* a crew that was never in goes «In den Einsatz», not «wieder» (N8) */}
-              <Icon id="flag" /><span>{neverDeployed ? az.actEnterFirst : az.actReenter}</span>
+              <Icon id="flag" /><span>{neverDeployed ? az.actEnter : az.actReenter}</span>
             </button>
           </div>
         )}

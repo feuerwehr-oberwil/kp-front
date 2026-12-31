@@ -51,8 +51,8 @@ interface Props {
    *  The vertical rail (tablet/desktop) is a column with room for all of them and is unchanged:
    *  one tile per document, and Anwesenheit/Material keep tiles of their own. */
   fold?: boolean
-  /** PHONE only: the running Einsatz — what «Plan wählen» remembers having offered itself for
-   *  (lib/chooserOffer). Without one the list is never opened unasked. */
+  /** PHONE only: the running Einsatz – what both group lists remember having offered themselves
+   *  for (lib/chooserOffer). Without one the list is never opened unasked. */
   incidentId?: string
   /** PHONE only: how many people are marked present right now — the read-out on the Anwesenheit
    *  row of the page chooser. (It was the COUNT badge on the «Einsatz» tile until 26.09.2026; that
@@ -98,7 +98,11 @@ export function NavRail(p: Props) {
   /** …and the same list for the «Rapport» tile's three pages. Two booleans rather than one
    *  «which chooser», because the two tiles are independent and a shared slot would let a stale
    *  value decide which sheet a tap opens. */
-  const [pageChooser, setPageChooser] = useState(false)
+  const [pageChooser, setPageChooserOpen] = useState(false)
+  const setPageChooser = (open: boolean) => {
+    if (open && p.incidentId) markChooserOffered('rapport', p.incidentId)
+    setPageChooserOpen(open)
+  }
   const nav = appConfig.copy.navRail
   // the phone bar's one plan tile — `null` with no plan documents at all, which is the rail's
   // existing empty state (no tile, and the separator above it is already conditional)
@@ -309,8 +313,9 @@ export function NavRail(p: Props) {
             on screen at all times and rotates to say so (see lib/hotkeys). */}
         {/* ⚠️ On a folded bar this tile behaves EXACTLY like the «Pläne» tile above it, because
             it is the same kind of thing: one tile standing for a group. A tap from another
-            surface opens the page you were last on; a second tap — you are already inside the
-            group — or a hold from anywhere opens the list of three. One mechanic, learned once,
+            surface opens the page you were last on, the first time in an Einsatz with the list of
+            three on top (lib/chooserOffer); a second tap – you are already inside the group – or
+            a hold from anywhere opens that list. One mechanic, learned once,
             for both of the bar's group tiles (see GroupChooser). */}
         <button
           // `nav-grp` is the corner mark «this tile holds more than one thing» (15-mobile.css)
@@ -325,8 +330,12 @@ export function NavRail(p: Props) {
           onPointerDown={(e) => { heldR.current = false; if (p.fold) holdRapport.onPointerDown(e) }}
           onClick={() => {
             if (heldR.current) { heldR.current = false; return } // the hold already answered
-            // standing outside the group: go to the page that was last open, never via a list
-            if (!rapportOn) { p.onMode(rapportGo); return }
+            // standing outside the group: go to the page that was last open
+            if (!rapportOn) {
+              p.onMode(rapportGo)
+              if (p.fold && offerChooser({ group: 'rapport', incidentId: p.incidentId, many: true })) setPageChooser(true)
+              return
+            }
             // already inside it: the tile's second job is the choice between the three
             if (p.fold) setPageChooser(true)
             else p.onMode('rapport')
@@ -353,7 +362,7 @@ export function NavRail(p: Props) {
 
       {p.trailing}
 
-      {pageChooser && folded && (
+      {pageChooser && p.fold && (
         <GroupChooser
           title={nav.pageGroup}
           rows={pageRows}

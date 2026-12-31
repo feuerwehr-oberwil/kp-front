@@ -13,7 +13,7 @@
 import { useState, type ComponentType } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
 import { useSetupPending } from '../../lib/openOfflineScreen'
-import { isNativeApp } from '../../lib/nativePlatform'
+import { isIosApp, isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
@@ -64,7 +64,7 @@ export function AlarmReadinessRows() {
   if (linkSession) return null
   if (isNativeApp() && available === false) return (
     <ListCard>
-      <ListRow data-alarm-summary="warn" lead={<RowIcon id="bell" />} title={A.nativeUnavailable} />
+      <ListRow data-alarm-summary="warn" lead={<RowIcon id="bell" />} {...(isIosApp() ? { title: A.iosUnavailable, sub: A.iosUnavailableSub } : { title: A.nativeUnavailable })} />
     </ListCard>
   )
   // A failed server check leaves the setup unknown. Only a reply can confirm or rule it out.

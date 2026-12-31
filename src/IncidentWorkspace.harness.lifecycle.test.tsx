@@ -138,8 +138,8 @@ describe('(c) the Abschluss', () => {
     await pressAbschluss()
     expect(rec.confirms).toBe(2)
     expect(onCompleteRapport).not.toHaveBeenCalled()
-    // still at the door: its card offers «Im Einsatz», not the way back in of a closed Trupp
-    expect(await statusOnBoard()).not.toContain(appConfig.copy.atemschutz.actEnterFirst)
+    // still at the door, not closed out
+    expect(await statusOnBoard()).toContain(appConfig.copy.atemschutz.preEntryHint)
   })
 
   it('«nicht eingesetzt», then «Abschliessen»: stood down through the card\'s own close-out, then handed over', async () => {
@@ -148,7 +148,9 @@ describe('(c) the Abschluss', () => {
     await pressAbschluss()
     // the stand-down takes one task before the handover (useAbschluss) — wait for it, not a clock
     await waitFor(() => expect(onCompleteRapport).toHaveBeenCalledTimes(1), { timeout: 10_000 })
-    expect(await statusOnBoard()).toContain(appConfig.copy.atemschutz.actEnterFirst)
+    const board = await statusOnBoard()
+    expect(board).toContain(appConfig.copy.atemschutz.actEnter)
+    expect(board).not.toContain(appConfig.copy.atemschutz.preEntryHint)
   })
 
   it('OK drains the media queue FIRST, then hands the Einsatz over', async () => {

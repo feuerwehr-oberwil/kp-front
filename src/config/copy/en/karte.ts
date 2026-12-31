@@ -132,6 +132,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       alarm: {
         title: 'Alarm on this device',
         nativeUnavailable: 'Alarm push is not configured in this version',
+        iosUnavailable: 'This app does not alert you to new incidents yet',
+        iosUnavailableSub: 'For the incident alarm, also keep KP Front as a web app on the home screen.',
         unavailable: 'Alarm notifications are not available here.',
         unchecked: 'Cannot check notifications right now.',
         installed: 'Installed as an app',

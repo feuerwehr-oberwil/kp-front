@@ -7,7 +7,7 @@ import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription,
 import { InstallGuide } from '../InstallGuide'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { getInstallPlatform } from '../../lib/installPrompt'
-import { isNativeApp } from '../../lib/nativePlatform'
+import { isIosApp, isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
@@ -93,6 +93,7 @@ export interface AlarmTrouble { head: string; sub: string; fix: ReadinessFix | '
 export function alarmTrouble({ rows, store, available, deviceReady, linkSession, role }: ReturnType<typeof useAlarmReadiness>, native: boolean): AlarmTrouble | null {
   const A = appConfig.copy.karte.device.alarm
   if (linkSession || deviceReady || available == null) return null
+  if (!available && isIosApp()) return { head: A.iosUnavailable, sub: A.iosUnavailableSub, fix: null }
   if (!available) return native ? { head: A.alarmMissing, sub: A.nativeUnavailable, fix: null } : null
   if (store.optedOut) return { head: A.optedOut, sub: A.optedOutSub, fix: 'optIn' }
   const { issue, fix } = nativeAlarmIssue(rows)

@@ -132,7 +132,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Two bars at the bottom, one on top: the area bar at the very bottom, the tool bar above it, the incident bar on top.', only: 'phone' },
           { kind: 'sub', text: 'Bottom bars', only: 'phone' },
           { kind: 'list', only: 'phone', items: [
-            'The **area bar** at the very bottom has five tiles: Map, Plans, Checklist, Teams and Report. **Plans** and **Report** stand for several pages (Report, Attendance, Material): tap the tile again or hold it to open the chooser.',
+            'The **area bar** at the very bottom has five tiles: Map, Plans, Checklist, Teams and Report. **Plans** and **Report** stand for several pages (Report, Attendance, Material): the chooser opens on the first tap in an incident, later when you tap the tile again or hold it.',
             'Above it, the **tool bar** of the map or the plan. **+** is the one door to everything that is put on it.',
             'A button that carries only an icon says its word when you **hold it down**. In **Settings**, «Rail labels» writes the words underneath for good.',
           ] },
@@ -349,7 +349,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Every team’s clock counts **since last contact**: **Contact ok** → after {contactMin} min yellow **Contact due** → after another {graceSec} s red **Overdue** with an alarm. The brigade sets both values in the administration.',
             '**Contact** confirms radio contact and resets the clock.',
             '**Pressure** opens the values: **a tap on a value saves it at once** – there is no confirm. That counts as contact and is logged. Tapped the wrong one? **↶ Undo** takes it back. At the alarm pressure the pressure turns red.',
-            'Status **Registered → Deployed → Withdrawing → Out**. **Withdraw** can be reverted with **Continue**; **Out** asks for the remaining pressure. A team that is out returns to monitoring with **Re-deploy** (new cylinder) – the **pressure log of the first deployment is kept** and prints in full on the report later.',
+            'Status **Registered → Deployed → Withdrawing → Out**. When a registered team goes in, tap **Deploy**: only then does the contact clock run. **Withdraw** can be reverted with **Continue**; **Out** asks for the remaining pressure. A team that is out returns to monitoring with **Re-deploy** (new cylinder) – the **pressure log of the first deployment is kept** and prints in full on the report later.',
             'Teams that are out stand grey under **Out**. In the order «As placed» they keep their place instead.',
             'A **removed team** only leaves monitoring: it still prints on the report, with everything that was measured, marked **«Removed»**. **Removed teams** in the header brings it back – the «undo» toast is the quick door, not the only one.',
             '**Log** per team (expandable) shows every contact with time and pressure.',

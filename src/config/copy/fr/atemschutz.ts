@@ -383,7 +383,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     removeInsideTitle: 'L’équipe {name} est engagée – annoncer d’abord sa sortie ?',
     removeInsideMsg: 'Retirer enlève l’équipe de la surveillance et de toute alarme. En général, on veut dire : l’équipe est sortie.',
     wentInMeanwhile: '{name} a été engagée entre-temps – rien n’a été modifié',
-    actEnterFirst: 'Engager',
     contactDone: 'Confirmé',
     pressureLockedLabelPlain: 'Pression d’entrée',
     pressureLocked: 'Équipe sortie',

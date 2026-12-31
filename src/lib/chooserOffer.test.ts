@@ -26,6 +26,12 @@ describe('a group list offers itself once per Einsatz', () => {
     expect(offerChooser({ group: 'plans', incidentId: 'i2', many: true, store: s })).toBe(true)
   })
 
+  it('remembers each group on its own', () => {
+    const s = store()
+    markChooserOffered('plans', 'i3', s)
+    expect(offerChooser({ group: 'rapport', incidentId: 'i3', many: true, store: s })).toBe(true)
+  })
+
   it('never offers a list of one', () =>
     expect(offerChooser({ group: 'plans', incidentId: 'i1', many: false, store: store() })).toBe(false))
 

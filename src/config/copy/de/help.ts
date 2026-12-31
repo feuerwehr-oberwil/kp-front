@@ -151,7 +151,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Zwei Leisten unten, eine oben: ganz unten die Bereichsleiste, darüber die Werkzeugleiste, oben die Einsatzleiste.', only: 'phone' },
           { kind: 'sub', text: 'Untere Leisten', only: 'phone' },
           { kind: 'list', only: 'phone', items: [
-            'Die **Bereichsleiste** ganz unten hat fünf Felder: Karte, Pläne, Checkliste, Trupps und Rapport. **Pläne** und **Rapport** stehen für mehrere Seiten (Rapport, Anwesenheit, Material): das Feld nochmals antippen oder gedrückt halten öffnet die Auswahl.',
+            'Die **Bereichsleiste** ganz unten hat fünf Felder: Karte, Pläne, Checkliste, Trupps und Rapport. **Pläne** und **Rapport** stehen für mehrere Seiten (Rapport, Anwesenheit, Material): die Auswahl öffnet sich im Einsatz beim ersten Antippen, danach durch nochmaliges Antippen oder Gedrückthalten.',
             'Darüber die **Werkzeugleiste** der Karte bzw. des Plans. **+** ist die eine Tür zu allem, was darauf gesetzt wird.',
             'Ein Knopf, auf dem nur ein Zeichen steht, sagt sein Wort, wenn man ihn **gedrückt hält**. In den **Einstellungen** schreibt «Beschriftung der Werkzeugleisten» die Wörter dauerhaft darunter.',
           ] },
@@ -368,7 +368,7 @@ export const helpCopy = {
             'Die Uhr jedes Trupps zählt **seit letztem Kontakt**: **Kontakt ok** → nach {contactMin} min gelb **Kontakt fällig** → nach weiteren {graceSec} s rot **Überfällig** mit Alarm. Beide Werte legt die Wehr in der Verwaltung fest.',
             '**Kontakt** bestätigt den Funkkontakt und stellt die Uhr zurück.',
             '**Druck** öffnet die Werte: **ein Tipp auf einen Wert speichert sofort** – es gibt kein Bestätigen. Das zählt als Kontakt und wird protokolliert. Falsch getippt? **↶ Rückgängig** nimmt ihn zurück. Am Alarmdruck wird der Druck rot.',
-            'Status **Angemeldet → Im Einsatz → Rückzug → Draussen**. **Rückzug** lässt sich mit **Fortsetzen** widerrufen; **Raus** fragt nach dem Restdruck. Ein Trupp mit dem Status **Draussen** geht mit **Wieder in den Einsatz** (neue Flasche) zurück in die Überwachung – der **Druckverlauf der ersten Ausrückung bleibt dabei erhalten** und steht später vollständig auf dem Rapport.',
+            'Status **Angemeldet → Im Einsatz → Rückzug → Draussen**. Geht ein angemeldeter Trupp hinein, **In den Einsatz** drücken: erst dann läuft die Kontaktuhr. **Rückzug** lässt sich mit **Fortsetzen** widerrufen; **Raus** fragt nach dem Restdruck. Ein Trupp mit dem Status **Draussen** geht mit **Wieder in den Einsatz** (neue Flasche) zurück in die Überwachung – der **Druckverlauf der ersten Ausrückung bleibt dabei erhalten** und steht später vollständig auf dem Rapport.',
             'Trupps mit dem Status **Draussen** werden unter **Draussen** grau angezeigt. In der Ordnung «Wie gesetzt» behalten sie stattdessen ihren Platz.',
             'Ein **entfernter Trupp** verschwindet nur aus der Überwachung: auf dem Rapport steht er weiter, mit allem, was gemessen wurde, und als **«Entfernt»**. Über **Entfernte Trupps** in der Kopfzeile kommt er zurück – der «Rückgängig»-Hinweis ist die schnelle Tür, nicht die einzige.',
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',

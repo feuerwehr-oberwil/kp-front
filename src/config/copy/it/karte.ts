@@ -132,6 +132,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       alarm: {
         title: 'Allarme su questo dispositivo',
         nativeUnavailable: 'Le notifiche di allarme non sono configurate in questa versione',
+        iosUnavailable: 'Questa app non segnala ancora i nuovi interventi',
+        iosUnavailableSub: 'Per l’allarme d’intervento, tenere KP Front anche come app web nella schermata Home.',
         unavailable: 'Le notifiche di allarme non sono disponibili qui.',
         unchecked: 'Verifica delle notifiche al momento non disponibile.',
         installed: 'Installata come app',

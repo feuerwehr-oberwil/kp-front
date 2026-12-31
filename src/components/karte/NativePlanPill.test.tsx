@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest'
 import { patchReadinessStore } from '../../lib/alarmReadiness'
 import { appConfig } from '../../config/appConfig'
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false, link: false }))
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false, ios: false, link: false }))
 const resumeEvents = vi.hoisted(() => new EventTarget())
 vi.mock('@capacitor/app', () => ({ App: {
   addListener: async (event: string, listener: () => void) => {
@@ -27,13 +27,13 @@ vi.mock('../../lib/alarmPollHealth', async original => ({
 vi.mock('../../lib/push', async original => ({
   ...await original<typeof import('../../lib/push')>(), pushAvailable: async () => mocks.available(),
 }))
-vi.mock('../../lib/nativePlatform', () => ({ isNativeApp: () => mocks.native }))
+vi.mock('../../lib/nativePlatform', () => ({ isNativeApp: () => mocks.native, isIosApp: () => mocks.ios }))
 vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => mocks.permission() }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test', role: mocks.role, link_scoped: mocks.link } }) }))
 import { publishArea } from '../../lib/stationRasterStatus'
 import { AlarmReadinessRows, AlarmReadyPill } from './AlarmReadiness'
 const c = appConfig.copy.karte
-afterEach(() => { cleanup(); mocks.native = false; mocks.link = false; localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); mocks.native = false; mocks.ios = false; mocks.link = false; localStorage.clear(); vi.unstubAllGlobals() })
 
 const d = c.devicePage
 const sign = () => document.querySelector('[data-device-sign]')
@@ -128,6 +128,15 @@ it('hides the keyless readiness row in a link session', async () => {
   mocks.available.mockReturnValue(false)
   await act(async () => { render(<AlarmReadinessRows />) })
   expect(screen.queryByText(c.device.alarm.nativeUnavailable)).toBeNull()
+})
+
+it('tells an iPhone that alarms come through the web app', async () => {
+  nativeWithAlarm()
+  mocks.ios = true
+  mocks.available.mockReturnValue(false)
+  await act(async () => { render(<AlarmReadinessRows />) })
+  expect(screen.getByText(c.device.alarm.iosUnavailable)).toBeTruthy()
+  expect(screen.getByText(c.device.alarm.iosUnavailableSub)).toBeTruthy()
 })
 
 it('comes when the permission is taken away and the app returns without a visibility change', async () => {

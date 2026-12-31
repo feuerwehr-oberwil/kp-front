@@ -11,13 +11,11 @@ test('touch time picker stays reachable, commits a wheel selection and can clear
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
   const rail = page.locator('nav.navrail')
   // one tile on every width since 10.11.2026 («Rapport», with its open count on a phone). On a
-  // phone it is the group's door: with nobody present yet it opens the Anwesenheit, and a second
-  // tap offers the three pages.
+  // phone it is the group's door: the first tap in an Einsatz offers the three pages.
   const tile = rail.getByRole('button', { name: /^Rapport(?: ·|$)/ })
+  const isGroup = await tile.getAttribute('aria-haspopup') === 'dialog'
   await tile.tap()
-  const body = page.locator('.report-preflight-body')
-  if (!(await body.waitFor({ timeout: 3000 }).then(() => true, () => false))) {
-    await tile.tap()
+  if (isGroup) {
     await page.getByRole('dialog').getByRole('option', { name: /^Rapport/ }).tap()
   }
   await expect(page.locator('.report-preflight-body')).toBeVisible()

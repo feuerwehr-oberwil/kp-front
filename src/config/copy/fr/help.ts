@@ -130,7 +130,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Deux barres en bas, une en haut : tout en bas la barre des espaces, au-dessus la barre d’outils, en haut la barre d’intervention.', only: 'phone' },
           { kind: 'sub', text: 'Barres du bas', only: 'phone' },
           { kind: 'list', only: 'phone', items: [
-            'La **barre des espaces** tout en bas a cinq cases : Carte, Plans, Checklist, Équipes et Rapport. **Plans** et **Rapport** regroupent plusieurs pages (Rapport, Présence, Matériel) : toucher la case une seconde fois ou la maintenir ouvre le choix.',
+            'La **barre des espaces** tout en bas a cinq cases : Carte, Plans, Checklist, Équipes et Rapport. **Plans** et **Rapport** regroupent plusieurs pages (Rapport, Présence, Matériel) : le choix s’ouvre au premier appui dans une intervention, ensuite en touchant la case une seconde fois ou en la maintenant.',
             'Au-dessus, la **barre d’outils** de la carte ou du plan. **+** est l’unique porte vers tout ce qu’on y place.',
             'Un bouton qui ne porte qu’un symbole dit son nom quand on le **maintient appuyé**. Dans les **Réglages**, «Étiquettes des barres» écrit les mots dessous en permanence.',
           ] },
@@ -347,7 +347,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'L’horloge de chaque équipe compte **depuis le dernier contact** : **Contact ok** → après {contactMin} min jaune **Contact à faire** → après encore {graceSec} s rouge **En retard** avec alarme. Les deux valeurs sont fixées par le corps dans l’administration.',
             '**Contact** confirme le contact radio et réinitialise l’horloge.',
             '**Pression** ouvre les valeurs : **un toucher sur une valeur l’enregistre aussitôt** – il n’y a pas de confirmation. Cela compte comme contact et est journalisé. Mauvaise valeur ? **↶ Annuler** la reprend. À la pression d’alarme, la pression passe au rouge.',
-            'Statut **Annoncée → En intervention → Repli → Sortie**. **Repli** peut être annulé avec **Poursuivre** ; **Sortie** demande la pression restante. Une équipe sortie revient à la surveillance avec **Réengager** (nouvelle bouteille) – le **relevé de pression du premier engagement est conservé** et figure entièrement sur le rapport.',
+            'Statut **Annoncée → En intervention → Repli → Sortie**. Quand une équipe annoncée entre, toucher **Engager** : le chrono de contact ne démarre qu’alors. **Repli** peut être annulé avec **Poursuivre** ; **Sortie** demande la pression restante. Une équipe sortie revient à la surveillance avec **Réengager** (nouvelle bouteille) – le **relevé de pression du premier engagement est conservé** et figure entièrement sur le rapport.',
             'Les équipes sorties figurent en gris sous **Sorties**. Dans l’ordre «Tel que placées», elles gardent au contraire leur place.',
             'Une **équipe retirée** ne quitte que la surveillance : elle figure toujours sur le rapport, avec tout ce qui a été mesuré, marquée **«Retirée»**. **Équipes retirées** dans l’en-tête la ramène – le message «annuler» est la porte rapide, pas la seule.',
             'Le **journal** par équipe (dépliable) montre chaque contact avec l’heure et la pression.',

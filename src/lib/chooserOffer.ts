@@ -2,17 +2,16 @@
 // storage-injectable so the rule is node-testable: NavRail owns the pixels (the tile
 // and its chooser), this file owns the policy.
 //
-// Why: the folded phone nav bar (18.09.2026) carries a tile that stands for a GROUP — «Pläne» for
-// every plan document — and the list behind it is reached by a second tap or a hold: two gestures nobody can recognise off a tile that looks
-// like its neighbours. An operator who does not already know lands on whichever member happens
+// Why: the folded phone nav bar has two tiles that stand for a GROUP – «Pläne» for every plan
+// document, «Rapport» for Rapport · Anwesenheit · Material – and the list behind them is reached by
+// a second tap or a hold: two gestures nobody can recognise off a tile that looks like its neighbours. An operator who does not already know lands on whichever member happens
 // to be first and never learns that there are more. So the first use shows the list unasked: it
 // says «there are several, and this is where they live», once, at the moment the question is
 // actually being asked. After that the tile is the fast door it was built to be — straight to
 // the member that was last used.
 
-/** the group tiles that offer themselves — each remembers its own Einsatz. One today; keyed, so
- *  a second group gets its own slot instead of sharing this one's. */
-export type OfferedGroup = 'plans'
+/** the group tiles that offer themselves – each remembers its own Einsatz */
+export type OfferedGroup = 'plans' | 'rapport'
 
 /** Per-DEVICE and single-slot per group: only the Einsatz the list was last offered for is
  *  remembered, so the box never grows and another incident always reads as «not offered yet».
@@ -48,7 +47,8 @@ export function markChooserOffered(group: OfferedGroup, incidentId: string, s?: 
  * Should the tap that goes to the group's last-used member open the list on top of it?
  *
  * Only with a choice to make (`many`), and only once per Einsatz per device. The tap still does
- * its ordinary job first — the list lies over a real destination (the last-open plan), so closing it without picking is a complete answer too.
+ * its ordinary job first — the list lies over a real destination (the last-open plan or page), so closing it without
+ * picking is a complete answer too.
  */
 export function offerChooser(
   { group, incidentId, many, store: s }:

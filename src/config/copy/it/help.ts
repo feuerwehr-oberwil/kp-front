@@ -130,7 +130,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Due barre in basso, una in alto: in fondo la barra delle aree, sopra la barra degli strumenti, in alto la barra dell’intervento.', only: 'phone' },
           { kind: 'sub', text: 'Barre in basso', only: 'phone' },
           { kind: 'list', only: 'phone', items: [
-            'La **barra delle aree** in fondo ha cinque caselle: Mappa, Piani, Checklist, Squadre e Rapporto. **Piani** e **Rapporto** raggruppano più pagine (Rapporto, Presenza, Materiale): toccare di nuovo la casella o tenerla premuta apre la scelta.',
+            'La **barra delle aree** in fondo ha cinque caselle: Mappa, Piani, Checklist, Squadre e Rapporto. **Piani** e **Rapporto** raggruppano più pagine (Rapporto, Presenza, Materiale): la scelta si apre al primo tocco in un intervento, poi toccando di nuovo la casella o tenendola premuta.',
             'Sopra, la **barra degli strumenti** della carta o del piano. **+** è l’unica porta verso tutto ciò che vi si posiziona.',
             'Un pulsante che porta solo un simbolo dice la sua parola quando lo si **tiene premuto**. Nelle **Impostazioni**, «Etichette delle barre» scrive le parole sotto in modo permanente.',
           ] },
@@ -347,7 +347,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'L’orologio di ogni squadra conta **dall’ultimo contatto**: **Contatto ok** → dopo {contactMin} min giallo **Contatto in scadenza** → dopo altri {graceSec} s rosso **In ritardo** con allarme. Entrambi i valori li fissa il corpo nell’amministrazione.',
             '**Contatto** conferma il contatto radio e azzera l’orologio.',
             '**Pressione** apre i valori: **un tocco su un valore salva subito** – non c’è conferma. Vale come contatto e viene registrato. Tocco sbagliato? **↶ Annulla** lo ritira. Alla pressione d’allarme la pressione diventa rossa.',
-            'Stato **Annunciata → In intervento → Ritiro → Fuori**. Il **Ritiro** si può revocare con **Continua**; **Fuori** chiede la pressione residua. Una squadra fuori torna in sorveglianza con **Rientrare** (nuova bombola) – il **registro delle pressioni del primo impiego resta** e compare poi per intero sul rapporto.',
+            'Stato **Annunciata → In intervento → Ritiro → Fuori**. Quando una squadra annunciata entra, toccare **Entrare**: solo allora parte il cronometro dei contatti. Il **Ritiro** si può revocare con **Continua**; **Fuori** chiede la pressione residua. Una squadra fuori torna in sorveglianza con **Rientrare** (nuova bombola) – il **registro delle pressioni del primo impiego resta** e compare poi per intero sul rapporto.',
             'Le squadre fuori stanno in grigio sotto **Fuori**. Nell’ordine «Come posate» mantengono invece il loro posto.',
             'Una **squadra rimossa** sparisce solo dalla sorveglianza: sul rapporto resta, con tutto ciò che è stato misurato, e come **«Rimosso»**. Con **Squadre rimosse** nell’intestazione torna indietro – l’avviso «Annulla» è la porta veloce, non l’unica.',
             '**Diario** per squadra (espandibile) mostra ogni contatto con ora e pressione.',

@@ -59,6 +59,12 @@ so this file – not the log – is the record of what shipped up to that point.
   Now it keeps the login screen and sends the sign-out as soon as the network is back.
 - **The iPhone and iPad app follows the phone's text size**, up to 115 %. A long word in a message breaks onto the
   next line and is no longer cut off.
+- **On a phone, «Rapport» shows its list by itself the first time in an Einsatz**, like «Pläne»: Rapport,
+  Anwesenheit and Material. Later one tap goes straight to the page you had open last.
+- **The button that sends a waiting Trupp in now says «In den Einsatz».** «Im Einsatz» read as if the Trupp was
+  already in; that word now only names the status.
+- **The iPhone and iPad app says that it does not report a new Einsatz yet**, and to keep KP Front as a web app
+  on the home screen for that. The Atemschutz alarms ring in the app as before.
 
 ## [0.14.0] – 2026-12-30
 
