@@ -79,7 +79,7 @@ describe('the help search finds what a rare user types', () => {
     ['Übergabe', 'Rapport & Abschluss'],
     ['GeoJSON', 'Rapport & Abschluss'],
     ['Personenübersicht', 'Karte – die taktische Karte'],
-    ['Übernimmst du die Tafel', 'Teilen & Präsentieren'],
+    ['Ich übernehme', 'Teilen & Präsentieren'],
     ['derselbe Einsatz', 'Mehrgeräte & Offline'],
     ['ohne Netz', 'Einsätze verwalten'],
   ])('«%s» → %s', (q, section) => {
@@ -188,7 +188,7 @@ describe('the help names the buttons by the app’s own words', () => {
     const D = c.duplicateReview
     has('lage', [c.building.personsChip, c.building.personsTitle])
     has('atemschutz', [az.scanButton, az.scanTake.split(' · ')[0]])
-    has('links', [az.handoverAsk, az.handoverConfirm, az.shareLink])
+    has('links', [az.handoverConfirm, az.shareLink])
     has('rapport', [P.sectionUebergabe, P.uebergabeZustandLabel, P.handoverSheetPdf, P.geojsonExport, ...Object.values(P.tabs)])
     has('sync', [D.title, D.review, D.separate])
   })

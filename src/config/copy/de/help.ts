@@ -508,7 +508,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und gilt 90 Tage, auch nach dem Abschluss. Danach mit einem Tipp auf **Link erstellen** einen neuen machen. Im Rapport stehen für den Leser nur die Personen, die beim Einsatz erfasst sind.',
             '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',
-            'Wer den QR-Code von **Trupps teilen** öffnet, bekommt die Frage **Übernimmst du die Tafel?**, bis er sie bestätigt hat. Nach **Übernahme bestätigen** steht die Uhrzeit beim KP unter **Trupps teilen**.',
+            'Wer den QR-Code von **Trupps teilen** öffnet, sieht zuerst eine Seite, die in drei Sätzen sagt, was zu tun ist. Nach **Ich übernehme** steht die Uhrzeit beim KP unter **Trupps teilen**.',
             'Mitarbeiten statt nur ansehen? Auf dem anderen Gerät **anmelden** – ein Link macht niemanden zum Bearbeiter. Im Menü eines Link-Geräts steht dafür **Anmelden**.',
           ] },
           { kind: 'sub', text: 'Präsentieren' },

@@ -282,8 +282,7 @@ for (const login of LOGINS) {
 }
 
 /** The Atemschutz-Link Tafel on a phone while the link is gone and nothing waits to be sent: its
- *  own sync line says «Offline · 19:05», never «✓ 19:05» (sweep 03.12.2026, the Einsatz card's
- *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
+ *  own head says «Offline · 19:05», as the Einsatz card does. The station mints the link; a fresh context opens it as the person it was handed to.
  *  Synced first, so no save is in flight; then every /api request fails, as in
  *  `einsatz-menu-offline-phone`. */
 test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) => {
@@ -306,9 +305,11 @@ test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) 
     page.on('requestfailed', (r) => { unanswered.delete(r) })
     await startClock(page)
     await page.goto(`/l/${token}`)
-    await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
+    // past the start page, onto the board
+    const taken = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/confirmation') && r.ok())
+    await page.getByRole('button', { name: 'Ich übernehme' }).click({ timeout: 60_000 })
+    await taken
     await settled(page)
-    await page.getByRole('button', { name: 'Übernahme bestätigen' }).waitFor()
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
     // an answer that lands after the cut reads as «online» again (lib/connectivity)
     await expect.poll(() => unanswered.size).toBe(0)

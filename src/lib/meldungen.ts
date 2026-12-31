@@ -48,7 +48,7 @@ export const MELDUNG_RANK = {
    *  a refusal is never a silent tap. Right under what blocks work; it answers the hand that is
    *  still on the screen. */
   refused: 5,
-  /** «Übernimmst du die Tafel?» on the phone that opened the Trupps QR (components/LinkHandover,
+  /** «Übernimmst du die Überwachung?» on the phone that opened the Trupps QR (components/LinkHandover,
    *  owner pick 23.12.2026 «one question at a time»). Right above the missing Sicherungstrupp, which
    *  then stands under it as one line (Meldeleiste · `asLine`): the strip has one main button. */
   handover: 6,
@@ -139,7 +139,7 @@ export interface Meldung {
   id: string
   kind: MeldungKind
   tone: MeldungTone
-  /** sprite id from lib/icons. Absent on a plain question («Übernimmst du die Tafel?»), which has
+  /** sprite id from lib/icons. Absent on a plain question («Übernimmst du die Überwachung?»), which has
    *  no tone to carry – every message that reports something has one. */
   icon?: string
   title: string

@@ -484,7 +484,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: vale 90 giorni, anche dopo la chiusura. Poi **Crea link** ne fa uno nuovo con un tocco. Chi legge vede solo le persone registrate nell’intervento.',
             '**Squadre · operare** – solo le squadre di questo intervento, da portare su un proprio dispositivo (nelle squadre: **Condividi squadre**). Ciò che vi si registra finisce nel rapporto. Vale fino alla chiusura.',
-            'Chi apre il codice QR di **Condividi squadre** riceve la domanda **Prendi in consegna il tabellone?** finché non la conferma. Dopo **Conferma la presa in consegna** il posto di comando vede l’ora sotto **Condividi squadre**.',
+            'Chi apre il codice QR di **Condividi squadre** vede prima una pagina che dice in tre frasi che cosa fare. Dopo **Prendo in consegna** il posto di comando vede l’ora sotto **Condividi squadre**.',
             'Collaborare invece di guardare soltanto? **Accedere** sull’altro dispositivo – un link non rende nessuno editore. Nel menu di un dispositivo con link c’è per questo **Accedi**.',
           ] },
           { kind: 'sub', text: 'Presentare' },

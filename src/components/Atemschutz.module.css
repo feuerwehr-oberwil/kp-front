@@ -1497,33 +1497,17 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
   border: none; background: none; padding: 0 2px; margin: 0 -2px; cursor: pointer;
   font: inherit; color: inherit; text-align: left; border-radius: var(--r-xs);
   -webkit-tap-highlight-color: transparent; }
-/* the mark sits between the name and the chevron and never competes for the name's width */
-.headTitleSync { flex: none; display: inline-flex; align-items: center; }
 .headTitleBtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the chevron is the whole affordance — an ellipsis alone says «cut», not «there is more here» */
 .headTitleBtn :global(.i) { flex: none; width: 13px; height: 13px; color: var(--ink-faint); }
 @media (hover: hover) { .headTitleBtn:hover { background: var(--fill-soft); } }
 .headTitleBtn:active { background-image: linear-gradient(var(--press), var(--press)); }
-/* «Gespeichert um» shrinks to the check + bare time rather than disappearing — the safety
-   review (01.09.) asked that this one surface always says whether what it shows is saved, so it
-   stays, just tiny and inline beside the title: quiet text at rest, and still the app-wide loud
-   chip (`.ip-offline-chip`) the instant the record is not. */
-/* …and inside the trigger it is a mark travelling with the title, so it neither grows the line
-   nor takes the sub-line margin it wears under a two-line header */
-.headTitlesCompact :global(.az-syncline) { flex: none; margin-top: 0; }
-.headTitlesCompact :global(.az-sync-quiet) { font-size: var(--fs-micro); }
-/* The quiet mark, a hair larger than the 11px it wore under the time. (09.09.: the mark alone, no
-   time; since 30.10.2026 the two-line head gives it its bare time back — `.headTitle2` below.) */
-.headTitlesCompact :global(.az-sync-quiet .i) { width: 14px; height: 14px; }
-.headTitlesCompact :global(.az-sync-quiet .ip-status-dot) { width: 9px; height: 9px; }
 /* ⚠️ TWO lines since 30.10.2026 (Atemschutz-Link redesign, owner pick R1 on AB): the Einsatz in
-   full — its title, then «Adresse · ✓ 12:12» — instead of one line cut at «Zimm…». Both wrap
+   full — its title, then its address — instead of one line cut at «Zimm…». Both wrap
    rather than clip; the popover behind them still opens the long voice («Gespeichert um …»). */
 .headTitleBtn > .headTitle2 { display: flex; flex-direction: column; min-width: 0; white-space: normal; overflow: visible; }
 .headTitle2 b { font: var(--fw-heavy) var(--fs-3)/1.2 var(--body); color: var(--ink); overflow-wrap: anywhere; }
 .headTitle2 small { display: block; font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); overflow-wrap: anywhere; }
-.headTitle2 .headTitleSync { gap: var(--sp-1); white-space: nowrap; vertical-align: bottom; }
-.headTitle2 .headTitleAddr + .headTitleSync { margin-left: var(--sp-1); }
 /* the loud line is a band across the head, under the title and the tiles (owner pick B, 23.12.2026:
    inside the title column it made five and six rows of text). While it stands the Einsatz takes two
    rows for its title and one for its address; both stand whole behind the door. A grid, not a
@@ -1535,7 +1519,6 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .headBand :global(.az-syncline) { margin-top: 0; }
 /* a second chip (the clock) stands under the first where the two do not fit side by side */
 .headBand :global(.ip-offline-chip) { flex: 1 1 auto; min-width: 0; padding: var(--sp-1) var(--sp-2); line-height: 1.2; }
-.headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */
 .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked, .watchOn) { background-color: transparent; border-color: transparent; }
@@ -1550,6 +1533,31 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .sleepNote { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--page-x) 0;
   font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--amber-strong); }
 .sleepNote :global(.i) { flex: none; width: 16px; height: 16px; }
+/* The start page (LinkStart): the whole screen; the text scrolls, the button never leaves the foot. */
+.start { position: fixed; inset: 0; z-index: var(--z-dialog); display: flex; flex-direction: column; outline: 0;
+  background: var(--app-bg); color: var(--ink);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.startBody, .startFoot { width: 100%; max-width: 520px; margin-inline: auto; padding-inline: var(--sp-5); }
+.startBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: var(--sp-5) var(--sp-3); }
+.startBody h2 { margin: var(--sp-2) 0 var(--sp-4); font: var(--fw-heavy) clamp(var(--fs-5), 7vw, var(--fs-6))/1.15 var(--body); outline: 0; text-wrap: balance; }
+.startPlace { margin: 0; font: var(--fw-bold) var(--fs-2)/1.35 var(--body); color: var(--ink-dim); }
+.startBody ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.startBody li { display: flex; gap: var(--sp-3); }
+.startBody li :is(b, small) { text-wrap: pretty; }
+.startBody li b { display: block; font: var(--fw-heavy) var(--fs-3)/1.3 var(--body); }
+.startBody li small { display: block; font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink-dim); }
+.startNo { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--btn-primary); color: var(--on-btn-primary); font: var(--fw-heavy) var(--fs-2) var(--body); }
+.startFoot { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding-block: var(--sp-2) var(--sp-4); }
+.startSync :global(.az-syncline) { margin-top: 0; }
+.startLive { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-ctl); background: var(--surface); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); }
+.startLive > div { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.startLive > strong { flex: none; font: var(--fw-heavy) var(--fs-4) var(--mono); font-variant-numeric: tabular-nums; color: var(--green-strong); }
+.startWarn { background: color-mix(in srgb, var(--amber) 20%, var(--surface)); color: var(--amber-strong); }
+.startCrit { background: color-mix(in srgb, var(--red) 16%, var(--surface)); color: var(--red-strong); }
+.startGo { display: flex; flex-direction: column; align-items: center; line-height: 1.25; padding-block: var(--sp-1); }
+.startGo small { font: var(--fw-medium) var(--fs-1)/1.25 var(--body); }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
    30.10.2026: the page is flat. Its layout is under «NO CARD» below.) */
@@ -1651,9 +1659,9 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
    and taller (64px) — and the air between them is flexible. TruppCard · `page` puts the tiles
    LAST in the DOM (tab order = visual order); here the port is a flex column whose page grows to
    at least the port's height (`flex: 1 0 auto`), and `.pageActs` takes the rest with
-   `margin-top: auto`. Taller than the port (a small phone, a long crew, the Verlauf open) the
-   auto margin is 0, the 16px padding stays, and the page scrolls as before: the tiles follow the
-   content, nothing is fixed over it. The fit on a 375×667 phone: head ~94 + facts ~48 + foot 56
+   `margin-top: auto`. Taller than the port (a small phone, a long crew, the Verlauf open) the page
+   scrolls BEHIND the tiles, which stay at the port's foot (`sticky`): «Kontakt» and «Notfall» must
+   never need a scroll from somebody who does not know that there is one. The fit on a 375×667 phone: head ~94 + facts ~48 + foot 56
    + the 16px air + tiles 48·8·48·8·64 = 176 + the 16px bottom ≈ 406px (the card order of 30.10.
    took ~382). Between the band (~61) and the rail (~77) the port is ≈ 510px as a home-screen app
    – ~100px of flexible air – and ≈ 415px in Safari with its bars, where it just fits and a second
@@ -1662,10 +1670,15 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .focusCard { display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
 .focusCard > .trow.trowCard { flex: 1 0 auto; width: 100%; max-height: none; overflow: visible; padding: 0 16px 16px;
   background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.focusCard > .trow.trowCard:has(> .pageActs) { padding-bottom: 0; }
 /* the page IS the screen: no frame, so no tone edge either (as before the edge became an overlay) */
 .focusCard > .trow.trowCard::before { content: none; }
 .focusCard .trowCard > * { flex: 0 0 auto; }
-.pageActs { margin-top: auto; padding-top: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.pageActs { margin: auto -16px 0 calc(-1 * var(--page-bleed, 16px)); padding: var(--sp-4) 16px 16px var(--page-bleed, 16px);
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  background: linear-gradient(transparent, var(--app-bg-foot) var(--sp-4)); }
+/* not where the tiles would take most of the port (a phone on its side) */
+@media (min-height: 500px) { .pageActs { position: sticky; bottom: 0; z-index: 1; } }
 /* the zones keep their markup; in the group ONE gap spaces them, so their own top spacing goes */
 .pageActs > .actZone { padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .pageActs > .actZone:empty { display: none; }
@@ -1688,6 +1701,41 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .focusCard .trowHead .trowNameTxt { font-size: var(--fs-6); line-height: 1.1; }
 /* …and the clock names what it counts, above it («SEIT KONTAKT» – RowLine draws it first) */
 .focusCard .trowHead .trowClock { display: flex; flex-direction: column; align-items: flex-end; }
+/* …the crew beside the clock, not under it: on a small phone that row is the room the band needs */
+.focusCard .trowHeadStatic .trowId { grid-row: 1; align-self: end; }
+.focusCard .trowHeadStatic .trowClock { grid-row: 1 / span 2; }
+.focusCard .trowHeadStatic .crewLine { grid-column: 1; align-self: start; }
+/* a phone in the browser with its bars and a message on top: less air, so that the band stays in view */
+@media (max-height: 620px) {
+  .focusCard .trowHead { padding-top: var(--sp-2); }
+  .nfPage { padding-top: var(--sp-2); }
+  .pageActs { padding-block: var(--sp-2); }
+  .focusCard .pageActs .trowActs > .kontaktBtn { min-height: 56px; }
+}
+/* …and under it the rule it runs against («alle 5 Min.») */
+.trowLimit { margin-top: 2px; font: var(--fw-bold) var(--fs-1)/1.2 var(--body); color: var(--ink-dim); white-space: nowrap; }
+/* a tile of the page says what it is for, in two lines: «Druck / 240 bar», «Kontakt / hat sich gemeldet» */
+/* (named with its button: `.trow.trowCard .trowKontakt span` makes every span of the tile inline) */
+.focusCard .pageActs .kontaktBtn > .pageTile { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; line-height: 1.2; }
+.pageTile > b:not(.pairBar) { font-size: var(--fs-3); font-weight: var(--fw-heavy); }
+.pageTile small { font: var(--fw-bold) var(--fs-1)/1.2 var(--body); }
+/* what to do now (LinkGuide): one band under the head, in the tier's colour; for ANOTHER Trupp
+   that is due it carries the button that goes there. */
+.guide { display: block; width: 100%; margin: var(--sp-1) 0 0; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-ctl);
+  font: var(--fw-medium) var(--fs-2)/1.4 var(--body); text-align: left; }
+.guide b { font: var(--fw-heavy) var(--fs-3)/1.25 var(--body); }
+.guide :is(b, small) :global(.i) { width: 18px; height: 18px; margin-right: var(--sp-1); vertical-align: -3px; stroke-width: 2.6; }
+.guide p { margin: 2px 0 0; }
+.guideStep { display: inline-block; margin-right: var(--sp-1); }
+@media (max-width: 380px) { .guide { padding-inline: var(--sp-2); } }
+.guideWarn { background: color-mix(in srgb, var(--amber) 20%, var(--surface)); color: var(--amber-strong); }
+.guideCrit { background: color-mix(in srgb, var(--red) 16%, var(--surface)); color: var(--red-strong); }
+.guideOk { background: color-mix(in srgb, var(--green) 14%, var(--surface)); color: var(--green-strong); }
+.guideGo { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.guideGo > div { min-width: 0; overflow-wrap: anywhere; }
+.guideGo small { display: block; font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--green-strong); }
+.guideGo small :global(.i) { width: 14px; height: 14px; vertical-align: -2px; }
+.guideNext { margin: var(--sp-1) 0 0; font: var(--fw-medium) var(--fs-2)/1.4 var(--body); color: var(--ink-dim); }
 /* a crew at the door: «Bereit» where the clock would stand (TruppCard · `page`) */
 .pageReady { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--r-xs);
   background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green-strong); font: var(--fw-heavy) var(--fs-1) var(--body); }
@@ -2393,7 +2441,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .bodyFocusNf { box-shadow: inset 6px 0 0 var(--red); }
 /* the page's content clears the 6px rail: 24px in (`--page-in`, which the foot's row takes too),
    the foot's rule still reaching the edge */
-.bodyFocusNf .focusCard > .trow.trowCard { --page-in: var(--sp-5); padding-left: var(--page-in); }
+.bodyFocusNf .focusCard > .trow.trowCard { --page-in: var(--sp-5); --page-bleed: 18px; padding-left: var(--page-in); }
 .nfPage { padding: var(--sp-4) 0 var(--sp-2); }
 .nfPageName { margin: 0; font: var(--fw-heavy) var(--fs-6)/1.1 var(--body); color: var(--red-strong); overflow-wrap: anywhere; }
 .nfPageClocks { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: var(--sp-2) 0 var(--sp-3); }
@@ -2402,6 +2450,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .nfPageContact { align-items: flex-end; font-size: var(--fs-5); color: var(--ink); }
 .nfPageSince small, .nfPageContact small { margin-top: 4px; font: var(--fw-bold) var(--fs-1) var(--body); }
 .nfPageContact small { color: var(--ink-dim); }
+.nfPageRadio { margin: var(--sp-1) 0 0; font: var(--fw-bold) var(--fs-2)/1.35 var(--body); color: var(--red-strong); }
 .nfPageAct { display: flex; gap: var(--sp-2); }
 .nfPageAct > :first-child { flex: 1 1 auto; min-width: 0; }
 /* «Anderer ⌄» — the candidate menu beside a ready Sicherungstrupp (any other crew, a busy one too) */

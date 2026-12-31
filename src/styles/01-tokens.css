@@ -153,6 +153,7 @@
      the lower page no longer turns heavy blue-grey behind the Trupps cards and the phone Rapport.
      Twin in index.html's boot splash – keep the two equal. */
   --app-bg: radial-gradient(120% 90% at 50% -10%, #eef3f7 0%, #e7edf2 45%, #e1e8ee 100%);
+  --app-bg-foot: #e2e9ee;      /* the flat colour of its lower part, for a bar that content scrolls behind */
   --canvas-bg: #eef1f4;        /* whiteboard stage backdrop */
   --map-bg: #e9eef0;          /* Lage map fallback fill (under tiles) */
   --board-bg: #fff;            /* the plan "paper" itself */
@@ -528,6 +529,7 @@
   --e5: 0 0 0 1px rgba(0, 0, 0, .5), 0 2px 4px rgba(0, 0, 0, .5), 0 24px 60px rgba(0, 0, 0, .6);
 
   --app-bg: radial-gradient(120% 90% at 50% -10%, #1a2230 0%, #131922 45%, #0d1118 100%);
+  --app-bg-foot: #0f141b;
   --canvas-bg: #0d1118;
   --map-bg: #0d1118;
   --board-bg: #1c2330;

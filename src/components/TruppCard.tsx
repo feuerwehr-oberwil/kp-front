@@ -211,12 +211,14 @@ function rowTone(t: Trupp, status: TruppLive['status'], sev: number): string {
  *  opened card's head (26.09.2026, owner: «keep the same UI whether the card is collapsed or
  *  not»). One drawing, so opening a Trupp never moves, resizes or recolours the line the thumb
  *  just pressed; the chevron beside it is the caller's, because it points the other way. */
-function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live: TruppSteady; color?: string; lite: boolean
+function RowLine({ t, live, color, lite, act, headed = false, limit }: { t: Trupp; live: TruppSteady; color?: string; lite: boolean
   /** what stands in the clock's place while the Trupp is still at the door (see `waiting`) */
   act?: ReactNode
   /** the card stands under a «Draussen» head (TruppCard · `headed`): its break clock's caption
    *  would be that head's word a second time, so it goes */
   headed?: boolean
+  /** the rule under the contact clock («alle 5 Min.») – the link board's page */
+  limit?: string
 }) {
   const az = appConfig.copy.atemschutz
   const words = plainWords(t, lite)
@@ -287,6 +289,7 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
             }}
           </TruppTicking>
         )}
+        {limit && <span className={s.trowLimit}>{limit}</span>}
       </span>
     </>
   )
@@ -319,11 +322,14 @@ export function RowEnter({ onEnter }: { onEnter: () => void }) {
  *  made the tile wider than its neighbour. The word stays its accessible name.
  *  `nested`: inside the row's own button a <button> may not stand, so there they are spans with
  *  the button role, and a tap on them does not also open the card. */
-function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
+function TruppPair({ t, live, sev, nested = false, page = false, onPressure, onContact }: {
   t: Trupp; live: TruppSteady
   /** the shared tier — the Kontakt colour, identical on the row and on the card */
   sev: number
   nested?: boolean
+  /** the link board's page: both tiles say what they are for («Druck», «hat sich gemeldet»), and
+   *  «über Link» goes – on the link's own phone every Kontakt comes from there */
+  page?: boolean
   onPressure: (id: string) => void
   onContact: (id: string) => void
 }) {
@@ -331,16 +337,17 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
   const low = pressureAlarm(live.currentBar, alarmBarFor(t, atemschutzDoctrine()))
   const pressCls = cx(s.kontaktBtn, s.trowPressBtn)
   const kontaktCls = cx(s.kontaktBtn, s.trowKontakt, sev === 1 && s.kontaktWarn, sev >= 2 && s.kontaktCrit)
-  const press = <><Icon id="manometer" /><b className={cx(s.pairBar, low && s.pairBarLow)}><UnitVal val={`${live.currentBar} bar`} /></b></>
+  const bar = <b className={cx(s.pairBar, low && s.pairBarLow)}><UnitVal val={`${live.currentBar} bar`} /></b>
+  const press = page ? <span className={s.pageTile}><small>{az.actPressure}</small>{bar}</span> : <><Icon id="manometer" />{bar}</>
   // the spoken name keeps the word the tile dropped («Druck 240 bar»)
   const pressName = `${az.actPressure} ${live.currentBar} bar`
   /* ⚠️ The last Kontakt came from the Atemschutz-Link: a second line on the tile says so, «🔗 22:10 ·
    * über Link», until a Kontakt is logged anywhere else (owner pick UX journeys M·12, 25.11.2026 –
    * lib/atemschutz · contactViaLink). The person at the tablet reads the tile before tapping it, and
    * a call the Eingang already answered is not logged twice. Every board, as the card is one. */
-  const viaAt = contactViaLink(t)
+  const viaAt = page ? null : contactViaLink(t)
   const viaTime = viaAt ? fmtTime(viaAt) : ''
-  const kontakt = viaAt ? (
+  const kontakt = page ? <span className={s.pageTile}><b>{az.actContact}</b><small>{az.guide.answered}</small></span> : viaAt ? (
     <>
       {/* a <b>, not a span: the narrowest row hides the tile's word span (`.trowKontakt span`), never its glyph */}
       <b className={s.kontaktMain}><Icon id="radio" /><span>{az.actContact}</span></b>
@@ -348,7 +355,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
     </>
   ) : <><Icon id="radio" /><span>{az.actContact}</span></>
   // the spoken name keeps the word and says the source
-  const kontaktName = viaAt ? `${az.actContact}, ${fillTemplate(az.contactViaLinkLong, { time: viaTime })}` : undefined
+  const kontaktName = viaAt ? `${az.actContact}, ${fillTemplate(az.contactViaLinkLong, { time: viaTime })}` : page ? az.actContact : undefined
   const kontaktTone = cx(kontaktCls, viaAt && s.kontaktViaTile)
   if (!nested) {
     return (
@@ -414,7 +421,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, place, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, place, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, pageGuide, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -427,6 +434,8 @@ export const TruppCard = memo(function TruppCard({
   /** the Notfall page's Sicherungstrupp act (AtemschutzNotfall · NotfallPageSafety): the first of
    *  the page's tiles at the foot, right above «Notfall beendet» (owner pick E3, 06.11.2026) */
   pageSafety?: ReactNode
+  /** what to do now, right under such a page's head (components/LinkGuide) */
+  pageGuide?: ReactNode
   /** named by the double-assignment band (DoubleAssignmentBanner) — a steady amber ring */
   conflict?: boolean
   /** the held «Notfall» on a crew inside, and the held «Notfall beendet» on a crew in one (F1,
@@ -945,7 +954,7 @@ export const TruppCard = memo(function TruppCard({
      foot, Druck | Kontakt lowest) it leads the group, two rows above the thumb's resting spot. */
   const nfRow = (onNotfall && monitored && notfallOffered(t)) || (onNotfallEnd && truppInNotfall(t)) ? (
     <div className={cx(s.actions, s.nfRow)}>
-      {truppInNotfall(t) ? <NotfallHold end onFire={() => onNotfallEnd!(t.id)} /> : <NotfallHold onFire={() => onNotfall!(t.id)} />}
+      {truppInNotfall(t) ? <NotfallHold end onFire={() => onNotfallEnd!(t.id)} /> : <NotfallHold sayHold={page} onFire={() => onNotfall!(t.id)} />}
     </div>
   ) : null
   const actZone = (
@@ -1209,7 +1218,7 @@ export const TruppCard = memo(function TruppCard({
    * order is the visual one. `.pageActs` (Atemschutz.module.css) pushes the group down with
    * `margin-top: auto`. */
   const pair = monitored && canEdit && inField && (
-    <TruppPair t={t} live={live} sev={sev} onPressure={(id) => onAskPressure?.(id)} onContact={onContact} />
+    <TruppPair t={t} live={live} sev={sev} page={page} onPressure={(id) => onAskPressure?.(id)} onContact={onContact} />
   )
   // a page has room to say the waiting state as a word where the row puts its «Im Einsatz»
   const pageAct = page ? <span className={s.pageReady}>{az.phoneSectionReady}</span> : undefined
@@ -1221,7 +1230,8 @@ export const TruppCard = memo(function TruppCard({
     </button>
   ) : (
     <div className={cx(s.trowHead, s.trowHeadStatic)}>
-      <RowLine t={t} live={live} color={lite ? undefined : color} lite={lite} act={pageAct} headed={headed} />
+      <RowLine t={t} live={live} color={lite ? undefined : color} lite={lite} act={pageAct} headed={headed}
+        limit={page && monitored && inField ? fillTemplate(az.guide.limit, { n: intervalMin }) : undefined} />
       {crewLine}
     </div>
   ))
@@ -1235,6 +1245,7 @@ export const TruppCard = memo(function TruppCard({
         <>
           {/* the Notfall page's head and its red «seit Notfall» clock say the state already */}
           {!pageHead && stateLine}
+          {pageGuide}
           {noteZone}
           {facts}
           {footZone}

@@ -355,8 +355,8 @@ describe('the handed-over board on a phone (focus mode)', () => {
     })
     const opener = screen.getByRole('button', { name: az.headDetailOpen })
     expect(opener.querySelector('b')!.textContent).toBe('Brand PV Anlage')
-    expect(opener.querySelector('small')!.textContent).toMatch(/^Amselstrasse 28, 4104 Oberwil.*18:05$/)
-    expect(opener.querySelector('.az-syncline')).toBeTruthy()
+    expect(opener.querySelector('small')!.textContent).toBe('Amselstrasse 28, 4104 Oberwil')
+    expect(document.querySelector('.az-syncline')).toBeNull()
     expect(opener.getAttribute('aria-label')).toBe(az.headDetailOpen)
 
     fireEvent.click(opener)
@@ -368,18 +368,16 @@ describe('the handed-over board on a phone (focus mode)', () => {
     })
   })
 
-  // owner pick UX journeys M·13 (25.11.2026, «Nur Fehler laut»): no orange dot after every
-  // Kontakt – the last Stand stays «✓ 18:05» while a save is on its way, and only a save stuck
-  // for 10 s says «Nicht synchronisiert · 18:05» in the red chip
-  it('keeps «✓ 18:05» while a save is pending and turns loud only after 10 s', () => {
+  // the link phone says nothing of a save that is done or on its way, and only one stuck for 10 s
+  // says «Nicht synchronisiert · 18:05» in the red chip
+  it('says nothing while a save is pending and turns loud only after 10 s', () => {
     vi.useFakeTimers()
     try {
       vi.mocked(useIsPhone).mockReturnValue(true)
       const props = propsFor({ lite: { subtitle: 'Brand', title: 'Brand' }, syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
       const { rerender } = render(<AtemschutzView {...props} />)
       const line = () => document.querySelector('.az-syncline')!
-      expect(line().querySelector('.ip-status-dot')).toBeNull()
-      expect(line().textContent).toBe('18:05')
+      expect(line()).toBeNull()
       act(() => { vi.advanceTimersByTime(10_000) })
       expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
       fireEvent.click(screen.getByRole('button', { name: az.headDetailOpen }))
@@ -389,8 +387,7 @@ describe('the handed-over board on a phone (focus mode)', () => {
       expect(line().closest('button')).toBeNull()
       // the save lands: the new Stand, quiet again
       rerender(<AtemschutzView {...props} syncStatus="synced" lastSyncedAt={Date.parse('2026-09-09T18:06:00')} />)
-      expect(line().querySelector('.ip-error-chip')).toBeNull()
-      expect(line().textContent).toBe('18:06')
+      expect(line()).toBeNull()
     } finally { vi.useRealTimers() }
   })
 
@@ -611,7 +608,7 @@ describe('the handed-over board on a phone (focus mode)', () => {
     // foot, and the tiles stand last — in the DOM, so the tab order is the visual one
     const first = (c: Element) => c.className.trim().split(/\s+/)[0]
     expect([...card.children].map(first).filter((c) => c !== s.stateLine)).toEqual([
-      s.trowHead, s.noteZone, s.facts, s.vfoot, s.pageActs,
+      s.trowHead, s.guideNext, s.noteZone, s.facts, s.vfoot, s.pageActs,
     ])
     // …Notfall leads the group, Rückzug | Raus under it, Druck | Kontakt lowest
     const group = card.lastElementChild as HTMLElement
