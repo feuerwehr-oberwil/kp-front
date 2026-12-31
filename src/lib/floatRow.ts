@@ -19,6 +19,9 @@
 // The FAB stays out while a tool is out since then (it yielded to the dock until 17.11.2026,
 // when the full-width dock stood in its corner); a dock that hugs its tiles leaves it room.
 //
+// «Mein Standort» (`.fab-locate`) stands one line above the FAB: it is placed last and takes the
+// placed pieces as obstacles, so it rises with them; without a FAB (a viewer) it stands on the floor.
+//
 // Mounted ONCE per workspace (IncidentWorkspace, phone only) and it places every row on screen —
 // the Karte's and the plan's — so no surface wires a ref of its own. Until it has measured, a
 // row keeps the CSS reserve (`--float-bottom`), which is never too low.
@@ -48,7 +51,10 @@ export interface Box { left: number; right: number; top: number; bottom: number 
 /** The gap the floating family keeps from everything (01-tokens · --float-gap). */
 const GAP = 8
 /** the pieces of the floating row this places, each on its own: the tiles, and the FAB */
-const ROW_SEL = '.wb-botleft, .fab-entry'
+const TILE_SEL = '.wb-botleft, .fab-entry'
+/** the Einsatz's button on top of them (components/FabLocate) – the Karte's stands in its tile column */
+const LOCATE_SEL = '.app > .fab-locate'
+const ROW_SEL = `${TILE_SEL}, ${LOCATE_SEL}`
 /** what stands on the row's floor on a phone: the tool's option dock (led by the armed tool's
  *  readout tile, ToolDock · armed), the ✥ ⟳ bar (in the tool bar's slot since owner pick 21, so
  *  below the floor – it only counts for the message lane), Messen's results panel (MeasurePanel ·
@@ -132,7 +138,7 @@ const box = (r: DOMRect): Box => ({ left: r.left, right: r.right, top: r.top, bo
 function contentAtFloor(row: HTMLElement): Box | null {
   const lift = parseFloat(row.style.getPropertyValue('--row-lift')) || 0
   let out: Box | null = null
-  for (const child of row.classList.contains('fab-entry') ? [row] : row.children) {
+  for (const child of row.classList.contains('wb-botleft') ? row.children : [row]) {
     const r = child.getBoundingClientRect()
     if (!r.width || !r.height) continue
     out = out
@@ -172,12 +178,12 @@ export function useFloatRowPlacement(on: boolean) {
         if (value === null) { if (now) el.style.removeProperty(name) }
         else if (now !== value) el.style.setProperty(name, value)
       }
-      for (const row of document.querySelectorAll<HTMLElement>(ROW_SEL)) {
+      for (const row of [...document.querySelectorAll<HTMLElement>(TILE_SEL), ...document.querySelectorAll<HTMLElement>(LOCATE_SEL)]) {
         // the floor first (09-whiteboard · .wb-botleft, 15-mobile · .fab-entry [data-float-placed]),
         // then measure from it
         flag(row, 'floatPlaced', true)
         const content = contentAtFloor(row)
-        const lift = content ? rowLift(content, obstacles) : 0
+        const lift = content ? rowLift(content, row.matches(LOCATE_SEL) ? [...obstacles, ...placed] : obstacles) : 0
         prop(row, '--row-lift', `${lift}px`)
         const yields = content !== null && crossesCeiling(content, lift, ceiling)
         flag(row, 'floatYield', yields)

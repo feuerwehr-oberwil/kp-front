@@ -1152,6 +1152,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   ⚠️ NOT while recording: then the lit mic (stop square + seconds) stands here instead
                   – the one way to end a recording never hides behind a menu. A red button with a
                   square and a clock reads as «tap to stop» without a word, as the TopBar's does. */}
+              {/* ⚠️ always in the row, only switched off while recording: a phone's row must not move then */}
+              <button
+                type="button"
+                disabled={saving || recording}
+                onMouseDown={(e) => keepCaret(phone, textRef)(e)}
+                onClick={() => attachActs.photo()}
+                className="jc-rec jc-camera" title={C.photo} aria-label={C.photo}
+              ><Icon id="cam" /></button>
               {recording
                 ? (
                   <button
@@ -1186,7 +1194,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
               actually renders, so `.click()` on a display:none input is a silent no-op on iOS
               (see 02-base.css). Off-screen and transparent, both pickers work on a phone.
               Fixed-positioned, so they are out of the sheet's flow wherever they sit. Out of the
-              accessibility tree: the attach menu's «Datei anhängen» and «Foto» rows are the controls. */}
+              accessibility tree: the camera button and the attach menu's rows are the controls. */}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple
             className="file-picker" tabIndex={-1} aria-hidden onChange={onPhotoPicked} />
           <input ref={attachRef} type="file" accept={MEDIA_IMPORT_ACCEPT} multiple

@@ -119,6 +119,7 @@ import { georefDispatch, setGeorefOpenDroppedHandler, useGeorefMode, useGeorefSu
 import { endZielPick, useZielPick } from './lib/zielPick'
 import { ZielPickBar } from './components/ZielPickBar'
 import { FabEntry } from './components/FabEntry'
+import { FabLocate } from './components/FabLocate'
 import { useFloatRowPlacement } from './lib/floatRow'
 import { prefetchOutlines } from './components/OsmOutline'
 import {
@@ -3760,6 +3761,9 @@ function IncidentWorkspaceView({
           onHoldPhoto={startQuickPhoto}
         />
       )}
+
+      {/* on the bare map only: a tool, a panel or a detail sheet takes its place (15-mobile · .fab-locate) */}
+      {isPhone && mapUI && tool === 'select' && coord.mode !== 'aim' && zielPick !== 'picking' && !composerOpen && !panel && !viewsOpen && <FabLocate onLocate={viewsApi.onLocate} />}
 
       {/* the camera behind the hold gesture's «Foto» target — one input for both the TopBar
           button and the phone FAB, so there is exactly one quick-photo path.

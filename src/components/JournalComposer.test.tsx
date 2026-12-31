@@ -595,9 +595,12 @@ describe('JournalComposer · the half-written draft', () => {
 describe('JournalComposer · the one row under the field', () => {
   const C = appConfig.copy.journal
 
-  it('holds mic · upload · camera behind ONE «Anhang» button – the media row is gone', async () => {
+  it('holds mic and upload behind ONE «Anhang» button, with the camera beside it', async () => {
     setup()
-    for (const name of [C.record, C.attachUpload, C.photo]) expect(screen.queryByRole('button', { name })).toBeNull()
+    for (const name of [C.record, C.attachUpload]) expect(screen.queryByRole('button', { name })).toBeNull()
+    const picker = vi.spyOn(document.querySelector<HTMLInputElement>('input[capture]')!, 'click')
+    fireEvent.click(screen.getByRole('button', { name: C.photo }))
+    expect(picker).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
     for (const name of [C.record, C.attachUpload, C.photo]) expect(await screen.findByRole('menuitem', { name })).toBeTruthy()
     // the Art keeps its WORD as the name, whatever the button shows (the letter on a phone)
