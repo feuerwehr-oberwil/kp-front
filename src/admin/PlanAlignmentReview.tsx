@@ -410,12 +410,13 @@ function ResolvedAlignmentDetail(props: SeededDetailProps) {
   const [detail, setDetail] = useState<AlignmentItem | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [retrying, setRetrying] = useState(false)
   const { id, edit_version } = props.item
   useEffect(() => {
     let alive = true
     void loadAlignmentDetail(id).then(next => {
       if (alive) { setDetail(next); setError(false) }
-    }).catch(() => { if (alive) setError(true) })
+    }).catch(() => { if (alive) setError(true) }).finally(() => { if (alive) setRetrying(false) })
     return () => { alive = false }
   }, [id, edit_version, attempt])
   // A decision bumps the queue row before the re-read lands: the newer row's fields go over the
@@ -425,7 +426,7 @@ function ResolvedAlignmentDetail(props: SeededDetailProps) {
   // A replacement leaves this row's edit_version alone, so a newer queue read's `is_current` is
   // taken over by itself – a revision once replaced never becomes current again.
   const resolved = merged && { ...merged, is_current: merged.is_current && props.item.is_current }
-  const retry = <div className="adm-editor-fail" role="alert"><NotLoaded failed message={C.loadFailed} onRetry={async () => { setError(false); setAttempt(n => n + 1) }} /></div>
+  const retry = <div className="adm-editor-fail" role="alert"><NotLoaded failed message={C.loadFailed} running={retrying} onRetry={async () => { setRetrying(true); setAttempt(n => n + 1) }} /></div>
   // The frame – header, back action and all – stands from the first frame: a slow or failed read
   // must not leave the full-screen editor without a way out.
   if (!resolved) return <section className="adm-align-review adm-editor-detail" aria-label={props.item.object_name}>

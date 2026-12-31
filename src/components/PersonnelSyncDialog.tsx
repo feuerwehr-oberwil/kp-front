@@ -25,8 +25,8 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
   const [result, setResult] = useState<PersonnelSyncResult | null>(null)
 
   const read = useCallback(() => personnelSyncPreview()
-    .then(setPreview, (e: unknown) => setError(e instanceof Error ? e.message : ps.unknownError))
-    .finally(() => setLoading(false)), [ps])
+    .then(setPreview, (e: unknown) => setError(e instanceof Error ? e.message : ''))
+    .finally(() => setLoading(false)), [])
   useEffect(() => { void read() }, [read])
   const again = () => { setError(null); setLoading(true); void read() }
 
@@ -65,8 +65,8 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
     <Sheet open onClose={onClose} fit title={fillTemplate(ps.title, { provider })}>
       {loading ? (
         <p className="ip-note"><LoadingStatus>{fillTemplate(ps.querying, { provider })}</LoadingStatus></p>
-      ) : error && !result ? (
-        <NotLoaded text={error} onRetry={again} />
+      ) : error !== null && !result ? (
+        <NotLoaded text={[fillTemplate(ps.queryFailed, { provider }), error].filter(Boolean).join(': ')} onRetry={again} />
       ) : result ? (
         <>
           <p className="ip-note"><Icon id="check" /> {ps.done}</p>

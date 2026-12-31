@@ -256,7 +256,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   },
   personnelSync: {
     title: 'Allinea l’effettivo con {provider}',
-    unknownError: 'Errore sconosciuto',
+    queryFailed: '{provider} non interrogato',
     syncFailed: 'Allineamento del personale non riuscito – riprovare',
     stillRunning: 'La sincronizzazione è ancora in corso – ricaricare l’elenco tra poco',
     countNew: 'nuovi',

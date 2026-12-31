@@ -42,7 +42,7 @@ describe('PersonnelSyncDialog – a sync that fails', () => {
 it('a preview that did not load is asked for again from inside its message', async () => {
   api.preview.mockRejectedValueOnce(new Error('Divera antwortet nicht'))
   render(<PersonnelSyncDialog provider="Divera" onClose={() => {}} onSynced={() => {}} />)
-  const box = (await screen.findByText('Divera antwortet nicht')).closest<HTMLElement>('.form-warn')!
+  const box = (await screen.findByText('Divera nicht abgefragt: Divera antwortet nicht')).closest<HTMLElement>('.form-warn')!
   fireEvent.click(within(box).getByRole('button', { name: appConfig.copy.capture.retry }))
   expect(await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync })).toBeTruthy()
 })

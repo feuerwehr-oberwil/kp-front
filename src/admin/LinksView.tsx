@@ -28,7 +28,7 @@ import { appOrigin } from '../lib/appOrigin'
 import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, RetryButton, StatusBadge, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, NotLoaded, ReadTogether, ResultChip, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'
@@ -160,8 +160,10 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
     const C = appConfig.copy.admin.common
     return (
       <LinkCard name={copy.name} tip={tip} tipTone={tipTone} purpose={copy.purpose}
-        rows={[{ label: L.addressLabel, value: <span className="lnk-none">{failed ? C.loadFailed : C.configLoading}</span> }]}
-        actions={failed && <RetryButton onRetry={reload} />}
+        rows={[{ label: L.addressLabel, value: failed
+          ? <NotLoaded failed onRetry={reload} />
+          : <span className="lnk-none">{C.configLoading}</span> }]}
+        actions={null}
       />
     )
   }

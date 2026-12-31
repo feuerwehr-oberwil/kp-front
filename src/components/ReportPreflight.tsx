@@ -1691,17 +1691,18 @@ export function ReportPreflight({
                       fieldset is disabled on a read-only Rapport, and a click must not reach the
                       card's Einsatzdaten editor. */}
                   <dd>{alarm.message || (alarmState === 'failed' || alarmRetrying
-                    ? <>
-                        <span className="report-meta-missing"><Icon id="warn" />{P.alarmNotLoaded}</span>{' '}
-                        <span role="button" tabIndex={0} className="report-meta-retry" aria-disabled={alarmRetrying || undefined}
+                    ? <div className="form-warn form-warn-amber form-warn-compact">
+                        <Icon id="warn" /><span className="form-warn-text">{P.alarmNotLoaded}</span>
+                        <span role="button" tabIndex={0} className="form-warn-act report-meta-retry"
+                          aria-disabled={alarmRetrying || undefined} aria-busy={alarmRetrying || undefined}
                           onClick={(e) => { e.stopPropagation(); retryAlarm() }}
                           onKeyDown={(e) => {
                             if (e.key !== 'Enter' && e.key !== ' ') return
                             e.preventDefault()
                             e.stopPropagation()
                             retryAlarm()
-                          }}>{P.alarmReload}</span>
-                      </>
+                          }}>{alarmRetrying && <><ShellLoader />{' '}</>}{P.alarmReload}</span>
+                      </div>
                     : alarmState === 'ok' ? <span className="report-meta-empty">{P.notRecorded}</span>
                       : '\u00a0' /* the line is there while the read is out, so the form does not move */)}</dd>
                 </div>

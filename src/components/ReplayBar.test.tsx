@@ -72,7 +72,7 @@ describe('ReplayBar', () => {
     await screen.findByText(appConfig.copy.replay.loadFailed)
     const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.capture.retry })
     await waitFor(() => expect(retry().disabled).toBe(false))
-    let fail = (_: Error) => {}
+    let fail: (e: Error) => void = () => {}
     loadReplay.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
     fireEvent.click(retry())
     expect(retry().disabled).toBe(true)

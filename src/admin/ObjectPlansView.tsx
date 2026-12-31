@@ -212,7 +212,7 @@ export function ObjectPlansView({ modules, overview }: {
     setObjects(prev => [...(prev ?? []).filter(row => row.id !== obj.id), obj].sort((a, b) => a.name.localeCompare(b.name)))
     void refresh()
   }
-  const retry = <RetryButton onRetry={refresh} />
+  const retry = <RetryButton onRetry={refresh} running={busy} />
 
   return <section className="adm-object-plans">
     {selected !== null ? <>

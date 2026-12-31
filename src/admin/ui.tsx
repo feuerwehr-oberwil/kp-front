@@ -610,18 +610,20 @@ export function EmptyState({ message, hint, action, tone, loading = false }: {
 
 /** A card whose data is not there: still being read, or the read failed – then it says so and
  *  offers the read again, and the cards around it stay. Never «nicht gesetzt»: that is an answer. */
-export function NotLoaded({ failed, message, onRetry }: { failed: boolean; message?: string; onRetry: () => Promise<void> }) {
+export function NotLoaded({ failed, message, onRetry, running }: { failed: boolean; message?: string; onRetry: () => Promise<void>; running?: boolean }) {
   const C = appConfig.copy.admin.common
   if (!failed) return <EmptyState loading message={C.configLoading} />
-  return <EmptyState tone="err" message={message ?? C.loadFailed} action={<RetryButton onRetry={onRetry} />} />
+  return <EmptyState tone="err" message={message ?? C.loadFailed} action={<RetryButton onRetry={onRetry} running={running} />} />
 }
 
-/** «Erneut versuchen» for a failed read; waits on its own press. */
-export function RetryButton({ onRetry }: { onRetry: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false)
+/** «Erneut versuchen» for a failed read; waits on its own press, and on `running` where the
+ *  read is shared or not the press's own promise. */
+export function RetryButton({ onRetry, running = false }: { onRetry: () => Promise<void>; running?: boolean }) {
+  const [pressed, setPressed] = useState(false)
+  const busy = pressed || running
   return (
     <button type="button" className="btn adm-int-btn" disabled={busy} aria-busy={busy || undefined}
-      onClick={() => { setBusy(true); void onRetry().finally(() => setBusy(false)) }}>
+      onClick={() => { setPressed(true); void onRetry().finally(() => setPressed(false)) }}>
       {busy && <ShellLoader />}{appConfig.copy.admin.common.retry}
     </button>
   )

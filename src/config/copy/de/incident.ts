@@ -366,7 +366,7 @@ export const incidentCopy = {
   // sync the roster with the configured personnel source
   personnelSync: {
     title: 'Personal mit {provider} abgleichen',
-    unknownError: 'Unbekannter Fehler',
+    queryFailed: '{provider} nicht abgefragt',
     syncFailed: 'Personalabgleich fehlgeschlagen – erneut versuchen',
     stillRunning: 'Abgleich läuft noch – die Liste gleich nochmals laden',
     countNew: 'neu',
