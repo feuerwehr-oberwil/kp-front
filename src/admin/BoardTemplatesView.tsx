@@ -10,7 +10,7 @@ import { isBoardTemplate, labelText, type BoardTemplate } from '../lib/boardTemp
 // app's path, one more request for every tablet
 import fksErsteFuehrungRaw from '../data/boardTemplates/fks-erste-fuehrung.json?raw'
 import type { ReferenceDataset } from '../lib/incidents'
-import { ActionMenu, Card, EmptyState, Table, fmtDate } from './ui'
+import { ActionMenu, Card, EmptyState, NotLoaded, Table, fmtDate } from './ui'
 import { PlanSourceBadge } from './ObjectSheet'
 import { deleteBoardTemplates, isBoardTemplateDataset, listReferenceDatasets, uploadChecklistFile } from './stationDataApi'
 import './stationData.css'
@@ -58,7 +58,13 @@ export function BoardTemplatesView() {
   const [deleting, setDeleting] = useState<Row | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
 
-  const reload = useCallback(() => readRows().then(setState), [])
+  /** the last read failed: the rows are older */
+  const [stale, setStale] = useState(false)
+
+  const reload = useCallback(() => readRows().then((st) => {
+    setStale(st.kind === 'error')
+    setState((cur) => st.kind === 'error' && cur.kind === 'ok' ? cur : st)
+  }), [])
   useEffect(() => {
     let live = true
     void readRows().then((st) => { if (live) setState(st) })
@@ -79,8 +85,8 @@ export function BoardTemplatesView() {
       >
         {flash && <p className="adm-save-ok">{flash}</p>}
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-        {state.kind === 'error' && <EmptyState tone="err" message={C.loadError} />}
-        {state.kind === 'ok' && rows.length === 0 && (
+        {(state.kind === 'error' || stale) && <NotLoaded failed message={C.loadError} onRetry={reload} />}
+        {state.kind === 'ok' && !stale && rows.length === 0 && (
           <EmptyState message={C.none} hint={`${C.noneHint} ${fillTemplate(C.bundled, { title: labelText(fks.title), n: fks.pages.length })}`} />
         )}
         {state.kind === 'ok' && rows.length > 0 && (
@@ -162,7 +168,7 @@ function UploadSheet({ existing, onClose, onDone }: { existing: Row[]; onClose: 
     <Sheet open onClose={onClose} fit title={C.uploadTitle} sheetClassName="adm-ck-sheet"
       footer={(
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" disabled={busy} onClick={onClose}>{Cc.cancel}</button>
           <button type="button" className="ip-btn primary" disabled={!parsed || busy} onClick={() => void submit()}>
             {busy && <ShellLoader />}{busy ? C.uploadingLabel : C.uploadConfirm}
           </button>
@@ -213,7 +219,7 @@ function DeleteSheet({ row, onClose, onDone }: { row: Row; onClose: () => void; 
     <Sheet open onClose={onClose} fit title={C.deleteTitle} sheetClassName="adm-ck-sheet"
       footer={(
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" disabled={busy} onClick={onClose}>{Cc.cancel}</button>
           <button type="button" className="ip-btn ip-btn-danger" disabled={busy} onClick={() => void submit()}>
             {busy && <ShellLoader />}{busy ? C.deleting : C.delete}
           </button>

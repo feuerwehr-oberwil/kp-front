@@ -1,5 +1,5 @@
 // Personnel (Mannschaft) roster + the editor-only Divera sync preview/execute.
-import { apiGet, apiPost } from '../api'
+import { apiGet, apiPost, CONNECTOR_TIMEOUT_MS } from '../api'
 import type { Person } from '../../types'
 import type { Out } from './wire'
 
@@ -25,6 +25,6 @@ export interface PersonnelSyncPreview {
   stale: { id: string; name: string }[]
 }
 export type PersonnelSyncResult = Out<'PersonnelSyncResult'>
-export const personnelSyncPreview = () => apiPost<PersonnelSyncPreview>('/api/personnel/sync/preview', {})
+export const personnelSyncPreview = () => apiPost<PersonnelSyncPreview>('/api/personnel/sync/preview', {}, undefined, CONNECTOR_TIMEOUT_MS)
 export const personnelSyncExecute = (deactivateStale: boolean) =>
-  apiPost<PersonnelSyncResult>('/api/personnel/sync/execute', { deactivate_stale: deactivateStale })
+  apiPost<PersonnelSyncResult>('/api/personnel/sync/execute', { deactivate_stale: deactivateStale }, undefined, CONNECTOR_TIMEOUT_MS)

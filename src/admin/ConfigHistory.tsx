@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../lib/api'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, formatTime } from '../lib/format'
-import { EmptyState, fmtDateTime } from './ui'
+import { EmptyState, NotLoaded, fmtDateTime } from './ui'
 import { Sheet } from '../lib/overlays'
 import { apiErrorText } from './apiErrors'
 
@@ -201,7 +201,8 @@ export function ConfigHistory({ onRestored }: { onRestored: (cfg: DeploymentConf
     }
   }
 
-  if (error) return <EmptyState tone="err" message={error} />
+  // after a restore the older list stays, with the note above it
+  if (error && !rows) return <NotLoaded failed message={error} onRetry={load} />
   if (!rows) return <EmptyState loading message={appConfig.copy.admin.common.configLoading} />
 
   return (

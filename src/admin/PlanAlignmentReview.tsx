@@ -17,7 +17,7 @@ import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Slider } from '../components/Slider'
 import { Segmented } from '../components/Segmented'
 import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
-import { fmtDate, StatusBadge } from './ui'
+import { fmtDate, RetryButton, StatusBadge } from './ui'
 import { InfoTip } from './InfoTip'
 import { alignmentPreview, approveAlignment, loadAlignmentDetail, loadAlignmentQueue, rejectAlignment, retryAlignment, undoAlignmentApproval, type AlignmentItem, type AlignmentListItem, type AlignmentQueue, type AlignmentStatus } from './planAlignmentApi'
 import { AlignmentGrid, reasonText, type CardDecision, type CardMark } from './AlignmentGrid'
@@ -460,6 +460,7 @@ function FloorPackDetail({ item, onChange, onConflict, onDirty, saveRef, onSaveS
   const [draft, setDraft] = useState<FloorDraft | null>(null)
   const [pairsDraft, setPairsDraft] = useState<{ pairs: GeorefPair[]; editVersion: number } | null>(null)
   const imageKey = `${item.id}:${item.page}`
+  const [tries, setTries] = useState(0)
   const [imageResult, setImageResult] = useState<{ key: string; url: string | null; failed: boolean } | null>(null)
   const image = imageResult?.key === imageKey ? imageResult.url : null
   const imageFailed = imageResult?.key === imageKey && imageResult.failed
@@ -484,7 +485,7 @@ function FloorPackDetail({ item, onChange, onConflict, onDirty, saveRef, onSaveS
       url = URL.createObjectURL(blob); setImageResult({ key: imageKey, url, failed: false })
     }).catch(() => { if (!abort.signal.aborted) setImageResult({ key: imageKey, url: null, failed: true }) })
     return () => { mounted.current = false; abort.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [item.id, item.page, imageKey])
+  }, [item.id, item.page, imageKey, tries])
   const canApprove = pairs.length >= 2 && reviewableAlignment(pairs, item.aspect)
   const dirty = (draft?.dirty ?? false) || pairsDirty
   useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
@@ -563,7 +564,7 @@ function FloorPackDetail({ item, onChange, onConflict, onDirty, saveRef, onSaveS
         ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={60} /></Suspense>
         : undefined} />
     <div className="adm-pack-map adm-editor-pane" hidden={tab !== 'map'}>
-      {tab === 'map' && (imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed}</p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
+      {tab === 'map' && (imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed} <RetryButton onRetry={async () => { setImageResult(null); setTries((n) => n + 1) }} /></p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
         : editable && tab === 'map' ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Pairing item={item} pairs={pairs} onPairs={(p) => setPairsDraft({ pairs: p, editVersion: item.edit_version })} onDone={() => {}} onReset={() => setPairsDraft(null)} previewUrl={image} /></Suspense>
         : <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={60} /></Suspense>)}
     </div>
@@ -580,6 +581,7 @@ function SheetDetail({ item, onChange, onConflict, onDirty }: DetailProps) {
   const [draft, setDraft] = useState<{ pairs: GeorefPair[]; editVersion: number } | null>(null)
   const [image, setImage] = useState<string | null>(null)
   const [imageFailed, setImageFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // By hand = the FIELD's «Karte verknüpfen» (AlignmentPairing mounts its layers and store);
@@ -610,7 +612,7 @@ function SheetDetail({ item, onChange, onConflict, onDirty }: DetailProps) {
       url = URL.createObjectURL(blob); setImage(url)
     }).catch(() => { if (!abort.signal.aborted) setImageFailed(true) })
     return () => { mounted.current = false; abort.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [item.id, item.page]) // the fit page moves when floors are saved – show the page the fit is measured on
+  }, [item.id, item.page, tries]) // the fit page moves when floors are saved – show the page the fit is measured on
 
   const setPairs = (next: GeorefPair[]) => setDraft(previous => ({ pairs: next, editVersion: previous?.editVersion ?? item.edit_version }))
   const reset = () => { setDraft(null); setError(null) }
@@ -648,7 +650,7 @@ function SheetDetail({ item, onChange, onConflict, onDirty }: DetailProps) {
     {!item.is_current && <p className="adm-align-notice">{C.superseded}</p>}
     {reason && <p className="adm-hint adm-align-reason">{reason}</p>}
     <div className="adm-editor-pane adm-editor-map-pane">
-    {imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed}</p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
+    {imageFailed ? <p className="adm-state adm-state-err" role="alert">{C.previewFailed} <RetryButton onRetry={async () => { setImageFailed(false); setTries((n) => n + 1) }} /></p> : !image ? <p className="adm-state"><LoadingStatus size="surface">{C.previewLoading}</LoadingStatus></p>
       : pairing ? <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Pairing item={item} pairs={pairs} onPairs={setPairs} onDone={() => setManual(false)} onReset={reset} previewUrl={image} /></Suspense>
       : <Suspense fallback={<p className="adm-state"><LoadingStatus size="surface">{C.loading}</LoadingStatus></p>}><Preview item={item} pairs={pairs} imageUrl={image} opacity={opacity} /></Suspense>}
     </div>

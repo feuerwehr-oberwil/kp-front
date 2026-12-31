@@ -180,6 +180,7 @@ export const adminCopy = {
       // heraus nirgends verlinkt.
       docs: 'Anleitung',
       logout: 'Abmelden',
+      signOutUnsaved: 'Änderungen sind noch nicht gespeichert. Trotzdem abmelden?',
       openSections: 'Bereiche öffnen',
       closeSections: 'Bereiche schliessen',
       navAria: 'Verwaltungsbereiche',
@@ -189,6 +190,7 @@ export const adminCopy = {
       body: 'Die Verwaltung ist Bearbeiterinnen und Bearbeitern vorbehalten. Du bist als {name} angemeldet.',
     },
     unlock: {
+      unreachable: 'Server nicht erreichbar.',
       title: 'Verwaltung entsperren',
       body: 'Die Verwaltung ist mit dem Adminschlüssel geschützt – getrennt von der Einsatz-PIN. Bitte gib den Schlüssel ein, um fortzufahren.',
       label: 'Adminschlüssel',
@@ -278,6 +280,7 @@ export const adminCopy = {
       sicherung: { label: 'Sicherung', title: 'Sicherung', lede: 'Konfiguration als Datei sichern oder eine gesicherte Datei einspielen.' },
     },
     jobs: {
+      unread: 'Nicht lesbar',
       incoming: 'Woher kommen die Daten?',
       outgoing: 'Was geht hinaus?',
       more: 'Weitere Dienste',
@@ -401,6 +404,7 @@ export const adminCopy = {
     // Verwaltung › Objekte & Vorlagen › Arbeitsmappe (admin/StationWorkbookView). Die Vorschau IST das
     // Feature: was neu ist, was sich ändert, was wegfällt – benannt, vor dem Schreiben.
     workbook: {
+      importedUnheard: 'Der Import ist angekommen, nur die Antwort des Servers nicht.',
       covers: 'Enthalten sind acht Blätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder – so, wie sie in der Datei heissen.',
       notBackup: 'Das ist keine Sicherung.',
       notBackupBody: 'Die Arbeitsmappe deckt nur die Listen ab. Name, Sprache, Markenfarbe, Karte, Doktrin, Alarmierung und Verlauf stehen nicht darin – wer sie zurückspielt, stellt davon nichts wieder her. Die Sicherung ist die JSON-Datei unter «Sicherung», zusammen mit «Letzte Änderungen».',
@@ -781,6 +785,7 @@ export const adminCopy = {
       actions: 'Aktionen',
     },
     autosave: {
+      unlock: 'Neu anmelden',
       retry: 'Erneut versuchen',
       saving: 'Wird gespeichert …',
       saved: 'Gespeichert',
@@ -1063,6 +1068,7 @@ export const adminCopy = {
       replaceRollback: 'Der bisherige Stand wird vorher als «kp-front-config-vorher.json» heruntergeladen.',
       replaceGo: 'Ersetzen',
       imported: 'Konfiguration importiert.',
+      importedUnheard: 'Der Import ist angekommen, nur die Antwort des Servers nicht.',
       // ⚠️ Der Server sagt genau, WAS nicht passt (`loc: ["body","mittel","sources",0]`,
       // `input: "TLF 31"`) – die Oberfläche warf das weg und zeigte nur den 422 darüber. Eine
       // Testperson brauchte damit drei blinde Anläufe, um zu finden, dass `units` Zeichenketten
@@ -1314,6 +1320,7 @@ export const adminCopy = {
       skipped: '{n} übersprungen',
       syncProvider: 'Mit {provider} abgleichen',
       providerNotConfigured: 'Keine Personalquelle konfiguriert – CSV und Handeingabe verfügbar',
+      providerUnread: 'Personalquelle nicht geladen',
       title: 'Erfasste Personen',
       caption: 'Personen werden deaktiviert, nie gelöscht – der Verlauf bleibt erhalten.',
       showInactive: 'Inaktive anzeigen',
@@ -1505,6 +1512,8 @@ export const adminCopy = {
       posSuggestGo: 'Dorthin',
       posSearch: 'Adresse im Register oder Koordinaten suchen',
       posSearchNone: 'Keine Adresse gefunden.',
+      posSearchFailed: 'Adresssuche nicht möglich',
+      posSearching: 'Adresse wird gesucht …',
       posOtherTown: 'nicht im eigenen Ort',
       posPin: 'Punkt des Objekts – zum Verschieben ziehen',
       posWas: 'Bisherige Lage',
@@ -1997,6 +2006,8 @@ export const adminCopy = {
       geojsonNoLabel: 'Ohne Bezeichnung erscheint auf der Karte die Kennung.',
       geojsonDatasetTaken: 'Unter dieser Kennung liegt schon eine Datei im Speicher – sie wird beim Hochladen ersetzt.',
       geojsonDatasetMissing: 'Datei nicht im Speicher – mit «Datei ersetzen» neu hochladen.',
+      geojsonUnread: 'Dateiliste nicht geladen',
+      geojsonDatasetUnread: 'Stand der Datei nicht lesbar',
       geojsonVersion: 'Version {v}',
       geojsonStored: '«{name}» gespeichert – {n} Features. Die Ebene erscheint im Einsatz unter «Ebenen».',
       geojsonReplaced: 'Ersetzt – Version {v}, {n} Features.',
@@ -2226,6 +2237,7 @@ export const adminCopy = {
       cacheSummary: '{caches} · {entries} Einträge',
       cache: 'Cache',
       entries: 'Einträge',
+      clearFailed: 'Cache konnte nicht geleert werden',
       clearCaches: 'Caches leeren',
       clearing: 'Wird geleert …',
       cleared: 'geleert',

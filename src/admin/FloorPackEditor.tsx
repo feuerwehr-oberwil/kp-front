@@ -8,7 +8,7 @@ import { Overlay } from '../lib/overlays'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { joinShifts } from '../lib/floorPackBinding'
 import { frameBatch } from '../lib/frameBatch'
-import { ActionMenu } from './ui'
+import { ActionMenu, RetryButton } from './ui'
 import { hasMarkerWarnings } from './markerNotes'
 import { alignmentPagePreview, type AlignmentItem } from './planAlignmentApi'
 import { floorKey, type PlanFloor } from '../lib/incidents'
@@ -487,6 +487,7 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
     let made: string | undefined
@@ -495,7 +496,7 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
       made = URL.createObjectURL(blob); setPreview({ source, url: made, failed: false })
     }).catch(() => { if (!abort.signal.aborted) setPreview({ source, url: null, failed: true }) })
     return () => { abort.abort(); if (made) URL.revokeObjectURL(made) }
-  }, [item.id, page, source])
+  }, [item.id, page, source, tries])
   const norm = (e: ReactPointerEvent): Pt | null => {
     const r = box.current?.getBoundingClientRect()
     if (!r || !r.width || !r.height) return null
@@ -603,7 +604,7 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   const hint = modeHint(mode, entries, labelOf)
   const shifted = (key: string, p: Pt): Pt => shift?.key === key ? [p[0] + shift.dx, p[1] + shift.dy] : p
   return <div className="adm-floors-paper"><div ref={viewport} className="adm-floors-viewport" {...pan}><div style={{ width: viewportSize.width ? Math.min(viewportSize.width, viewportSize.height * pageAspect) * zoom : `${zoom * 100}%` }} ref={box} className={`adm-floors-sheet${mode ? ' drawing' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setAim(null)} onPointerCancel={lose} onLostPointerCapture={lose}>
-    {failed ? <div className="adm-floors-sheet-wait" role="alert">{appConfig.copy.admin.alignment.previewFailed}</div>
+    {failed ? <div className="adm-floors-sheet-wait" role="alert">{appConfig.copy.admin.alignment.previewFailed} <RetryButton onRetry={async () => { setPreview(null); setTries((n) => n + 1) }} /></div>
       : url ? <img src={url} alt={fillTemplate(C.page, { n: page + 1 })} draggable={false} onLoad={(e) => { if (e.currentTarget.naturalHeight) setPageAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight) }} />
       : <div className="adm-floors-sheet-wait"><LoadingStatus size="surface">{C.sheetLoading}</LoadingStatus></div>}
     {visibleEntries.map((e) => {
@@ -752,7 +753,7 @@ const POINT_GRAB = 22
  */
 function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; floors: PlanFloor[]; fitPage: number; map?: ReactNode }) {
   const C = appConfig.copy.admin.alignment.floors
-  const { images, failed } = usePageImages(item.id, floors.map((f) => f.page))
+  const { images, failed, retry } = usePageImages(item.id, floors.map((f) => f.page))
   const onFitPage = floors.filter((f) => f.page === fitPage && !(f.part ?? 0))
   const reference = onFitPage.find((f) => f.index === 0) ?? onFitPage[0] ?? floors[0]
   if (!reference) return null
@@ -766,7 +767,7 @@ function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; flo
   return <div className="adm-floor-preview">
     {map && <div className="adm-floor-preview-map">{map}</div>}
     <div className="adm-floor-preview-tiles">
-    {failed && <p role="alert">{appConfig.copy.admin.alignment.previewFailed}</p>}
+    {failed && <p role="alert">{appConfig.copy.admin.alignment.previewFailed} <RetryButton onRetry={retry} /></p>}
     {storeys.map((index) => {
       const parts = floors.filter((f) => f.index === index).sort((a, b) => (a.part ?? 0) - (b.part ?? 0))
       const chip = signedIndex(index)
@@ -821,6 +822,7 @@ function usePageImages(id: number, pages: readonly number[], { measure = false }
   const [images, setImages] = useState<Record<number, string>>({})
   const [aspects, setAspects] = useState<Record<number, number>>({})
   const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
     const urls: string[] = []
@@ -839,6 +841,7 @@ function usePageImages(id: number, pages: readonly number[], { measure = false }
       abort.abort(); urls.forEach(URL.revokeObjectURL)
       if (urls.length) setImages((current) => Object.fromEntries(Object.entries(current).filter(([, url]) => !urls.includes(url))))
     }
-  }, [id, key, measure])
-  return { images, aspects, failed }
+  }, [id, key, measure, tries])
+  const retry = async () => { setFailed(false); setTries((n) => n + 1) }
+  return { images, aspects, failed, retry }
 }

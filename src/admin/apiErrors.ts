@@ -1,4 +1,5 @@
-import { ApiError } from '../lib/api'
+import { ApiError, apiGet } from '../lib/api'
+import type { DeploymentConfig } from '../lib/deploymentConfig'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
@@ -184,4 +185,25 @@ export function describeApiError(
 export function apiErrorText(e: unknown, fallback?: string, labels?: Readonly<Record<string, string>>): string {
   const { message, hint } = describeApiError(e, fallback, labels)
   return hint ? `${message} ${hint}` : message
+}
+
+/** An import of the config document failed with `e`. When its answer got lost, and the server holds
+ *  another version than `before` now, the import landed: answers the document it wrote, for the
+ *  shared editor – which would else write the old one back over it. Null: it did not land.
+ *  `sent`, where the import is a document itself, tells it from what another tab saved meanwhile. */
+export async function landedConfig(e: unknown, before: string | null, sent?: Record<string, unknown>): Promise<DeploymentConfig | null> {
+  if (!(e instanceof ApiError) || e.status !== 0) return null
+  const now = await apiGet<DeploymentConfig>('/api/config').catch(() => null)
+  if (!now || now.partial || (now.version ?? null) === before) return null
+  return !sent || holds(now, { ...sent, version: undefined }) ? now : null
+}
+
+/** Everything `sent` says stands in `now`, which may say more (the server adds its defaults). */
+function holds(now: unknown, sent: unknown): boolean {
+  if (sent == null) return true
+  if (typeof sent !== 'object') return now === sent
+  if (!now || typeof now !== 'object') return Object.keys(sent).length === 0
+  if (Array.isArray(sent) && (!Array.isArray(now) || now.length !== sent.length)) return false
+  const at = now as Record<string, unknown>
+  return Object.entries(sent).every(([key, value]) => holds(at[key], value))
 }

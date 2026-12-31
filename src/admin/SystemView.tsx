@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
+import { ShellLoader } from '../components/ShellLoader'
 import { Icon } from '../lib/icons'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize, formatTime } from '../lib/format'
 import { providerLabel } from '../lib/deploymentConfig'
-import { Card, StatusBadge, Metric, UsageBar, EmptyState, ResultChip, ConfirmButton, fmtRelTime } from './ui'
+import { Card, StatusBadge, Metric, UsageBar, EmptyState, NotLoaded, ResultChip, ConfirmButton, fmtRelTime } from './ui'
 import { useCellLabels } from './useCellLabels'
 import { RosterSnapshotDetail, type RosterSnapshotCounts } from './RosterSnapshotDetail'
 import { connectorLabel, OUTBOUND_WEBHOOK, UNREADABLE_WEBHOOK } from './connectorLabel'
@@ -88,6 +89,7 @@ function OfflineCacheCard() {
   const [state, setState] = useState<OfflineState>({ kind: 'loading' })
   const [clearing, setClearing] = useState(false)
   const [cleared, setCleared] = useState(false)
+  const [clearFailed, setClearFailed] = useState(false)
 
   const reload = useCallback(async () => {
     setState({ kind: 'loading' })
@@ -104,6 +106,7 @@ function OfflineCacheCard() {
     if (typeof caches === 'undefined') return
     setClearing(true)
     setCleared(false)
+    setClearFailed(false)
     try {
       const keys = await caches.keys()
       const [tiles] = await Promise.all([clearTiles(), ...keys.map((k) => caches.delete(k))])
@@ -111,7 +114,7 @@ function OfflineCacheCard() {
       setCleared(true)
       await reload()
     } catch {
-      /* best-effort local maintenance — leave the prior view */
+      setClearFailed(true)
     } finally {
       setClearing(false)
     }
@@ -176,6 +179,7 @@ function OfflineCacheCard() {
               disabled={clearing || typeof caches === 'undefined'}
               onConfirm={() => void onClear()}
             />
+            {clearFailed && <ResultChip key="failed" tone="err">{C.clearFailed}</ResultChip>}
             {cleared && (
               <ResultChip key="cleared" tone="ok" onExpire={() => setCleared(false)}>{C.cleared}</ResultChip>
             )}
@@ -207,17 +211,23 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
   const tableRef = useCellLabels()
   const [state, setState] = useState<ServerState>({ kind: 'loading' })
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  /** the last «Aktualisieren» failed: the numbers below are from `updatedAt` */
+  const [stale, setStale] = useState(false)
   const C = appConfig.copy.admin.system
 
   const load = useCallback(async () => {
-    setState({ kind: 'loading' })
+    setState((cur) => cur.kind === 'ok' ? cur : { kind: 'loading' })
+    setRefreshing(true)
+    setStale(false)
     try {
       const data = await apiGet<SystemResponse>('/api/system')
       setState({ kind: 'ok', data })
       setUpdatedAt(new Date())
     } catch {
-      setState({ kind: 'error' })
-    }
+      setState((cur) => cur.kind === 'ok' ? cur : { kind: 'error' })
+      setStale(true)
+    } finally { setRefreshing(false) }
   }, [])
 
   /** The same fetch without the loading card — after a button inside the page, so the page
@@ -239,16 +249,16 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
         <span className="adm-sys-updated">
           {updatedAt ? fillTemplate(C.updatedAt, { time: fmtClock(updatedAt) }) : C.liveSnapshot}
         </span>
-        <button type="button" className="btn adm-int-btn" onClick={() => void load()} disabled={state.kind === 'loading'}>
-          <Icon id="rotate" />
+        <button type="button" className="btn adm-int-btn" onClick={() => void load()} disabled={refreshing} aria-busy={refreshing || undefined}>
+          {refreshing ? <ShellLoader /> : <Icon id="rotate" />}
           {C.refresh}
         </button>
       </div>
       {state.kind === 'loading' && (
         <Card><EmptyState loading message={C.loading} /></Card>
       )}
-      {state.kind === 'error' && (
-        <Card><EmptyState tone="err" message={C.error} /></Card>
+      {(state.kind === 'error' || stale) && (
+        <Card><NotLoaded failed message={C.error} onRetry={load} /></Card>
       )}
 
       {state.kind === 'ok' && (() => {

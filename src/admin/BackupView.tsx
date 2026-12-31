@@ -1,4 +1,4 @@
-import { useConfig } from './ConfigContext'
+import { ConfigNotLoaded, useConfig } from './ConfigContext'
 import { FIRST_READS_MAX_MS } from '../lib/firstReads'
 import { useLate } from '../lib/useLate'
 import { Card, EmptyState, SettingsNote, SettingsSheet } from './ui'
@@ -29,7 +29,7 @@ export function BackupView() {
         {cfg
           ? <ConfigBackup config={cfg} onImported={applyServerConfig} />
           : loadError
-            ? <EmptyState tone="err" message={loadError} />
+            ? <ConfigNotLoaded />
             : <SettingsNote><EmptyState loading message={C.common.configLoading} /></SettingsNote>}
       </SettingsSheet>
       {/* The kept configurations, under the file export they belong with: both answer «how do I

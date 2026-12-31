@@ -367,6 +367,7 @@ export const incidentCopy = {
     title: 'Personal mit {provider} abgleichen',
     unknownError: 'Unbekannter Fehler',
     syncFailed: 'Personalabgleich fehlgeschlagen – erneut versuchen',
+    stillRunning: 'Abgleich läuft noch – die Liste gleich nochmals laden',
     countNew: 'neu',
     countUpdated: 'aktualisiert',
     countUnchanged: 'unverändert',

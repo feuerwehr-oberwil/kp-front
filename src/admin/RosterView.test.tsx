@@ -337,7 +337,7 @@ describe('Grad und Status — erfassen und bearbeiten', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.create }))
 
     await waitFor(() => expect(createPerson).toHaveBeenCalled())
-    expect(createPerson.mock.calls[0][0]).toEqual({ display_name: 'Berger Luca', rank: 'zgf' })
+    expect(createPerson.mock.calls[0][0]).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: 'Berger Luca', rank: 'zgf' })
     // ⚠️ Der Status braucht den zweiten Schreibvorgang: PersonnelCreate kennt kein is_active,
     // der Server legt IMMER aktiv an (backend/app/api/personnel.py · create_person).
     await waitFor(() => expect(updatePerson).toHaveBeenCalledWith('p1', { is_active: false }))
@@ -502,6 +502,61 @@ describe('daily personnel list', () => {
     fireEvent.change(screen.getByRole('textbox', { name: C.search }), { target: { value: 'zzzzzzzz' } })
     expect(container.querySelector<HTMLInputElement>('.adm-members-editbox input')!.value).toBe('Müller Lea')
     expect(updatePerson).not.toHaveBeenCalled()
+  })
+
+  it('says so when the list could not be read again after a change, and keeps the rows', async () => {
+    listRoster.mockResolvedValueOnce([person('p1', 'Müller Anna')]).mockRejectedValueOnce(new Error('down')).mockResolvedValue([])
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: C.showInactive })) })
+    expect(screen.getByText('Müller Anna')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.retry })) })
+    expect(screen.queryByText('Müller Anna')).toBeNull()
+  })
+
+  it('a creation without an answer comes back with its id, and a corrected name still arrives', async () => {
+    listRoster.mockResolvedValue([])
+    createPerson.mockRejectedValueOnce(new Error('down'))
+    const add = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.addPerson })) }) }
+    const submit = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.create })) })
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await add()
+    fireEvent.change(screen.getByPlaceholderText(C.namePlaceholder), { target: { value: 'Berger Luka' } })
+    await submit()
+    cleanup()
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    await add()
+    const name = screen.getByPlaceholderText<HTMLInputElement>(C.namePlaceholder)
+    expect(name.value).toBe('Berger Luka')
+    fireEvent.change(name, { target: { value: 'Berger Luca' } })
+    const first = createPerson.mock.calls[0][0]
+    createPerson.mockResolvedValueOnce({ ...person(first.id, 'Berger Luka'), rank: null })
+    updatePerson.mockResolvedValue({})
+    await submit()
+    expect(createPerson.mock.calls[1][0].id).toBe(first.id)
+    expect(updatePerson).toHaveBeenCalledWith(first.id, expect.objectContaining({ display_name: 'Berger Luca' }))
+  })
+
+  it('a creation still on its way is the same person in the form opened again, with its status as the server has it', async () => {
+    listRoster.mockResolvedValue([])
+    createPerson.mockReturnValueOnce(new Promise(() => {}))
+    const open = async () => {
+      await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.addPerson })) })
+    }
+    const submit = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.create })) })
+    await open()
+    fireEvent.change(screen.getByPlaceholderText(C.namePlaceholder), { target: { value: 'Berger Luka' } })
+    await submit()
+    cleanup()
+    await open()
+    expect(screen.getByPlaceholderText<HTMLInputElement>(C.namePlaceholder).value).toBe('Berger Luka')
+    const { id } = createPerson.mock.calls[0][0]
+    // an earlier try had set the person inactive; the form says active
+    createPerson.mockResolvedValueOnce({ ...person(id, 'Berger Luka'), rank: null, is_active: false })
+    updatePerson.mockResolvedValue({})
+    await submit()
+    expect(createPerson.mock.calls[1][0].id).toBe(id)
+    expect(updatePerson).toHaveBeenCalledWith(id, { is_active: true })
   })
 
   it('keeps a failed row action and its error visible when the name no longer matches', async () => {

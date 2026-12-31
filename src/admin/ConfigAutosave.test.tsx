@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, act, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The PUT is what this file is about, so the API layer is the seam. `apiGet` serves the initial
@@ -33,6 +33,8 @@ vi.mock('../lib/deploymentConfig', () => ({
   loadDeploymentConfig: vi.fn(async () => ({})),
   applyDeploymentBranding: vi.fn(),
 }))
+
+vi.mock('./adminAuth', () => ({ adminLogin: vi.fn(async () => ({})) }))
 
 import { ConfigGate, ConfigProvider, ConfigAutosaveStatus, useConfig } from './ConfigContext'
 import { appConfig } from './adminAppConfig'
@@ -79,6 +81,44 @@ async function press(label = 'edit') {
   await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
 }
 const edit = () => press()
+
+describe('a session that ran out', () => {
+  it('unlocks over the page and stores what was typed', async () => {
+    apiPut.mockRejectedValueOnce(new ApiError(401, 'no session')).mockImplementation(async (_p: string, body: object) => ({ ...body, version: 'v2' }))
+    setup()
+    await waitFor(() => expect(apiGet).toHaveBeenCalled())
+    await press('edit kommandant')
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.admin.autosave.unlock }))
+    fireEvent.change(screen.getByLabelText(appConfig.copy.admin.unlock.label), { target: { value: 'geheim' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.unlock.submit })) })
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(2))
+    expect(sent().identity.kommandant).toBe('Hptm Muster')
+  })
+
+  it('the browser asks before a page with unsaved changes closes, and not after', async () => {
+    const asks = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
+    apiPut.mockRejectedValueOnce(new ApiError(0, 'Failed to fetch')).mockResolvedValue({ version: 'v2' })
+    setup()
+    await waitFor(() => expect(apiGet).toHaveBeenCalled())
+    expect(asks()).toBe(false)
+    await act(async () => { screen.getByText('edit').click() })
+    expect(asks()).toBe(true)
+    for (let i = 0; i < 2; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+    expect(asks()).toBe(false)
+  })
+})
+
+it('a save whose answer got lost is not a conflict with itself', async () => {
+  setup()
+  await waitFor(() => expect(apiGet).toHaveBeenCalled())
+  let stored: object = {}
+  apiPut.mockImplementationOnce(async (_p: string, body: object) => { stored = body; throw new ApiError(0, 'Failed to fetch') }).mockRejectedValue(new ApiError(409, 'moved on'))
+  apiGet.mockImplementation(async () => ({ ...stored, version: 'v2' }))
+  await press('edit kommandant')
+  await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+  expect(apiPut.mock.calls.length).toBeGreaterThan(1)
+  expect(screen.queryByText(appConfig.copy.admin.autosave.conflict)).toBeNull()
+})
 
 describe('Verwaltung autosave — it must stop trying', () => {
   it('⚠️ gives up instead of re-sending a refused document forever', async () => {

@@ -4,6 +4,8 @@ Covers create / patch / deactivate (editor-only), a CSV happy-path with upsert b
 divera_id, and a bad-row error. Runs against the test DB (SQLite locally, postgres in CI).
 """
 
+import asyncio
+
 import pytest
 from sqlalchemy import select
 
@@ -25,6 +27,24 @@ async def test_create_requires_editor(client, viewer):
 
 
 # --- create / patch / deactivate ----------------------------------------------------
+
+
+async def test_create_sent_again_after_a_lost_answer_makes_one_person(client, editor):
+    await _login(client, editor)
+    body = {"id": "7f6c0d0e-6a53-4c0b-9a55-1f7a3f1f2b11", "display_name": "Meier Hptm"}
+    first = await client.post("/api/personnel", json=body)
+    again = await client.post("/api/personnel", json=body)
+    assert first.status_code == again.status_code == 201
+    assert first.json()["id"] == again.json()["id"] == body["id"]
+    assert len((await client.get("/api/personnel")).json()) == 1
+
+
+async def test_the_same_create_twice_at_once_makes_one_person(client, editor):
+    await _login(client, editor)
+    body = {"id": "7f6c0d0e-6a53-4c0b-9a55-1f7a3f1f2b12", "display_name": "Meier Hptm"}
+    answers = await asyncio.gather(*(client.post("/api/personnel", json=body) for _ in range(4)))
+    assert {r.status_code for r in answers} == {201}, [r.text for r in answers]
+    assert len((await client.get("/api/personnel")).json()) == 1
 
 
 async def test_create_patch_deactivate(client, editor):

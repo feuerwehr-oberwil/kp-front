@@ -128,6 +128,17 @@ describe('Checklisten — deleting, because uploading alone leaves ghosts', () =
     expect(apiGet).toHaveBeenCalledWith('/api/reference')
     expect(apiPost).toHaveBeenCalledWith('/api/reference/checklists/prune', ['checklists:fu-aktion'])
   })
+
+  it('says so when the list could not be read again after a delete', async () => {
+    apiPost.mockResolvedValue({ pruned: [] })
+    apiGet.mockResolvedValueOnce(REGISTRY).mockResolvedValueOnce(REGISTRY).mockRejectedValue(new Error('down'))
+    render(<ChecklistsView />)
+    fireEvent.click(await screen.findByRole('button', { name: `EL-Checklisten – ${C.colActions}`, expanded: false }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: C.delete }))
+    fireEvent.click(document.querySelector('.ip-actions .ip-btn-danger') as HTMLButtonElement)
+    expect(await screen.findByText(C.loadError)).toBeTruthy()
+    expect(screen.getByText('EL-Checklisten')).toBeTruthy()
+  })
 })
 
 // Sweep 26.11.2026: a failed «Reste löschen» said nothing – the card had no place for it.

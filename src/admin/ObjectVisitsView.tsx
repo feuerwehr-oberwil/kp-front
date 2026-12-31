@@ -15,7 +15,7 @@ import { fillTemplate } from '../lib/format'
 import { downloadUrl } from '../lib/download'
 import { Icon } from '../lib/icons'
 import { DEFAULT_VISIT_LOCK_HOURS, type DeploymentObjectVisits, type ObjectVisitDestination } from '../lib/deploymentConfig'
-import { useFirstRead } from '../lib/firstReads'
+import { useFirstRead, useReadOnMount } from '../lib/firstReads'
 import {
   adminDeliveries, adminExportUrl, adminListVisits, adminNotify, adminRetryDeliveries, adminSetNotify,
   adminTestDestination, getCatalogue, INTEGRATION_KEY_CREDENTIAL, mintIntegrationKey, OV_ROUTES,
@@ -27,7 +27,7 @@ import { NUMBER_GUARDS, TEXT_MAX_LENGTH } from './configGuards'
 import { tooLongNote } from './tooLongNote'
 import { apiErrorText } from './apiErrors'
 import {
-  Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, ResultChip, SettingRow,
+  Card, ConfirmButton, CopyChip, EmptyState, NotLoaded, ReadTogether, ResultChip, SettingRow,
   SettingsNote, SettingsSheet, StatusBadge, Table, fmtDateTime,
 } from './ui'
 import './objectVisits.css'
@@ -247,18 +247,22 @@ function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
 function DeliveriesCard() {
   const T = C()
   const [rows, setRows] = useState<DeliveryRow[] | null | 'failed'>(null)
+  /** the last read failed: the rows are older */
+  const [stale, setStale] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
-  const reload = useCallback(() => adminDeliveries().then(setRows).catch(() => setRows('failed')), [])
+  const reload = useCallback(() => adminDeliveries().then((r) => { setRows(r); setStale(false) }, () => { setRows((cur) => Array.isArray(cur) ? cur : 'failed'); setStale(true) }), [])
   const firstRead = useFirstRead()
   useEffect(() => { firstRead(reload()) }, [firstRead, reload])
+  const [busy, setBusy] = useState(false)
   const retry = async (destination: string, visitId?: string) => {
+    setBusy(true)
     try {
       await adminRetryDeliveries(destination, visitId)
       setResult({ tone: 'ok', text: T.retried })
       void reload()
     } catch (e) {
       setResult({ tone: 'err', text: e instanceof ApiError ? `${T.retryFailed} · ${apiErrorText(e)}` : T.retryFailed })
-    }
+    } finally { setBusy(false) }
   }
   const failedDests = Array.isArray(rows) ? [...new Set(rows.filter((r) => r.state === 'failed').map((r) => r.destination))] : []
   return (
@@ -268,7 +272,7 @@ function DeliveriesCard() {
       action={failedDests.length > 0 ? (
         <span className="adm-brand-row">
           {failedDests.map((d) => (
-            <button key={d} type="button" className="btn adm-int-btn" onClick={() => void retry(d)}>
+            <button key={d} type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void retry(d)}>
               {failedDests.length > 1 ? `${T.retryAll} · ${d}` : T.retryAll}
             </button>
           ))}
@@ -277,7 +281,7 @@ function DeliveriesCard() {
     >
       {result && <ResultChip key={result.text} tone={result.tone} onExpire={() => setResult(null)}>{result.text}</ResultChip>}
       {rows === null && <EmptyState loading message={appConfig.copy.admin.common.configLoading} />}
-      {rows === 'failed' && <EmptyState tone="err" message={T.loadFailed} />}
+      {(rows === 'failed' || stale) && <NotLoaded failed message={T.loadFailed} onRetry={reload} />}
       {Array.isArray(rows) && rows.length === 0 && <EmptyState message={T.deliveriesEmpty} />}
       {Array.isArray(rows) && rows.length > 0 && (
         <Table columns={[
@@ -299,7 +303,7 @@ function DeliveriesCard() {
               <td>{r.nextAttemptAt ? fmtDateTime(r.nextAttemptAt) : ''}</td>
               <td>{r.lastError ?? ''}</td>
               <td>{r.state === 'failed' && (
-                <button type="button" className="btn adm-int-btn" onClick={() => void retry(r.destination, r.visitId)}>{T.retry}</button>
+                <button type="button" className="btn adm-int-btn" disabled={busy} onClick={() => void retry(r.destination, r.visitId)}>{T.retry}</button>
               )}</td>
             </tr>
           ))}
@@ -313,16 +317,14 @@ function DeliveriesCard() {
 
 function IntegrationKeyCard() {
   const T = C()
-  const [configured, setConfigured] = useState<boolean | null>(null)
+  const [configured, setConfigured] = useState<boolean | 'failed' | null>(null)
   const [shown, setShown] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const firstRead = useFirstRead()
-  useEffect(() => {
-    firstRead(apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
-      .then((list) => setConfigured(!!list.find((c) => c.name === INTEGRATION_KEY_CREDENTIAL)?.configured))
-      .catch(() => setConfigured(false)))
-  }, [firstRead])
+  const load = useCallback(() => apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
+    .then((list) => setConfigured(!!list.find((c) => c.name === INTEGRATION_KEY_CREDENTIAL)?.configured))
+    .catch(() => setConfigured('failed')), [])
+  useReadOnMount(load)
   const generate = async () => {
     setBusy(true)
     setError(null)
@@ -337,6 +339,8 @@ function IntegrationKeyCard() {
       setBusy(false)
     }
   }
+  // without an answer no key is offered: a new one would lock out the system that holds the old
+  if (configured === 'failed') return <SettingsSheet title={T.integration} caption={T.integrationCaption}><NotLoaded failed onRetry={load} /></SettingsSheet>
   return (
     <SettingsSheet title={T.integration} caption={T.integrationCaption}>
       <SettingRow label={T.keyState} span>
@@ -392,11 +396,8 @@ function VisitsCard() {
   const L = appConfig.copy.objectVisits.lifecycle
   const [rows, setRows] = useState<VisitSummary[] | null | 'failed'>(null)
   const firstRead = useFirstRead()
-  useEffect(() => {
-    let alive = true
-    firstRead(adminListVisits({ limit: 200 }).then((r) => { if (alive) setRows(r) }).catch(() => { if (alive) setRows('failed') }))
-    return () => { alive = false }
-  }, [firstRead])
+  const read = useCallback(() => adminListVisits({ limit: 200 }).then(setRows, () => setRows('failed')), [])
+  useEffect(() => { firstRead(read()) }, [firstRead, read])
   return (
     <Card
       title={T.visits}
@@ -404,8 +405,7 @@ function VisitsCard() {
       tip={T.visitsTip}
       action={<button type="button" className="btn adm-int-btn" title={T.exportTip} onClick={() => downloadUrl(adminExportUrl())}><Icon id="download" /> {T.exportZip}</button>}
     >
-      {rows === null && <EmptyState loading message={appConfig.copy.admin.common.configLoading} />}
-      {rows === 'failed' && <EmptyState tone="err" message={T.loadFailed} />}
+      {!Array.isArray(rows) && <NotLoaded failed={rows === 'failed'} message={T.loadFailed} onRetry={read} />}
       {Array.isArray(rows) && rows.length === 0 && <EmptyState message={T.visitsEmpty} />}
       {Array.isArray(rows) && rows.length > 0 && (
         <Table columns={[
@@ -447,11 +447,8 @@ function NotifyCard({ onNavigate }: { onNavigate: (id: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const firstRead = useFirstRead()
-  useEffect(() => {
-    let alive = true
-    firstRead(adminNotify().then((r) => { if (alive) setState(r) }).catch(() => { if (alive) setState('failed') }))
-    return () => { alive = false }
-  }, [firstRead])
+  const read = useCallback(() => adminNotify().then(setState, () => setState('failed')), [])
+  useEffect(() => { firstRead(read()) }, [firstRead, read])
   const toggle = async (id: string, on: boolean) => {
     if (!state || state === 'failed') return
     const ids = state.accounts.filter((a) => (a.id === id ? on : a.notify)).map((a) => a.id)
@@ -468,8 +465,7 @@ function NotifyCard({ onNavigate }: { onNavigate: (id: string) => void }) {
   const devices = (n: number) => (n === 0 ? T.notifyDevicesNone : n === 1 ? T.notifyDevicesOne : fillTemplate(T.notifyDevices, { n }))
   return (
     <SettingsSheet title={T.notify} caption={T.notifyCaption} tip={T.notifyTip}>
-      {state === null && <EmptyState loading message={appConfig.copy.admin.common.configLoading} />}
-      {state === 'failed' && <EmptyState tone="err" message={T.loadFailed} />}
+      {(state === null || state === 'failed') && <NotLoaded failed={state === 'failed'} message={T.loadFailed} onRetry={read} />}
       {state && state !== 'failed' && (
         <>
           {!state.pushEnabled && (

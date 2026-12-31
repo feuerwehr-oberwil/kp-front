@@ -23,6 +23,8 @@ export interface RosterPerson {
  *  (backend/app/api/personnel.py) always writes `is_active=True`. A person who is to start out
  *  inactive needs the PATCH below afterwards. */
 export interface RosterCreate {
+  /** the same for a create sent again: the server answers with the person it made */
+  id?: string
   display_name: string
   divera_id?: number | null
   /** Dienstgrad key (roster.ranks config); null/absent means no Dienstgrad. */

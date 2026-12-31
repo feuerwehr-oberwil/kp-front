@@ -333,7 +333,7 @@ function ObjectPlanRows({ object, modules, facts, onStored, onPrepare }: {
   const D = appConfig.copy.admin.data
   const catalogue = useMemo(() => sortPlanModules(modules), [modules])
   const slots = useMemo(() => planSlots(catalogue, object.plans), [catalogue, object.plans])
-  const { busySlot, err, upload } = usePlanUpload(object.id, onStored)
+  const { busySlots, err, upload } = usePlanUpload(object.id, onStored)
 
   // No card title and no caption: the page is already one object's Objektpläne page, and the
   // table's own first column names every module. A heading here only repeated the sidebar.
@@ -349,7 +349,7 @@ function ObjectPlanRows({ object, modules, facts, onStored, onPrepare }: {
         key={slot.id}
         slot={slot}
         facts={facts}
-        busy={busySlot === slot.id}
+        busy={busySlots.has(slot.id)}
         error={err?.slot === slot.id ? err.detail : null}
         onUpload={file => void upload(slot.id, file)}
         onPrepare={onPrepare}
