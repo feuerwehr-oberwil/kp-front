@@ -39,8 +39,6 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Changed
 
-- **The iPhone and iPad app follows the phone's text size**, up to 115 %. A long word in a message breaks onto the
-  next line and is no longer cut off.
 - **A Rapport link ends after 90 days, and its reader sees only who was there.** The end date stands beside the
   link; one tap makes a new one. The reader sees the people recorded at the Einsatz, no longer the whole
   Mannschaft, and not the name of the configured Kommandant. Signatures stay valid.
@@ -57,6 +55,8 @@ so this file – not the log – is the record of what shipped up to that point.
   again. «Abmelden» also ends the Verwaltung. Station plans and maps stay on the device.
 - **«Abmelden» without a network stays signed out.** The app used to open as the last person at the next start.
   Now it keeps the login screen and sends the sign-out as soon as the network is back.
+- **The iPhone and iPad app follows the phone's text size**, up to 115 %. A long word in a message breaks onto the
+  next line and is no longer cut off.
 
 ## [0.14.0] – 2026-12-30
 
