@@ -110,6 +110,7 @@ import { useGeorefPlan, useKarteEbenen, useObjectCategories, useViewerLayers } f
 import { useObjectOutlines } from './useKarteOutlines'
 import { useKarteTools, type Tool } from './useKarteTools'
 import { useOnResume } from '../../lib/useOnResume'
+import { markBoot } from '../../lib/bootTiming'
 import { useKarteAddress, useKarteBack, useKeepKarteView, useReturnToasts } from './useKarteSession'
 import { useKarteMenu } from './useKarteMenu'
 import { routeEscape } from '../../lib/hotkeyRoute'
@@ -658,7 +659,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
           onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
-          onSettled={() => { setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
+          onSettled={() => { markBoot('map'); setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
           measurePoints={tool === 'measure' ? measure.path : []}
           measureKind={tool === 'measure' ? measure.mode : null}
           measureLabels={measure.labels}
@@ -847,7 +848,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {!live && !sheetOpen && !searchOpen && !onLibrary && <HomeNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
-          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
+          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice && !cat.asking}
             onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
         )}
         {searchOpen && phone && !onLibrary && (
@@ -868,7 +869,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               />
             )}
           >
-            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice}
+            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} objectsLoading={!cat} fromDevice={cat?.fromDevice && !cat.asking}
               onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
           </KarteKeySheet>
         )}

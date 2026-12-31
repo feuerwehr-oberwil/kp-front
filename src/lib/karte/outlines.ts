@@ -20,10 +20,10 @@
 // with no official buildings is drawn as the OSM outline its own coordinate lies in. No outline
 // under a point → no building, never «the nearest one».
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import type { LngLat } from '../../types'
 import { apiPost } from '../api'
-import { loadHouses, outlineRings } from '../api/stationReference'
+import { loadHouses, outlineRings, type OutlineSet } from '../api/stationReference'
 import { ringContains } from '../footprintPick'
 import { idbGet, idbSet } from '../idb'
 import { ringAt, ringsFromOverpass } from './places'
@@ -188,25 +188,35 @@ function tracesAHouse(houses: HouseIndex, ring: LngLat[]): boolean {
   return false
 }
 
-let housesLoad: Promise<HouseIndex | null> | null = null
+let housesIndex: HouseIndex | null = null
+let housesAsked = false
+const housesReaders = new Set<() => void>()
 
-/** The Einsatzgebiet's houses, asked once per page load (a second Karte mount reuses the answer);
- *  null until they arrive, and for good when the server has none (off, not asked yet) and the
- *  device holds no copy — the Karte then taps OSM outlines. A failed or empty ask is asked again
- *  on the next mount. */
+function askHouses() {
+  if (housesAsked) return
+  housesAsked = true
+  let shown: OutlineSet | null = null
+  const show = (set: OutlineSet | null) => {
+    if (set === shown) return
+    shown = set
+    const rings = outlineRings(set)
+    housesIndex = rings.length ? houseIndex(rings) : null
+    housesReaders.forEach((read) => read())
+  }
+  // refused: the device's copy goes again
+  void loadHouses(show).then(show, () => show(null)).then(() => { if (!housesIndex) housesAsked = false })
+}
+
+const readHouses = (read: () => void) => {
+  housesReaders.add(read)
+  askHouses()
+  return () => { housesReaders.delete(read) }
+}
+
+/** The Einsatzgebiet's houses, asked once per page load (a second Karte mount reuses the answer).
+ *  The device's copy is there at once, the server's replaces it when it differs; null until one of
+ *  them arrives, and for good when neither has any (off, not asked yet) — the Karte then taps OSM
+ *  outlines. A failed or empty ask is asked again on the next mount. */
 export function useHouses(): HouseIndex | null {
-  const [index, setIndex] = useState<HouseIndex | null>(null)
-  useEffect(() => {
-    let alive = true
-    const p = housesLoad ??= loadHouses().then((set) => {
-      const rings = outlineRings(set)
-      return rings.length ? houseIndex(rings) : null
-    })
-    p.then((i) => {
-      if (!i && housesLoad === p) housesLoad = null
-      if (alive) setIndex(i)
-    }, () => { if (housesLoad === p) housesLoad = null })
-    return () => { alive = false }
-  }, [])
-  return index
+  return useSyncExternalStore(readHouses, () => housesIndex)
 }

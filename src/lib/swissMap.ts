@@ -11,4 +11,4 @@ export const vectorBaseLayers: (source: string, idPrefix: string, night: boolean
 
 /** A `vector` base as a whole map style, for the small maps that draw nothing else (the pickers, the
  *  georeference loupe, the Kroki's frame). `null`: this base has none, draw its pictures. */
-export const vectorBaseStyle: (base: LayerDef | undefined, source: string, night: boolean) => StyleSpecification | null = () => null
+export const vectorBaseStyle: (base: LayerDef | undefined, source: string, night: boolean, idPrefix?: string) => StyleSpecification | null = () => null

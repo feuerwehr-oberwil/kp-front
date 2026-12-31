@@ -3,7 +3,7 @@
 // incident)»). ONE place says what the layer is, so the two maps cannot drift apart:
 //
 //   · the data: `useUnderground(on)` asks `lib/api/stationReference · loadUnderground` the first
-//     time the layer is on (the device's IndexedDB copy offline), then keeps the rings for the
+//     time the layer is on (the device's IndexedDB copy at once, the server's when it differs), then keeps the rings for the
 //     visit; a «none» is asked again the next time it goes on (the scheduler may have asked since);
 //   · the look: `undergroundOverlay` — a dashed outline in the neutral ink (never an object's red
 //     or a category colour), no fill, from street zoom (z16), not tappable (MapView and KarteApp
@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { loadUnderground, outlineRings } from './api/stationReference'
+import { loadUnderground, outlineRings, type OutlineSet } from './api/stationReference'
 import type { LayerDef, LayerId, LngLat, PreparedMapOverlay } from '../types'
 
 /** the Einsatz's layer id (persisted in the device's layer prefs and the replay's events) */
@@ -55,8 +55,14 @@ export function useUnderground(on: boolean): UndergroundState | null {
     if (cur.current && cur.current.state !== 'none') return
     const set = (u: UndergroundState) => { cur.current = u; setUnderState(u) }
     set({ state: 'loading', rings: [] })
-    loadUnderground()
-      .then((s) => { const rings = outlineRings(s); set({ state: rings.length ? 'ok' : 'none', rings }) })
+    let shown: OutlineSet | null | undefined
+    const show = (s: OutlineSet | null) => {
+      if (s === shown) return
+      shown = s
+      const rings = outlineRings(s)
+      set({ state: rings.length ? 'ok' : 'none', rings })
+    }
+    loadUnderground(show).then(show)
       .catch(() => set({ state: 'none', rings: [] }))
   }, [on])
   return under

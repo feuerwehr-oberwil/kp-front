@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
+import { isDenial } from '../../lib/api'
+import { markBoot } from '../../lib/bootTiming'
 import { onReachable } from '../../lib/connectivity'
 import { deploymentDefaultCenter } from '../../lib/deploymentConfig'
 import { loadStationObjects, type StationObject, type StationObjects } from '../../lib/api/stationReference'
@@ -31,7 +33,10 @@ export function karteStart() {
  *  framed beside the panel — `flyPending` runs that frame once the map has settled when the
  *  catalogue answered first. Shown from the device because the server could not be asked, the
  *  fresh one is taken as soon as it answers again (lib/connectivity · onReachable), without
- *  touching the selection. */
+ *  touching the selection.
+ *
+ *  The device's copy is on the map at once and the server is asked behind it (`asking`). A refusal
+ *  takes the copy away again; any other failure leaves it. */
 export function useKarteCatalogue(start: ReturnType<typeof karteStart>, mapRef: RefObject<MapRef | null>, phone: boolean, onRestore: (o: StationObject) => void) {
   // a frame asked for before the map exists (a deep link resolves faster than MapLibre loads)
   const pendingFly = useRef<LngLat | null>(null)
@@ -46,27 +51,50 @@ export function useKarteCatalogue(start: ReturnType<typeof karteStart>, mapRef: 
     pendingFly.current = null
   }, [mapRef])
 
-  const [cat, setCat] = useState<{ data: StationObjects | null; fromDevice: boolean; failed: boolean } | null>(null)
+  const [cat, setCat] = useState<{ data: StationObjects | null; fromDevice: boolean; failed: boolean; asking?: boolean } | null>(null)
   useEffect(() => {
     let alive = true
-    loadStationObjects().then((r) => {
-      if (!alive) return
-      setCat({ data: r.value, fromDevice: r.source !== 'network', failed: false })
-      const o = start.wanted ? r.value.objects.find((x) => x.id === start.wanted) : null
+    let held: StationObjects | null = null
+    let restored = false
+    const restore = (from: StationObjects) => {
+      const o = start.wanted && !restored ? from.objects.find((x) => x.id === start.wanted) : null
       if (!o) return
+      restored = true
       onRestore(o)
       // a deep link frames its object; a restored session keeps the frame it had
       const at = coordOf(o)
       if (at && start.wanted !== start.view?.objectId) { pendingFly.current = at; flyPending() }
-    }).catch(() => { if (alive) setCat({ data: null, fromDevice: false, failed: true }) })
+    }
+    loadStationObjects((copy) => {
+      if (!alive) return
+      held = copy
+      markBoot('objs')
+      setCat({ data: copy, fromDevice: true, failed: false, asking: true })
+      restore(copy)
+    }).then((r) => {
+      if (!alive) return
+      const fresh = r.source === 'network'
+      const data = fresh ? r.value : held ?? r.value
+      markBoot('objs')
+      setCat({ data, fromDevice: !fresh, failed: false })
+      restore(data)
+    }).catch((e: unknown) => {
+      if (alive) setCat({ data: isDenial(e) ? null : held, fromDevice: !isDenial(e) && !!held, failed: true })
+    })
     return () => { alive = false }
     // once per mount: the start view is read once, and the two callbacks are stable
   }, [start, flyPending, onRestore])
-  const catStale = !!cat && (cat.fromDevice || cat.failed)
+  const catStale = !!cat && !cat.asking && (cat.fromDevice || cat.failed)
   useEffect(() => {
     if (!catStale) return
+    // one at a time: a slow answer must not bring back what a refusal has taken away
+    let asking = false
     const refresh = () => {
-      loadStationObjects().then((r) => { if (r.source === 'network') setCat({ data: r.value, fromDevice: false, failed: false }) }).catch(() => {})
+      if (asking) return
+      asking = true
+      loadStationObjects().then((r) => { if (r.source === 'network') setCat({ data: r.value, fromDevice: false, failed: false }) })
+        .catch((e: unknown) => { if (isDenial(e)) setCat({ data: null, fromDevice: false, failed: true }) })
+        .finally(() => { asking = false })
     }
     const offReach = onReachable(refresh)
     window.addEventListener('online', refresh)

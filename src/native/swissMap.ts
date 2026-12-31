@@ -139,11 +139,11 @@ export const vectorBaseLayers: typeof Browser.vectorBaseLayers = (source, idPref
   ]
 }
 
-export const vectorBaseStyle: typeof Browser.vectorBaseStyle = (base, source, night) => base?.vector && base.tiles
+export const vectorBaseStyle: typeof Browser.vectorBaseStyle = (base, source, night, idPrefix = source) => base?.vector && base.tiles
   ? {
       version: 8,
       glyphs: MAP_GLYPHS,
       sources: { [source]: { type: 'vector', tiles: base.tiles, maxzoom: base.maxzoom, attribution: base.attribution } },
-      layers: vectorBaseLayers(source, source, night),
+      layers: vectorBaseLayers(source, idPrefix, night),
     }
   : null

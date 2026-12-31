@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mapDrawn } from '../mapDrawn'
 import { visibleInterval } from '../visibleInterval'
 // Probe local records without starting a network request. The refresh button uses the same
 // read-through loaders and raster scheduler as the signed-in field app.
@@ -109,7 +110,7 @@ export function useOfflineFacts(revision: number, measureStorage = true) {
   useEffect(() => {
     let active = true
     const stop = visibleInterval(() => {
-      void readOfflineFacts(revision, measureStorage).then(next => { if (active) setFacts(next) })
+      void mapDrawn().then(() => readOfflineFacts(revision, measureStorage)).then(next => { if (active) setFacts(next) })
     }, 30000)
     return () => { active = false; stop() }
   }, [revision, measureStorage])

@@ -104,7 +104,7 @@ const obj = (o: Partial<StationObject>): StationObject => ({
 describe('the buildings of an object', () => {
   it('the server set wins, every building of it, the one the point is in as `main`', () => {
     const fp = { type: 'MultiPolygon', coordinates: [[closed(HOUSE)], [closed(GYM)]] }
-    const b = objectBuildings(obj({ footprint: fp }), [])
+    const b = objectBuildings(obj({ footprint: fp }), () => [])
     expect(b?.rings).toEqual([HOUSE, GYM])
     expect(b?.main).toEqual(HOUSE)
     // a tap on ANY of them finds the object (lib/karte/selection · objectAt reads ringAt over the set)
@@ -112,16 +112,16 @@ describe('the buildings of an object', () => {
   })
 
   it('without one: the OSM outline the point lies in, as before — never a neighbour', () => {
-    const b = objectBuildings(obj({}), [GYM, HOUSE])
+    const b = objectBuildings(obj({}), () => [GYM, HOUSE])
     expect(b).toEqual({ rings: [HOUSE], main: HOUSE, under: [] })
-    expect(objectBuildings(obj({ lat: 47.5300 }), [GYM, HOUSE])).toBeNull()
+    expect(objectBuildings(obj({ lat: 47.5300 }), () => [GYM, HOUSE])).toBeNull()
   })
 
   // review round 3
   it('a named row\'s underground garage rides along apart, to be drawn dashed', () => {
     const fp = { type: 'MultiPolygon', coordinates: [[closed(HOUSE)]] }
     const garage = sq(7.5700, 47.5198, 0.0004)
-    const b = objectBuildings(obj({ footprint: fp, underground: { type: 'MultiPolygon', coordinates: [[closed(garage)]] } }), [])
+    const b = objectBuildings(obj({ footprint: fp, underground: { type: 'MultiPolygon', coordinates: [[closed(garage)]] } }), () => [])
     expect(b?.rings).toEqual([HOUSE])
     expect(b?.under).toEqual([garage])
     // a tap on the garage finds the object too (lib/karte/selection · objectAt reads ringAt over `under`)
@@ -130,14 +130,14 @@ describe('the buildings of an object', () => {
 
   it('a point on the grounds but in none of the buildings still draws them, with no main', () => {
     const fp = { type: 'MultiPolygon', coordinates: [[closed(HOUSE)], [closed(GYM)]] }
-    const b = objectBuildings(obj({ footprint: fp, lat: 47.5201, lng: 7.5706 }), [])
+    const b = objectBuildings(obj({ footprint: fp, lat: 47.5201, lng: 7.5706 }), () => [])
     expect(b?.rings).toHaveLength(2)
     expect(b?.main).toBeNull()
   })
 
   it('a plan-less object has its buildings like any other; garbage is no rings', () => {
     // review round 3: no key-box kind that owns no building
-    expect(objectBuildings(obj({ kind: 'objekt', plans: [], footprint: { type: 'Polygon', coordinates: [closed(HOUSE)] } }), [])?.rings).toEqual([HOUSE])
+    expect(objectBuildings(obj({ kind: 'objekt', plans: [], footprint: { type: 'Polygon', coordinates: [closed(HOUSE)] } }), () => [])?.rings).toEqual([HOUSE])
     expect(footprintRings({ type: 'Polygon', coordinates: [closed(HOUSE)] })).toEqual([HOUSE])
     expect(footprintRings({ type: 'Point', coordinates: [7, 47] })).toEqual([])
     expect(footprintRings(null)).toEqual([])
