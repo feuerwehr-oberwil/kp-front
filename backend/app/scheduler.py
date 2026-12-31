@@ -969,6 +969,8 @@ def _start_scheduler_jobs() -> None:
         id="fleet_trackers",
         max_instances=1,
         coalesce=True,
+        # late rather than skipped: a skipped run leaves an old number in `/ready`
+        misfire_grace_time=FLEET_TRACKERS_SECONDS // 2,
         next_run_time=datetime.now(UTC) + timedelta(seconds=30),
     )
     jobs.append(f"fleet trackers ({FLEET_TRACKERS_SECONDS}s, idle without Traccar)")
