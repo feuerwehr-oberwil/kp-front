@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint, PrintUnclear } from './printRelay'
+import { captureApi } from './captureClient'
+import { onReachable } from './connectivity'
 import { buildZeitplanPayload, printZeitplan } from './zeitplanPrint'
 
 const jsonResponse = (body: unknown, ok = true, status = 200) =>
@@ -95,6 +97,33 @@ describe('enqueuePrint / cancelPrint', () => {
     await expect(press('2026-12-31T08:00:00Z')).rejects.toBeInstanceOf(PrintUnclear)
     expect(await press('2026-12-31T08:01:00Z')).toBe('j1')
     expect(sent[1]).toBe(sent[0])
+  })
+
+  it('an Einsatzende in the minute of the first press, or a login that ran out in between, makes no second paper', async () => {
+    const sent: string[] = []
+    const answers = [jsonResponse({}, false, 504), jsonResponse({}, false, 401), jsonResponse({ job_id: 'j1' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()
+    }))
+    const press = (at: string) => enqueuePrint(editorPrintTransport(''), 'inc-1', { generatedAt: at, endedAt: '08:00', plans: [{ caption: `Stand ${at}` }] })
+    await expect(press('08:00')).rejects.toBeInstanceOf(PrintUnclear)
+    await expect(press('08:01')).rejects.toThrow('401')
+    expect((await press('08:02')).jobId).toBe('j1')
+    expect(new Set(sent).size).toBe(1)
+  })
+
+  it('the poster asks for the printer again after its own next answer', async () => {
+    const heard = vi.fn()
+    const off = onReachable(heard)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/print/status')) throw new TypeError('Failed to fetch')
+      return { ...jsonResponse([]), headers: new Headers() }
+    }))
+    expect(await fetchPrintStatus(capturePrintTransport('t'))).toBeNull()
+    await captureApi.roster('t')
+    expect(heard).toHaveBeenCalledTimes(1)
+    off()
   })
 
   // Four outcomes, because they get four different sentences: «zu spät» is only true when the

@@ -4,7 +4,7 @@ const { readThrough } = vi.hoisted(() => ({ readThrough: vi.fn() }))
 vi.mock('./idb', () => ({ readThrough }))
 vi.mock('./api', () => ({ apiGet: vi.fn() }))
 
-import { TEMPLATES_FRESH_MS, resetWarmTemplates, templatesIncomplete, warmTemplates, warmTemplatesNow } from './checklists'
+import { TEMPLATES_FRESH_MS, reloadTemplates, resetWarmTemplates, templatesIncomplete, warmTemplates, warmTemplatesNow } from './checklists'
 
 const list = (title: string) => ({ value: [{ id: title, kind: 'action', title }], source: 'network' })
 
@@ -39,6 +39,17 @@ describe('warmTemplates', () => {
     await warmTemplates(1_000).list
     expect(templatesIncomplete()).toBe(true)
     await warmTemplates(2_000).newer
+    expect(templatesIncomplete()).toBe(false)
+  })
+
+  it('a failed read that ends last does not replace the complete list', async () => {
+    let old = (_: unknown) => {}
+    readThrough.mockReturnValueOnce(new Promise((r) => { old = r })).mockResolvedValue(list('a'))
+    const first = warmTemplates(1_000).list
+    const newer = await reloadTemplates()
+    old({ value: [{ id: 'example', kind: 'action', title: 'Beispiel' }], source: 'fallback' })
+    await first
+    expect(warmTemplatesNow()).toBe(newer)
     expect(templatesIncomplete()).toBe(false)
   })
 

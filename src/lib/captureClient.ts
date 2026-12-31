@@ -22,6 +22,7 @@ import { isIncidentRunning } from './incidentRunning'
 import { jsonEqual } from './jsonEqual'
 import { withoutOldPaper } from './reportUndo'
 import { linkSessionHeaders } from './linkMode'
+import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
 import { withTimeout } from './withTimeout'
 
@@ -539,6 +540,7 @@ async function req<T>(token: string, path: string, init?: RequestInit): Promise<
     // clock its own. It is still an /api call, so the session-mode header rides first — the
     // poster page is never a link page, and must not be read as one (api · rawFetch).
     const sentAt = Date.now()
+    const mark = offlineMark()
     const r = await fetch(`/api/capture${path}`, {
       ...init,
       signal: ctl.signal,
@@ -548,7 +550,10 @@ async function req<T>(token: string, path: string, init?: RequestInit): Promise<
         'X-Capture-Token': token,
         ...(init?.headers ?? {}),
       },
-    })
+    }).catch((e: unknown) => { noteUnreached(); throw e })
+    // the poster's own word on whether the server answers (lib/connectivity)
+    if ([502, 503, 504].includes(r.status)) noteUnreached()
+    else if (r.ok) noteAnswered(mark)
     const serverTime = r.headers.get('X-Server-Time')
     if (serverTime) serverTimeListener?.(serverTime)
     // …and the same header teaches the shared clock (lib/serverClock), so every «Jetzt» on the

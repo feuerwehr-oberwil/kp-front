@@ -307,10 +307,10 @@ function load(): Promise<ChecklistTemplate[]> {
   const read = readTemplates()
   const list = read.then((r) => r.templates)
   void read.then(({ templates, missing }) => {
+    if (warm?.list !== list) return // a newer read has taken over
     landed = templates
     incomplete = missing
     void warmManualImages(templates)
-    if (warm?.list !== list) return
     if (missing) {
       // not worth keeping: the next surface asks again, and so does the first answer of the server
       warm.at = -Infinity

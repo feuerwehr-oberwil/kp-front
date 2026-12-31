@@ -243,7 +243,7 @@ export function ChecklistsView({
           {!ready && !templates.length && <div className="workspace-loading"><LoadingStatus>{appConfig.copy.loading}</LoadingStatus></div>}
           {ready && incomplete && (
             <p className="form-warn form-warn-amber form-warn-compact" role="status"><Icon id="warn" /><span className="form-warn-text">{CL.stationMissing}</span>
-              <button type="button" className="form-warn-act" onClick={() => { void reloadTemplates().then((t) => { setTemplates(t); setIncomplete(templatesIncomplete()) }) }}>{appConfig.copy.capture.retry}</button></p>
+              <button type="button" className="form-warn-act" onClick={() => { void reloadTemplates().then((t) => { setTemplates(warmTemplatesNow() ?? t); setIncomplete(templatesIncomplete()) }) }}>{appConfig.copy.capture.retry}</button></p>
           )}
           {/* the groups and rows are the Karte library's (ChecklistRail, owner 20.10.2026: «the
               landing is the reference»); this rail keeps its order – Aufgaben first, Anleitungen
