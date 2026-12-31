@@ -176,12 +176,15 @@ async function kpFetchTile(event, kind, epoch) {
 
 // expired tiles being renewed behind their old copy: one request each, however often the map asks
 const kpRenewing = new Set()
+// a renewal that hangs gives up after this, headers or body, so the next view may ask again
+const KP_RENEW_MS = 30_000
 
 function kpRenewTile(event, kind, epoch) {
   const { url } = event.request
   if (kpRenewing.has(url)) return
   kpRenewing.add(url)
-  const renewed = fetch(event.request, KP_TILE_KINDS[kind].fetchOptions).then((response) => kpWriteTile(url, kind, response, epoch))
+  const renewed = fetch(event.request, { ...KP_TILE_KINDS[kind].fetchOptions, signal: AbortSignal.timeout(KP_RENEW_MS) })
+    .then((response) => kpWriteTile(url, kind, response, epoch))
   // until it is stored: asked again before that, the map still gets the old copy
   event.waitUntil(renewed.catch(() => {}).finally(() => kpRenewing.delete(url)))
 }

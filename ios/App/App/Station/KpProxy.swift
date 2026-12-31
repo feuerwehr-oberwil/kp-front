@@ -185,6 +185,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
         func network(_ keep: KpCache?, fresh: Bool, failed: ((Error) -> Void)? = nil, for asker: Job? = job, done: (() -> Void)? = nil) {
             out.cachePolicy = fresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+            if asker == nil { out.timeoutInterval = Self.renewLimit }
             send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: !KpRules.isForAll(request.path), identity: identity, failed: failed, done: done))
         }
 
@@ -219,6 +220,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private func answerLate(_ job: Job, _ copy: KpEntry, after wait: Double) {
         queue.asyncAfter(deadline: .now() + wait) { if !job.begun { self.answer(job, copy) } }
     }
+
+    /// Without a byte for this long a renewal gives up, so the next request may ask again.
+    private static let renewLimit: TimeInterval = 30
 
     /// Renews a copy that has been answered already: one request at a time for each.
     private func renew(_ key: String, _ ask: (_ done: @escaping () -> Void) -> Void) {
@@ -278,6 +282,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         // paces itself by the answers.
         if let copy, wish != "keep" {
             answer(job, copy)
+            out.timeoutInterval = Self.renewLimit
             return renew(key) { send(Call(job: nil, request: out, keep: (cache, key), retries: [], visit: visit, personal: personal, failed: { _ in }, done: $0)) }
         }
         send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, personal: personal, failed: { error in
