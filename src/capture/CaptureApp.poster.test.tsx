@@ -293,7 +293,8 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(sentAs).toBeTruthy()
     expect(upload.mock.calls.every((call) => call[4] === sentAs)).toBe(true) // the server knows the same photo again
     await photosOpen()
-    expect(screen.queryByText(C.photoWaiting)).toBeNull()
+    // the phone lets go of it a moment after the record has it
+    await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
   })
 
   it('a photo that is uploaded but not recorded stays in sight until its Beilage is saved', async () => {
