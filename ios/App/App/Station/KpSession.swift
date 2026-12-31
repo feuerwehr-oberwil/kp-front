@@ -1,4 +1,5 @@
-// The session at the station: its cookies and who they belong to. KpProxy keeps it, one per station.
+// The account's session at the station: its cookies and who they belong to. KpProxy keeps it, one per station, and
+// the member's session apart from it.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -11,6 +12,8 @@ struct KpSession: Codable {
     var crumbs: [String: Crumb] = [:]
     /// as the station last said
     var user: User?
+    /// The cookies that are a session. Each comes only with the answers meant for it (KpProxy).
+    static let sessions: Set = ["access_token", "refresh_token", CrewCall.cookie]
 
     init(crumbs: [String: Crumb] = [:]) { self.crumbs = crumbs }
     init(_ text: String?) {
@@ -25,11 +28,10 @@ struct KpSession: Codable {
         return sent.isEmpty ? nil : sent.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.value)" }.joined(separator: "; ")
     }
 
-    /// Takes the cookies of an answer, if it brings any; one that has run out goes. `session: false` leaves
-    /// those of the account out: they only come with the answer that names it (KpProxy · adopt).
-    mutating func take(_ answer: HTTPURLResponse, session: Bool = true) -> Bool {
+    /// Takes the cookies of an answer that `only` lets through, if it brings any; one that has run out goes.
+    mutating func take(_ answer: HTTPURLResponse, only: (String) -> Bool) -> Bool {
         guard let url = answer.url, let line = answer.allHeaderFields.first(where: { String(describing: $0.key).lowercased() == "set-cookie" })?.value as? String else { return false }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: url) where session || !["access_token", "refresh_token"].contains(cookie.name) {
+        for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: url) where only(cookie.name) {
             if ["", "\"\""].contains(cookie.value) || cookie.expiresDate.map({ $0 <= Date() }) ?? false { crumbs[cookie.name] = nil }
             else { crumbs[cookie.name] = Crumb(value: cookie.value, path: cookie.path, until: cookie.expiresDate?.timeIntervalSince1970) }
         }

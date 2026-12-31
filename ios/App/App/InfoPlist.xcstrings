@@ -88,6 +88,35 @@
         }
       }
     },
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit «Im Dorf» merkt dein iPhone auch bei geschlossener App, ob du in deinem Gebiet bist. Deine Feuerwehr erfährt nur «verfügbar» oder «abwesend», nie deinen Standort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With “Im Dorf” your iPhone notices, also with the app closed, whether you are in your area. Your fire department only learns “available” or “away”, never your location."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec «Im Dorf», ton iPhone remarque, même quand l’app est fermée, si tu es dans ta zone. Tes sapeurs-pompiers voient seulement «disponible» ou «absent», jamais ta position."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con «Im Dorf» il tuo iPhone nota, anche con l’app chiusa, se sei nella tua zona. I tuoi pompieri vedono solo «disponibile» o «assente», mai la tua posizione."
+          }
+        }
+      }
+    },
     "NSLocationWhenInUseUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

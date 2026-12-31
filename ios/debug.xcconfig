@@ -5,5 +5,8 @@ CAPACITOR_DEBUG = true
 KP_BASE_ID = ch.kpfront.vorschau
 KP_DISPLAY_NAME = KP Vorschau
 
+// Push needs a paid account, so a preview has none. In local.xcconfig: KP_ALARM = -push, or -critical.
+KP_ALARM =
+
 // DEVELOPMENT_TEAM of this machine, not committed.
 #include? "local.xcconfig"

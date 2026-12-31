@@ -16,7 +16,10 @@
 //     and does not reach the page;
 //   · sign-in, renewal and sign-out go one after the other, and the cookies of such an answer are
 //     taken together with the account it names, or not at all. No other answer brings a session.
-//     A sign-out counts at once and reaches the station also when the page no longer waits for it.
+//     A sign-out counts at once and reaches the station also when the page no longer waits for it;
+//   · a member of the crew has a session of their own (cookie «crew_session», backend/app/crew/auth.py)
+//     beside the account's. Neither ends the other. Only answers of «/api/crew/…» bring or renew it, and
+//     none of them does once it was ended. `onCrew` hands it to the phone's own calls (App/CrewPhone).
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -72,6 +75,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var visit: Int
         /// its answer is for the one who asked: nobody gets it once the visit is over
         var personal = false
+        /// the member's visit it was asked in; nil = not a call of the crew's part
+        var crew: Int?
         /// an answer of «/api/auth/…» says who is signed in: held back until it is taken as a whole
         var identity = false
         var said: HTTPURLResponse?
@@ -101,10 +106,35 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private var calls: [Int: Call] = [:]
     private var renewing: Set<String> = []
     private var visit = 0
+    /// The member's sign-in, by number: counts on when a session begins or ends. ⚠️ An answer to what was asked under
+    /// an earlier one changes nothing and reaches nobody.
+    private var crewVisit = 0
     /// What else on the phone belongs to the station and goes with it (alarms, shared files).
     var onLeave: () -> Void = {}
     /// Another account is signed in, or none: what else on the phone belongs to the one before.
     var onAccount: (String?) -> Void = { _ in }
+    /// A member of the crew signed in or out on this phone. On the proxy's queue.
+    var onCrew: () -> Void = {}
+    /// The member's session, for the phone's own calls to «/api/crew/…».
+    var crew: CrewPass? { queue.sync { pass } }
+    private var pass: CrewPass? {
+        guard let station, let crumb = member, (crumb.until ?? .infinity) > Date().timeIntervalSince1970 else { return nil }
+        return CrewPass(station: station.absoluteString, cookie: crumb.value)
+    }
+
+    /// Where the member's session stays: the keychain, in the tests a variable. Never in the store's file.
+    struct Vault { var read: () -> Data?, write: (Data?) -> Void }
+    private struct Member: Codable { var station: String, crumb: KpSession.Crumb }
+    private let vault: Vault
+    /// Read each time: before the first unlock of the phone the keychain gives nothing, and later it does.
+    private var member: KpSession.Crumb? {
+        get { vault.read().flatMap { try? JSONDecoder().decode(Member.self, from: $0) }.flatMap { $0.station == station?.absoluteString ? $0.crumb : nil } }
+        set {
+            let before = member?.value
+            vault.write(newValue.flatMap { crumb in station.flatMap { try? JSONEncoder().encode(Member(station: $0.absoluteString, crumb: crumb)) } })
+            if before != newValue?.value { onCrew() }
+        }
+    }
     /// The account signed in.
     var account: String? { queue.sync { signedIn.user?.id } }
     private lazy var session: URLSession = {
@@ -122,9 +152,10 @@ final class KpProxy: NSObject, @unchecked Sendable {
     }()
 
     /// `plainHTTP` is for the tests on this machine; the app only takes HTTPS stations.
-    init(folder: URL, plainHTTP: Bool = false) throws {
+    init(folder: URL, vault: Vault, plainHTTP: Bool = false) throws {
         store = try KpStore(file: folder.appendingPathComponent("station.sqlite"))
         self.plainHTTP = plainHTTP
+        self.vault = vault
         signedIn = KpSession(store.fact("session"))
         super.init()
         station = store.fact("station").flatMap { address($0) }
@@ -145,7 +176,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         let job = Job()
         job.proxy = self
         job.sink = sink
-        job.finishes = request.header("X-Kp-Finish") != nil || KpRules.plain(request.path) == KpRules.signOut
+        job.finishes = request.header("X-Kp-Finish") != nil || KpRules.plain(request.path) == KpRules.signOut || KpRules.endsCrew(request.method, request.path)
         queue.async { self.route(request, job) }
         return job
     }
@@ -165,7 +196,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
         guard KpRules.isStationPath(path), let station, let url = URL(string: station.absoluteString + path), url.host == station.host, url.port == station.port else { return nil }
         var out = URLRequest(url: url)
         out.httpShouldHandleCookies = false
-        out.setValue(signedIn.header(for: url.path), forHTTPHeaderField: "Cookie")
+        // ⚠️ the member's session goes to the crew's part and nowhere else
+        let cookies = [signedIn.header(for: url.path), KpRules.isCrew(path) ? pass.map { "\(CrewCall.cookie)=\($0.cookie)" } : nil].compactMap { $0 }
+        out.setValue(cookies.isEmpty ? nil : cookies.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         return out
     }
 
@@ -177,6 +210,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
         for (name, value) in request.headers where Self.passes(name) { out.setValue(value, forHTTPHeaderField: name) }
         if let limit = request.limit { out.timeoutInterval = limit }
         if KpRules.signs(request.method, request.path) { return sign(request, job, out) }
+        let crew = KpRules.isCrew(request.path)
+        // over at once, whatever the station answers; `out` still carries the session it ends
+        if KpRules.endsCrew(request.method, request.path) { endCrew() }
         let link = request.header("X-Incident-Link") == "use"
         let rule = request.method == "GET" ? KpRules.rule(for: request.path, ranged: request.header("Range") != nil) : .network(keep: false)
         // the guest of an Einsatz link is nobody's account
@@ -185,7 +221,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
         func network(_ keep: KpCache?, fresh: Bool, failed: ((Error) -> Void)? = nil, for asker: Job? = job, done: (() -> Void)? = nil) {
             out.cachePolicy = fresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
-            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: !KpRules.isForAll(request.path), identity: identity, failed: failed, done: done))
+            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: !KpRules.isForAll(request.path), crew: crew ? crewVisit : nil, identity: identity, failed: failed, done: done))
         }
 
         switch rule {
@@ -335,6 +371,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
                 if take {
                     // another question of the door that still waits is not asked again
                     self.visit += 1
+                    // the keychain outlives a deleted app
+                    self.vault.write(nil)
                     self.station = url
                     self.store.setFact("station", url.absoluteString)
                     self.store.setFact("name", name)
@@ -369,6 +407,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
     /// its own data. False when a copy could not be deleted.
     private func forget() -> Bool {
         visit += 1
+        crewVisit += 1
         let open = calls.values
         calls = [:]
         for call in open {
@@ -380,6 +419,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         turns.forEach { fail($0.job, URLError(.cancelled)) }
         turns = []
         guard store.dropAll() else { return false }
+        member = nil
         station = nil
         signedIn = KpSession()
         dropHTTPCache()
@@ -390,7 +430,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
     // MARK: Who is signed in
 
     /// Signed out, or refused by the station. The cookies go here, whatever the station heard of it;
-    /// only the mark of a known device stays, as in the browser.
+    /// only the mark of a known device stays, as in the browser, and the member's own session.
     private func signOut() {
         endVisit()
         // a sign-in or a renewal that still waits is from before it
@@ -401,11 +441,22 @@ final class KpProxy: NSObject, @unchecked Sendable {
         dropHTTPCache()
     }
 
+    /// The member signed out of the crew's part. The account stays.
+    private func endCrew() {
+        nextCrew()
+        member = nil
+        dropHTTPCache()
+    }
+    private func nextCrew() {
+        crewVisit += 1
+        for call in calls.values where call.crew != nil { fail(call.job, URLError(.cancelled)) }
+    }
+
     /// What was asked until now reaches nobody any more. A change that is on its way still arrives at the
     /// station.
     private func endVisit() {
         visit += 1
-        for call in calls.values where call.personal { fail(call.job, URLError(.cancelled)) }
+        for call in calls.values where call.personal && call.crew == nil { fail(call.job, URLError(.cancelled)) }
     }
 
     /// The station answered who this is («/api/auth/login», «me», «refresh»): its cookies and the account
@@ -413,7 +464,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private func adopt(_ answer: HTTPURLResponse, _ body: Data) {
         var next = signedIn
         let before = next.user
-        _ = next.take(answer)
+        _ = next.take(answer) { $0 != CrewCall.cookie }
         guard answer.statusCode == 200 else { return signedIn = next }
         guard let said = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let id = said["id"] as? String, said["link_scoped"] as? Bool != true else { return }
         let role = said["role"] as? String
@@ -550,8 +601,19 @@ extension KpProxy: URLSessionDataDelegate {
             calls[dataTask.taskIdentifier]?.said = http
             return completionHandler(.allow)
         }
-        var next = signedIn
-        if call.visit == visit, let station, http.url?.host == station.host, http.url?.port == station.port, next.take(http, session: false) { signedIn = next }
+        if call.crew.map({ $0 == crewVisit }) ?? (call.visit == visit), let station, http.url?.host == station.host, http.url?.port == station.port {
+            var next = call.crew == nil ? signedIn : KpSession(crumbs: member.map { [CrewCall.cookie: $0] } ?? [:])
+            let brings = next.take(http, only: call.crew == nil ? { !KpSession.sessions.contains($0) } : { $0 == CrewCall.cookie })
+            // the member's session only begins or goes on here; it ends when the page says so (`endCrew`)
+            if brings, call.crew == nil { signedIn = next } else if brings, let crumb = next.crumbs[CrewCall.cookie] {
+                if crumb.value != member?.value {
+                    calls[dataTask.taskIdentifier] = nil
+                    nextCrew()
+                    call.crew = crewVisit
+                }
+                member = crumb
+            }
+        }
         if http.statusCode != 200 { call.keep = nil }
         call.headers = Self.pageHeaders(http)
         calls[dataTask.taskIdentifier] = call
@@ -594,7 +656,7 @@ extension KpProxy: URLSessionDataDelegate {
             // in behind a page that has given up on it.
             guard call.visit == visit, call.job?.sink != nil || !KpRules.signsIn(call.request.url?.path ?? "") else {
                 // renewed or signed in under a sign-out that waits: this is the session it ends
-                for turn in turns.indices { _ = turns[turn].left?.take(said) }
+                for turn in turns.indices { _ = turns[turn].left?.take(said) { $0 != CrewCall.cookie } }
                 return fail(call.job, URLError(.cancelled))
             }
             adopt(said, call.kept)

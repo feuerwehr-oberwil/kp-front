@@ -6,9 +6,10 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), Unsent(), AppLock()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), Unsent(), AppLock(), CrewPhone()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
+        CrewPhone.bridged(bridge?.notificationRouter)
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
@@ -49,8 +50,12 @@ class AppController: CAPBridgeViewController {
     /// A question of the simulator tests to the page (AppUITests · testProbe); its answer is a text on the screen.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard let probe = ProcessInfo.processInfo.environment["KP_PROBE"], let webView else { return }
+        if let probe = ProcessInfo.processInfo.environment["KP_PROBE"] { ask(probe) }
+    }
+    private func ask(_ probe: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            // a slow simulator still loads: the question would end with the empty page before
+            guard let webView = self.webView, !webView.isLoading, webView.url != nil else { return self.ask(probe) }
             webView.callAsyncJavaScript(probe, arguments: [:], in: nil, in: .page) { answer in
                 let said = UILabel(frame: CGRect(x: 0, y: 60, width: 200, height: 20))
                 said.accessibilityIdentifier = "probe"
@@ -94,7 +99,7 @@ extension KpProxy {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? folder.setResourceValues(values)
-            return try KpProxy(folder: folder)
+            return try KpProxy(folder: folder, vault: .init(read: { CrewSecrets.session }, write: { CrewSecrets.session = $0 }))
         }
         if let proxy = try? open() { return proxy }
         try? files.removeItem(at: folder)

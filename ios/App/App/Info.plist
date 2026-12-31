@@ -30,6 +30,16 @@
 	<string>KP Front öffnet sich mit Face ID, wenn du das in den Einstellungen der App einschaltest.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist, solange die App offen ist.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Mit «Im Dorf» merkt dein iPhone auch bei geschlossener App, ob du in deinem Gebiet bist. Deine Feuerwehr erfährt nur «verfügbar» oder «abwesend», nie deinen Standort.</string>
+	<key>KPAlarm</key>
+	<string>$(KP_ALARM)</string>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
+	<key>FirebaseDataCollectionDefaultEnabled</key>
+	<false/>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das Gerät stumm ist.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
