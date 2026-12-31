@@ -964,7 +964,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             </nav>
             {onMapSurface && !tool && !panelShown && !searchOpen && (
               <div className={s.phoneUtil}>
-                {!viewsOpen && !sheetOpen && <FabLocate onLocate={viewsApi.onLocate} />}
+                {!viewsOpen && !sheetOpen && <FabLocate views={viewsApi} />}
                 {/* tiles of the floating row, worded like the Eintrag FAB (CHROME.10, button round
                     17.11.2026): the glyph over its word — only with «Beschriftung» on, as the FAB
                     (owner, 01.12.2026: the words showed with it off) */}

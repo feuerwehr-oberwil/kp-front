@@ -3763,7 +3763,7 @@ function IncidentWorkspaceView({
       )}
 
       {/* on the bare map only: a tool, a panel or a detail sheet takes its place (15-mobile · .fab-locate) */}
-      {isPhone && mapUI && tool === 'select' && coord.mode !== 'aim' && zielPick !== 'picking' && !composerOpen && !panel && !viewsOpen && <FabLocate onLocate={viewsApi.onLocate} />}
+      {isPhone && mapUI && tool === 'select' && coord.mode !== 'aim' && zielPick !== 'picking' && !composerOpen && !panel && !viewsOpen && <FabLocate views={viewsApi} />}
 
       {/* the camera behind the hold gesture's «Foto» target — one input for both the TopBar
           button and the phone FAB, so there is exactly one quick-photo path.
