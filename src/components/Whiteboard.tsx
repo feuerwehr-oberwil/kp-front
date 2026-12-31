@@ -884,18 +884,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const storeyDrawings = !stack && sheetFloors?.length && active?.imageUrl && shownPages?.url === active.imageUrl
     ? sheetDrawings(sheetFloors, shownPages.pages) : []
 
-  // Leaving Linie/Fläche mid-shape never silently drops a committable draft: it asks «Speichern ·
-  // Verwerfen · Weiterzeichnen» (27.10.2026; the A6 auto-commit of 29.08. before it). The
-  // tool-change release lives in usePlanDraft, next to the commit machinery it needs.
-  // The half-laid Maßstab tap is ephemeral and usePlanMeasure clears it itself.
-  // `releaseRef` serves the release this board's own lifecycle makes — arming the Georeferenz,
-  // leaving the DOCUMENT: an effect cleanup's closure is stale (from the render its effect last
-  // ran in), while this ref — re-pointed by an every-commit effect below usePlanDraft — still
-  // holds the OLD document's closure when the cleanups of the next commit run.
-  const releaseRef = useRef<(from: BoardTool, opts?: { ask?: boolean }) => void>(() => {})
-  // the tool the live draft was laid under (the release must classify by the tool being LEFT)
-  const prevTool = useRef<BoardTool>('pan')
-
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
   // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
   // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
@@ -1108,22 +1096,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const scaleTone = scaleLampTone({
     auto: scaleAuto, autoFromFit: !!georefFit, fitWarn: georefState.warn, stale: scaleStale, calibrated,
   })
-  // ⚠️ ONE mode at a time — the same clean slate a document switch makes (see the reset above).
-  // Arming hides the tool rail, and until 26.08. that was ALL it did: the tool stayed armed
-  // underneath, so a Messen path kept its handles, a create tool kept its `.wb-ink` layer and a
-  // selected object kept its vertex grips — every one of them drawn ABOVE the pairing layer
-  // (z 7/8 vs the capture's z 6). A tap meant for a reference point then dragged a node or
-  // extended a line, and a hold armed a node delete. The rail being gone is exactly why this has
-  // to be a real reset and not a visual one: there is no way back to «Auswahl» while the mode runs.
-  useEffect(() => {
-    if (!georefArmed) return
-    // …and arming the mode leaves the draft: a committable one is SAVED (with a toast) rather than
-    // asked about — «Weiterzeichnen» could not re-arm a tool under the running Georeferenz
-    releaseRef.current(tool, { ask: false })
-    setSelId(null); setSelIds([]); setEditId(null)
-    resetEphemeral() // the calibration nodes usePlanMeasure owns
-    armTool('pan')
-  }, [georefArmed]) // eslint-disable-line react-hooks/exhaustive-deps
   const georefView: PlanViewApi = { toNorm, applyView, zoomTo, scaleRef, posRef, canvasEl, boardRef }
 
   // --- Zwillinge: what the Karte lends this sheet ---------------------------------------------
@@ -1469,7 +1441,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const planDraft = usePlanDraft({
     tool, setTool, sheetKey: activeSheet, annos, add, log, setSelId, onLineAttached, historyGroup,
     sW, sH, geo, stack, outlinePx: (f) => stackOutlinePx(f),
-    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked, sheetOpen,
+    planCandidatesAt, planAttachmentFor, planEndpointDragState, locked, sheetOpen,
     onContinue: () => setPaletteOpen(false),
   })
   const {
@@ -1546,6 +1518,33 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // touches the same refs and setter, so an older one does the same.
   }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool, armTool])
 
+  // The release of an open drawing for the two leaves nobody can answer for: the document goes, or
+  // the Georeferenz takes the sheet. (A change of the tool asks: usePlanDraft.) A ref, re-pointed by
+  // a PASSIVE effect: when the cleanups of the next commit run, it still holds the OLD document's
+  // closure, so the drawing lands on the sheet it was drawn on.
+  const releaseRef = useRef(releaseDraft)
+  /** nothing selected, nothing armed, nothing half-made: how a mode or another document starts */
+  const clearHands = () => {
+    setSelId(null); setSelIds([]); setEditId(null)
+    resetEphemeral() // the calibration nodes usePlanMeasure owns
+    setCircleDraft(null)
+    armTool('pan')
+  }
+  // ⚠️ ONE mode at a time — the same clean slate a document switch makes (`clearHands`).
+  // Arming hides the tool rail, and until 26.08. that was ALL it did: the tool stayed armed
+  // underneath, so a Messen path kept its handles, a create tool kept its `.wb-ink` layer and a
+  // selected object kept its vertex grips — every one of them drawn ABOVE the pairing layer
+  // (z 7/8 vs the capture's z 6). A tap meant for a reference point then dragged a node or
+  // extended a line, and a hold armed a node delete. The rail being gone is exactly why this has
+  // to be a real reset and not a visual one: there is no way back to «Auswahl» while the mode runs.
+  useEffect(() => {
+    if (!georefArmed) return
+    // …and arming the mode leaves the draft: a committable one is SAVED (with a toast) rather than
+    // asked about — «Weiterzeichnen» could not re-arm a tool under the running Georeferenz
+    releaseRef.current({ ask: false })
+    clearHands()
+  }, [georefArmed]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // reset transient state when switching document. Sits BELOW usePlanMeasure and usePlanDraft
   // because it clears the state they own — above them, resetEphemeral and setDraft are not yet
   // declared.
@@ -1563,9 +1562,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // pins another PDF revision than the one on screen (`imageUrl`): that is another drawing. Only after the cleanup below has settled a half-drawn line on the
   // sheet it was drawn on. A Messen path stays with its sheet (usePlanMeasure · PlanMeasures).
   useEffect(() => {
-    setSelId(null); setSelIds([]); setEditId(null); setDraft(null)
-    resetEphemeral() // the calibrate state usePlanMeasure owns
-    armTool('pan'); setCircleDraft(null)
+    clearHands(); setDraft(null)
     // Leaving the DOCUMENT (plan switch, or unmounting the whole surface) is a tap-away too
     // (A6, 29.08.). Through releaseRef, because this cleanup's own closure is from the render
     // the document was OPENED in, when the draft did not exist yet — the ref, re-pointed every
@@ -1573,27 +1570,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the auto-commit lands on the sheet the shape was actually drawn on.
     // …and a Notiz being typed in its field ends its session here, on the sheet it was typed on,
     // before the field could read the next sheet (useNoteTyping · leaveSheet)
-    // ⚠️ …and the release is THIS cleanup's alone: `prevTool` goes to rest with it, so the tool-change
-    // effect below cannot release the same draft again. On the selection-only Umrisse the tool reads
-    // `pan` in the very render of the switch, and that effect asked about the draft just saved –
-    // «Speichern» wrote it a second time, onto the Umrisse (Sol review of #14).
-    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; endTypingHere() }
+    return () => { releaseRef.current({ ask: false }); endTypingHere() }
   }, [activeId, activeSheet, active?.imageUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a Notiz's field on the sheet (PlanAnno)
   const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => { noteTyping.typeInField(id, p.text); patch(id, p) }
   const endTextEdit = (a: BoardAnno, value: string) => noteTyping.endField(a.id, value)
-  // re-point the leave-document release every commit (see releaseRef above for why a ref), and
-  // release on a TOOL change — below usePlanDraft, whose commit machinery the release is.
   useEffect(() => { releaseRef.current = releaseDraft })
-  useEffect(() => {
-    const from = prevTool.current
-    prevTool.current = tool
-    if (from !== tool) releaseDraft(from)
-    // …and a half-dragged cordon goes with the tool: its overlay unmounts with it, so nothing
-    // would ever end the gesture and the preview ring would hang on the sheet
-    if (from !== tool) setCircleDraft(null)
-  }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- drag-to-rotate / resize / the Rotation's ends and its claim ring — components/useWbRotor ---
   // (above the create tools, which claim through it)

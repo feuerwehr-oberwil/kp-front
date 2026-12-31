@@ -12,7 +12,7 @@
 // Wand's corner dragged – while it is still open or afterwards – snaps the same way
 // (snapDraftVertex / snapWallVertex, for useWbVertexEdit).
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardAnno, BoardPoint, BoardTool, LineAttachment } from '../types'
 import { appConfig } from '../config/appConfig'
@@ -76,9 +76,6 @@ interface Args {
   planAttachmentFor: (c: MagneticTarget) => LineAttachment
   /** an endpoint drag in progress — its armed line target is rung «Angekuppelt» too */
   planEndpointDragState: PlanEndpointDrag | null
-  /** the tool the live draft was laid under — the Whiteboard's, which releases the draft when the
-   *  tool, the mode or the document changes; «Weiterzeichnen» re-arms it here */
-  prevToolRef: React.MutableRefObject<BoardTool>
   /** the session may not write now (Whiteboard · Props.locked): an open drawing cannot be saved */
   locked?: boolean
   /** can this render's sheet still take a drawing (Whiteboard · Props.sheetOpen) */
@@ -92,7 +89,7 @@ interface Args {
  *  `releaseDraft`. Called where the create tools begin, so its effect runs where it always did. */
 export function usePlanDraft({
   tool, setTool, sheetKey, annos, add, log, setSelId, onLineAttached, historyGroup,
-  sW, sH, geo, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, sheetOpen, onContinue,
+  sW, sH, geo, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, locked = false, sheetOpen, onContinue,
 }: Args) {
   const { mapX, mapY, place, localAt } = geo
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
@@ -102,7 +99,22 @@ export function usePlanDraft({
   // Fläche: tapped nodes, or a dragged outline — the Lage map's `areaMode`, same default and
   // same reason (a fire's edge has no corners to tap).
   const [areaMode, setAreaMode] = useState<'nodes' | 'freehand'>('nodes')
-  const [draft, setDraft] = useState<BoardPoint[] | null>(null)
+  /** the open drawing and the tool it was started under: a release goes by that tool, whatever is
+   *  armed by then */
+  const [held, setHeld] = useState<{ pts: BoardPoint[]; under: BoardTool } | null>(null)
+  const toolNow = useLatest(tool)
+  /** the drawing a release took already: the effects of one commit can each ask for it, and all of
+   *  them still see it in the hand */
+  const released = useRef<typeof held>(null)
+  const draft = held?.pts ?? null
+  const setDraft = useCallback((next: React.SetStateAction<BoardPoint[] | null>) => {
+    const armed = toolNow.current
+    setHeld((was) => {
+      const grown = typeof next === 'function'
+      const pts = grown ? next(was?.pts ?? null) : next
+      return pts && { pts, under: (grown && was?.under) || armed }
+    })
+  }, [toolNow])
   /** the lock as it is now, for a release or an answer that comes from an earlier render */
   const lockedNow = useLatest(locked)
   /** …and the sheet: another building's can come up while a question is open */
@@ -398,7 +410,7 @@ export function usePlanDraft({
   const pickInput = (next: 'freehand' | 'nodes' | GrundrissRole) => {
     const role = next === 'freehand' || next === 'nodes' || tool !== 'line' ? null : next
     const mode = next === 'freehand' ? 'freehand' : 'nodes'
-    if (draft?.length && (role !== draftRole || mode === 'freehand' || inking)) releaseDraft(tool)
+    if (draft?.length && (role !== draftRole || mode === 'freehand' || inking)) releaseDraft()
     setPreset(role)
     if (tool === 'area') setAreaMode(mode)
     else setLineMode(mode)
@@ -472,15 +484,16 @@ export function usePlanDraft({
    * can be saved, so the drawing goes and a toast says that. A fragment below the minimum and a
    * mid-stroke Freihand remnant go silently.
    */
-  const releaseDraft = (from: BoardTool, { ask = true }: { ask?: boolean } = {}) => {
-    const d = draft
-    if (!d?.length) return
+  const releaseDraft = ({ ask = true }: { ask?: boolean } = {}) => {
+    if (!held?.pts.length || released.current === held) return
+    const d = held.pts
     const role = draftRole
     const closed = { get current() { return lockedNow.current || sheetOpen?.() === false } }
     // ⚠️ the lock of NOW, not of this closure: the document cleanup calls the release of the last
     // unlocked render when the Wiedergabe takes the sheet away in the same step (releaseRef)
-    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, areaMode, count: d.length, locked: closed.current, ask })
+    const release = releaseDraftOf({ from: held.under, lineMode: role ? 'nodes' : lineMode, areaMode, count: d.length, locked: closed.current, ask })
     if (release.type === 'keep') return
+    released.current = held
     setDraft(null)
     const att = { ...draftAttachments.current } // commitLine consumes the ref
     draftAttachments.current = {}
@@ -511,17 +524,23 @@ export function usePlanDraft({
         draftAttachments.current = att
         draftFloor.current = d[0]?.[2] ?? 0
         setDraftRole(role)
-        setDraft(d)
+        setHeld({ pts: d, under: kind })
         if (kind === 'line') setLineMode('nodes')
         else setAreaMode('nodes')
         setPreset(role)
-        // pre-set the release's memory so re-arming the tool is not itself a leave
-        prevToolRef.current = kind
         setTool(kind)
         onContinue?.()
       }
     })
   }
+
+  // Another tool in the hand is a leave. «Weiterzeichnen» arms the drawing's own tool, so it is none.
+  // …and a half-dragged cordon goes with the tool: its overlay unmounts with it, so nothing would
+  // ever end the gesture and the preview ring would hang on the sheet
+  useEffect(() => {
+    if (held && held.under !== tool) releaseDraft()
+    setCircleDraft(null)
+  }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps -- a leave is a change of the tool only
 
   return {
     lineMode, setLineMode, areaMode, setAreaMode, draft, setDraft, circleDraft, setCircleDraft,
