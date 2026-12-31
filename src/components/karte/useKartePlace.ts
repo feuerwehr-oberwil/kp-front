@@ -128,10 +128,13 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
     if (!wantHydrants || !url || hydrants.length) return
     let alive = true
     let state: 'asking' | 'failed' | 'ok' = 'asking'
+    let request = new AbortController()
     const ask = () => {
       state = 'asking'
+      request.abort() // one at a time: a stalled one would hold its connection
+      request = new AbortController()
       let reached = false
-      const read = fetchLayerFile(url, { credentials: 'same-origin' })
+      const read = fetchLayerFile(url, { credentials: 'same-origin', signal: request.signal })
         .then((r) => {
           if (!r.ok) { reached = r.status < 502; throw new Error(`HTTP ${r.status}`) }
           return r.text()
@@ -158,7 +161,7 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
     ask()
     const offReach = onReachable(again)
     window.addEventListener('online', again)
-    return () => { alive = false; offReach(); window.removeEventListener('online', again) }
+    return () => { alive = false; request.abort(); offReach(); window.removeEventListener('online', again) }
   }, [wantHydrants, hydrantLayer, hydrants.length, tries])
   const retry = useCallback(() => setTries((n) => n + 1), [])
   return { hydrantLayer, hydrants, pending: wantHydrants && !answered && !hydrants.length, failed: wantHydrants && failed, retry }

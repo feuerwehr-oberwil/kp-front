@@ -23,7 +23,7 @@ it('a point on a house asks the register once, also when the outlines under it c
 
 it('hydrants whose answer stalls behind its headers are asked again when the server answers next', async () => {
   vi.useFakeTimers()
-  const get = vi.fn(async () => new Response(new ReadableStream()))
+  const get = vi.fn(async (_url: string, _init: RequestInit) => new Response(new ReadableStream()))
   vi.stubGlobal('fetch', get)
   const layers = [{ id: 'hydranten', geojson: '/api/reference/geo:hydranten', vectorKind: 'point', visible: true } as never]
   const { result } = renderHook(() => useHydrants(layers, true))
@@ -31,4 +31,5 @@ it('hydrants whose answer stalls behind its headers are asked again when the ser
   expect(result.current.failed).toBe(true)
   await act(async () => { noteAnswered() })
   expect(get).toHaveBeenCalledTimes(2)
+  expect(get.mock.calls.map(([, init]) => init.signal!.aborted)).toEqual([true, false])
 })
