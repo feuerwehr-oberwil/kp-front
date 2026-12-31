@@ -114,5 +114,5 @@ fi
 
 # On SIGTERM the server waits this many seconds for open requests, then cuts them. Without a limit
 # it waits for the held ones (print agent, live follow: 20-25 s), and a host with one volume starts
-# the new version only after the old one is gone. A cut request is answered 502 (app/cut_requests).
+# the new version only after the old one is gone. Without an answer yet, a cut one gets 502 (app/cut_requests).
 exec uv run uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --timeout-graceful-shutdown 3
