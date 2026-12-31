@@ -9,6 +9,7 @@ import { useHandoverWatch } from '../../lib/useLinkHandover'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
+import { canShareLink, shareLink } from '../../lib/shareLink'
 import { createShareLink, fetchShareLink, revokeShareLink, shareDoors, viewLinkUrl, type ShareLink, type ShareLinkKind } from '../../lib/viewLink'
 import { Segmented } from '../Segmented'
 import { Modal } from './_shared'
@@ -112,7 +113,7 @@ function ShareLinkCode({ url, children }: { url: string; children?: React.ReactN
   const copied = feedback === 'copied'
   // The phone's own «Teilen» sheet, where the Threema/WhatsApp group actually is. Absent on
   // desktop browsers that have no share target, rather than offered and then doing nothing.
-  const canSend = typeof navigator.share === 'function'
+  const canSend = canShareLink()
 
   return (
     <>
@@ -138,7 +139,7 @@ function ShareLinkCode({ url, children }: { url: string; children?: React.ReactN
           <span className="esh-copy" aria-hidden><Icon id={copied ? 'check' : 'copy'} /></span>
         </button>}
         {canSend && (
-          <button type="button" className="ip-btn esh-send" onClick={() => { void navigator.share?.({ url }).catch(() => {}) }}>
+          <button type="button" className="ip-btn esh-send" onClick={() => void shareLink(url)}>
             <Icon id="share-ios" />{C.shareSend}
           </button>
         )}

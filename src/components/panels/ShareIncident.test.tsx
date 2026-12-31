@@ -26,6 +26,9 @@ vi.mock('../../lib/viewLink', async (orig) => ({
 // jsdom has no canvas, and the QR is decorative — the address below it is the real payload.
 vi.mock('qrcode', () => ({ toDataURL: vi.fn(async () => 'data:image/png;base64,QQ==') }))
 
+const nativeShare = vi.hoisted(() => vi.fn())
+vi.mock('@capacitor/share', () => ({ Share: { share: nativeShare } }))
+
 const confirmDialog = vi.fn()
 vi.mock('../../lib/ui', () => ({ confirmDialog: (...a: unknown[]) => confirmDialog(...a), toast: vi.fn() }))
 
@@ -40,7 +43,25 @@ beforeEach(() => {
   vi.mocked(revokeShareLink).mockReset().mockResolvedValue(off)
   confirmDialog.mockReset()
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.unstubAllEnvs() })
+
+describe('the phone’s own «Teilen» sheet', () => {
+  beforeEach(() => { vi.mocked(fetchShareLink).mockResolvedValue(on); nativeShare.mockReset() })
+
+  it('opens through the plugin in the Android app, whose web view has no navigator.share', async () => {
+    vi.stubEnv('MODE', 'android')
+    nativeShare.mockRejectedValue(new Error('Share canceled'))
+    render(<ShareIncident incidentId="i1" />)
+    fireEvent.click(await screen.findByText(C.shareSend))
+    await waitFor(() => expect(nativeShare).toHaveBeenCalledWith({ url: expect.stringMatching(/\/l\/tok123$/) }))
+  })
+
+  it('is not offered in a browser without a share target', async () => {
+    render(<ShareIncident incidentId="i1" />)
+    await screen.findByText(/\/l\/tok123$/)
+    expect(screen.queryByText(C.shareSend)).toBeNull()
+  })
+})
 
 describe('«Einsatz · lesen»', () => {
   it('mints nothing on open: the address appears only after «Link erstellen»', async () => {
