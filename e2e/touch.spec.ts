@@ -75,7 +75,7 @@ test('composer one row: I · A · S, «Pendenz» and the clip on one line, each 
   const targets = (count?: string) => row.evaluate((rowEl, wide) => {
     const time = rowEl.querySelector('.jc-rec-time')
     if (wide && time) time.textContent = wide
-    return [...rowEl.querySelectorAll<HTMLElement>('.jc-track .useg-btn, :scope > .jc-rec')].map((el) => {
+    return [...rowEl.querySelectorAll<HTMLElement>('.jc-track .useg-btn, :scope > .jc-rec:not(.jc-camera)')].map((el) => {
       const r = el.getBoundingClientRect()
       const span = (from: number, to: number, at: (v: number) => Element | null) => {
         const hits: number[] = []
@@ -100,6 +100,8 @@ test('composer one row: I · A · S, «Pendenz» and the clip on one line, each 
     // one line: the tracks' options sit 3px inside the 44px plate
     for (const t of hits) expect(Math.abs(t.top - hits[0].top), `${state}: ${t.name} on the row`).toBeLessThanOrEqual(3)
   }
+  // no room for the camera button at this width: «Foto» stays in the clip's menu (15-mobile · .jc-camera)
+  await expect(row.locator('.jc-camera')).toBeHidden()
   await expectTargets('idle')
   // the chosen type reads as its word, the others as their letter
   await expect(row.locator('.jc-type-info .jc-chip-word')).toBeVisible()

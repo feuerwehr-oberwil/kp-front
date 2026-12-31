@@ -105,6 +105,13 @@ describe('useFloatRowPlacement — when the floating row is placed', () => {
     expect(lift()).toBe(`${652 - 592 + 8}px`)
   })
 
+  it('stands «Mein Standort» on top of the Eintrag button', () => {
+    el('fab-entry', app, { left: 330, right: 382, top: 600, bottom: 652 })
+    const locate = el('fab-locate', app, { left: 330, right: 382, top: 600, bottom: 652 })
+    renderHook(() => useFloatRowPlacement(true))
+    expect(locate.style.getPropertyValue('--row-lift')).toBe('60px')
+  })
+
   it('comes back down when the dock goes', async () => {
     const dock = el('wb-dock', app, wideDock)
     const piece = lanePiece()
