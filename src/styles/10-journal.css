@@ -429,7 +429,7 @@
    its insets (13-incident.css · `.is-kb`, 30.09.2026). The phone's drawer is a bottom sheet
    (15-mobile), hence the tablet-only gate — the complement of its query. */
 @media (--not-phone) {
-  .journal-drawer.is-kb { top: calc(88px + env(safe-area-inset-top) + var(--vv-pan, 0px)); }
+  .journal-drawer.is-kb { top: calc(88px + env(safe-area-inset-top) + var(--vv-pan, 0px)); bottom: 16px; }
 }
 .journal-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px var(--sp-2); }
 /* the drawer's title is THE sheet title, `--sheet-title` 16/800 (hill climb r35, 06.11.2026: it was

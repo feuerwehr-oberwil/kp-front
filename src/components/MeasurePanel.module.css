@@ -1,5 +1,5 @@
 /* results panel — bottom-centre, above the tool rail */
-.measure-panel { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome); width: 320px;
+.measure-panel { position: absolute; left: 50%; bottom: calc(var(--edge-bottom) + 12px); transform: translateX(-50%); z-index: var(--z-chrome); width: 320px;
   display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--glass);
   backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-surface);
   box-shadow: var(--e4); }

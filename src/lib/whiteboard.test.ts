@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_VPAD, laneTopUnder, sheetLanes } from './whiteboard'
+import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, edgeLift, sideInsets, annoMiddle, STACK_LABEL_LANE, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_VPAD, laneTopUnder, sheetLanes } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -213,6 +213,7 @@ describe('containFit — a plan opens WHOLE between the bars (sweep B8)', () => 
     expect(bottomInset(false, 48)).toBe(94 + 40)
     expect(bottomInset(false, 8)).toBe(94)
     expect(bottomInset(true, 48)).toBe(bottomInset(true))
+    expect(edgeLift(false, 48)).toBe(40)
   })
 
   it('laptop 1440×900, landscape: whole sheet inside both the rails and the bars', () => {

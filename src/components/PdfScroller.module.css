@@ -8,7 +8,7 @@
   --lane-top: calc(88px + env(safe-area-inset-top));
   --lane-l: calc(var(--rail-w) + 28px);
   --lane-r: calc(var(--vrail-w, 60px) + 26px);
-  --lane-bottom: 16px;
+  --lane-bottom: var(--edge-bottom);
 }
 /* the foot bar's row: its 52px bar and an 8px gap, added to the bottom lane while it stands */
 .withStrip { --strip-room: 60px; }

@@ -210,7 +210,7 @@
 /* coordinate readout — subtle, bottom-centre, shown only while picking/locked. Two columns: the
    value rows on the left, the ✕ on the right, the hint spanning under both. The glass itself
    lets pointer events through (the map under it stays pannable); only the ✕ catches them. */
-.coord-read { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome-raised);
+.coord-read { position: absolute; left: 50%; bottom: calc(var(--edge-bottom) + 12px); transform: translateX(-50%); z-index: var(--z-chrome-raised);
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px;
   padding: 8px 8px 8px 12px; background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: var(--r-ctl); box-shadow: var(--e4); pointer-events: none; }
