@@ -386,6 +386,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     blankSheet: 'Feuille de saisie vierge (PDF)',
   },
   printRelay: {
+    unclear: 'Pas de réponse – impression incertaine. Relancer ne crée pas de doublon.',
     send: 'Imprimer',
     sendShort: 'Imprimer',
     sending: 'Envoi en cours …',

@@ -183,6 +183,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     groupLastClosed: 'Closed last',
   },
   abschluss: {
+    closing: 'Closing the incident …',
     leftEarly: 'until {t}',
     steps: {
       zeiten: 'Incident end',
@@ -255,6 +256,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     title: 'Match personnel with {provider}',
     unknownError: 'Unknown error',
     syncFailed: 'Personnel match failed – try again',
+    stillRunning: 'Sync is still running – reload the list shortly',
     countNew: 'new',
     countUpdated: 'updated',
     countUnchanged: 'unchanged',
@@ -284,6 +286,8 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     showMap: 'Show map',
   },
   replay: {
+    stateFailed: 'This moment could not be loaded.',
+    vehiclesFailed: 'Vehicles not loaded.',
     region: 'Log replay',
     banner: 'LOG · REPLAY',
     subtitle: 'Read-only view of the past',

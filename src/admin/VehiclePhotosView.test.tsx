@@ -14,6 +14,7 @@ vi.mock('./ConfigContext', () => ({
   getPath: (o: Record<string, Record<string, unknown>>, [a, b]: string[]) => o[a]?.[b],
 }))
 
+import { ApiError } from '../lib/api'
 import { VehiclePhotosView } from './VehiclePhotosView'
 import { appConfig } from './adminAppConfig'
 
@@ -82,6 +83,48 @@ it('keeps what was framed while a photo was still uploading', async () => {
   drawFrame()
   done({})
   await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links' }, { label: C.sideRear, w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
+  vi.unstubAllGlobals()
+})
+
+it('takes one photo at a time, and keeps a refused change for the next visit', async () => {
+  let done = (_: unknown) => {}
+  apiUpload.mockImplementation((p: string) => (p.endsWith('inventory%3Arw') ? Promise.reject(new Error('down')) : new Promise((r) => { done = r })))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  const first = render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'heck.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
+  await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.adm-vp-add')!.disabled).toBe(true))
+  done({})
+  await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.adm-vp-add')!.disabled).toBe(false))
+  await waitFor(async () => expect(await saved()).toHaveLength(1))
+  await waitFor(() => expect(screen.queryByText(C.saving)).toBeNull())
+  first.unmount()
+  apiUpload.mockClear().mockResolvedValue({ current_version: 2 })
+  render(<VehiclePhotosView />)
+  await waitFor(async () => expect((await saved())[0]?.sides).toHaveLength(2))
+  vi.unstubAllGlobals()
+})
+
+it('a photo that did not go up stays with its side, also after the page is left', async () => {
+  apiUpload.mockRejectedValue(new Error('down'))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  const first = render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'heck.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
+  await screen.findByRole('button', { name: appConfig.copy.admin.common.retry })
+  first.unmount()
+  // it had arrived, only its answer got lost: the server refuses a photo it has
+  apiUpload.mockImplementation(async (p: string) => { if (!p.endsWith('inventory%3Arw')) throw new ApiError(409, 'Dieses Foto ist schon gespeichert'); return { current_version: 2 } })
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.admin.common.retry }))
+  await waitFor(async () => expect((await saved())[0]?.sides).toMatchObject([{ id: 'links' }, { label: C.sideRear }]))
+  // the first try may have arrived: the second one goes to the same place
+  const photos = apiUpload.mock.calls.map(([p]) => String(p)).filter((p) => !p.endsWith('inventory%3Arw'))
+  expect(photos).toHaveLength(2)
+  expect(photos[1]).toBe(photos[0])
+  expect(screen.queryByRole('button', { name: appConfig.copy.admin.common.retry })).toBeNull()
   vi.unstubAllGlobals()
 })
 

@@ -131,6 +131,17 @@ describe('IncidentHistoryView – the Ablage column', () => {
     },
   )
 
+  it('sends one retry while the first still runs', async () => {
+    listAllIncidents.mockResolvedValue([closed])
+    apiGet.mockResolvedValue({ enabled: true, deliveries: [row] })
+    apiPost.mockReset().mockReturnValue(new Promise(() => {}))
+    render(<IncidentHistoryView />)
+    const retry = await screen.findByText(A.retry)
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    expect(apiPost).toHaveBeenCalledTimes(1)
+  })
+
   it('says Fehler with the reason and retries that Einsatz', async () => {
     listAllIncidents.mockResolvedValue([closed, { ...closed, id: 'inc-2', title: 'Übung Steiger', is_exercise: true }])
     apiGet.mockResolvedValue({ enabled: true, deliveries: [row] })

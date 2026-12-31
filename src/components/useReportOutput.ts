@@ -13,7 +13,8 @@ import { NotSaved } from '../lib/download'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, downloadHandoverSheetPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
-import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
+import { useAttempt } from '../lib/useAttempt'
+import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, PrintUnclear, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
 import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import { reportKey } from '../lib/reportUndo'
 import { useLatest } from '../lib/useLatest'
@@ -151,12 +152,13 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   // the dot mirrors the agent heartbeat, undo cancels while the job is still queued.
   const [printStatus, setPrintStatus] = useState<PrintRelayStatus | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const { attempt } = useAttempt(!printStatus)
   useEffect(() => {
     let alive = true
     // after the Rapport's first frame (lib/idle · afterPaint): the relay's row only appears with it
     const cancel = afterPaint(() => { void fetchPrintStatus(editorPrintTransport()).then((s) => { if (alive) setPrintStatus(s) }) })
     return () => { alive = false; cancel() }
-  }, [])
+  }, [attempt])
   const sendToPrinter = async (also: Partial<ReportMeta> = {}) => {
     const text = textOf(said())
     // ALWAYS confirm — «Ausdrucken» must never produce accidental paper; when the relay is
@@ -190,8 +192,8 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       // after the job's own pill: with two older jobs still open that one is past the cap and sends
       // out the oldest timed pill (lib/ui · MAX_TOASTS), which would be this warning
       sayLeftOff(leftOff)
-    } catch {
-      toast(R.failed, { icon: 'warn', tone: 'fail' })
+    } catch (e) {
+      toast(e instanceof PrintUnclear ? R.unclear : R.failed, { icon: 'warn', tone: 'fail' })
     } finally {
       setPrintBusy(false)
     }

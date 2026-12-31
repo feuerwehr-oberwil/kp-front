@@ -7,6 +7,8 @@
 
 import { appConfig } from '../config/appConfig'
 import { createFirst, timeoutSignal } from './api'
+import { noteUnreached } from './connectivity'
+import { newId } from './ids'
 import { linkSessionHeaders } from './linkMode'
 
 // Mirror api.ts's base so a cross-origin deployment still resolves (Vite proxies /api in dev).
@@ -67,29 +69,60 @@ export function capturePrintTransport(token: string): PrintTransport {
 export async function fetchPrintStatus(t: PrintTransport): Promise<PrintRelayStatus | null> {
   try {
     const res = await fetch(t.statusUrl, { credentials: 'include', headers: relayHeaders(t), ...bounded() })
+    if ([502, 503, 504].includes(res.status)) noteUnreached()
     if (!res.ok) return null
     const body = await res.json()
     return { available: !!body.available, online: !!body.online }
   } catch {
+    noteUnreached() // …so that the next answer of the server has it asked for again
     return null
   }
 }
 
-/** Queue the rapport on the station printer; resolves to the job id (for Rückgängig). */
+/** The print was sent and nobody answered: it may be in the queue. */
+export class PrintUnclear extends Error {}
+
+/** The jobs nobody answered, by where they went and what is on the paper. The same paper sent again
+ *  goes out under the same id, and the server answers with the job it has. */
+const unanswered = new Map<string, string>()
+/** The paper without the moment of the press, which differs each time and also stands inside its
+ *  captions. A field that IS that time stays: it is a recorded one, e.g. the Einsatzende. */
+const paperKey = (url: string, payload: unknown) => {
+  const { generatedAt, printedAt } = payload as { generatedAt?: unknown; printedAt?: unknown }
+  const moment = generatedAt ?? printedAt
+  const text = JSON.stringify(payload, (k, v: unknown) => {
+    if (k === 'generatedAt' || k === 'printedAt' || k === 'checkedAt') return undefined
+    return typeof v === 'string' && typeof moment === 'string' && v !== moment ? v.replaceAll(moment, '') : v
+  })
+  return `${url}|${text}`
+}
+
+/** Queue the rapport on the station printer; resolves to the job id (for Rückgängig). Throws
+ *  `PrintUnclear` when no answer came. */
 export async function enqueuePrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<{ jobId: string; leftOff: string[] }> {
   await onServer(incidentId)
+  const key = paperKey(t.enqueueUrl(incidentId), payload)
+  const id = unanswered.get(key) ?? newId('print')
+  unanswered.set(key, id)
   const form = new FormData()
   form.append('payload', JSON.stringify(payload))
+  form.append('job_id', id)
   const res = await fetch(t.enqueueUrl(incidentId), {
     method: 'POST',
     credentials: 'include',
     headers: relayHeaders(t),
     body: form,
     ...bounded(),
-  })
+  }).catch(() => null)
+  // …nor is a proxy's own answer one: the server behind it may be printing
+  if (!res || [502, 503, 504].includes(res.status)) throw new PrintUnclear(appConfig.copy.printRelay.unclear)
   // localized message (read at call time, not module load) — callers surface it in a toast
+  // (the id stays: a refusal of this press says nothing about an earlier one without an answer)
   if (!res.ok) throw new Error(`${appConfig.copy.printRelay.failed} (${res.status})`)
-  const body: { job_id?: string; signatures_left_off?: string[] } = await res.json()
+  // the link can also drop inside the answer
+  const body = await (res.json() as Promise<{ job_id?: string; signatures_left_off?: string[] }>).catch(() => null)
+  if (!body) throw new PrintUnclear(appConfig.copy.printRelay.unclear)
+  unanswered.delete(key)
   if (!body.job_id) throw new Error(appConfig.copy.printRelay.failed)
   return { jobId: body.job_id, leftOff: body.signatures_left_off ?? [] }
 }

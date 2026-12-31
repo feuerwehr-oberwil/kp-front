@@ -24,6 +24,7 @@ import anyio
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.dependencies import CurrentUser
@@ -214,6 +215,31 @@ async def refuse_when_backed_up(db: AsyncSession, incident_id: uuid.UUID) -> Non
         )
 
 
+async def queued_before(db: AsyncSession, inc: Incident, job_id: uuid.UUID | None) -> PrintJob | None:
+    """The job a repeated request already made: the caller got no answer and sends the paper again."""
+    if job_id is None or (job := await db.get(PrintJob, job_id)) is None:
+        return None
+    if job.incident_id != inc.id:
+        raise HTTPException(status_code=409, detail="Druckauftrag gehört zu einem anderen Einsatz")
+    return job
+
+
+async def store_print_job(db: AsyncSession, inc: Incident, job: PrintJob) -> PrintJob:
+    """Queue `job`, or answer the one a request with the same id stored while this one composed."""
+    try:
+        async with db.begin_nested():
+            db.add(job)
+    except IntegrityError:
+        made = await queued_before(db, inc, job.id)
+        if made is None:
+            raise
+        return made
+    # Wake a long-polling agent. Set before this request commits: the claim's re-check window
+    # (CLAIM_RECHECK_SEC) covers the brief gap until the row is visible to its own session.
+    _job_event().set()
+    return job
+
+
 async def enqueue_print_job(
     db: AsyncSession,
     inc: Incident,
@@ -223,6 +249,7 @@ async def enqueue_print_job(
     requested_by: uuid.UUID | None,
     scope: ReportAssetScope | None = None,
     archive: bool = False,
+    job_id: uuid.UUID | None = None,
 ) -> tuple[PrintJob, list[str]]:
     """Compose the Rapport-PDF (same path as the download endpoints) and queue it. Also returns the
     roles whose signature did not hold and is not on the paper (`ReportPayload.signaturesLeftOff`).
@@ -232,6 +259,8 @@ async def enqueue_print_job(
     before any reversal for the printer – to the Einsatz-Ablage (docs/incident-archive.md)."""
     if not relay_available():
         raise HTTPException(status_code=403, detail="Stationsdrucker nicht konfiguriert")
+    if made := await queued_before(db, inc, job_id):
+        return made, []
     await refuse_when_backed_up(db, inc.id)
     pdf, data = await compose_report_from_payload(db, inc.id, payload, scope=scope)
     if archive:
@@ -241,6 +270,7 @@ async def enqueue_print_job(
         # Waiting for another PDFium operation must not block the API event loop.
         pdf = await anyio.to_thread.run_sync(reverse_pdf_pages, pdf)
     job = PrintJob(
+        id=job_id or uuid.uuid4(),
         incident_id=inc.id,
         kind=kind,
         filename=report_filename(inc.title),
@@ -249,12 +279,7 @@ async def enqueue_print_job(
         color=payload_wants_color(data),
         requested_by=requested_by,
     )
-    db.add(job)
-    await db.flush()
-    # Wake a long-polling agent. Set before this request commits: the claim's re-check window
-    # (CLAIM_RECHECK_SEC) covers the brief gap until the row is visible to its own session.
-    _job_event().set()
-    return job, data.signaturesLeftOff
+    return await store_print_job(db, inc, job), data.signaturesLeftOff
 
 
 async def cancel_print_job(db: AsyncSession, job_id: uuid.UUID) -> dict:
@@ -289,6 +314,7 @@ async def report_print(
     incident_id: uuid.UUID,
     user: CurrentUser,
     payload: str = Form(...),
+    job_id: uuid.UUID | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     inc = await get_incident_or_404(db, incident_id)
@@ -301,7 +327,14 @@ async def report_print(
         else None
     )
     job, left_off = await enqueue_print_job(
-        db, inc, payload, kind="report", requested_by=user.id, scope=scope, archive=user.role in ARCHIVE_ROLES
+        db,
+        inc,
+        payload,
+        kind="report",
+        requested_by=user.id,
+        scope=scope,
+        archive=user.role in ARCHIVE_ROLES,
+        job_id=job_id,
     )
     return {"job_id": str(job.id), "status": job.status, "signatures_left_off": left_off}
 
@@ -311,6 +344,7 @@ async def zeitplan_print(
     incident_id: uuid.UUID,
     user: CurrentUser,
     payload: str = Form(...),
+    job_id: uuid.UUID | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Queue one of the two Schichtenplanung sheets for the station printer — «Verfügbarkeiten»
@@ -319,10 +353,13 @@ async def zeitplan_print(
     if not relay_available():
         raise HTTPException(status_code=403, detail="Stationsdrucker nicht konfiguriert")
     inc = await get_incident_or_404(db, incident_id)
+    if made := await queued_before(db, inc, job_id):
+        return {"job_id": str(made.id), "status": made.status}
     await refuse_when_backed_up(db, inc.id)
     # same letterhead as the downloaded sheet — the relay print is not the poor sibling
     pdf, data = compose_zeitplan_from_payload(payload, await _resolve_logo_bytes(db))
     job = PrintJob(
+        id=job_id or uuid.uuid4(),
         incident_id=inc.id,
         kind="zeitplan",
         filename=zeitplan_filename(inc.title, data.sheet),
@@ -331,9 +368,7 @@ async def zeitplan_print(
         color=False,
         requested_by=user.id,
     )
-    db.add(job)
-    await db.flush()
-    _job_event().set()
+    job = await store_print_job(db, inc, job)
     return {"job_id": str(job.id), "status": job.status}
 
 

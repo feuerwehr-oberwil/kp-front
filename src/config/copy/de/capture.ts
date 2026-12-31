@@ -6,6 +6,7 @@ export const captureCopy = {
   // Erfassung view (/e/<token>) — what the poster in the Magazin opens. No login, no map;
   // deliberately NOT the crew's training surface.
   capture: {
+    reportNoJournal: 'Verlauf fehlt im Rapport – später nochmals erstellen',
     // Verlauf rows for whatever gets captured via the poster. «(QR)» is on them because a row
     // with no author in the legal record doesn't say who wrote it — on the tablet that is the
     // signed-in person, on the poster nobody.
@@ -73,6 +74,8 @@ export const captureCopy = {
     beilagenCaption: 'Bildlegende',
     beilagenRemove: 'Foto löschen',
     beilagenFailed: 'Foto konnte nicht synchronisiert werden.',
+    photoWaiting: 'Noch nicht synchronisiert',
+    photoUnkept: 'Nicht auf dem Gerät gespeichert – Seite offen lassen',
     beilagenCount: '{n} Foto(s)',
     beilagenNone: 'keine',
     kurzberichtPlaceholder: 'Was ist passiert, was wurde gemacht?',

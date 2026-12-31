@@ -125,12 +125,44 @@ describe('Konfiguration importieren', () => {
     await waitFor(() => expect(apiPut).toHaveBeenCalled())
 
     const [path, , headers] = apiPut.mock.calls[0] as [string, unknown, Record<string, string> | undefined]
-    expect(path).toBe('/api/config')
+    // the sheet named the sections this file empties, so the server does not have to ask again
+    expect(path).toBe('/api/config?force=true')
     // `CURRENT.version` is 'v1' — the FRESH read answers 'v2', and that is the one that must go
     // out, or an import started on a page opened this morning is refused for being old.
     expect(headers).toEqual({ 'If-Match': 'v2' })
     // …and it is read immediately BEFORE the write, not taken from the page's own draft
     expect(apiGet).toHaveBeenCalledWith('/api/config')
+  })
+
+  it('an import whose answer got lost is taken over once the server holds a newer document', async () => {
+    const onImported = setup()
+    apiPut.mockRejectedValue(new ApiError(0, 'Failed to fetch'))
+    apiGet.mockReset().mockResolvedValueOnce({ ...CURRENT, version: 'v2' }).mockResolvedValue({ mittel: { units: ['Stk'] }, version: 'v3' })
+    await pick({ mittel: { units: ['Stk'] } })
+    await waitFor(() => expect(confirmButton()).toBeTruthy())
+    await act(async () => { fireEvent.click(confirmButton()) })
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(expect.objectContaining({ version: 'v3' })))
+  })
+
+  it('an import that never arrived is not taken for one because another tab saved meanwhile', async () => {
+    const onImported = setup()
+    apiPut.mockRejectedValue(new ApiError(0, 'Failed to fetch'))
+    apiGet.mockReset().mockResolvedValueOnce({ ...CURRENT, version: 'v2' }).mockResolvedValue({ ...CURRENT, mittel: { units: ['Liter'] }, version: 'v3' })
+    await pick({ ...CURRENT, mittel: { units: ['Stk'] } })
+    await act(async () => { fireEvent.click(confirmButton()) })
+    await waitFor(() => expect(screen.getByText('Failed to fetch')).toBeTruthy())
+    expect(onImported).not.toHaveBeenCalled()
+  })
+
+  it('asks again when a section it would empty was filled since the question', async () => {
+    setup()
+    apiGet.mockReset().mockResolvedValue({ ...CURRENT, mittel: { units: ['Stk'] }, version: 'v2' })
+    await pick({ identity: CURRENT.identity, fleet: CURRENT.fleet })
+    await act(async () => { fireEvent.click(confirmButton()) })
+    await waitFor(() => expect(confirmButton()).toBeTruthy())
+    expect(apiPut).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(confirmButton()) })
+    expect(apiPut).toHaveBeenCalledWith('/api/config?force=true', expect.anything(), expect.anything())
   })
 
   it('a refused file says WHICH field, WHICH entry and what was found', async () => {

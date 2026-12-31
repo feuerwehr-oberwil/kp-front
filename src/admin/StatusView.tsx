@@ -46,12 +46,12 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
   const S = appConfig.copy.admin.system
   const { draft, set, applyServerConfig } = useConfig()
   const [system, setSystem] = useState<SystemResponse | 'failed' | null>(null)
-  const [sharePoint, setSharePoint] = useState<SharePointStatus | null>(null)
+  const [sharePoint, setSharePoint] = useState<SharePointStatus | 'failed' | null>(null)
   const [at, setAt] = useState(() => new Date())
 
   const load = useCallback(() => Promise.all([
     apiGet<SystemResponse>('/api/system').then((s) => { setSystem(s); setAt(new Date()) }, () => setSystem('failed')),
-    apiGet<SharePointStatus>('/api/sharepoint/status').then(setSharePoint, () => undefined),
+    apiGet<SharePointStatus>('/api/sharepoint/status').then(setSharePoint, () => setSharePoint('failed')),
   ]).then(() => undefined), [])
   useReadOnMount(load)
 
@@ -67,7 +67,7 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
   for (const [i, item] of (system.attention ?? []).entries()) {
     todos.push({ id: `a${i}`, title: attentionText(item), detail: item.error ?? undefined, tone: 'err', go: attentionTarget(item) })
   }
-  if (sharePoint?.configured) {
+  if (sharePoint && sharePoint !== 'failed' && sharePoint.configured) {
     const days = sharePoint.secretExpiresInDays
     if (days !== null && days <= SECRET_WARN_DAYS) {
       todos.push({
@@ -111,7 +111,7 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
   const acknowledge = (id: string) => set(['setup', 'acknowledged'], [...(draft?.setup?.acknowledged ?? []), id])
 
   // a failed section is null, and a row that could not be read never counts as fine
-  const unread = system.attention === null || system.setup === null || system.connectors === null
+  const unread = system.attention === null || system.setup === null || system.connectors === null || sharePoint === 'failed'
   const heading = todos.length ? fillTemplate(todos.length === 1 ? C.oneOpen : C.manyOpen, { n: todos.length })
     : unread ? C.unread
       : first.length ? fillTemplate(first.length === 1 ? C.oneStep : C.manySteps, { n: first.length })
@@ -135,6 +135,7 @@ function Status({ onNavigate }: { onNavigate: (target: string) => void }) {
       </div>
       <div className="st-cols">
         <div className="adm-editor">
+          {unread && <Card><NotLoaded failed message={C.unread} onRetry={load} /></Card>}
           {(todos.length > 0 || first.length > 0) && (
             <Card title={C.todo}>
               <div className="job-list">

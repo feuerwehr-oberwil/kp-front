@@ -605,6 +605,7 @@ export const reportCopy = {
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {
+    unclear: 'Keine Antwort – unklar, ob gedruckt wird. Nochmals drucken gibt kein Doppel.',
     send: 'Drucken',
     // the folded head tile's word (beside «PDF»)
     sendShort: 'Drucken',

@@ -18,15 +18,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 //      between «fleet untouched» and «fleet cleared»
 //   4. a refused row blocks the confirm button and carries its sheet + row number
 
-const { apiGet, apiPut, apiUpload, ApiError } = vi.hoisted(() => {
+const { apiGet, apiPut, apiRequestRaw, apiUpload, ApiError } = vi.hoisted(() => {
   class ApiError extends Error {
     status: number
     detail: string
     constructor(status: number, detail: string) { super(detail); this.status = status; this.detail = detail }
   }
-  return { apiGet: vi.fn(), apiPut: vi.fn(), apiUpload: vi.fn(), ApiError }
+  return { apiGet: vi.fn(), apiPut: vi.fn(), apiRequestRaw: vi.fn(), apiUpload: vi.fn(), ApiError }
 })
-vi.mock('../lib/api', () => ({ apiGet, apiPut, apiUpload, ApiError }))
+vi.mock('../lib/api', () => ({ apiGet, apiPut, apiRequestRaw, apiUpload, ApiError, UPLOAD_REQUEST_TIMEOUT_MS: 180_000 }))
 
 const { downloadBlob } = vi.hoisted(() => ({ downloadBlob: vi.fn() }))
 vi.mock('../lib/download', () => ({ downloadBlob }))
@@ -318,17 +318,14 @@ describe('the page says what the workbook is not', () => {
 
   it('downloads the station’s own file as the template and the undo', async () => {
     const blob = new Blob([new Uint8Array([80, 75])])
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob })
-    vi.stubGlobal('fetch', fetchMock)
+    apiRequestRaw.mockResolvedValue({ ok: true, blob: async () => blob })
     await mount()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.download })) })
 
     expect(downloadBlob).toHaveBeenCalledTimes(1)
     expect(downloadBlob.mock.calls[0][1]).toMatch(/^stationsdaten-\d{4}-\d{2}-\d{2}\.xlsx$/)
-    // A binary GET goes around the api client, so it has to carry the session-mode header by
-    // hand (api · rawFetch): /admin is the ordinary app, never some link cookie's viewer.
-    expect(fetchMock.mock.calls[0][1].headers['X-Incident-Link']).toBe('off')
-    vi.unstubAllGlobals()
+    // through the api client, with the time a large file needs
+    expect(apiRequestRaw).toHaveBeenCalledWith('/api/station-workbook/export', {}, 180_000)
   })
 })
 
@@ -363,8 +360,8 @@ describe('after an import, the editor holds the document the server now has', ()
 
   it('re-reads the config once the import has landed', async () => {
     await importWorkbook()
-    // mount + re-read, and the second one only AFTER the write
-    await waitFor(() => expect(apiGet.mock.calls.filter((c) => c[0] === '/api/config')).toHaveLength(2))
+    // mount, the version right before the write, and the re-read after it
+    await waitFor(() => expect(apiGet.mock.calls.filter((c) => c[0] === '/api/config')).toHaveLength(3))
     expect(apiUpload.mock.calls[1][0]).toBe('/api/station-workbook/import')
   })
 
@@ -387,7 +384,20 @@ describe('after an import, the editor holds the document the server now has', ()
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(1))
     await pick()
     await act(async () => { fireEvent.click(confirmButton()) })
-    expect(apiGet).toHaveBeenCalledTimes(1)
+    expect(apiGet).toHaveBeenCalledTimes(2) // the second is the version before the write
+  })
+
+  it('an import whose answer got lost is taken over too: the next edit does not write the old lists back', async () => {
+    apiUpload.mockResolvedValueOnce(preview()).mockRejectedValueOnce(new ApiError(0, 'Failed to fetch'))
+    await act(async () => { render(<ConfigProvider><StationWorkbookView /><IdentitySection /></ConfigProvider>) })
+    await waitFor(() => expect(apiGet).toHaveBeenCalled())
+    await pick()
+    const now = apiGet.getMockImplementation()!
+    apiGet.mockImplementationOnce(now).mockResolvedValue(structuredClone(AFTER))
+    await act(async () => { fireEvent.click(confirmButton()) })
+    expect(await screen.findByText(C.importedUnheard)).toBeTruthy()
+    await editSomethingElse()
+    expect((apiPut.mock.calls[0][1] as typeof AFTER).roster.ranks).toHaveLength(2)
   })
 
   it('says the page is stale when the re-read itself fails, instead of staying quiet', async () => {

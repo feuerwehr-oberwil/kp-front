@@ -184,6 +184,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     groupLastClosed: 'Clôturée en dernier',
   },
   abschluss: {
+    closing: 'Clôture de l’intervention …',
     leftEarly: 'jusqu’à {t}',
     steps: {
       zeiten: 'Fin d’intervention',
@@ -257,6 +258,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     title: 'Rapprocher l’effectif avec {provider}',
     unknownError: 'Erreur inconnue',
     syncFailed: 'Rapprochement du personnel échoué – réessayer',
+    stillRunning: 'La synchronisation est en cours – recharger la liste sous peu',
     countNew: 'nouveau(x)',
     countUpdated: 'mis à jour',
     countUnchanged: 'inchangé(s)',
@@ -286,6 +288,8 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     showMap: 'Afficher la carte',
   },
   replay: {
+    stateFailed: 'Cet état n’a pas pu être chargé.',
+    vehiclesFailed: 'Véhicules non chargés.',
     region: 'Relecture du journal',
     banner: 'JOURNAL · RELECTURE',
     subtitle: 'Vue du passé en lecture seule',

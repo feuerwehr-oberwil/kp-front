@@ -47,6 +47,16 @@ function serve(system: unknown = SYSTEM) {
 beforeEach(() => { apiGet.mockReset(); apiPost.mockReset() })
 afterEach(cleanup)
 
+it('a failed «Aktualisieren» says so and keeps the last numbers', async () => {
+  serve()
+  render(<SystemView />)
+  await screen.findByText(C.production)
+  apiGet.mockImplementation(() => Promise.reject(new Error('down')))
+  fireEvent.click(screen.getByRole('button', { name: C.refresh }))
+  expect(await screen.findByText(C.error)).toBeTruthy()
+  expect(screen.getByText(C.production)).toBeTruthy()
+})
+
 describe('«Systemzustand» — the one primary status surface', () => {
 
   it('states Server, Datenbank and Umgebung exactly once each', async () => {

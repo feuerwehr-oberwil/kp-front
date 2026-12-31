@@ -1,9 +1,10 @@
 // The app's first screen: which station does this iPhone belong to? Nothing is asked of iOS until
 // somebody taps «QR-Code scannen».
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import '../app.css'
 import { Button, IconButton } from '../components/Button'
 import { PRIVACY_URL, stationCopy as C } from '../config/copy/de/station'
+import { ShellLoader } from '../components/ShellLoader'
 import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { useQrCamera } from '../lib/useQrCamera'
@@ -20,18 +21,27 @@ export function StationDoor() {
   const problem = (reason: Extract<StationAnswer, { ok: false }>['reason'], text: string) =>
     setStep({ at: 'type', text, problem: fillTemplate(C.problem[reason], { host: text }) })
 
+  /** the search or connection under way; «Zurück» leaves it, and its late answer changes nothing */
+  const asked = useRef(0)
+  const [connecting, setConnecting] = useState(false)
+
   /** `open`: the Einsatz in a scanned link, opened once the station is connected */
   const search = async (text: string, open?: string) => {
+    const ask = ++asked.current
     const url = stationAddress(text)
     if (!url) return problem('address', text)
     setStep({ at: 'searching', url })
     const answer = await askStation(url).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
+    if (ask !== asked.current) return
     if (answer.ok) setStep({ at: 'found', url: answer.url, name: answer.name, open })
     else problem(answer.reason, host(url))
   }
   const connect = async (url: string, open?: string) => {
+    setConnecting(true)
     const answer = await takeStation(url, open).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
-    if (!answer.ok) problem(answer.reason, host(url))
+    if (answer.ok) return // the page is loading anew
+    setConnecting(false)
+    problem(answer.reason, host(url))
   }
 
   if (step.at === 'scan') return <><IconSprite /><StationScan onCode={(text) => void search(text, einsatzPath(text) ?? undefined)} onBack={() => setStep({ at: 'doors' })} /></>
@@ -66,7 +76,12 @@ export function StationDoor() {
             <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.back}</Button>
           </form>
         )}
-        {step.at === 'searching' && <p className={s.text} role="status">{step.url === DEMO_STATION ? C.searchingDemo : C.searching}</p>}
+        {step.at === 'searching' && (
+          <div className={s.form}>
+            <p className={s.text} role="status">{step.url === DEMO_STATION ? C.searchingDemo : C.searching}</p>
+            <Button size="lg" block onClick={() => { asked.current++; setStep(step.url === DEMO_STATION ? { at: 'doors' } : { at: 'type', text: host(step.url) }) }}>{C.back}</Button>
+          </div>
+        )}
         {step.at === 'found' && (
           <div className={s.form}>
             <div className={s.station}>
@@ -74,8 +89,8 @@ export function StationDoor() {
               <span>{host(step.url)}</span>
             </div>
             <RulesLine before={C.rulesConnect} />
-            <Button variant="primary" size="lg" block onClick={() => void connect(step.url, step.open)}>{C.connect}</Button>
-            <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.other}</Button>
+            <Button variant="primary" size="lg" block disabled={connecting} aria-busy={connecting || undefined} icon={connecting ? <ShellLoader /> : undefined} onClick={() => void connect(step.url, step.open)}>{C.connect}</Button>
+            <Button size="lg" block disabled={connecting} onClick={() => setStep({ at: 'doors' })}>{C.other}</Button>
           </div>
         )}
       </main>

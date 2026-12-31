@@ -109,6 +109,15 @@ async function setup(cfg: unknown = STATION) {
 /** The add form's file input (the only one on screen until a layer row offers «Datei ersetzen»). */
 const addFileInput = (c: HTMLElement) => c.querySelectorAll('input[type="file"]')
 
+it('without an answer about the files, no layer is said to have lost its file', async () => {
+  listReference.mockRejectedValueOnce(new Error('down'))
+  await setup()
+  expect(await screen.findByText(C.geojsonUnread)).toBeTruthy()
+  expect(screen.queryByText(C.geojsonDatasetMissing)).toBeNull()
+  await click(screen.getByRole('button', { name: appConfig.copy.admin.common.retry }))
+  await waitFor(() => expect(screen.queryByText(C.geojsonUnread)).toBeNull())
+})
+
 describe('GeoJSON-Ebene hochladen — both halves, or neither', () => {
   it('stores the file AND writes the layer, with the version in its URL', async () => {
     refs.rows = [] // a station with nothing loaded yet

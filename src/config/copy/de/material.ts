@@ -137,6 +137,7 @@ export const materialCopy = {
   },
   // Checkliste surface (ChecklistsView · ChecklistRunner · ChecklistReference)
   checklists: {
+    stationMissing: 'Checklisten der Station nicht vollständig geladen',
     railLabel: 'Checklisten',
     showList: 'Liste anzeigen',
     groupTasks: 'Aufgaben',

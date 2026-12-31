@@ -2753,7 +2753,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             Maßstab beside it here: there is nothing to calibrate on a document. */}
         {nearbyBanner}
         {/* the row is the reader's to render: on a tablet its section bar stands in it (PdfScroller) */}
-        <PdfScroller key={active.id} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
+        <PdfScroller key={active.id} onShareFailed={() => toast(appConfig.copy.pdf.openFailed, { icon: 'warn', tone: 'fail' })} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
           row={replay ? undefined : <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
       </div>
     )

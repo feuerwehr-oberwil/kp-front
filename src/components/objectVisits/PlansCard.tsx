@@ -8,20 +8,22 @@
 import { lazy, Suspense } from 'react'
 import { Icon } from '../../lib/icons'
 import { appConfig } from '../../config/appConfig'
+import { toast } from '../../lib/ui'
 import { referenceUrl } from '../../lib/incidents'
 import type { VisitPlanRow } from '../../objectVisits/plans'
 import { LoadingStatus } from '../ShellLoader'
 import { Segmented } from '../Segmented'
 import { Overlay } from '../../lib/overlays'
-import { Head } from './common'
+import { Head, NotLoaded } from './common'
 import { ListCard, ListRow } from '../ListRow'
 import s from './ObjectVisits.module.css'
 
 // pdf.js only loads once somebody opens a sheet
 const PdfScroller = lazy(() => import('../PdfScroller').then((m) => ({ default: m.PdfScroller })))
 
-export function PlansCard({ rows, onOpen }: { rows: VisitPlanRow[]; onOpen: (index: number) => void }) {
+export function PlansCard({ rows, failed, again, onOpen }: { rows: VisitPlanRow[]; failed: boolean; again: () => void; onOpen: (index: number) => void }) {
   const C = appConfig.copy.objectVisits
+  if (failed) return <><h2 className={s.sec}>{C.plans}</h2><NotLoaded text={C.plansNotLoaded} onRetry={again} /></>
   if (!rows.length) return null
   return (
     <>
@@ -57,7 +59,7 @@ export function PlanReader({ rows, index, objectName, onShow, onClose }: {
       )}
       <div className={s.planBody}>
         <Suspense fallback={<div className={s.loadingLine}><LoadingStatus>{C.planLoading}</LoadingStatus></div>}>
-          <PdfScroller key={r.id} url={referenceUrl(r.id, r.version)} bare fileName={`${objectName} – ${r.title}`} />
+          <PdfScroller key={r.id} onShareFailed={() => toast(appConfig.copy.pdf.openFailed, { icon: 'warn', tone: 'fail' })} url={referenceUrl(r.id, r.version)} bare fileName={`${objectName} – ${r.title}`} />
         </Suspense>
       </div>
     </Overlay>

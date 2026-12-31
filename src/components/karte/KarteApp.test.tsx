@@ -113,6 +113,7 @@ import { Meldeleiste } from '../Meldeleiste'
 import { toast } from '../../lib/ui'
 import { fmtDistance, haversineM } from '../../lib/geo'
 import { geocodeSearch } from '../../lib/api/geo'
+import { noteAnswered } from '../../lib/connectivity'
 import { appConfig } from '../../config/appConfig'
 import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
@@ -1492,6 +1493,24 @@ describe('KarteApp', () => {
     expect(hydrantsOn()).toBe(false)
     fireEvent.click(row)
     await waitFor(() => expect(hydrantsOn()).toBe(true))
+  })
+
+  // «Keine Objekte in der Nähe» beside a hydrant layer that never came reads as «no hydrant near»
+  it('hydrants that did not load are named in In der Nähe, and asked for again', async () => {
+    rec.extraLayers = [{ id: 'hydranten', group: 'Referenz', label: 'Hydranten', icon: 'drop', visible: false, geojson: '/hydranten.geojson', vectorKind: 'point' }]
+    let broken = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!String(url).includes('hydranten') || broken) return new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } })
+      return new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
+    }))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    const near = await waitFor(() => document.querySelector('[data-section="nearby"]') as HTMLElement)
+    expect(await within(near).findByText('Hydranten nicht geladen.')).toBeTruthy()
+    broken = false
+    act(() => { noteAnswered() }) // any answer of the server, without an `online` event
+    expect(await within(near).findByRole('button', { name: /Hydrant/ })).toBeTruthy()
+    expect(within(near).queryByText('Hydranten nicht geladen.')).toBeNull()
   })
 
   // owner, Karte Haus round 2: «change the long press on the compass to zoom in to the user's

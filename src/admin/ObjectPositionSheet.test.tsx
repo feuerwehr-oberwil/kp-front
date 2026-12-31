@@ -66,6 +66,16 @@ describe('ObjectPositionSheet · the draft', () => {
   })
 })
 
+it('a register search without an answer is not «kein Treffer»: it says so and asks again', async () => {
+  vi.mocked(searchPlaces).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  open()
+  fireEvent.change(screen.getByPlaceholderText(C.posSearch), { target: { value: 'Hauptstrasse 3' } })
+  expect(await screen.findByText(C.posSearchFailed)).toBeTruthy()
+  const asked = vi.mocked(searchPlaces).mock.calls.length
+  fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.retry }))
+  await vi.waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(asked + 1))
+})
+
 // owner picks 24.12.2026: coordinates typed into the register search move the pin, as a tap does
 describe('ObjectPositionSheet · typed coordinates', () => {
   it('shows one row and does not ask the register; a tap moves the pin and writes no address', async () => {

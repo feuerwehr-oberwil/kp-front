@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { deleteIncident, listAllIncidents, type IncidentMeta } from '../lib/incidents'
 import { appConfig } from './adminAppConfig'
 import { ConfirmCard } from '../lib/overlays/ConfirmCard'
-import { Card, CopyChip, EmptyState, StatusBadge, Table, fmtDateTime } from './ui'
+import { useReadOnMount } from '../lib/firstReads'
+import { Card, CopyChip, EmptyState, NotLoaded, StatusBadge, Table, fmtDateTime } from './ui'
 import { fillTemplate } from '../lib/format'
 import { apiGet, apiPost } from '../lib/api'
 import type { Out } from '../lib/api/wire'
@@ -24,7 +25,7 @@ const archiveTone = (state: ArchiveRow['state']) =>
  *  destination the state, the folder (copyable), the error while it fails and «Erneut
  *  versuchen»; «Ablegen» for a closed Einsatz the Ablage has not seen (closed before it was on).
  *  A completed pass with zero filed files is neutral, never «abgelegt». */
-function ArchiveCell({ incident, rows, onRetry }: { incident: IncidentMeta; rows: ArchiveRow[]; onRetry: () => void }) {
+function ArchiveCell({ incident, rows, busy, onRetry }: { incident: IncidentMeta; rows: ArchiveRow[]; busy: boolean; onRetry: () => void }) {
   const A = appConfig.copy.admin.incidentHistory.archive
   if (incident.is_exercise) return <span className="adm-ref-note">{A.exercise}</span>
   if (!rows.length) {
@@ -32,7 +33,7 @@ function ArchiveCell({ incident, rows, onRetry }: { incident: IncidentMeta; rows
     return (
       <span className="adm-archive">
         <span className="adm-ref-note">{A.none}</span>
-        <button type="button" className="btn adm-int-btn" onClick={onRetry}>{A.file}</button>
+        <button type="button" className="btn adm-int-btn" disabled={busy} onClick={onRetry}>{A.file}</button>
       </span>
     )
   }
@@ -46,7 +47,7 @@ function ArchiveCell({ incident, rows, onRetry }: { incident: IncidentMeta; rows
             {r.folders.map((f) => <CopyChip key={f} value={f} display={f.split('/').pop() ?? f} />)}
             {r.state === 'delivered' && !empty && r.reportVersions === 0 && <span className="adm-ref-note">{A.noReport}</span>}
             {r.state !== 'delivered' && r.lastError && <span className="adm-archive-err">{r.lastError}</span>}
-            {r.state === 'failed' && <button type="button" className="btn adm-int-btn" onClick={onRetry}>{A.retry}</button>}
+            {r.state === 'failed' && <button type="button" className="btn adm-int-btn" disabled={busy} onClick={onRetry}>{A.retry}</button>}
           </span>
         )
       })}
@@ -72,32 +73,35 @@ export function IncidentHistoryView() {
     for (const r of archive?.deliveries ?? []) by.set(r.incidentId, [...(by.get(r.incidentId) ?? []), r])
     return by
   }, [archive])
+  /** the Einsätze whose delete or new filing runs */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const working = (id: string, on: boolean) => setBusy((s) => on ? new Set(s).add(id) : new Set([...s].filter((other) => other !== id)))
   const retryArchive = async (incidentId: string) => {
+    setErr(null)
+    working(incidentId, true)
     try {
       await apiPost('/api/admin/incident-archive/retry', { incidentId })
     } catch (e) {
       setErr(apiErrorText(e, C.archive.retryFailed))
-    }
+    } finally { working(incidentId, false) }
     loadArchive()
   }
 
-  useEffect(() => {
-    let alive = true
-    // every page – 500 is only the backend's page cap (lib/api/incidents · listAllIncidents)
-    void listAllIncidents().then((data) => { if (alive) setState({ kind: 'ok', data }) })
-      .catch(() => { if (alive) setState({ kind: 'error' }) })
-    return () => { alive = false }
-  }, [])
+  // every page – 500 is only the backend's page cap (lib/api/incidents · listAllIncidents)
+  const load = useCallback(() => listAllIncidents().then((data) => setState({ kind: 'ok', data }), () => setState({ kind: 'error' })), [])
+  useReadOnMount(load)
 
   /** Drop it from the list on success rather than refetching: the row is gone, and a reload
    *  would put a spinner over a table the admin is reading. A failure says so and keeps the row. */
   const remove = async (id: string) => {
+    setErr(null)
+    working(id, true)
     try {
       await deleteIncident(id)
       setState((cur) => (cur.kind === 'ok' ? { kind: 'ok', data: cur.data.filter((i) => i.id !== id) } : cur))
     } catch (e) {
       setErr(apiErrorText(e, C.deleteFailed))
-    }
+    } finally { working(id, false) }
   }
 
   const rows = useMemo(() => {
@@ -114,7 +118,7 @@ export function IncidentHistoryView() {
   return (
     <Card>
       {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
-      {state.kind === 'error' && <EmptyState tone="err" message={C.error} />}
+      {state.kind === 'error' && <NotLoaded failed message={C.error} onRetry={load} />}
       {err && <EmptyState tone="err" message={err} />}
       {state.kind === 'ok' && (
         <>
@@ -148,7 +152,7 @@ export function IncidentHistoryView() {
                   <td><span className="adm-view-badge adm-view-badge-muted">{sourceLabel(incident.source)}</span></td>
                   <td>{incident.report_done_at ? C.complete : C.incomplete}</td>
                   {archive?.enabled && <td>
-                    <ArchiveCell incident={incident} rows={archiveRows.get(incident.id) ?? []} onRetry={() => void retryArchive(incident.id)} />
+                    <ArchiveCell incident={incident} rows={archiveRows.get(incident.id) ?? []} busy={busy.has(incident.id)} onRetry={() => void retryArchive(incident.id)} />
                   </td>}
                   <td className="adm-time">{fmtDateTime(incident.updated_at)}</td>
                   {/* The backend's two doors, mirrored: an Übung (created as one, never marked
@@ -158,7 +162,7 @@ export function IncidentHistoryView() {
                       refused server-side either way (409). */}
                   <td className="adm-c-act">
                     {closed || (incident.is_exercise && incident.exercise_since_creation) ? (
-                      <button type="button" className="btn adm-danger-btn"
+                      <button type="button" className="btn adm-danger-btn" disabled={busy.has(incident.id)} aria-busy={busy.has(incident.id) || undefined}
                         aria-label={fillTemplate(C.deleteAria, { title: incident.title })}
                         onClick={() => setAsking(incident)}>{C.delete}</button>
                     ) : <span className="adm-ref-note">{C.deleteOpenHint}</span>}

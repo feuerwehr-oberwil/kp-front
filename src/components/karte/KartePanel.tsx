@@ -125,6 +125,8 @@ export function KartePanel(p: {
   register: RegisterState
   /** null: still being asked – the section stands as tall as a full list */
   nearby: NearRow[] | null
+  /** the hydrants did not load: asks for them again */
+  onHydrantsRetry?: () => void
   /** the hydrant shown on the map (a row hovered or tapped, or the hydrant under the mouse) */
   litHydrant?: string | null
   onHydrant?: (id: string, cue: HydrantCue) => void
@@ -202,7 +204,7 @@ export function KartePanel(p: {
         <StationWord obj={o} />
         <PlanTiles docs={p.docs} objectName={o.name} onOpenDoc={p.onOpenDoc} avail={p.offline ? p.avail ?? null : undefined} />
         <Register key={o.id} reg={p.register} address={o.address} onRetry={p.onRetryRegister} />
-        <Nearby rows={p.nearby} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
+        <Nearby rows={p.nearby} onHydrantsRetry={p.onHydrantsRetry} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
         <Visits visits={p.visits} canCapture={p.canCapture} empty={C.visitsNever} onOpenVisit={p.onOpenVisit} offline={p.offline} last={o.lastVisit} />
       </>
     )
@@ -231,7 +233,7 @@ export function KartePanel(p: {
     body = (
       <>
         <Register key={sel.at.join(',')} reg={p.register} address={null} onRetry={p.onRetryRegister} />
-        <Nearby rows={p.nearby} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
+        <Nearby rows={p.nearby} onHydrantsRetry={p.onHydrantsRetry} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
       </>
     )
     actions = <Actions canCapture={p.canCapture} onReport={p.onReport} />
@@ -239,7 +241,7 @@ export function KartePanel(p: {
     const title = sel.nearState === 'loading' ? null
       : sel.near ? (sel.near.distanceM != null ? fillTemplate(C.pinNear, { a: sel.near.label, m: Math.round(sel.near.distanceM) }) : fillTemplate(C.pinLabelNear, { a: sel.near.label }))
         : sel.nearState === 'offline' ? C.pinOffline : C.pinNoAddress
-    const empty = sel.nearState === 'none' && !sel.onBuilding && p.nearby?.length === 0
+    const empty = sel.nearState === 'none' && !sel.onBuilding && p.nearby?.length === 0 && !p.onHydrantsRetry
     head = (
       <>
         <span className={cx(s.glyph, s.pin)}><Icon id="pin" /></span>
@@ -258,7 +260,7 @@ export function KartePanel(p: {
             <ListRow lead={<Icon id="footprint" />} title={C.pinBuilding} sub={<PinHazards reg={p.register} />} className={s.pinBuilding} onClick={p.onPinBuilding} />
           </ListCard>
         )}
-        <Nearby rows={p.nearby} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
+        <Nearby rows={p.nearby} onHydrantsRetry={p.onHydrantsRetry} lit={p.litHydrant ?? null} onHydrant={p.onHydrant} onSelectObject={p.onSelectObject} />
       </>
     )
     actions = (
@@ -304,11 +306,11 @@ function PinHazards({ reg }: { reg: RegisterState }) {
 /** The register did not answer: THE form warning, amber (nothing is blocked – the Karte still works),
  *  with «Erneut versuchen» as its one compact action (style sweep T3, 15.11.2026 – it was a grey
  *  note with a loose quiet button under it). */
-function RegisterFailed({ onRetry }: { onRetry: () => void }) {
+function LoadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
   const C = appConfig.copy.karte
   return (
     <div className="form-warn form-warn-amber">
-      <Icon id="warn" /><span className="form-warn-text">{C.registerError}</span>
+      <Icon id="warn" /><span className="form-warn-text">{text}</span>
       <button type="button" className="form-warn-act" onClick={onRetry}>{C.retry}</button>
     </div>
   )
@@ -444,13 +446,13 @@ function Register({ reg, address, onRetry }: { reg: RegisterState; address: stri
   } else if (!info) {
     inner = reg.state === 'offline'
       ? <Quiet>{C.registerOffline}</Quiet>
-      : <RegisterFailed onRetry={onRetry} />
+      : <LoadFailed text={C.registerError} onRetry={onRetry} />
   } else if (info.registers === 'off') {
     inner = <Quiet>{C.registerOff}</Quiet>
   } else if (info.registers === 'outside_ch' || info.registers === 'no_location') {
     inner = <Quiet>{C.registerOutside}</Quiet>
   } else if (info.gwr_status === 'error' && !info.gwr) {
-    inner = <RegisterFailed onRetry={onRetry} />
+    inner = <LoadFailed text={C.registerError} onRetry={onRetry} />
   } else if (info.gwr_status === 'none' && !info.plants.length) {
     inner = <Quiet>{C.registerNone}</Quiet>
   } else {
@@ -506,7 +508,7 @@ function LevelSwitch({ level }: { level: PanelLevel }) {
 /** In der Nähe: ONE list by distance (lib/karte/places · nearbyPlaces). An object row opens it; a
  *  hydrant row is not a place to open — the mouse over it (or a tap, on touch) shows that hydrant
  *  on the map with its distance (KarteApp). No «Nächster» tag: the order says it (owner 20.10.2026). */
-function Nearby({ rows, lit, onHydrant, onSelectObject }: { rows: NearRow[] | null; lit: string | null; onHydrant?: (id: string, cue: HydrantCue) => void; onSelectObject: (id: string) => void }) {
+function Nearby({ rows, onHydrantsRetry, lit, onHydrant, onSelectObject }: { rows: NearRow[] | null; onHydrantsRetry?: () => void; lit: string | null; onHydrant?: (id: string, cue: HydrantCue) => void; onSelectObject: (id: string) => void }) {
   const C = appConfig.copy.karte
   return (
     <div className={s.sec} data-section="nearby">
@@ -536,6 +538,7 @@ function Nearby({ rows, lit, onHydrant, onSelectObject }: { rows: NearRow[] | nu
       ) : (
         <Quiet>{C.nearNone}</Quiet>
       )}
+      {rows && onHydrantsRetry && <LoadFailed text={C.nearHydrantsFailed} onRetry={onHydrantsRetry} />}
       <div className={s.src}>{C.nearNote}</div>
     </div>
   )

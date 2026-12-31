@@ -82,6 +82,13 @@ describe('AdminApp and an «Abmelden» in another tab', () => {
   })
 })
 
+it('a server that does not answer is not «entsperren»: it is asked again', async () => {
+  vi.mocked(getAdminSession).mockReset().mockRejectedValueOnce(new TypeError('no network')).mockResolvedValue({ configured: true, authenticated: true })
+  render(<AdminApp />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }))
+  expect(await screen.findByText('Verwaltung offen')).toBeTruthy()
+})
+
 describe('AdminApp and the way out', () => {
   it('«Abmelden» locks the Verwaltung, and the locked page leads back to the Karte', async () => {
     vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: true })

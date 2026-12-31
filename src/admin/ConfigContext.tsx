@@ -1,8 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPut, ApiError } from '../lib/api'
+import { jsonEqual } from '../lib/jsonEqual'
 import { appConfig } from './adminAppConfig'
 import { Sheet } from '../lib/overlays'
-import { EmptyState } from './ui'
+import { EmptyState, RetryButton } from './ui'
+import { UnlockSheet } from './AdminUnlock'
+import { useReadOnMount } from '../lib/firstReads'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { apiErrorText, describeApiError, rejectedFieldLabel } from './apiErrors'
 import {
   adoptSessionConfig,
@@ -87,6 +91,12 @@ export function getPath<const P extends ConfigPath>(
 
 // ─── context ───────────────────────────────────────────────────────────────────
 
+/** The same settings, whatever the server adds of its own. */
+const sameDocument = (a: DeploymentConfig, b: DeploymentConfig) => {
+  const settings = ({ version: _v, integrations: _i, ...doc }: DeploymentConfig) => doc
+  return jsonEqual(settings(a), settings(b))
+}
+
 const AUTOSAVE_DELAY_MS = 700
 /** consecutive failures after which the autosave stops trying by itself (see SaveState.halted) */
 const MAX_AUTOSAVE_FAILURES = 2
@@ -122,6 +132,10 @@ type SaveState =
 export interface ConfigCtx {
   draft: DeploymentConfig | null
   loadError: string | null
+  /** read the document again after `loadError` */
+  reload: () => Promise<void>
+  /** the session ran out: opens the unlock form over the page, then saves or reads again */
+  unlock: () => void
   dirty: boolean
   save: SaveState
   /** Set a nested path on the draft (autosaves shortly after). */
@@ -148,6 +162,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   // Last snapshot we know the server holds — the baseline for dirty + autosave.
   const [saved, setSaved] = useState<DeploymentConfig | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [unlocking, setUnlocking] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const savingRef = useRef(false)
   //
@@ -162,12 +177,11 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
    *  the hammering `halted` exists to stop; sending it once it has CHANGED is the whole point
    *  of an autosave (see the effect below). */
   const attemptedRef = useRef<string | null>(null)
+  /** the last document sent without an answer: it may be on the server */
+  const unheardRef = useRef<DeploymentConfig | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    apiGet<DeploymentConfig>('/api/config')
+  const reload = useCallback(() => apiGet<DeploymentConfig>('/api/config')
       .then((cfg) => {
-        if (!alive) return
         const safe = cfg && typeof cfg === 'object' ? cfg : {}
         // ⚠️ The admin session ran out between the unlock and this read: the server answered with
         // the public parts only. Editing that would show every other section empty, and its
@@ -178,20 +192,20 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         // ranks, modules and the basemap key from it.
         adoptSessionConfig(safe)
         versionRef.current = safe.version ?? null
+        setLoadError(null)
         setDraft(safe)
         setSaved(safe)
       })
       .catch((e: unknown) => {
-        if (!alive) return
         setLoadError(apiErrorText(e, appConfig.copy.admin.autosave.loadFailed))
-      })
-    return () => { alive = false }
-  }, [])
+      }), [])
+  useReadOnMount(reload)
 
   const dirty = useMemo(() => {
     if (!saved || !draft) return false
     return JSON.stringify(saved) !== JSON.stringify(draft)
   }, [saved, draft])
+  useLeaveGuard(dirty)
 
   // Persist a specific draft snapshot. Dirty/baseline is tracked against `sent` itself
   // (not the server echo), so the indicator settles even if the projection normalises.
@@ -246,9 +260,15 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
           try {
             const fresh = await apiGet<DeploymentConfig>('/api/config')
             versionRef.current = fresh.version ?? null
+            // the save before got no answer, and the server holds exactly this: it landed
+            if (unheardRef.current && sameDocument(fresh, unheardRef.current)) {
+              setSaved(unheardRef.current)
+              setSave({ kind: 'ok' })
+            }
           } catch { /* offline → «Übernehmen» will fail loudly, which is honest */ }
           return
         }
+        if (e.status === 0) unheardRef.current = sent
         const reauth = e.status === 401 || e.status === 403
         // A 4xx is a verdict on the DOCUMENT, not a blip: re-sending the identical body cannot
         // produce a different answer, so it gives up at once rather than burning a second
@@ -283,6 +303,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     // new `saved`) and picks up any edits made while this save was in flight.
     savingRef.current = false
     versionRef.current = echo?.version ?? versionRef.current
+    unheardRef.current = null
     // ⚠️ The branding slots come back from the SERVER, which owns them (api/config · _keep_assets):
     // they are written by the upload endpoints and by `admin_branding push`, never typed here, so
     // a draft loaded before a logo was installed carries stale nulls. Folding the echo's assets
@@ -406,7 +427,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }
 
   const value: ConfigCtx = {
-    draft, loadError, dirty, save, set, retry, applyServerConfig, applyServerAssets, applyServerRanks,
+    draft, loadError, reload, unlock: () => setUnlocking(true), dirty, save, set, retry, applyServerConfig, applyServerAssets, applyServerRanks,
   }
   const C = appConfig.copy.admin.autosave
   return (
@@ -418,6 +439,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
           attached to a chip that is not on screen is a halted autosave nobody can unhalt.
           The Sheet is the same overlay «Sicherung › Konfiguration ersetzen» asks with — the
           other full-document write in Verwaltung. */}
+      {unlocking && (
+        <UnlockSheet onClose={() => setUnlocking(false)}
+          onUnlocked={() => { setUnlocking(false); if (draft) retry(); else void reload() }} />
+      )}
       {save.kind === 'empty-guard' && (
         <Sheet
           open
@@ -454,10 +479,19 @@ export function useConfig(): ConfigCtx {
   return v
 }
 
+/** The document did not load: why, and the way to it – again, or the unlock form when the session ran out. */
+export function ConfigNotLoaded() {
+  const { loadError, reload, unlock } = useConfig()
+  const C = appConfig.copy.admin.autosave
+  const expired = loadError === C.sessionExpired
+  return <EmptyState tone="err" message={loadError ?? C.loadFailed}
+    action={expired ? <button type="button" className="btn adm-int-btn" onClick={unlock}>{C.unlock}</button> : <RetryButton onRetry={reload} />} />
+}
+
 /** Gate that shows a load/error state until the config draft is ready. */
 export function ConfigGate({ children }: { children: ReactNode }) {
   const { draft, loadError } = useConfig()
-  if (loadError) return <EmptyState tone="err" message={loadError} />
+  if (loadError) return <ConfigNotLoaded />
   if (!draft) return <EmptyState loading message={appConfig.copy.admin.common.configLoading} />
   return <>{children}</>
 }
@@ -465,7 +499,7 @@ export function ConfigGate({ children }: { children: ReactNode }) {
 /** One indicator, shown once: attention stays at shell level across page changes; calm
  *  states remain next to the editable page. Default scope keeps standalone callers unchanged. */
 export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'attention' | 'calm' }) {
-  const { save, dirty, draft, retry } = useConfig()
+  const { save, dirty, draft, retry, unlock } = useConfig()
   const C = appConfig.copy.admin.autosave
   // ⚠️ TWO words, not three: an edit that waits for its write and one that is being written are the
   // same news, and the pill holds the room of the longer word – every autosave changed its width
@@ -527,10 +561,9 @@ export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'atten
         </span>
         {/* Only offered once the autosave has actually stopped. While it is still retrying by
             itself the button did nothing a wait would not, which is how it came to read as
-            broken. A dead session halts at once and cannot be retried into life — say so
-            instead of offering an action that must fail. */}
-        {save.halted && !save.reauth && (
-          <button type="button" className="adm-autosave-retry" onClick={retry}>{C.retry}</button>
+            broken. A dead session cannot be retried into life: it gets the unlock form. */}
+        {save.halted && (
+          <button type="button" className="adm-autosave-retry" onClick={save.reauth ? unlock : retry}>{save.reauth ? C.unlock : C.retry}</button>
         )}
       </span>
     )

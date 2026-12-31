@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ListRow } from './ListRow'
+import { ShellLoader } from './ShellLoader'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { shortAddress } from '../lib/deploymentConfig'
@@ -38,7 +39,7 @@ export interface EinsatzRowFacts {
 /** The hatched «Übung» tag – the one Übung mark (13-incident · `.ip-badge-exercise`). */
 export const ExerciseTag = () => <span className="ip-badge ip-badge-exercise">{appConfig.copy.exerciseBadge}</span>
 
-export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, className }: {
+export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, busy, className }: {
   incident: EinsatzRowFacts
   /** the time line under the place – «Mo., 16.11. · seit 23:58 · 42 min», «10:42» */
   when?: ReactNode
@@ -49,11 +50,13 @@ export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, c
   tag?: string
   onClick: () => void
   disabled?: boolean
+  /** this row was tapped and is opening */
+  busy?: boolean
   className?: string
 }) {
   const origin = kpRueckRef(i)
   return (
-    <ListRow className={className} onClick={onClick} disabled={disabled}
+    <ListRow className={className} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} end={busy ? <ShellLoader /> : undefined}
       title={(
         <span className="einsatz-row-title">
           <span className="einsatz-row-name" title={i.title}>{i.title}</span>

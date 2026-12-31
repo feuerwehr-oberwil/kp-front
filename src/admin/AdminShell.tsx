@@ -1,10 +1,12 @@
+import { Overlays } from '../lib/ui'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { apiErrorText } from './apiErrors'
 import { adminLogout } from './adminAuth'
 import { IconSprite, Icon } from '../lib/icons'
 import { InfoTip } from './InfoTip'
-import { ConfigProvider, ConfigGate, ConfigAutosaveStatus } from './ConfigContext'
+import { ConfirmButton } from './ui'
+import { ConfigProvider, ConfigGate, ConfigAutosaveStatus, useConfig } from './ConfigContext'
 import { loadPrefs, savePrefs } from '../lib/prefs'
 import { ADMIN_NAV, adminAreaOf, adminSectionFromPath, adminSectionHref, resolveAdminSection, type SectionId } from './adminNavigation'
 import { appConfig } from './adminAppConfig'
@@ -76,6 +78,15 @@ function renderSection(id: SectionId, go: (target: string) => void) {
     case 'doktrin': return <DoctrineSection />
     case 'einstellungen': return <SettingsFileView />
   }
+}
+
+/** «Abmelden»; asks first while a change of the settings is not stored. */
+function LogoutButton({ onLogout }: { onLogout: () => void }) {
+  const C = appConfig.copy.admin.shell
+  const { dirty } = useConfig()
+  return dirty
+    ? <ConfirmButton className="btn adm-logout" label={C.logout} question={C.signOutUnsaved} danger onConfirm={onLogout} />
+    : <button type="button" className="btn adm-logout" onClick={onLogout}>{C.logout}</button>
 }
 
 // Desktop admin chrome: a calm header bar over a left sidebar nav + a content column.
@@ -151,7 +162,7 @@ export function AdminShell({ onSignedOut }: { onSignedOut: () => void }) {
   return (
     <ConfigProvider>
       <div className="adm">
-        <IconSprite />
+        <IconSprite /><Overlays />
 
         <header className="adm-header">
           <div className="adm-header-left">
@@ -176,9 +187,7 @@ export function AdminShell({ onSignedOut }: { onSignedOut: () => void }) {
             </a>
             <a className="adm-link adm-header-out" href="/">{C.shell.toLageMap}</a>
             {signOutError && <span className="adm-field-hint err" role="alert">{signOutError}</span>}
-            <button type="button" className="btn adm-logout" onClick={() => void signOut()}>
-              {C.shell.logout}
-            </button>
+            <LogoutButton onLogout={() => void signOut()} />
           </div>
         </header>
 

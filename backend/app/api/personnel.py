@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import connector_state
@@ -152,9 +153,20 @@ async def create_person(
     db: AsyncSession = Depends(get_db),
 ):
     """Manually add a crew member (hand entry; ``divera_id`` normally null)."""
+    if body.id is not None and (made := await db.get(Personnel, body.id)) is not None:
+        return made
     person = Personnel(display_name=body.display_name.strip(), rank=body.rank, is_active=True)
-    db.add(person)
-    await db.flush()
+    if body.id is not None:
+        person.id = body.id
+    try:
+        async with db.begin_nested():
+            db.add(person)
+    except IntegrityError:
+        # the same person sent twice at once: the other request made it
+        made = await db.get(Personnel, body.id) if body.id is not None else None
+        if made is None:
+            raise
+        return made
     if body.divera_id is not None:
         await personnel_svc.attach_external_identity(
             db, person=person, provider="divera", external_id=str(body.divera_id)

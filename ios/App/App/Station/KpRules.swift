@@ -48,9 +48,10 @@ enum KpRules {
     /// The path as the station matches it: decoded, without its query.
     static func plain(_ path: String) -> String { path.split(separator: "?", maxSplits: 1).first?.removingPercentEncoding ?? "" }
     static let signOut = "/api/auth/logout"
+    static let renewal = "/api/auth/refresh"
     static func signsIn(_ path: String) -> Bool { plain(path) == "/api/auth/login" }
     /// What begins, renews or ends a session.
-    static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", "/api/auth/refresh", signOut].contains(plain(path)) }
+    static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", renewal, signOut].contains(plain(path)) }
     /// The other answer that says who is signed in.
     static func saysWho(_ method: String, _ path: String) -> Bool { method == "GET" && plain(path) == "/api/auth/me" }
     /// The names and the station's logo on the login screen: the same for everybody, and asked while a

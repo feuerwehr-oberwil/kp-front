@@ -254,6 +254,8 @@ describe('applyAction · Beilagen', () => {
   it('re-adding with a caption edits the row rather than duplicating it', () => {
     const first = applyAction(null, { kind: 'addAttachment', id: 'a1', url: '/api/media/1' }, NOW)
     const named = applyAction(first, { kind: 'addAttachment', id: 'a1', url: '/api/media/1', caption: 'Ausweis Lenker' }, NOW)
+    // …and the photo's own save, sent again after a lost answer, leaves it alone
+    expect(applyAction(named, { kind: 'addAttachment', id: 'a1', url: '/api/media/1', arrived: true }, NOW)).toEqual(named)
     expect(named.attachments).toEqual([{ id: 'a1', url: '/api/media/1', caption: 'Ausweis Lenker', at: NOW }])
   })
 

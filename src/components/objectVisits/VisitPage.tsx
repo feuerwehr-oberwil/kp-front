@@ -35,9 +35,10 @@ import {
   forgetVisit, isVisitDurable, onVisitChanged, putAttachment, readVisit, retryHeld, updateVisit, type LocalVisit,
 } from '../../objectVisits/store'
 import { personName, type ServerVisit, type VisitDoc, type VisitPhoto, type VisitProposal, type VisitTemplate } from '../../objectVisits/types'
-import { Head } from './common'
+import { Head, NotLoaded } from './common'
 import { fmtDate, plural, visitTitle } from './ovFormat'
 import { ChecklistSheet, PhotoSheet, ProposalSheet } from './Sheets'
+import { useAttempt } from '../../lib/useAttempt'
 import { PlanReader, PlansCard } from './PlansCard'
 import { usePlanReader, useVisitPlans } from './usePlans'
 import { AuthCard, ConflictCards, RefusedCard, UnsavedCard } from './StateCards'
@@ -76,6 +77,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const [proposalSheet, setProposalSheet] = useState<{ p: VisitProposal | null } | null>(null)
   const [checklistSheet, setChecklistSheet] = useState(false)
   const reader = usePlanReader()
+  const { attempt, again } = useAttempt(phase === 'missing')
   const flushing = useSyncExternalStore(subscribeFlushing, () => isFlushing(id), () => false)
   const pendingEdits = useRef(0)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -114,7 +116,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     void load().then((local) => { if (alive && local !== 'unreadable') void refresh(local) })
     const off = onVisitChanged((changed) => { if (changed === id) void load() })
     return () => { alive = false; off() }
-  }, [id])
+  }, [id, attempt])
 
   // ── save points: background, every 2 min while dirty, and leaving ──
   useEffect(() => {
@@ -139,7 +141,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const plans = useVisitPlans(doc?.object?.id)
   // the other visits at this stop — the same object, or the same place — for a finished visit's
   // read view (StopCards)
-  const stopDocs = useStopDocs(
+  const { docs: stopDocs, failed: stopFailed, again: stopAgain } = useStopDocs(
     doc && doc.lifecycle === 'completed'
       ? visitsAtStop(knownVisits(ov.locals, ov.summaries), stopKeyOf(doc), doc.workRef).map((v) => v.id).filter((x) => x !== id)
       : [],
@@ -351,9 +353,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
           <div className={s.col}>
             {phase === 'loading' && <div className={s.loadingLine}><LoadingStatus>{C.visitLoading}</LoadingStatus></div>}
             {(phase === 'missing' || phase === 'unreadable') && (
-              <div className={`form-warn form-warn-amber ${s.msg}`} role="status">
-                <div className={s.msgHead}><Icon id="warn" /><span className={s.msgTitle}>{C.visitMissing}</span></div>
-              </div>
+              <NotLoaded text={C.visitMissing} onRetry={again} />
             )}
           </div>
         </div>
@@ -488,6 +488,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
                   </SummaryCard>
                 )
               })}
+              {stopFailed && <NotLoaded text={C.stopNotLoaded} onRetry={stopAgain} />}
               {/* in addition: another checklist at this object */}
               {canAnother && (
                 <ListCard>
@@ -498,7 +499,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
               )}
               {/* this object's plans first, the next stop last – where you go after this page
                   (owner pick, 25.11.2026) */}
-              <PlansCard rows={plans} onOpen={reader.open} />
+              <PlansCard {...plans} onOpen={reader.open} />
               {next === 'done' && <p className={s.secNote}>{C.listDone}</p>}
               {next && next !== 'done' && (
                 <>
@@ -521,7 +522,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
           )}
 
           <DetailsCard doc={doc} readOnly={readView} onEdit={(fn) => { void edit(fn) }} />
-          {!showStop && <PlansCard rows={plans} onOpen={reader.open} />}
+          {!showStop && <PlansCard {...plans} onOpen={reader.open} />}
           {!showStop && (
             <>
               <ChecklistSection doc={doc} readOnly={readView} pending={pending} uploaded={uploaded}
@@ -606,8 +607,8 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         <ChecklistSheet templates={templates} current={doc.checklist}
           onPick={(t) => { void changeChecklist(t) }} onClose={() => setChecklistSheet(false)} />
       )}
-      {reader.index != null && plans.length > 0 && (
-        <PlanReader rows={plans} index={reader.index} objectName={title} onShow={reader.show} onClose={reader.close} />
+      {reader.index != null && plans.rows.length > 0 && (
+        <PlanReader rows={plans.rows} index={reader.index} objectName={title} onShow={reader.show} onClose={reader.close} />
       )}
     </>
   )

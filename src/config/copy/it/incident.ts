@@ -184,6 +184,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     groupLastClosed: 'Chiuso per ultimo',
   },
   abschluss: {
+    closing: 'Chiusura dell’intervento …',
     leftEarly: 'fino alle {t}',
     steps: {
       zeiten: 'Fine intervento',
@@ -257,6 +258,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     title: 'Allinea l’effettivo con {provider}',
     unknownError: 'Errore sconosciuto',
     syncFailed: 'Allineamento del personale non riuscito – riprovare',
+    stillRunning: 'La sincronizzazione è ancora in corso – ricaricare l’elenco tra poco',
     countNew: 'nuovi',
     countUpdated: 'aggiornati',
     countUnchanged: 'invariati',
@@ -286,6 +288,8 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     showMap: 'Mostra carta',
   },
   replay: {
+    stateFailed: 'Questo stato non si è potuto caricare.',
+    vehiclesFailed: 'Veicoli non caricati.',
     region: 'Riproduzione diario',
     banner: 'DIARIO · RIPRODUZIONE',
     subtitle: 'Vista in sola lettura del passato',

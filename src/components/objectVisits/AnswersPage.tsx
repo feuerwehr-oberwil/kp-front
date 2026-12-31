@@ -6,13 +6,13 @@
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { LoadingStatus } from '../ShellLoader'
-import { Icon } from '../../lib/icons'
+import { useAttempt } from '../../lib/useAttempt'
 import { getVisit } from '../../objectVisits/api'
 import { checklistItems, stripServer } from '../../objectVisits/doc'
 import { pendingUploads } from '../../objectVisits/outbox'
 import type { VisitDoc } from '../../objectVisits/types'
 import type { OvFrom } from '../../objectVisits/route'
-import { Head } from './common'
+import { Head, NotLoaded } from './common'
 import { fmtDate, visitTitle } from './ovFormat'
 import { fmtWhen } from '../../lib/format'
 import { PhotoSheet } from './Sheets'
@@ -28,14 +28,15 @@ export function AnswersPage({ id, from }: { id: string; from?: OvFrom }) {
   const local = ov.locals.find((l) => l.doc.id === id) ?? null
   const [remote, setRemote] = useState<VisitDoc | null>(null)
   const [failed, setFailed] = useState(false)
+  const { attempt, again } = useAttempt(failed)
   const [photoId, setPhotoId] = useState<string | null>(null)
   const hasLocal = !!local
   useEffect(() => {
     if (hasLocal) return
     let alive = true
-    void getVisit(id).then((v) => { if (alive) setRemote(stripServer(v)) }).catch(() => { if (alive) setFailed(true) })
+    void getVisit(id).then((v) => { if (alive) { setFailed(false); setRemote(stripServer(v)) } }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [id, hasLocal])
+  }, [id, hasLocal, attempt])
 
   const doc = local?.doc ?? remote
   const back = () => ov.go({ kind: 'visit', id, ...(from ? { from } : {}) })
@@ -47,9 +48,7 @@ export function AnswersPage({ id, from }: { id: string; from?: OvFrom }) {
         <div className={s.body}><div className={s.col}>
           {failed
             ? (
-              <div className={`form-warn form-warn-amber ${s.msg}`} role="status">
-                <div className={s.msgHead}><Icon id="warn" /><span className={s.msgTitle}>{C.visitMissing}</span></div>
-              </div>
+              <NotLoaded text={C.visitMissing} onRetry={again} />
             )
             : <div className={s.loadingLine}><LoadingStatus>{C.visitLoading}</LoadingStatus></div>}
         </div></div>

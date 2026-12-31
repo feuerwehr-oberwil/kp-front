@@ -1,6 +1,7 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { caretToEnd } from '../lib/ui'
+import { caretToEnd, toast } from '../lib/ui'
+import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import { Icon } from '../lib/icons'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
@@ -8,7 +9,7 @@ import { type DeploymentModule } from '../lib/deploymentConfig'
 import { moduleCatalogue, sortPlanModules } from '../lib/planOrder'
 import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
 import { planSourceLabel, usePlanSources } from './ModulesViewer'
-import { fmtDate, SettingRow, SettingsNote, SettingsSheet } from './ui'
+import { fmtDate, RetryButton, SettingRow, SettingsNote, SettingsSheet } from './ui'
 import {
   InsecureContextError,
   normaliseObjectKey,
@@ -145,6 +146,13 @@ const AUTOSAVE_DELAY_MS = 700
 
 /** The form's fields as strings, as the server's answer spells them — the baseline the autosave
  *  compares against, so a form nobody changed writes nothing. */
+/** where a refused save keeps its fields until the next one is stored */
+const draftKey = (id: string) => `admin-object:${id}`
+
+/** …and a refused creation, which has no object of its own yet */
+const NEW_OBJECT = 'admin-object:new'
+interface NewObject { key: string; fields: ReturnType<typeof fieldsOf> }
+
 function fieldsOf(obj: ObjectWithPlans | null) {
   return {
     name: obj?.name ?? '',
@@ -185,9 +193,10 @@ export function ObjectEditor({ object, onChanged, plans }: {
   // `saved` is the object as the server has it: the prop when editing, and what the first
   // save returned when creating. Plans hang off it, so it also gates the second half.
   const [saved, setSaved] = useState<ObjectWithPlans | null>(object)
-  const [key, setKey] = useState('')
+  const [refused] = useState(() => (object ? null : readDraft<NewObject | null>(NEW_OBJECT, null)))
+  const [key, setKey] = useState(refused?.key ?? '')
   const [derivedId, setDerivedId] = useState<{ key: string; id: string } | null>(null)
-  const [fields, setFields] = useState(() => fieldsOf(object))
+  const [fields, setFields] = useState(() => object ? readDraft(draftKey(object.id), fieldsOf(object)) : refused?.fields ?? fieldsOf(object))
   const [save, setSave] = useState<Save>({ kind: 'idle' })
   const [keyError, setKeyError] = useState<string | null>(null)
   const [flash, setFlash] = useState(false)
@@ -260,14 +269,25 @@ export function ObjectEditor({ object, onChanged, plans }: {
       // was in flight — that is a typed character the autosave would silently eat. The fresh
       // `saved` makes the form dirty again, and the effect below writes the rest.
       if (fieldsRef.current === sent) setFields(fieldsOf(merged))
+      // …typed while it was on its way: the open page saves it next, a page left meanwhile keeps it
+      if (left.current && fieldsRef.current !== sent) keepDraft(draftKey(objectId), fieldsRef.current)
+      else clearDraft(draftKey(objectId))
+      if (!saved) clearDraft(NEW_OBJECT)
       setSave({ kind: 'idle' })
       setFlash(true)
       onChanged(merged)
     } catch (e) {
-      setSave({ kind: 'error', detail: apiErrorText(e, C.saveFailed) })
+      const detail = apiErrorText(e, C.saveFailed)
+      if (!saved) keepDraft<NewObject>(NEW_OBJECT, { key, fields: fieldsRef.current })
+      else if (objectId) keepDraft(draftKey(objectId), fieldsRef.current)
+      // the page is left: its error line is gone, and the next visit finds the text
+      if (left.current) toast(`${name.trim()}: ${detail}`, { icon: 'warn', tone: 'fail' })
+      setSave({ kind: 'error', detail })
     }
   }
+  const left = useRef(false)
 
+  useEffect(() => { left.current = false; return () => { left.current = true } }, [])
   useEffect(() => {
     fieldsRef.current = fields
     submitRef.current = submit
@@ -427,7 +447,13 @@ export function ObjectEditor({ object, onChanged, plans }: {
         <SettingRow label={C.measuresSourceLabel} hint={C.measuresSourceHint}>
           <input className="adm-input" value={measuresSource} onChange={(e) => set('measuresSource', e.target.value)} onBlur={commit} />
         </SettingRow>
-        {save.kind === 'error' && <SettingsNote><span className="adm-state adm-state-err">{save.detail}</span></SettingsNote>}
+        {save.kind === 'error' && (
+          <SettingsNote>
+            <span className="adm-state adm-state-err">{save.detail}</span>
+            {/* a new object has its own «Erstellen»; an existing one saves without a button */}
+            {saved && <RetryButton onRetry={submit} />}
+          </SettingsNote>
+        )}
         {/* The one sentence the create form owes: why there are no PDF slots yet. */}
         {!saved && <SettingsNote>{C.plansHintNew}</SettingsNote>}
         {/* An existing object says only whether it is written — the write itself is automatic.
@@ -477,20 +503,21 @@ export function ObjectEditor({ object, onChanged, plans }: {
  */
 export function usePlanUpload(objectId: string, onStored: (ds: ReferenceDataset) => void) {
   const C = appConfig.copy.admin.objects
-  const [busySlot, setBusySlot] = useState<string | null>(null)
+  /** several at once: each row waits for its own */
+  const [busySlots, setBusySlots] = useState<ReadonlySet<string>>(new Set())
   const [err, setErr] = useState<{ slot: string; detail: string } | null>(null)
   const upload = async (slotId: string, file: File) => {
-    setBusySlot(slotId)
+    setBusySlots((s) => new Set(s).add(slotId))
     setErr(null)
     try {
       onStored(await uploadPlan(objectId, slotId, file))
     } catch (e) {
       setErr({ slot: slotId, detail: apiErrorText(e, C.uploadFailed) })
     } finally {
-      setBusySlot(null)
+      setBusySlots((s) => new Set([...s].filter((id) => id !== slotId)))
     }
   }
-  return { busySlot, err, upload }
+  return { busySlots, err, upload }
 }
 
 /** The per-module upload list. Its own component so a plan upload re-renders only this half. */
@@ -498,7 +525,7 @@ function PlanSlots({ object, onStored }: { object: ObjectWithPlans; onStored: (d
   const C = appConfig.copy.admin.objects
   const modules = useMemo(() => liveModules(), [])
   const slots = useMemo(() => planSlots(modules, object.plans), [modules, object.plans])
-  const { busySlot, err, upload } = usePlanUpload(object.id, onStored)
+  const { busySlots, err, upload } = usePlanUpload(object.id, onStored)
 
   return (
     <>
@@ -535,7 +562,7 @@ function PlanSlots({ object, onStored }: { object: ObjectWithPlans; onStored: (d
             </div>
             <PdfButton
               label={s.plan ? C.replacePdf : C.choosePdf}
-              busy={busySlot === s.id}
+              busy={busySlots.has(s.id)}
               busyLabel={C.uploading}
               onPick={(f) => void upload(s.id, f)}
             />

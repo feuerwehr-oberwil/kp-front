@@ -24,8 +24,7 @@ import { isPresent } from '../lib/attendanceIntervals'
 import { addPartnerOrg } from '../lib/partnerOrgs'
 import { Overlays, toast, undoToast } from '../lib/ui'
 import { Overlay } from '../lib/overlays'
-import { prepareUploadImage } from '../lib/imagePrep'
-import { capturePrintTransport, enqueuePrint, fetchPrintStatus, type PrintRelayStatus } from '../lib/printRelay'
+import { capturePrintTransport, enqueuePrint, fetchPrintStatus, PrintUnclear, type PrintRelayStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import type { AttendanceEntry, MittelEntry } from '../types'
 import type { PartnerContact, ReportMeta } from '../lib/workspace'
@@ -40,12 +39,15 @@ import {
   isBeyondPoster, isNetworkFailure, nextGuestId, onServerTime, saveAction, unsentLines, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import { isRefusedStatus } from '../lib/api'
+import { useAttempt } from '../lib/useAttempt'
 import { withTimeout } from '../lib/withTimeout'
 import {
   clearDraft, keptDrafts, loadDraft, loadLost, makeDebouncedFlush, noteTitle, saveDraft, saveLost, serverSkewMinutes, titleOf,
   type DebouncedFlush, type LostEntry,
 } from '../lib/captureDraft'
 import { afterOwnSave, failedIncidents, loadFailed, saveFailed, stillOpen, type FailedSave } from '../lib/captureFailed'
+import { rebasedPatch } from '../lib/captureRetry'
+import { serialQueue } from '../lib/serialQueue'
 import { newId } from '../lib/ids'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -58,6 +60,7 @@ import { GoneNotice, LostEntries } from './GoneNotice'
 import { captureOpenDays, draftLine } from './goneEntries'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
+import { lostPhotoLine, useWaitingPhotos } from '../lib/useWaitingPhotos'
 
 const tokenFromPath = (): string | null => {
   const m = /^\/e\/([A-Za-z0-9_-]{8,})\/?$/.exec(window.location.pathname)
@@ -150,7 +153,6 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
   // and printed empty (22.12.2026).
   const [textFailed, setTextFailed] = useState<FailedSave['reason'] | null>(null)
-  const saveError = failed?.reason ?? textFailed
   const [page, setPage] = useState<Page>('personen')
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
@@ -271,40 +273,18 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   /** Beilagen already on this incident (the poster sees them because `attachments` is one of
    *  the capture keys — the same list the KP tablet shows). */
   const attachments = (ws?.attachments as { id: string; url: string; caption?: string }[] | undefined) ?? []
-  const [uploading, setUploading] = useState(false)
-  /**
-   * Add one Beilage: re-encode (a phone hands over a 4–12 MB HEIC the server will not take),
-   * upload the bytes, then record the row on the workspace. The row is written only after the
-   * upload succeeded — a Beilage that exists but has no file behind it would print as a gap.
-   * Doesn't touch `uploading` itself — the caller (addBeilagen, below) owns that busy state so
-   * a multi-file pick holds ONE flag across the whole batch instead of flickering it per file.
-   */
-  const addBeilage = async (file: File) => {
-    try {
-      const blob = await prepareUploadImage(file)
-      const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
-      await run({ kind: 'addAttachment', id: up.id, url: up.url })
-    } catch (e) {
-      if (noteGone(e)) addLost([fillTemplate(C.lostPhoto, { file: file.name || C.beilagenHead })])
-      else toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
-    }
-  }
-
-  /**
-   * Upload every file from one picker pick, one at a time — this runs on a phone on a bad
-   * connection, so N parallel uploads is the wrong trade. `uploading` is set once for the whole
-   * batch (not per file) so the control stays disabled until the last photo has landed. A file
-   * that fails is toasted by addBeilage above and the loop moves on — one bad photo doesn't cost
-   * the operator the rest of the pick.
-   */
+  /** Photos stay on the phone until their Beilage is saved (lib/useWaitingPhotos). The row is written only
+   *  after the upload – a Beilage without a file behind it would print as a gap. */
+  const photos = useWaitingPhotos({
+    token, incidentId: incident.id,
+    // not a tap to repeat: the photo's own receipt asks again
+    link: ({ id, url }) => lane(async () => took(await saveAction(token, incident.id, { kind: 'addAttachment', id, url, arrived: true }))),
+    onGone: (e, files) => { if (noteGone(e)) addLost(files.map(lostPhotoLine)) },
+  })
+  const uploading = photos.sending
+  const saveError = failed?.reason ?? textFailed ?? (uploading ? null : photos.failed)
   const addBeilagen = async (files: File[]) => {
-    if (uploading || files.length === 0) return
-    setUploading(true)
-    try {
-      for (const file of files) await addBeilage(file)
-    } finally {
-      setUploading(false)
-    }
+    if (!uploading && files.length && !await photos.add(files)) toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
   }
 
   /** «Entfällt» and a value are two answers to the same question — resolve the contradiction on
@@ -319,7 +299,15 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   }
   /** the record as last read – several retries run within one render */
   const latest = useRef(ws)
-  const took = (workspace: Workspace) => { latest.current = workspace; setWs(workspace) }
+  const latestRev = useRef(0)
+  /** Typed texts and material counts do not wait for a tap's save, so an older answer can come last:
+   *  it does not replace the newer record. */
+  const took = ({ workspace, rev }: { workspace: Workspace; rev: number }) => {
+    if (rev < latestRev.current) return
+    latestRev.current = rev
+    latest.current = workspace
+    setWs(workspace)
+  }
 
   /** the form has been left – a save still running (a text field, an «Rückgängig» tapped on the list
    *  or in the next Einsatz) writes to its own Einsatz, but its banner is gone */
@@ -333,7 +321,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     return reason
   }
   /** Keep a failed tap for «Erneut versuchen». A newer tap on the same thing replaces an older one. */
-  const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
+  const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave, on = ws) => {
     const cause = error instanceof UnconfirmedSave ? error.cause : error
     const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
     const reason = failureReason(cause)
@@ -342,22 +330,31 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       return
     }
     const at = pending?.at ?? serverNowIso()
-    keep((old) => [...stillOpen(old, ws, action, at), { id: newId('tap'), action, reason, seen: ws, at, pending }])
+    keep((old) => [...stillOpen(old, on, action, at), { id: newId('tap'), action, reason, seen: on, at, pending }])
   }
   /** `action` is on the server: it answers what it answers, and every other failed tap stays. */
-  const acknowledge = (action: CaptureAction, undo?: AttendanceUndo, retry?: FailedSave) => {
+  const acknowledge = (action: CaptureAction, undo?: AttendanceUndo, retry?: FailedSave, on = ws) => {
     if (!kept.current.length) return
     const at = serverNowIso()
-    keep((old) => (retry ? old.filter((f) => f.id !== retry.id) : stillOpen(old, ws, action, at)).map((f) => afterOwnSave(f, action, retry ? retry.seen : ws, at, undo)))
+    keep((old) => (retry ? old.filter((f) => f.id !== retry.id) : stillOpen(old, on, action, at)).map((f) => afterOwnSave(f, action, retry ? retry.seen : on, at, undo)))
   }
 
-  const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
-    if (busy) return null
+  /** One save after the other, in the order they were made: one made while another runs waits for it. */
+  const [lane] = useState(serialQueue)
+  const run = (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
+    const seen = latest.current // what `action` was made on: the saves before it move the record on
+    return lane(() => save(action, seen, retry))
+  }
+  const save = async (made: CaptureAction, seen: Workspace | null, retry?: FailedSave): Promise<Workspace | null> => {
     setBusy(true)
+    const on = latest.current
+    const action = made.kind === 'setMeta' && !retry && on !== seen
+      ? { ...made, patch: rebasedPatch((seen?.reportMeta as ReportMeta | undefined) ?? {}, made.patch, (on?.reportMeta as ReportMeta | undefined) ?? {}) } : made
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace, stale, skipped, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending, retry)
-      took(workspace)
+      const answer = await saveAction(token, incident.id, send, retry?.pending, retry)
+      const { workspace, stale, skipped, undo: inverse } = answer
+      took(answer)
       if (stale) {
         if (retry) keep((old) => old.filter((f) => f.id !== retry.id))
         if (action.kind === 'restoreAttendance') setUndo(null)
@@ -370,14 +367,14 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
         keep((old) => old.filter((f) => f.id !== retry?.id))
         return workspace
       }
-      acknowledge(send, inverse, retry)
+      acknowledge(send, inverse, retry, on)
       if (action.kind === 'restoreAttendance') setUndo(null)
       else if (inverse) setUndo(inverse)
       return workspace
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
       if (e instanceof UnconfirmedSave && !retry?.pending) setUndo(null)
-      if (!noteGone(e, retry ? undefined : action)) rememberFailure(action, e, retry)
+      if (!noteGone(e, retry ? undefined : action)) rememberFailure(action, e, retry, on)
       return null
     } finally { setBusy(false) }
   }
@@ -390,6 +387,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       if (kept.current.find((k) => k.id === id)?.reason === 'offline') return
     }
     if (textFailed) await sendTyped()
+    if (photos.failed) await photos.send()
   }
 
   // memoized because the roster filter below depends on it: the `?? {}` fallback mints a fresh
@@ -463,8 +461,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const action = { kind: 'setMeta' as const, patch: await normalizedMetaPatch(patch) }
-      const { workspace } = await saveAction(token, incident.id, action)
-      took(workspace)
+      took(await saveAction(token, incident.id, action))
       acknowledge(action)
       return true
     } catch (e) {
@@ -615,8 +612,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     const base = { kind: 'setMittel' as const, ...probe }
     const prev = currentLineFor(mittel, { ...probe })?.menge ?? 0
     try {
-      const { workspace } = await saveAction(token, incident.id, { ...base, menge })
-      took(workspace)
+      took(await saveAction(token, incident.id, { ...base, menge }))
       acknowledge({ ...base, menge })
       setMatPending((p) => {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
@@ -670,7 +666,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
     // walking it backwards (lib/report), and the API lists oldest first (Sol review, K8)
-    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { /* PDF without Verlauf beats no PDF */ }
+    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { toast(C.reportNoJournal, { icon: 'warn', tone: 'warn' }) } // a PDF without Verlauf beats no PDF
     return {
       incident,
       draft: {
@@ -707,12 +703,13 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   const AB = appConfig.copy.abschluss
   const [printStatus, setPrintStatus] = useState<PrintRelayStatus | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const { attempt } = useAttempt(!printStatus)
   // re-asked per opened Einsatz so the dot is fresh; the button only exists on that screen
   useEffect(() => {
     let alive = true
     void fetchPrintStatus(capturePrintTransport(token)).then((s) => { if (alive) setPrintStatus(s) })
     return () => { alive = false }
-  }, [token])
+  }, [token, attempt])
   // The modal in front of PDF + Ausdrucken. It used to ask «Wer erfasst?» and that question is
   // gone (2026-08-15) — it was put to whoever happened to be holding the phone, and the answer
   // printed on the rapport as a fact. What is worth saying at this moment is where the real
@@ -743,12 +740,11 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       const { readyDirectReportPayload } = await import('../lib/reportPdfDirect')
       const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
-      // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
-      const { jobId } = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
+      const { jobId } = await enqueuePrint(t, incident.id, payload) // bounded by itself (lib/printRelay)
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
-    } catch { toast(R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
+    } catch (e) { toast(e instanceof PrintUnclear ? R.unclear : R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
   }
 
   // Zeiten grid (Gruppen/Fahrzeuge) — same rows as the EL's Rapport form, prefilled by
@@ -916,7 +912,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
                 busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
                 commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
               <BeilagenSection open={open === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
-                busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
+                busy={busy} attachments={attachments} uploading={uploading} waiting={photos.waiting} unkept={photos.unkept} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
             </section>
           )}
           {active === 'abschluss' && (

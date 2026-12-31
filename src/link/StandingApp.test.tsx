@@ -131,3 +131,13 @@ describe('a terminal nobody operates', () => {
     expect(requestLock).not.toHaveBeenCalled()
   })
 })
+
+it('the chosen Einsatz shows that it is opening', async () => {
+  const cand = (id: string, title: string) => ({ id, title, address: null, started_at: null, is_exercise: false })
+  vi.mocked(exchangeTerminalSession).mockResolvedValueOnce({ ok: true, resolution: { status: 'choose', candidates: [cand('a', 'Zimmerbrand'), cand('b', 'Ölspur')] } } as never)
+    .mockReturnValueOnce(new Promise(() => {}))
+  render(<StandingApp token={null} />)
+  const row = await screen.findByRole('button', { name: /Ölspur/ })
+  fireEvent.click(row)
+  expect(row.getAttribute('aria-busy')).toBe('true')
+})

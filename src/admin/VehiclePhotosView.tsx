@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react'
+import { ShellLoader } from '../components/ShellLoader'
 import { Chip } from '../components/Chip'
 import { BackRow, ListGroup, ListRow } from '../components/ListRow'
 import { SearchField } from '../components/SearchField'
@@ -9,13 +10,15 @@ import { prepareUploadImage } from '../lib/imagePrep'
 import { newId } from '../lib/ids'
 import { closeUp, fetchInventory, photoUrl, type Frame, type InventoryPlace, type InventorySide, type Spot, type VehicleInventory } from '../lib/inventory'
 import { Sheet } from '../lib/overlays'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
+import { toast } from '../lib/ui'
 import { useInventoryEditor } from '../lib/useInventoryEditor'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
 import { getPath, useConfig } from './ConfigContext'
 import { mergeImport, vehicleOfSheet, type ImportChange, type ParsedVehicle } from './inventoryImport'
 import { deleteInventory, parseInventoryFile, saveInventory, saveVehiclePhoto } from './stationDataApi'
-import { ActionMenu, Card, EmptyState } from './ui'
+import { ActionMenu, Card, EmptyState, NotLoaded } from './ui'
 import './vehiclePhotos.css'
 
 // Verwaltung › Fahrzeuge & Material › Fahrzeugfotos (owner picks 22.12.2026): what the search
@@ -29,14 +32,19 @@ import './vehiclePhotos.css'
  *  compartment is enlarged to tap its tools */
 const PHOTO_EDGE = 2560
 
-const DOORS = { read: fetchInventory, store: saveInventory, erase: deleteInventory }
+const DOORS = {
+  read: fetchInventory, store: saveInventory, erase: deleteInventory,
+  onLeftUnsaved: (e: unknown) => toast(apiErrorText(e, appConfig.copy.admin.vehiclePhotos.saveFailed), { icon: 'warn', tone: 'fail' }),
+}
 
 export function VehiclePhotosView() {
   const C = appConfig.copy.admin.vehiclePhotos
   const { draft } = useConfig()
   const fleet = (getPath(draft, ['fleet', 'vehicles']) ?? []) as { id: string; label: string }[]
-  const { load, lists, save, change, take, send, undo, canUndo, remove } = useInventoryEditor(DOORS)
+  const { load, reload, lists, save, change, take, send, undo, canUndo, remove } = useInventoryEditor(DOORS)
   const [vehicleId, setVehicleId] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
+  useLeaveGuard(photoBusy || save !== 'saved')
   const [parsed, setParsed] = useState<ParsedVehicle[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const excelRef = useRef<HTMLInputElement>(null)
@@ -64,16 +72,16 @@ export function VehiclePhotosView() {
           </p>
         )}
         {load === 'loading' && <EmptyState loading message={C.loading} />}
-        {load === 'error' && <EmptyState tone="err" message={C.loadError} />}
+        {load === 'error' && <NotLoaded failed message={C.loadError} onRetry={reload} />}
         {load === 'ok' && !vehicle && <EmptyState message={C.none} hint={C.noneHint} />}
         {load === 'ok' && vehicle && (
           <>
             <div className="adm-vp-vehicles" role="group" aria-label={C.vehicles}>
               {lists.map((v) => <Chip key={v.id} selected={v.id === vehicle.id} onClick={() => setVehicleId(v.id)}>{v.label}</Chip>)}
-              <span className="adm-vp-save" role="status">{save === 'saving' ? C.saving : save === 'saved' ? C.saved : ''}</span>
+              <span className="adm-vp-save" role="status">{photoBusy || save === 'saving' ? C.saving : save === 'saved' ? C.saved : ''}</span>
             </div>
             {/* what is picked is a position in the list: an import (or its undo) that changes the list starts afresh */}
-            <VehicleEditor key={contents(vehicle)} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onRemove={() => remove(vehicle.id)} />
+            <VehicleEditor key={contents(vehicle)} vehicle={vehicle} photoBusy={photoBusy} setPhotoBusy={setPhotoBusy} onChange={(to) => change(vehicle.id, to)} onRemove={() => remove(vehicle.id)} />
           </>
         )}
       </Card>
@@ -85,14 +93,21 @@ export function VehiclePhotosView() {
   )
 }
 
+interface PhotoSend { file: File; label: string; instead?: string; /** kept for the next try: it may have arrived */ id: string }
+/** A photo per vehicle whose upload failed: it stays here when the page is left, for «Erneut versuchen». */
+const unsentPhotos = new Map<string, PhotoSend>()
+
 /** Which compartments and tools a vehicle has, in their order. */
 const contents = (v: VehicleInventory) => JSON.stringify([v.id, v.places.map((p) => [p.label, p.items.map((i) => i.label)])])
 /** A compartment as the Excel gives it, without frame and points. */
 const bare = (p: InventoryPlace): InventoryPlace => ({ label: p.label, items: p.items.map((i) => ({ label: i.label, qty: i.qty })) })
 
 /** One vehicle: its photos, the photo at work with its frames, the compartments beside it. */
-function VehicleEditor({ vehicle, onChange, onRemove }: {
+function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }: {
   vehicle: VehicleInventory
+  /** a photo is on its way to the server; one at a time */
+  photoBusy: boolean
+  setPhotoBusy: (busy: boolean) => void
   onChange: (to: (v: VehicleInventory) => VehicleInventory) => void
   onRemove: () => void
 }) {
@@ -105,7 +120,7 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
   /** a new photo whose side is still to be named */
   const [photo, setPhoto] = useState<File | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => (unsentPhotos.has(vehicle.id) ? C.photoFailed : null))
   const fileRef = useRef<HTMLInputElement>(null)
   /** the photo the next one replaces */
   const replaces = useRef<string | null>(null)
@@ -128,21 +143,26 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
   /** Store a photo under an id of its own. The one it replaces stays stored until the vehicle goes,
    *  for «Rückgängig» and for a device that still holds the older list. Frames and points stay: a new
    *  picture of the same side usually shows them in place. */
-  const storePhoto = async (file: File, label: string, instead?: string) => {
-    setPhoto(null); setError(null)
+  const storePhoto = async (send: PhotoSend) => {
+    const { file, label, instead, id } = send
+    setPhoto(null); setError(null); setPhotoBusy(true)
+    unsentPhotos.set(vehicle.id, send)
     try {
       const small = await prepareUploadImage(file, PHOTO_EDGE)
       const { width: w, height: h } = await createImageBitmap(small)
-      const next = { id: newId('p'), label, w, h }
+      const next = { id, label, w, h }
       await saveVehiclePhoto(vehicle.id, next.id, small)
+      unsentPhotos.delete(vehicle.id)
       onChange((v) => (instead
         ? { ...v, sides: v.sides.map((s) => (s.id === instead ? next : s)), places: v.places.map((p) => (p.side === instead ? { ...p, side: next.id } : p)) }
         : { ...v, sides: [...v.sides, next] }))
       setSideId(next.id)
-    } catch (e) { setError(apiErrorText(e, C.photoFailed)) }
+    } catch (e) { setError(apiErrorText(e, C.photoFailed)) } finally { setPhotoBusy(false) }
   }
   /** Take a photo out of the list, with the frames and points on it. */
   const removeSide = (id: string) => onChange((v) => ({ ...v, sides: v.sides.filter((s) => s.id !== id), places: v.places.map((p) => (p.side === id ? bare(p) : p)) }))
+
+  const unsent = unsentPhotos.get(vehicle.id)
 
   const row = (p: InventoryPlace, k: number) => (
     <ListRow key={k} on={k === placeAt} title={p.label || C.noPlace} sub={C.entries(p.items.length)}
@@ -154,7 +174,11 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
 
   return (
     <>
-      {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
+      {error && (
+        <p className="adm-state adm-state-err" role="alert">
+          {error} {unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent)}>{appConfig.copy.admin.common.retry}</button>}
+        </p>
+      )}
       <div className="adm-vp-sides">
         {vehicle.sides.map((s) => (
           <div key={s.id} className={cx('adm-vp-side', s.id === side?.id && 'on')}>
@@ -167,12 +191,12 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
             ]} />
           </div>
         ))}
-        <button type="button" className="adm-vp-add" onClick={() => pickPhoto(null)}><Icon id="plus" />{C.addPhoto}</button>
+        <button type="button" className="adm-vp-add" disabled={photoBusy} aria-busy={photoBusy || undefined} onClick={() => pickPhoto(null)}>{photoBusy ? <ShellLoader /> : <Icon id="plus" />}{photoBusy ? C.saving : C.addPhoto}</button>
         <input ref={fileRef} type="file" accept="image/*" className="file-picker" tabIndex={-1} aria-hidden
           onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = ''
             const old = vehicle.sides.find((s) => s.id === replaces.current)
-            if (f && old) void storePhoto(f, old.label, old.id)
+            if (f && old) void storePhoto({ file: f, label: old.label, instead: old.id, id: newId('p') })
             else if (f) setPhoto(f)
           }} />
       </div>
@@ -212,7 +236,7 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
       <div className="adm-vp-foot">
         <ActionMenu ariaLabel={C.vehicleMenu} actions={[{ label: C.removeVehicle, onClick: () => setRemoving(true), danger: true }]} />
       </div>
-      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto(photo, label)} />}
+      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto({ file: photo, label, id: newId('p') })} />}
       {removing && <RemoveSheet name={vehicle.label} onClose={() => setRemoving(false)} onRemove={onRemove} />}
     </>
   )

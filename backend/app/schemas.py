@@ -1535,8 +1535,10 @@ class CapturePersonOut(BaseModel):
 
 class PersonnelCreate(BaseModel):
     """Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
-    name is enough."""
+    name is enough. ``id``: chosen by the client, so that a request sent again after a lost
+    answer finds the person it made."""
 
+    id: uuid.UUID | None = None
     display_name: str = Field(min_length=1)
     divera_id: int | None = None
     rank: str | None = None

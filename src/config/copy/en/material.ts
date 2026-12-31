@@ -90,6 +90,7 @@ export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'chec
     stockOver: '{n} more than stocked',
   },
   checklists: {
+    stationMissing: 'The station’s checklists are not fully loaded',
     railLabel: 'Checklists',
     showList: 'Show list',
     groupTasks: 'Tasks',

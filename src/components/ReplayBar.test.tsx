@@ -19,6 +19,7 @@ vi.mock('../lib/replay', async (importOriginal) => ({
   vehiclesAt,
 }))
 
+import { appConfig } from '../config/appConfig'
 import { ReplayBar } from './ReplayBar'
 import { GeorefDock } from './GeorefMode'
 import { resetLayers } from '../lib/overlays/layer'
@@ -63,6 +64,23 @@ describe('ReplayBar', () => {
     const exit = screen.getByRole('button', { name: /Zurück zu Live/ })
     fireEvent.click(exit)
     expect(p.onExit).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again for what it could not read, and leaves the playhead where it is', async () => {
+    const retry = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
+    // each read is a bundle of its own
+    loadReplay.mockImplementation(async () => ({ ...bundle }))
+    loadReplay.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ ...bundle, samplesFailed: true })
+    setup()
+    expect(await screen.findByText(appConfig.copy.replay.loadFailed)).toBeTruthy()
+    retry()
+    expect(await screen.findByText(appConfig.copy.replay.vehiclesFailed)).toBeTruthy()
+    stateAt.mockRejectedValueOnce(new Error('down'))
+    retry()
+    expect(await screen.findByText(appConfig.copy.replay.stateFailed)).toBeTruthy()
+    retry()
+    await waitFor(() => expect(screen.queryByText(appConfig.copy.replay.stateFailed)).toBeNull())
+    expect(loadReplay).toHaveBeenCalledTimes(4)
   })
 
   // UX pattern sweep 29.11.2026 (modes.8): Esc leaves the Wiedergabe like its «Zurück zu Live» –

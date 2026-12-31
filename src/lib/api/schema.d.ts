@@ -5420,6 +5420,8 @@ export interface components {
         Body_capture_report_print_api_capture_incidents__incident_id__report_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /** Body_capture_upload_media_api_capture_incidents__incident_id__media_post */
         Body_capture_upload_media_api_capture_incidents__incident_id__media_post: {
@@ -5428,6 +5430,8 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Upload Id */
+            upload_id?: string | null;
         };
         /** Body_handover_pdf_api_incidents__incident_id__handover_pdf_post */
         Body_handover_pdf_api_incidents__incident_id__handover_pdf_post: {
@@ -5504,6 +5508,8 @@ export interface components {
         Body_report_print_api_incidents__incident_id__report_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /** Body_report_print_prewarm_api_incidents__incident_id__report_print_prewarm_post */
         Body_report_print_prewarm_api_incidents__incident_id__report_print_prewarm_post: {
@@ -5561,6 +5567,8 @@ export interface components {
         Body_zeitplan_print_api_incidents__incident_id__zeitplan_print_post: {
             /** Payload */
             payload: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /**
          * BootTiming
@@ -8820,9 +8828,12 @@ export interface components {
         /**
          * PersonnelCreate
          * @description Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
-         *     name is enough.
+         *     name is enough. ``id``: chosen by the client, so that a request sent again after a lost
+         *     answer finds the person it made.
          */
         PersonnelCreate: {
+            /** Id */
+            id?: string | null;
             /** Display Name */
             display_name: string;
             /** Divera Id */

@@ -18353,6 +18353,18 @@
           "payload": {
             "type": "string",
             "title": "Payload"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           }
         },
         "type": "object",
@@ -18368,6 +18380,19 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "upload_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Id"
           }
         },
         "type": "object",
@@ -18551,6 +18576,18 @@
           "payload": {
             "type": "string",
             "title": "Payload"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           }
         },
         "type": "object",
@@ -18700,6 +18737,18 @@
           "payload": {
             "type": "string",
             "title": "Payload"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           }
         },
         "type": "object",
@@ -27375,6 +27424,18 @@
       },
       "PersonnelCreate": {
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "display_name": {
             "type": "string",
             "minLength": 1,
@@ -27408,7 +27469,7 @@
           "display_name"
         ],
         "title": "PersonnelCreate",
-        "description": "Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare\nname is enough."
+        "description": "Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare\nname is enough. ``id``: chosen by the client, so that a request sent again after a lost\nanswer finds the person it made."
       },
       "PersonnelExternalIdentityOut": {
         "properties": {

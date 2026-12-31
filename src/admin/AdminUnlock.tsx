@@ -1,13 +1,14 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { useState } from 'react'
+import { Sheet } from '../lib/overlays'
 import { appConfig } from './adminAppConfig'
 import { adminLogin } from './adminAuth'
 import { apiErrorText } from './apiErrors'
 
-// Admin-secret unlock gate. Shown after a user is logged in (for audit identity) but before
-// the admin shell, whenever this browser holds no valid admin session. Admin authority is the
-// deployment ADMIN_SECRET — separate from the incident editor role.
-export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
+// The admin secret and its button: in the gate below, and over the page whose session ran out
+// (ConfigContext). Admin authority is the deployment ADMIN_SECRET – separate from the incident
+// editor role.
+function useUnlock(onUnlocked: () => void) {
   const c = appConfig.copy.admin.unlock
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -28,10 +29,8 @@ export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
     }
   }
 
-  return (
-    <div className="adm-denied">
-      <form className="adm-denied-card" onSubmit={submit}>
-        <h1 className="adm-denied-title">{c.title}</h1>
+  const fields = (
+    <>
         <p className="adm-denied-tx">{c.body}</p>
         <div className="adm-field adm-denied-field">
           <label className="adm-field-label" htmlFor="adm-secret">{c.label}</label>
@@ -51,15 +50,48 @@ export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
           />
           {error && <span className="adm-field-hint err" role="alert">{error}</span>}
         </div>
+    </>
+  )
+  // the admin pair of the «Verwaltung deaktiviert» card – never `.btn primary`, which is the field
+  // app's fill and reads as a different product here
+  const button = (
+    <button type="submit" className="btn adm-save-btn" disabled={busy || !secret}>
+      {busy && <ShellLoader />}{busy ? c.submitting : c.submit}
+    </button>
+  )
+  return { submit, fields, button }
+}
+
+/** The gate before the admin shell, whenever this browser holds no valid admin session. */
+export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
+  const c = appConfig.copy.admin.unlock
+  const { submit, fields, button } = useUnlock(onUnlocked)
+  return (
+    <div className="adm-denied">
+      <form className="adm-denied-card" onSubmit={submit}>
+        <h1 className="adm-denied-title">{c.title}</h1>
+        {fields}
         <div className="adm-denied-actions">
-          {/* same admin pair as the «Verwaltung deaktiviert» card — never `.btn primary`,
-              which is the field app's fill and reads as a different product here */}
-          <button type="submit" className="btn adm-save-btn" disabled={busy || !secret}>
-            {busy && <ShellLoader />}{busy ? c.submitting : c.submit}
-          </button>
+          {button}
           <a className="btn adm-int-btn" href="/">{appConfig.copy.admin.shell.toLageMap}</a>
         </div>
       </form>
     </div>
+  )
+}
+
+/** The session ran out under an open page: unlock over it, so what was typed there stays. */
+export function UnlockSheet({ onUnlocked, onClose }: { onUnlocked: () => void; onClose: () => void }) {
+  const { submit, fields, button } = useUnlock(onUnlocked)
+  return (
+    <Sheet open onClose={onClose} title={appConfig.copy.admin.unlock.title} fit modal>
+      <form onSubmit={submit}>
+        {fields}
+        <div className="adm-denied-actions">
+          {button}
+          <button type="button" className="btn adm-int-btn" onClick={onClose}>{appConfig.copy.admin.common2.cancel}</button>
+        </div>
+      </form>
+    </Sheet>
   )
 }

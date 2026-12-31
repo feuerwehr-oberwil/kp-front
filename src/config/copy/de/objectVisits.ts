@@ -7,6 +7,8 @@ export const objectVisitsCopy = {
   // ── Admin / Verwaltung surface (the /admin back-office) ───────────────────────
   // ── Objektbesuche (docs/object-visits.md) — launcher entry, Übersicht, Liste, Besuch ──
   objectVisits: {
+    plansNotLoaded: 'Pläne nicht geladen',
+    stopNotLoaded: 'Weitere Besuche hier nicht geladen',
     launcher: 'Objektbesuche',
     title: 'Objektbesuche',
     back: 'Zurück',

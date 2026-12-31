@@ -3,7 +3,7 @@ import Map, { Layer, Marker, NavigationControl, Source, type MapRef } from 'reac
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
-import { ShellLoader } from '../components/ShellLoader'
+import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
 import { appConfig } from './adminAppConfig'
 import { mapLocale } from '../lib/mapLocale'
 import { apiGet } from '../lib/api'
@@ -14,6 +14,7 @@ import { Sheet } from '../lib/overlays'
 import type { ObjectWithPlans } from '../lib/incidents'
 import { searchPlaces, setObjectPosition, undoObjectPosition, type OutlineMode, type PlaceHit, type SavedObject } from './stationDataApi'
 import { apiErrorText } from './apiErrors'
+import { NotLoaded } from './ui'
 import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import { parseCoordinate } from '../lib/coordParse'
@@ -82,7 +83,8 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
   const [aerial, setAerial] = useState(true)
   const style = useMemo(() => styleFor(aerial), [aerial])
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<{ q: string; list: PlaceHit[] } | null>(null)
+  const [hits, setHits] = useState<{ q: string; list: PlaceHit[]; failed?: boolean } | null>(null)
+  const [searches, setSearches] = useState(0)
   const [state, setState] = useState<{ kind: 'idle' | 'busy' | 'saved' | 'undone' } | { kind: 'error'; detail: string }>({ kind: 'idle' })
   const [footprint, setFootprint] = useState<unknown>(null)
   // the register's own answer for the object's address: offered as «Dorthin» when the pin is far
@@ -118,10 +120,10 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
     if (query.length < 3 || typedCoord) return
     let alive = true
     const t = window.setTimeout(() => {
-      searchPlaces(query).then((list) => { if (alive) setHits({ q: query, list }) }).catch(() => { if (alive) setHits({ q: query, list: [] }) })
+      searchPlaces(query).then((list) => { if (alive) setHits({ q: query, list }) }).catch(() => { if (alive) setHits({ q: query, list: [], failed: true }) })
     }, 250)
     return () => { alive = false; window.clearTimeout(t) }
-  }, [q, typedCoord])
+  }, [q, typedCoord, searches])
 
   const move = (at: [number, number], hit: PlaceHit | null = null) => {
     setPin(at)
@@ -215,7 +217,9 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
             <ListCard><CoordHitRow role="option" aria-selected={false} chevron={false} at={typedCoord} from={pin} onPick={() => pick(typedCoord)} /></ListCard>
             <p className="adm-hint">{appConfig.copy.karte.searchCoordsHint}</p>
           </div>
-        ) : q.trim().length >= 3 && list && (
+        ) : q.trim().length >= 3 && !list ? <p className="adm-hint"><LoadingStatus>{C.posSearching}</LoadingStatus></p>
+        : q.trim().length >= 3 && hits?.failed ? <NotLoaded failed message={C.posSearchFailed} onRetry={async () => { setHits(null); setSearches((n) => n + 1) }} />
+        : q.trim().length >= 3 && list && (
           <ul className="adm-pos-hits" role="listbox" aria-label={C.posSearch}>
             {list.length === 0 && <li className="adm-hint">{C.posSearchNone}</li>}
             {list.map((h) => (

@@ -8,13 +8,12 @@ import { fillTemplate, fmtWhen } from '../../lib/format'
 import { deploymentName } from '../../lib/deploymentConfig'
 import { matchesAnyQuery, searchQuery } from '../../lib/search'
 import { SearchField } from '../SearchField'
-import { LoadingStatus } from '../ShellLoader'
 import { knownVisits, lastSeen, listProgress, nearestObjects } from '../../objectVisits/catalogue'
 import { deriveStatus } from '../../objectVisits/status'
 import { isVisitDurable, type LocalVisit } from '../../objectVisits/store'
 import { hasWork } from '../../objectVisits/outbox'
 import type { Catalogue, CatalogueObject } from '../../objectVisits/types'
-import { Head, Section } from './common'
+import { CatalogueNote, Head, Section } from './common'
 import { fmtDate, fmtDistance, plural, recentPlaceVisits, summaryTitle, syncLabel, visitTitle } from './ovFormat'
 import { useOv } from './ovContext'
 import { ListCard, ListRow } from '../ListRow'
@@ -109,22 +108,7 @@ export function Overview() {
       <Head title={C.title} sub={deploymentName()} onBack={ov.exit} />
       <div className={s.body}>
         <div className={s.col}>
-          {ov.cat === null && <div className={s.loadingLine}><LoadingStatus>{C.loading}</LoadingStatus></div>}
-
-
-          {ov.cat?.state === 'missing' && (
-            <div className={`form-warn form-warn-amber ${s.msg}`} role="status">
-              <div className={s.msgHead}><Icon id="warn" /><span className={s.msgTitle}>{C.notPreparedTitle}</span></div>
-              <p className={s.msgBody}>{C.notPreparedBody}</p>
-              <div className={s.msgActs}><button type="button" className="form-warn-act" onClick={ov.reloadCatalogue}>{C.retry}</button></div>
-            </div>
-          )}
-          {ov.cat?.state === 'refused' && (
-            <div className={`form-warn ${s.msg}`} role="status">
-              <div className={s.msgHead}><Icon id="lock" /><span className={s.msgTitle}>{C.refusedTitle}</span></div>
-              <p className={s.msgBody}>{ov.cat.error.detail || C.refusedBody}</p>
-            </div>
-          )}
+          <CatalogueNote />
           {!ov.localsOk && (
             <div className={`form-warn form-warn-amber form-warn-compact`} role="status">
               <Icon id="warn" /><span className="form-warn-text">{C.storageUnreadable}</span>

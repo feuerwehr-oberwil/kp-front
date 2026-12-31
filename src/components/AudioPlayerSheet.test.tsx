@@ -3,7 +3,7 @@
 // FEEDBACK.8): its ✕ and Esc save the words, as ✓ does.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AudioPlayerSheet } from './AudioPlayerSheet'
 import type { TimelineEvent } from '../types'
 import { appConfig } from '../config/appConfig'
@@ -59,4 +59,16 @@ it.each([[false, 1], [true, 0]])('«Transkribieren»: phone app %s → %i button
   render(<AudioPlayerSheet row={memo} events={[memo]} readOnly={false} serverPeaks={false}
     onAddEntry={vi.fn()} onAddSection={vi.fn()} onClose={vi.fn()} />)
   expect(screen.queryAllByRole('button', { name: appConfig.copy.journal.sttTranscribe })).toHaveLength(buttons)
+})
+
+it('a recording that did not load is asked for again', () => {
+  const made: { onerror?: () => void; onplay?: () => void }[] = []
+  vi.stubGlobal('Audio', class { preload = ''; onerror?: () => void; constructor() { made.push(this) } pause() {} play() { return Promise.resolve() } })
+  render(<AudioPlayerSheet row={memo} events={[memo]} readOnly={false} serverPeaks={false} canTranscribe={false} onClose={vi.fn()} />)
+  act(() => made[made.length - 1].onerror?.())
+  expect(screen.getByText(appConfig.copy.journal.playerOffline)).toBeTruthy()
+  const before = made.length
+  fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
+  expect(made.length).toBe(before + 1)
+  expect(screen.queryByText(appConfig.copy.journal.playerOffline)).toBeNull()
 })

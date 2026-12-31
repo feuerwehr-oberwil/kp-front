@@ -5,10 +5,11 @@ import { AdminUnlock } from './AdminUnlock'
 import { getAdminSession } from './adminAuth'
 import { appConfig } from './adminAppConfig'
 import { getAdminCopy, loadAdminCopy, subscribeAdminCopy } from '../config/copy/admin'
+import { NotLoaded } from './ui'
 import { Splash } from '../components/Splash'
 import './admin.css'
 
-type AdminGate = 'probing' | 'disabled' | 'locked' | 'unlocked'
+type AdminGate = 'probing' | 'unreachable' | 'disabled' | 'locked' | 'unlocked'
 
 // Admin entry — its own lazy chunk (see main.tsx), so field users never download any of
 // this. ONE gate: the deployment ADMIN_SECRET — independent of the kiosk roster login
@@ -22,6 +23,8 @@ export default function AdminApp() {
   // nothing below renders before they are in the station's language. A language that lands later
   // (the boot's locale past main.tsx's budget) re-renders through the subscription.
   const copy = useSyncExternalStore(subscribeAdminCopy, getAdminCopy)
+  /** `asks` counts the probes: each «Erneut versuchen» is one more */
+  const [asks, setAsks] = useState(0)
   useEffect(() => {
     let alive = true
     /** an «Abmelden» ended the session while the first answer still waited for the texts */
@@ -29,7 +32,7 @@ export default function AdminApp() {
     void Promise.all([getAdminSession().catch(() => null), loadAdminCopy()])
       .then(([s]) => {
         if (!alive) return
-        setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated && !ended ? 'unlocked' : 'locked')
+        setGate(s === null ? 'unreachable' : !s.configured ? 'disabled' : s.authenticated && !ended ? 'unlocked' : 'locked')
       })
     // «Abmelden» in another tab (lib/auth) ends the Verwaltung too: ask again, so this one closes.
     // No answer closes it as well: nobody asks a second time
@@ -44,7 +47,7 @@ export default function AdminApp() {
       }
     }
     return () => { alive = false; denials?.close() }
-  }, [])
+  }, [asks])
 
   useEffect(() => {
     if (gate !== 'probing') document.title = `KP Front — ${copy.admin.shell.verwaltung}`
@@ -65,6 +68,15 @@ export default function AdminApp() {
             <a className="btn adm-save-btn" href="/">{appConfig.copy.admin.shell.toLageMap}</a>
           </div>
         </div>
+      </div>
+    )
+  }
+
+  // nobody refused anything: the secret would not help
+  if (gate === 'unreachable') {
+    return (
+      <div className="adm-denied">
+        <NotLoaded failed message={appConfig.copy.admin.unlock.unreachable} onRetry={async () => setAsks((n) => n + 1)} />
       </div>
     )
   }

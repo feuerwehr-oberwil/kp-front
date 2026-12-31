@@ -30,12 +30,19 @@ from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit, storage
 from .. import personnel as personnel_svc
 from ..alarms import get_alarms_config
-from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type, refuse_too_many_pixels
+from ..api.media import (
+    _ALLOWED_PHOTO,
+    MAX_UPLOAD_BYTES,
+    _matches_declared_type,
+    refuse_too_many_pixels,
+    uploaded_before,
+)
 from ..api.media import _CHUNK as _MEDIA_CHUNK
 from ..auth.capture_limiter import capture_limiter
 from ..auth.client_ip import client_ip
@@ -444,6 +451,7 @@ async def capture_print_status() -> dict:
 @router.post("/incidents/{incident_id}/report/print")
 async def capture_report_print(
     payload: str = Form(...),
+    job_id: uuid.UUID | None = Form(None),
     inc: Incident = Depends(_reachable_incident),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -455,7 +463,7 @@ async def capture_report_print(
     from .print_relay import enqueue_print_job
 
     job, _ = await enqueue_print_job(
-        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc)
+        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc), job_id=job_id
     )
     return {"job_id": str(job.id), "status": job.status}
 
@@ -492,6 +500,7 @@ async def capture_print_cancel(job_id: uuid.UUID, db: AsyncSession = Depends(get
 async def capture_upload_media(
     incident_id: uuid.UUID,
     file: UploadFile = File(...),
+    upload_id: str | None = Form(None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
     _inc: Incident = Depends(_reachable_incident),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -505,6 +514,9 @@ async def capture_upload_media(
 
     The returned URL is what the caller writes into `attachments` on the workspace.
     """
+    # the same photo again, its first answer lost on the way (api/media · upload_media)
+    if upload_id and (stored := await uploaded_before(db, incident_id, upload_id)):
+        return {"id": str(stored.id), "url": f"/api/media/{stored.id}", "kind": "photo"}
     content_type = file.content_type or "application/octet-stream"
     if content_type not in _ALLOWED_PHOTO:
         raise HTTPException(
@@ -534,13 +546,23 @@ async def capture_upload_media(
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
     await refuse_too_many_pixels(key)
-    storage.created_in_transaction(db, key)
 
     # created_by stays NULL: a poster upload has no user behind it, and inventing one would put
     # a name on the record that nobody typed.
-    media = Media(incident_id=incident_id, kind="photo", storage_key=key, content_type=content_type)
-    db.add(media)
-    await db.flush()
+    media = Media(
+        incident_id=incident_id, kind="photo", storage_key=key, content_type=content_type, upload_id=upload_id
+    )
+    try:
+        # a savepoint, as in upload_media: a retry can overtake the first request, and the loser
+        # gives its file back and answers with the winner's
+        async with db.begin_nested():
+            storage.created_in_transaction(db, key)
+            db.add(media)
+            await db.flush()
+    except IntegrityError:
+        if not upload_id or not (stored := await uploaded_before(db, incident_id, upload_id)):
+            raise
+        media = stored
     return {"id": str(media.id), "url": f"/api/media/{media.id}", "kind": "photo"}
 
 

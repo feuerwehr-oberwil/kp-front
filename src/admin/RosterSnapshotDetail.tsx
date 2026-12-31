@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { apiPost, CONNECTOR_TIMEOUT_MS } from '../lib/api'
+import { ApiError, apiPost, CONNECTOR_TIMEOUT_MS } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { ConfirmButton, ResultChip, fmtDateTime } from './ui'
@@ -68,7 +68,7 @@ export function RosterSnapshotDetail({ counts, onReload }: {
       await apiPost('/api/personnel/snapshot/sync', { force }, undefined, CONNECTOR_TIMEOUT_MS)
       setResult({ tone: 'ok', text: C.snapRunOk })
     } catch (e) {
-      setResult({ tone: 'err', text: apiErrorText(e, C.snapRunFailed) })
+      setResult(e instanceof ApiError && e.timedOut ? { tone: 'ok', text: C.spSyncStillRunning } : { tone: 'err', text: apiErrorText(e, C.snapRunFailed) })
     } finally {
       await onReload()
       setBusy(false)

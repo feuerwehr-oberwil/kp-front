@@ -209,7 +209,7 @@ async def upload_media(
     ).one_or_none()
     if inc is None:
         raise HTTPException(status_code=404, detail=INCIDENT_NOT_FOUND)
-    if upload_id and (stored := await _uploaded(db, incident_id, upload_id)):
+    if upload_id and (stored := await uploaded_before(db, incident_id, upload_id)):
         return _media_body(stored)
 
     content_type = declared_type(file.content_type)
@@ -267,7 +267,7 @@ async def upload_media(
             db.add(media)
             await db.flush()
     except IntegrityError:
-        if upload_id and (stored := await _uploaded(db, incident_id, upload_id)):
+        if upload_id and (stored := await uploaded_before(db, incident_id, upload_id)):
             return _media_body(stored)
         raise
     # A capture that reaches an Einsatz after its close (the offline queue, a late Beilage) is
@@ -277,7 +277,7 @@ async def upload_media(
     return _media_body(media)
 
 
-async def _uploaded(db: AsyncSession, incident_id: uuid.UUID, upload_id: str) -> Media | None:
+async def uploaded_before(db: AsyncSession, incident_id: uuid.UUID, upload_id: str) -> Media | None:
     return (
         await db.execute(select(Media).where(Media.incident_id == incident_id, Media.upload_id == upload_id))
     ).scalar_one_or_none()

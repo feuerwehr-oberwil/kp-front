@@ -42,7 +42,7 @@ type State =
   | { phase: 'opening' }
   | { phase: 'ok'; incidentId: string }
   | { phase: 'idle' }
-  | { phase: 'choose'; candidates: StandingCandidate[] }
+  | { phase: 'choose'; candidates: StandingCandidate[]; /** the tapped one, until the answer */ picked?: string }
   | { phase: 'failed'; reason: StandingFailure }
 
 /** Session established: the normal app, which the backend has narrowed to the resolved
@@ -104,13 +104,13 @@ function IdleScreen({ checkedAt }: { checkedAt: number | null }) {
 // Several Einsätze run: THE Einsatz row (components/EinsatzRow, LISTS.2) – the hatched Übung tag,
 // the short address, the Zeit Alarmierung as every row reads a time (lib/format · fmtWhen
 // todayShort: the clock today, the day before it otherwise).
-function Chooser({ candidates, onPick }: { candidates: StandingCandidate[]; onPick: (id: string) => void }) {
+function Chooser({ candidates, picked, onPick }: { candidates: StandingCandidate[]; picked?: string; onPick: (id: string) => void }) {
   const C = appConfig.copy.standingLink
   return (
     <NoticePage role="status" lead={null} title={C.chooseTitle} hint={C.chooseHint}>
       <ListCard className="sl-choose">
         {candidates.map((c) => (
-          <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })} onClick={() => onPick(c.id)} />
+          <EinsatzRow key={c.id} incident={c} when={fmtWhen(c.started_at, { todayShort: true })} busy={picked === c.id} disabled={!!picked} onClick={() => onPick(c.id)} />
         ))}
       </ListCard>
     </NoticePage>
@@ -224,7 +224,7 @@ export default function StandingApp({ token }: { token: string | null }) {
       : <IdleScreen checkedAt={checkedAt} />
   }
   if (state.phase === 'choose') {
-    return <Chooser candidates={state.candidates} onPick={(id) => { boundRef.current = id; setTick((n) => n + 1) }} />
+    return <Chooser candidates={state.candidates} picked={state.picked} onPick={(id) => { boundRef.current = id; setState({ ...state, picked: id }); setTick((n) => n + 1) }} />
   }
   return <FailedCard reason={state.reason} terminal={terminal} onRetry={retry} />
 }

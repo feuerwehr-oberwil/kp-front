@@ -5,6 +5,7 @@ import type { Copy, Localizable } from '../index'
 
 export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
+    reportNoJournal: 'Nel rapporto manca il giornale – rifarlo più tardi',
     title: 'Registrare l’intervento',
     invalid: 'Link non valido o rilevamento disattivato.',
     noIncidents: 'Al momento nessun intervento registrabile.',
@@ -107,6 +108,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     beilagenCaption: 'Didascalia',
     beilagenRemove: 'Elimina la foto',
     beilagenFailed: 'Impossibile sincronizzare la foto.',
+    photoWaiting: 'Non ancora sincronizzata',
+    photoUnkept: 'Non salvata sul dispositivo – lasciare aperta la pagina',
     beilagenCount: '{n} foto',
     beilagenNone: 'nessuna',
     loadFailedOffline: 'Server non raggiungibile',
