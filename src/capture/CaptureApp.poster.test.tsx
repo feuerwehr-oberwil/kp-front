@@ -296,6 +296,20 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(screen.queryByText(C.photoWaiting)).toBeNull()
   })
 
+  it('a photo that is uploaded but not recorded stays in sight until its Beilage is saved', async () => {
+    photoStore()
+    vi.spyOn(captureApi, 'uploadPhoto').mockResolvedValue({ id: 'm1', url: '/api/media/m1' })
+    render(<CaptureApp />)
+    const input = await photosOpen()
+    offline()
+    pick(input)
+    const again = await screen.findByText(C.retry)
+    expect(screen.getByText(C.photoWaiting)).toBeTruthy()
+    fireEvent.click(again)
+    await waitFor(() => expect(workspace.attachments).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText(C.photoWaiting)).toBeNull())
+  })
+
   it('a tap that failed names itself on the list once its Einsatz has left the poster', async () => {
     render(<CaptureApp />)
     const tap = await screen.findByText(A.ortScene)

@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 const PORT = 8961, STATION = 8962, OTHER = 8963
 const app = `http://127.0.0.1:${PORT}`
 /** what the station got, and the answers a test holds back */
-const got = [], held = new Map(), asleep = new Set()
+const got = [], held = new Map(), asleep = new Set(), refused = new Set()
 const hold = (path) => { let go; const until = new Promise((r) => { go = r }); held.set(path, until); return () => { held.delete(path); go() } }
 /** the session has always run out: the copies stay readable until the station refuses it */
 const user = (id, role = 'editor') => JSON.stringify({ id, role, session_until: '2020-01-01T00:00:00.123456+00:00' })
@@ -27,7 +27,7 @@ const station = (name) => createServer(async (req, res) => {
   if (path === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
   if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
   if (path === '/api/auth/roster' || path.startsWith('/api/branding/file/')) return res.end('[]')
-  if (!who) { res.statusCode = 401; return res.end('{}') }
+  if (!who || refused.has(path)) { res.statusCode = 401; return res.end('{}') }
   if (path === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
   if (path === '/api/other') res.setHeader('Set-Cookie', ['access_token=stray; Path=/'])
   if (path === '/api/auth/me') return res.end(user(who.replace(/2$/, '')))
@@ -172,6 +172,16 @@ try {
   const put = await fetch(`${app}/__kp/entry?cache=tile%3Astation&at=${old}&url=${encodeURIComponent(`https://${tile}`)}`, { method: 'PUT', body: 'old tile' })
   assert.equal(put.status, 200)
   assert.ok(await took(`/__kp/t/${tile}`) < 1000, 'the old tile at once')
+
+  // the station refuses to renew the session and is not reached again: the copies went with the refusal
+  refused.add('/api/auth/refresh')
+  assert.equal(await status(ask('/api/auth/refresh', {}, { body: undefined })), 401)
+  refused.clear()
+  const gone = hold(photo.split('?')[0])
+  const copy = status(ask(photo, undefined, { signal: AbortSignal.timeout(1000) }))
+  assert.equal(await copy, 'none', 'no copy after a refused renewal')
+  gone()
+  assert.equal(await cookieNow(), '-')
 
   // a server that sleeps is asked again after 3 s, but not once a station is taken
   await fetch(`${app}/__kp/station`, { method: 'DELETE' })

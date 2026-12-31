@@ -17,7 +17,7 @@ import { serverNowIso } from './serverClock'
 /** The poster has no account: its photos are apart from what an editor captured on the same phone. */
 const OWNER: JournalOwner = { key: 'poster', adoptsLegacy: false }
 
-/** A photo still on this phone, with a picture of it (none when its bytes cannot be read). */
+/** A photo whose Beilage is not saved yet, with a picture of it (none when its bytes cannot be read). */
 export interface WaitingPhoto { id: string; preview?: string }
 
 export function useWaitingPhotos({ token, incidentId, link, onGone }: {
@@ -38,11 +38,11 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
 
   const show = useCallback((items: MediaQueueItem[]) => {
     const urls = previews.current
-    const left = items.filter((i) => !isReceipt(i))
-    for (const [id, url] of urls) if (!left.some((i) => i.id === id)) { URL.revokeObjectURL(url); urls.delete(id) }
-    setWaiting(left.map((i) => {
+    for (const [id, url] of urls) if (!items.some((i) => i.id === id)) { URL.revokeObjectURL(url); urls.delete(id) }
+    setWaiting(items.map((i) => {
       if ('blob' in i && i.blob instanceof Blob && !urls.has(i.id)) urls.set(i.id, URL.createObjectURL(i.blob))
-      return { id: i.id, preview: urls.get(i.id) }
+      // one that is uploaded but not recorded has its picture on the server
+      return { id: i.id, preview: urls.get(i.id) ?? (isReceipt(i) ? i.url : undefined) }
     }))
   }, [])
   useEffect(() => { const urls = previews.current; return () => { urls.forEach((url) => URL.revokeObjectURL(url)); urls.clear() } }, [])
@@ -60,17 +60,16 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
           throw isNetworkFailure(e) ? new ApiError(0, 'offline') : e
         }
       }, { retry: true, owner: OWNER })
-      show(remaining)
-      let left: MediaQueueItem[] = remaining.filter((i) => !isReceipt(i))
+      let left = remaining
       for (const receipt of remaining.filter(isReceipt)) {
         try {
           await calls.current.link({ id: receipt.url.slice(receipt.url.lastIndexOf('/') + 1), url: receipt.url })
           await retireMediaReceipts(incidentId, [receipt])
-        } catch (e) {
-          refused = e
-          left = [...left, receipt]
-        }
+          left = left.filter((i) => i !== receipt)
+          show(left)
+        } catch (e) { refused = e }
       }
+      show(left)
       if (left.length && isBeyondPoster(refused)) {
         calls.current.onGone(refused, left.map((i) => i.filename))
         await clearIncidentMedia(incidentId, OWNER)

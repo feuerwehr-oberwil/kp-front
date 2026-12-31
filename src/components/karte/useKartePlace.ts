@@ -132,8 +132,13 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
       state = 'asking'
       let reached = false
       const read = fetchLayerFile(url, { credentials: 'same-origin' })
-        .then((r) => { reached = r.status < 502; if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
-        .then((fc) => {
+        .then((r) => {
+          if (!r.ok) { reached = r.status < 502; throw new Error(`HTTP ${r.status}`) }
+          return r.text()
+        })
+        .then((text) => {
+          reached = true // only now: a body can stall behind its headers
+          const fc = JSON.parse(text)
           // also an answer after the hold: it fills the list
           if (!alive) return
           setHydrants(pointsFromGeoJson(plainReference(fc), 'h'))
