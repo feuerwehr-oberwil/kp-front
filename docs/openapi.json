@@ -29,7 +29,7 @@
     "/ready": {
       "get": {
         "summary": "Ready",
-        "description": "Readiness: can this instance do real work? Probes the database and the storage volume\nso the orchestrator restarts/alerts on a data-layer outage instead of serving green.\n\n`vehicles_with_tracker` is for a monitor and never changes the status: the station vehicles\nthat find their GPS tracker by name, null while that is not known (`app.fleet_trackers`).",
+        "description": "Readiness: can this instance do real work? Probes the database and the storage volume\nso the orchestrator restarts/alerts on a data-layer outage instead of serving green.\n\n`vehicles_with_tracker` is for a monitor and never changes the status: the station vehicles\nthat find their GPS tracker, null while that is not known (`app.fleet_trackers`).",
         "operationId": "ready_ready_get",
         "responses": {
           "200": {

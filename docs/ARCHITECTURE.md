@@ -245,7 +245,7 @@ the registrations).
 | --- | --- | --- |
 | `divera_poll` | 30 s idle / 120 s during an Einsatz | the alarm pool (table above) |
 | `vehicle_samples` | 30 s | GPS track + «vor Ort» / «verlassen» (table above) |
-| `fleet_trackers` | 10 min | counts the station vehicles that find their Traccar tracker by name, for `/ready` (`fleet_trackers.py`) |
+| `fleet_trackers` | 10 min | counts the station vehicles that find their Traccar tracker, for `/ready` (`fleet_trackers.py`) |
 | `weather_observe` | 10 min | weather record + wind shift (table above) |
 | `push_sweep` | 30 s | Web Push for überfällige Trupps, Alarmdruck and due Wiedervorlagen (`push.py`) |
 | `heartbeat` | 60 s | the dead-man's-switch ping to `HEALTHCHECK_PING_URL`, only if `/ready`'s data-layer check passes; to `…/fail` with the «Braucht Aufmerksamkeit» list while it is not empty (`attention.py`) |

@@ -43,7 +43,7 @@ export interface paths {
          *     so the orchestrator restarts/alerts on a data-layer outage instead of serving green.
          *
          *     `vehicles_with_tracker` is for a monitor and never changes the status: the station vehicles
-         *     that find their GPS tracker by name, null while that is not known (`app.fleet_trackers`).
+         *     that find their GPS tracker, null while that is not known (`app.fleet_trackers`).
          */
         get: operations["ready_ready_get"];
         put?: never;

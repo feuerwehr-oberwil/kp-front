@@ -117,7 +117,7 @@ offer – a container runtime, a monitor, or the browser itself:
 | Route | Purpose |
 | --- | --- |
 | `GET /health` | liveness, static by design. Returns `status`, `service`, `version` **plus `commit` and `built_at`** – the build, not just the release, so a from-source `main` is distinguishable from a three-day-old published image (`Settings.build`) |
-| `GET /ready` | readiness: probes the database *and* the storage volume. Point container and platform healthchecks here – `/health` reports ok with an unreachable database. `vehicles_with_tracker` is the number of station vehicles that find their GPS tracker by name (null: not known); it never changes the status, a monitor compares it with the number it expects |
+| `GET /ready` | readiness: probes the database *and* the storage volume. Point container and platform healthchecks here – `/health` reports ok with an unreachable database. `vehicles_with_tracker` is the number of station vehicles that find their GPS tracker (null: not known); it never changes the status, a monitor compares it with the number it expects |
 | `GET /manifest.webmanifest` | the PWA manifest, **generated per deployment** rather than served from `dist/`: the build-time file is the base and the station's `identity.appName`, `locale`, `accentColor` and app icons are overlaid on it. Never 500s (any garbage degrades to the built manifest), never cached, never authenticated |
 
 ## Offline original

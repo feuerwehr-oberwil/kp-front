@@ -4,6 +4,9 @@ They live in other repositories, so no other test here knows them. Each entry na
 route and the fields it uses. A red test means: change the reader first (or keep the old name beside
 the new one), then this list. Fields nobody outside reads are free to change and do not belong here.
 
+A visit's own document (`checklist`, `answers`, `notes`, `proposals`) passes through as the device
+wrote it, so no schema here names its fields: `docs/object-visits.md` is that contract.
+
 `incident.created`, the webhook this app sends, is in `test_webhooks.py`; the roster and the
 station index have published schemas of their own.
 """
@@ -12,10 +15,11 @@ from typing import Any
 
 import pytest
 
-from app.api.stats import _record
+from app.api.stats import _attendance, _record
 from app.config import settings
 from app.main import app
-from app.models import Incident
+from app.models import Incident, PrintJob
+from tests.ov_support import bearer, set_config, set_key
 
 #: (reader, method, route, fields of the 200/201 answer). `a.b` = field `b` of `a` or of its items.
 READS = [
@@ -33,10 +37,16 @@ READS = [
         "get",
         "/api/integrations/object-visits/changes",
         "nextAfter items.id items.seq items.revision items.objectId items.objectRefs items.workRef"
-        " items.lifecycle items.ready items.visitedAt items.updatedAt items.by.name items.with items.findings"
-        " items.proposals items.url",
+        " items.lifecycle items.ready items.visitedAt items.updatedAt items.by.id items.by.name items.with"
+        " items.findings items.proposals items.url items.objectName items.target_kind items.location.label"
+        " items.location.address items.location.lat items.location.lng",
     ),
-    ("organizer console", "get", "/api/integrations/object-visits/{visit_id}", ""),
+    (
+        "organizer console",
+        "get",
+        "/api/integrations/object-visits/{visit_id}",
+        "updatedAt updatedBy.name target_kind location.label location.address location.lat location.lng",
+    ),
     ("organizer console", "get", "/api/integrations/object-visits/{visit_id}/report.pdf", ""),
     ("organizer console", "get", "/api/integrations/objects/{object_id}/plans", "module title"),
     ("organizer console", "get", "/api/integrations/objects/{object_id}/plans/{module}", ""),
@@ -69,7 +79,7 @@ SENDS = [
         "KP Rück",
         "post",
         "/api/alarms",
-        "source source_id title text address lat lng type priority started_at upstream_source upstream_id",
+        "source source_id title text address lat lng type priority started_at number upstream_source upstream_id",
     ),
     (
         "organizer console",
@@ -84,6 +94,12 @@ SENDS = [
         "revision assignments.code assignments.scheduledOn",
     ),
     ("print agent", "post", "/api/print-agent/jobs/{job_id}/status", "status error"),
+]
+
+#: (reader, route, query parameters it depends on). FastAPI ignores an unknown one without an error.
+QUERIES = [
+    ("organizer console", "/api/integrations/object-visits/changes", "after limit"),
+    ("organizer console", "/api/stats/incidents", "include_unconfirmed"),
 ]
 
 #: The statistics export is a free object in the schema, so its fields are read off a record.
@@ -140,10 +156,57 @@ def test_the_request_keeps_the_fields_an_outside_program_sends(sender, method, r
     assert not (gone := _missing(body, fields)), f"{sender} sends {gone} to {route}, and nothing reads them"
 
 
+@pytest.mark.parametrize(("reader", "route", "names"), QUERIES)
+def test_the_route_keeps_the_query_an_outside_program_sends(reader, route, names):
+    known = {p["name"] for p in _operation("get", route)["parameters"]}
+    assert not (gone := set(names.split()) - known), f"{reader} sends {sorted(gone)} to {route}, and nothing reads them"
+
+
 def test_the_statistics_export_keeps_the_fields_the_console_joins_on():
     _operation("get", "/api/stats/incidents")
     gone = set(STATS_FIELDS.split()) - _record(Incident(title="Brand", source="manual")).keys()
     assert not gone, f"the organizer console reads {sorted(gone)} from the statistics export"
+    [person] = _attendance({"p1": {"status": "present", "displayNameSnapshot": "Muster"}})
+    assert {"name", "status"} <= person.keys()
+
+
+async def test_the_organizer_console_can_place_an_object_on_a_work_list(client, db_session):
+    """Both bodies are free objects in the schema, so what the console sends is sent here."""
+    await set_config(db_session)
+    await set_key(db_session)
+    api = "/api/integrations"
+    place = {"name": "Schulhaus", "address": "Weg 1", "lat": 47.5, "lng": 7.5, "folder": "Weg 1 - Schulhaus"}
+    put = await client.put(f"{api}/objects/console/box1", json=place, headers=bearer())
+    assert put.status_code == 200, put.text
+    work = {
+        "title": "Kontrolle",
+        "scheduledOn": "2030-05-06",
+        "closesAt": "2030-05-06T23:59:59+02:00",
+        "objects": [{"source": "console", "id": "box1"}],
+    }
+    listed = await client.put(f"{api}/visit-lists/console/6", json=work, headers=bearer())
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["objectIds"] == [put.json()["objectId"]] and listed.json()["unresolved"] == []
+
+    catalogue = (await client.get(f"{api}/object-visits/catalogue", headers=bearer())).json()
+    [stored] = catalogue["objects"]
+    assert {k: stored[k] for k in place} == place
+    [stored_list] = catalogue["lists"]
+    assert stored_list["title"] == "Kontrolle" and stored_list["scheduledOn"] == "2030-05-06"
+    assert stored_list["closesAt"]
+
+
+async def test_the_print_agent_reads_the_job_it_claims(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "print_agent_secret", "print-agent-secret-0123456789ab")
+    incident = Incident(title="Brand", source="manual")
+    db_session.add(incident)
+    await db_session.flush()
+    db_session.add(PrintJob(incident_id=incident.id, kind="report", filename="r.pdf", pdf=b"%PDF", color=True))
+    await db_session.commit()
+    r = await client.post("/api/print-agent/claim", headers={"X-Print-Agent-Secret": "print-agent-secret-0123456789ab"})
+    assert r.status_code == 200, r.text
+    job = r.json()
+    assert job["id"] and (job["kind"], job["filename"], job["color"]) == ("report", "r.pdf", True)
 
 
 async def test_the_print_agent_recognises_a_relay_that_is_switched_off(client, monkeypatch):

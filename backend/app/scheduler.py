@@ -866,8 +866,7 @@ async def _fleet_trackers_tick() -> None:
     from .fleet_trackers import refresh
 
     try:
-        async with async_session_maker() as db:
-            await refresh(db)
+        await refresh(async_session_maker)
     except Exception:
         logger.warning("Fleet trackers not read", exc_info=True)
 

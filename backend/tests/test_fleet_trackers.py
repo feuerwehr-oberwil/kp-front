@@ -1,4 +1,4 @@
-"""`vehicles_with_tracker` in GET /ready: how many station vehicles find their tracker by name."""
+"""`vehicles_with_tracker` in GET /ready: how many station vehicles find their tracker."""
 
 from datetime import UTC, datetime
 
@@ -56,6 +56,8 @@ async def test_a_renamed_tracker_lowers_the_number_in_ready(client, engine, tick
     monkeypatch.setattr(main_mod, "engine", engine)
     assert await tick("WAGEN1", "Wagen 2", "Privat") == 2, "a tracker of no vehicle does not count"
     assert await tick("WAGEN1", "Wagen zwei", "Privat") == 1
+    assert await tick() == 0, "Traccar answers, and shares no tracker"
+    assert await tick("WAGEN1") == 1
     r = await client.get("/ready")
     assert r.status_code == 200 and r.json()["vehicles_with_tracker"] == 1
 
