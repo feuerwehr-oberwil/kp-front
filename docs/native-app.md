@@ -114,7 +114,7 @@ Code for the phone apps only stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `
 **Tests.** `ios/App/ProxyCheck` runs the same proxy without a phone: `swift run ProxyCheck <port>
 <dist-app> <data folder>`, on Linux too. `VITE_API_PROXY=http://localhost:<port> pnpm dev --mode app`
 puts the dev server in front of it. `node ios/App/ProxyCheck/session.mjs <ProxyCheck>` asks it the
-hard questions about the session: two sign-ins at once, late answers. The `AppUITests` scheme walks through the demo on a simulator.
+hard questions about the session: two sign-ins at once, late answers, copies past their age. The `AppUITests` scheme walks through the demo on a simulator.
 
 ### What the iPhone adds
 

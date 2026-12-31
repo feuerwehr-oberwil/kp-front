@@ -15,9 +15,9 @@ struct KpCache {
 enum KpRule {
     /// Always ask the station. `keep: false` also passes the HTTP cache by.
     case network(keep: Bool)
-    /// The copy first; the station only without one (or with one past its age).
+    /// The copy first; the station only without one, or behind one past its age.
     case copyFirst(KpCache)
-    /// The copy at once, and a fresh one behind it.
+    /// The copy at once, and a fresh one behind it. A copy past its age waits 3 seconds for the fresh one.
     case copyThenFresh(KpCache)
     /// The station first; the copy when it does not answer within `wait` seconds.
     case networkFirst(KpCache, wait: Double)

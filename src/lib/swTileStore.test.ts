@@ -50,6 +50,14 @@ function worker({ allowed = true, legacy = {} as Record<string, string[]>, legac
 
   /** One fetch through the worker: its body, or null when the worker let it pass. */
   async function get(url: string, init?: RequestInit): Promise<string | null> {
+    const { body, waits } = await ask(url, init)
+    for (let i = 0; i < waits.length; i++) await waits[i]
+    return body
+  }
+  /** …what the page sees, without waiting for the work behind the answer */
+  const shown = async (url: string) => (await ask(url)).body
+
+  async function ask(url: string, init?: RequestInit): Promise<{ body: string | null; waits: Promise<unknown>[] }> {
     let response: Promise<Response> | undefined
     const waits: Promise<unknown>[] = []
     handlers.get('fetch')!({
@@ -59,10 +67,7 @@ function worker({ allowed = true, legacy = {} as Record<string, string[]>, legac
       respondWith: (p: Promise<Response>) => { response = p },
       waitUntil: (p: Promise<unknown>) => { waits.push(p) },
     })
-    if (!response) return null
-    const body = await (await response).text()
-    for (let i = 0; i < waits.length; i++) await waits[i]
-    return body
+    return { body: response ? await (await response).text() : null, waits }
   }
 
   async function message(data: object) {
@@ -71,7 +76,7 @@ function worker({ allowed = true, legacy = {} as Record<string, string[]>, legac
     await pending
   }
 
-  return { get, message, fetchMock, caches, self, goOffline: () => { offline = true }, legacyReads: () => legacyReads }
+  return { get, shown, message, fetchMock, caches, self, goOffline: () => { offline = true }, legacyReads: () => legacyReads }
 }
 
 beforeEach(async () => {
@@ -124,12 +129,27 @@ describe('sw-tile-store', () => {
     expect(await w.get('https://kp.test/assets/index.js')).toBeNull()
   })
 
-  it('fetches an expired tile again, and offline still answers with it', async () => {
+  it('shows an expired tile at once, renews it behind, and offline still answers with it', async () => {
     await seedTiles('map', [MAP(1), MAP(2)], () => Date.now() - 31 * 24 * 3600 * 1000)
     const w = worker()
+    expect(await w.get(MAP(1))).toBe('t')
     expect(await w.get(MAP(1))).toBe('net-1')
     w.goOffline()
     expect(await w.get(MAP(2))).toBe('t')
+  })
+
+  it('does not wait for a link that hangs, and asks it once', async () => {
+    await seedTiles('map', [MAP(1)], () => Date.now() - 31 * 24 * 3600 * 1000)
+    const w = worker()
+    w.fetchMock.mockReturnValue(new Promise(() => {}))
+    expect(await w.shown(MAP(1))).toBe('t')
+    expect(await w.shown(MAP(1))).toBe('t')
+    expect(w.fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the new tile when an Einsatz’s prefetch asks', async () => {
+    await seedTiles('map', [MAP(1)], () => Date.now() - 31 * 24 * 3600 * 1000)
+    expect(await worker().get(MAP(1), { cache: 'reload' })).toBe('net-1')
   })
 
   it('sends a plan tile of a client that is no account to the network, unstored', async () => {
@@ -169,17 +189,19 @@ describe('sw-tile-store', () => {
     expect(await w.get(other)).toBe(`old ${other}`)
   })
 
-  it('keeps a moved tile as old as it was: online it is fetched again', async () => {
+  it('keeps a moved tile as old as it was: online it is renewed', async () => {
     const w = worker({ legacy: { 'map-tiles': [MAP(1)] }, legacyDate: new Date(Date.now() - 31 * 24 * 3600 * 1000).toUTCString() })
     await w.message({ type: 'kp-tile-migrate' })
+    await w.get(MAP(1))
     expect(await w.get(MAP(1))).toBe('net-1')
   })
 
-  it('a legacy copy past its age, or of unknown age, is fetched again online and answers offline', async () => {
+  it('a legacy copy past its age, or of unknown age, is renewed online and answers offline', async () => {
     const old = new Date(Date.now() - 31 * 24 * 3600 * 1000).toUTCString()
     for (const legacyDate of [old, '']) {
       await clearTiles()
       const w = worker({ legacy: { 'map-tiles': [MAP(1)] }, legacyDate })
+      expect(await w.get(MAP(1))).toBe(`old ${MAP(1)}`)
       expect(await w.get(MAP(1))).toBe('net-1')
       const offline = worker({ legacy: { 'map-tiles': [MAP(2)] }, legacyDate })
       offline.goOffline()

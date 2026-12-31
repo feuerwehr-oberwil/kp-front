@@ -174,6 +174,16 @@ async function kpFetchTile(event, kind, epoch) {
   return response
 }
 
+// expired tiles being renewed behind their old copy: one request each, however often the map asks
+const kpRenewing = new Set()
+
+function kpRenewTile(event, kind, epoch) {
+  const { url } = event.request
+  if (kpRenewing.has(url)) return
+  kpRenewing.add(url)
+  event.waitUntil(kpFetchTile(event, kind, epoch).catch(() => {}).finally(() => kpRenewing.delete(url)))
+}
+
 async function kpServeTile(event, kind) {
   const spec = KP_TILE_KINDS[kind]
   const epoch = kpTileEpoch
@@ -194,6 +204,13 @@ async function kpServeTile(event, kind) {
   }
   const held = await kpReadTile(event, event.request.url, kind, epoch)
   if (held && !held.expired) return held.response
+  // An expired copy shows at once and is renewed behind it: a link that hangs never fails, and the
+  // tile would stay grey. Not for the Einsatz prefetch (offlineTiles · `reload`), which paces itself
+  // by the answers.
+  if (held && event.request.cache !== 'reload') {
+    kpRenewTile(event, kind, epoch)
+    return held.response
+  }
   try {
     return await kpFetchTile(event, kind, epoch)
   } catch (error) {
