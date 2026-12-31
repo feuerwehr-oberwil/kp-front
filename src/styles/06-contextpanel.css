@@ -42,8 +42,8 @@
    .view-bar): the panel's lane runs over the bar's left half. With the keyboard up, whichever
    reserve is larger wins – the keys cover the bar anyway. */
 @media (--not-phone) {
-  :root:has(.view-bar) .ctx { max-height: calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-    - max(var(--view-bar-reserve), 16px + var(--kb-inset, 0px))); }
+  :root:has(.view-bar) .ctx { max-height: calc(100dvh - 88px - env(safe-area-inset-top)
+    - max(var(--view-bar-reserve), env(safe-area-inset-bottom) + 16px + var(--kb-inset, 0px))); }
 }
 /* A Plan's Ebenen list describes the projections in the selected object's detail panel, so both
    stay visible on tablet/desktop. Put Ebenen in the lane immediately left of `.ctx`; the map keeps
@@ -63,7 +63,7 @@
 @media (min-width: 2200px) {
   :root .ctx[data-near] { right: auto; left: var(--near-x);
     --near-top: calc(var(--rail-top) + var(--near-lid, 0px));
-    --near-foot: calc(100dvh - env(safe-area-inset-bottom) - max(var(--view-bar-reserve, 0px), 16px + var(--kb-inset, 0px)));
+    --near-foot: calc(100dvh - max(var(--view-bar-reserve, 0px), env(safe-area-inset-bottom) + 16px + var(--kb-inset, 0px)));
     top: max(var(--near-top), min(var(--near-y), calc(var(--near-foot) - var(--near-h, 0px))));
     max-height: calc(var(--near-foot) - var(--near-top)); }
   body.geom-dragging .ctx[data-near] { opacity: .3; pointer-events: none; }

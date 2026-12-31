@@ -41,11 +41,11 @@ export function useKarteOverlays(p: {
   const ergRow = tool === 'erg' ? ergRowOf(erg) : undefined
   // «has plans» (01-tokens · --obj-plans): ink, near-white at night, near-black by day — red is danger's
   const plansInk = themeToken('--obj-plans', '#1b2330')
-  const hatchInk = themeToken('--ink-faint', '#6c7686')
+  const hatchInk = themeToken('--ink-faint', '#556071')
   // the underground buildings: dashed like an object's own garage, but in the neutral ink (never an
   // object's own ink or a category colour) and only an outline. ONE overlay object for as long as the
   // set and the theme stay, so MapLayers never re-sends ~15 000 rings on a re-render.
-  const underInk = themeToken('--ink-dim', '#4d586a')
+  const underInk = themeToken('--ink-dim', '#424d5e')
   const underRings = under?.rings
   const underOverlay = useMemo<PreparedMapOverlay | null>(() => (underRings?.length
     ? undergroundOverlay(underRings, underInk, UNDERGROUND_LAYER, 'karte-underground')

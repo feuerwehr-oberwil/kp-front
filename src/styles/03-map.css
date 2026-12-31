@@ -72,7 +72,7 @@
 @media (--not-phone) {
   :root:has(.view-bar) .app:is(:has(.tool-rail + .view-bar), .map-util) > .maplibregl-map .maplibregl-ctrl-bottom-right {
     right: calc(max(16px, env(safe-area-inset-right)) + var(--view-bar-w, 0px) + var(--float-gap));
-    bottom: calc((var(--view-bar-h) - 24px) / 2); }
+    bottom: calc(var(--edge-bottom) - 16px + (var(--view-bar-h) - 24px) / 2); }
 }
 /* The Lage map's twin of the plan canvas's tool cursors (.wb-canvas.tool-* below). `.placing`
    alone only covered a symbol/shape already picked from the palette — arming Linie, Fläche,

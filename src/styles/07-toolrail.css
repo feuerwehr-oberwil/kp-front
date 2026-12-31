@@ -10,8 +10,8 @@
    climb r18, Opus 1.) On a tablet or laptop its foot stands above the view bar (below,
    `:has(+ .view-bar)`). */
 /* right-edge safe area — see the note on .navrail's `left` (05-navrail.css) */
-.tool-rail { position: absolute; right: max(16px, env(safe-area-inset-right)); top: var(--rail-top); bottom: 16px; height: max-content; margin-block: 0 auto;
-  z-index: var(--z-dock); max-height: calc(100dvh - var(--rail-top) - 16px); }
+.tool-rail { position: absolute; right: max(16px, env(safe-area-inset-right)); top: var(--rail-top); bottom: var(--edge-bottom); height: max-content; margin-block: 0 auto;
+  z-index: var(--z-dock); max-height: calc(100dvh - var(--rail-top) - var(--edge-bottom)); }
 /* The shell, the scroller, its "scroll for more" chevrons, the expand toggle and the drag grip
    are the SHARED rail base (.rail-* · 04b-rail.css), which the left NavRail wears too. What is
    left here is this rail's own half: it is anchored to the RIGHT edge, so it opens leftward, its
@@ -156,7 +156,7 @@
    under the edge. «Anschauen» and «zeichnen» are two things, and now they look it. The phone's
    folded bar keeps them at its pinned end (ToolRail · phone, 15-mobile) and never renders this.
    ⚠️ What stands in the same corner has to clear it, and every rule says so through ONE
-   reserve, `--view-bar-reserve` (16px inset + the bar + the 8px floating gap): the rail's foot
+   reserve, `--view-bar-reserve` (--edge-bottom + the bar + the 8px floating gap): the rail's foot
    (below), the detail panel (06-contextpanel), the Verlauf drawer (10-journal), Ebenen and the
    Ansichten menu, which open upward from it (05-navrail), and the Plan's fit
    (lib/whiteboard · VIEW_BAR_INSET mirrors it). The map's ⓘ stands to its left (03-map,
@@ -166,7 +166,7 @@
    labelled tools fit a 1366×768 laptop (a 660px viewport) without scrolling; 46px unlabelled. */
 :root { --vrail-tile: 56px;
   --view-bar-h: calc(var(--vrail-tile) + 2 * var(--bar-pad) + 2px);
-  --view-bar-reserve: calc(16px + var(--view-bar-h) + var(--float-gap)); }
+  --view-bar-reserve: calc(var(--edge-bottom) + var(--view-bar-h) + var(--float-gap)); }
 @media (max-height: 699px) { :root { --vrail-tile: 50px; } }
 /* …and the bottom line wears the bar's height wherever the bar stands (01-tokens · --line-h, owner
    pick 21): the plan's «Gebäude | Gebäude-Info» chips were 52px beside this 70px bar. The Tafel's
@@ -174,7 +174,7 @@
    under the pointer that had just pressed one (22.12.2026) */
 :root:has(.view-bar) { --line-h: var(--view-bar-h); }
 @media (--not-phone) { :root:has(.wb-tafel-page .tps) { --line-h: var(--view-bar-h); } }
-.view-bar { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; z-index: var(--z-dock);
+.view-bar { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: var(--edge-bottom); z-index: var(--z-dock);
   display: flex; align-items: center; gap: 4px; padding: var(--bar-pad);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   box-shadow: var(--e4); border-radius: var(--r-bar); }
@@ -237,10 +237,10 @@
 .map-here { pointer-events: none; }
 /* Einsatzort: a thin target ring at the incident/object location */
 .map-incident { width: 26px; height: 26px; border-radius: 50%;
-  border: 2px solid var(--red, #e23); box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
+  border: 2px solid var(--red); box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
   position: relative; }
 .map-incident::after { content: ''; position: absolute; inset: 0; margin: auto;
-  width: 5px; height: 5px; border-radius: 50%; background: var(--red, #e23); }
+  width: 5px; height: 5px; border-radius: 50%; background: var(--red); }
 /* own GPS position: the familiar blue dot with a soft accuracy halo */
 .map-me { width: 14px; height: 14px; border-radius: 50%; background: var(--blue);
   border: 2.5px solid #fff; box-shadow: 0 0 0 6px var(--blue-16), var(--e1); }

@@ -117,8 +117,10 @@ export const besideInsets = (viewportW: number, stack = false) => {
 /** A sheet wider than 2.5:1 would pay more for the lane than it gains: it keeps the row under its
  *  foot. The SHAPE decides, never the window, so no resize can switch between the two. */
 export const chipsBeside = (aspect: number): boolean => aspect >= 0.4
-/** The fit's bottom reserve: the chip row on a phone, the taller of row and view bar elsewhere. */
-export const bottomInset = (phone: boolean): number => (phone ? CHIP_ROW_INSET_PHONE : Math.max(CHIP_ROW_INSET, VIEW_BAR_INSET))
+/** The fit's bottom reserve: the chip row on a phone, the taller of row and view bar elsewhere – and there both
+ *  stand 8px above the system's bar where that is more than their 16px (01-tokens · `--edge-bottom`). */
+export const bottomInset = (phone: boolean, safeBottom = 0): number =>
+  phone ? CHIP_ROW_INSET_PHONE : Math.max(CHIP_ROW_INSET, VIEW_BAR_INSET) + Math.max(0, safeBottom + 8 - 16)
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
 export const FOLDED_H = 28
 /** What the app keeps clear around a sheet at fit (`sheetLanes`). */
@@ -147,7 +149,7 @@ export interface SheetLanes {
  * (`keepsRow`: the Tafel's pages, the building picker's way back).
  * The message strip is not in here: it comes and goes, and must not move the fit (`laneTopUnder`).
  */
-export function sheetLanes({ width, phone, oneLineHead, replay, keepsRow, aspect, stack, readings, safeTop }: {
+export function sheetLanes({ width, phone, oneLineHead, replay, keepsRow, aspect, stack, readings, safeTop, safeBottom }: {
   /** the canvas */
   width: number
   phone: boolean
@@ -160,6 +162,7 @@ export function sheetLanes({ width, phone, oneLineHead, replay, keepsRow, aspect
   /** Messpunkte are listed left of the stack (StackReadings) */
   readings: boolean
   safeTop: number
+  safeBottom: number
 }): SheetLanes {
   const head = safeTop + (oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET)
   const beside = oneLineHead && !replay && (!!stack || chipsBeside(aspect))
@@ -169,7 +172,7 @@ export function sheetLanes({ width, phone, oneLineHead, replay, keepsRow, aspect
   // touch area is 44px and the canvas ends here.
   const strips = (n: number) => Math.min(n, 2) * FOLDED_H
   const top = head + (low && stack ? Math.max(strips(stack.above), 12) : 0)
-  const bottom = low ? (stack?.below ? strips(stack.below) + 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(phone)
+  const bottom = low ? (stack?.below ? strips(stack.below) + 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(phone, safeBottom)
   const rails = sideInsets(width, phone)
   const side = stack ? { ...rails, l: rails.l + STACK_LABEL_LANE + (readings ? STACK_READINGS_LANE : 0) } : rails
   const pad = stack && !low ? STACK_VPAD : 0
