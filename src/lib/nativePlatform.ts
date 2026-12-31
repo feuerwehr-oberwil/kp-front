@@ -7,7 +7,8 @@ export function isNativeApp(): boolean {
   return typeof window !== 'undefined' && (window as BridgeWindow).Capacitor?.isNativePlatform?.() === true
 }
 
-/** The iPhone and iPad app. It has no push: alarms reach these devices only through the web app. */
+/** The iPhone and iPad app. It has no push: a new Einsatz rings these devices
+ *  only through the web app. The Atemschutz alarms on the device itself do ring. */
 export function isIosApp(): boolean {
   return isNativeApp() && (window as BridgeWindow).Capacitor?.getPlatform?.() === 'ios'
 }

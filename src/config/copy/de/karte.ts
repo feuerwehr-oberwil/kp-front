@@ -170,8 +170,8 @@ export const karteCopy = {
       alarm: {
         title: 'Alarm auf diesem Gerät',
         nativeUnavailable: 'Alarm-Push in dieser Version nicht eingerichtet',
-        iosUnavailable: 'Diese App meldet noch keine Alarme',
-        iosUnavailableSub: 'Für Alarme KP Front auch als Web-App auf dem Home-Bildschirm behalten.',
+        iosUnavailable: 'Neue Einsätze meldet diese App noch nicht',
+        iosUnavailableSub: 'Für den Einsatzalarm KP Front auch als Web-App auf dem Home-Bildschirm behalten.',
         unavailable: 'Alarm-Benachrichtigungen sind hier nicht verfügbar.',
         unchecked: 'Mitteilungen lassen sich gerade nicht prüfen.',
         installed: 'Als App installiert',

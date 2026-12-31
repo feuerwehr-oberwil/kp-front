@@ -63,8 +63,8 @@ so this file – not the log – is the record of what shipped up to that point.
   Anwesenheit and Material. Later one tap goes straight to the page you had open last.
 - **The button that sends a waiting Trupp in now says «In den Einsatz».** «Im Einsatz» read as if the Trupp was
   already in; that word now only names the status.
-- **The iPhone and iPad app says that it does not bring alarms yet**, and to keep KP Front as a web app on the
-  home screen for them.
+- **The iPhone and iPad app says that it does not report a new Einsatz yet**, and to keep KP Front as a web app
+  on the home screen for that. The Atemschutz alarms ring in the app as before.
 
 ## [0.14.0] – 2026-12-30
 
