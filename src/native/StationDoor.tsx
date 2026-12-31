@@ -8,11 +8,11 @@ import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { useQrCamera } from '../lib/useQrCamera'
 import { RulesLine } from './RulesLine'
-import { askStation, DEMO_STATION, stationAddress, takeStation, type StationAnswer } from './station'
+import { askStation, DEMO_STATION, einsatzPath, stationAddress, takeStation, type StationAnswer } from './station'
 import s from './station.module.css'
 
 type Step = { at: 'doors' } | { at: 'type'; text: string; problem?: string } | { at: 'scan' } | { at: 'searching'; url: string }
-  | { at: 'found'; url: string; name: string | null }
+  | { at: 'found'; url: string; name: string | null; open?: string }
 const host = (url: string) => new URL(url).host
 
 export function StationDoor() {
@@ -20,20 +20,21 @@ export function StationDoor() {
   const problem = (reason: Extract<StationAnswer, { ok: false }>['reason'], text: string) =>
     setStep({ at: 'type', text, problem: fillTemplate(C.problem[reason], { host: text }) })
 
-  const search = async (text: string) => {
+  /** `open`: the Einsatz in a scanned link, opened once the station is connected */
+  const search = async (text: string, open?: string) => {
     const url = stationAddress(text)
     if (!url) return problem('address', text)
     setStep({ at: 'searching', url })
     const answer = await askStation(url).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
-    if (answer.ok) setStep({ at: 'found', url: answer.url, name: answer.name })
+    if (answer.ok) setStep({ at: 'found', url: answer.url, name: answer.name, open })
     else problem(answer.reason, host(url))
   }
-  const connect = async (url: string) => {
-    const answer = await takeStation(url).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
+  const connect = async (url: string, open?: string) => {
+    const answer = await takeStation(url, open).catch(() => ({ ok: false, reason: 'unreachable' }) as const)
     if (!answer.ok) problem(answer.reason, host(url))
   }
 
-  if (step.at === 'scan') return <><IconSprite /><StationScan onCode={(text) => void search(text)} onBack={() => setStep({ at: 'doors' })} /></>
+  if (step.at === 'scan') return <><IconSprite /><StationScan onCode={(text) => void search(text, einsatzPath(text) ?? undefined)} onBack={() => setStep({ at: 'doors' })} /></>
   return (
     <div className="login">
       <IconSprite />
@@ -73,7 +74,7 @@ export function StationDoor() {
               <span>{host(step.url)}</span>
             </div>
             <RulesLine before={C.rulesConnect} />
-            <Button variant="primary" size="lg" block onClick={() => void connect(step.url)}>{C.connect}</Button>
+            <Button variant="primary" size="lg" block onClick={() => void connect(step.url, step.open)}>{C.connect}</Button>
             <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.other}</Button>
           </div>
         )}

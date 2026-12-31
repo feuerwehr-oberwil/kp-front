@@ -43,7 +43,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-async function mount() { await act(async () => { render(<AdminShell />) }) }
+async function mount() { await act(async () => { render(<AdminShell onSignedOut={() => {}} />) }) }
 function go(path: string) {
   window.history.replaceState(null, '', path)
   fireEvent.popState(window)

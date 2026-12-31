@@ -2,6 +2,7 @@
 // first screen know only this module, so a platform with another way in gives it a twin
 // (scripts/native-build.ts).
 import { Capacitor } from '@capacitor/core'
+import { linkKindFromToken, linkTokenFromPath } from '../lib/linkMode'
 import { proxy } from './proxy'
 
 export type StationAnswer = { ok: true; url: string; name: string | null } | { ok: false; reason: 'address' | 'unreachable' | 'other' }
@@ -9,10 +10,10 @@ export type StationAnswer = { ok: true; url: string; name: string | null } | { o
 export const currentStation = async () => (await proxy.station()).url
 /** Whether a KP Front answers there. */
 export const askStation = (url: string) => proxy.choose(url, false)
-/** The app belongs to it from now on; starts it on success. */
-export async function takeStation(url: string): Promise<StationAnswer> {
+/** The app belongs to it from now on; starts it on success, on `open` when an Einsatz was scanned. */
+export async function takeStation(url: string, open = '/'): Promise<StationAnswer> {
   const answer = await proxy.choose(url, true)
-  if (answer.ok) location.replace('/')
+  if (answer.ok) location.replace(open)
   return answer
 }
 
@@ -33,6 +34,16 @@ export function stationAddress(text: string): string | null {
     if (url.username || url.password) return null
     return (url.protocol === 'https:' || (local && url.protocol === 'http:')) && url.hostname.includes(local ? '' : '.') ? url.origin : null
   } catch { return null }
+}
+
+/** The way to the Einsatz (`/l/<token>`) in a scanned link. Not the Stations-Terminal's: that code makes
+ *  the device a terminal. Nor the alerting system's, which comes as a text and never as a QR code: the
+ *  dots in its token make both apps look for a file. */
+export function einsatzPath(text: string): string | null {
+  if (!stationAddress(text) || !text.includes('://')) return null
+  const { pathname } = new URL(text.trim())
+  const token = linkTokenFromPath(pathname)
+  return token && !['terminal', 'alarm'].includes(linkKindFromToken(token)) && !token.includes('.') ? pathname : null
 }
 
 /** Leave the station: the session, every kept answer, the plans in «Dateien» and the page's own

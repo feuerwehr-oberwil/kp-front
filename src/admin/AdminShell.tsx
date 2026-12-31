@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
-import { useAuth } from '../lib/auth'
+import { apiErrorText } from './apiErrors'
 import { adminLogout } from './adminAuth'
 import { IconSprite, Icon } from '../lib/icons'
 import { InfoTip } from './InfoTip'
@@ -82,12 +82,14 @@ function renderSection(id: SectionId, go: (target: string) => void) {
 // NOT the 3am-tablet ergonomics of the field app — this is a back-office surface — but
 // the controls still respect --tap and the global token palette so day/night both work.
 // On narrow widths the sidebar collapses to a toggleable slide-in drawer.
-export function AdminShell() {
-  const { logout } = useAuth()
-  // Logging out of the shell clears the admin session too, not just the kiosk login.
-  const fullLogout = async () => {
-    try { await adminLogout() } catch { /* best-effort */ }
-    await logout()
+export function AdminShell({ onSignedOut }: { onSignedOut: () => void }) {
+  const [signOutError, setSignOutError] = useState<string | null>(null)
+  /** «Abmelden» ends the Verwaltung and nothing else: the login of the app stays, so the next alarm
+   *  opens on this device. Not confirmed by the server = still open, so it says so. */
+  const signOut = async () => {
+    setSignOutError(null)
+    try { await adminLogout() } catch (e) { setSignOutError(apiErrorText(e)); return }
+    onSignedOut()
   }
   const C = appConfig.copy.admin
   const appName = getDeploymentConfig().identity?.appName ?? 'KP Front'
@@ -173,7 +175,8 @@ export function AdminShell() {
               {C.shell.docs}
             </a>
             <a className="adm-link adm-header-out" href="/">{C.shell.toLageMap}</a>
-            <button type="button" className="btn adm-logout" onClick={() => void fullLogout()}>
+            {signOutError && <span className="adm-field-hint err" role="alert">{signOutError}</span>}
+            <button type="button" className="btn adm-logout" onClick={() => void signOut()}>
               {C.shell.logout}
             </button>
           </div>

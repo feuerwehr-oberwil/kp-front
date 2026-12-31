@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const worker = new EventTarget()
+/** the module reads the start address once, so each case loads it anew */
+async function boot(address: string) {
+  window.history.replaceState(null, '', address)
+  vi.resetModules()
+  return { ...await import('./notifyTarget'), ...await import('./useNotifiedEinsatz') }
+}
+beforeEach(() => { Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: worker }) })
+afterEach(() => { cleanup(); Reflect.deleteProperty(navigator, 'serviceWorker') })
+
+describe('a tapped alarm that names its Einsatz', () => {
+  it('waits for the start, and no open Einsatz takes it before', async () => {
+    const app = await boot('/?kpn=atemschutz%3At1&einsatz=inc-1')
+    const open = vi.fn()
+    const { rerender } = renderHook(({ ready }) => app.useNotifiedEinsatz(ready, open), { initialProps: { ready: false } })
+    expect(app.claimBootNotifyTarget(['atemschutz'])).toBeNull()
+    expect(open).not.toHaveBeenCalled()
+    rerender({ ready: true })
+    expect(open).toHaveBeenCalledExactlyOnceWith('inc-1', 'atemschutz:t1')
+    expect(window.location.search).toBe('')
+  })
+
+  it('reaches the running app, and leaves a tap without an Einsatz to the open one', async () => {
+    const app = await boot('/')
+    const open = vi.fn()
+    renderHook(() => app.useNotifiedEinsatz(true, open))
+    const tap = (data: object) => act(() => { worker.dispatchEvent(new MessageEvent('message', { data: { type: 'kp-notification-click', ...data } })) })
+    tap({ target: 'journal' })
+    expect(open).not.toHaveBeenCalled()
+    tap({ target: 'journal', incidentId: 'inc-2' })
+    expect(open).toHaveBeenCalledExactlyOnceWith('inc-2', 'journal')
+  })
+})
+
+describe('the icon shortcuts', () => {
+  it('«Neuer Einsatz» asks for the form once the start is over', async () => {
+    const app = await boot('/?kpn=neu')
+    const create = vi.fn()
+    const { rerender } = renderHook(({ ready }) => app.useStartShortcuts(ready, { create }), { initialProps: { ready: false } })
+    expect(create).not.toHaveBeenCalled()
+    rerender({ ready: true })
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('«Verlauf» without an Einsatz answers now and leaves nothing for the next one', async () => {
+    const app = await boot('/?kpn=journal')
+    const log = vi.fn()
+    renderHook(() => app.useStartShortcuts(true, { create: vi.fn(), log }))
+    expect(log).toHaveBeenCalledOnce()
+    expect(app.claimBootNotifyTarget(['journal'])).toBeNull()
+  })
+})

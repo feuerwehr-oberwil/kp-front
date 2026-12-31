@@ -7,7 +7,7 @@ import { apiErrorText } from './apiErrors'
 // Admin-secret unlock gate. Shown after a user is logged in (for audit identity) but before
 // the admin shell, whenever this browser holds no valid admin session. Admin authority is the
 // deployment ADMIN_SECRET — separate from the incident editor role.
-export function AdminUnlock({ onUnlocked, onLogout }: { onUnlocked: () => void; onLogout: () => void }) {
+export function AdminUnlock({ onUnlocked }: { onUnlocked: () => void }) {
   const c = appConfig.copy.admin.unlock
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export function AdminUnlock({ onUnlocked, onLogout }: { onUnlocked: () => void; 
           <button type="submit" className="btn adm-save-btn" disabled={busy || !secret}>
             {busy && <ShellLoader />}{busy ? c.submitting : c.submit}
           </button>
-          <button type="button" className="btn adm-int-btn" onClick={onLogout} disabled={busy}>{c.logout}</button>
+          <a className="btn adm-int-btn" href="/">{appConfig.copy.admin.shell.toLageMap}</a>
         </div>
       </form>
     </div>

@@ -6,6 +6,7 @@ import type { Copy, Localizable } from '../index'
 export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
   intake: {
     titleNew: 'Ouvrir une intervention',
+    editorsOnly: 'Seuls les éditeurs ouvrent des interventions.',
     titleNewExercise: 'Ouvrir un exercice',
     addressLabel: 'Adresse',
     addressPlaceholder: 'Rue, objet ou coordonnées',

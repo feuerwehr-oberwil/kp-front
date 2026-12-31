@@ -13,7 +13,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     summaryLeft: '{left} partis',
     reload: 'Recharger l’effectif',
     loading: 'Chargement …',
-    searchPlaceholder: 'Rechercher …',
+    searchPlaceholder: 'Chercher un nom ou ajouter un invité …',
     ortScene: 'Sur place',
     ortStation: 'Caserne',
     logOrtScene: '{name} sur place',

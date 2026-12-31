@@ -1328,7 +1328,8 @@ function IncidentWorkspaceView({
     window.addEventListener('kp-notify-target', claim)
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
     const onMsg = (e: MessageEvent) => {
-      if (e.data?.type === 'kp-notification-click') route(e.data.target)
+      // one that names its Einsatz goes through App, which opens that Einsatz first (lib/useNotifiedEinsatz)
+      if (e.data?.type === 'kp-notification-click' && !e.data.incidentId) route(e.data.target)
     }
     sw?.addEventListener('message', onMsg)
     return () => {

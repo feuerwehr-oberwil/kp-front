@@ -1918,7 +1918,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       label: 'Admin key',
       submit: 'Unlock',
       submitting: 'Checking…',
-      logout: 'Sign out',
       disabledTitle: 'Administration not set up',
       disabledBody: 'No admin key (ADMIN_SECRET) is configured on this server, so administration is locked. Set ADMIN_SECRET in the deployment configuration.',
     },

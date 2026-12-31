@@ -536,8 +536,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const panelShown = onMapSurface && !!panelSel && tool !== 'measure' && !(phone && (tool === 'erg' || tool === 'layers' || sheetShut || searchOpen))
   useFrameOnReturn(mapRef, { openDoc, sel, at: point, panelShown, phone })
   useKarteBack({
-    sheet: openDoc ? !!panelSel && !(phone && sheetShut) : panelShown, plan: !!openDoc,
+    sheet: (!!openDoc || onMapSurface) && !!panelSel && !(phone && sheetShut), plan: !!openDoc,
+    tool: onMapSurface && !!tool, search: phone && searchOpen && !onLibrary,
     closeSheet: closePanel, closePlan: () => setSurface(null),
+    closeTool: () => setToolState(null), closeSearch: () => setSearchOpen(false),
   })
   // the tablet's left rail is always there (owner, 19.10.2026): Karte · Checkliste, then the plans
   const railShown = !phone

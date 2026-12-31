@@ -1922,7 +1922,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       label: 'Chiave admin',
       submit: 'Sblocca',
       submitting: 'Verifica…',
-      logout: 'Esci',
       disabledTitle: 'Amministrazione non configurata',
       disabledBody: 'Su questo server non è configurata alcuna chiave admin (ADMIN_SECRET), quindi l\'amministrazione è bloccata. Configura ADMIN_SECRET nella configurazione del deployment.',
     },

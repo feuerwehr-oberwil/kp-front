@@ -137,11 +137,9 @@ export const anwesenheitCopy = {
     summaryLeft: '{left} gegangen',
     reload: 'Personal neu laden',
     loading: 'Wird geladen …',
-    // ⚠️ Das Feld sucht UND erfasst (11.09., wie im Trupp-Picker seit 04.09.): wen die
-    // Mannschaftsliste nicht kennt, den nimmt die letzte Zeile der Liste als Gast auf. Der
-    // Platzhalter sagt das aber NICHT mehr (18.09.): «Suchen …» ist die app-weite Beschriftung
-    // jeder Suchzeile, und die Gast-Tür steht als eigene letzte Zeile in der Liste.
-    searchPlaceholder: 'Suchen …',
+    // Das Feld sucht UND erfasst: wen die Mannschaftsliste nicht kennt, den nimmt die letzte Zeile der
+    // Liste als Gast auf. Der Platzhalter sagt es, denn die Zeile erscheint erst nach dem Tippen.
+    searchPlaceholder: 'Name suchen oder Gast erfassen …',
     statusFrei: 'nicht anwesend',
     statusPresent: 'anwesend',
     statusLeft: 'gegangen',
