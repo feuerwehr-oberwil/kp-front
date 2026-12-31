@@ -119,6 +119,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 
 | Function | Where | Without the app |
 | --- | --- | --- |
+| Larger text | `AppFeel.swift`: the page's text follows the system's text size, up to 115 % | the browser's own zoom |
 | Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | the clock starts by itself on every device that has the Einsatz open while a Trupp is inside. The alarm is a choice per device and Einsatz (`useTruppWatch`): a row asks for it until it is answered (`TruppWatchMeldung`), and the bell on the Trupps board changes it later. The clock runs without the alarm's permission too. | tone in the open app |
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
 | Entries that are not sent, as a silent notification a minute after the app is left | the page says the number while it still runs (`lib/native/useUnsentNotice`); a tap opens the Einsatz | the sync sign in the open app |

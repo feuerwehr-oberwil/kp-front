@@ -127,7 +127,8 @@
    glyph and the space beside them do nothing, and that narrowness is the point. */
 .ml-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px;
   align-self: center; text-align: left; }
-.ml-title { font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); overflow: hidden;
+/* a long word breaks: «Sicherungstrupp» fills a phone's row, and larger text cut its end off */
+.ml-title { font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; hyphens: auto;
   /* ⚠️ WRAPS, up to two lines (three on a phone, below) — 3am test r2, 25.09.2026: one ellipsised
      line read «Atemschutz überfällig – 3 Trupps: Tst Chri», cutting exactly the names the row is
      about (and «Tst Domini…» on the 820px tablet). Past the clamp the ellipsis again. */
