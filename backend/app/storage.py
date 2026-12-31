@@ -169,14 +169,14 @@ async def put_astream(key: str, chunks: AsyncIterator[bytes], max_bytes: int | N
     return total
 
 
-#: How old an unpublished `.upload-*` temporary file must be before the startup sweep takes it.
+#: How old an unpublished `.upload-*` temporary file must be before the sweep takes it.
 #: Far beyond any real upload, so a rolling deploy never deletes one another process is writing.
 UPLOAD_LEFTOVER_AGE_SECONDS = 60 * 60
 
 
 def sweep_upload_leftovers() -> int:
     """Remove `.upload-*` temporary files older than :data:`UPLOAD_LEFTOVER_AGE_SECONDS`.
-    Returns how many went. Run once at startup (main · lifespan, on a worker thread).
+    Returns how many went. Run once after the start (main · _sweep_upload_leftovers).
 
     Every write removes its own temporary file, success or failure — except when the process
     dies mid-write (a deploy, an OOM kill during a 100 MB upload). Nothing references such a

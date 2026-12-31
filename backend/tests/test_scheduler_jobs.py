@@ -787,6 +787,21 @@ async def test_the_observers_run_late_rather_than_not_at_all(monkeypatch):
     assert grace["divera_poll"] >= 15
 
 
+async def test_divera_is_asked_right_after_the_start(monkeypatch):
+    """An alarm whose webhook call met a restarting server must not wait out a poll interval."""
+    asked = asyncio.Event()
+
+    async def tick() -> None:
+        asked.set()
+
+    monkeypatch.setattr(scheduler, "_divera_tick", tick)
+    try:
+        scheduler._start_scheduler_jobs()
+        await asyncio.wait_for(asked.wait(), timeout=2)
+    finally:
+        scheduler._stop_scheduler_jobs()
+
+
 async def test_the_plan_pull_is_registered_once_a_plan_store_is_configured(monkeypatch):
     """The one job that is still boot-gated, and correctly so: `PLANS_S3_*` belongs to the
     system that maintains the plan library, so nothing about it can change while we run."""

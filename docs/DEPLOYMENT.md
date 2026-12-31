@@ -560,6 +560,11 @@ Upgrade notes before you update (`CHANGELOG.md`, «Why still 0.x?»).
   ```
 
   On Railway it is an ordinary service variable – set it, deploy, then remove it again.
+- **Each update is a short pause.** One volume holds the files, so the old version stops before the new
+  one starts. On the stop signal the old one waits 3 s for open requests, then cuts them
+  (`--timeout-graceful-shutdown` in `backend/start.sh`). A cut request gets a 502, like every request
+  during the pause: the devices keep the work and send it again under the same id
+  (`backend/app/cut_requests.py`). Right after the start the server asks Divera for alarms it missed.
 - **The whole batch of pending migrations runs in ONE transaction**, so there is no
   half-migrated schema to clean up: either they all land or none do.
 - **Rollback:** changing `KP_FRONT_TAG` alone works only when the previous image recognises

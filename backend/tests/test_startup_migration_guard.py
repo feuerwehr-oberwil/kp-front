@@ -33,6 +33,7 @@ case "$*" in
       unknown) echo "Can't locate revision identified by 'newer_revision'" >&2; exit 1 ;;
       unavailable) echo 'Database connection refused' >&2; exit 1 ;;
       empty) exit 0 ;;
+      pending | dump-fails) echo 'abc122' ;;
       *) echo 'abc123 (head)' ;;
     esac ;;
   'run alembic heads')
@@ -48,6 +49,7 @@ if [[ "${1:-}" == '--version' ]]; then
   echo 'pg_dump (PostgreSQL) 18.0'; exit
 fi
 printf 'pg_dump content\n' >> "$KP_TEST_COMMAND_LOG"
+if [[ "$KP_TEST_MIGRATION_STATE" == 'dump-fails' ]]; then echo 'partial dump'; exit 1; fi
 echo '-- PostgreSQL database dump'
 echo 'dump contents'
 """,
@@ -100,18 +102,30 @@ def test_unresolved_revision_refuses_before_touching_backups(startup, state, ove
     assert "backup" in result.stderr.lower()
 
 
-def test_current_revision_starts_without_a_dump(startup):
+def test_current_revision_starts_without_a_dump_or_an_upgrade(startup):
     run, original = startup
     result, calls, remaining = run("ready")
     assert result.returncode == 0, result.stderr
     assert "pg_dump" not in calls
+    assert "upgrade head" not in calls
     assert "uvicorn" in calls
     assert remaining == original
 
 
-def test_fresh_database_still_takes_a_backup_before_migrating(startup):
+@pytest.mark.parametrize("override", [False, True])
+def test_a_pending_migration_without_a_usable_dump_needs_the_override(startup, override):
+    run, original = startup
+    result, calls, remaining = run("dump-fails", override=override)
+    assert (result.returncode == 0) is override
+    assert ("upgrade head" in calls) is override
+    assert ("uvicorn" in calls) is override
+    assert remaining == original
+
+
+@pytest.mark.parametrize("state", ["empty", "pending"])
+def test_a_pending_migration_takes_a_backup_before_migrating(startup, state):
     run, _original = startup
-    result, calls, remaining = run("empty")
+    result, calls, remaining = run(state)
     assert result.returncode == 0, result.stderr
     assert calls.index("pg_dump version probe") < calls.index("pg_dump content")
     assert calls.index("pg_dump content") < calls.index("upgrade head") < calls.index("uvicorn")

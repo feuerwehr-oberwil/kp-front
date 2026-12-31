@@ -92,13 +92,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import anyio
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import visits
+from . import storage, visits
 from .app_patches import keep_running_build
 from .auth.agent_keys import enforce_agent_scope
 from .auth.cookies import ACCESS_COOKIE, ADMIN_COOKIE, REFRESH_COOKIE
@@ -108,11 +109,24 @@ from .auth.router import router as auth_router
 from .auth.token_blocklist import token_blocklist
 from .config import settings
 from .csp import csp_for
+from .cut_requests import AnswerCutRequests
 from .database import Base, engine
 from .i18n import set_locale, translate_detail
 from .object_visits import ObjectVisitError
 from .spa import mount_spa, spa_index_path
 from .webmanifest import register_manifest_route
+
+
+async def _sweep_upload_leftovers() -> None:
+    """Remove what uploads left that a dying process cut (storage · sweep_upload_leftovers). Safe
+    while the app serves: it takes only temporary files untouched for an hour. It reads every
+    directory of the volume, so a shutdown leaves its thread behind instead of waiting."""
+    try:
+        swept = await anyio.to_thread.run_sync(storage.sweep_upload_leftovers, abandon_on_cancel=True)
+        if swept:
+            logger.info("Swept %d stale upload temp file(s)", swept)
+    except Exception:
+        logger.exception("Sweeping stale upload temp files failed (continuing)")
 
 
 @asynccontextmanager
@@ -177,23 +191,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception:
         logger.exception("Priming the integration credentials failed (continuing — they reload on demand)")
 
-    # Unpublished `.upload-*` files a process killed mid-upload left behind (storage ·
-    # sweep_upload_leftovers). On a worker thread; a failure costs disk space, never the boot.
-    try:
-        import anyio
-
-        from . import storage
-
-        swept = await anyio.to_thread.run_sync(storage.sweep_upload_leftovers)
-        if swept:
-            logger.info("Swept %d stale upload temp file(s)", swept)
-    except Exception:
-        logger.exception("Sweeping stale upload temp files failed (continuing)")
-
-    # This build's app files, kept so that the next deploy reaches the devices as a patch. Beside the
-    # start, not in it: half a second for a new build, and it only ever costs traffic when it fails.
-    keep_build = asyncio.create_task(keep_running_build(Path(spa_index_path()).parent))
-
     # The public demo starts fresh on every boot, i.e. on every wake (app/demo_sleep). Before
     # the scheduler and before the port opens, so nobody is served a half-reset demo.
     from .demo_sleep import reset_on_boot
@@ -210,8 +207,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except ImportError:
         pass
 
+    # Beside the start: nothing a request reads waits for these two, and both work on the volume.
+    # The build kept here reaches the devices as a patch on the next deploy.
+    keep_build = asyncio.create_task(keep_running_build(Path(spa_index_path()).parent))
+    sweep = asyncio.create_task(_sweep_upload_leftovers())
+
     yield
 
+    sweep.cancel()
     await keep_build
     await token_blocklist.stop_cleanup_task()
     try:
@@ -672,6 +675,10 @@ async def count_visit(request: Request, call_next):
         # The SPA shell — index.html is served no-cache, so a returning tablet still asks.
         await visits.record("demo", "app", request)
     return response
+
+
+# Last of the middlewares, which makes it the outermost: a cut request has left all the others.
+app.add_middleware(AnswerCutRequests)
 
 
 @app.get("/health")
