@@ -66,9 +66,9 @@ it('a recording that did not load is asked for again', () => {
   vi.stubGlobal('Audio', class { preload = ''; onerror?: () => void; constructor() { made.push(this) } pause() {} play() { return Promise.resolve() } })
   render(<AudioPlayerSheet row={memo} events={[memo]} readOnly={false} serverPeaks={false} canTranscribe={false} onClose={vi.fn()} />)
   act(() => made[made.length - 1].onerror?.())
-  expect(screen.getByText(appConfig.copy.journal.playerOffline)).toBeTruthy()
+  expect(screen.getByText(appConfig.copy.journal.playerFailed)).toBeTruthy()
   const before = made.length
   fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
   expect(made.length).toBe(before + 1)
-  expect(screen.queryByText(appConfig.copy.journal.playerOffline)).toBeNull()
+  expect(screen.queryByText(appConfig.copy.journal.playerFailed)).toBeNull()
 })

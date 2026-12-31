@@ -66,6 +66,20 @@ describe('ReplayBar', () => {
     expect(p.onExit).toHaveBeenCalledTimes(1)
   })
 
+  it('takes no second tap while it asks again', async () => {
+    loadReplay.mockRejectedValueOnce(new Error('offline'))
+    setup()
+    await screen.findByText(appConfig.copy.replay.loadFailed)
+    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: appConfig.copy.capture.retry })
+    await waitFor(() => expect(retry().disabled).toBe(false))
+    let fail = (_: Error) => {}
+    loadReplay.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
+    fireEvent.click(retry())
+    expect(retry().disabled).toBe(true)
+    await act(async () => fail(new Error('offline')))
+    expect(retry().disabled).toBe(false)
+  })
+
   it('asks again for what it could not read, and leaves the playhead where it is', async () => {
     const retry = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry }))
     // each read is a bundle of its own
@@ -199,7 +213,7 @@ describe('ReplayBar', () => {
   it('shows the error state when the bundle fails to load', async () => {
     loadReplay.mockReset().mockRejectedValue(new Error('boom'))
     setup()
-    await waitFor(() => expect(screen.getByText('Verlauf konnte nicht geladen werden.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(appConfig.copy.replay.loadFailed)).toBeTruthy())
     // the banner + exit still render in the error state
     expect(screen.getByRole('button', { name: /Zurück zu Live/ })).toBeTruthy()
   })

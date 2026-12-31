@@ -409,7 +409,7 @@ export const incidentCopy = {
     // replay names it like the live feed did (lib/replay · vehiclesAt) ({id}: its device id)
     vehicle: 'Fahrzeug {id}',
     backToLive: 'Zurück zu Live',
-    loadFailed: 'Verlauf konnte nicht geladen werden.',
+    loadFailed: 'Verlauf nicht geladen',
     loading: 'Verlauf wird geladen …',
     transport: 'Wiedergabe',
     skipBack: 'Vorheriges Ereignis',

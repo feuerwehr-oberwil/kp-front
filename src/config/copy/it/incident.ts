@@ -295,7 +295,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     subtitle: 'Vista in sola lettura del passato',
     vehicle: 'Veicolo {id}',
     backToLive: 'Torna in diretta',
-    loadFailed: 'Impossibile caricare il diario.',
+    loadFailed: 'Diario non caricato',
     loading: 'Caricamento diario …',
     transport: 'Riproduzione',
     skipBack: 'Evento precedente',

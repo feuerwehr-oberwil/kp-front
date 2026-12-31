@@ -2729,6 +2729,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .esh-warn { display: flex; align-items: flex-start; gap: 8px; margin: 0; width: 100%;
   padding: 12px; border-radius: var(--r-sm); font: var(--fw-bold) var(--fs-2)/1.45 var(--body);
   background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--ink); }
+.esh > .form-warn { width: 100%; }
 .esh-warn .i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--amber-strong); }
 
 /* ── «Tafel pur»: the Atemschutz-Link shell (IncidentWorkspace · asLink) ────────────────────

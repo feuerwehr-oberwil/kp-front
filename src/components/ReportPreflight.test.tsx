@@ -235,7 +235,7 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
   const message = () => screen.getByText(P.alarmMessage, { selector: 'dt' }).nextElementSibling
   afterEach(() => { vi.mocked(getIncidentMeta).mockReset() })
 
-  it('says «nicht geladen» on a failed read, and «Erneut laden» fetches it', async () => {
+  it('says «nicht geladen» on a failed read, and «Erneut versuchen» fetches it', async () => {
     vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
     render(sheet('inc-6a'))
     await act(async () => {})

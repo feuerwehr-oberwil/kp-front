@@ -293,7 +293,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     subtitle: 'Read-only view of the past',
     vehicle: 'Vehicle {id}',
     backToLive: 'Back to live',
-    loadFailed: 'Log could not be loaded.',
+    loadFailed: 'Log not loaded',
     loading: 'Loading log …',
     transport: 'Playback',
     skipBack: 'Previous event',

@@ -642,7 +642,7 @@ export const atemschutzCopy = {
     watchDeniedLabel: 'Alarm im Telefon nicht erlaubt. Dieses Gerät klingelt nur bei offener App.',
     watchFailedWord: 'Klingelt nicht',
     watchFailedLabel: 'Das Telefon hat den Alarm nicht angenommen. Dieses Gerät klingelt nur bei offener App.',
-    watchRetry: 'Nochmals versuchen',
+    watchRetry: 'Erneut versuchen',
     restoreItem: '{name} wiederherstellen',
     // OS notification when a Trupp goes überfällig while the app is backgrounded
     alarmNotifyTitle: 'Atemschutz überfällig',

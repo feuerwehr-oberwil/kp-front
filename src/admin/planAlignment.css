@@ -59,8 +59,8 @@
   /* the search takes the line, the decisions the next one */
   .adm-align-toolbar .adm-align-search { flex-basis: 100%; max-width: none; } }
 
-/* The detail's own load error, wherever the review is mounted. */
-.am-error { margin: 12px 0; padding: 10px 14px; font-size: var(--fs-1); color: var(--red-strong); background: color-mix(in srgb, var(--red) 8%, var(--surface)); border-radius: var(--r-xs); display: flex; align-items: center; gap: 10px; }
+/* The editor's own failed read (the sheet, its page picture) – ui.tsx · NotLoaded, off the pane's edge. */
+.adm-editor-fail { margin: 12px 14px; }
 
 /* The review wall (AlignmentGrid): thumbnails with the outlines drawn through the fit.
    A tile is `.adm-tile-*`, never `.adm-card-*`: those names belong to the page card (admin.css ·
@@ -298,7 +298,6 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 /* …and the storeys as a COLUMN: highest on top, Untergeschoss at the bottom (FloorPreview sorts
    them), so the eye walks the building instead of reading a wrapped grid. */
 .adm-floor-preview-tiles { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.adm-floor-preview-tiles > p { margin: 0; font-size: var(--fs-1); color: var(--amber-strong); }
 @media (max-width: 980px) {
   .adm-floor-preview { grid-template-columns: minmax(0, 1fr); }
   .adm-floor-preview-map { position: static; }

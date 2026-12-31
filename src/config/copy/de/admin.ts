@@ -457,7 +457,6 @@ export const adminCopy = {
       importTip: 'Eine Excel-Datei mit einem Blatt pro Fahrzeug und den Spalten «Fach», «Anzahl» und «Material». Rahmen und Punkte bleiben beim nächsten Einlesen erhalten, solange Fach und Gerät gleich heissen.',
       import: 'Inventarliste einlesen',
       undo: 'Rückgängig',
-      retry: 'Nochmals speichern',
       loading: 'Wird geladen …',
       loadError: 'Die Gerätelisten konnten nicht geladen werden.',
       none: 'Noch keine Inventarliste.',

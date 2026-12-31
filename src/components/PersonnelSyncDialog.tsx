@@ -1,4 +1,5 @@
 import { Button } from './Button'
+import { NotLoaded } from './NotLoaded'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../lib/icons'
@@ -65,10 +66,7 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
       {loading ? (
         <p className="ip-note"><LoadingStatus>{fillTemplate(ps.querying, { provider })}</LoadingStatus></p>
       ) : error && !result ? (
-        <>
-          <p className="ip-note"><Icon id="warn" /> {error}</p>
-          <div className="ip-actions"><Button icon={<Icon id="rotate" />} onClick={again}>{appConfig.copy.capture.retry}</Button></div>
-        </>
+        <NotLoaded text={error} onRetry={again} />
       ) : result ? (
         <>
           <p className="ip-note"><Icon id="check" /> {ps.done}</p>

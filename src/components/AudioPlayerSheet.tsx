@@ -11,6 +11,7 @@ import { caretToEnd } from '../lib/ui'
 import type { TimelineEvent } from '../types'
 import { useAttempt } from '../lib/useAttempt'
 import { Icon } from '../lib/icons'
+import { NotLoaded } from './NotLoaded'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { Button } from './Button'
 import { isPlayerRowId } from '../lib/ids'
@@ -478,7 +479,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
           </div>
 
           {errored ? (
-            <p className="ap-offline"><Icon id="warn" />{C.playerOffline}{row.audioUrl && <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button>}</p>
+            <NotLoaded text={row.audioUrl ? C.playerFailed : C.playerOffline} onRetry={row.audioUrl ? again : undefined} />
           ) : (
             <div className="ap-transport">
               <button className="ap-btn" onClick={() => seek(cur - SKIP_SEC)} title={C.playerSkipBack} aria-label={C.playerSkipBack}>
@@ -564,10 +565,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
             <p className="ap-stt-note"><LoadingStatus>{C.sttRunning}</LoadingStatus></p>
           )}
           {stt.phase === 'failed' && (
-            <p className="ap-stt-note ap-stt-failed">
-              <Icon id="warn" />{fillTemplate(C.sttFailed, { error: stt.error || C.sttErrorGeneric })}
-              <Button onClick={() => void startStt()}>{C.sttRetry}</Button>
-            </p>
+            <NotLoaded broken text={stt.error ? fillTemplate(C.sttFailed, { error: stt.error }) : C.sttFailedPlain} onRetry={() => void startStt()} />
           )}
           {stt.phase === 'done' && stt.segments.length === 0 && (
             <p className="ap-stt-note"><Icon id="info" />{C.sttEmpty}</p>

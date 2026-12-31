@@ -67,9 +67,8 @@ export function VehiclePhotosView() {
       )}>
         {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
         {typeof save === 'object' && (
-          <p className="adm-state adm-state-err" role="alert">
-            {apiErrorText(save.failed, C.saveFailed)} <button type="button" className="btn adm-int-btn" onClick={send}>{C.retry}</button>
-          </p>
+          <div role="alert"><EmptyState tone="err" message={apiErrorText(save.failed, C.saveFailed)}
+            action={<button type="button" className="btn adm-int-btn" onClick={send}>{appConfig.copy.admin.common.retry}</button>} /></div>
         )}
         {load === 'loading' && <EmptyState loading message={C.loading} />}
         {load === 'error' && <NotLoaded failed message={C.loadError} onRetry={reload} />}
@@ -175,9 +174,8 @@ function VehicleEditor({ vehicle, photoBusy, setPhotoBusy, onChange, onRemove }:
   return (
     <>
       {error && (
-        <p className="adm-state adm-state-err" role="alert">
-          {error} {unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent)}>{appConfig.copy.admin.common.retry}</button>}
-        </p>
+        <div role="alert"><EmptyState tone="err" message={error}
+          action={unsent && <button type="button" className="btn adm-int-btn" disabled={photoBusy} onClick={() => void storePhoto(unsent)}>{appConfig.copy.admin.common.retry}</button>} /></div>
       )}
       <div className="adm-vp-sides">
         {vehicle.sides.map((s) => (

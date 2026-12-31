@@ -8,7 +8,7 @@ import { Overlay } from '../lib/overlays'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { joinShifts } from '../lib/floorPackBinding'
 import { frameBatch } from '../lib/frameBatch'
-import { ActionMenu, RetryButton } from './ui'
+import { ActionMenu, NotLoaded } from './ui'
 import { hasMarkerWarnings } from './markerNotes'
 import { alignmentPagePreview, type AlignmentItem } from './planAlignmentApi'
 import { floorKey, type PlanFloor } from '../lib/incidents'
@@ -604,7 +604,7 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   const hint = modeHint(mode, entries, labelOf)
   const shifted = (key: string, p: Pt): Pt => shift?.key === key ? [p[0] + shift.dx, p[1] + shift.dy] : p
   return <div className="adm-floors-paper"><div ref={viewport} className="adm-floors-viewport" {...pan}><div style={{ width: viewportSize.width ? Math.min(viewportSize.width, viewportSize.height * pageAspect) * zoom : `${zoom * 100}%` }} ref={box} className={`adm-floors-sheet${mode ? ' drawing' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setAim(null)} onPointerCancel={lose} onLostPointerCapture={lose}>
-    {failed ? <div className="adm-floors-sheet-wait" role="alert">{appConfig.copy.admin.alignment.previewFailed} <RetryButton onRetry={async () => { setPreview(null); setTries((n) => n + 1) }} /></div>
+    {failed ? <div className="adm-floors-sheet-wait" role="alert"><NotLoaded failed message={appConfig.copy.admin.alignment.previewFailed} onRetry={async () => { setPreview(null); setTries((n) => n + 1) }} /></div>
       : url ? <img src={url} alt={fillTemplate(C.page, { n: page + 1 })} draggable={false} onLoad={(e) => { if (e.currentTarget.naturalHeight) setPageAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight) }} />
       : <div className="adm-floors-sheet-wait"><LoadingStatus size="surface">{C.sheetLoading}</LoadingStatus></div>}
     {visibleEntries.map((e) => {
@@ -767,7 +767,7 @@ function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; flo
   return <div className="adm-floor-preview">
     {map && <div className="adm-floor-preview-map">{map}</div>}
     <div className="adm-floor-preview-tiles">
-    {failed && <p role="alert">{appConfig.copy.admin.alignment.previewFailed} <RetryButton onRetry={retry} /></p>}
+    {failed && <div role="alert"><NotLoaded failed message={appConfig.copy.admin.alignment.previewFailed} onRetry={retry} /></div>}
     {storeys.map((index) => {
       const parts = floors.filter((f) => f.index === index).sort((a, b) => (a.part ?? 0) - (b.part ?? 0))
       const chip = signedIndex(index)

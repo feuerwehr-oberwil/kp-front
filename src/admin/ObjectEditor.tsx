@@ -9,7 +9,7 @@ import { type DeploymentModule } from '../lib/deploymentConfig'
 import { moduleCatalogue, sortPlanModules } from '../lib/planOrder'
 import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
 import { planSourceLabel, usePlanSources } from './ModulesViewer'
-import { fmtDate, RetryButton, SettingRow, SettingsNote, SettingsSheet } from './ui'
+import { EmptyState, fmtDate, RetryButton, SettingRow, SettingsNote, SettingsSheet } from './ui'
 import {
   InsecureContextError,
   normaliseObjectKey,
@@ -449,9 +449,8 @@ export function ObjectEditor({ object, onChanged, plans }: {
         </SettingRow>
         {save.kind === 'error' && (
           <SettingsNote>
-            <span className="adm-state adm-state-err">{save.detail}</span>
             {/* a new object has its own «Erstellen»; an existing one saves without a button */}
-            {saved && <RetryButton onRetry={submit} />}
+            <EmptyState tone="err" message={save.detail} action={saved && <RetryButton onRetry={submit} />} />
           </SettingsNote>
         )}
         {/* The one sentence the create form owes: why there are no PDF slots yet. */}

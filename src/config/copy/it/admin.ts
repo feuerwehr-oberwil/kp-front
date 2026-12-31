@@ -394,7 +394,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       importTip: 'Un file Excel con un foglio per veicolo e le colonne «Fach», «Anzahl» e «Material». Cornici e punti restano alla lettura successiva finché vano e attrezzo mantengono il nome.',
       import: 'Leggi la lista d’inventario',
       undo: 'Annulla',
-      retry: 'Salva di nuovo',
       loading: 'Caricamento …',
       loadError: 'Non è stato possibile caricare le liste degli attrezzi.',
       none: 'Ancora nessuna lista d’inventario.',

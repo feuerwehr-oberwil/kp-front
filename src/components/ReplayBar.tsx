@@ -15,6 +15,7 @@ import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/for
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
 import { Button } from './Button'
+import { NotLoaded } from './NotLoaded'
 import { LoadingStatus } from './ShellLoader'
 import s from './ReplayBar.module.css'
 import {
@@ -95,6 +96,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const [loadError, setLoadError] = useState(false)
   /** the picture at the playhead could not be read: what stands is an older one */
   const [stateFailed, setStateFailed] = useState(false)
+  /** a read of the replay is out: the box of a failed one stays, its button waits */
+  const [reading, setReading] = useState(true)
   const { attempt, again } = useAttempt(loadError || stateFailed || !!bundle?.samplesFailed)
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
   // jumps the moment the bundle arrives
@@ -118,6 +121,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const opened = useRef(false)
   useEffect(() => {
     let alive = true
+    setReading(true)
     loadReplay(incidentId, startMsOf(startedAt), Date.now())
       .then((b) => {
         if (!alive) return
@@ -127,6 +131,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         opened.current = true
       })
       .catch(() => { if (alive) setLoadError(true) })
+      .finally(() => { if (alive) setReading(false) })
     return () => { alive = false }
   }, [incidentId, startedAt, attempt])
 
@@ -313,13 +318,10 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
       </div>
 
       {bundle && (stateFailed || bundle.samplesFailed) && (
-        <div className="form-warn form-warn-amber form-warn-compact" role="status">
-          <Icon id="warn" /><span className="form-warn-text">{stateFailed ? rp.stateFailed : rp.vehiclesFailed}</span>
-          <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button>
-        </div>
+        <NotLoaded text={stateFailed ? rp.stateFailed : rp.vehiclesFailed} onRetry={again} busy={reading} />
       )}
       {loadError && !bundle ? (
-        <div className={s['replay-empty']}>{rp.loadFailed} <button type="button" className="form-warn-act" onClick={again}>{appConfig.copy.capture.retry}</button></div>
+        <NotLoaded text={rp.loadFailed} onRetry={again} busy={reading} />
       ) : !bundle ? (
         <div className={s['replay-empty']}><LoadingStatus>{rp.loading}</LoadingStatus></div>
       ) : (

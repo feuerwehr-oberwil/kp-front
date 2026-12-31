@@ -35,7 +35,8 @@ import {
   forgetVisit, isVisitDurable, onVisitChanged, putAttachment, readVisit, retryHeld, updateVisit, type LocalVisit,
 } from '../../objectVisits/store'
 import { personName, type ServerVisit, type VisitDoc, type VisitPhoto, type VisitProposal, type VisitTemplate } from '../../objectVisits/types'
-import { Head, NotLoaded } from './common'
+import { NotLoaded } from '../NotLoaded'
+import { Head } from './common'
 import { fmtDate, plural, visitTitle } from './ovFormat'
 import { ChecklistSheet, PhotoSheet, ProposalSheet } from './Sheets'
 import { useAttempt } from '../../lib/useAttempt'

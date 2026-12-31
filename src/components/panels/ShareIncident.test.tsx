@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
 import { ShareIncident } from './ShareIncident'
 import { appConfig } from '../../config/appConfig'
 import { createShareLink, fetchShareLink, revokeShareLink, type ShareLink } from '../../lib/viewLink'
@@ -307,13 +307,14 @@ describe('… und «Trupps · bedienen»', () => {
     expect(createShareLink).not.toHaveBeenCalled()
   })
 
-  it('asks again on «Nochmals versuchen», and shows the link that was there all along', async () => {
+  it('asks again from inside the message, and shows the link that was there all along', async () => {
     vi.mocked(fetchShareLink).mockRejectedValue(new Error('offline'))
     render(<ShareIncident incidentId="i1" />)
     await screen.findByText(C.shareLoadFailed)
 
     vi.mocked(fetchShareLink).mockResolvedValue(on)
-    fireEvent.click(screen.getByText(C.shareRetry))
+    const box = screen.getByText(C.shareLoadFailed).closest<HTMLElement>('.form-warn')!
+    fireEvent.click(within(box).getByRole('button', { name: appConfig.copy.capture.retry }))
 
     await screen.findByText(/\/l\/tok123$/)
     // the failure leaves no trace once an answer lands
