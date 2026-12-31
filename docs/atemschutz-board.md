@@ -42,7 +42,7 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
     card's `role=status` line for a screen reader (`truppCardText · tierMark`); only the Notfall
     banner keeps a red wash. A Trupp still at the
     door has no «–:––» (30.10.2026, owner: «show the next action rather than the empty time»):
-    its phone row wears «Im Einsatz» in the clock's place (`TruppCard · RowEnter`, the
+    its phone row wears «In den Einsatz» in the clock's place (`TruppCard · RowEnter`, the
     Sicherungstrupp row's button), its opened card leaves that cell empty because the «Im
     Einsatz» tile stands right under the line, and a viewer's cell is empty. The link's tabs
     say «Bereit» instead (see «The Atemschutz-Link board» below). The Druck is the pressure tile → `PressureSheet` everywhere; the

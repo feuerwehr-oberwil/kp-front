@@ -292,7 +292,8 @@ describe('the Rapport tile as the group door', () => {
 })
 
 // ⚠️ The «Rapport» tile behaves EXACTLY like the «Pläne» tile above it — one tile standing for a
-// group, so one mechanic for both: tap from outside → the last page; tap again, or hold, → the
+// group, so one mechanic for both: tap from outside → the last page (the first time in an Einsatz
+// with the list on top); tap again, or hold, → the
 // list of three (19.09.2026). The rows carry the live count that says which page has something
 // in it.
 describe('the page chooser behind the Rapport tile', () => {
@@ -303,6 +304,17 @@ describe('the page chooser behind the Rapport tile', () => {
     const p = setup({ fold: true, mode: 'map', rapportTarget: 'anwesenheit' })
     fireEvent.click(rapport())
     expect(p.onMode).toHaveBeenCalledWith('anwesenheit')
+    expect(rows()).toEqual([])
+  })
+
+  it('the first tap in an Einsatz shows the three over the last page, later taps go straight there', () => {
+    const p = setup({ fold: true, mode: 'map', rapportTarget: 'anwesenheit', incidentId: 'first-use' })
+    fireEvent.click(rapport())
+    expect(p.onMode).toHaveBeenCalledWith('anwesenheit')
+    expect(rows().length).toBe(3)
+    cleanup()
+    setup({ fold: true, mode: 'map', rapportTarget: 'anwesenheit', incidentId: 'first-use' })
+    fireEvent.click(rapport())
     expect(rows()).toEqual([])
   })
 

@@ -438,7 +438,7 @@
   background: color-mix(in srgb, var(--amber) 10%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--amber-45); }
 /* ⚠️ The card's ONE filled tile (27.09.2026, owner screenshot r2-1): «Wieder in den Einsatz» /
-   «In den Einsatz» on a Trupp that is out, «Im Einsatz» on one still waiting – the owner's pick,
+   «In den Einsatz» on a Trupp that never went in or is still waiting – the owner's pick,
    kept through the hill climb (04.11.2026). In the tile family the one primary action is the
    filled tile («+ Trupp» in the head, `.newBtn`; «Anmelden» in the form), never a green band — in
    the app's one primary fill (`--btn-primary`, dimmed at night), at the primary's 800 (on the
@@ -2132,8 +2132,8 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
   background: color-mix(in srgb, var(--green) 7%, var(--surface)); }
 .trowSafetyWho { display: block; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); margin-top: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* «Im Einsatz» on a row (TruppCard · RowEnter) — the Sicherungstrupp's one action, worded and
-   filled like the card's (07.10.2026, UI sweep): `actEnter` (the button names the state it makes)
+/* «In den Einsatz» on a row (TruppCard · RowEnter) — the Sicherungstrupp's one action, worded and
+   filled like the card's (07.10.2026, UI sweep): `actEnter`
    in the card's ONE filled tile (`.actEnter`, `--btn-primary`), never a green band. It was a green
    «Einsetzen» on the phone only. The row's green edge and tint stay: they say WHICH Trupp this
    is, not what the button does. Since 30.10.2026 every Bereit row wears it in its clock's place

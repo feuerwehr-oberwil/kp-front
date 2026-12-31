@@ -90,7 +90,7 @@ report, status change, editing, returning, linking/unlinking a Leitung, alarm es
 ⚠️ **The Sicherungstrupp going in says so** (2026-09-24): the first Eintritt of an
 Atemschutz-Trupp on Auftrag «Sichern» writes «Trupp N (…): Sicherungstrupp eingesetzt»
 (`logSafetyEntry`) instead of the plain «Eintritt» – whether it came from the phone slot's
-«Einsetzen» or the card's «Im Einsatz». Derived from the Trupp, not from the button. The log row
+«Einsetzen» or the card's «In den Einsatz». Derived from the Trupp, not from the button. The log row
 underneath is an ordinary `entry`, and ↶ takes it back like any Eintritt. The Abschluss's
 «#2 nicht eingesetzt – weiter» writes the existing «Trupp … nicht eingesetzt» row, one per
 Trupp still angemeldet. «Bestimmen» at the Sicherungstrupp head on an existing Trupp is an

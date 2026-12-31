@@ -143,7 +143,7 @@ async function expectTwoLines(el: Locator, what: string) {
 }
 
 /** Pick a surface on the rail. On a phone the Anwesenheit sits behind the «Rapport» tile, the
- *  group's door: a second tap on it offers the group's pages (as touch.spec does). */
+ *  group's door: the first tap in an Einsatz offers the group's pages, later a second tap does. */
 async function go(page: Page, name: string) {
   const rail = page.locator(EINSATZ_RAIL)
   const direct = rail.getByRole('button', { name, exact: true })
@@ -151,9 +151,12 @@ async function go(page: Page, name: string) {
   const group = rail.getByRole('button', { name: /^Rapport(?: ·|$)/ })
   await group.click()
   const heading = page.getByRole('heading', { name, exact: true })
-  if (await heading.waitFor({ timeout: 3000 }).then(() => true, () => false)) return
-  await group.click()
-  await page.getByRole('dialog').getByRole('option', { name: new RegExp(`^${name}`) }).click()
+  const row = page.getByRole('dialog').getByRole('option', { name: new RegExp(`^${name}`) })
+  if (!(await row.waitFor({ timeout: 3000 }).then(() => true, () => false))) {
+    if (await heading.isVisible()) return
+    await group.click()
+  }
+  await row.click()
   await expect(heading).toBeVisible()
 }
 

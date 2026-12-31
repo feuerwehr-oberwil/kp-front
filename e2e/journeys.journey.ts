@@ -265,6 +265,8 @@ test.describe('phone', () => {
       await tile(page, label).click()
       await on(page, mode)
       await page.waitForTimeout(500)
+      // the first use in an Einsatz opens the group's list over the page (lib/chooserOffer)
+      if (label === 'Rapport') await page.keyboard.press('Escape')
     }
     await j.cdp.send('Emulation.setCPUThrottlingRate', { rate: PHONE_CPU })
     const per: Record<string, number[]> = {}

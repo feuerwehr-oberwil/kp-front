@@ -271,9 +271,9 @@ export const atemschutzCopy = {
     // Ein gesetzter Trupp sagt «hier steht die Mannschaft» – die Tafel sagt beim angemeldeten
     // Trupp «noch niemand drin». Beim Platzieren wird deshalb gefragt, statt die Kontaktuhr
     // ungefragt zu starten: ein Sicherungstrupp wird genau deshalb ans Fahrzeug gesetzt.
-    // «Im Einsatz», nie «einrücken» (09.09.): im Feuerwehr-Sprachgebrauch heisst einrücken
-    // ZURÜCK ins Magazin – der Knopf sagte für die Hälfte der Leser das Gegenteil. Die Aktion
-    // trägt jetzt den Namen des Zustands, den sie herstellt (status.aktiv).
+    // «In den Einsatz», nie «einrücken»: im Feuerwehr-Sprachgebrauch heisst einrücken ZURÜCK ins
+    // Magazin. Und nicht «Im Einsatz»: so heisst der Zustand (status.aktiv), und ein Knopf mit dem
+    // Namen des Zustands liest sich, als wäre der Trupp schon drin.
     entryAskTitle: 'Trupp in den Einsatz?',
     entryAskMsg: 'Trupp {name} ist angemeldet, aber noch nicht im Einsatz. Jetzt in den Einsatz? Die Kontaktuhr läuft ab sofort.',
     entryAskCancel: 'Noch nicht',
@@ -336,9 +336,9 @@ export const atemschutzCopy = {
     start: 'Anmelden',
     reenterSubmit: 'Jetzt in den Einsatz',
     // Second path when re-entering: new cylinder, new Auftrag, but not under PA yet – the Trupp
-    // waits as a Sicherungstrupp and is started later with «Im Einsatz».
+    // waits as a Sicherungstrupp and is started later with «In den Einsatz».
     reenterStandby: 'Bereitstellen',
-    reenterStandbyHint: 'Trupp als Reserve anmelden – die Kontaktuhr startet erst mit «Im Einsatz».',
+    reenterStandbyHint: 'Trupp als Reserve anmelden – die Kontaktuhr startet erst mit «In den Einsatz».',
     // ⚠️ Im TRUPP-FORMULAR wird die Farbe nicht mehr gewählt (04.09.) – auf keinem Gerät, auch
     // nicht auf dem Tablet: sie war die einzige Angabe, die dort nie jemand gesetzt hat, und auf
     // dem Telefon kostete sie einen ganzen Abschnitt. Ein Trupp, der vorher mit gewählter Farbe
@@ -403,8 +403,8 @@ export const atemschutzCopy = {
       // ⚠️ «Eintritt», nicht «Eingerückt» (04.09., Feldtest Manuel). Diese Liste ist das
       // Protokoll des Trupps, und das Protokoll spricht Eintritt/Austritt – die Karte stand mit
       // «Eingerückt» zwischen «Angemeldet» und «Austritt» und als einzige Zeile quer dazu. Auf
-      // dem gedruckten Blatt steht dasselbe Wort (report.truppEntry); die Taste heisst seit
-      // 09.09. «Im Einsatz» (siehe die Notiz bei entryAskTitle).
+      // dem gedruckten Blatt steht dasselbe Wort (report.truppEntry); die Taste heisst
+      // «In den Einsatz» (siehe die Notiz bei entryAskTitle).
       registered: 'Angemeldet', entry: 'Eintritt', contact: 'Kontakt', pressure: 'Druck',
       // ⚠️ «Austritt», nicht «Draussen» (04.09., Rapport-Review). Diese Spalte heisst «Art» und
       // benennt das EREIGNIS – der Trupp ist ausgetreten. «Draussen» ist der Zustand danach, und
@@ -491,9 +491,9 @@ export const atemschutzCopy = {
     // back from an opened card to the compact row it was opened from (only shown in that mode —
     // «Übersicht» rather than «Einklappen», because what you go back to is the comparison)
     collapse: 'Zur Übersicht',
-    // lifecycle action buttons — «Im Einsatz» statt «Einrücken» (09.09.): der Knopf trägt den
-    // Namen des Zustands, den er herstellt; einrücken heisst im Feuerwehrdeutsch das Gegenteil
-    actEnter: 'Im Einsatz',
+    // lifecycle action buttons. «In den Einsatz» ist der EINE Weg hinein, auch für einen Trupp,
+    // der als «raus» gilt und nie drin war (Wortwahl: siehe entryAskTitle)
+    actEnter: 'In den Einsatz',
     actContact: 'Kontakt',
     actRueckzug: 'Rückzug melden',
     actContinue: 'Fortsetzen',
@@ -556,7 +556,7 @@ export const atemschutzCopy = {
     dockLabel: '{who} · bei «{host}»',
     // Überschrift der Gruppe am Symbol – wortgleich mit contextPanel.dockedTo («Angedockt an …»)
     dockedTeams: 'Angedockt',
-    preEntryHint: 'Noch nicht im Einsatz – «Im Einsatz» drücken, sobald der Trupp unter Atemschutz vorgeht.',
+    preEntryHint: 'Noch nicht im Einsatz – «In den Einsatz» drücken, sobald der Trupp unter Atemschutz vorgeht.',
     // Die Glocke: ein Knopf, drei ehrliche Zustände (siehe useAtemschutzMute). Jeder sagt, was
     // GERADE gilt, und nennt seine Reichweite – die Beschriftung war früher die Handlung
     // («Alarmton ausschalten», also ist er an), ein Versprechen, das der Knopf nicht halten
@@ -654,7 +654,7 @@ export const atemschutzCopy = {
     // einrücken zuerst einmal: zurück ins Magazin. Die Zeile sagte also im Verlauf das Gegenteil
     // dessen, was passiert war – und die Atemschutzübersicht daneben schrieb für denselben
     // Moment längst «Eintritt». Ein Wort für eine Sache, und zwar das, das auf Papier stimmt.
-    // Seit 09.09. sagen auch die Knöpfe nicht mehr «Einrücken», sondern «Im Einsatz» / «Raus
+    // Auch die Knöpfe sagen nicht «Einrücken», sondern «In den Einsatz» / «Raus
     // melden» (siehe die Notiz bei entryAskTitle) – die Verlaufszeile bleibt beim Papierwort.
     logEntry: 'Trupp {name}: Eintritt',
     /**
@@ -944,8 +944,6 @@ export const atemschutzCopy = {
     removeInsideMsg: 'Entfernen nimmt den Trupp aus der Überwachung und aus jedem Alarm. Meist ist gemeint: Der Trupp ist draussen.',
     // «war nicht im Einsatz» beantwortet, während ein anderes Gerät den Trupp in den Einsatz gab
     wentInMeanwhile: '{name} ist inzwischen im Einsatz – nichts geändert',
-    // der Weg hinein für einen Trupp, der nie drin war («Wieder» wäre falsch)
-    actEnterFirst: 'In den Einsatz',
     contactDone: 'Bestätigt',
     // Eingangsdruck eines Trupps, der schon raus ist: gesperrt (Punkt 2)
     pressureLockedLabelPlain: 'Eingangsdruck',
