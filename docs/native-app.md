@@ -73,7 +73,8 @@ others come out of the app:
 
 - `/api/*` goes to the chosen station over `URLSession` (`KpProxy`). HTTPS only, that one origin
   only, no redirects followed.
-- `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers.
+- `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers and
+  height profiles from swisstopo.
 
 **Login.** The station's sign-in and its origin gate (`enforce_request_origin`) are unchanged. The
 app holds the session itself (`KpSession`, in the file of the copies, outside the backup), not in the

@@ -109,7 +109,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   («Pumpen auf Karte», `lib/linePumps`) are planned on the swisstopo height profile of its path.
   The page shares one in-memory copy per path (`lib/profile · loadProfile`); across a reload the
   service worker's `height-profiles` cache answers the same URL offline (`vite.config` ·
-  runtimeCaching: network first, 4 s timeout, 300 paths / 30 days). A path never fetched online
+  runtimeCaching: network first, 4 s timeout, 300 paths / 30 days). In the iPhone app its proxy keeps
+  them (`KpRules · outside`, the copy first). A path never fetched online
   has no profile and plans on flat ground, as the editor says («Ohne Höhenprofil gerechnet»).
 - **With a stored copy, the start waits 5 s for the server** (owner's rule, 27.11.2026 –
   `lib/bootWait`). When the remembered Einsatz has a stored copy this session may read, the boot
