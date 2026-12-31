@@ -40,4 +40,28 @@
     <string name="old_view_later">Später</string>
     <!-- Widget (DoorWidget.kt) -->
     <string name="door_text">Karte oder Einsatz mit einem Tippen öffnen.</string>
+    <!-- Alarm der Mannschaft (CrewAlarms.kt, CrewScreen.kt) -->
+    <string name="crew_alarm">Alarm</string>
+    <string name="crew_test">Testalarm</string>
+    <string name="crew_standdown">Nicht mehr einrücken</string>
+    <string name="crew_message">Mitteilung</string>
+    <string name="crew_unreadable">Alarm – App öffnen</string>
+    <string name="crew_more">Weiterer Alarm: %1$s ›</string>
+    <string name="crew_coming">Ich komme</string>
+    <string name="crew_coming_long">Ich komme\n<small>in unter 15 Minuten</small></string>
+    <string name="crew_not_coming">Ich komme nicht</string>
+    <string name="crew_you_come">Du kommst</string>
+    <string name="crew_you_do_not">Du kommst nicht</string>
+    <string name="crew_refused">Die Feuerwehr hat deine Antwort nicht angenommen</string>
+    <string name="crew_open">Noch keine Antwort</string>
+    <string name="crew_app">App öffnen</string>
+    <string name="crew_channel">Mannschaft: Alarm</string>
+    <string name="crew_channel_text">Klingelt bei einem Alarm der Feuerwehr – auch wenn das Telefon stumm ist.</string>
+    <string name="crew_channel_screen">Mannschaft: Alarm auf dem Bildschirm</string>
+    <string name="crew_notices">Mannschaft: Mitteilungen</string>
+    <string name="crew_sound_pager">Pager</string>
+    <string name="crew_sound_siren">Sirene</string>
+    <string name="crew_sound_horn">Horn</string>
+    <string name="crew_sound_bell">Glocke</string>
+    <string name="crew_sound_buzzer">Summer</string>
 </resources>

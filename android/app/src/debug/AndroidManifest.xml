@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- debug builds only: an alarm without Firebase and without a sender -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name=".CrewTrial" android:directBootAware="true" android:exported="true" tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="ch.kpfront.app.CREW_TRIAL" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

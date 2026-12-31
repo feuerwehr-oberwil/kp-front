@@ -8,4 +8,8 @@
     <color name="door_back">#1B2330</color>
     <color name="door_button">#33415A</color>
     <color name="door_text">#FFFFFF</color>
+    <!-- the alarm of the crew (layout/crew_alarm.xml) -->
+    <color name="crew_back">#0D1118</color>
+    <color name="crew_dim">#C3CCDA</color>
+    <color name="crew_go">#1C7A3B</color>
 </resources>

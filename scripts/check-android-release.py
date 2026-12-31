@@ -31,19 +31,31 @@ PERMISSIONS = {
     "android.permission.POST_PROMOTED_NOTIFICATIONS",
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    # the alarm of a member of the crew; the operator is never asked for them
+    "android.permission.USE_FULL_SCREEN_INTENT",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
+    "android.permission.WAKE_LOCK",
+    "android.permission.VIBRATE",
+    "android.permission.ACCESS_NOTIFICATION_POLICY",
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "android.permission.ACCESS_BACKGROUND_LOCATION",
     # androidx.core: receivers registered at run time stay closed to other apps
     "ch.kpfront.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
-# Firebase brings these with a google-services.json.
+# Firebase brings this with a google-services.json.
 PUSH_PERMISSIONS = {
-    "android.permission.WAKE_LOCK",
     "com.google.android.c2dm.permission.RECEIVE",
 }
 # Doors other apps can use: the start screen and «Teilen».
 EXPORTED = {"ch.kpfront.app.MainActivity", "ch.kpfront.app.ShareActivity"}
 
 # The app's own SQLite: Android 13's cannot read the web view's list of stores (StoreGuard.kt).
-NATIVE = {"libsqliteJni.so"}
+# With a google-services.json, Firebase stores its settings with androidx.datastore.
+NATIVE = {"libsqliteJni.so", "libdatastore_shared_counter.so"}
+
+# The alarm of the Überwachung and the five of the crew (src/assets/crew-sounds).
+SOUNDS = 6
 
 # Above this, Google Play wants the code optimised with R8 from 15.02.2027 on (answer/18852573). It is off here.
 DEX_LIMIT = 10_000_000
@@ -132,8 +144,9 @@ def check_files(archive: Path, assets: str) -> None:
         for name in (n for n in names if n.endswith(".so")):
             expect(name.rsplit("/", 1)[1] in NATIVE, f"{archive.name}: a native library nobody explained: {name}")
             expect(page_size(z.read(name)) >= 16384, f"{archive.name}: {name} is not built for 16 KB pages")
-        # named only as text (TruppWatch.kt): resource shrinking drops it, and the alarm is silent
-        expect(any(n.endswith(".wav") for n in names), f"{archive.name}: the alarm sound is missing")
+        # named only as text (TruppWatch.kt): resource shrinking drops one, and the alarm is silent
+        sounds = len([n for n in names if n.endswith(".wav")])
+        expect(sounds == SOUNDS, f"{archive.name}: {sounds} alarm sounds instead of {SOUNDS}")
 
         config = json.loads(z.read(f"{assets}capacitor.config.json"))
         expect("server" not in config, f"{archive.name}: capacitor.config.json names a server")

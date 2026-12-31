@@ -10,6 +10,14 @@ object PushToken {
     private val asking = mutableListOf<(Boolean) -> Unit>()
     /** Firebase's own answer; a test puts another one here. */
     internal var delete: ((Boolean) -> Unit) -> Unit = { Firebase.delete(it) }
+    internal var ask: ((String?) -> Unit) -> Unit = { Firebase.ask(it) }
+
+    /** This phone's address for pushes. [done] hears null when Firebase does not answer now, and "" in a
+     *  build without a Firebase key, which never has one. */
+    fun current(context: Context, done: (String?) -> Unit) = settle(context) { clean ->
+        if (!clean) done(null)
+        else try { ask(done) } catch (_: IllegalStateException) { done("") } catch (_: LinkageError) { done("") }
+    }
 
     /** Builds without a Firebase key do not contain these types: only a call may load them. */
     private object Firebase {
@@ -17,6 +25,12 @@ object PushToken {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = false
             messaging.deleteToken().addOnCompleteListener { done(it.isSuccessful) }
+        }
+        fun ask(done: (String?) -> Unit) {
+            val messaging = FirebaseMessaging.getInstance()
+            // from here on Firebase reports a new registration by itself (PushService)
+            messaging.isAutoInitEnabled = true
+            messaging.token.addOnCompleteListener { done(if (it.isSuccessful) it.result else null) }
         }
     }
 
@@ -45,6 +59,8 @@ object PushToken {
         if (ok) {
             prefs(context).edit().remove("delete").commit()
             WhenOnline.PUSH_TOKEN.cancel(context)
+            // The operator's pushes end, a member's alarm on the same phone does not: it gets a new registration.
+            CrewSync.register(context)
         }
         synchronized(asking) { asking.toList().also { asking.clear() } }.forEach { it(ok) }
     }

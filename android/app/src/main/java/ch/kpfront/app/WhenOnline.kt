@@ -16,7 +16,9 @@ enum class WhenOnline(private val id: Int) {
     /** the second notice for work that is not sent (Unsent.kt) */
     UNSENT(1),
     /** the old station's hold on this phone (PushToken.kt) */
-    PUSH_TOKEN(2);
+    PUSH_TOKEN(2),
+    /** what a member of the crew said and the station has not heard (CrewSync.kt) */
+    CREW(3);
 
     fun wait(context: Context) {
         val job = JobInfo.Builder(id, ComponentName(context, OnlineJob::class.java)).setPersisted(true)
@@ -24,6 +26,8 @@ enum class WhenOnline(private val id: Int) {
         else job.setRequiredNetwork(NetworkRequest.Builder().apply { CARRIERS.forEach(::addTransportType) }
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build())
+        // an answer the station does not take yet: again after 10 s, 20 s, 30 s …
+        if (this == CREW) job.setBackoffCriteria(JobInfo.DEFAULT_INITIAL_BACKOFF_MILLIS / 3, JobInfo.BACKOFF_POLICY_LINEAR)
         context.getSystemService(JobScheduler::class.java).schedule(job.build())
     }
     fun cancel(context: Context) = context.getSystemService(JobScheduler::class.java).cancel(id)
@@ -46,6 +50,7 @@ class OnlineJob : JobService() {
         WhenOnline.UNSENT -> { Unsent.show(this); false }
         // not done: Android tries again later, each time after a longer wait
         WhenOnline.PUSH_TOKEN -> { PushToken.settle(this) { done -> jobFinished(job, !done) }; true }
+        WhenOnline.CREW -> { CrewSync.run(this) { done -> jobFinished(job, !done) }; true }
         null -> false
     }
     override fun onStopJob(job: JobParameters) = true

@@ -121,6 +121,14 @@ class StationTest {
             .forEach { assertNull(it, StationAddress.origin(it)) }
     }
 
+    @Test fun `a personal link given with the station opens once, and only a page of the app`() {
+        StationStart.at("/crew#abcdefghijklmnopqrstuvwxyz")
+        assertEquals("/crew#abcdefghijklmnopqrstuvwxyz", StationStart.take())
+        assertNull(StationStart.take())
+        listOf(null, "", "crew", "/", "/karte", "/crew/../api/crew/me", "/crew?x=1#a", "/crewx", "/%2e%2e/api", "/crew#a/../b", ".evil.example/", "@evil.example/")
+            .forEach { StationStart.at(it); assertNull(it, StationStart.take()) }
+    }
+
     @Test fun `the network answers the api of the station and nothing else of it`() {
         fun source(url: String, document: Boolean = false, origin: String = "https://front.example.ch") = StationRoutes.source(origin, url, document)
         val o = "https://front.example.ch"

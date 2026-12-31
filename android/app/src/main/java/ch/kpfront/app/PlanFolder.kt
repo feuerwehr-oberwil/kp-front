@@ -195,7 +195,8 @@ class PlanFolder : Plugin() {
                 connection.readTimeout = 60000
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
-                CookieManager.getInstance().getCookie(url.toString())?.let { connection.setRequestProperty("Cookie", it) }
+                // the member's session is for the crew's part alone
+                CookieManager.getInstance().getCookie(url.toString())?.split(';')?.filterNot { it.trim().startsWith("${CrewSync.COOKIE}=") }?.joinToString(";")?.let { connection.setRequestProperty("Cookie", it) }
                 call.getString("linkMode")?.let { connection.setRequestProperty("X-Incident-Link", it) }
                 check(connection.responseCode == 200)
                 val version = connection.getHeaderField("X-Plan-Version") ?: ""

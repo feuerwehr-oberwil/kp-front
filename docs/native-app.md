@@ -39,6 +39,7 @@ web view's part goes at the restart that follows (`StationWipe`), and no station
 | Part | Android |
 | --- | --- |
 | Alarm in the Atemschutz-Überwachung | `TruppWatch.kt`: this phone rings at überfällig with the alarm volume, also locked, silent and offline, with «Öffnen» and «Ton aus». The alarms survive a restart of the phone. |
+| Alarm for a member of the crew | rings, answers and watches the member's area without the page (below) |
 | Running clock | an ongoing notification with the most urgent Trupp |
 | Photo with place | the phone's camera app; no direction, because Android's camera app does not pass one on |
 | Entries that are not sent | `Unsent.kt`: when the app is left with entries that are still only on this phone, a notification says how many, and once more when the network is back |
@@ -63,8 +64,68 @@ A new permission belongs here, in
 | `SCHEDULE_EXACT_ALARM` | the alarm at überfällig: Android delays other alarms by up to an hour in deep sleep. Android has no dialog for it, the app opens the page «Wecker und Erinnerungen» once. |
 | `RECEIVE_BOOT_COMPLETED` | set the alarms again after a restart of the phone |
 
-There is no location in the background, no foreground service, no full-screen alarm and no access to
-the photo library: files come through the system's picker.
+Only for a member of the crew (`docs/crew.md`). The app asks for each when the member switches the function on;
+an operator is never asked.
+
+| Permission | Why |
+| --- | --- |
+| `USE_FULL_SCREEN_INTENT` | the alarm over the lock screen. From Android 14 on the member allows it on a settings page, unless Google Play counts the app as an alarm app. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` | the minute in which the alarm rings. Android gives this type to apps with `SCHEDULE_EXACT_ALARM`. ⚠️ With the type `shortService` Android 17 plays no sound and reports no error. |
+| `WAKE_LOCK`, `VIBRATE` | the same minute |
+| `ACCESS_NOTIFICATION_POLICY` | the alarm passes «Bitte nicht stören» |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Android does not hold the alarm back on a phone that lies still |
+| `ACCESS_BACKGROUND_LOCATION` | «Im Dorf» with the app closed. The place stays on the phone. ⚠️ Google wants the app to say so in its own words before Android asks. |
+
+There is no access to the photo library: files come through the system's picker.
+
+### The alarm of the crew
+
+The page calls the plugin `CrewPhone` (`src/lib/native/crewPhone.ts`). All of it works with the app closed, and none of
+it runs before a member signed in and the page called `register`.
+
+- **Push** (`CrewPush.kt`). `PushService` takes every push of the app: a message with `v` and `k` or `c` is the crew's, the
+  others go to Capacitor's push plugin as before. The text is encrypted with a key made on this phone and kept under a
+  key of the Android Keystore. ⚠️ In doubt it rings: an unknown kind, an update of an alarm that never sounded and was not answered here, a time it
+  cannot judge. A push that is damaged or not readable rings as the **general alarm** «Alarm – App öffnen»: without answer
+  buttons, and nothing the phone knows changes. A push older than ten minutes by the station's time is shown and does not ring;
+  the phone takes that time from the station's answers since its last start, not from its own clock, and rings when it has none yet.
+  A call rings when its `rev` is higher than the one that rang, also when a silent update with a higher one came before it.
+- **Ring** (`CrewAlarms.kt`, `CrewScreen.kt`). Alarm volume, raised to 70 % for the minute, on silent too, over the lock screen, with
+  «Ich komme», «Ich komme nicht» and «Ton aus» there and on the notification, without unlocking. After an answer, «Ton aus» or
+  60 s it is a silent notification with the same answers. The locked screen shows what and where, not the further text or the group.
+  An alarm that waits for an answer stays on the page with its buttons when another one rings. That one is a line «Weiterer Alarm» above,
+  which opens it; after the answer it comes by itself, and the page closes when none is left without an answer (for 6 hours, a test for 10 minutes).
+  The service plays the sound itself and its notification is on the silent channel `crew-screen`. Where the service may not run
+  or alarms are muted, the notification rings instead, on the channel of the chosen sound: Android keeps the first sound of a
+  channel for ever, so each sound has its own and only the chosen one exists. An alarm counts as rung only when
+  the service's own player plays: nobody can tell whether Android plays the notification. Otherwise the next push rings again, but no update after an answer,
+  and the station's receipt says «not rung». Each revision has its own receipt. A ring ends by its own answer, «Ton aus» or opening, by a
+  newer ring, a stand-down or after its minute, never by the first unlock.
+- **Before the first unlock** after a restart Android keeps the member's key closed, so each push of the crew rings as the general
+  alarm. Only the sound, the switch and the ring itself lie in the storage that is open then. ⚠️ Google delivers there only what the
+  sender marks with `direct_boot_ok`: that mark belongs on alarms and test alarms, never on messages.
+- **Switch** (`setMuted`). The member can switch this phone off: no ring and no notification, also for a push that still arrives.
+  Alarms and messages stand in the app. It holds over a restart, the station hears of it, and a new sign-in starts switched on.
+  «Abwesend» never silences a phone.
+- **To the station** (`CrewSync.kt`). Answers, receipts, the phone itself and «in» or «out» wait on the phone until the station
+  has them, for 24 hours; 404, 408, 425, 429 and 5xx go again, and so does everything that is not
+  JSON of the station (a page of a proxy, a 200 without `my_answer`). Any other refusal of the station is final: the answer is `refused`, the page and the lock-screen page say so, and the member can answer again.
+  Presses for one alarm go one after the other and the last one holds. Their time is the station's; when the phone does not know
+  that yet, it asks `GET /api/crew/me` first. When the station holds another answer than the one
+  sent, the phone shows that one and the call says `sent: false`. It sends at once, then by a job of Android. Only the cookie
+  `crew_session` goes along, and only to `/api/crew`. All of it, the buttons and fences too, belongs to one sign-in: with another
+  session nothing is sent. A 401 ends the sign-in on this phone with its alarms only when `GET /api/crew/me` then says 401 with the station's
+  words («Nicht angemeldet», or its translation in `backend/app/i18n.py`); any other 401 is tried again.
+- **«Im Dorf»** (`CrewAreas.kt`). Circles wake the app, the polygon decides on the phone. Out counts from 150 m past the border,
+  so somebody who stops within these 150 m stays «in».
+- **Checks** (`CrewChecks`). `notifications`: allowed, also over the lock screen. `loud`: the channel makes a sound, «Wecker und
+  Erinnerungen» and «Bitte nicht stören» are allowed, and the phone is not on total silence now. `battery`: no battery saving for the app.
+  `location`: exact, always, and switched on. `ask` opens the first thing that is missing, one per call.
+
+An app that somebody ended with «Beenden erzwingen» gets no push until it is opened again.
+
+Try it in a debug build, without Firebase: `adb shell am broadcast -n ch.kpfront.app/.CrewTrial --es delay 5`
+(`android/app/src/debug/java/ch/kpfront/app/CrewTrial.kt` names the extras).
 
 ## iPhone: how the app talks to its station
 
@@ -227,6 +288,8 @@ a healthy alarm, a complete plan copy, full station raster coverage and the conf
   session survives. Close the app, switch on airplane mode, open it and open the last Einsatz. Open
   a copied PDF from the system's file app while the app is closed.
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
+- [ ] Android: as a member of the crew, on a phone that is locked, silent and an hour untouched: a test alarm rings over the lock
+  screen, «Ich komme» works without unlocking, and the station has the answer. Again with «Bitte nicht stören».
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
 - [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position.

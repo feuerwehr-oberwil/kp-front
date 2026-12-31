@@ -39,7 +39,7 @@ class MainActivity : BridgeActivity() {
         val until = SystemClock.uptimeMillis() + 5_000
         installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() < until }
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
-            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java, Unsent::class.java, AppLock::class.java).forEach(::registerPlugin)
+            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java, Unsent::class.java, AppLock::class.java, CrewPhone::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
         if (!hadPage) StoreGuard.keep(StoreGuard.list(this), origin)
@@ -55,7 +55,8 @@ class MainActivity : BridgeActivity() {
     /** The bundled configuration, with the page at the station's own address (Station.kt). */
     private fun pageConfig(): CapConfig {
         val file = assets.open("capacitor.config.json").use { JSONObject(it.reader().readText()) }
-        file.put("server", JSONObject().put("hostname", origin.removePrefix("https://")).put("androidScheme", "https"))
+        file.put("server", JSONObject().put("hostname", origin.removePrefix("https://")).put("androidScheme", "https")
+            .put("appStartPath", StationStart.take()))
         val android = file.optJSONObject("android") ?: JSONObject().also { file.put("android", it) }
         android.put("webContentsDebuggingEnabled", BuildConfig.DEBUG)
         @Suppress("DEPRECATION") return CapConfig(assets, file)
