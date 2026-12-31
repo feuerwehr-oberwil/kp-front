@@ -501,7 +501,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* «Mein Standort» leads the column (FabLocate): round, on the tiles' right edge */
 .phoneUtil > :global(.fab-locate) { position: static; align-self: flex-end; }
 /* …and beside them on a phone held sideways: a third in the column would touch the weather */
-@media (--phone) and (orientation: landscape) { .phoneUtil > :global(.fab-locate) { position: absolute; right: calc(100% + var(--sp-2)); bottom: 0; } }
+@media (orientation: landscape) { .phoneUtil > :global(.fab-locate) { position: absolute; right: calc(100% + var(--sp-2)); bottom: 0; } }
 .utilBtn { min-width: var(--float-h); max-width: 136px; height: var(--float-h); padding: 0 var(--sp-2); box-sizing: border-box;
   display: grid; grid-template-rows: 22px auto; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center;
   border: none; border-radius: var(--r-bar);
