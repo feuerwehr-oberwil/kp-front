@@ -819,15 +819,13 @@ function IncidentApp() {
   /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
   const openFromPhone = (incidentId: string) => {
     closeSheets()
-    // …also the open one while another is on its way: the last tap wins (WorkspaceSync · open)
-    if (incidentId !== activeId || opening) {
+    if (incidentId !== activeId) {
       // not opened: the next Einsatz must not jump to what this one was tapped for
-      void openIncident(incidentId, { fromPhone: true, ...(incidentId === activeId && activeMeta ? { meta: activeMeta } : {}) }).then((ok) => {
-        if (ok) window.dispatchEvent(new Event('kp-notify-target'))
-        else handOverNotifyTarget(null)
-      })
+      void openIncident(incidentId, { fromPhone: true }).then((ok) => { if (!ok) handOverNotifyTarget(null) })
       return false
     }
+    // another one may still be on its way: the last tap wins
+    if (syncRef.opening) { syncRef.stay(); setOpening(null) }
     if (einsatzBehind) uncoverEinsatz()
     return true
   }

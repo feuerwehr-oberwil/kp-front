@@ -40,6 +40,23 @@ it('keeps a superseding selection when the earlier request resolves last', async
   expect(active.current?.incidentId).toBe('c')
 })
 
+it('stays with the open Einsatz when the operator goes back to it before the other one loads', async () => {
+  const active = new IncidentSelection()
+  const original = new WorkspaceSync('a')
+  active.current = original
+  let finish!: () => void
+  vi.spyOn(WorkspaceSync.prototype, 'init').mockImplementation(async () => {
+    await new Promise<void>((resolve) => { finish = resolve })
+    return { workspace: {}, rev: 1, fromCache: false }
+  })
+  const other = active.open('b', { id: 'b' } as IncidentMeta, {})
+  active.stay()
+  finish()
+  expect(await other).toBeNull()
+  expect(active.current).toBe(original)
+  expect(active.opening).toBeNull()
+})
+
 it('coalesces two pending opens of B and never disposes the winning engine', async () => {
   const active = new IncidentSelection()
   let finish!: () => void
