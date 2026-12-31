@@ -57,7 +57,7 @@ import { ChartCursorMarker } from './ChartCursorMarker'
 import { MapLayers } from './MapLayers'
 import { HydrantEdge } from './HydrantEdge'
 import { firstMapStyle } from '../lib/baseRasters'
-import { noteMapDrawn } from '../lib/mapDrawn'
+import { noteMapDrawn } from '../lib/bootTiming'
 import { WeatherRadarSource } from './weatherLazy'
 // long-press to delete a path vertex (touch — desktop right-click kept); the placed-object
 // move threshold lives in MapMarkers with the entity-drag logic.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { mapDrawn } from '../mapDrawn'
+import { mapDrawn } from '../bootTiming'
 import { visibleInterval } from '../visibleInterval'
 // Probe local records without starting a network request. The refresh button uses the same
 // read-through loaders and raster scheduler as the signed-in field app.

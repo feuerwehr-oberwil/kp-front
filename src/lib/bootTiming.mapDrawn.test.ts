@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 beforeEach(() => { vi.resetModules(); vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 it('waits for the first complete map, and no longer than its limit', async () => {
-  const { mapDrawn, noteMapDrawn } = await import('./mapDrawn')
+  const { mapDrawn, noteMapDrawn } = await import('./bootTiming')
   const go = vi.fn()
   void mapDrawn().then(go)
   await vi.advanceTimersByTimeAsync(5_000)
@@ -15,7 +16,7 @@ it('waits for the first complete map, and no longer than its limit', async () =>
 })
 
 it('a page without a map is held back once, not at every ask', async () => {
-  const { mapDrawn } = await import('./mapDrawn')
+  const { mapDrawn } = await import('./bootTiming')
   const go = vi.fn()
   void mapDrawn().then(go)
   await vi.advanceTimersByTimeAsync(6_000)

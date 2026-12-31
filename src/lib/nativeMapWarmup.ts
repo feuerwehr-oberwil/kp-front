@@ -1,7 +1,7 @@
 // Keep the full station GeoJSON used by both native maps in the authenticated worker cache.
 import { useEffect } from 'react'
 import { layerFileUrl } from './compactReference'
-import { mapDrawn } from './mapDrawn'
+import { mapDrawn } from './bootTiming'
 import { isNativeApp } from './nativePlatform'
 import { referenceLayersFromConfig, subscribeDeploymentConfig } from './deploymentConfig'
 

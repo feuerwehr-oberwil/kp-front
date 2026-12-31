@@ -12,7 +12,7 @@ import { publishArea } from '../../lib/stationRasterStatus'
 
 const data = vi.hoisted(() => ({ channelOff: false, catalogueSource: 'network', catalogueError: undefined as unknown, catalogueDate: '2026-12-04', nextDate: '2026-12-04', objects: [] as string[], nextObjects: [] as string[], phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
 // no map here: nothing to wait for
-vi.mock('../../lib/mapDrawn', () => ({ mapDrawn: async () => {} }))
+vi.mock('../../lib/bootTiming', async original => ({ ...await original<typeof import('../../lib/bootTiming')>(), mapDrawn: async () => {} }))
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
   const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, get work() { return data.work }, checked: 1234567, changed: 2, loadedBytes: 1024, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
