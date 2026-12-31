@@ -72,11 +72,12 @@ const LANE_SEL = '[data-msg-lane]'
  *  (15-mobile, 08-toasts): a detail sheet (hides the FAB, raises the ✥ ⟳ bar, caps the strip),
  *  the georef dock (hides the FAB), a docked Trupp card (hides the tile row), a Tafel page and the
  *  Rapport's tab strip (move the bars' end, the floor), and what caps the strip's height – the
- *  layers card, the Atemschutz-Tafel, the row under the top bar (Standort, GPS, wind).
+ *  layers card, the Atemschutz-Tafel, the row under the top bar (Standort, GPS, wind); and the
+ *  Einsatz menu, which hides the location button (15-mobile · .fab-locate).
  *  ⚠️ A new `:has()` that moves a piece, an obstacle or the strip names its subject here, or the
  *  row is not re-placed when that subject comes or goes. */
 const MOVED_BY = ['.ctx', '.wb-georef-dock', '.wb-pill-card', '.wb-tafel-page', '.rp-tabs',
-  '.layers-card', '.az-tafel', '.tb-share', '.tb-gps', '.phone-wx']
+  '.layers-card', '.az-tafel', '.tb-share', '.tb-gps', '.phone-wx', '.ip-menu']
 /** DOM that can move a row: a piece, an obstacle or the strip (and what lies inside one), what
  *  moves one by CSS, or a phone root that brings them. Bare classes: a node that was just removed
  *  has no ancestors. */
