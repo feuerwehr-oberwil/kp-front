@@ -32,7 +32,7 @@ import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA, LOGGED_BUILD, STORE_VERSION } from './lib/buildInfo'
 import { bootNativeApp } from './lib/nativePlatform'
-import { keepTappedNotifications } from './lib/notifyTarget'
+import { keepLaunchedShortcuts, keepTappedNotifications } from './lib/notifyTarget'
 import { MONITOR_PATH } from './lib/monitor'
 import { MonitorApp } from './monitor/lazy'
 
@@ -67,6 +67,7 @@ void requestPersistentStorage()
 // every five minutes so always-on tablets that never reload still discover a fresh deploy.
 initServiceWorker()
 keepTappedNotifications()
+keepLaunchedShortcuts()
 void bootNativeApp()
 
 // "Als App installieren": capture Chromium's beforeinstallprompt BEFORE React mounts (it can

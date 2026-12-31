@@ -85,6 +85,24 @@ export function keepTappedNotifications(): void {
   })
 }
 
+/** What Chromium hands a running app when its icon is used again (launch_handler · focus-existing). */
+type LaunchQueue = { setConsumer: (consumer: (launch: { targetURL?: string }) => void) => void }
+
+/** An icon shortcut used while the app runs: Chromium only focuses the window, so its target comes
+ *  here. The launch that started this page is in its address already. Called once by main.tsx. */
+export function keepLaunchedShortcuts(): void {
+  let start: string | null = window.location.href
+  const { launchQueue } = window as Window & { launchQueue?: LaunchQueue }
+  launchQueue?.setConsumer(({ targetURL }) => {
+    const own = targetURL === start
+    start = null
+    const target = targetURL && !own ? extractNotifyTarget(new URL(targetURL).search) : null
+    if (!target) return
+    handOverNotifyTarget(target)
+    window.dispatchEvent(new Event('kp-notify-target'))
+  })
+}
+
 /** One-shot claim by App: the waiting target that names its Einsatz. */
 export function claimNotifiedEinsatz(): { incidentId: string; target: string } | null {
   const target = consumeBootNotifyTarget()

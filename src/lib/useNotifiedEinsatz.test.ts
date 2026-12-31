@@ -63,6 +63,21 @@ describe('the icon shortcuts', () => {
     expect(create).toHaveBeenCalledOnce()
   })
 
+  it('works in the running app too, and once for the launch that started it', async () => {
+    let launch: (l: { targetURL: string }) => void = () => {}
+    vi.stubGlobal('launchQueue', { setConsumer: (c: typeof launch) => { launch = c } })
+    const app = await boot('/?kpn=neu')
+    app.keepLaunchedShortcuts()
+    const create = vi.fn()
+    renderHook(() => app.useStartShortcuts(true, { create }))
+    const url = new URL('/?kpn=neu', window.location.href).href
+    launch({ targetURL: url })
+    expect(create).toHaveBeenCalledOnce()
+    launch({ targetURL: url })
+    expect(create).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
+  })
+
   it('«Verlauf» without an Einsatz answers now and leaves nothing for the next one', async () => {
     const app = await boot('/?kpn=journal')
     const log = vi.fn()

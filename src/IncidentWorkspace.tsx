@@ -1304,13 +1304,15 @@ function IncidentWorkspaceView({
   // exists); claim is one-shot so an incident switch can't re-route the same tap.
   // read at the tap, not at the mount: only a RUNNING Einsatz's replay is left for the live board,
   // and a covered one is also brought back in front (like the covered rows' «Zum Trupp» below)
-  const atTap = useLatest({ running, replayActive, covered, onUncover })
+  const atTap = useLatest({ running, replayActive, covered, onUncover, journalBeside })
   useEffect(() => {
     const route = (target: unknown) => {
       if (typeof target !== 'string') return
       // 'atemschutz:<truppId>' lands ON the overdue Trupp's card; the bare 'atemschutz' (older
       // service workers, older server pushes) keeps opening the board without a focus.
       if (target === 'atemschutz' || target.startsWith('atemschutz:')) {
+        // a Verlauf that covers the board steps aside (as uncoverFromJournal)
+        if (!atTap.current.journalBeside) setJournalOpen(false)
         // the alarm is about the LIVE board: a running Einsatz's replay ends first (WorkspaceMeldungen ·
         // toLiveTrupp). Leaving no replay changes nothing; a closed Einsatz's replay stays, as before.
         const tap = atTap.current
@@ -1320,7 +1322,10 @@ function IncidentWorkspaceView({
         setMode('atemschutz')
         const truppId = target.startsWith('atemschutz:') ? target.slice('atemschutz:'.length) : ''
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
-      } else if (target === 'journal') setJournalOpen(true)
+      } else if (target === 'journal') {
+        if (atTap.current.covered) atTap.current.onUncover?.()
+        setJournalOpen(true)
+      }
     }
     const claim = () => route(claimBootNotifyTarget(['atemschutz', 'journal'], incidentMeta.id))
     claim()

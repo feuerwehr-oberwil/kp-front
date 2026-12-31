@@ -25,7 +25,13 @@ export function useStartShortcuts(ready: boolean, on: { create: () => void; log?
   const noEinsatz = !!on.log
   useEffect(() => {
     if (!ready) return
-    if (claimBootNotifyTarget(['neu'])) create()
-    if (noEinsatz && claimBootNotifyTarget(['journal'])) log()
+    const claim = () => {
+      if (claimBootNotifyTarget(['neu'])) create()
+      if (noEinsatz && claimBootNotifyTarget(['journal'])) log()
+    }
+    claim()
+    // …or used while the app runs (notifyTarget · keepLaunchedShortcuts)
+    window.addEventListener('kp-notify-target', claim)
+    return () => window.removeEventListener('kp-notify-target', claim)
   }, [ready, noEinsatz, create, log])
 }
