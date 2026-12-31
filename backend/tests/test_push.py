@@ -278,26 +278,25 @@ async def test_killed_app_sweep_pushes_confirmed_pressure_with_station_threshold
 
     push_mod._notified.clear()
     db_session.add(DeploymentConfig(id=1, config_json={"doctrine": {"alarmBar": 140, "alarmBarRueckzug": 70}}))
-    db_session.add(
-        Incident(
-            title="Zimmerbrand",
-            source="manual",
-            status="offen",
-            is_archived=False,
-            map_workspace_json={
-                "trupps": [
-                    trupp(
-                        "a",
-                        "2026-07-02T14:09:30Z",
-                        name="Angriff 1",
-                        entryPressureBar=300,
-                        lastPressureBar=130,
-                        lastPressureTime="2026-07-02T14:09:30Z",
-                    )
-                ]
-            },
-        )
+    inc = Incident(
+        title="Zimmerbrand",
+        source="manual",
+        status="offen",
+        is_archived=False,
+        map_workspace_json={
+            "trupps": [
+                trupp(
+                    "a",
+                    "2026-07-02T14:09:30Z",
+                    name="Angriff 1",
+                    entryPressureBar=300,
+                    lastPressureBar=130,
+                    lastPressureTime="2026-07-02T14:09:30Z",
+                )
+            ]
+        },
     )
+    db_session.add(inc)
     await db_session.commit()
     calls: list[dict] = []
 
@@ -319,6 +318,8 @@ async def test_killed_app_sweep_pushes_confirmed_pressure_with_station_threshold
             "tag": "atemschutz-a",
             # the target carries the Trupp id so the tapped notification lands on the card
             "target": "atemschutz:a",
+            # …and the Einsatz it is in, which the tap opens first
+            "incident_id": inc.id,
         }
     ]
     # Same confirmed reading is one crossing, not a new push on every 30 s sweep.
@@ -1336,6 +1337,7 @@ class TestNotfallOnSave:
         assert len(sent) == 1
         assert sent[0]["title"] == "Atemschutz-Notfall – Keller Anna"
         assert sent[0]["target"] == "atemschutz:tr1"
+        assert str(sent[0]["incident_id"]) == inc
         assert sent[0]["dedup_key"] == f"az:{inc}:tr1:{ms('2026-07-02T14:08:00+00:00')}:notfall"
         # a re-save of the running Notfall (a Kontakt) pushes nothing more…
         await save({**base, "notfallAt": "2026-07-02T14:08:00Z", "lastContactTime": "2026-07-02T14:09:00Z"})

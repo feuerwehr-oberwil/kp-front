@@ -52,6 +52,9 @@ object StationAddress {
     fun name(context: Context): String? = prefs(context).getString("name", null)
     fun save(context: Context, url: String?, name: String?) =
         prefs(context).edit().putString("url", url).putString("name", name).commit()
+    /** The page to start on, once: the Einsatz whose code was scanned to find the station. */
+    fun open(context: Context, path: String?) = prefs(context).edit().putString("open", path?.takeIf { it.startsWith("/l/") }).commit()
+    fun takeOpen(context: Context): String? = prefs(context).getString("open", null)?.also { open(context, null) }
     /** What the page says, over what the cookies say (Account.kt). A new station starts without it. */
     fun signedOut(context: Context) = prefs(context).getBoolean("signedOut", false)
     fun signedOut(context: Context, yes: Boolean) = prefs(context).edit().putBoolean("signedOut", yes).commit()
@@ -170,7 +173,8 @@ class StationWebViewClient(
 @CapacitorPlugin(name = "Station")
 class Station : Plugin() {
     @PluginMethod fun current(call: PluginCall) = call.resolve(
-        JSObject().put("url", StationAddress.chosen(context) ?: JSONObject.NULL).put("name", StationAddress.name(context) ?: JSONObject.NULL))
+        JSObject().put("url", StationAddress.chosen(context) ?: JSONObject.NULL).put("name", StationAddress.name(context) ?: JSONObject.NULL)
+            .apply { StationAddress.takeOpen(context)?.let { put("open", it) } })
 
     /** Whether a KP Front answers at `url`. `take`: the app belongs to it from now on and starts there. */
     @PluginMethod fun choose(call: PluginCall) {
@@ -188,6 +192,7 @@ class Station : Plugin() {
                     return@execute call.reject("Leave the station first")
                 }
                 StationAddress.save(context, url, name)
+                StationAddress.open(context, call.getString("open"))
                 restart()
             }
             call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))

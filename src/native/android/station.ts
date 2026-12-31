@@ -6,16 +6,21 @@ import type * as Shared from '../station'
 import type { StationAnswer } from '../station'
 
 const plugin = registerPlugin<{
-  current(): Promise<{ url: string | null; name: string | null }>
-  choose(o: { url: string; take: boolean }): Promise<StationAnswer>
+  /** `open`: the Einsatz scanned with the station, named once */
+  current(): Promise<{ url: string | null; name: string | null; open?: string }>
+  choose(o: { url: string; take: boolean; open?: string }): Promise<StationAnswer>
   /** The app starts again right after the answer. */
   leave(): Promise<void>
   signedIn(o: { yes: boolean }): Promise<void>
 }>('Station')
 
-export const currentStation: typeof Shared.currentStation = async () => (await plugin.current()).url
+export const currentStation: typeof Shared.currentStation = async () => {
+  const { url, open } = await plugin.current()
+  if (url && open) history.replaceState(null, '', open)
+  return url
+}
 export const askStation: typeof Shared.askStation = (url) => plugin.choose({ url, take: false })
-export const takeStation: typeof Shared.takeStation = (url) => plugin.choose({ url, take: true })
+export const takeStation: typeof Shared.takeStation = (url, open) => plugin.choose({ url, take: true, open })
 /** What waits on the phone for one person (shares, notices) needs it: after a sign-out without a network the
  *  cookies still name the account. */
 export const noteSignedIn: typeof Shared.noteSignedIn = (yes) => plugin.signedIn({ yes }).catch(() => undefined)
@@ -30,4 +35,4 @@ export const leaveStation: typeof Shared.leaveStation = async () => {
 }
 /** Nothing to do here: Station.kt deletes the browsing data before the app starts without a station. */
 export const dropPageData: typeof Shared.dropPageData = async () => undefined
-export { DEMO_STATION, stationAddress } from '../station'
+export { DEMO_STATION, einsatzPath, stationAddress } from '../station'

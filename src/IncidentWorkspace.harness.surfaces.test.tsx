@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { handOverNotifyTarget } from './lib/notifyTarget'
 import { describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia } from './test/dom.test-utils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -474,6 +475,20 @@ describe('(h) the phone FAB stays on the Trupps page', () => {
     await settle()
     expect(mode()).toBe('atemschutz')
     expect(document.querySelector('.fab-entry')).toBeTruthy()
+  })
+
+  it('a tapped Trupp alarm puts the Verlauf that covers the board away', async () => {
+    stubMatchMedia((q) => q.includes('max-width: 600px'))
+    await mount()
+    const verlauf = () => document.querySelector('button.tb-act[aria-expanded]')!
+    fireEvent.click(verlauf())
+    await settle()
+    expect(verlauf().getAttribute('aria-expanded')).toBe('true')
+    handOverNotifyTarget('atemschutz:t1')
+    act(() => { window.dispatchEvent(new Event('kp-notify-target')) })
+    await settle()
+    expect(mode()).toBe('atemschutz')
+    expect(verlauf().getAttribute('aria-expanded')).toBe('false')
   })
 
   // owner's mock pick kpf-01 A (13.12.2026): held sideways the FAB gives its room to the map, and

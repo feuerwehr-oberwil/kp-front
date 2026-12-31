@@ -99,7 +99,7 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Werkzeuge' },
           { kind: 'list', items: [
-            '**Punkt setzen** – ein Punkt mit Adresse und Koordinaten (LV95 + WGS84) zum Kopieren. Langes Drücken auf die freie Karte setzt ihn ebenso – am Telefon ist das der einzige Weg.',
+            '**Punkt setzen** – ein Punkt mit Adresse und Koordinaten (LV95 + WGS84) zum Kopieren. Langes Drücken auf die freie Karte setzt ihn ebenso.',
             '**Messen** – Strecke oder Fläche.',
             '**Gefahrgut** – UN-Nummer eingeben: die Angaben nach ADR/ERG und die Abstände als Kreise um den gewählten Punkt.',
             '**Ebenen** – Leitungen, Hydranten, Wetter-Radar und die Stationsdaten; eine eigene Einstellung, unabhängig von jedem Einsatz.',
@@ -167,7 +167,7 @@ export const helpCopy = {
           ], only: 'wide' },
           { kind: 'list', only: 'phone', items: [
             'Links der Einsatz-Name mit dem **Menü** (Einsatz abschliessen, die anderen laufenden Einsätze, Einstellungen, diese Hilfe …), rechts **Rückgängig** und der **Verlauf**.',
-            'Der runde Knopf unten rechts ist **Eintrag**.',
+            'Der Knopf unten rechts ist **Eintrag**.',
           ] },
           { kind: 'list', items: [
             'Steht auf der Tafel-Seite **Rapport** unter «Nächster Rapport» eine **Zeit**, zeigt die Einsatzleiste sie neben der Einsatzuhr, solange Platz ist. Im **Menü** steht sie immer beim offenen Einsatz.',
@@ -404,7 +404,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Rückgängig / Wiederherstellen** in der Einsatzleiste nimmt den letzten Tipp zurück. Im Verlauf bleiben sowohl der ursprüngliche Tipp als auch die Korrektur nachvollziehbar.',
             'Stimmen die Zeiten nicht, öffnet die **Uhr** in der Zeile die **Erfassten Zeiten** der Person. Dort lassen sich Beginn und Ende korrigieren, auch für einen früheren Zeitraum. Kehrt jemand zurück, wird mit **Wieder da** ein neuer Zeitraum erfasst.',
-            'Die drei Ansichten oben: **Anwesenheit** (wer ist da), **Zeitplan** (wer ist wann verfügbar), **Schichten** (Ablösungen als Bänder).',
+            'Die drei Ansichten: **Anwesenheit** (wer ist da), **Zeitplan** (wer ist wann verfügbar), **Schichten** (Ablösungen als Bänder).',
           ] },
           { kind: 'note', text: 'Die Anwesenheit kann auch **per QR-Code** erfasst werden, beispielsweise über einen Aushang im Magazin. Einträge vom eigenen Gerät und aus der QR-Erfassung werden im selben Einsatz zusammengeführt.' },
         ],
@@ -427,11 +427,11 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Die zweite und dritte Ansicht der Anwesenheit: nicht «wer ist da», sondern **wer ist wann verfügbar** – für einen Einsatz, der länger dauert als eine Schicht.' },
           { kind: 'list', items: [
-            'Im **Zeitplan** liegt jede Person auf einer eigenen Zeile. Durch Ziehen oder über den Stift wird ein Verfügbarkeitsfenster geplant. Der Zeitplan ist eine Planung und erfasst keine Anwesenheit; diese entsteht erst durch die tatsächliche Anmeldung.',
+            'Im **Zeitplan** liegt jede Person auf einer eigenen Zeile. Durch Ziehen wird ein Verfügbarkeitsfenster geplant; ein Tipp auf den Namen öffnet die Zeiten zum Eintippen. Der Zeitplan ist eine Planung und erfasst keine Anwesenheit; diese entsteht erst durch die tatsächliche Anmeldung.',
             '**Verfügbar** wird blass gefüllt, **eingeteilt** als Umriss dargestellt. So wird zwischen «könnte eingesetzt werden» und «ist fest eingeplant» unterschieden. Tatsächliche Anwesenheit erscheint darunter grün gefüllt und stammt aus der Anwesenheitserfassung.',
             'Der **Zeitraum** oben bestimmt, wie viele Stunden auf einmal zu sehen sind.',
             'Unter **Schichten** werden dieselben Zeitfenster zu benannten Bändern gruppiert, beispielsweise «Nacht 22–06». Das Anlegen eines Bandes teilt noch niemanden ein; das Löschen einer Zeile entfernt keine Verfügbarkeit.',
-            'Beide Ansichten lassen sich über **Aufs Papier** in der Kopfzeile ausgeben: **Verfügbarkeiten** sowie, sobald Schichtbänder vorhanden sind, **Schichtplan**. Die Ausgabe erfolgt als PDF oder direkt über den Stationsdrucker.',
+            'Beide Ansichten lassen sich über **Drucken** in der Kopfzeile ausgeben: **Verfügbarkeiten** sowie, sobald Schichtbänder vorhanden sind, **Schichtplan**. Die Ausgabe erfolgt als PDF oder direkt über den Stationsdrucker.',
           ] },
         ],
       },
@@ -459,7 +459,7 @@ export const helpCopy = {
             'Wesentliche Aktionen (Symbol gesetzt, Zeichnung erstellt/entfernt …) landen automatisch im Verlauf.',
             '**Rückgängig/Wiederherstellen** gilt für den ganzen Einsatz – Karte, Plan, Trupps, Material, Checkliste, Rapport – und für die **Anwesenheit**: dort nimmt es den letzten Tipp zurück.',
             'Ein Verlaufseintrag mit Ort springt beim Antippen zurück auf die Stelle in Karte oder Plan; Fotos und Sprachnotizen lassen sich direkt im Verlauf öffnen/abspielen.',
-            'Ein **Vertipper** lässt sich korrigieren: der **Stift** in der Zeile steht auf allem, was jemand selber getippt hat – nicht auf dem, was die App über eine Aktion geschrieben hat («Trupp 2 eingerückt»). Die Zeile trägt danach **Korrigiert HH:MM**; der ursprüngliche Wortlaut bleibt im Protokoll und in der Prüfkette.',
+            'Ein **Vertipper** lässt sich korrigieren: Zeile antippen, dann **Text bearbeiten**. Das steht bei allem, was jemand selber getippt hat – nicht bei dem, was die App über eine Aktion geschrieben hat («Trupp 2 eingerückt»). Die Zeile trägt danach **Korrigiert HH:MM**; der ursprüngliche Wortlaut bleibt im Protokoll und in der Prüfkette.',
             '**Wiedergabe** – ▶ beim Verlauf, auf dem Telefon an der Zeitleiste – zeigt Karte und Pläne zu einem früheren Zeitpunkt. Währenddessen ist die Bearbeitung gesperrt. In einem laufenden Einsatz öffnet die Wiedergabe bei «Jetzt» und startet beim Abspielen von vorn; in einem abgeschlossenen Einsatz öffnet sie am Anfang.',
             'Noch nicht abgesendeter Text im Eintrag bleibt auch nach einem Neuladen der App erhalten. Nicht abgeschickte Fotos und Sprachnotizen werden nicht übernommen.',
           ] },
@@ -467,7 +467,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             'Der Knopf **Pendenz** neben «Info · Auftrag · Sofortmassnahme» macht aus einem Eintrag eine Pendenz, die offen bleibt, bis sie abgehakt wird. Sein Menü: **Ohne Erinnern**, **Dringend** oder **Keine Pendenz** – und unter **Meldung zu** die offenen Pendenzen, denen der Eintrag als **Meldung** zugeordnet wird.',
             'Offene Pendenzen stehen oben im Verlauf, dringende zuerst, danach die ältesten. Die Zeit zeigt, wann die Pendenz erteilt wurde; ein Tipp darauf zeigt stattdessen ihr Alter. Mit dem Ring links wird die Pendenz erledigt.',
-            'Eine Pendenz sammelt **Meldungen**. Durch Antippen der Zeile wird eine Meldung hinzugefügt, bei Bedarf mit Sprachnotiz oder Foto. Alle Meldungen stehen unter der Pendenz. Im Verlauf verweist jede Meldung auf den Anfang der zugehörigen Pendenz; ein Tipp springt dorthin.',
+            'Eine Pendenz sammelt **Meldungen**. Ein Tipp auf die Zeile öffnet die Details; dort fügt **Meldung erfassen** eine Meldung hinzu, bei Bedarf mit Sprachnotiz oder Foto. Alle Meldungen stehen unter der Pendenz. Im Verlauf verweist jede Meldung auf den Anfang der zugehörigen Pendenz; ein Tipp springt dorthin.',
             'Eine Pendenz hat standardmässig keine Fälligkeit. Falls eine Erinnerung nötig ist, im selben Menü unter **Pendenz – erinnern in** **10 min**, **30 min**, **60 min** oder **Uhrzeit …** wählen – das macht den Eintrag zugleich zur Pendenz; bei einer **Meldung** setzt oder verschiebt es stattdessen die Erinnerung ihrer Pendenz. Die Zeitauswahl erlaubt die direkte Eingabe oder die Auswahl über Walzen für heute oder einen der nächsten Tage; vergangene Zeitpunkte können nicht übernommen werden. Die Erinnerung bleibt Teil des Eintrags und kann wie jeder andere Eintrag Text, Foto oder Sprachnotiz enthalten. In der Liste steht die Fälligkeit neben der Zeile.',
             'Im Rapport erscheinen Pendenzen unter **«Aufträge / Pendenzen»** mit Was, Wer, Erteilt und Erledigt; nicht erledigte Einträge sind als **offen** gekennzeichnet. Der Abschnitt lässt sich unter **Weitere Druckoptionen** über das ▾ neben dem PDF abwählen. Auf der Tafel zeigt die Seite **«Aufträge / Pendenzen»** denselben Stand.',
           ] },
@@ -482,7 +482,7 @@ export const helpCopy = {
             'Auf breiten Schirmen steht der Rapport in zwei Spalten, auf grossen Monitoren in drei oder vier: links das **Formular** zum Tippen (Alarmierung, Kurzbericht, Zeiten, Bemerkungen, Rückmeldung ELZ), daneben der **Abgleich** zum Abhaken (Anwesenheit, Material, Partnerorganisationen, Fotos).',
           ] },
           { kind: 'list', only: 'phone', items: [
-            'Oben wechselst du zwischen **Bericht**, **Personal & Material** und **Beilagen**.',
+            'Unten wechselst du zwischen **Bericht**, **Personal & Material** und **Beilagen**.',
           ] },
           { kind: 'list', items: [
             'Unter dem Titel zeigt ein Chip **Kontrolle**, was noch offen ist, beispielsweise «4 offen · 1 Hinweis». Ein Tipp öffnet die Liste dessen, was davon noch offen ist: Kurzbericht, Einsatzleiter, Kontaktperson, Einsatzende, Rückmeldung ELZ, Anwesenheit, Material, Abweichungen. Offene Punkte verhindern den Druck nicht.',
@@ -513,7 +513,7 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Präsentieren' },
           { kind: 'list', items: [
-            'Mit **Präsentieren** im Kartenmenü des offenen Einsatzes wird die Übertragung sofort gestartet. Wer den Einsatz oder den Leselink geöffnet hat, kann **Folgen** wählen und sieht auf jeder Fläche denselben Ausschnitt wie die präsentierende Person.',
+            'Mit **Präsentieren** im Menü des offenen Einsatzes, neben **Teilen**, wird die Übertragung sofort gestartet. Wer den Einsatz oder den Leselink geöffnet hat, kann **Folgen** wählen und sieht auf jeder Fläche denselben Ausschnitt wie die präsentierende Person.',
             '**Zeigen** macht aus einem Tipp einen Punkt und aus einem Strich eine Linie, die wieder verblassen – für alle sichtbar, nichts wird gespeichert.',
             '**Beenden** stoppt die Präsentation; **Nicht mehr folgen** gibt den eigenen Bildschirm wieder frei. Läuft bereits eine Präsentation, kann sie **übernommen** werden. Präsentieren benötigt eine Netzwerkverbindung.',
           ] },
@@ -544,7 +544,7 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
-            'Die installierte App lädt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes automatisch für die Offline-Nutzung. Dabei werden alle eingerichteten Kartenebenen geladen, auch ausgeblendete. Mit **Alles für offline laden** lässt sich derselbe Vorgang jederzeit manuell starten.',
+            'Die installierte App lädt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes automatisch für die Offline-Nutzung. Dabei werden alle eingerichteten Kartenebenen geladen, auch ausgeblendete. Solange ein Einsatz offen ist, startet **Alles für offline laden** unter **Einstellungen › Dieses Gerät** denselben Vorgang von Hand. In den Apps für Telefon und Tablet heisst der Knopf **Jetzt abgleichen**; er steht in **Dieses Gerät** und geht auch ohne Einsatz.',
             'Der in der Verwaltung festgelegte **Offline-Umkreis** bestimmt, wie viel geladen wird, und gilt für alle Geräte.',
             'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** braucht Netz. Gespeicherte Adressen und Objekte lassen sich offline suchen.',
             'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
@@ -609,7 +609,7 @@ export const helpCopy = {
       {
         id: 'verwaltung', title: 'Verwaltung & Stationsdaten', icon: 'gear',
         blocks: [
-          { kind: 'lead', text: 'In der Verwaltung werden die Daten der Feuerwehr wie Personal, Dienstgrade, Fahrzeuge, Material, Kartenebenen, Objektpläne und Checklisten verwaltet. Der Zugriff erfolgt über einen eigenen Adminschlüssel, unabhängig von den Einsatz-PINs.' },
+          { kind: 'lead', text: 'In der Verwaltung werden die Daten der Feuerwehr wie Personal, Dienstgrade, Fahrzeuge, Material, Kartenebenen, Objektpläne und Checklisten verwaltet. Der Zugriff erfolgt über einen eigenen Adminschlüssel, unabhängig von den Einsatz-PINs. Die Verwaltung öffnet sich im Browser: die Adresse der Station, dahinter **/admin**.' },
           { kind: 'sub', text: 'Die Arbeitsmappe (Excel)' },
           { kind: 'list', items: [
             'Im Bereich **Objekte & Vorlagen** unter **Arbeitsmappe** lassen sich die Listen der Feuerwehr als Excel-Datei herunterladen, mit einem geeigneten Tabellenkalkulationsprogramm bearbeiten und wieder hochladen. Die Arbeitsmappe enthält acht Tabellenblätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder.',

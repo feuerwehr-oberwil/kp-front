@@ -92,6 +92,22 @@ describe('sw-notify · a dispatch says «Neuer Einsatz» and nothing else', () =
     expect(w.showNotification).toHaveBeenCalledExactlyOnceWith(data.title, expect.objectContaining({ body: data.body, tag: data.tag }))
   })
 
+  it('names the Einsatz of a Trupp alarm on a tap, and only to the app itself', async () => {
+    const data = { title: 'Atemschutz überfällig', body: 'b', tag: 'atemschutz-t1', target: 'atemschutz:t1', incidentId: 'inc-1' }
+    const board = windowAt('/l/a12345678')
+    const page = windowAt('/karte', 'hidden')
+    const running = worker({ windows: [board, page] })
+    await running.push(data)
+    await running.tap()
+    expect(board.postMessage).not.toHaveBeenCalled()
+    expect(page.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'kp-notification-click', target: 'atemschutz:t1', incidentId: 'inc-1' })
+
+    const killed = worker({ windows: [board] })
+    await killed.push(data)
+    await killed.tap()
+    expect(killed.openWindow).toHaveBeenCalledExactlyOnceWith('/?kpn=atemschutz%3At1&einsatz=inc-1')
+  })
+
   // the notification no longer says what or where, so the tap is the only way to it
   it('still opens the alarm on a tap: a running app is told, a killed one boots onto it', async () => {
     const page = windowAt('/', 'hidden')

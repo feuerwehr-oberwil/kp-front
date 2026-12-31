@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
 import { loadAdminCopy } from '../config/copy/admin'
@@ -7,8 +7,7 @@ import { DENIAL_CHANNEL } from '../lib/signOutOwed'
 import { getAdminSession } from './adminAuth'
 import AdminApp from './AdminApp'
 
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ logout: vi.fn() }) }))
-vi.mock('./AdminShell', () => ({ AdminShell: () => <p>Verwaltung offen</p> }))
+vi.mock('./AdminShell', () => ({ AdminShell: ({ onSignedOut }: { onSignedOut: () => void }) => <><p>Verwaltung offen</p><button onClick={onSignedOut}>Abmelden</button></> }))
 vi.mock('./adminAuth', () => ({
   getAdminSession: vi.fn(async () => ({ configured: true, authenticated: false })),
   adminLogin: vi.fn(),
@@ -80,5 +79,16 @@ describe('AdminApp and an «Abmelden» in another tab', () => {
     first({ configured: true, authenticated: true })
     expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
     other.close()
+  })
+})
+
+describe('AdminApp and the way out', () => {
+  it('«Abmelden» locks the Verwaltung, and the locked page leads back to the Karte', async () => {
+    vi.mocked(getAdminSession).mockResolvedValue({ configured: true, authenticated: true })
+    render(<AdminApp />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abmelden' }))
+    expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '← Zur Karte' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: 'Abmelden' })).toBeNull()
   })
 })

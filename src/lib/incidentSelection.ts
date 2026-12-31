@@ -17,6 +17,13 @@ export class IncidentSelection {
     this.pending = null
   }
 
+  /** The operator goes on with the open Einsatz: one still on its way no longer takes over. */
+  stay() {
+    this.generation++
+    this.opening = null
+    this.cancelPending()
+  }
+
   dispose() {
     this.generation++
     this.cancelPending()

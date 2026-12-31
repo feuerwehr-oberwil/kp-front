@@ -29,15 +29,22 @@ export function useKarteAddress(objectId: string | null, ready: boolean) {
 }
 
 /**
- * The native back (Android's gesture, the iOS edge swipe) closes the plan and then the object sheet,
- * one per press, before it leaves «Karte & Objekte» – the Checkliste's way (lib/historyTrail; owner
- * pick, 22.12.2026: these two only). `sheet`: the panel is open, also under the plan.
+ * The native back (Android's gesture, the iOS edge swipe) closes the search, the armed tool
+ * (Messen, Gefahrgut, Punkt setzen, Ebenen), the plan and then the object sheet, one per press, before it
+ * leaves «Karte & Objekte» – the Checkliste's way (lib/historyTrail). `sheet`: the panel is open, also
+ * under the plan or a tool.
  */
-export function useKarteBack(p: { sheet: boolean; plan: boolean; closeSheet: () => void; closePlan: () => void }) {
-  useBackSteps([...(p.sheet ? ['sheet'] : []), ...(p.plan ? ['plan'] : [])], (gone) => {
+export function useKarteBack(p: {
+  sheet: boolean; plan: boolean; tool: boolean; search: boolean
+  closeSheet: () => void; closePlan: () => void; closeTool: () => void; closeSearch: () => void
+}) {
+  const steps = (['sheet', 'plan', 'tool', 'search'] as const).filter((step) => p[step])
+  useBackSteps(steps, (gone) => {
+    if (gone.includes('search')) p.closeSearch()
+    if (gone.includes('tool')) p.closeTool()
     if (gone.includes('plan')) p.closePlan()
     if (gone.includes('sheet')) p.closeSheet()
-  }, ['sheet'])
+  }, ['sheet', 'tool', 'search'])
 }
 
 /** The view kept for the way back (an Objektbesuch, an Einsatz, a reload) — with the words the

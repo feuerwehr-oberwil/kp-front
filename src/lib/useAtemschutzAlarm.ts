@@ -40,12 +40,14 @@ const ALARM_RENOTIFY_MS = 30_000
  * is never muted: the board, the count badge and the NavRail dot stay as loud as they were.
  */
 export function useAtemschutzAlarm({
-  trupps: board, muted, active, logAlarm, logAlarmCleared, logHeld = false, journal,
+  trupps: board, muted, active, logAlarm, logAlarmCleared, logHeld = false, journal, incidentId,
   intervalMin = cfg.contactIntervalMin, graceSec = cfg.contactGraceSec,
 }: AlarmLineWriter & {
   trupps: Trupp[]
   muted: boolean
   active: boolean
+  /** the Einsatz a tap on the notification opens; absent on a link, which has only its own */
+  incidentId?: string
   /** the Verlauf as this device holds it — the alarm lines it holds OPEN are what the engine
    *  recovers after a reload or a remount (AlarmLedger · recover). Absent: session memory alone. */
   journal?: readonly TimelineEvent[]
@@ -202,6 +204,7 @@ export function useAtemschutzAlarm({
               // the string through untouched; a plain 'atemschutz' from an older push keeps
               // routing to the board without a focus.
               target: `atemschutz:${t.id}`,
+              incidentId,
             },
           )
         }
@@ -219,7 +222,7 @@ export function useAtemschutzAlarm({
     // Only ÜBERFÄLLIG (tier 2) makes a sound — the amber "Kontakt fällig" lead stays silent (and
     // board-only), so the tone/wake-lock don't nag before a Trupp is actually overdue.
     alarm.current.set(peak >= 2 ? 2 : 0)
-  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, record, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
+  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, record, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug, incidentId])
 
   useEffect(() => () => alarm.current?.stop(), [])
 

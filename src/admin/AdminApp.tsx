@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { useAuth } from '../lib/auth'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { DENIAL_CHANNEL } from '../lib/signOutOwed'
 import { AdminShell } from './AdminShell'
 import { AdminUnlock } from './AdminUnlock'
-import { adminLogout, getAdminSession } from './adminAuth'
+import { getAdminSession } from './adminAuth'
 import { appConfig } from './adminAppConfig'
 import { getAdminCopy, loadAdminCopy, subscribeAdminCopy } from '../config/copy/admin'
 import { Splash } from '../components/Splash'
@@ -17,7 +16,6 @@ type AdminGate = 'probing' | 'disabled' | 'locked' | 'unlocked'
 // UserOrAdmin/EditorOrAdmin). A kiosk session, when present, still stamps updated_by
 // for audit; without one the stamps are NULL, same as the CLI.
 export default function AdminApp() {
-  const { logout } = useAuth()
   const [gate, setGate] = useState<AdminGate>('probing')
 
   // The admin texts (config/copy/admin.ts) load with the session probe, behind the same Splash:
@@ -52,12 +50,6 @@ export default function AdminApp() {
     if (gate !== 'probing') document.title = `KP Front — ${copy.admin.shell.verwaltung}`
   }, [gate, copy])
 
-  // Logging out of admin clears the admin session and any kiosk session (best-effort).
-  const fullLogout = useCallback(async () => {
-    try { await adminLogout() } catch { /* best-effort */ }
-    await logout().catch(() => {})
-  }, [logout])
-
   if (gate === 'probing') return <Splash />
 
   if (gate === 'disabled') {
@@ -71,7 +63,6 @@ export default function AdminApp() {
             {/* the admin pair, not the field app's: `.adm-save-btn` is the one accent-filled
                 primary in /admin, `.adm-int-btn` the neutral secondary (admin.css) */}
             <a className="btn adm-save-btn" href="/">{appConfig.copy.admin.shell.toLageMap}</a>
-            <button type="button" className="btn adm-int-btn" onClick={() => void fullLogout()}>{appConfig.copy.admin.shell.logout}</button>
           </div>
         </div>
       </div>
@@ -79,8 +70,8 @@ export default function AdminApp() {
   }
 
   if (gate === 'locked') {
-    return <AdminUnlock onUnlocked={() => setGate('unlocked')} onLogout={() => void fullLogout()} />
+    return <AdminUnlock onUnlocked={() => setGate('unlocked')} />
   }
 
-  return <AdminShell />
+  return <AdminShell onSignedOut={() => setGate('locked')} />
 }

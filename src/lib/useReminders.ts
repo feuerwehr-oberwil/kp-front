@@ -183,7 +183,7 @@ export function useReminders(
  * a Wiedervorlage is a to-do for whoever can tick it off, so a viewer's tablet or a link's phone
  * shows the due row (the banner, from `onDue`) without ringing. Their one alarm is Atemschutz's.
  */
-export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt }: {
+export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt, incidentId }: {
   open: readonly OpenReminder[]
   enabled: boolean
   /** the Einsatzende: what was due before it rings nothing and raises no banner (isDue) */
@@ -192,6 +192,8 @@ export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt 
   alert: boolean
   dueTitle: string
   onDue: (ids: readonly string[]) => void
+  /** the Einsatz a tap on the notification opens */
+  incidentId?: string
 }): null {
   // coarse tick (10s) — promptly enough for a minute-granularity reminder without busy-looping.
   // ALSO recompute the instant the app resumes (visibility/focus): a device backgrounded or locked
@@ -224,10 +226,10 @@ export function RemindersHost({ open, enabled, alert, dueTitle, onDue, closedAt 
     if (fresh.length === 0) return
     for (const r of fresh) {
       fired.current.add(r.id)
-      if (typeof document !== 'undefined' && document.hidden) void notify(dueTitle, { body: r.text, tag: `reminder-${r.id}`, target: 'journal' })
+      if (typeof document !== 'undefined' && document.hidden) void notify(dueTitle, { body: r.text, tag: `reminder-${r.id}`, target: 'journal', incidentId })
     }
     chime()
-  }, [due, enabled, alert, dueTitle])
+  }, [due, enabled, alert, dueTitle, incidentId])
 
   // a reminder that's resolved/snoozed before re-firing should be able to alert again later
   useEffect(() => {

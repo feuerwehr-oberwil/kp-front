@@ -25,6 +25,7 @@ class Message:
     target: str | None
     ttl: int
     urgent: bool
+    incident_id: str | None = None
 
     def payload(self, token: str) -> dict:
         notification = {"title": self.title}
@@ -36,6 +37,8 @@ class Message:
             if target.startswith("besuch:")
             else ("/?kpn=" + quote(target, safe="") if target else "/")
         )
+        if self.incident_id and target:
+            url += "&einsatz=" + quote(self.incident_id, safe="")
         return {
             "message": {
                 "token": token,

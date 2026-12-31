@@ -139,13 +139,13 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
   it('after a wrong PIN says who resets one, and keeps saying it while the next try is typed', async () => {
     login.mockRejectedValueOnce(await pinWrong())
     await openPad()
-    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeNull()
+    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu: localhost:3000/admin')).toBeNull()
     typePin('123457')
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
     await act(async () => {})
-    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu: localhost:3000/admin')).toBeTruthy()
     typePin('1')
-    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu: localhost:3000/admin')).toBeTruthy()
   })
 
   it('ends the pad with ⌫ on the left and ✓ on the right of the 0', async () => {

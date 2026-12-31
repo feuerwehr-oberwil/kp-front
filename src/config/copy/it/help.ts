@@ -78,7 +78,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Strumenti' },
           { kind: 'list', items: [
-            '**Posa punto** – un punto con indirizzo e coordinate (LV95 + WGS84) da copiare. Anche una pressione lunga sulla carta libera ne posa uno – sul telefono è l’unico modo.',
+            '**Posa punto** – un punto con indirizzo e coordinate (LV95 + WGS84) da copiare. Anche una pressione lunga sulla carta libera ne posa uno.',
             '**Misura** – distanza o superficie.',
             '**Merci pericolose** – inserire il numero ONU: le indicazioni ADR/ERG e le distanze come cerchi attorno al punto scelto.',
             '**Livelli** – condotte, idranti, radar meteo e i dati della stazione; un’impostazione propria, indipendente da ogni intervento.',
@@ -146,7 +146,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ], only: 'wide' },
           { kind: 'list', only: 'phone', items: [
             'A sinistra il nome dell’intervento con il **Menu** (chiudi intervento, gli altri interventi in corso, impostazioni, questo aiuto …), a destra **Annulla** e il **Diario**.',
-            'Il pulsante rotondo in basso a destra è **Voce**.',
+            'Il pulsante in basso a destra è **Voce**.',
           ] },
           { kind: 'list', items: [
             'Se la pagina **Rapporto** della Tafel ha un’**Ora** sotto «Prossimo rapporto», la barra dell’intervento la mostra accanto all’orologio finché c’è posto. Nel **Menu** sta sempre presso l’intervento aperto.',
@@ -380,7 +380,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Annulla / Ripristina** nella barra dell’intervento ritira l’ultimo tocco. Il diario tiene entrambi: il tocco e la correzione.',
             'Orari sbagliati? L’**orologio** nella riga apre gli **Intervalli registrati** della persona: correggere da/a, anche per un orario precedente, se qualcuno è stato qui due volte. Chi ritorna riceve un nuovo orario con **Di ritorno**.',
-            'Le tre viste in alto: **Presenza** (chi c’è), **Pianificazione** (chi è disponibile quando), **Turni** (i cambi come bande).',
+            'Le tre viste: **Presenza** (chi c’è), **Pianificazione** (chi è disponibile quando), **Turni** (i cambi come bande).',
           ] },
           { kind: 'note', text: 'La registrazione funziona anche **via QR** (cartello in rimessa): chi si iscrive lì compare qui – ed entrambe le parti possono toccare la stessa persona senza perdere nulla.' },
         ],
@@ -403,11 +403,11 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'La seconda e la terza vista della presenza: non «chi c’è» ma **chi è disponibile quando** – per un intervento che dura più di un turno.' },
           { kind: 'list', items: [
-            'Nella **Pianificazione** ogni persona ha la sua riga; trascinando (o con la matita) si pianifica una finestra di disponibilità. È un **piano**, non un verbale: non scrive alcuna presenza – quella nasce solo quando qualcuno tocca davvero.',
+            'Nella **Pianificazione** ogni persona ha la sua riga; trascinando si pianifica una finestra di disponibilità, e un tocco sul nome apre gli orari da digitare. È un **piano**, non un verbale: non scrive alcuna presenza – quella nasce solo quando qualcuno tocca davvero.',
             '**Disponibile** (pieno chiaro) o **assegnato** (contorno) – la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
             'Il **Periodo** in alto decide quante ore si vedono insieme.',
             'In **Turni** le stesse finestre sono raggruppate in bande con un nome («notte 22–06»): creare una banda non scrive alcun turno, e cancellarne una riga non cancella alcuna disponibilità.',
-            'Entrambe le viste si stampano: **Su carta** (la stampante nell’intestazione) – **Disponibilità**, e appena ci sono bande **Piano dei turni**; come PDF o direttamente sulla stampante di caserma.',
+            'Entrambe le viste si stampano: **Stampa** nell’intestazione – **Disponibilità**, e appena ci sono bande **Piano dei turni**; come PDF o direttamente sulla stampante di caserma.',
           ] },
         ],
       },
@@ -435,7 +435,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Le azioni rilevanti (simbolo posato, disegno creato/rimosso …) finiscono automaticamente nel diario.',
             '**Annulla/Ripristina** vale per tutto l’intervento – mappa, piano, squadre, materiale, checklist, rapporto – e per la **Presenza**: lì ritira l’ultimo tocco.',
             'Una voce del diario con un luogo, se toccata, riporta al punto sulla mappa o sul piano; foto e note vocali si aprono/riproducono direttamente nel diario.',
-            'Un **errore di battitura** si può correggere: la **matita** nella riga sta su tutto ciò che qualcuno ha digitato di persona – non su ciò che l’app ha scritto su un’azione («Squadra 2 entrata»). La riga porta poi **Corretto HH:MM**; il testo originale resta nel verbale e nella catena di verifica.',
+            'Un **errore di battitura** si può correggere: tocca la riga, poi **Modifica testo**. Vale per tutto ciò che qualcuno ha digitato di persona – non per ciò che l’app ha scritto su un’azione («Squadra 2 entrata»). La riga porta poi **Corretto HH:MM**; il testo originale resta nel verbale e nella catena di verifica.',
             '**Riproduzione** (▶ nel diario) riproduce mappa e piano a un momento precedente (cursore temporale; la modifica è bloccata). Nell’intervento in corso si apre su «Adesso», e **Riproduci** riparte dall’inizio; in quello chiuso si apre all’inizio. Sul telefono ▶ sta sul righello del tempo.',
             'Il testo digitato a metà nella **Voce** resta, anche se l’app si ricarica – foto e note vocali no.',
           ] },
@@ -443,7 +443,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Il pulsante **Pendenza** accanto a «Info · Ordine · Misura immediata» fa di una voce una pendenza: resta aperta finché non è spuntata. Il suo menu: **Senza promemoria**, **Urgente** o **Nessuna pendenza** – e sotto **Segnalazione su** le pendenze già aperte, a cui questa voce viene appesa come **Segnalazione**.',
             'Le pendenze aperte stanno **in cima al diario**, le urgenti per prime, poi le più vecchie. L’ora dice **quando sono state impartite**; un tocco mostra invece l’età. L’anello a sinistra le spunta.',
-            'Una pendenza raccoglie **Messaggi**: toccare la riga ne scrive uno – con tutto ciò che una voce sa fare, quindi anche come nota vocale o foto. Tutti i messaggi stanno sotto la loro pendenza, e nel diario ognuno porta l’inizio della pendenza come rimando; un tocco salta a essa.',
+            'Una pendenza raccoglie **Messaggi**: un tocco sulla riga apre i dettagli, dove **Registrare una segnalazione** ne scrive uno – con tutto ciò che una voce sa fare, quindi anche come nota vocale o foto. Tutti i messaggi stanno sotto la loro pendenza, e nel diario ognuno porta l’inizio della pendenza come rimando; un tocco salta a essa.',
             'Una pendenza di per sé **non ha scadenza** – sul luogo del sinistro nessuno si rifà vivo all’ora esatta. Chi ne vuole una la sceglie nello stesso menu sotto **Pendenza – ricorda tra**: **10 min**, **30 min**, **60 min** o **Ora …** con giorno e ora – nella stessa scelta dell’ora che ovunque (rulli, o digitare l’ora), oggi o in uno dei prossimi giorni; un momento già passato non si può applicare. Un promemoria fa della voce anche una pendenza; su una **Segnalazione** imposta o sposta invece il promemoria della sua pendenza. Un promemoria non è quindi più un tipo di riga a sé, ma una voce che in più si fa sentire da sola – con tipo, foto e nota vocale come ogni altra. Nell’elenco la scadenza sta come ora accanto alla riga.',
             'Sul rapporto compaiono come **«Ordini / pendenze»** con Cosa, Chi, Impartito ed Evaso; quelle ancora aperte compaiono come **aperto**. La sezione si può deselezionare in **Altre opzioni di stampa** (il **▾** accanto al PDF). Sulla **lavagna** lo stesso elenco è la pagina «Ordini / pendenze» – spuntato da una parte è spuntato anche dall’altra.',
           ] },
@@ -458,7 +458,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Su schermi larghi il rapporto sta in due colonne, su monitor grandi in tre o quattro: a sinistra il **modulo** da compilare (allarme, rapporto breve, orari, osservazioni, rapporto alla centrale), accanto il **confronto** da spuntare (presenze, materiale, organizzazioni partner, foto).',
           ] },
           { kind: 'list', only: 'phone', items: [
-            'In alto si passa tra **Rapporto**, **Personale & Materiale** e **Allegati**.',
+            'In basso si passa tra **Rapporto**, **Personale & Materiale** e **Allegati**.',
           ] },
           { kind: 'list', items: [
             'Sotto il titolo sta ciò che è stato rilevato – e un chip **Controlli** che conta ciò che è **ancora aperto** («4 aperti · 1 avviso»). Un tocco apre l’elenco di ciò che resta aperto tra: rapporto breve, capo intervento, persona di contatto, fine intervento, riscontro alla CO, presenze, materiale, divergenze. Nulla di tutto ciò blocca mai la stampa.',
@@ -520,7 +520,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
-            '**Preparazione offline**: l’app installata scarica da sé carta, piani, simboli e livelli di riferimento poco dopo l’apertura di un intervento – senza dialoghi, senza notifiche. Vengono presi **tutti** i livelli cartografici configurati, anche quello ora nascosto: l’esperienza dice che lo si attiva quando la rete è già andata. Il pulsante **Carica tutto per l’offline** fa lo stesso in qualsiasi momento, a mano.',
+            '**Preparazione offline**: l’app installata scarica da sé carta, piani, simboli e livelli di riferimento poco dopo l’apertura di un intervento – senza dialoghi, senza notifiche. Vengono presi **tutti** i livelli cartografici configurati, anche quello ora nascosto: l’esperienza dice che lo si attiva quando la rete è già andata. Con un intervento aperto, **Carica tutto per l’offline** in **Impostazioni › Questo dispositivo** fa lo stesso a mano. Nelle app per telefono e tablet il pulsante si chiama **Sincronizza ora**, in **Questo dispositivo**, e funziona anche senza intervento.',
             'Quanto viene caricato dipende dal **Raggio offline** della stazione (nell’amministrazione, uguale per tutti i dispositivi).',
             'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. Per il **meteo** serve la rete. Gli indirizzi e gli oggetti salvati si possono cercare offline.',
             'Affidabile offline è solo l’**app installata**. In una scheda del browser la memoria può essere svuotata in qualsiasi momento, e la scheda dovrebbe essere ancora aperta al prossimo intervento.',
@@ -569,7 +569,7 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'verwaltung', title: 'Amministrazione e dati della stazione', icon: 'gear',
         blocks: [
-          { kind: 'lead', text: 'Tutto ciò che vale per l’intero corpo – personale, gradi, veicoli, materiale, livelli cartografici, piani degli oggetti, checklist – si gestisce in **Amministrazione**, non durante un intervento. L’accesso è una **Chiave admin** propria, non il PIN d’intervento.' },
+          { kind: 'lead', text: 'Tutto ciò che vale per l’intero corpo – personale, gradi, veicoli, materiale, livelli cartografici, piani degli oggetti, checklist – si gestisce in **Amministrazione**, non durante un intervento. L’accesso è una **Chiave admin** propria, non il PIN d’intervento. L’amministrazione si apre nel browser: l’indirizzo della stazione, seguito da **/admin**.' },
           { kind: 'sub', text: 'La cartella di lavoro (Excel)' },
           { kind: 'list', items: [
             'In **Oggetti & modelli › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',

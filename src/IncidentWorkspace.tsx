@@ -1304,13 +1304,15 @@ function IncidentWorkspaceView({
   // exists); claim is one-shot so an incident switch can't re-route the same tap.
   // read at the tap, not at the mount: only a RUNNING Einsatz's replay is left for the live board,
   // and a covered one is also brought back in front (like the covered rows' «Zum Trupp» below)
-  const atTap = useLatest({ running, replayActive, covered, onUncover })
+  const atTap = useLatest({ running, replayActive, covered, onUncover, journalBeside })
   useEffect(() => {
     const route = (target: unknown) => {
       if (typeof target !== 'string') return
       // 'atemschutz:<truppId>' lands ON the overdue Trupp's card; the bare 'atemschutz' (older
       // service workers, older server pushes) keeps opening the board without a focus.
       if (target === 'atemschutz' || target.startsWith('atemschutz:')) {
+        // a Verlauf that covers the board steps aside (as uncoverFromJournal)
+        if (!atTap.current.journalBeside) setJournalOpen(false)
         // the alarm is about the LIVE board: a running Einsatz's replay ends first (WorkspaceMeldungen ·
         // toLiveTrupp). Leaving no replay changes nothing; a closed Einsatz's replay stays, as before.
         const tap = atTap.current
@@ -1320,22 +1322,26 @@ function IncidentWorkspaceView({
         setMode('atemschutz')
         const truppId = target.startsWith('atemschutz:') ? target.slice('atemschutz:'.length) : ''
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
-      } else if (target === 'journal') setJournalOpen(true)
+      } else if (target === 'journal') {
+        if (atTap.current.covered) atTap.current.onUncover?.()
+        setJournalOpen(true)
+      }
     }
-    const claim = () => route(claimBootNotifyTarget(['atemschutz', 'journal']))
+    const claim = () => route(claimBootNotifyTarget(['atemschutz', 'journal'], incidentMeta.id))
     claim()
     // the phone apps: «Öffnen» on an alarm of this Einsatz while it is open (App · useTruppWatchOpened)
     window.addEventListener('kp-notify-target', claim)
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
     const onMsg = (e: MessageEvent) => {
-      if (e.data?.type === 'kp-notification-click') route(e.data.target)
+      // one that names its Einsatz goes through App, which opens that Einsatz first (lib/useNotifiedEinsatz)
+      if (e.data?.type === 'kp-notification-click' && !e.data.incidentId) route(e.data.target)
     }
     sw?.addEventListener('message', onMsg)
     return () => {
       window.removeEventListener('kp-notify-target', claim)
       sw?.removeEventListener('message', onMsg)
     }
-  }, [exitReplay, atTap, setMode])
+  }, [exitReplay, atTap, setMode, incidentMeta.id])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
   // beside a short tool dock, not a row above it (lib/floatRow, sweep 27.10.2026 #9)
@@ -1816,7 +1822,7 @@ function IncidentWorkspaceView({
   const foreignLoud = useMemo(() => loudForeignAlarms(incidents, incidentMeta), [incidents, incidentMeta])
   const goToForeignTrupp = useCallback((inc: IncidentMeta, truppId: string) => {
     muteAtemschutzFor(inc.id)
-    handOverNotifyTarget(`atemschutz:${truppId}`)
+    handOverNotifyTarget(`atemschutz:${truppId}`, inc.id)
     onUncover?.()
     onSwitchIncident(inc)
   }, [onUncover, onSwitchIncident])
@@ -2554,6 +2560,8 @@ function IncidentWorkspaceView({
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
    *  off – editor and el (owner, 22.10.2026); viewers and every link see the due row silently */
   const remindersAlert = isEditor || isEl
+  /** the Einsatz its notifications name; a link's window shows only its own, so they name none */
+  const tapIncident = linkScoped ? undefined : incidentMeta.id
 
   // the Karte's gestures and commands — tool picks, map taps, views, keys, the lasso group, marker
   // moves and docking, jumps, delete and «erledigt» (workspace/useMapActions)
@@ -3260,8 +3268,8 @@ function IncidentWorkspaceView({
     return (
       <>
         <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
-          {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
-        <RemindersHost {...reminders.host} alert={remindersAlert} />
+          {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} incidentId={tapIncident} onState={setAzAlarm} />
+        <RemindersHost {...reminders.host} alert={remindersAlert} incidentId={tapIncident} />
         <AtemschutzAlarmMeldungen
           trupps={trupps}
           severities={azAlarm.severities}
@@ -3314,7 +3322,7 @@ function IncidentWorkspaceView({
             row paints here too. */}
         {tabLockLost && <TabLockBanner onTakeOver={onTakeOverTab} />}
         <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
-          {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
+          {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} incidentId={tapIncident} onState={setAzAlarm} />
         {/* the due row only – a link's phone never rings for a Wiedervorlage (RemindersHost) */}
         <RemindersHost {...reminders.host} alert={false} />
         {closedMeldung}
@@ -3454,11 +3462,11 @@ function IncidentWorkspaceView({
         document.body,
       )}
       <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
-        {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
+        {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} incidentId={tapIncident} onState={setAzAlarm} />
       <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
       {/* the reminder clock, hosted for the same reason as the alarm above (10 s ≠ 1 Hz, same shape);
           it rings only for the Verlauf's writers, editor and el (RemindersHost · alert) */}
-      <RemindersHost {...reminders.host} alert={remindersAlert} />
+      <RemindersHost {...reminders.host} alert={remindersAlert} incidentId={tapIncident} />
       {closedMeldung}
 
       <MapStage {...{
