@@ -23,7 +23,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     signOutOpenTitle: 'Déconnexion pas encore confirmée.',
     signOutOpenBody: 'Elle est envoyée au serveur dès que le réseau est de retour. Sans NIP, l’app ne s’ouvre pas sur cet appareil.',
     loginFailed: 'Non connecté – saisir à nouveau le NIP',
-    pinForgotten: 'NIP oublié ? L’administration le réinitialise. Dans le navigateur : {address}',
+    pinForgotten: 'NIP oublié ? L’administration le réinitialise : {address}',
     configFailed: 'Données du corps non chargées – saisir à nouveau le NIP',
     pleaseWait: 'Un instant, s’il te plaît…',
     clearDigit: 'Retirer le dernier chiffre',

@@ -23,7 +23,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     signOutOpenTitle: 'Disconnessione non ancora confermata.',
     signOutOpenBody: 'Viene inviata al server appena la rete torna. Senza PIN l’app non si apre su questo dispositivo.',
     loginFailed: 'Accesso non riuscito – inserire di nuovo il PIN',
-    pinForgotten: 'PIN dimenticato? L’amministrazione lo reimposta. Nel browser: {address}',
+    pinForgotten: 'PIN dimenticato? L’amministrazione lo reimposta: {address}',
     configFailed: 'Dati del corpo non caricati – inserire di nuovo il PIN',
     pleaseWait: 'Attendi un momento…',
     clearDigit: 'Rimuovi l’ultima cifra',

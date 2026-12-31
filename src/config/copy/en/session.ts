@@ -23,7 +23,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     signOutOpenTitle: 'Sign-out not confirmed yet.',
     signOutOpenBody: 'It goes to the server as soon as the network is back. Without a PIN the app does not open on this device.',
     loginFailed: 'Not signed in – enter the PIN again',
-    pinForgotten: 'Forgot your PIN? The administration resets it. In a browser: {address}',
+    pinForgotten: 'Forgot your PIN? The administration resets it: {address}',
     configFailed: 'Station data not loaded – enter the PIN again',
     pleaseWait: 'Please wait a moment…',
     clearDigit: 'Remove last digit',
