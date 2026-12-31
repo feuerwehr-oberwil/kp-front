@@ -2,7 +2,7 @@
 // (lib/mediaQueue – the editor's own queue) and leaves it once its Beilage is saved: a photo taken
 // here may exist nowhere else.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { captureApi, isBeyondPoster, isNetworkFailure } from './captureClient'
 import { fillTemplate } from './format'
@@ -11,7 +11,6 @@ import { ApiError } from './api'
 import { newId } from './ids'
 import { prepareUploadImage } from './imagePrep'
 import { clearIncidentMedia, enqueueMedia, flushMediaQueue, isReceipt, listMediaQueue, retireMediaReceipts, type MediaQueueItem } from './mediaQueue'
-import { useLatest } from './useLatest'
 import { serverNowIso } from './serverClock'
 
 /** The poster has no account: its photos are apart from what an editor captured on the same phone. */
@@ -34,7 +33,9 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
   const [sending, setSending] = useState(false)
   /** the phone refused to store one: it is lost when the page closes */
   const [unkept, setUnkept] = useState(false)
-  const calls = useLatest({ link, onGone })
+  // not useLatest: shared with the poster, that one line becomes a file of its own in every first start
+  const calls = useRef({ link, onGone })
+  useLayoutEffect(() => { calls.current = { link, onGone } })
   const previews = useRef(new Map<string, string>())
 
   const show = useCallback((items: MediaQueueItem[]) => {
@@ -77,7 +78,7 @@ export function useWaitingPhotos({ token, incidentId, link, onGone }: {
       }
       setFailed(!left.length ? null : !navigator.onLine || isNetworkFailure(refused) ? 'offline' : 'error')
     } finally { setSending(false) }
-  }, [calls, incidentId, show, token])
+  }, [incidentId, show, token])
 
   // what an earlier visit of this page left on the phone
   useEffect(() => {
