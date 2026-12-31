@@ -86,7 +86,7 @@ const unanswered = new Map<string, string>()
 const paperKey = (url: string, payload: unknown) => {
   let moment = ''
   const text = JSON.stringify(payload, (k, v: unknown) => {
-    if (k === 'generatedAt' && typeof v === 'string') { moment = v; return undefined }
+    if ((k === 'generatedAt' || k === 'printedAt') && typeof v === 'string') { moment = v; return undefined }
     return k === 'checkedAt' ? undefined : v
   })
   return `${url}|${moment ? text.replaceAll(moment, '') : text}`
@@ -111,10 +111,12 @@ export async function enqueuePrint(t: PrintTransport, incidentId: string, payloa
   }).catch(() => null)
   // …nor is a proxy's own answer one: the server behind it may be printing
   if (!res || [502, 503, 504].includes(res.status)) throw new PrintUnclear(appConfig.copy.printRelay.unclear)
-  unanswered.delete(key)
   // localized message (read at call time, not module load) — callers surface it in a toast
-  if (!res.ok) throw new Error(`${appConfig.copy.printRelay.failed} (${res.status})`)
-  const body: { job_id?: string; signatures_left_off?: string[] } = await res.json()
+  if (!res.ok) { unanswered.delete(key); throw new Error(`${appConfig.copy.printRelay.failed} (${res.status})`) }
+  // the link can also drop inside the answer
+  const body = await (res.json() as Promise<{ job_id?: string; signatures_left_off?: string[] }>).catch(() => null)
+  if (!body) throw new PrintUnclear(appConfig.copy.printRelay.unclear)
+  unanswered.delete(key)
   if (!body.job_id) throw new Error(appConfig.copy.printRelay.failed)
   return { jobId: body.job_id, leftOff: body.signatures_left_off ?? [] }
 }

@@ -8,6 +8,7 @@ vi.mock('./api', () => ({
   apiGet: async (path: string) => {
     if (calls.down && path.includes(calls.down)) throw new Error('down')
     if (path.includes('/snapshot')) {
+      if (calls.down === 'blob') return { found: true, seq_at: 1, workspace: null, occurred_at: '2026-11-24T10:00:00Z', next_at: null }
       calls.snapshot.push(path)
       await new Promise((r) => setTimeout(r, 5))
       const at = decodeURIComponent(path.split('at=')[1])
@@ -82,6 +83,8 @@ it('what could not be read is an error, never an empty past', async () => {
   const bundle = await loadReplay('i', t('09:00'), t('11:00'))
   expect(bundle.samplesFailed).toBe(true)
   calls.down = '/snapshot'
+  await expect(stateAt(bundle, t('10:05'))).rejects.toThrow()
+  calls.down = 'blob' // the server knows the snapshot, and its record is gone
   await expect(stateAt(bundle, t('10:05'))).rejects.toThrow()
   calls.down = ''
   expect(await stateAt(bundle, t('10:05'))).not.toBeNull()

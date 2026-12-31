@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAttempt } from '../../lib/useAttempt'
 import { pointAtField } from '../../lib/pointAtField'
 import { appConfig } from '../../config/appConfig'
 import { buildLabel } from '../../lib/buildInfo'
@@ -46,6 +47,7 @@ export function FeedbackSheet({ trouble, onClose }: {
   const [message, setMessage] = useState(readDraft)
   const [route, setRoute] = useState<Route>('github')
   const [read, setRead] = useState<DiagnosticsBundle | 'failed' | null>(null)
+  const { attempt } = useAttempt(read === 'failed')
 
   // Fetched on open, not on Weiter: the count belongs in front of the decision, and a sheet
   // that only discovers at the last moment that it has nothing to attach has already told the
@@ -55,7 +57,7 @@ export function FeedbackSheet({ trouble, onClose }: {
     let live = true
     fetchDiagnostics().then((b) => { if (live) setRead(b) }).catch(() => { if (live) setRead('failed') })
     return () => { live = false }
-  }, [])
+  }, [attempt])
 
   // Snapshot once on open: the report should describe the moment the operator started writing,
   // not shift under them if the network flaps mid-sentence.

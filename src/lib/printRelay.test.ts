@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelPrint, capturePrintTransport, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, pollJobUntilDone, prewarmPrint, PrintUnclear } from './printRelay'
+import { buildZeitplanPayload, printZeitplan } from './zeitplanPrint'
 
 const jsonResponse = (body: unknown, ok = true, status = 200) =>
   ({ ok, status, json: async () => body }) as Response
@@ -81,6 +82,19 @@ describe('enqueuePrint / cancelPrint', () => {
     expect(sent[0]).toMatch(/^[0-9a-f-]{36}$/)
     expect(sent.slice(1, 3)).toEqual([sent[0], sent[0]])
     expect(sent[3]).not.toBe(sent[0])
+  })
+
+  it('a Zeitplan whose answer broke off keeps its id for the next press', async () => {
+    const sent: string[] = []
+    const answers = [{ ok: true, status: 200, json: () => Promise.reject(new TypeError('network error')) }, jsonResponse({ job_id: 'j1' })]
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(String((init.body as FormData).get('job_id')))
+      return answers.shift()
+    }))
+    const press = (now: string) => printZeitplan('inc-1', buildZeitplanPayload([], {}, [], { title: 'Brand' }, now))
+    await expect(press('2026-12-31T08:00:00Z')).rejects.toBeInstanceOf(PrintUnclear)
+    expect(await press('2026-12-31T08:01:00Z')).toBe('j1')
+    expect(sent[1]).toBe(sent[0])
   })
 
   // Four outcomes, because they get four different sentences: «zu spät» is only true when the

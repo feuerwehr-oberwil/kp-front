@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { ChecklistState, ChecklistTemplate, Item, TemplateState } from '../lib/checklists'
 import type { FormTrend } from '../lib/boardForm'
-import { allEntries, onTemplates, templatesIncomplete, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
+import { allEntries, onTemplates, reloadTemplates, templatesIncomplete, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
 import { chapterOf, isTickable, manualGroups } from '../lib/checklists'
 import { ChecklistRunner } from './ChecklistRunner'
 import { useRememberedScroll } from '../lib/rememberedScroll'
@@ -242,7 +242,8 @@ export function ChecklistsView({
         <div className={s['cl-rail-groups']}>
           {!ready && !templates.length && <div className="workspace-loading"><LoadingStatus>{appConfig.copy.loading}</LoadingStatus></div>}
           {ready && incomplete && (
-            <p className="form-warn form-warn-amber form-warn-compact" role="status"><Icon id="warn" /><span className="form-warn-text">{CL.stationMissing}</span></p>
+            <p className="form-warn form-warn-amber form-warn-compact" role="status"><Icon id="warn" /><span className="form-warn-text">{CL.stationMissing}</span>
+              <button type="button" className="form-warn-act" onClick={() => { void reloadTemplates().then((t) => { setTemplates(t); setIncomplete(templatesIncomplete()) }) }}>{appConfig.copy.capture.retry}</button></p>
           )}
           {/* the groups and rows are the Karte library's (ChecklistRail, owner 20.10.2026: «the
               landing is the reference»); this rail keeps its order – Aufgaben first, Anleitungen

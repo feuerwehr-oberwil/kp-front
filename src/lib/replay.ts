@@ -451,9 +451,11 @@ export async function loadReplay(
       anchors.push({ fromMs: Number.NEGATIVE_INFINITY, untilMs, workspace: null, occurredMs: null })
       return { workspace: null, occurredMs: null }
     }
+    // its record is gone from the store: an empty start would drop what it held
+    if (!res.workspace) throw new Error('snapshot without its record')
     const occurredMs = ms(res.occurred_at)
     snapshotCache.set(occurredMs, res.workspace)
-    if (res.workspace) anchors.push({ fromMs: msCeil(res.occurred_at), untilMs, workspace: res.workspace, occurredMs })
+    anchors.push({ fromMs: msCeil(res.occurred_at), untilMs, workspace: res.workspace, occurredMs })
     return { workspace: res.workspace, occurredMs }
   }
 

@@ -319,6 +319,13 @@ function load(): Promise<ChecklistTemplate[]> {
   }, () => {})
   return list
 }
+/** «Erneut versuchen»: read the lists now, whatever is warmed. */
+export function reloadTemplates(): Promise<ChecklistTemplate[]> {
+  stopWaiting?.()
+  stopWaiting = null
+  warm = { at: Date.now(), list: load() }
+  return warm.list
+}
 /** Hear about each complete list that lands while a surface is on screen. */
 export function onTemplates(tell: (list: ChecklistTemplate[]) => void): () => void {
   readers.add(tell)

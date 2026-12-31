@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ChecklistsView } from './ChecklistsView'
-import { templatesIncomplete, warmTemplates, type ChecklistTemplate } from '../lib/checklists'
+import { reloadTemplates, templatesIncomplete, warmTemplates, type ChecklistTemplate } from '../lib/checklists'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { appConfig } from '../config/appConfig'
 import { appHistoryDepth } from '../objectVisits/route'
@@ -11,6 +11,7 @@ vi.mock('../lib/checklists', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/checklists')>(),
   warmTemplates: vi.fn(),
   templatesIncomplete: vi.fn(() => false),
+  reloadTemplates: vi.fn(),
 }))
 vi.mock('../lib/useIsPhone', () => ({ useMediaQuery: vi.fn() }))
 
@@ -41,6 +42,9 @@ it('says that the station’s checklists are not all here', async () => {
   await act(async () => { render(<ChecklistsView checklists={{}} canTick onTick={() => {}} onBranch={() => {}} onAction={() => {}} />) })
   expect(screen.getByText(appConfig.copy.checklists.stationMissing)).toBeTruthy()
   vi.mocked(templatesIncomplete).mockReturnValue(false)
+  vi.mocked(reloadTemplates).mockResolvedValue([])
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.capture.retry })) })
+  expect(screen.queryByText(appConfig.copy.checklists.stationMissing)).toBeNull()
 })
 
 // 05.10.2026 (owner, iPhone): the open list's chooser row carries no 🔍 and says the list's «n/m»
