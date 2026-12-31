@@ -70,6 +70,8 @@
    it seven and says what it is for: the map rail's own bar – or the Wiedergabe's (`.map-util`),
    which stands in the same corner with no rail (MapControls · ViewBar, 27.11.2026). */
 @media (--not-phone) {
+  /* without a view bar it still clears the system's own bar */
+  .app > .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--edge-bottom) - 16px); }
   :root:has(.view-bar) .app:is(:has(.tool-rail + .view-bar), .map-util) > .maplibregl-map .maplibregl-ctrl-bottom-right {
     right: calc(max(16px, env(safe-area-inset-right)) + var(--view-bar-w, 0px) + var(--float-gap));
     bottom: calc(var(--edge-bottom) - 16px + (var(--view-bar-h) - 24px) / 2); }
