@@ -26,6 +26,7 @@ describe('a tapped alarm that names its Einsatz', () => {
 
   it('reaches the running app, and leaves a tap without an Einsatz to the open one', async () => {
     const app = await boot('/')
+    app.keepTappedNotifications()
     const open = vi.fn()
     renderHook(() => app.useNotifiedEinsatz(true, open))
     const tap = (data: object) => act(() => { worker.dispatchEvent(new MessageEvent('message', { data: { type: 'kp-notification-click', ...data } })) })
@@ -33,6 +34,22 @@ describe('a tapped alarm that names its Einsatz', () => {
     expect(open).not.toHaveBeenCalled()
     tap({ target: 'journal', incidentId: 'inc-2' })
     expect(open).toHaveBeenCalledExactlyOnceWith('inc-2', 'journal')
+  })
+
+  it('outlives the PIN pad: a tap before the login opens its Einsatz after it', async () => {
+    const app = await boot('/')
+    app.keepTappedNotifications()
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'kp-notification-click', target: 'journal', incidentId: 'inc-3' } }))
+    const open = vi.fn()
+    renderHook(() => app.useNotifiedEinsatz(true, open))
+    expect(open).toHaveBeenCalledExactlyOnceWith('inc-3', 'journal')
+  })
+
+  it('goes to the workspace of its own Einsatz only', async () => {
+    const app = await boot('/')
+    app.handOverNotifyTarget('atemschutz:t1', 'inc-1')
+    expect(app.claimBootNotifyTarget(['atemschutz'], 'inc-2')).toBeNull()
+    expect(app.claimBootNotifyTarget(['atemschutz'], 'inc-1')).toBe('atemschutz:t1')
   })
 })
 

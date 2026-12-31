@@ -230,7 +230,7 @@ export async function ensureNotifyPermission(): Promise<boolean> {
  * works when the page is backgrounded; falls back to a page Notification. `tag` coalesces
  * repeat alerts for the same reminder/Trupp into one tray entry instead of stacking.
  */
-export async function notify(title: string, opts: { body?: string; tag?: string; renotify?: boolean; target?: string } = {}): Promise<void> {
+export async function notify(title: string, opts: { body?: string; tag?: string; renotify?: boolean; target?: string; incidentId?: string } = {}): Promise<void> {
   if (!notificationsAllowed()) return
   const options: NotificationOptions = {
     body: opts.body,
@@ -242,8 +242,9 @@ export async function notify(title: string, opts: { body?: string; tag?: string;
     // backgrounded). Unknown/unsupported elsewhere (iOS has neither `Notification` in a plain
     // Safari tab nor the property): ignored by spec, not an error.
     vibrate: [200, 100, 200],
-    // carried into the SW notificationclick handler so a tap opens the right tab
-    ...(opts.target ? { data: { target: opts.target } } : {}),
+    // carried into the SW notificationclick handler so a tap opens the right tab, in the right Einsatz.
+    // The server's push has the same tag and this replaces it, so both must name the Einsatz.
+    ...(opts.target ? { data: { target: opts.target, ...(opts.incidentId ? { incidentId: opts.incidentId } : {}) } } : {}),
     // renotify needs a tag; re-alert (sound/vibrate) even when coalescing onto an existing tag
     ...(opts.tag ? { renotify: opts.renotify ?? true } : {}),
   } as NotificationOptions

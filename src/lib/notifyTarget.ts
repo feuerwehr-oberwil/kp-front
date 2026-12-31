@@ -20,8 +20,10 @@ export function matchesNotifyTarget(target: string, accepted: string[]): boolean
 
 let consumed = false
 let bootTarget: string | null = null
-/** the Einsatz the target belongs to, until App has opened it (claimNotifiedEinsatz) */
+/** the Einsatz the target belongs to: only its workspace may claim it */
 let bootIncident: string | null = null
+/** App has not taken the tap yet, so that Einsatz may still have to be opened (claimNotifiedEinsatz) */
+let waitsForApp = false
 
 /** Read-and-strip the boot notification target from the URL. Idempotent (StrictMode
  *  double-mount safe): the first call consumes the param; later calls return the held value
@@ -34,11 +36,12 @@ function consumeBootNotifyTarget(): string | null {
     if (bootTarget) {
       const url = new URL(window.location.href)
       bootIncident = url.searchParams.get('einsatz')
+      waitsForApp = !!bootIncident
       url.searchParams.delete('kpn')
       url.searchParams.delete('einsatz')
       window.history.replaceState(null, '', url.pathname + url.search + url.hash)
     }
-  } catch { bootTarget = null; bootIncident = null }
+  } catch { bootTarget = null; bootIncident = null; waitsForApp = false }
   return bootTarget
 }
 
@@ -46,33 +49,47 @@ function consumeBootNotifyTarget(): string | null {
  *  of the `accepted` surfaces (bare or with a ':payload' suffix — see matchesNotifyTarget) and
  *  clears it — so a remounting consumer (e.g. IncidentWorkspace on an incident switch) can
  *  never route the same tap twice. The FULL target comes back; the claimer parses the suffix.
- *  A target that names its Einsatz is nobody's until App has opened that one. */
-export function claimBootNotifyTarget(accepted: string[]): string | null {
+ *  A target that names its Einsatz goes only to that one (`incidentId`), after App has taken the tap. */
+export function claimBootNotifyTarget(accepted: string[], incidentId?: string): string | null {
   const t = consumeBootNotifyTarget()
-  if (t && !bootIncident && matchesNotifyTarget(t, accepted)) {
+  const mine = !bootIncident || (!waitsForApp && bootIncident === incidentId)
+  if (t && mine && matchesNotifyTarget(t, accepted)) {
     bootTarget = null
+    bootIncident = null
     return t
   }
   return null
 }
 
-/** Hand a target to the NEXT surface that claims it, as if a notification had cold-started the
+/** Hand a target to the workspace that opens for it, as if a notification had cold-started the
  *  app with it — the alarm row of another Einsatz (AtemschutzAlarmMeldung ·
  *  ForeignAtemschutzMeldungen) switches Einsatz, and the workspace that mounts for it claims
- *  'atemschutz:<truppId>' and opens the board ON that Trupp (IncidentWorkspace · route). With
- *  `incidentId` it waits for App to open that Einsatz first; null drops what still waits. */
+ *  'atemschutz:<truppId>' and opens the board ON that Trupp (IncidentWorkspace · route). null
+ *  drops what still waits. */
 export function handOverNotifyTarget(target: string | null, incidentId: string | null = null): void {
   consumeBootNotifyTarget()
   bootTarget = target
   bootIncident = target && incidentId
+  waitsForApp = false
+}
+
+/** Keep a tap that names its Einsatz from the first moment of the page: on the PIN pad App is not
+ *  there yet, and it takes the tap after the login (useNotifiedEinsatz). Called once by main.tsx. */
+export function keepTappedNotifications(): void {
+  navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
+    const { type, target, incidentId } = (e.data ?? {}) as { type?: unknown; target?: unknown; incidentId?: unknown }
+    if (type !== 'kp-notification-click' || typeof target !== 'string' || typeof incidentId !== 'string') return
+    handOverNotifyTarget(target, incidentId)
+    waitsForApp = true
+    window.dispatchEvent(new Event('kp-notify-einsatz'))
+  })
 }
 
 /** One-shot claim by App: the waiting target that names its Einsatz. */
 export function claimNotifiedEinsatz(): { incidentId: string; target: string } | null {
   const target = consumeBootNotifyTarget()
-  if (!target || !bootIncident) return null
+  if (!target || !bootIncident || !waitsForApp) return null
   const incidentId = bootIncident
-  bootTarget = null
-  bootIncident = null
+  handOverNotifyTarget(null)
   return { incidentId, target }
 }

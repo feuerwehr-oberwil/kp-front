@@ -826,7 +826,7 @@ function IncidentApp() {
   // «Öffnen» on an alarm, a tap on the clock or on a push: the target, in the Einsatz the alarm is of.
   // A workspace that mounts for it claims the target; the open one is told.
   const openAlarmed = (incidentId: string, target: string) => {
-    handOverNotifyTarget(target)
+    handOverNotifyTarget(target, incidentId)
     if (openFromPhone(incidentId)) window.dispatchEvent(new Event('kp-notify-target'))
   }
   const settled = bootDecided && !bootOpening && !!user && !linkScoped
@@ -967,7 +967,7 @@ function IncidentApp() {
   // mounts for it claims the target; one already open behind the viewer is only uncovered
   const openOnTrupp = (i: IncidentMeta, truppId: string) => {
     muteAtemschutzFor(i.id)
-    if (!(i.id === activeId && activeMeta && einsatzBehind)) handOverNotifyTarget(`atemschutz:${truppId}`)
+    if (!(i.id === activeId && activeMeta && einsatzBehind)) handOverNotifyTarget(`atemschutz:${truppId}`, i.id)
     openOrUncover(i)
   }
 

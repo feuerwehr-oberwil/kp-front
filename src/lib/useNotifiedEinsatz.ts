@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { claimBootNotifyTarget, claimNotifiedEinsatz, handOverNotifyTarget } from './notifyTarget'
+import { claimBootNotifyTarget, claimNotifiedEinsatz } from './notifyTarget'
 import { useSteadyFns } from './useSteadyFns'
 
 /** A tapped notification that names its Einsatz (sw-notify.js · incidentId): `onOpen` opens that one
@@ -12,15 +12,9 @@ export function useNotifiedEinsatz(ready: boolean, onOpen: (incidentId: string, 
       if (tapped) open(tapped.incidentId, tapped.target)
     }
     claim()
-    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
-    const onMsg = (e: MessageEvent) => {
-      const { type, target, incidentId } = (e.data ?? {}) as { type?: unknown; target?: unknown; incidentId?: unknown }
-      if (type !== 'kp-notification-click' || typeof target !== 'string' || typeof incidentId !== 'string') return
-      handOverNotifyTarget(target, incidentId)
-      claim()
-    }
-    sw?.addEventListener('message', onMsg)
-    return () => sw?.removeEventListener('message', onMsg)
+    // a tap while the app runs (notifyTarget · keepTappedNotifications)
+    window.addEventListener('kp-notify-einsatz', claim)
+    return () => window.removeEventListener('kp-notify-einsatz', claim)
   }, [ready, open])
 }
 
