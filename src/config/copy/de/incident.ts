@@ -420,9 +420,6 @@ export const incidentCopy = {
     gapTitle: '{span} ohne Ereignis',
     sinceAlarm: '{span} seit Alarm',
     speed: 'Geschwindigkeit',
-    // one more pace beside 1× … 32×: the film of the whole Einsatz
-    film: '40 s',
-    filmTitle: 'Ganzer Einsatz in 40 Sekunden',
     timepoint: 'Zeitpunkt',
     now: 'Jetzt',
     // Verlaufsspur + mitlaufender Untertitel unter dem Balken

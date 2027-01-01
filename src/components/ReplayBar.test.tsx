@@ -6,7 +6,7 @@ import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-libra
 // what renders below the banner; the banner + "Zurück zu Live" exit render regardless.
 const { loadReplay, stateAt, vehiclesAt } = vi.hoisted(() => ({
   loadReplay: vi.fn(),
-  stateAt: vi.fn(async (): Promise<ReplayState | null | undefined> => null),
+  stateAt: vi.fn(async (): Promise<ReplayState | null> => null),
   vehiclesAt: vi.fn(() => []),
 }))
 // Only the IO-shaped exports are stubbed. The gap/step helpers are pure, so the real ones are
@@ -20,7 +20,6 @@ vi.mock('../lib/replay', async (importOriginal) => ({
 }))
 
 import { appConfig } from '../config/appConfig'
-import { formatTime } from '../lib/format'
 import { ReplayBar } from './ReplayBar'
 import { GeorefDock } from './GeorefMode'
 import { resetLayers } from '../lib/overlays/layer'
@@ -209,159 +208,6 @@ describe('ReplayBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abspielen' }))
     await waitFor(() => expect(stateAt).toHaveBeenCalledWith(bundle, bundle.startMs))
     expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy()
-  })
-
-  describe('«40 s», the whole Einsatz as a film', () => {
-    // ten minutes of work, ten hours of silence, ten minutes of work
-    const MIN = 60_000
-    const startMs = Date.parse('2026-12-31T20:00:00Z')
-    const endMs = startMs + 620 * MIN
-    const journal = [...Array(11).keys()].flatMap((i) => [i, i + 610])
-      .map((m) => ({ id: `r${m}`, at: new Date(startMs + m * MIN).toISOString(), t: '', text: `Minute ${m}`, icon: 'note' }))
-    const open = async (running: boolean) => {
-      loadReplay.mockResolvedValue({ ...bundle, startMs, endMs })
-      const p = setup({ journal, running, startedAt: new Date(startMs).toISOString() })
-      await act(async () => {})
-      return vi.mocked(p.onState)
-    }
-    const film = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.film }))
-    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
-
-    it('plays from the first picture to the last in 40 seconds, the clock in view', async () => {
-      vi.useFakeTimers()
-      const onState = await open(true)
-      await act(async () => film())
-      expect(onState).toHaveBeenLastCalledWith(null, startMs)
-      await act(async () => vi.advanceTimersByTime(20_000))
-      const middle = onState.mock.lastCall?.[1] ?? 0
-      expect(middle).toBe(startMs + 610 * MIN) // the ten silent hours take a moment, not the film
-      expect(screen.getAllByText(formatTime(new Date(middle), true))).toHaveLength(2) // the clock, and its entry
-      expect(screen.getByRole('button', { name: appConfig.copy.replay.pause })).toBeTruthy()
-      await act(async () => vi.advanceTimersByTime(19_500))
-      expect(onState.mock.lastCall?.[1]).toBeLessThan(endMs)
-      await act(async () => vi.advanceTimersByTime(500))
-      expect(onState).toHaveBeenLastCalledWith(null, endMs)
-      expect(screen.getByRole('button', { name: appConfig.copy.play })).toBeTruthy()
-    })
-
-    it('goes on where it was paused, also inside a break', async () => {
-      vi.useFakeTimers()
-      const onState = await open(false)
-      const slider = () => Number(screen.getByRole('slider').getAttribute('aria-valuenow'))
-      await act(async () => film())
-      await act(async () => vi.advanceTimersByTime(20_000))
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.pause }))
-      await act(async () => vi.advanceTimersByTime(60_000))
-      expect(slider()).toBe(50)
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
-      await act(async () => vi.advanceTimersByTime(20_000))
-      expect(onState).toHaveBeenLastCalledWith(null, endMs)
-    })
-
-    it('goes on in a silence at the very end, and does not start over', async () => {
-      vi.useFakeTimers()
-      loadReplay.mockResolvedValue({ ...bundle, startMs, endMs })
-      const p = setup({ journal: journal.filter((r) => Date.parse(r.at) < startMs + 20 * MIN), startedAt: new Date(startMs).toISOString() })
-      await act(async () => {})
-      await act(async () => film())
-      await act(async () => vi.advanceTimersByTime(38_500)) // in the break that ends the record
-      expect(vi.mocked(p.onState)).toHaveBeenLastCalledWith(null, endMs)
-      expect(screen.getByText(/^übersprungen/)).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.pause }))
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
-      await act(async () => vi.advanceTimersByTime(250))
-      expect(Number(screen.getByRole('slider').getAttribute('aria-valuenow'))).toBeGreaterThan(95)
-      // …and a hand that goes to the end in that silence stands at the end, not in the break
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.skipFwd }))
-      expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('100')
-    })
-
-    it('draws the pictures of a slow link too, each one later than the last', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(false)
-      await act(async () => film())
-      for (let i = 0; i < 20; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
-      const drawn = onState.mock.calls.map(([, at]) => at)
-      expect(drawn.length).toBeGreaterThan(10)
-      expect(drawn).toEqual([...drawn].sort((a, b) => a - b))
-    })
-
-    it('draws nothing for a picture that was overtaken, and none after the exit', async () => {
-      vi.useFakeTimers()
-      let answer = (_: null) => {}
-      const late = new Promise<null>((ok) => { answer = ok })
-      stateAt.mockResolvedValueOnce(undefined).mockReturnValueOnce(late)
-      const onState = await open(false)
-      expect(onState).not.toHaveBeenCalled()
-      await act(async () => film())
-      await act(async () => vi.advanceTimersByTime(250))
-      onState.mockClear()
-      cleanup()
-      await act(async () => answer(null))
-      expect(onState).not.toHaveBeenCalled()
-    })
-
-    it('a hand that seeks gets its own picture, not one the film still asked for', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(false)
-      await act(async () => film())
-      for (let i = 0; i < 8; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
-      onState.mockClear()
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.skipFwd }))
-      const target = stateAt.mock.lastCall
-      await act(async () => vi.advanceTimersByTimeAsync(1000))
-      expect(onState.mock.calls).toEqual([[null, (target as unknown[])[1]]])
-    })
-
-    it('a seek to where the clock stands keeps the picture on its way there', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(true)
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.skipFwd })) // at the end already
-      await act(async () => vi.advanceTimersByTimeAsync(1000))
-      expect(onState.mock.calls).toEqual([[null, endMs]])
-    })
-
-    it('a film that starts where the clock stands keeps its first picture', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(false)
-      await act(async () => film())
-      for (let i = 0; i < 4; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
-      expect(onState.mock.calls[0]).toEqual([null, startMs])
-    })
-
-    it('a tap on a Verlauf tick gets its own picture too', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(false)
-      await act(async () => film())
-      for (let i = 0; i < 8; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
-      onState.mockClear()
-      fireEvent.click(screen.getByRole('button', { name: /Minute 615$/ }))
-      await act(async () => vi.advanceTimersByTimeAsync(1000))
-      expect(onState.mock.calls).toEqual([[null, startMs + 615 * MIN]])
-    })
-
-    it('Play at the end starts over without the end picture that was still on its way', async () => {
-      vi.useFakeTimers()
-      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
-      const onState = await open(true)
-      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
-      for (let i = 0; i < 8; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
-      expect(onState.mock.calls[0]).toEqual([null, startMs])
-      expect(onState.mock.calls.map(([, at]) => at)).not.toContain(endMs)
-    })
-
-    it('shows the last picture at once on a device with reduced movement', async () => {
-      vi.stubGlobal('matchMedia', () => ({ matches: true }))
-      const onState = await open(false)
-      await act(async () => film())
-      expect(onState).toHaveBeenLastCalledWith(null, endMs)
-      expect(screen.getByRole('button', { name: appConfig.copy.play })).toBeTruthy()
-    })
   })
 
   it('opens a closed Einsatz at the beginning', async () => {

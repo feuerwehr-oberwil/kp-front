@@ -305,8 +305,6 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     sinceAlarm: '{span} depuis l’alarme',
     pause: 'Pause',
     speed: 'Vitesse',
-    film: '40 s',
-    filmTitle: 'Toute l’intervention en 40 secondes',
     timepoint: 'Instant',
     now: 'Maintenant',
     laneLabel: 'Journal',
