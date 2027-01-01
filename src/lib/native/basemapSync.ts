@@ -9,6 +9,7 @@ import { idbRead, idbSet } from '../idb'
 import { fillTileTemplate } from '../offlineTiles'
 import { areaSnapshot, publishArea, type AreaStatus } from '../stationRasterStatus'
 import { estimateStorage } from '../storageBudget'
+import { tileUrls } from '../tileStore'
 import { canDownloadArea } from './areaNetwork'
 import { pruneStationTiles, stationTile, storeStationTile } from './stationTileStore'
 
@@ -37,12 +38,23 @@ function maps(): { id: string; layer: string; template: string; type: string }[]
   ] : []
 }
 
-/** Per base layer whether its map was downloaded to this device; empty when the record cannot be read. A map the
- *  station's server does not offer is left out. */
-export async function heldMaps(): Promise<Map<string, 'held' | 'missing'>> {
-  const kept = await idbRead<Held>(HELD_KEY)
-  const offered = areaSnapshot().phase !== 'unavailable'
-  return new Map(kept.ok ? maps().flatMap(({ id, layer }): [string, 'held' | 'missing'][] => kept.value?.[id] ? [[layer, 'held']] : offered ? [[layer, 'missing']] : []) : [])
+/** Per base layer whether its whole map is on this device – a full phone can have dropped tiles of it since the
+ *  download. Empty when the record cannot be read. A map the station's server does not offer, or one that `known`
+ *  has already, is left out. */
+export async function heldMaps(known: ReadonlyMap<string, unknown> = new Map()): Promise<Map<string, 'held' | 'missing'>> {
+  const out = new Map<string, 'held' | 'missing'>()
+  const wanted = maps().filter(({ layer }) => !known.has(layer))
+  const kept = wanted.length ? await idbRead<Held>(HELD_KEY) : null
+  if (!kept?.ok) return out
+  const stored = kept.value ? await tileUrls('station') : []
+  if (!stored) return out
+  const tiles = new Set(stored)
+  for (const { id, layer } of wanted) {
+    const urls = kept.value?.[id]?.urls
+    if (urls) out.set(layer, urls.every((url) => tiles.has(url)) ? 'held' : 'missing')
+    else if (areaSnapshot().phase !== 'unavailable') out.set(layer, 'missing')
+  }
+  return out
 }
 
 /** One downloaded map as its tiles (the format is in backend app/offline_map). */

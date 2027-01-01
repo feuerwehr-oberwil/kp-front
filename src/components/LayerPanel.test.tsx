@@ -338,3 +338,15 @@ it('says what the device has of a layer, and on a base tile only that it is miss
   expect(screen.getAllByRole('radio').map((b) => b.textContent)).toEqual(['base-a', `base-b${W.missing}`])
   expect(screen.getByRole('button', { name: new RegExp(`^${plan.label}.*${W.held}$`) })).toBeTruthy()
 })
+
+it('still says «fehlt» beside the note of a load that failed', async () => {
+  __resetLayerData()
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+  const layer: LayerDef = { ...plan, geojson: '/api/reference/geo:modul5' }
+  render(<LayerPanel layers={[layer]} onToggle={noop} onOpacity={noop} states={new Map([[layer.id, 'missing']])} />)
+  loadLayerData(layer.id, layer.geojson!)
+  await screen.findByText(appConfig.copy.layerPanel.loadFailed)
+  expect(screen.getByText(appConfig.copy.layerPanel.rowState.missing)).toBeTruthy()
+  vi.unstubAllGlobals()
+  __resetLayerData()
+})

@@ -14,3 +14,9 @@ it('tells the maps and the station files, and leaves out what it cannot tell', a
   expect([...await heldLayers([geo('hydranten'), geo('leitungen'), geo('broken'), ['hochwasser', null], ['fremd', 'https://example.org/x.json']])])
     .toEqual([['base-air', 'missing'], ['kp-front-station-objects', 'held'], ['hydranten', 'held'], ['leitungen', 'missing']])
 })
+
+it('does not read again what it knows to be held', async () => {
+  const layers: [string, string][] = [['leitungen', '/api/reference/geo:leitungen'], ['schieber', '/api/reference/geo:schieber']]
+  const next = await heldLayers(layers, new Map([['leitungen', 'held'], ['schieber', 'missing']]))
+  expect([next.get('leitungen'), next.get('schieber')]).toEqual(['held', 'missing'])
+})

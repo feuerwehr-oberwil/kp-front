@@ -124,7 +124,8 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const loadRow = (l: LayerDef) => {
     const load = l.geojson && l.visible ? loads.get(l.id) : undefined
     const note = load ? loadNote(load) : null
-    return { loading: load?.state === 'loading', note }
+    // the note says it better than a word – but not WHY a load failed: the layer is not on this device
+    return { loading: load?.state === 'loading', note, worded: !note || load?.state === 'failed' }
   }
   /** why «Standard» switches this row on, if the Einsatz's category is the reason */
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
@@ -273,7 +274,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
           <Fragment key={group}>
             <div className="lgroup">{group}</div>
             {rows.map((l) => {
-              const { loading, note } = loadRow(l)
+              const { loading, note, worded } = loadRow(l)
               // the download's state outranks the reason: it is the line that is changing
               const liveRaster = isNativeApp() && !!l.tiles?.length
               const visible = l.visible && (!liveRaster || online)
@@ -291,7 +292,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the
                      megabytes out loud over and over. */
-                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}${note ? '' : spoken(l.id)}`}
+                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}${worded ? spoken(l.id) : ''}`}
                   onClick={() => onToggle(l.id)}
                 >
                   {/* `ShellLoader`, not the boot mascot: in-workspace activity is what it is
@@ -302,7 +303,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                     {loading ? <ShellLoader /> : <Icon id={l.icon} />}
                   </span>
                   <span className="name">
-                    {!note && stateWord(l.id)}
+                    {worded && stateWord(l.id)}
                     {l.label}
                     {sub && <small>{sub}</small>}
                     {note?.pct != null && (

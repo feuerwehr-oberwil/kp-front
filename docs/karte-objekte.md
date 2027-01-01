@@ -1104,7 +1104,7 @@ for that layer:
   next start.
 - **The words in Ebenen.** A row says «wird geladen» while its data is asked for. In the phone apps it also says
   «vom Gerät» or «fehlt» for what the device keeps: the two station maps, the station's own layers, Objekte and
-  Unterirdische Bauten (`lib/native/heldLayers`, read again every 3 s while Ebenen is open). A base-map tile says
+  Unterirdische Bauten (`lib/native/heldLayers`; while Ebenen is open, what was missing is looked up again every 3 s). A base-map tile says
   only «fehlt». A layer that exists only online says nothing. A missing layer gets no pill on the map; the notice
   for a map without tiles («Offline» below) is a separate one.
 

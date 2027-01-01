@@ -121,4 +121,6 @@ it('tells per base layer whether its map was downloaded, and leaves out one the 
   files['map:photo'] = undefined
   await sync()
   expect(await words()).toEqual(['held'])
+  await clearTiles() // a full phone drops tiles, the record of the download stays
+  expect(await words()).toEqual(['missing'])
 })
