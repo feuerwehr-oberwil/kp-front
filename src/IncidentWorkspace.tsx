@@ -1867,8 +1867,9 @@ function IncidentWorkspaceView({
   // the views popover, and any armed tool / placement dock (back to Auswahl). Edge-triggered on a
   // changing key so merely *opening* one of those while something is already selected doesn't
   // insta-close it. (Separate effect below handles modal sheets opening.)
-  // (a followed Leitung counts: its card needs the same free surface)
-  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? followedLineId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
+  // (a followed Leitung counts: its card needs the same free surface – with a key of its own, so
+  // «Bearbeiten» is a change too and frees the surface for the editor)
+  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? ''}|${followedLineId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
   const prevSelKey = useRef(selKey)
   useEffect(() => {
     const changedToSelection = prevSelKey.current !== selKey && (!!selectedId || !!selectedDrawingId || !!followedLineId || selectedDrawIds.length > 0 || selectedEntityIds.length > 0)

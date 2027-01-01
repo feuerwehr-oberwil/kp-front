@@ -244,10 +244,20 @@ it('a tap on a Leitung lights it without selecting it; «Bearbeiten» selects it
   act(() => map().onSelectDrawing('hose'))
   act(() => map().onEditDrawing('hose'))
   expect(state()).toEqual([null, 'hose'])
-  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+})
+
+it('«Bearbeiten» on a lit Leitung closes an open Ebenen, which would cover the editor', async () => {
+  const hose = { id: 'hose', kind: 'line', lineNo: 1, coords: [[7.5, 47.5], [7.6, 47.6]] }
+  await mount({ workspace: { entities: [], drawings: [hose] } as unknown as WsProps['workspace'] })
+  const map = () => lastMap() as unknown as { followedLineId: string | null; onSelectDrawing: (id: string) => void; onEditDrawing: (id: string) => void }
+  const layers = () => screen.queryByRole('button', { name: 'Alle ein' })
   act(() => map().onSelectDrawing('hose'))
-  act(() => map().onSelectDrawing('hose')) // the second tap is «Bearbeiten»
-  expect(state()).toEqual([null, 'hose'])
+  fireEvent.click(screen.getAllByRole('button', { name: /^Ebenen/ })[0])
+  await settle()
+  expect([map().followedLineId, !!layers()]).toEqual(['hose', true])
+  act(() => map().onEditDrawing('hose'))
+  await settle()
+  expect(layers()).toBeNull()
 })
 
 it('a lit Leitung another device removed comes back plain', async () => {

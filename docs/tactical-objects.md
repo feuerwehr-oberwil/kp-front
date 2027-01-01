@@ -252,7 +252,7 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   and so do a line just drawn, a 🔒 chip and a pump of a Leitung. **Parity**: Karte (`FollowLineLayer`, state in
   `useTacticalSelection`) and every Plan (`WbFollowLine`, state in `Whiteboard`) read the same rules and the same
   `FollowCard`. On the Gebäude the pulse runs storey after storey and the card names the storey the line ends on. There a
-  press and hold still picks the line up to move it, now with the mouse too.
+  press and hold still picks the line up to move it, and a mouse drags it.
 - **A Leitung's Wassertransport and the pumps it draws** (04./05.11.2026). One section
   (`components/WaterRelay`) in two hosts: Messen › Strecke and a drawn Leitung's «Messung»
   (`DrawEditor`), both driving `lib/useRelay` over the pure engine `lib/hydraulics`; the

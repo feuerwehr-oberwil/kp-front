@@ -10,7 +10,7 @@
 // ⚠️ The press is the Lage's (duck sweep GESTURES.1, owner 17.11.2026 – the same rule as
 // useWbChipDrag): on a body that is NOT selected a finger pans the board, a tap selects on release, and only a still hold (HOLD_DRAG_MS) lifts it; a selected body, and any
 // mouse press, drags at once. A Leitung that is not selected is the exception (`followFor`):
-// its tap lights it (lib/followLine), and a mouse holds to lift it, as a finger does.
+// its tap lights it (lib/followLine), so a mouse lifts it only once it has moved.
 // Beside its siblings useWbChipDrag / useWbVertexEdit / useWbRotor; the drag refs are handed back
 // for the stage dispatcher (Whiteboard · manipMove).
 
@@ -86,7 +86,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
   const hold = useHoldToDrag({ enabled: tool === 'pan' })
   /** The one press rule for every body (see the file header): `select` runs on the tap (or at
    *  once), `grab` sets up the drag from the press point. With `follow` the tap lights the line
-   *  instead of selecting it, and a mouse holds before it drags, as a finger does. */
+   *  instead of selecting it, and a mouse lifts it once it has moved (useHoldToDrag · 'mouse'). */
   const press = (e: React.PointerEvent, id: string, select: () => void, grab: ((sx: number, sy: number) => void) | null, follow?: () => void) => {
     const el = e.target as Element
     if (grab && (selId === id || (e.pointerType === 'mouse' && !follow))) {
@@ -94,12 +94,13 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       el.setPointerCapture?.(e.pointerId)
       return
     }
-    const sx = e.clientX, sy = e.clientY
-    panFrom(e)
+    const sx = e.clientX, sy = e.clientY, pid = e.pointerId
+    const mouse = !!grab && e.pointerType === 'mouse'
+    if (!mouse) panFrom(e)
     hold.begin(e, {
       onTap: follow ?? select,
-      onHoldStart: () => { stopPan(); select(); grab?.(sx, sy) },
-    }, { mode: 'touch', canDrag: !!grab })
+      onHoldStart: () => { stopPan(); select(); grab?.(sx, sy); if (mouse) el.setPointerCapture?.(pid) },
+    }, { mode: mouse ? 'mouse' : 'touch', canDrag: !!grab })
   }
 
   // drag a single selected freehand stroke (its original board-space vertices + the start point)
@@ -296,13 +297,13 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // the label belongs to its line: the press rule is the line's (see the file header)
     const follow = followFor(id)
     if (selId === id || (e.pointerType === 'mouse' && !follow)) { setSelId(id); grab(e.clientX, e.clientY); return }
-    const sx = e.clientX, sy = e.clientY
-    panFrom(e)
+    const sx = e.clientX, sy = e.clientY, mouse = e.pointerType === 'mouse'
+    if (!mouse) panFrom(e)
     hold.begin(e, {
       onTap: follow ?? (() => setSelId(id)),
       // the hold lifted it: the label's own element takes the pointer back from the board
       onHoldStart: () => { stopPan(); setSelId(id); grab(sx, sy) },
-    }, { mode: 'touch' })
+    }, { mode: mouse ? 'mouse' : 'touch' })
   }
   const labelMove = (e: React.PointerEvent) => {
     const st = labelDrag.current; if (!st) return

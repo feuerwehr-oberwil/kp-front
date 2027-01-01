@@ -380,9 +380,8 @@ export function MapStage({
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
             setDrawTap(at ? { id, x: at.x, y: at.y } : null)
             const line = drawings.find((d) => d.id === id)
-            // a second tap on the lit line edits it, as «Bearbeiten» does;
             // Koordinaten owns the bottom of the screen while it is open: no card beside it
-            if (!line || id === selectedDrawingId || id === followedLineId || !isHose(line) || coord.mode !== 'off') { editDrawing(id); return }
+            if (!line || id === selectedDrawingId || !isHose(line) || coord.mode !== 'off') { editDrawing(id); return }
             editDrawing(null); setFollowedLineId(id)
           }}
           onUnlockDrawing={tacticalLocked ? undefined : (id) => { patchDrawingById(id, { locked: undefined }); setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null) }}

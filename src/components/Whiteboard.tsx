@@ -701,11 +701,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     }
     if (id) setLiveOpen(null); setSelIdRaw(id)
   }
-  /** the tap of a Leitung that is not selected lights it, and a second one selects it – a Ziel being picked still answers */
+  /** the tap of a Leitung that is not selected lights it – a Ziel being picked still answers */
   const followFor = (id: string) => {
     const a = id === selId ? undefined : annosAll.find((x) => x.id === id)
     if (!a || !isHose(a) || zielPicking()) return undefined
-    if (id === followedLineId) return () => { setSelId(id); setSelIds([]) }
     return () => { setSelId(null); setSelIds([]); setLiveOpen(null); setFollowedLineId(id) }
   }
   // marquee (Mehrfach/lasso) group selection — parity with the Lage map. A separate

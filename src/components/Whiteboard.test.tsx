@@ -317,14 +317,6 @@ describe('a tap on a Leitung of the plan', () => {
     expect(container.querySelector('.wb-follow')).toBeNull()
   })
 
-  it('a second tap on the lit line opens its editor', () => {
-    const { container } = renderPlan([hose])
-    tapOn(hitShape(container))
-    tapOn(hitShape(container))
-    expect(container.querySelector('.wb-follow')).toBeNull()
-    expect(editor().length).toBeGreaterThan(0)
-  })
-
   it('a Leitung that went takes its light with it: back again, it is plain', () => {
     const { container, remoteWrite } = renderPlan([hose])
     tapOn(hitShape(container))
@@ -3210,6 +3202,16 @@ describe('a drag on the plan writes the sheet once', () => {
     for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(el, { clientX: x + k, clientY: y, pointerId: 1 })
   }
   const release = (el: Element, x: number, y: number) => fireEvent.pointerUp(el, { clientX: x + MOVES + 1, clientY: y, pointerId: 1 })
+
+  it('a mouse drags a Leitung that is not selected, by the whole way from the press', () => {
+    const { container, onChange } = renderPlan([{ ...line, lineNo: 1 }])
+    const hit = hitShape(container)
+    drag(hit, 200, 200)
+    release(hit, 200, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
+    expect(container.querySelector('.wb-follow')).toBeNull()
+  })
 
   it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
     const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
