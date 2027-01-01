@@ -23,11 +23,17 @@ export type BuildingSystem = Out<'BuildingSystemOut'>
 export type BuildingGwr = CachedWithout<Out<'BuildingGwrOut'>,
   'building_class' | 'heaters' | 'water_heaters' | 'flats_by_floor' | 'rooms_min' | 'rooms_max'>
 
-export type BuildingInfo = Omit<Out<'BuildingOut'>, 'gwr'> & {
+/** The latest earlier Einsatz here («Hier schon im Einsatz»); the server sends it to an editor or el only. */
+export type BuildingEarlier = Out<'BuildingEarlierOut'>
+
+export type BuildingInfo = CachedWithout<Omit<Out<'BuildingOut'>, 'gwr'>, 'earlier'> & {
   gwr: BuildingGwr | null
   /** device-side only: WHERE this answer was asked for (`buildingWhere`) — a cached copy or a
    *  kept half is only ever reused for the same Einsatzort */
   where?: string
+  /** device-side only: the Objekt picked by hand it was asked for, null without a pick. `earlier`
+   *  speaks of that Objekt, so for another pick it is left out (useBuildingInfo) */
+  picked?: string | null
   /** The GWR and BFE dates belong to the area exports. */
   areaRegister?: boolean
   /** device-side only: the register half was kept from an earlier answer (the source failed now) */
@@ -96,7 +102,7 @@ export async function buildingResilient(incidentId: string, objectId: string | n
   const fromArea = () => place?.lat != null && place.lng != null ? offlineBuilding(place.lat, place.lng, place.address, lang) : null
   try {
     const { value } = await readThrough<BuildingInfo | null>(key, async () => {
-      const fresh = { ...(await getBuilding(incidentId, objectId, lang)), where }
+      const fresh = { ...(await getBuilding(incidentId, objectId, lang)), where, picked: objectId ?? null }
       const last = await idbGet<unknown>(key).catch(() => null)
       return mergeBuilding(fresh, isBuildingInfo(last) ? last : null)
     }, {
@@ -108,7 +114,7 @@ export async function buildingResilient(incidentId: string, objectId: string | n
     if (!value) return await fromArea()
     if (value.gwr_status === 'error') {
       const area = await fromArea()
-      if (area) return { ...area, where, object: value.object, visit: value.visit }
+      if (area) return { ...area, where, picked: value.picked, object: value.object, visit: value.visit, earlier: value.earlier }
     }
     return value
   } catch (error) {

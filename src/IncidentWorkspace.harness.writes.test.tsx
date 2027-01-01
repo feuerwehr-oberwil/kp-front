@@ -119,6 +119,9 @@ vi.mock('./lib/useObjectPlans', async (importOriginal) => {
     },
   }
 })
+/** the Objekt the Gebäude card is asked for, per render */
+const cardAsked = vi.hoisted(() => [] as (string | null | undefined)[])
+vi.mock('./lib/useBuildingInfo', () => ({ useBuildingInfo: (_: unknown, objectId: string | null | undefined) => { cardAsked.push(objectId); return null } }))
 const binding: IncidentPlanBinding = {
   id: 'obj1:modul2', objectId: 'obj1', planId: 'modul2', datasetId: 'ds1', planVersion: 1, page: 0, title: 'EG', georef: { pairs: [] }, source: 'none',
 }
@@ -337,6 +340,13 @@ describe('(f) a pull moves only what it changed', () => {
     const saved = save.mock.lastCall![0] as Saved
     expect(saved.pickedObjectId).toBeUndefined()
     expect(saved.trupps?.map((t) => t.entryPressureBar)).toEqual([300, 280])
+  })
+
+  // the card of the object held until then would show that one's earlier Einsatz
+  it('another device\'s object pick is the Gebäude card\'s at once, before its plans are here', async () => {
+    const { sync, held } = await device()
+    act(() => { sync.onApplyMerged!({ ...held, pickedObjectId: 'obj2' } as unknown as Blob, 1) })
+    expect(cardAsked[cardAsked.length - 1]).toBe('obj2')
   })
 
   it('a plan binding that lands in the pull\'s render is saved, the pulled Trupp with it', async () => {

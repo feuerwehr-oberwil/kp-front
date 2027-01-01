@@ -1,14 +1,15 @@
 """``GET /api/incidents/{id}/building`` — the Gebäude card of an Einsatz (KP Front card F5).
 
-Four halves, each optional and each failing on its own (docs/building-card.md):
+Five parts, each optional and each failing on its own (docs/building-card.md):
 
 1. GWR facts about the building at the Einsatzort,
 2. the BFE plants registered on it (PV),
 3. the Einsatzobjekt's Sofortmassnahmen (station data, `ObjectSite.measures`),
-4. that object's last completed Objektbesuch — date and Mängel.
+4. that object's last completed Objektbesuch — date and Mängel,
+5. the latest earlier Einsatz here (app/earlier_incident) – only for an editor or el login.
 
 1–2 are the federal registers (app/building_facts) and are asked only inside Switzerland and
-unless the station switched them off (``map.buildingRegister: false``). 3–4 are the station's own
+unless the station switched them off (``map.buildingRegister: false``). 3–5 are the station's own
 and come either way. The device caches the whole answer per Einsatz for offline.
 """
 
@@ -18,10 +19,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth.dependencies import CurrentUser
+from ..auth.dependencies import CurrentUser, is_link_session
 from ..building_facts import in_switzerland, registers_cached
 from ..database import get_db
 from ..deployment_config import read_config
+from ..earlier_incident import earlier_incident
 from ..incident_service import get_incident_or_404
 from ..models import Incident, ObjectSite, ObjectVisit
 from ..object_visits import ov_config
@@ -142,4 +144,12 @@ async def incident_building(
         is_link = bool(getattr(user, "link_kind", None)) or bool(getattr(user, "link_scoped", False))
         if not is_link and (await ov_config(db)).enabled and (v := await last_visit(db, o.id)) is not None:
             out.visit = BuildingVisitOut(id=v.id, visited_at=v.visited_at, findings=v.findings or 0)
+
+    # --- 5: an earlier Einsatz here --------------------------------------------------------
+    # The Kurzbericht of another Einsatz: a viewer reads only its own window of Einsätze
+    # (auth/viewer_scope) and a link only its one Einsatz, so neither gets it.
+    # Nor does a pick whose object is gone: the card shows another one then.
+    shown = object_id is None or (picked is not None and picked[0].id == object_id)
+    if shown and user.role in ("editor", "el") and not is_link_session(user):
+        out.earlier = await earlier_incident(db, inc, object_id)
     return out

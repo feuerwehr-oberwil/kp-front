@@ -5593,6 +5593,28 @@ export interface components {
             standalone?: boolean;
         };
         /**
+         * BuildingEarlierOut
+         * @description «Hier schon im Einsatz»: the latest earlier Einsatz at this building (app/earlier_incident).
+         */
+        BuildingEarlierOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Title */
+            title: string;
+            /** Address */
+            address?: string | null;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "object" | "address";
+            /** Summary */
+            summary?: string | null;
+        };
+        /**
          * BuildingFloorFlatsOut
          * @description The existing flats whose entrance is on one storey.
          */
@@ -5711,6 +5733,7 @@ export interface components {
             registers_fetched_at?: string | null;
             object?: components["schemas"]["BuildingObjectOut"] | null;
             visit?: components["schemas"]["BuildingVisitOut"] | null;
+            earlier?: components["schemas"]["BuildingEarlierOut"] | null;
         };
         /**
          * BuildingPlantOut

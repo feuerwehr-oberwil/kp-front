@@ -9,8 +9,8 @@
 //   · every fact says where it came from and when (the sources line), and the card as a whole
 //     says «Register-Hinweis», because the register can be years behind the building.
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from './format'
-import type { BuildingGwr, BuildingInfo, BuildingSystem } from './api/building'
+import { fillTemplate, formatLocale } from './format'
+import type { BuildingEarlier, BuildingGwr, BuildingInfo, BuildingSystem } from './api/building'
 
 export interface BuildingChip {
   key: string
@@ -212,6 +212,23 @@ export function visitLine(b: BuildingInfo | null): string {
   return v.findings === 1 ? fillTemplate(C.visitFindingsOne, { d }) : fillTemplate(C.visitFindings, { d, n: v.findings })
 }
 
+/** «‹date› · Brand Keller»: an earlier Einsatz at this building, by date and Stichwort. */
+export const earlierName = (e: BuildingEarlier) => [fmtDay(e.started_at), e.title].filter(Boolean).join(' · ')
+
+/** How sure it is the same place: the same Einsatzobjekt, or only the same address. */
+export const earlierMatch = (e: BuildingEarlier) =>
+  e.match === 'object' ? appConfig.copy.building.earlierObject : appConfig.copy.building.earlierAddress
+
+/** «vor 4 Monaten», in the app's language; days under a month, years from twelve months. */
+export function agoWords(iso: string, now: number): string {
+  const days = Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000))
+  if (Number.isNaN(days)) return ''
+  const months = Math.floor(days / 30.44)
+  const words = new Intl.RelativeTimeFormat(formatLocale(), { numeric: days < 2 ? 'auto' : 'always' })
+  if (months < 1) return words.format(-days, 'day')
+  return months < 12 ? words.format(-months, 'month') : words.format(-Math.floor(days / 365.25) || -1, 'year')
+}
+
 /** Anything to draw? A card with nothing in it is not drawn — no empty state that nags. */
 export function hasBuildingContent(b: BuildingInfo | null): boolean {
   if (!b) return false
@@ -219,6 +236,7 @@ export function hasBuildingContent(b: BuildingInfo | null): boolean {
     || noteLines(b.object?.measures).length > 0
     || noteLines(b.object?.remarks).length > 0
     || visitLine(b) !== ''
+    || !!b.earlier
 }
 
 /** What the building's cell on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),

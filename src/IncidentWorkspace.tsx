@@ -1162,10 +1162,11 @@ function IncidentWorkspaceView({
   const nextRapport = useNextRapport(replayActive ? replayBoard?.[TAFEL_ID] : running ? board[TAFEL_ID] : undefined, replayAt)
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
-  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
-  // one the server ranks the objects exactly as the plan rail does. Refetched when the address or
+  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the MANUAL pick is passed, as the shared
+  // workspace has it: another device's pick counts before its plans are here. Without one the
+  // server ranks the objects exactly as the plan rail does. Refetched when the address or
   // point changes. A Rapport view link may not ask, and the Atemschutz-Link's Tafel never shows it.
-  const buildingInfo = useBuildingInfo(incidentMeta, manualObject?.id ?? null, liveFeeds)
+  const buildingInfo = useBuildingInfo(incidentMeta, pickedObjectId ?? null, liveFeeds, isEditor || isEl)
 
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
   // (workspace/useOfflinePrefetch) – its plans are the sheets as THIS Einsatz opens them, and the

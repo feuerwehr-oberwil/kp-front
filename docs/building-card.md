@@ -85,7 +85,7 @@ It also skips it on a **phone**'s plan. That row is one line beside the FAB, and
 squeezed the Objekt chip down to its glyph, so «which object are these plans of» went unanswered.
 On a phone the Karte's chip is one tap away.
 
-The card answers «what is this building» from four sources. Each one is optional and fails on its own:
+The card answers «what is this building» from five sources. Each one is optional and fails on its own:
 
 | Half | Source | What it shows | Source line |
 |---|---|---|---|
@@ -93,6 +93,7 @@ The card answers «what is this building» from four sources. Each one is option
 | Plants | BFE `ch.bfe.elektrizitaetsproduktionsanlagen`, joined **by EGID** | «PV 35.6 kW», other plants by their register label | «BFE abgefragt ‹date›» |
 | Modul-1 notes | `ObjectSite.measures` / `remarks` / `measures_source` | the Einsatzobjekt's Sofortmassnahmen and Bemerkungen, one per line | «‹Objekt› · ‹source›», or «‹Objekt› · in der Nähe (‹m› m)» |
 | Last visit | `object_visits` (completed, latest `visited_at`) | «Letzter Objektbesuch ‹date› · ‹n› Mängel» | the date itself |
+| Earlier Einsatz | `incidents` (closed, began before this one; `app/earlier_incident`) | the row «Hier schon im Einsatz»: date · Stichwort · «Gleiches Objekt» or «Gleiche Adresse – Objekt prüfen» | the date itself |
 
 The rules (3am tenet):
 
@@ -113,6 +114,13 @@ The rules (3am tenet):
   already says it («Einfamilienhaus»).
 - **Nothing that nags.** A failed source, a building with no register entry, an object without
   notes draw nothing. A card with nothing to say is not drawn.
+- **«Hier schon im Einsatz» is one row, the latest earlier Einsatz.** Strict: a
+  missing line is harmless, a wrong one is not. With an object picked by hand it is the last Einsatz
+  with the same pick; without one, the last with the same street, exact house number and place (the
+  postcode, or «Oberwil (BL)» on both) – then the row says «Gleiche Adresse – Objekt prüfen». A tap shows date and
+  Stichwort, then the Kurzbericht of that Rapport. An Übung, an open and a later Einsatz never
+  count; an Übung that runs now does show the earlier Einsätze. Only an `editor` or `el` login gets
+  it (roles-and-access › The viewer's window), and the device's copy is shown to those only.
 - The object is the plan rail's (`api/objects · ranked_objects_near`: address match, then the
   nearest within 400 m) or the operator's manual pick. When it was found by distance only, the
   card says «in der Nähe», because a neighbour's gas valve reads exactly like ours.

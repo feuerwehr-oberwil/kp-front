@@ -98,4 +98,17 @@ describe('BuildingCard', () => {
     const { container: none } = render(<BuildingCard info={null} />)
     expect(none.innerHTML).toBe('')
   })
+
+  it('an earlier Einsatz is one line; a tap says date and Stichwort, then the Kurzbericht', () => {
+    const earlier = { started_at: '2026-08-18T20:00:00Z', title: 'Brand Keller', address: 'Hauptstrasse 10', match: 'object' as const, summary: 'Elektrogerät gelöscht.' }
+    const { rerender } = render(<BuildingCard info={{ ...base, earlier }} />)
+    const row = screen.getByRole('button', { name: /Hier schon im Einsatz/ })
+    expect(row.textContent).toContain('18.08.2026 · Brand Keller · Gleiches Objekt')
+    fireEvent.click(row)
+    const words = screen.getByRole('dialog', { name: 'Hier schon im Einsatz' }).textContent ?? ''
+    expect(words).toMatch(/18\.08\.2026 · Brand Keller.*Kurzbericht.*Elektrogerät gelöscht\./)
+    rerender(<BuildingCard info={{ ...base, earlier: { ...earlier, match: 'address', summary: null } }} />)
+    expect(row.textContent).toContain('Gleiche Adresse – Objekt prüfen')
+    expect(screen.getByText('Kein Kurzbericht erfasst')).toBeTruthy()
+  })
 })
