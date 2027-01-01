@@ -102,15 +102,24 @@ const STEP_FOCUS = new Set<AbschlussStep>(['zeiten', 'einsatzleiter', 'kontaktpe
 // token as the tablet's switcher/history badge, so it reads the same on both surfaces.
 const ExerciseBadge = () => <span className="cv-badge-exercise">{appConfig.copy.exerciseBadge}</span>
 
-/** Why the page did not load. Only a refusal is about the link – in the server's own sentence, or
- *  «Link ungültig». Any other failure passes, and «Erneut versuchen» under it helps. */
-/** `refused`: the server said no, so asking again by itself brings nothing. */
-interface LoadError { message: string; refused: boolean }
+/** Why the page did not load. A poster the server does not know (any more) says so, and no second try
+ *  helps. Another refusal keeps the server's own sentence; any other failure passes. */
+interface LoadError {
+  message: string
+  hint?: string
+  /** the server said no, so asking again by itself brings nothing */
+  refused: boolean
+  /** …and neither does «Erneut versuchen» */
+  final?: boolean
+}
 const loadError = (e: unknown): LoadError => {
   const c = appConfig.copy.capture
-  return e instanceof CaptureError && isRefusedStatus(e.status)
-    ? { message: e.message || c.invalid, refused: true }
-    : { message: c.loadFailedOffline, refused: false }
+  if (!(e instanceof CaptureError) || !isRefusedStatus(e.status)) return { message: c.loadFailedOffline, refused: false }
+  return e.status === 401 || e.status === 403 || !e.message ? invalidPoster() : { message: e.message, refused: true }
+}
+const invalidPoster = (): LoadError => {
+  const c = appConfig.copy.capture
+  return { message: c.invalid, hint: c.invalidHint, refused: true, final: true }
 }
 
 /** Failed taps in words, for the crew to add at the tablet. */
@@ -1043,7 +1052,7 @@ export default function CaptureApp() {
     }
   }, [setLost])
   const load = useCallback(async () => {
-    if (!token) { setError({ message: appConfig.copy.capture.invalid, refused: true }); return }
+    if (!token) { setError(invalidPoster()); return }
     try {
       const visible = !document.hidden
       let listAt = new Date()
@@ -1160,7 +1169,7 @@ export default function CaptureApp() {
   if (error) {
     return (
       <>
-        <NoticePage title={error.message} onRetry={() => { setError(null); void load() }} recovers={!error.refused} />
+        <NoticePage title={error.message} hint={error.hint} onRetry={error.final ? undefined : () => { setError(null); void load() }} recovers={!error.refused} />
         <Overlays />
       </>
     )

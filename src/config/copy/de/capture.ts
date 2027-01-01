@@ -21,7 +21,8 @@ export const captureCopy = {
     logAttachmentRemove: 'Rapport-Foto entfernt (QR)',
     logMeta: 'Rapportangaben geändert (QR): {fields}',
     title: 'Einsatz erfassen',
-    invalid: 'Link ungültig oder Erfassung deaktiviert.',
+    invalid: 'Dieses Plakat ist nicht mehr gültig',
+    invalidHint: 'Das aktuelle Plakat im Magazin scannen. Hängt dort nur dieses? Auf dem Papier-Erfassungsblatt notieren und der Einsatzleitung melden.',
     noIncidents: 'Zurzeit kein erfassbarer Einsatz.',
     // unter der Liste und auf der leeren: warum ein Einsatz hier fehlt, und was dann
     noIncidentsHint: 'Hier erscheinen Einsätze der letzten {days} Tage ohne fertigen Rapport. Fehlt euer Einsatz? Auf dem Papier-Erfassungsblatt notieren oder der Einsatzleitung melden – sie kann ihn später nachtragen.',

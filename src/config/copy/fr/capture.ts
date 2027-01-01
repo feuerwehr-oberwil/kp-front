@@ -7,7 +7,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     reportNoJournal: 'Le journal manque dans le rapport – à refaire plus tard',
     title: 'Saisir l’intervention',
-    invalid: 'Lien invalide ou saisie désactivée.',
+    invalid: 'Cette affiche n’est plus valable',
+    invalidHint: 'Scanner l’affiche actuelle au dépôt. Il n’y a que celle-ci ? Noter sur la feuille de saisie et informer le chef d’intervention.',
     noIncidents: 'Aucune intervention saisissable pour le moment.',
     noIncidentsHint: 'Les interventions des {days} derniers jours sans rapport terminé apparaissent ici. La tienne manque ? Note-la sur la feuille de saisie papier ou informe la conduite – elle peut la saisir plus tard.',
     goneTitle: 'Cette intervention ne peut plus être saisie ici',

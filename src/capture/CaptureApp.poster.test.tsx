@@ -131,6 +131,16 @@ describe('CaptureApp · the first read fails', () => {
     expect(list.mock.calls.length).toBe(asked)
   })
 
+  it.each([[401, 'Ungültiger Erfassungs-Token'], [403, 'Erfassung deaktiviert (kein Erfassungs-Token gesetzt)']])(
+    'a poster that was replaced or switched off (%i) says so in plain words, and offers no second try', async (status, words) => {
+      vi.spyOn(captureApi, 'incidents').mockRejectedValue(new CaptureError(status, words))
+      render(<CaptureApp />)
+      expect(await screen.findByText(C.invalid)).toBeTruthy()
+      expect(screen.getByText(C.invalidHint)).toBeTruthy()
+      expect(screen.queryByText(words)).toBeNull()
+      expect(screen.queryByRole('button')).toBeNull()
+    })
+
   it('a refusal without words of its own says the link is not valid', async () => {
     vi.spyOn(captureApi, 'incidents').mockRejectedValue(new CaptureError(404, ''))
     render(<CaptureApp />)

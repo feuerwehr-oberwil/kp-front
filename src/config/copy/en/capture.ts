@@ -7,7 +7,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     reportNoJournal: 'The log is missing in the report – create it again later',
     title: 'Record incident',
-    invalid: 'Link invalid or capture disabled.',
+    invalid: 'This poster is no longer valid',
+    invalidHint: 'Scan the current poster in the station. Is this the only one there? Use the paper form and tell the incident commander.',
     noIncidents: 'No recordable incident right now.',
     noIncidentsHint: 'Incidents of the last {days} days without a finished report appear here. Yours is missing? Note it on the paper capture sheet or tell incident command – they can add it later.',
     goneTitle: 'This incident can no longer be captured here',

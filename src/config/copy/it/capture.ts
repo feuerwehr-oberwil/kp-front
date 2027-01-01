@@ -7,7 +7,8 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     reportNoJournal: 'Nel rapporto manca il giornale – rifarlo più tardi',
     title: 'Registrare l’intervento',
-    invalid: 'Link non valido o rilevamento disattivato.',
+    invalid: 'Questo manifesto non è più valido',
+    invalidHint: 'Scansionare il manifesto attuale in caserma. C’è solo questo? Annotare sul modulo cartaceo e informare il capo intervento.',
     noIncidents: 'Al momento nessun intervento registrabile.',
     noIncidentsHint: 'Qui appaiono gli interventi degli ultimi {days} giorni senza rapporto concluso. Manca il vostro? Annotatelo sul foglio cartaceo o segnalatelo alla condotta – potrà aggiungerlo in seguito.',
     goneTitle: 'Questo intervento non è più registrabile qui',
