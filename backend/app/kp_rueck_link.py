@@ -1,8 +1,8 @@
 """The live link to KP Rück: an Einsatz and a card that are the same one follow each other.
 
-The contract is ``app/live_link.py``, the whole picture docs/LIVE-LINK.md. ``KP_RUECK_LINK`` switches
-it on, over the two connections that exist: what goes out uses ``KP_RUECK_ALARM_URL`` and its secret,
-what comes in our alarm webhook secret. Never on the demo, on staging, or for an Übung.
+The contract is ``app/live_link.py``, the whole picture docs/LIVE-LINK.md. ``KP_RUECK_LINK`` holds the
+secret both apps share for it and switches it on; what goes out goes to ``KP_RUECK_ALARM_URL``. Never
+on the demo, on staging, or for an Übung.
 
 * **Who connects:** this app asks (``tick``): every real Einsatz that runs, or ended within
   ``ASK_AFTER_END``, says its place and its alarms until KP Rück knows its card. KP Rück decides
@@ -10,6 +10,8 @@ what comes in our alarm webhook secret. Never on the demo, on staging, or for an
 * **What goes out** is the whole state (``out_state``), on a change and as a sign of life. An Einsatz
   nobody used here says nothing, so KP Rück works as without KP Front.
 * **What comes in** is kept whole in ``in_state``; «Verbindung lösen» takes it away.
+* **Deleted here, or an Übung after all** (``_presence``): the Einsatz is withdrawn, a decision counted
+  like «Verbindung lösen». Its row stays until KP Rück has heard it.
 
 No action on a device waits for KP Rück, and no transaction is open while it is asked. Logs name
 status codes only, never a person, a number or the secret.
@@ -18,7 +20,6 @@ status codes only, never a person, a number or the secret.
 import asyncio
 import logging
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -30,8 +31,9 @@ from sqlalchemy.orm import defer
 
 from . import live_link
 from .config import is_staging, settings
+from .credentials import get as credential
 from .database import async_session_maker, dialect_insert
-from .live_link import AlarmRef, Answer, Envelope, Person, Place, Report, State
+from .live_link import AlarmRef, Answer, Decision, Envelope, Person, Place, Report, State
 from .models import (
     INCIDENT_ACTIVE_STATUSES,
     DiveraEmergency,
@@ -48,10 +50,19 @@ logger = logging.getLogger(__name__)
 #: An Einsatz KP Rück does not know yet goes on asking this long after its end: KP Rück was away.
 ASK_AFTER_END = timedelta(hours=24)
 
+#: Rapport fields the alarm, the milestones and the vehicles' positions fill without anybody here.
+_AUTOMATIC = frozenset({"alarmText", "startedAt", "alarmiertAt", "ausgeruecktAt", "gruppen", "fahrzeuge"})
+
 
 def enabled() -> bool:
     """Switched on with KP Rück's address, and not a staging copy: its database can be production's."""
-    return settings.kp_rueck_link and bool(settings.kp_rueck_alarm_url) and not is_staging()
+    return bool(settings.kp_rueck_link) and bool(settings.kp_rueck_alarm_url) and not is_staging()
+
+
+def key() -> str | None:
+    """The link's own secret, None when it is the alarm secret stored in the Verwaltung: that one only
+    makes alarms. The caller loaded the credentials."""
+    return settings.kp_rueck_link if settings.kp_rueck_link != credential("alarm_webhook_secret") else None
 
 
 def _aware(at: datetime) -> datetime:
@@ -60,6 +71,10 @@ def _aware(at: datetime) -> datetime:
 
 def _state(link: KpRueckLink) -> State | None:
     return State.model_validate(link.in_state) if link.in_state is not None else None
+
+
+def _decision(link: KpRueckLink) -> Decision:
+    return Decision(link.turn, link.released, link.withdrawn)
 
 
 def _running():
@@ -75,6 +90,24 @@ def _time(value: object) -> datetime | None:
     except ValueError:
         return None
     return at if at is not None and at.tzinfo else None
+
+
+def _filled(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(_filled(part) for part in value.values())
+    if isinstance(value, list):
+        return any(_filled(part) for part in value)
+    if isinstance(value, str):
+        return bool(value.strip())
+    return value is not None and value is not False
+
+
+def _by_hand(meta: dict[str, Any]) -> bool:
+    """Whether somebody here filled any field of the Rapport."""
+    times = [*(meta.get("gruppen") or []), *(meta.get("fahrzeuge") or [])]
+    return any(_filled(value) for name, value in meta.items() if name not in _AUTOMATIC) or any(
+        isinstance(row, dict) and row.get("manual") for row in times
+    )
 
 
 async def _as_person(db: AsyncSession, name: str) -> Person:
@@ -94,7 +127,7 @@ async def out_state(
     """What this app says about its Einsatz. ``meta`` and ``attendance`` are the workspace's."""
     summary = str(meta.get("summary") or "").strip()
     leader = str(meta.get("einsatzleiter") or link.shown_leader or "").strip()
-    used = bool(summary or leader or attendance or inc.report_done_at)
+    used = bool(_by_hand(meta) or leader or attendance or inc.report_done_at)
     state = State()
     if not inc.is_open and (used or inc.editor_opened_at is not None):
         state.closed_at = _aware(inc.last_closed_at or inc.closed_at or inc.updated_at)
@@ -134,10 +167,16 @@ def _place(inc: Incident) -> Place:
     )
 
 
-@dataclass
-class _Outgoing:
-    envelope: Envelope
-    digest: str | None
+def _heard(link: KpRueckLink) -> bool:
+    """Whether KP Rück may know of this Einsatz: one try is enough, its answer can be lost."""
+    return any(at is not None for at in (link.card_id, link.sent_at, link.next_attempt_at)) or link.turn > 0
+
+
+def _presence(link: KpRueckLink, inc: Incident | None) -> Decision:
+    """The decision with what is true here now: a deleted Einsatz and an Übung are withdrawn."""
+    gone = inc is None or inc.is_exercise
+    now = _decision(link)
+    return now if now.withdrawn == gone else now._replace(turn=now.turn + 1, withdrawn=gone)
 
 
 async def _asking(db: AsyncSession, now: datetime) -> None:
@@ -161,8 +200,9 @@ async def _asking(db: AsyncSession, now: datetime) -> None:
         )
 
 
-async def _due(db: AsyncSession, now: datetime) -> list[_Outgoing]:
-    """The envelopes to send now. Raises a changed state's version before it goes out."""
+async def _due(db: AsyncSession, now: datetime) -> list[Envelope]:
+    """The envelopes to send now, the longest waiting first. Each row is claimed (``next_attempt_at``)
+    before anything goes out, so a second worker sends none of them. Raises a changed state's version."""
     await _asking(db, now)
     rows = (
         await db.execute(
@@ -173,69 +213,86 @@ async def _due(db: AsyncSession, now: datetime) -> list[_Outgoing]:
                 Incident.map_workspace_json["attendance"],
                 KpRueckDelivery.state,
             )
-            .join(Incident, Incident.id == KpRueckLink.incident_id)
+            .outerjoin(Incident, Incident.id == KpRueckLink.incident_id)
             .outerjoin(KpRueckDelivery, KpRueckDelivery.incident_id == Incident.id)
             .options(defer(Incident.map_workspace_json), defer(Incident.details_json))
             .where(
                 or_(KpRueckLink.next_attempt_at.is_(None), KpRueckLink.next_attempt_at <= now),
-                or_(KpRueckLink.released.is_(False), KpRueckLink.sent_turn < KpRueckLink.turn),
                 or_(
+                    KpRueckLink.sent_turn < KpRueckLink.turn,
                     KpRueckLink.card_id.is_not(None),
+                    KpRueckLink.withdrawn,
                     _running(),
                     Incident.last_closed_at > now - ASK_AFTER_END,
+                    Incident.id.is_(None),
+                    Incident.is_exercise,
                 ),
             )
-            .order_by(KpRueckLink.incident_id)
+            .order_by(KpRueckLink.sent_at.asc().nulls_first(), KpRueckLink.incident_id)
             .with_for_update(of=KpRueckLink, skip_locked=True)
         )
     ).all()
-    due: list[_Outgoing] = []
+    due: list[Envelope] = []
     for link, inc, meta, attendance, delivery in rows:
-        base = Envelope(sender=live_link.FRONT, incident=inc.id, peer=link.card_id, turn=link.turn)
-        if inc.is_exercise:
-            if link.card_id is None:
-                await db.delete(link)
-            else:
-                due.append(_Outgoing(base.model_copy(update={"exercise": True}), None))
-            continue
-        if link.released:
-            due.append(_Outgoing(base.model_copy(update={"released": True}), None))
-            continue
-        if link.card_id is None:
-            # An Einsatz on its way to KP Rück becomes a card there first.
-            if delivery != "pending" and (link.sent_at is None or now - _aware(link.sent_at) >= live_link.HEARTBEAT):
-                hello = base.model_copy(update={"place": _place(inc), "alarms": await _alarms(db, inc)})
-                due.append(_Outgoing(hello, None))
-            continue
-        state = await out_state(
-            db, inc, link, meta if isinstance(meta, dict) else {}, attendance if isinstance(attendance, dict) else {}
-        )
-        theirs = _state(link)
-        closed = state.closed_at is not None and theirs is not None and theirs.closed_at is not None
-        if closed and state.closed_at and now - state.closed_at > live_link.KEEP_CLOSED:
-            continue
-        digest = live_link.digest(state)
-        beat = live_link.HEARTBEAT_CLOSED if closed else live_link.HEARTBEAT
-        known = digest == link.sent_digest and link.sent_turn == link.turn
-        if known and link.sent_at is not None and now - _aware(link.sent_at) < beat:
-            continue
-        if digest != link.sent_digest:
-            # Forgotten until KP Rück has it: after a lost answer no older state may pass for known.
-            link.out_version, link.sent_digest = live_link.next_version(link.out_version, 0), None
-        due.append(
-            _Outgoing(
-                base.model_copy(
-                    update={
-                        "version": link.out_version,
-                        "state": state,
-                        "place": _place(inc),
-                        "alarms": await _alarms(db, inc),
-                    }
-                ),
-                digest,
-            )
-        )
+        if len(due) == live_link.BATCH:
+            break
+        envelope = await _envelope(db, link, inc, _as_dict(meta), _as_dict(attendance), delivery, now)
+        if envelope is not None:
+            link.next_attempt_at = now + live_link.CLAIM
+            due.append(envelope)
     return due
+
+
+def _as_dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+async def _envelope(
+    db: AsyncSession,
+    link: KpRueckLink,
+    inc: Incident | None,
+    meta: dict[str, Any],
+    attendance: dict[str, Any],
+    delivery: str | None,
+    now: datetime,
+) -> Envelope | None:
+    """What goes out for one Einsatz now, or None."""
+    here = _presence(link, inc)
+    if here != _decision(link):
+        if here.withdrawn and not _heard(link):
+            await db.delete(link)  # KP Rück never heard of it
+            return None
+        await _decide(db, link, here)
+    base = Envelope(sender=live_link.FRONT, incident=link.incident_id, peer=link.card_id, **here._asdict())
+    if here.apart or inc is None:
+        return base if link.sent_turn < link.turn else None
+    if link.card_id is None:
+        # An Einsatz on its way to KP Rück becomes a card there first.
+        if delivery == "pending" or (link.sent_at and now - _aware(link.sent_at) < live_link.HEARTBEAT):
+            return None
+        return base.model_copy(update={"place": _place(inc), "alarms": await _alarms(db, inc)})
+    state = await out_state(db, inc, link, meta, attendance)
+    digest = live_link.digest(state)
+    theirs = _state(link)
+    closed = state.closed_at if theirs is not None and theirs.closed_at is not None else None
+    if digest == link.sent_digest and link.sent_turn == link.turn and link.sent_at is not None:
+        if closed is not None and inc.report_done_at is not None and now - closed > live_link.KEEP_CLOSED:
+            link.next_attempt_at = now + live_link.HEARTBEAT_CLOSED  # when to look for a change again
+            return None
+        if now - _aware(link.sent_at) < (live_link.HEARTBEAT if closed is None else live_link.HEARTBEAT_CLOSED):
+            return None
+    if digest != link.sent_digest:
+        # Forgotten until KP Rück has it: after a lost answer no older state may pass for known.
+        link.out_version, link.sent_digest = live_link.next_version(link.out_version, 0), None
+    return base.model_copy(
+        update={
+            "version": link.out_version,
+            "digest": digest,
+            "state": state,
+            "place": _place(inc),
+            "alarms": await _alarms(db, inc),
+        }
+    )
 
 
 async def _post(client: httpx.AsyncClient, envelope: Envelope) -> Answer | httpx.HTTPError | None:
@@ -244,7 +301,7 @@ async def _post(client: httpx.AsyncClient, envelope: Envelope) -> Answer | httpx
         response = await client.post(
             live_link.link_url(settings.kp_rueck_alarm_url),
             content=envelope.model_dump_json(),
-            headers={"Content-Type": "application/json", "X-Webhook-Secret": settings.kp_rueck_alarm_secret},
+            headers={"Content-Type": "application/json", "X-Webhook-Secret": settings.kp_rueck_link},
         )
         if response.status_code in (404, 405):
             return None
@@ -257,9 +314,15 @@ async def _post(client: httpx.AsyncClient, envelope: Envelope) -> Answer | httpx
         return exc
 
 
-async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTPError | None, now: datetime) -> None:
+async def _locked(db: AsyncSession, incident_id: uuid.UUID) -> tuple[KpRueckLink | None, Incident | None]:
+    """A link and its Einsatz, the Einsatz first: the order a delete takes them in."""
+    inc = await db.get(Incident, incident_id, with_for_update={"read": True, "key_share": True}, populate_existing=True)
+    return await db.get(KpRueckLink, incident_id, with_for_update=True, populate_existing=True), inc
+
+
+async def _settle(db: AsyncSession, sent: Envelope, result: Answer | httpx.HTTPError | None, now: datetime) -> None:
     """Write down what came of one try."""
-    link = await db.get(KpRueckLink, sent.envelope.incident, with_for_update=True, populate_existing=True)
+    link, inc = await _locked(db, sent.incident)
     if link is None:
         return
     if result is None:
@@ -273,31 +336,37 @@ async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTP
             logger.warning("KP Rück does not answer on the live link: %s", reason)
         return
     link.attempts, link.next_attempt_at = 0, None
-    if sent.envelope.exercise:
-        await _forget(link)
-        await db.delete(link)
+    now_decided = live_link.later(_decision(link), result.decision)
+    if now_decided != _decision(link):
+        await _decide(db, link, now_decided)
+        link.sent_turn = link.turn  # KP Rück knows its own decision
         return
-    if live_link.newer_turn(result.turn, result.released, link.turn, link.released):
-        await _turn(db, link, released=result.released, turn=result.turn)
-        link.sent_turn = result.turn
-        return
-    if link.turn != sent.envelope.turn:
+    if link.turn != sent.turn:
         return  # decided again meanwhile: the next tick says so
     link.sent_turn, link.sent_at, link.status = link.turn, now, result.status
-    if result.status != "linked":
-        link.sent_digest = None
-        if result.status != "paused" and link.card_id is not None and not link.released:
-            # The card is gone, or another Einsatz counts there.
-            await _forget(link)
-            link.card_id = link.card_number = None
-        link.next_attempt_at = now + live_link.HEARTBEAT
+    if now_decided.apart:
+        if inc is None:
+            await db.delete(link)  # KP Rück has heard it
+        return
+    if result.status == "paused":
+        link.sent_digest, link.next_attempt_at = None, now + live_link.HEARTBEAT
+        return
+    if result.status != "linked" or (link.card_id is not None and result.incident != link.card_id):
+        # Not connected, the card is gone, or it is another one than the stored: asked afresh.
+        _forget(link)
+        link.card_id = link.card_number = link.sent_digest = None
+        if result.status == "linked":
+            link.sent_at = None  # it asks at once
+        else:
+            link.next_attempt_at = now + live_link.HEARTBEAT
         return
     await _connect(db, link, result.incident, result.number, now)
-    if result.have > link.out_version:
-        # It holds a version from before a restored backup here: ours goes above it.
-        link.out_version, link.sent_digest = result.have, None
-    elif sent.envelope.state is not None:
+    if sent.state is None:
+        return
+    if live_link.held(sent, result):
         link.sent_digest = sent.digest
+    else:  # another content there: ours goes again, above it
+        link.out_version, link.sent_digest = max(link.out_version, result.have), None
 
 
 async def _connect(
@@ -318,21 +387,35 @@ async def _connect(
         await append_system_row(db, link.incident_id, icon="arrow", text=f"Mit KP Rück verbunden{which}")
 
 
-async def _forget(link: KpRueckLink) -> None:
+def _forget(link: KpRueckLink) -> None:
     """Take away what came from KP Rück. What people typed or confirmed here stays."""
-    link.in_state, link.in_version, link.in_at = None, 0, None
+    link.in_state, link.in_version, link.in_digest, link.in_at = None, 0, "", None
 
 
-async def _turn(db: AsyncSession, link: KpRueckLink, *, released: bool, turn: int) -> None:
-    """«Verbindung lösen» or «Wieder verbinden», decided here or in KP Rück."""
+async def _decide(db: AsyncSession, link: KpRueckLink, decision: Decision) -> None:
+    """«Verbindung lösen», «Wieder verbinden» or a withdrawal, decided here or in KP Rück."""
     from .api.journal import append_system_row  # lazy: app.api imports this module
 
-    link.released, link.turn = released, turn
-    link.sent_digest, link.attempts, link.next_attempt_at = None, 0, None
-    if released:
-        await _forget(link)
-    text = "Verbindung zu KP Rück gelöst" if released else "Wieder mit KP Rück verbunden"
-    await append_system_row(db, link.incident_id, icon="arrow", text=text)
+    before = _decision(link)
+    link.turn, link.released, link.withdrawn = decision
+    link.sent_digest, link.sent_at, link.attempts, link.next_attempt_at = None, None, 0, None
+    if decision.apart:
+        _forget(link)
+    if decision.withdrawn:
+        link.card_id = link.card_number = link.report_open = link.shown_leader = None
+    elif decision.released != before.released:
+        text = "Verbindung zu KP Rück gelöst" if decision.released else "Wieder mit KP Rück verbunden"
+        await append_system_row(db, link.incident_id, icon="arrow", text=text)
+
+
+async def gone(db: AsyncSession, incident_id: uuid.UUID) -> None:
+    """The Einsatz is deleted in this transaction, its row locked: no value of KP Rück stays either."""
+    link = await db.get(KpRueckLink, incident_id, with_for_update=True, populate_existing=True)
+    if link is not None:
+        if _heard(link) and enabled():
+            await _decide(db, link, _presence(link, None))
+        else:
+            await db.delete(link)
 
 
 async def tick(
@@ -354,14 +437,22 @@ async def tick(
         await db.commit()
     if not due:
         return
+    one_at_a_time = asyncio.Lock()
+
+    async def exchange(client: httpx.AsyncClient, sent: Envelope) -> None:
+        result = await _post(client, sent)
+        async with one_at_a_time, factory() as db:
+            await _settle(db, sent, result, at)
+            await db.commit()
+
     async with httpx.AsyncClient(
         timeout=live_link.TIMEOUT_SECONDS, trust_env=False, follow_redirects=False, transport=transport
     ) as client:
-        results = await asyncio.gather(*(_post(client, sent.envelope) for sent in due))
-    for sent, result in zip(due, results, strict=True):
-        async with factory() as db:
-            await _settle(db, sent, result, at)
-            await db.commit()
+        # Each answer is written by itself: a slow or a failed one holds back no other.
+        done = await asyncio.gather(*(exchange(client, sent) for sent in due), return_exceptions=True)
+    for error in done:
+        if isinstance(error, Exception):
+            logger.warning("An answer of KP Rück was not kept: %s", type(error).__name__)
 
 
 # ---------------------------------------------------------------- what comes in
@@ -370,37 +461,46 @@ async def tick(
 async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None = None) -> Answer:
     """Take one envelope of KP Rück. It speaks only for a card it connected. The caller commits."""
     now = now or datetime.now(UTC)
-    inc = await db.get(Incident, envelope.peer) if envelope.peer else None
-    if inc is None:
+    if envelope.peer is None:
         return Answer(status="unknown")
-    if inc.is_exercise or envelope.exercise:
-        return Answer(status="exercise")
-    await db.execute(
-        dialect_insert(db)(KpRueckLink)
-        .values(incident_id=inc.id, created_at=now)
-        .on_conflict_do_nothing(index_elements=["incident_id"])
-    )
-    link = await db.get(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
-    if link is None:  # deleted this moment
-        return Answer(status="unknown")
-    if live_link.newer_turn(envelope.turn, envelope.released, link.turn, link.released):
-        await _turn(db, link, released=envelope.released, turn=envelope.turn)
-        link.sent_turn = envelope.turn  # KP Rück knows its own decision
-    if link.released or envelope.released:
-        return Answer(status="apart", released=link.released, turn=link.turn)
+    link, inc = await _locked(db, envelope.peer)
+    if link is None:
+        if inc is None or inc.is_exercise:
+            return Answer(status="unknown")
+        await db.execute(
+            dialect_insert(db)(KpRueckLink)
+            .values(incident_id=inc.id, created_at=now)
+            .on_conflict_do_nothing(index_elements=["incident_id"])
+        )
+        link = await db.get_one(KpRueckLink, inc.id, with_for_update=True, populate_existing=True)
+    decided = live_link.later(_presence(link, inc), envelope.decision)
+    if decided != _decision(link):
+        await _decide(db, link, decided)
+        if decided == envelope.decision:
+            link.sent_turn = decided.turn  # KP Rück knows its own decision
+    if decided.apart or envelope.turn < decided.turn:
+        return Answer(status="apart", **decided._asdict())
+    if link.card_id not in (None, envelope.incident):
+        return Answer(status="apart", turn=decided.turn)  # another card is connected here
     await _connect(db, link, envelope.incident, envelope.state.number if envelope.state else link.card_number, now)
     if envelope.state is not None:
-        if live_link.news(envelope.version, link.in_version):
-            link.in_state, link.in_version = envelope.state.model_dump(mode="json"), envelope.version
-        if envelope.version == link.in_version:
+        news = live_link.news(envelope, link.in_version, link.in_digest)
+        if news == "new":
+            link.in_state = envelope.state.model_dump(mode="json")
+            link.in_version, link.in_digest = envelope.version, envelope.digest
+        if news != "old":
             link.in_at = now
-    return Answer(status="linked", incident=inc.id, have=link.in_version, turn=link.turn)
+    return Answer(
+        status="linked", incident=link.incident_id, have=link.in_version, digest=link.in_digest, turn=link.turn
+    )
 
 
 # ---------------------------------------------------------------- the devices
 
 
 def _out(link: KpRueckLink, inc: Incident, now: datetime) -> KpRueckLinkOut | None:
+    if link.withdrawn or inc.is_exercise:
+        return None
     if link.released:
         return KpRueckLinkOut(status="released", number=link.card_number)
     if link.card_id is None:
@@ -442,7 +542,7 @@ async def decide(db: AsyncSession, incident_id: uuid.UUID, *, released: bool) ->
     if link is None or (link.card_id is None and not link.released):
         return False
     if link.released != released:
-        await _turn(db, link, released=released, turn=link.turn + 1)
+        await _decide(db, link, _decision(link)._replace(turn=link.turn + 1, released=released))
     return True
 
 

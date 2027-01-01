@@ -1,5 +1,6 @@
 """The live link to KP Rück (app/kp_rueck_link): what goes out, what comes in, and the taps."""
 
+import asyncio
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from app.models import (
 
 CARD = "00000000-0000-4000-8000-0000000000c1"
 SECRET = "k" * 32
+ALARM_SECRET = "a" * 32
 ADDRESS = "Teststrasse 12, 9999 Musterdorf"
 
 
@@ -33,17 +35,20 @@ class Rueck:
         self.got: list[live_link.Envelope] = []
         self.status = 200
         self.answer: dict = {"status": "linked", "incident": CARD, "number": 14}
+        #: an answer that is not simply «yes, I have it»: (version, digest)
+        self.holds: tuple[int, str] | None = None
         self.factory = async_sessionmaker(engine, expire_on_commit=False)
         self.start = datetime.now(UTC)
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://rueck.example.org/api/alarms/link"
-        assert request.headers["X-Webhook-Secret"] == "s" * 32
+        assert request.headers["X-Webhook-Secret"] == SECRET
         if self.status != 200:
             return httpx.Response(self.status)
         envelope = live_link.Envelope.model_validate(json.loads(request.content))
         self.got.append(envelope)
-        return httpx.Response(200, json={"have": envelope.version, **self.answer})
+        have, digest = self.holds or (envelope.version, envelope.digest)
+        return httpx.Response(200, json={"have": have, "digest": digest, **self.answer})
 
     async def tick(self, after: float = 0) -> None:
         now = self.start + timedelta(seconds=after)
@@ -52,10 +57,10 @@ class Rueck:
 
 @pytest.fixture
 def rueck(engine, monkeypatch) -> Rueck:
-    monkeypatch.setattr(settings, "kp_rueck_link", True)
+    monkeypatch.setattr(settings, "kp_rueck_link", SECRET)
     monkeypatch.setattr(settings, "kp_rueck_alarm_url", "https://rueck.example.org/api/alarms")
     monkeypatch.setattr(settings, "kp_rueck_alarm_secret", "s" * 32)
-    monkeypatch.setattr(settings, "alarm_webhook_secret", SECRET)
+    monkeypatch.setattr(settings, "alarm_webhook_secret", ALARM_SECRET)
     return Rueck(engine)
 
 
@@ -82,7 +87,9 @@ async def _write(db, incident_id: str, **workspace) -> None:
 
 
 def _from_rueck(incident_id: str, version: int = 1, **more) -> dict:
-    return {"sender": "kp-rueck", "incident": CARD, "peer": incident_id, "version": version} | more
+    """``digest``: the fingerprint KP Rück computed; here any text that changes with the state."""
+    said = {"sender": "kp-rueck", "incident": CARD, "peer": incident_id, "version": version} | more
+    return {"digest": str(said.get("state", ""))[:64]} | said
 
 
 async def _say(client, body: dict) -> dict:
@@ -168,13 +175,24 @@ async def test_an_exercise_staging_and_the_switch_off_send_nothing(signed_in, db
     inc = await _open(signed_in, db_session, is_exercise=True)
     await rueck.tick()
     assert rueck.got == []
-    assert (await _say(signed_in, _from_rueck(inc)))["status"] == "exercise"
-    monkeypatch.setattr(settings, "kp_rueck_link", False)
+    assert (await _say(signed_in, _from_rueck(inc)))["status"] == "unknown"
+    monkeypatch.setattr(settings, "kp_rueck_link", "")
     off = await signed_in.post("/api/alarms/link", json=_from_rueck(inc), headers={"X-Webhook-Secret": SECRET})
     assert off.status_code == 404
-    monkeypatch.setattr(settings, "kp_rueck_link", True)
-    wrong = await signed_in.post("/api/alarms/link", json=_from_rueck(inc), headers={"X-Webhook-Secret": "x"})
-    assert wrong.status_code in (401, 403)
+
+
+async def test_the_alarm_secret_opens_no_link_and_the_links_secret_no_alarm(signed_in, rueck, monkeypatch):
+    body = _from_rueck(str(uuid.uuid4()))
+    for headers in ({"X-Webhook-Secret": ALARM_SECRET}, {"X-Webhook-Secret": "x"}, {}):
+        assert (await signed_in.post("/api/alarms/link", json=body, headers=headers)).status_code == 401
+    assert (await signed_in.post(f"/api/alarms/link?secret={SECRET}", json=body)).status_code == 401
+    alarm = {"source": "elz", "source_id": "1", "title": "Brand"}
+    r = await signed_in.post("/api/alarms", json=alarm, headers={"X-Webhook-Secret": SECRET})
+    assert r.status_code == 401
+    # The Verwaltung stored the link's secret as the alarm secret: the link stays shut.
+    monkeypatch.setattr(settings, "alarm_webhook_secret", SECRET)
+    shut = await signed_in.post("/api/alarms/link", json=body, headers={"X-Webhook-Secret": SECRET})
+    assert shut.status_code == 403
 
 
 async def test_the_state_kp_rueck_lost_goes_again_and_above_what_it_holds(signed_in, db_session, rueck):
@@ -187,9 +205,9 @@ async def test_the_state_kp_rueck_lost_goes_again_and_above_what_it_holds(signed
     await rueck.tick(4)
     assert len(rueck.got) == 1  # it waits after a fault
     rueck.status = 200
-    rueck.answer |= {"have": 40}
+    rueck.holds = (40, "of another state")
     await rueck.tick(9)
-    rueck.answer.pop("have")
+    rueck.holds = None
     await rueck.tick(12)
     last = rueck.got[-1]
     assert last.version == 41 and last.state and last.state.report and last.state.report.summary == "dann"
@@ -256,3 +274,172 @@ async def test_a_card_that_is_gone_ends_the_connection_and_it_asks_again(signed_
     await rueck.tick(40)
     assert rueck.got[-1].place is not None and rueck.got[-1].state is None
     assert (await db_session.scalars(select(KpRueckLink.card_id))).all() == [None]
+
+
+async def test_the_same_version_with_another_content_goes_again_above_it(signed_in, db_session, rueck):
+    """KP Rück, or this app, came back from a backup: both count version 1, with different content."""
+    inc = await _open(signed_in, db_session)
+    await rueck.tick()
+    await _write(db_session, inc, reportMeta={"summary": "nach dem Backup"})
+    rueck.holds = (1, "of the state before the backup")
+    await rueck.tick(3)
+    rueck.holds = None
+    await rueck.tick(6)
+    assert [e.version for e in rueck.got[1:]] == [1, 2]
+    await rueck.tick(9)
+    assert len(rueck.got) == 3
+
+
+async def test_it_says_which_content_it_holds_when_kp_rueck_was_restored(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _say(signed_in, _from_rueck(inc, 5, state={"number": 7}))
+    answer = await _say(signed_in, _from_rueck(inc, 5, state={"number": 8}, digest="restored"))
+    assert (answer["have"], answer["digest"]) != (5, "restored")
+    answer = await _say(signed_in, _from_rueck(inc, 6, state={"number": 8}, digest="restored"))
+    assert (answer["have"], answer["digest"]) == (6, "restored")
+
+
+async def test_a_message_from_before_a_release_changes_nothing_after_the_reconnect(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _say(signed_in, _from_rueck(inc, state={"number": 7}))
+    for released in (True, False):
+        r = await signed_in.post(f"/api/incidents/{inc}/kp-rueck-link", json={"released": released})
+        assert r.status_code == 204, r.text
+    other = str(uuid.uuid4())
+    late = await _say(signed_in, _from_rueck(inc, 9, incident=other, state={"number": 99}))
+    assert (late["status"], late["turn"], late["released"]) == ("apart", 2, False)
+    (link,) = (await db_session.scalars(select(KpRueckLink))).all()
+    assert (str(link.card_id), link.card_number, link.in_version) == (CARD, 7, 0)
+    # Another card than the connected one is refused, in both directions.
+    assert (await _say(signed_in, _from_rueck(inc, 9, turn=2, incident=other)))["status"] == "apart"
+    rueck.answer |= {"incident": other, "turn": 2}
+    await rueck.tick()
+    await rueck.tick(3)
+    assert rueck.got[0].peer is not None and rueck.got[1].peer is None
+
+
+async def test_an_exercise_after_all_is_withdrawn_also_after_an_outage_and_comes_back(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await rueck.tick()
+    await rueck.tick(3)
+    rueck.status = 502
+
+    async def exercise(on: bool) -> None:
+        await db_session.execute(update(Incident).values(is_exercise=on))
+        await db_session.commit()
+
+    await exercise(True)
+    assert await _seen(signed_in) is None
+    await rueck.tick(6)
+    late = await _say(signed_in, _from_rueck(inc, 3, state={"number": 14}))
+    assert (late["status"], late["withdrawn"], late["turn"]) == ("apart", True, 1)
+    rueck.status = 200
+    rueck.answer = {"status": "apart", "withdrawn": True, "turn": 1}
+    await rueck.tick(30)
+    await rueck.tick(90)
+    assert [(e.withdrawn, e.turn, e.state, e.place) for e in rueck.got[2:]] == [(True, 1, None, None)]
+    await exercise(False)
+    rueck.answer = {"status": "linked", "incident": CARD, "number": 14, "turn": 2}
+    await rueck.tick(93)
+    await rueck.tick(96)
+    assert [(e.withdrawn, e.turn) for e in rueck.got[3:]] == [(False, 2), (False, 2)]
+    assert rueck.got[-1].state is not None
+
+
+async def test_a_deleted_einsatz_is_withdrawn_and_keeps_no_value_here(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session, is_exercise=True)
+    await db_session.execute(update(Incident).values(is_exercise=False))
+    await db_session.commit()
+    await rueck.tick()
+    await _say(signed_in, _from_rueck(inc, state={"number": 14}))
+    await db_session.execute(update(Incident).values(is_exercise=True))  # an Übung may be deleted
+    await db_session.commit()
+    assert (await signed_in.delete(f"/api/incidents/{inc}")).status_code == 204
+    (link,) = (await db_session.scalars(select(KpRueckLink).execution_options(populate_existing=True))).all()
+    assert (link.withdrawn, link.in_state, link.card_id) == (True, None, None)
+    rueck.answer = {"status": "apart", "withdrawn": True, "turn": 1}
+    await rueck.tick(3)
+    assert (str(rueck.got[-1].incident), rueck.got[-1].withdrawn) == (inc, True)
+    assert (await db_session.scalars(select(KpRueckLink.incident_id))).all() == []
+
+
+@pytest.mark.parametrize(
+    ("meta", "used"),
+    [
+        ({"remarks": "Schlüssel beim Abwart"}, True),
+        ({"kontaktpersonNone": True}, True),
+        ({"gerettete": {"personen": 0}}, True),
+        ({"fahrzeuge": [{"id": "tlf", "manual": True, "ausgerueckt": "2026-12-01T19:01:00+00:00"}]}, True),
+        ({"alarmiertAt": "2026-12-01T19:00:00+00:00", "gruppen": [{"id": "a", "alarmedAt": "x"}]}, False),
+        ({"remarks": " ", "kontaktpersonNone": False, "partnerContacts": []}, False),
+    ],
+)
+async def test_any_field_somebody_filled_starts_the_rapport(signed_in, db_session, rueck, meta, used):
+    inc = await _open(signed_in, db_session)
+    await _write(db_session, inc, reportMeta=meta)
+    await rueck.tick()
+    await rueck.tick(3)
+    state = rueck.got[1].state
+    assert state is not None and (state.report is not None) is used
+
+
+async def test_a_rapport_finished_after_months_still_goes(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _write(db_session, inc, reportMeta={"summary": "Fertig."})
+    await rueck.tick()
+    await rueck.tick(3)
+    long_ago = rueck.start - timedelta(days=60)
+    await _say(signed_in, _from_rueck(inc, state={"number": 14, "closed_at": long_ago.isoformat()}))
+    await db_session.execute(
+        update(Incident).values(is_archived=True, status="closed", closed_at=long_ago, last_closed_at=long_ago)
+    )
+    await db_session.commit()
+    await rueck.tick(6)
+    sent = len(rueck.got)
+    await db_session.execute(update(Incident).values(report_done_at=rueck.start))
+    await db_session.commit()
+    await rueck.tick(10)
+    assert len(rueck.got) == sent + 1
+    report = rueck.got[-1].state and rueck.got[-1].state.report
+    assert report and report.done
+    # Complete and long closed: no sign of life any more.
+    await rueck.tick(3600)
+    assert len(rueck.got) == sent + 1
+
+
+async def test_many_at_once_go_in_batches_and_a_second_worker_sends_none_twice(signed_in, db_session, rueck):
+    for n in range(live_link.BATCH + 3):
+        await _open(signed_in, db_session, title=f"Baum {n}")
+    answer, entered, go = rueck._answer, asyncio.Event(), asyncio.Event()
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        entered.set()
+        await go.wait()
+        return answer(request)
+
+    first = asyncio.create_task(kp_rueck_link.tick(rueck.factory, now=rueck.start, transport=httpx.MockTransport(slow)))
+    await entered.wait()
+    await rueck.tick()  # the second worker, meanwhile: the three that are left
+    assert len(rueck.got) == 3
+    go.set()
+    await first
+    assert len({e.incident for e in rueck.got}) == len(rueck.got) == live_link.BATCH + 3
+
+
+async def test_one_answer_that_cannot_be_kept_holds_back_no_other(signed_in, db_session, rueck, monkeypatch):
+    for n in range(3):
+        await _open(signed_in, db_session, title=f"Baum {n}")
+    settle, failed = kp_rueck_link._settle, []
+
+    async def once(db, sent, result, now):
+        if not failed:
+            failed.append(sent.incident)
+            raise RuntimeError("Muster Anna")
+        await settle(db, sent, result, now)
+
+    monkeypatch.setattr(kp_rueck_link, "_settle", once)
+    await rueck.tick()
+    linked = await db_session.scalars(select(KpRueckLink.incident_id).where(KpRueckLink.card_id.is_not(None)))
+    assert len(linked.all()) == 2
+    await rueck.tick(live_link.CLAIM.total_seconds())
+    assert {e.incident for e in rueck.got[3:]} >= set(failed)

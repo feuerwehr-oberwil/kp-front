@@ -4,17 +4,30 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app import live_link
-from app.live_link import Envelope, Person, Report, State
+from app.live_link import Answer, Decision, Envelope, Person, Report, State
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=UTC)
 
 
-def test_only_a_newer_version_is_news():
-    assert live_link.news(3, 2)
-    assert not live_link.news(2, 2)
-    assert not live_link.news(1, 2)
+def _envelope(version: int, digest: str = "a") -> Envelope:
+    return Envelope(sender="kp-front", incident=uuid4(), version=version, digest=digest, state=State())
+
+
+def test_a_state_is_new_a_sign_of_life_or_old():
+    assert live_link.news(_envelope(3), 2, "x") == "new"
+    assert live_link.news(_envelope(2), 2, "a") == "same"
+    assert live_link.news(_envelope(1), 2, "a") == "old"
+
+
+def test_the_same_version_with_another_content_is_not_taken_and_not_confirmed():
+    restored = _envelope(5, "mine")
+    assert live_link.news(restored, 5, "theirs") == "old"
+    assert not live_link.held(restored, Answer(status="linked", have=5, digest="theirs"))
+    assert not live_link.held(restored, Answer(status="linked", have=4, digest="mine"))
+    assert live_link.held(restored, Answer(status="linked", have=5, digest="mine"))
 
 
 def test_a_sender_restored_from_a_backup_counts_on_above_the_receiver():
@@ -23,10 +36,23 @@ def test_a_sender_restored_from_a_backup_counts_on_above_the_receiver():
 
 
 def test_the_later_decision_about_the_connection_wins_and_a_tie_keeps_them_apart():
-    assert live_link.newer_turn(2, False, 1, True)
-    assert not live_link.newer_turn(1, False, 2, True)
-    assert live_link.newer_turn(1, True, 1, False)
-    assert not live_link.newer_turn(1, False, 1, True)
+    released, back = Decision(1, released=True), Decision(2)
+    assert live_link.later(released, back) == live_link.later(back, released) == back
+    deleted = Decision(1, withdrawn=True)
+    assert live_link.later(released, deleted) == live_link.later(deleted, released) == Decision(1, True, True)
+
+
+def test_the_links_secret_is_its_own():
+    key, alarm = "k" * 32, "a" * 32
+    assert live_link.key_problem(key, alarm) is None
+    assert live_link.key_problem("", alarm) is None and live_link.key_problem("false", alarm) is None
+    assert live_link.key_problem(alarm, alarm) and live_link.key_problem("true", alarm)
+
+
+def test_an_error_about_an_envelope_shows_no_text_of_it():
+    with pytest.raises(ValidationError) as error:
+        State.model_validate({"report": {"summary": ["Keller, Muster Anna"]}})
+    assert "Muster" not in str(error.value)
 
 
 def test_silence_counts_later_for_a_closed_einsatz():

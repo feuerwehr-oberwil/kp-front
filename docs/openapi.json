@@ -5631,7 +5631,7 @@
           "alarms"
         ],
         "summary": "Follow Kp Rueck",
-        "description": "The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a\nlate envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the\nlink, so KP Rück asks again much later.",
+        "description": "The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a\nlate envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the\nlink, so KP Rück asks again much later. Its secret is the link's own, in the header only.",
         "operationId": "follow_kp_rueck_api_alarms_link_post",
         "parameters": [
           {
@@ -18644,8 +18644,7 @@
               "unknown",
               "waiting",
               "paused",
-              "apart",
-              "exercise"
+              "apart"
             ],
             "title": "Status"
           },
@@ -18677,15 +18676,25 @@
             "title": "Have",
             "default": 0
           },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
+          "digest": {
+            "type": "string",
+            "title": "Digest",
+            "default": ""
           },
           "turn": {
             "type": "integer",
             "title": "Turn",
             "default": 0
+          },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn",
+            "default": false
           }
         },
         "type": "object",
@@ -21336,27 +21345,33 @@
             ],
             "title": "Peer"
           },
-          "exercise": {
-            "type": "boolean",
-            "title": "Exercise",
-            "default": false
-          },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
-          },
           "turn": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Turn",
             "default": 0
           },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn",
+            "default": false
+          },
           "version": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Version",
             "default": 0
+          },
+          "digest": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Digest",
+            "default": ""
           },
           "state": {
             "anyOf": [

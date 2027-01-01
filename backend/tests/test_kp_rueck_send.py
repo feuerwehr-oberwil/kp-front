@@ -253,3 +253,14 @@ async def test_a_change_after_the_query_still_stops_it(signed_in, db_session, ru
     monkeypatch.setattr(kp_rueck_send, "_next", then_change)
     await rueck.tick()
     assert rueck.got == []
+
+
+async def test_the_demo_sends_nothing(signed_in, rueck, monkeypatch):
+    await _open(signed_in)
+
+    async def demo(_db) -> bool:
+        return True
+
+    monkeypatch.setattr(kp_rueck_send, "is_demo_deployment", demo)
+    await rueck.tick(after=60)
+    assert rueck.got == []

@@ -1344,5 +1344,6 @@ async def delete_incident(
     # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
     if inc.is_exercise:
         await _release_attached_alarms(db, inc)
+    await kp_rueck_link.gone(db, inc.id)
     await db.delete(inc)
     await db.flush()

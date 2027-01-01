@@ -52,6 +52,9 @@ ALARM_INTAKE = SecretGate(
     invalid_detail="Ungültiges Webhook-Secret",
 )
 
+#: The live link's own gate: the alarm secret makes alarms and never changes an Einsatz.
+LINK_GATE = SecretGate(disabled_detail="Verbindung zu KP Rück deaktiviert", invalid_detail="Ungültiges Secret")
+
 
 def _check_secret(request: Request, header_token: str | None) -> None:
     """⚠️ Preceded by ``await load_credentials(db)`` at every call site — the secret is now
@@ -186,17 +189,16 @@ async def intake(
 @router.post("/link", response_model=live_link.Answer)
 async def follow_kp_rueck(
     envelope: live_link.Envelope,
-    request: Request,
     x_webhook_secret: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> live_link.Answer:
     """The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
     late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
-    link, so KP Rück asks again much later."""
-    await load_credentials(db)
-    _check_secret(request, x_webhook_secret)
+    link, so KP Rück asks again much later. Its secret is the link's own, in the header only."""
     if envelope.sender != live_link.RUECK or not kp_rueck_link.enabled() or await is_demo_deployment(db):
         raise HTTPException(status_code=404, detail="Nicht verbunden")
+    await load_credentials(db)
+    LINK_GATE.check(kp_rueck_link.key(), x_webhook_secret)
     return await kp_rueck_link.receive(db, envelope)
 
 

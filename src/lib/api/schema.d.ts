@@ -1733,7 +1733,7 @@ export interface paths {
          * Follow Kp Rueck
          * @description The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
          *     late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
-         *     link, so KP Rück asks again much later.
+         *     link, so KP Rück asks again much later. Its secret is the link's own, in the header only.
          */
         post: operations["follow_kp_rueck_api_alarms_link_post"];
         delete?: never;
@@ -5503,7 +5503,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "linked" | "unknown" | "waiting" | "paused" | "apart" | "exercise";
+            status: "linked" | "unknown" | "waiting" | "paused" | "apart";
             /** Incident */
             incident?: string | null;
             /** Number */
@@ -5514,15 +5514,25 @@ export interface components {
              */
             have?: number;
             /**
-             * Released
-             * @default false
+             * Digest
+             * @default
              */
-            released?: boolean;
+            digest?: string;
             /**
              * Turn
              * @default 0
              */
             turn?: number;
+            /**
+             * Released
+             * @default false
+             */
+            released?: boolean;
+            /**
+             * Withdrawn
+             * @default false
+             */
+            withdrawn?: boolean;
         };
         /** Assignment */
         Assignment: {
@@ -6528,25 +6538,30 @@ export interface components {
             /** Peer */
             peer?: string | null;
             /**
-             * Exercise
-             * @default false
+             * Turn
+             * @default 0
              */
-            exercise?: boolean;
+            turn?: number;
             /**
              * Released
              * @default false
              */
             released?: boolean;
             /**
-             * Turn
-             * @default 0
+             * Withdrawn
+             * @default false
              */
-            turn?: number;
+            withdrawn?: boolean;
             /**
              * Version
              * @default 0
              */
             version?: number;
+            /**
+             * Digest
+             * @default
+             */
+            digest?: string;
             state?: components["schemas"]["State"] | null;
             place?: components["schemas"]["Place"] | null;
             /** Alarms */
