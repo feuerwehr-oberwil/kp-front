@@ -336,7 +336,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     if (speed === FILM && prefersReducedMotion()) { playFilm(); return }
     // a film paused in a break at the very end stands on the last instant too, and goes on
     const filmGoesOn = filmHere && filmFrac < 1
-    if (!playing && bundle && tMs >= bundle.endMs && !filmGoesOn) setTMs(bundle.startMs)
+    if (!playing && bundle && tMs >= bundle.endMs && !filmGoesOn) seek(bundle.startMs)
     setPlaying(!playing)
   }
 

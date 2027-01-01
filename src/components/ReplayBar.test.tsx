@@ -345,6 +345,16 @@ describe('ReplayBar', () => {
       expect(onState.mock.calls).toEqual([[null, startMs + 615 * MIN]])
     })
 
+    it('Play at the end starts over without the end picture that was still on its way', async () => {
+      vi.useFakeTimers()
+      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
+      const onState = await open(true)
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
+      for (let i = 0; i < 8; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
+      expect(onState.mock.calls[0]).toEqual([null, startMs])
+      expect(onState.mock.calls.map(([, at]) => at)).not.toContain(endMs)
+    })
+
     it('shows the last picture at once on a device with reduced movement', async () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       const onState = await open(false)
