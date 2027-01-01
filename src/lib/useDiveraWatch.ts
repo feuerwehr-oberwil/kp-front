@@ -37,7 +37,7 @@ export function useDiveraWatch(enabled: boolean): { alarms: DiveraAlarm[]; refre
   // update that returns `prev` – React can still render once before it bails out.
   const refresh = useCallback(async () => {
     try {
-      const pool = await getDiveraPool()
+      const pool = await getDiveraPool({ closed: true })
       if (!mounted.current) return
       const text = JSON.stringify(pool)
       if (text !== shown.current) { shown.current = text; setAlarms(pool) }

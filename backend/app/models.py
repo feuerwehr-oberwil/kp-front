@@ -380,6 +380,12 @@ class DiveraEmergency(Base):
     responses_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     responses_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    @property
+    def closed(self) -> bool:
+        """It was closed at Divera before this app heard of it, and nothing newer says it is open
+        again (divera · upsert_emergency keeps the mark). Listed, never announced."""
+        return bool((self.raw_payload_json or {}).get("closed"))
+
 
 class Personnel(Base):
     """Brigade crew member (Mannschaft), synced from Divera — the predefined people who

@@ -333,6 +333,7 @@ class _Divera:
                 answers=_answers(summarise([em.responses_json or {}]), ucr_of),
             )
             for em in rows.all()
+            if not em.closed
         ]
 
     def categories(self) -> Categories | None:

@@ -53,4 +53,11 @@ describe('useDiveraWatch', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     expect(result.current.alarms).toEqual([alarm])
   })
+
+  it('asks for the closed alarms too – the server leaves them out for a client that does not know them', async () => {
+    getDiveraPool.mockResolvedValue([])
+    renderHook(() => useDiveraWatch(true))
+    await act(async () => {})
+    expect(getDiveraPool).toHaveBeenCalledWith({ closed: true })
+  })
 })

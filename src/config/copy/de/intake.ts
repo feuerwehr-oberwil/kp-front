@@ -61,6 +61,8 @@ export const intakeCopy = {
     addressUnknown: 'Adresse unbekannt',
     alarmOpen: 'Öffnen',
     alarmOpening: 'Öffne …',
+    // an alarm that was over before the board heard of it, in front of its address in the list
+    alarmClosed: 'Bereits geschlossen',
     manualIncident: 'Manueller Einsatz',
     // --- attach: split/Nachalarm dispatch joins an existing incident instead of a duplicate ---
     attach: 'Zu bestehendem Einsatz hinzufügen',

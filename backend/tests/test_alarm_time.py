@@ -27,9 +27,9 @@ from app.models import DeploymentConfig, DiveraEmergency, Incident
 
 PIN = "135790"
 
-# A fabricated alarm: 2026-03-01 14:00:00 UTC. No real address, name or Divera id anywhere in
+# A fabricated alarm of two hours ago. No real address, name or Divera id anywhere in
 # this file — these are product tests, not a replay of anyone's Einsätze.
-ALARM_AT = datetime(2026, 3, 1, 14, 0, 0, tzinfo=UTC)
+ALARM_AT = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=2)
 TS_CREATE = int(ALARM_AT.timestamp())
 
 WEBHOOK_PAYLOAD = {
@@ -107,7 +107,7 @@ async def test_pool_take_uses_the_alarm_time(client, db_session, editor, webhook
     r = await client.post(f"/api/divera/pool/{WEBHOOK_PAYLOAD['id']}/take", json={})
     assert r.status_code == 200, r.text  # 200, not 201: the poller auto-opens the alarm on
     # arrival (2026-08-02), so `take` corrects that incident instead of creating a second one.
-    assert r.json()["started_at"].startswith("2026-03-01T14:00:00")
+    assert r.json()["started_at"].startswith(f"{ALARM_AT:%Y-%m-%dT%H:%M:%S}")
 
     inc = await _one_incident(db_session)
     assert _aware(inc.started_at) == ALARM_AT
@@ -228,7 +228,7 @@ async def test_export_publishes_a_known_alarm_time_as_alarmiert_at(client, db_se
     await db_session.commit()
 
     rec = (await _export(client))[0]
-    assert rec["alarmiertAt"].startswith("2026-03-01T14:00:00")
+    assert rec["alarmiertAt"].startswith(f"{ALARM_AT:%Y-%m-%dT%H:%M:%S}")
     assert rec["started_at_source"] == "alarm"
     assert rec["created_at"] is not None
 
@@ -252,7 +252,7 @@ async def test_export_leaves_alarmiert_at_null_when_no_alarm_time_is_known(clien
     assert rec["alarmiertAt"] is None
     assert rec["started_at_source"] is None
     # The raw value is still there — nothing is hidden, it is only refused the alarm-time name.
-    assert rec["started_at"].startswith("2026-03-01T14:00:00")
+    assert rec["started_at"].startswith(f"{ALARM_AT:%Y-%m-%dT%H:%M:%S}")
 
 
 async def test_export_prefers_an_explicit_report_meta_override(client, db_session, stats_secret):

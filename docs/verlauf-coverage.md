@@ -182,6 +182,8 @@ the same rows:
   Alarm-Aktualisierung rückgängig gemacht». The fields a take writes are a `meta.change` with
   source `alarm_update` – which is how a take is told apart from a hand edit (source
   `einsatzdaten`, which since this change also covers the Alarmmeldung `text`).
+- **«Kartenpunkt aus dem Alarm gesetzt»** (`alarm_update.fill_position`): the server filled in a
+  position that the alarm got late. Icon `pin`, same `meta.change` source; no decision, no row to hide.
 
 ## The Tafel's «Aufträge / Pendenzen» page (05.11.2026) writes Verlauf rows, never page values
 

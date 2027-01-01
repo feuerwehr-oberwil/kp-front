@@ -43,6 +43,8 @@ import time
 import unicodedata
 from typing import Any, Literal, NamedTuple
 
+from .schemas import divera_id
+
 logger = logging.getLogger(__name__)
 
 Kind = Literal["coming", "not_coming", "other"]
@@ -199,12 +201,9 @@ def parse_responses_by_alarm(data: dict) -> dict[int, dict[str, str]]:
     for item in items:
         if not isinstance(item, dict):
             continue
-        try:
-            alarm_id = int(item.get("id", 0))
-        except (TypeError, ValueError, OverflowError):
-            continue
+        alarm_id = divera_id(item.get("id"))
         answers = parse_alarm_answers(item)
-        if alarm_id > 0 and answers:
+        if alarm_id and answers:
             out[alarm_id] = answers
     return out
 

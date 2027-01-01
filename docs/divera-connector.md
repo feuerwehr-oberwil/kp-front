@@ -203,6 +203,23 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   Einsatz is far more often a Nachalarm or a reworded group SMS than a second Einsatz, and
   opening it would split the operational picture in two. The incoming-alarm banner then offers
   both «öffnen» and «zuordnen» – zuordnen is the one that keeps the GPS milestones together.
+- **⚠️ And except when the alarm is older than 24 hours** (`divera.AUTO_OPEN_MAX_AGE`). It waits in the
+  pool with its own alarm time, and only an editor opens it – not the webhook, the poll or an
+  Einsatz-Link.
+- **An alarm that was closed at Divera before KP Front heard of it is only listed.** It stands in the
+  «Einsätze» list as «Bereits geschlossen» until 24 hours after its alarm time: no Einsatz, no push, no
+  row in the Meldeleiste, nothing on the wall monitor. An editor can still open it. The poll and the
+  webhook decide this alike, the webhook from the field `closed`; a payload without it is an open
+  alarm. Closing an alarm that KP Front knows changes nothing here. An older one is remembered with its
+  version but not shown, so a webhook that arrives late opens nothing.
+- **If it opens again at Divera, it is a new alarm** with the rules above and one push – as soon as a
+  version with a newer `ts_update` says so. Under the same `ts_update` it stays «Bereits geschlossen»:
+  the alarm's first webhook, arriving late, looks exactly the same.
+- **A poll brings every alarm the webhook missed.** It takes up to 50 alarms it does not know yet
+  (`DIVERA_POLL_MAX_ALARMS`), the rest with the next polls; known ones do not count. Of several missed
+  alarms the **oldest one of the last 4 hours opens** and the others wait, as they would have on time,
+  the newest taken in first. When none of these is there, each older one opens: an Einsatz of more than
+  4 hours ago holds no other alarm.
 - **Push goes out** to every subscribed editor browser, so a killed app still says «Neuer Einsatz»
   (needs the VAPID pair – [`SETUP.md`](SETUP.md)). ⚠️ The notification says those two words and no
   text of the alarm (owner, 21.12.2026). A lock screen shows a notification to whoever holds the
@@ -249,6 +266,9 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   and a later manual pick takes precedence. Saving another field
   leaves the latest Alarmmeldung on the server unless the operator changed its text.
   The arrival and the decision are Verlauf rows, so they print in the Rapport.
+  **A position that comes late is filled in without asking** (`alarm_update.fill_position`): the
+  Einsatz has no point, or only the one this app guessed from the same address. It never moves a
+  point or an address a person set, nor a guess confirmed with «Einsatzdaten geprüft».
   A later update replaces a pending one; one that says nothing new makes no row. An alarm only
   *attached* to an Einsatz keeps the pool behaviour. The generic intake and FireHub have no such
   path: they drop a repeated delivery and carry no update stamp.

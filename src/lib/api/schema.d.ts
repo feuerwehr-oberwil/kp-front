@@ -1493,7 +1493,7 @@ export interface paths {
          *     duplicate or not. The webhook is the primary intake and the 120 s poll is the fallback, so
          *     the health of the link is «Divera reached us», not «our key still works» — a station running
          *     on the webhook alone would otherwise read as a dead connector on the System card. The
-         *     recording sits AFTER the upsert on purpose: that call takes the per-alarm lock
+         *     recording sits AFTER `take_in` on purpose: that call takes the per-alarm lock
          *     (`alarms.lock_alarm_identity`), so two simultaneous deliveries of the same alarm reach the
          *     status row one after the other rather than both trying to create it.
          */
@@ -1543,7 +1543,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pool */
+        /**
+         * Pool
+         * @description The untaken alarms, the latest dispatch first.
+         *
+         *     `closed=true` adds those that were over before this app heard of them, for a day from their
+         *     alarm time. Only on request: a client that does not know the mark would announce them as new.
+         */
         get: operations["pool_api_divera_pool_get"];
         put?: never;
         post?: never;
@@ -6152,11 +6158,18 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Ts Create */
+            ts_create?: number | null;
             /**
              * Received At
              * Format: date-time
              */
             received_at: string;
+            /**
+             * Closed
+             * @default false
+             */
+            closed?: boolean;
             /** Is Taken */
             is_taken: boolean;
             /** Taken Incident Id */
@@ -6209,6 +6222,11 @@ export interface components {
             ts_create?: number | null;
             /** Ts Update */
             ts_update?: number | null;
+            /**
+             * Closed
+             * @default false
+             */
+            closed?: boolean;
         };
         /** DoctrineConfig */
         DoctrineConfig: {
@@ -13403,7 +13421,9 @@ export interface operations {
     };
     pool_api_divera_pool_get: {
         parameters: {
-            query?: never;
+            query?: {
+                closed?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: {

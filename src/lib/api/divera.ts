@@ -7,7 +7,10 @@ import type { IncidentFull } from './incidents'
 import type { Out } from './wire'
 
 export type DiveraAlarm = Out<'DiveraEmergencyOut'>
-export const getDiveraPool = () => apiGet<DiveraAlarm[]>('/api/divera/pool')
+/** The untaken alarms. `closed`: also those that were closed before the board heard of them – the
+ *  server leaves them out unless asked, because a client has to know not to announce them. */
+export const getDiveraPool = ({ closed = false } = {}) =>
+  apiGet<DiveraAlarm[]>(`/api/divera/pool${closed ? '?closed=true' : ''}`)
 export const refreshDiveraPool = () => apiPost<{ new: number }>('/api/divera/pool/refresh')
 /** Open a pooled alarm as-is. Corrections are made afterwards, in the incident view — the
  *  endpoint still accepts them as a body for other clients, this one has nothing to send.

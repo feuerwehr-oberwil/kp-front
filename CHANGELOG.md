@@ -93,6 +93,16 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Fixed
 
+- **An alarm whose direct message failed always reaches the board.** With 50 or more newer alarms open at Divera it
+  never appeared, and nothing showed it. A correction to such an alarm now arrives too.
+- **Of several missed alarms, the oldest one opens its Einsatz.** The others wait in the list, as they would have on
+  time, and the Meldeleiste names the latest of them.
+- **An alarm older than 24 hours no longer opens an Einsatz by itself.** It waits in the list with its own alarm time.
+- **An alarm that was closed before KP Front heard of it stands in the list for a day**, as «Bereits geschlossen». It
+  opens no Einsatz and rings no phone. If Divera opens it again, it counts as a new alarm.
+- **A position that the alarm gets late now reaches a running Einsatz.** It fills an empty map point or replaces the one
+  the app guessed from the address, never one a person set or confirmed. The Verlauf says so. For a corrected address
+  that still waits for your decision, the map point comes with «Übernehmen».
 - **A second tap on «Kontakt» on the Trupps link no longer confirms the next Trupp.** The page stays on the Trupp
   that answered. Another Trupp comes forward only at the moment it becomes überfällig.
 

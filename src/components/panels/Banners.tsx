@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shownAlarms } from '../../lib/diveraDismiss'
+import { alarmedAt, shownAlarms } from '../../lib/diveraDismiss'
 import { useMeldung, useMeldungKindPending } from '../../lib/useMeldung'
 import { appConfig } from '../../config/appConfig'
 import { shortAddress } from '../../lib/deploymentConfig'
@@ -54,7 +54,7 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
 }) {
   const ix = appConfig.copy.intake
   const live = shownAlarms(alarms, dismissed)
-  // pool is newest-first; ONE alarm is published — dismissing it (per device) surfaces the
+  // latest dispatch first (shownAlarms); ONE alarm is published — dismissing it (per device) surfaces the
   // next, and the landing launch list always carries the whole pool
   const top = live[0]
   const busy = top != null && taking === top.divera_id
@@ -72,7 +72,7 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
     tone: 'alarm',
     icon: 'bell',
     title: `${ix.newDiveraAlarm} — ${top.title}`,
-    sub: `${shortAddress(top.address) ?? ix.addressUnknown} · ${timeOfDay(fmtWhen(top.received_at, { todayShort: true }))}`,
+    sub: `${shortAddress(top.address) ?? ix.addressUnknown} · ${timeOfDay(fmtWhen(alarmedAt(top), { todayShort: true }))}`,
     actions: actionsFor(top),
     dismiss: { label: ix.hide, onClick: () => onDismiss(top) },
   })

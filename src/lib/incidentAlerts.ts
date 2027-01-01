@@ -30,7 +30,7 @@ const HANDOVER_SOURCE = 'kp-rueck'
  * kp-front-X1, 12.12.2026). For a hand-over it is our receipt (`created_at`); the Rapport keeps
  * the alarm time.
  */
-const newsAt = (i: IncidentMeta): number => ts(i.source === HANDOVER_SOURCE ? i.created_at : i.started_at)
+export const newsAt = (i: IncidentMeta): number => ts(i.source === HANDOVER_SOURCE ? i.created_at : i.started_at)
 
 /**
  * Cold-start incident selection. The remembered incident normally wins, but a NEWER

@@ -34,6 +34,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     addressUnknown: 'Indirizzo sconosciuto',
     alarmOpen: 'Apri',
     alarmOpening: 'Apertura …',
+    alarmClosed: 'Già chiuso',
     manualIncident: 'Intervento manuale',
     attach: 'Aggiungi a un intervento esistente',
     attachShort: 'A intervento',

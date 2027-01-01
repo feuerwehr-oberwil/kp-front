@@ -2,7 +2,8 @@
 
 The Leitstelle may send a second SMS for the same incident; upstream merges it into the same
 Divera alarm, which then arrives again with a later ``ts_update`` and a changed title, text or
-address. Nothing here overwrites the Einsatz on its own (owner, 15.11.2026): the update is kept
+address. Nothing here overwrites the Einsatz on its own (a late position only fills in what no
+person set, `fill_position`): the update is kept
 as ONE pending record on the incident (``Incident.alarm_update_json``), every device shows it as
 a Meldeleiste row, and the crew decides – take it, edit it, or hide it (and show it again).
 
@@ -265,6 +266,47 @@ async def record(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload)
     )
 
 
+def stamp(inc: Incident | None) -> int:
+    """The `ts_update` of the newest version of its alarm that this Einsatz was offered; 0 for none."""
+    rec = inc.alarm_update_json if inc is not None else None
+    return (rec.get("ts_update") or 0) if isinstance(rec, dict) else 0
+
+
+async def fill_position(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload) -> None:
+    """A position that reaches an open Einsatz after its alarm did: filled in without asking, with its
+    own Verlauf row, when the Einsatz has no point or only this app's guess from the address (models ·
+    Incident.address_pin). Called with the Einsatz locked, on every delivery that is not older than
+    one seen before: it does nothing twice.
+
+    ⚠️ Never over a person: not when they set or removed the point or wrote the address
+    (`hand_edited`), and not over a guess they confirmed with «Einsatzdaten geprüft». Only for the
+    address the Einsatz holds. The point of an address that waits for the crew goes into that
+    offer, and onto the Karte with «Übernehmen» (`accept`)."""
+    coord = _coord(payload.lat, payload.lng)
+    guess = inc.address_pin == "guess"
+    if coord is None:
+        return
+    if _norm(payload.address) != _norm(inc.address):
+        rec = inc.alarm_update_json
+        if isinstance(rec, dict) and rec.get("state") in ("pending", "hidden"):
+            alarm = rec["alarm"]
+            if _norm(alarm.get("address")) == _norm(payload.address) and not _coord(alarm.get("lat"), alarm.get("lng")):
+                inc.alarm_update_json = {**rec, "alarm": {**alarm, "lat": coord[0], "lng": coord[1]}}
+        return
+    if inc.lat is not None and inc.lng is not None and not guess:
+        return
+    if guess and (inc.map_workspace_json or {}).get("intakeReviewedAt"):
+        return
+    if "address" in await hand_edited(db, inc.id):
+        return
+    changed = {"lat": {"from": _float(inc.lat), "to": coord[0]}, "lng": {"from": _float(inc.lng), "to": coord[1]}}
+    inc.lat, inc.lng = coord
+    inc.address_pin = None
+    await audit.append_event(db, incident_id=inc.id, op_type="meta.change", source=SOURCE, payload={"fields": changed})
+    # not the bell: that row counts as the crew's work on the Einsatz (frontend · hasCrewRows)
+    await _verlauf(db, inc, "Kartenpunkt aus dem Alarm gesetzt", icon="pin")
+
+
 def handover_pending(inc: Incident) -> bool:
     """A hand-over's address waits on the Einsatz (`record_handover`), open or folded."""
     rec = inc.alarm_update_json
@@ -469,9 +511,9 @@ def _float(v: Any) -> float | None:
     return None if v is None else float(v)
 
 
-async def _verlauf(db: AsyncSession, inc: Incident, text: str) -> None:
+async def _verlauf(db: AsyncSession, inc: Incident, text: str, icon: str = "bell") -> None:
     """One Verlauf row about the Einsatz's alarm update. They share a subject, so the Rapport's
     repeat fold never prints «übernommen» → «rückgängig» → «übernommen» as «übernommen 2×»."""
     from .api.journal import append_system_row  # lazy – the api package imports the services
 
-    await append_system_row(db, inc.id, icon="bell", text=text, subject=SOURCE)
+    await append_system_row(db, inc.id, icon=icon, text=text, subject=SOURCE)

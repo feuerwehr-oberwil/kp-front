@@ -858,14 +858,44 @@ class AlarmPayload(BaseModel):
 
 
 # --- Divera ------------------------------------------------------------------------
+#: The pool's `divera_id` is a 32-bit Integer column.
+MAX_DIVERA_ID = 2**31 - 1
+
+
+def divera_id(raw: Any) -> int | None:
+    """The alarm id Divera sent, a whole number or its digits; None for anything else. Never rounded:
+    71.5 as 71 would take the place of the real alarm 71. Every way in reads the id here."""
+    if (isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 10) or (
+        isinstance(raw, float) and raw.is_integer()
+    ):
+        raw = int(raw)
+    return raw if type(raw) is int and 0 <= raw <= MAX_DIVERA_ID else None
+
+
 class DiveraWebhookPayload(AlarmPayload):
-    id: int
+    id: int = Field(ge=0, le=MAX_DIVERA_ID)
     number: str | None = None
     title: str = ""
     text: str | None = None
     address: str | None = None
     ts_create: int | None = None
     ts_update: int | None = None
+    #: the alarm is over (divera · take_in)
+    closed: bool = False
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _whole_id(cls, v: Any) -> int:
+        alarm_id = divera_id(v)
+        if alarm_id is None:
+            raise ValueError("no id an alarm can have")
+        return alarm_id
+
+    @field_validator("closed", mode="before")
+    @classmethod
+    def _closed_only_when_it_says_so(cls, v: Any) -> bool:
+        """Anything but a clear yes is an open alarm: a strange value must never silence one."""
+        return str(v).strip().lower() in {"true", "1"}
 
     @field_validator("lat", "lng")
     @classmethod
@@ -894,7 +924,11 @@ class DiveraEmergencyOut(BaseModel):
     address: str | None = None
     lat: float | None = None
     lng: float | None = None
+    #: the alarm's own time (unix seconds); `received_at` is when this app heard of it
+    ts_create: int | None = None
     received_at: datetime
+    #: it was over before this app heard of it: listed, never announced (models · DiveraEmergency.closed)
+    closed: bool = False
     is_taken: bool
     taken_incident_id: uuid.UUID | None = None
 
