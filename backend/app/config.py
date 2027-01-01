@@ -300,6 +300,7 @@ class Settings(BaseSettings):
     divera_personnel_access_key: str = ""
     divera_api_url: str = "https://app.divera247.com/api/v2"
     divera_poll_interval_seconds: int = 120
+    # Alarms one poll takes in that the pool does not hold yet; the rest come with the next polls.
     divera_poll_max_alarms: int = 50
     divera_webhook_secret: str = ""
 

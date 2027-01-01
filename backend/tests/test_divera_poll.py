@@ -16,7 +16,7 @@ from app import divera_responses, push
 from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
-from app.schemas import ALARM_TEXT_MAX
+from app.schemas import ALARM_TEXT_MAX, DiveraWebhookPayload
 
 NOW = int(datetime.now(UTC).timestamp())
 
@@ -213,3 +213,40 @@ def test_a_polled_alarm_with_a_position_that_is_not_wgs84_is_kept():
     item = {"id": 77, "title": "Brand", "address": "Bachweg 17", "lat": 1267000.0, "lng": 2608000.0}
     [alarm] = divera_mod.parse_alarms_response({"success": True, "data": {"items": {"77": item}}})
     assert (alarm.id, alarm.lat, alarm.lng) == (77, None, None)
+
+
+async def test_known_alarms_use_no_place_of_the_cap(session_factory, divera_answers, monkeypatch):
+    """A storm: more open alarms than the cap. After the first poll the two newest are known and
+    must not hold both places – the oldest one, which no webhook brought, comes with the next poll."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 2)
+    divera_answers(*({"id": i, "title": "Wasser", "ts_create": NOW - i} for i in (1, 2, 3)))
+
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 2  # the cap holds
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 1
+
+    async with session_factory() as db:
+        ids = (await db.execute(select(DiveraEmergency.divera_id).order_by(DiveraEmergency.divera_id))).scalars().all()
+    assert ids == [1, 2, 3]
+
+
+async def test_a_correction_behind_the_cap_is_read(session_factory, divera_answers, monkeypatch):
+    """A known alarm behind more newer ones than the cap: its newer version still reaches the pool."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 1)
+    async with session_factory() as db:
+        for i in (1, 2):
+            old = DiveraWebhookPayload(
+                id=i, title="Wasser", address="Hauptstrasse 1", ts_create=NOW - i, ts_update=NOW - i
+            )
+            await divera_mod.upsert_emergency(db, old)
+            await db.commit()
+    divera_answers(
+        {"id": 1, "title": "Wasser", "address": "Hauptstrasse 1", "ts_create": NOW - 1, "ts_update": NOW - 1},
+        {"id": 2, "title": "Wasser", "address": "Hauptstrasse 4", "ts_create": NOW - 2, "ts_update": NOW + 9},
+    )
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 0
+    async with session_factory() as db:
+        address = await db.scalar(select(DiveraEmergency.address).where(DiveraEmergency.divera_id == 2))
+    assert address == "Hauptstrasse 4"

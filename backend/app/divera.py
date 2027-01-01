@@ -333,7 +333,7 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
 
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
     if not _brings_news(existing, payload):
-        return None  # nearly every alarm of nearly every poll: no lock on a running Einsatz
+        return None  # a repeated delivery: no lock on a running Einsatz
     await _lock_with_einsatz(db, existing)
     # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
     # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
@@ -638,9 +638,18 @@ async def _poll_once(db: AsyncSession) -> int:
     used = {sid for answers in responses.values() for sid in answers.values()}
     catalogue = await ensure_catalogue(used) if used else cached_catalogue()
     await active_vocabulary()  # warm: opening an Einsatz reads it on a second connection
+    # The cap counts only alarms the pool does not hold yet: after an outage one poll does not take a
+    # whole storm at once, the newest come first and the rest with the next polls. A known alarm uses
+    # no place, else a storm of known ones keeps a missed one out for good. Every known one with news
+    # is read, so a correction arrives whatever its age, but after the new ones: no alarm waits for a
+    # correction. One query finds the news, not a transaction per known alarm.
+    alarms = parse_alarms_response(data)
+    pooled = await _pooled(db, [a.id for a in alarms])
+    unknown = [a for a in alarms if a.id not in pooled][: settings.divera_poll_max_alarms]
+    corrected = [a for a in alarms if a.id in pooled and _brings_news(pooled[a.id], a)]
     new = 0
     failed: Exception | None = None
-    for alarm in parse_alarms_response(data)[: settings.divera_poll_max_alarms]:
+    for alarm in [*unknown, *corrected]:
         try:
             new += await _take_in(db, alarm)
             await db.commit()
@@ -655,6 +664,12 @@ async def _poll_once(db: AsyncSession) -> int:
     if failed is not None:
         raise failed
     return new
+
+
+async def _pooled(db: AsyncSession, divera_ids: list[int]) -> dict[int, DiveraEmergency]:
+    """The pool rows of these Divera alarms by Divera id, as they stand before the poll takes any in."""
+    rows = await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id.in_(divera_ids)))
+    return {em.divera_id: em for em in rows.scalars()}
 
 
 async def _take_in(db: AsyncSession, alarm: DiveraWebhookPayload) -> bool:
