@@ -688,11 +688,11 @@ export function attendanceMergeGapMin(): number {
  * The station's «Formulare & Links» for the Rapport, gated at the boundary: a row without a
  * title, without an id or without an openable http(s) URL is not a link anybody could use, so
  * it is dropped here rather than rendered as a dead row on the Rapport (see lib/reportLinks).
- * An empty result means the section does not appear at all.
+ * An empty result means the section – or the link on the Material page – does not appear at all.
  */
-export function reportLinks(): ReportLink[] {
+export function reportLinks(place: NonNullable<ReportLink['place']> = 'rapport'): ReportLink[] {
   return (resolved.report?.links ?? []).filter((l) =>
-    !!l && !!l.id?.trim() && !!l.title?.trim() && isOpenableUrl(l.url ?? ''))
+    !!l && (l.place ?? 'rapport') === place && !!l.id?.trim() && !!l.title?.trim() && isOpenableUrl(l.url ?? ''))
 }
 
 /** The Objektbesuche module as this device knows it: on/off and who may capture. The catalogue's

@@ -1,0 +1,5 @@
+/* top right beside the rail; on a phone at the edge, in the strip the sheet leaves free there */
+.faces { position: absolute; z-index: 8; right: calc(var(--rail-w) + 28px); background: var(--surface); border-radius: var(--r-bar); box-shadow: var(--e4); padding: 4px; }
+.faces > :global(.useg) { background: none; padding: 0; }
+.faces :global(.useg-btn) { min-height: var(--tap); min-width: 56px; }
+@media (--phone) { .faces { right: max(8px, env(safe-area-inset-right)); } }

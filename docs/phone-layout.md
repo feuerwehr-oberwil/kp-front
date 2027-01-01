@@ -78,8 +78,14 @@ unchanged.
   17.11.2026): the armed tool's name is the dock's first tile, not a pill of its own, and the dock
   HUGS its tiles, centred, 4px apart. Where it leaves room – [Unfall · Mehrere · Abbrechen], Mehrfach's
   [Mehrfach · Info · Abbrechen] at 390px – the row's tiles stand left of it and the FAB right of it
-  on its line: one line, one height, one baseline. A long dock (Linie, Fläche, Form) – or a narrower
+  on its line: one line, one height, one baseline. A long dock (Form) – or a narrower
   phone – leaves them a line above. Measured, not a tile count (`floatRow · rowLift`).
+- *ONE tool row while a line or an area is drawn* (15-mobile · «ONE tool row»): the options of Linie and
+  Fläche stand in the tool bar's place, upright and sideways, on the Karte and on a Plan, so the map
+  keeps a row more and the line's tip stays visible. «Fertig» joins the row once there is something to
+  keep, «Abbrechen» stays at its end, and a Freihand line is finished when the finger lifts. The tool
+  bar is back with either. Six tiles fit from 360px. Every other tool keeps its dock over the tool bar,
+  and the tablet keeps its column.
 - *ONE height on the bottom line* (owner pick 21, 17.11.2026): every floating piece is the bars'
   `--rail-h` tall, beside a bar or on a line of its own (01-tokens · `--line-h`, set to `--rail-h`
   in 15-mobile) – the tiles, the FAB, «Zurück zum Rapport», the Karte's squares. B+ gave them the

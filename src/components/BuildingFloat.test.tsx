@@ -32,8 +32,8 @@ describe('BuildingFloat', () => {
   // one action (owner, 09.11.2026): one glyph, one label, the Sofortmassnahmen as a count badge
   it('closed: the hazards as warn glyph + words, and how many Sofortmassnahmen – one glyph only', () => {
     render(<BuildingFloat info={{ ...base, object: { ...base.object!, measures: 'Gashaupthahn schliessen\nEW-Pikett aufbieten' } }} />)
-    const chip = screen.getByRole('button', { name: 'Gebäude: Gas, PV – Steckbrief öffnen · 2 Sofortmassnahmen' })
-    expect(chip.textContent).toBe('Gebäude-Info · Gas · PV2')
+    const chip = screen.getByRole('button', { name: 'Gebäude: Gas, PV 35.6 kW – Steckbrief öffnen · 2 Sofortmassnahmen' })
+    expect(chip.textContent).toBe('Gas · PV 35.6 kW2')
     expect([...chip.querySelectorAll('use')].map((u) => u.getAttribute('href'))).toEqual(['#warn'])
     expect(chip.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -87,7 +87,7 @@ describe('BuildingFloat', () => {
   it('phone: always the tile – (i) «Info» or ⚠ + the hazard words; the count and the full label stay', () => {
     asPhone()
     render(<BuildingFloat info={base} />)
-    const chip = screen.getByRole('button', { name: 'Gebäude: Gas, PV – Steckbrief öffnen · 1 Sofortmassnahme' })
+    const chip = screen.getByRole('button', { name: 'Gebäude: Gas, PV 35.6 kW – Steckbrief öffnen · 1 Sofortmassnahme' })
     expect(chip.textContent).toBe('Gas · PV1')
     expect(chip.classList.contains('wb-tile')).toBe(true)
     expect(chip.getAttribute('title')).toBe(chip.getAttribute('aria-label'))
@@ -114,8 +114,8 @@ describe('BuildingFloat', () => {
       expect(bare.hasAttribute('data-holdname')).toBe(true)
       cleanup()
       render(<BuildingFloat info={base} />)
-      const hazard = screen.getByRole('button', { name: 'Gebäude: Gas, PV – Steckbrief öffnen · 1 Sofortmassnahme' })
-      expect(hazard.textContent).toBe('Gas · PV1')
+      const hazard = screen.getByRole('button', { name: 'Gebäude: Gas, PV 35.6 kW – Steckbrief öffnen · 1 Sofortmassnahme' })
+      expect(hazard.textContent).toBe(phone ? 'Gas · PV1' : 'Gas · PV 35.6 kW1')
       expect(hazard.hasAttribute('data-holdname')).toBe(false) // its words answer
       cleanup()
     }
@@ -157,6 +157,21 @@ describe('BuildingFloat', () => {
     expect(screen.getByRole('dialog', { name: 'Gebäude' })).toBeTruthy()
   })
 
+  // one card for the building: the cell under the open facts names the PV with its power
+  it('open: the PV stands once – in the cell, not as a line of the card', () => {
+    const pvOnce = (info: BuildingInfo) => {
+      const { container } = render(<BuildingFloat info={info} autoOpen />)
+      return container.textContent!.split('PV 35.6 kW').length - 1
+    }
+    expect(pvOnce(base)).toBe(1)
+    expect(screen.getByRole('dialog').textContent).toContain('Heizung Gas')
+    cleanup()
+    // a phone's tile has no room for the power beside a second hazard: the card keeps the line
+    asPhone()
+    expect(pvOnce(base)).toBe(1)
+    expect(screen.getByRole('dialog').textContent).toContain('PV 35.6 kW')
+  })
+
   // owner, 27.10.2026: «a clear two-step thing: first "Sofortmassnahmen" then "Gebäude"» – the
   // hazards lead the Gebäude section, no longer the card
   it('Sofortmassnahmen first, then Gebäude with its hazards ahead of the facts', () => {
@@ -167,7 +182,6 @@ describe('BuildingFloat', () => {
     expect(at('Gashaupthahn schliessen')).toBeLessThan(at('Bemerkungen'))
     expect(at('Schlüsseldepot beim Haupttor')).toBeLessThan(at('Gebäude'))
     expect(at('Gebäude')).toBeLessThan(at('Heizung Gas'))
-    expect(at('PV 35.6 kW')).toBeLessThan(at('3 Geschosse'))
     expect(at('Heizung Gas')).toBeLessThan(at('3 Geschosse'))
     // the source line stands under «Register-Hinweis», folded on every open (09.11.2026) and,
     // opened, after what must be read

@@ -4,6 +4,7 @@ import { cx } from '../lib/cx'
 import { Icon } from '../lib/icons'
 import type { BuildingInfo } from '../lib/api/building'
 import { buildingChips, buildingSources, hasBuildingContent, noteLines, objectCaption, visitLine } from '../lib/buildingCard'
+import { EarlierIncident } from './EarlierIncident'
 import { RegisterHintBody, RegisterHintButton, RegisterSection, StationNotes } from './BuildingFacts'
 import s from './BuildingCard.module.css'
 
@@ -15,7 +16,7 @@ import s from './BuildingCard.module.css'
  * "Sofortmassnahmen" then "Gebäude"»): the Einsatzobjekt's Sofortmassnahmen and Bemerkungen when
  * the station wrote some (named only when they are a neighbour's, `objectCaption`), then «Gebäude»
  * – the hazard lines first (the warn glyph as the bullet), then the register facts, all one size
- * and weight – then the last Objektbesuch. No head row: the ✕ stands at the first heading's right
+ * and weight – then the last Objektbesuch and an earlier Einsatz here. No head row: the ✕ stands at the first heading's right
  * end (pinned there, so it stays put while a long card scrolls), the «Gebäude» heading carries
  * «Register-Hinweis». The
  * pieces are the Karte panel's own (BuildingFacts), so the two surfaces cannot drift apart.
@@ -26,11 +27,19 @@ import s from './BuildingCard.module.css'
  * open, the disclaimer stood between Sofortmassnahmen and the facts; it was open since sweep
  * 30.10.2026 #6). BuildingFloat mounts the card only while open, so every open starts here.
  */
-export function BuildingCard({ info, onClose }: { info: BuildingInfo | null; onClose?: () => void }) {
+export function BuildingCard({ info, onClose, pvSaid = false }: {
+  info: BuildingInfo | null
+  onClose?: () => void
+  /** the cell under the card names the PV with its power (BuildingFloat): no line of its own here,
+   *  unless it would be the card's only fact */
+  pvSaid?: boolean
+}) {
   const [hint, setHint] = useState(false)
   if (!info || !hasBuildingContent(info)) return null
   const C = appConfig.copy.building
-  const chips = buildingChips(info)
+  const all = buildingChips(info)
+  const rest = pvSaid ? all.filter((c) => c.key !== 'pv') : all
+  const chips = rest.length ? rest : all
   // the hazards first inside «Gebäude», then the facts
   const lines = [...chips.filter((c) => c.hazard), ...chips.filter((c) => !c.hazard)]
   const sources = buildingSources(info)
@@ -63,9 +72,10 @@ export function BuildingCard({ info, onClose }: { info: BuildingInfo | null; onC
           {!notes && slot}
         </>}
         below={hint && <RegisterHintBody className={s.hintBody} textClassName={s.sources}>{sources && <div className={s.sources}>{sources}</div>}</RegisterHintBody>} />
-      {/* neither section (a last Objektbesuch alone): the ✕ needs a row of its own */}
+      {/* neither section (a last Objektbesuch or an earlier Einsatz alone): the ✕ needs a row of its own */}
       {!notes && !lines.length && slot && <div className={s.head}>{slot}</div>}
       {visit && <p className={s.visit}><Icon id="clipboard" /><span>{visit}</span></p>}
+      {info.earlier && <EarlierIncident earlier={info.earlier} />}
     </section>
   )
 }

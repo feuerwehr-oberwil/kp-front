@@ -358,6 +358,7 @@ export const editorsCopy = {
     connectedLines: 'Verbundene Linien ({n})',
     line: 'Linie',
     lineLabelNo: 'Leitung {n}',
+    followDetails: 'Details',
     route: 'Mitziehen',
     routeDirect: 'Direkt',
     routeTrace: 'Spur',

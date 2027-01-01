@@ -9,8 +9,8 @@
 //   · every fact says where it came from and when (the sources line), and the card as a whole
 //     says «Register-Hinweis», because the register can be years behind the building.
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from './format'
-import type { BuildingGwr, BuildingInfo, BuildingSystem } from './api/building'
+import { fillTemplate, formatLocale } from './format'
+import type { BuildingEarlier, BuildingGwr, BuildingInfo, BuildingSystem } from './api/building'
 
 export interface BuildingChip {
   key: string
@@ -212,6 +212,23 @@ export function visitLine(b: BuildingInfo | null): string {
   return v.findings === 1 ? fillTemplate(C.visitFindingsOne, { d }) : fillTemplate(C.visitFindings, { d, n: v.findings })
 }
 
+/** «‹date› · Brand Keller»: an earlier Einsatz at this building, by date and Stichwort. */
+export const earlierName = (e: BuildingEarlier) => [fmtDay(e.started_at), e.title].filter(Boolean).join(' · ')
+
+/** How sure it is the same place: the same Einsatzobjekt, or only the same address. */
+export const earlierMatch = (e: BuildingEarlier) =>
+  e.match === 'object' ? appConfig.copy.building.earlierObject : appConfig.copy.building.earlierAddress
+
+/** «vor 4 Monaten», in the app's language; days under a month, years from twelve months. */
+export function agoWords(iso: string, now: number): string {
+  const days = Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000))
+  if (Number.isNaN(days)) return ''
+  const months = Math.floor(days / 30.44)
+  const words = new Intl.RelativeTimeFormat(formatLocale(), { numeric: days < 2 ? 'auto' : 'always' })
+  if (months < 1) return words.format(-days, 'day')
+  return months < 12 ? words.format(-months, 'month') : words.format(-Math.floor(days / 365.25) || -1, 'year')
+}
+
 /** Anything to draw? A card with nothing in it is not drawn — no empty state that nags. */
 export function hasBuildingContent(b: BuildingInfo | null): boolean {
   if (!b) return false
@@ -219,15 +236,18 @@ export function hasBuildingContent(b: BuildingInfo | null): boolean {
     || noteLines(b.object?.measures).length > 0
     || noteLines(b.object?.remarks).length > 0
     || visitLine(b) !== ''
+    || !!b.earlier
 }
 
-/** What the closed chip on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),
+/** What the building's cell on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),
  *  or nothing beyond «Gebäude-Info» («Info» on a phone's tile) when there are none. `hazard` drives
  *  the warn glyph. */
 export interface BuildingChipSummary {
   hazard: boolean
   /** the hazard words, deduplicated, in the chips' order («Gas», «Heizöl», «PV») */
   words: string[]
+  /** the same with the PV's power («Gas», «PV 35.6 kW»): said here, the card need not repeat it */
+  full: string[]
   /** how many Sofortmassnahmen the Objekt has to be read (0 = none) – the chip's count badge */
   measures: number
   /** the full sentence for aria-label / title */
@@ -237,16 +257,18 @@ export interface BuildingChipSummary {
 export function buildingChipSummary(b: BuildingInfo | null): BuildingChipSummary | null {
   if (!b || !hasBuildingContent(b)) return null
   const C = appConfig.copy.building
-  const words: string[] = []
+  const words: string[] = [], full: string[] = []
   for (const c of buildingChips(b)) {
     if (!c.hazard) continue
     const w = c.word ?? c.text
-    if (!words.includes(w)) words.push(w)
+    if (words.includes(w)) continue
+    words.push(w)
+    full.push(c.key === 'pv' ? c.text : w)
   }
   const measures = noteLines(b.object?.measures).length
   const open = words.length
-    ? fillTemplate(C.chipLabelHazards, { h: words.join(', ') })
+    ? fillTemplate(C.chipLabelHazards, { h: full.join(', ') })
     : C.chipLabel
   const label = measures ? `${open} · ${fillTemplate(measures === 1 ? C.chipMeasuresOne : C.chipMeasures, { n: measures })}` : open
-  return { hazard: words.length > 0, words, measures, label }
+  return { hazard: words.length > 0, words, full, measures, label }
 }

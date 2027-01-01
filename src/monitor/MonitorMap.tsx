@@ -20,7 +20,8 @@ const ZOOM = 16.7
 const CLOSE_ZOOM = 17.3
 
 /** Street names for somebody who stands across the room. */
-const NAMES = labelLayers('names', 'names', true, 2.4)
+// …and lighter than the night Karte's: the room is lit
+const NAMES = labelLayers('names', 'names', true, 2.4).map((l) => ({ ...l, paint: { ...l.paint, 'text-color': '#e4e4e4', 'text-halo-color': '#000000' } }))
 
 /** The Karte's own dark base: CARTO's unlabelled raster with the names as vector text on top. */
 const kpStyle = (key: string): StyleSpecification => ({

@@ -130,7 +130,9 @@ the tile cannot probe which Einsätze there were. One check for every route:
 `get_current_user` → `auth/viewer_scope · enforce_viewer_window`; the list uses
 `viewer_window_clause`, the same condition in SQL. A reopened Einsatz is running again and
 readable. `editor`, `el`, the deployment admin and link sessions are untouched. «Karte &
-Objekte» is station data, not an Einsatz, and stays fully readable.
+Objekte» is station data, not an Einsatz, and stays fully readable. The Gebäude card's «Hier schon
+im Einsatz» quotes ANOTHER Einsatz with its Kurzbericht, so `GET …/building` answers `earlier: null`
+to a viewer and to every link session; only `editor` and `el` read it.
 
 The service worker asks the server for every viewer incident attachment, including thumbnails.
 A closure or a shorter history window takes effect on the next request. Opening these files as
@@ -158,6 +160,28 @@ tiles and checklist images; an explicit `X-Incident-Link: use` wins immediately.
 account response must never replace a link's 403. Account clients keep their offline reference
 caches. The station catalogue and building-point reads are always `NetworkOnly` in Workbox;
 their offline copy already lives in IndexedDB (`lib/api/stationReference`).
+
+## Crew photos
+
+One small picture per person, beside the name in the Anwesenheit. Only the deployment admin sets or
+removes one (Verwaltung › Personal, after the person agreed): `PUT` and `DELETE
+/api/personnel/{id}/photo`, for an active person only. It is deleted with the removal and with any
+way of deactivating the person (`models · _leaver_keeps_no_photo`), and a reactivated person has none.
+
+`GET /api/personnel/photos` answers an account session (`editor`, `el`, `viewer`) and the admin.
+⚠️ Everything else is refused: every incident link, the Erfassungs-Poster, the wall monitor and the
+agent keys, whose allowlists do not name the three routes. The app says that it is no link page
+(`X-Incident-Link: off`), and without that the answer is 403: an alarm or Rapport link opened on a
+signed-in phone runs as that phone's account. The pictures are in a table and an answer
+of their own, never in `PersonnelOut` or `GET /api/capture/roster`: what links, the poster, the PDF,
+the workbook and the statistics read carries none (`backend/tests/test_personnel_photos.py`). The
+database backup does hold them, until the copies of that day expire.
+
+The app never stores a photo on the device (`lib/crewPhotos`): it asks when the Anwesenheit opens, holds
+the answer in memory and drops it with any sign-out, refused session or change of person, in every tab.
+The answer is `no-store`, so neither the browser nor the service worker keeps one. After a start without
+a network there are no photos. A removed one goes with the next answer: at most five minutes while the
+Anwesenheit is open, else when it opens again.
 
 ## Hardening from the RBAC audit (22.10.2026)
 

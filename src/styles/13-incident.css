@@ -911,7 +911,8 @@
    measured 700 until r35, 06.11.2026) */
 .ip-btn.primary { background: var(--btn-primary); color: var(--on-btn-primary); border-color: var(--btn-primary); font-weight: var(--fw-heavy); }
 @media (hover: hover) {
-  .ip-btn.primary:hover { background-color: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+  /* an open menu's trigger keeps the open look, ink and ground (:where = the weight stays) */
+  .ip-btn.primary:hover:not(:where([data-popup-open])) { background-color: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
 }
 /* go: a primary whose move KEEPS things safely as they are (MeldungAction · go — «Am Einsatzort
    lassen», D3-a), filled green like the Atemschutz «Eintritt». `--on-fill`, because the night green
@@ -1051,17 +1052,17 @@ button.list-row:disabled { opacity: var(--disabled); cursor: default; }
    ⚠️ `background-color`, never the shorthand: it would reset the press wash below, which these
    hovers outrank. An open trigger keeps THE open look under the pointer (`:not([data-popup-open])`). */
 @media (hover: hover) {
-  .head-tile:hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
+  .head-tile:hover:not(:disabled, [aria-disabled='true'], [data-popup-open]) { background-color: var(--hover-strong); }
   .head-tile.amber:hover:not(:disabled, [data-popup-open]) { background-color: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
 }
-.head-tile:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+.head-tile:active:not(:disabled, [aria-disabled='true']) { background-image: linear-gradient(var(--press), var(--press)); }
 /* OPEN while its menu is up (Base UI sets `data-popup-open` on every Menu trigger): THE open look
    (Small roles (6), duck sweep ELEM.6; button sweep HEADS.5, 17.11.2026) – the Zeitplan's
    «Drucken», the Rapport's ▾, any <Button> that opens a Menu (the Tafel's «+ Seite»). The same
    rule rides on SurfaceControls · `.iconBtn`, Atemschutz · `.headTile` and the admin's ⋯, each in
    its own sheet. */
 :is(.head-tile, .ip-btn)[data-popup-open] { background: var(--sel-wash); color: var(--blue-strong); }
-.head-tile:disabled { opacity: var(--disabled); cursor: default; }
+.head-tile:disabled, .head-tile[aria-disabled='true'] { opacity: var(--disabled); cursor: default; }
 /* an icon-only head tile is still a tap wide (the page head's ladder folds a tile to its glyph) */
 .head-tile:not(.sm) { min-width: var(--tap); }
 /* ── fold: what a page head gives up, measured (lib/pageHeadFit) ──────────────────────────────
@@ -1990,7 +1991,10 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    and «Ausdrucken · PDF ▾» keep their halves on the second row, nothing shrinks («keep the other
    buttons clearly visible»). In the one-row head it simply leads the tiles. */
 .rp-head[data-fit-wrap] .rp-head-actions > .rp-head-close { order: 0; flex: 0 1 auto; margin-top: 0; }
-@media (hover: hover) { .head-tile.go:hover:not(:disabled) { background-color: var(--green-solid-hover); } }
+@media (hover: hover) {
+  .head-tile.go:hover:not(:disabled) { background-color: var(--green-solid-hover); }
+  .head-tile.primary:hover:not(:disabled, [aria-disabled='true'], [data-popup-open]) { background-color: var(--btn-primary-hover); }
+}
 /* it truncates, exactly as the line under it always did — an <h2> that does not is an <h2> that
    paints over whatever is beside it */
 .rp-head-titles h2 { margin: 0; font: var(--head-title); color: var(--ink);
@@ -2044,6 +2048,8 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .rp-head[data-fit-tight] .rp-split .rp-split-main::after { left: -4px; width: 4px; }
 .rp-split .rp-split-more { flex: none; width: var(--tap); padding: 0; justify-content: center;
   border-top-left-radius: 0; border-bottom-left-radius: 0; }
+/* filled (the PDF is the next step): the seam is a hairline of the fill's own ink */
+.rp-split .rp-split-more.primary { border-left-color: color-mix(in srgb, var(--on-btn-primary) 30%, var(--btn-primary)); }
 /* The print menus (Rapport, Atemschutz, Trupp, Meldeleiste, Journal pickers) – width only: a
    wider floor than the Menu's 200 for the Rapport's section names. Shell and row are the Menu's
    (see «THE menu shell and row» below); `.rp-print-menu-item` keeps only its dimmed glyphs. */
@@ -2268,23 +2274,16 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* the canEdit gate around the amber band's Prüfen/Abbrechen: the shared .report-fieldset is a
    column (it wraps form sections) — inside the band it holds two buttons on the band's own row */
 .rp-band .report-fieldset { flex-direction: row; align-items: center; gap: 12px; }
-/* ONE strip under the head (ReportPreflight · RpStrip, 28.10.2026): the guide to the next open
-   point (#14) and the Abschluss band (#15, «a bit smaller, same as the guide»). Outside the
+/* The strip under the head (ReportPreflight · RpStrip): the guide to the next open point. Outside the
    scrolling body like the head, so it stays put while the form scrolls and with the keyboard up.
-   The pill is the tap (≥52px, two short lines), the ✕ in front a --tap square; green = nothing is
-   missing and this is the next step, the receipt tint the band always had. */
+   The pill is the tap (≥52px, two short lines), the ✕ in front a --tap square. */
 .rp-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
   padding: var(--sp-2) var(--page-x, var(--head-pad-x)); border-bottom: 1px solid var(--glass-edge); }
-.rp-strip-done { background: color-mix(in srgb, var(--green) 9%, var(--surface)); }
 .rp-strip-x { flex: none; }
 .rp-strip-go { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); min-height: 52px;
   padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-4); border: none; border-radius: var(--r-ctl); background: var(--ink-5); color: var(--ink);
   text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.rp-strip-done .rp-strip-go { background: color-mix(in srgb, var(--green) 16%, var(--surface)); }
 .rp-strip-go:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.rp-strip-go:disabled { cursor: default; }
-.rp-strip-ico { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--ink-dim); }
-.rp-strip-ico .i, .rp-strip-ico svg { width: 18px; height: 18px; }
 .rp-strip-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rp-strip-lead { font: var(--fw-medium) var(--fs-1)/1.25 var(--body); color: var(--ink-dim); }
 .rp-strip-n { font-weight: var(--fw-bold); color: var(--amber-strong); }

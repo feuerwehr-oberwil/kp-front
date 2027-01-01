@@ -102,7 +102,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (`setDraftOwner`): the next person on a shared tablet never sees it, its author finds it again.
 - **What «Abmelden» leaves on the device** (`src/lib/signOutSweep.ts`): only what still waits for the
   server, locked to its author, plus typed drafts and station data (plans, maps, register). An
-  Einsatz with one waiting entry keeps all its copies; the others are deleted. Without a network the
+  Einsatz with one waiting entry keeps all its copies; the others are deleted. Crew photos are never
+  stored at all (`src/lib/crewPhotos.ts`). Without a network the
   sign-out itself is owed (`src/lib/signOutOwed.ts`): the login screen stays, also after a new start,
   and sends it until the server confirms it.
 - **A Leitung's pumps keep their terrain offline** (05.11.2026). The pumps a Leitung draws
@@ -644,6 +645,20 @@ at once when wrong), and a start or an end wakes the parked polls – like the l
 (`live_wait` topic `presentation`), so an Einsatz nobody presents costs no request. It is held in
 the server's memory, and the record gets exactly two server rows, «Präsentation gestartet /
 beendet». The rules: [`presentation.md`](presentation.md).
+
+## Live but never synced: which device moved it
+
+The Karte shows for a few seconds what another device just changed: the symbol glides, a trail and
+the device's name stay. Two things carry that, and neither is synced data:
+
+- **The name** is a label on the save (`device` in the PUT body). The server keeps it per revision
+  in memory (`live_wait` · `record_device_after_commit`), and a read that says which revision it
+  holds gets `devices`, the names in between. One unknown save in the range, and the field is left
+  out. The blob, the snapshots and the events never hold it; an older app or server shows no name.
+- **The glide and the wait** are drawn over a store that holds the merged state already
+  (`lib/remoteChanges`, told by `applyWorkspace` after it has written). While an Eintrag is written,
+  only the marker stands at its old place: a save, an export or a tap in that time uses the new one.
+  A Trupp, and a symbol a Trupp is docked to, never waits and never glides.
 
 ## Review regression contracts (02.10.2026)
 

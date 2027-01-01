@@ -871,7 +871,7 @@ title, an optional note saying *when* it has to be filled in, and a link that op
 **The shipped default is an empty list, and that is the intended state for most deployments** –
 these forms are one station's own, so no default here could ever be right for another. Configure
 none and the section does not exist: no empty card, no chip, nothing explaining a feature this
-station does not use. Edit the list in **Verwaltung › Rapport**; a row whose URL is not
+station does not use. Edit the list in `station.yaml` ([`station-folder.md`](station-folder.md)); a row whose URL is not
 `http`/`https` is dropped rather than rendered as a link the app will not open.
 
 An illustrative entry (the ids below are made up – yours come from your own form):
@@ -885,6 +885,17 @@ An illustrative entry (the ids below are made up – yours come from your own fo
     "url": "https://forms.example.ch/getraenke?usp=pp_url&entry.111111111={einsatzleiter}&entry.222222222=Einsatz {datum}"
   }
 ]
+```
+
+### A link on the Material page (`place`)
+
+`"place": "material"` takes a link off the Rapport's list and puts it into the sheet of a used
+material (Material › the pencil of a row), as one button under the Bemerkung with the link's own
+title. It is meant for the damage report that goes to the Feldweibel. There is no tick and no line in
+the Verlauf. No such entry = no button. An app from before this field shows the link on the Rapport.
+
+```json
+{ "id": "schaden", "title": "Schadensmeldung", "place": "material", "url": "https://forms.example.ch/schaden" }
 ```
 
 ### Placeholders
@@ -904,8 +915,8 @@ opened – so the form comes up with the incident already in it instead of blank
 | `{wehr}` | the station's own name (`identity.appName`, falling back to `KP Front`) |
 
 An **empty** field resolves to an empty string (a rapport is written while the Einsatz runs). An
-**unknown** token is left standing verbatim: a typo then shows up as `{einsatzort}` in the preview
-in Verwaltung and in the opened form, which is the only way anybody would ever find it. Only the
+**unknown** token is left standing verbatim: a typo then shows up as `{einsatzort}` in the
+opened form, which is the only way anybody would ever find it. Only the
 substituted values are encoded – the separators typed between them stay literal, because the same
 string carries the `&` and `=` that hold the query together.
 

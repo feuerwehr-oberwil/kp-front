@@ -179,6 +179,45 @@ def record_write_after_commit(db: AsyncSession, incident_id: uuid.UUID, rev: int
     after_commit(db, lambda: _record_write(incident_id, rev, writer))
 
 
+#: How long a device's name may be (src/lib/deviceName · DEVICE_NAME_MAX).
+_DEVICE_NAME_MAX = 32
+#: which device saved a revision, by the name it gave itself: a label for the other screens, kept like
+#: `_writes` and lost with the process
+_devices: dict[uuid.UUID, dict[int, str]] = {}
+#: of so many incidents, the ones saved last
+_DEVICES_INCIDENTS_KEPT = 50
+
+
+def record_device_after_commit(db: AsyncSession, incident_id: uuid.UUID, rev: int, device: str | None) -> None:
+    """Note the name of the device that saved revision `rev`, once this session commits. Queue it
+    BEFORE the wake, like `record_write_after_commit`. A longer name is cut and never refused: no
+    label may cost a save. Half an emoji goes too – JavaScript cuts through one, and no answer that
+    holds it can be written."""
+    name = (device or "").encode("utf-8", "ignore").decode("utf-8").strip()[:_DEVICE_NAME_MAX]
+    if name:
+        after_commit(db, lambda: _record_device(incident_id, rev, name))
+
+
+def _record_device(incident_id: uuid.UUID, rev: int, name: str) -> None:
+    revs = _devices[incident_id] = _devices.pop(incident_id, {})  # to the end: saved last
+    while len(_devices) > _DEVICES_INCIDENTS_KEPT:
+        del _devices[next(iter(_devices))]
+    revs[rev] = name
+    while len(revs) > _WRITES_KEPT:
+        del revs[min(revs)]
+
+
+def devices_between(incident_id: uuid.UUID, since: int, rev: int) -> list[str] | None:
+    """The names of the devices that saved the revisions after `since` up to `rev`, each once. None
+    when one of them is not known: a server write, a device without a name, a restart in between."""
+    if rev <= since or rev - since > _WRITES_KEPT:
+        return None
+    revs = _devices.get(incident_id, {})
+    names = [revs.get(r) for r in range(since + 1, rev + 1)]
+    known = [name for name in names if name is not None]
+    return list(dict.fromkeys(known)) if len(known) == len(names) else None
+
+
 def only_own_writes(incident_id: uuid.UUID, writer: str | None, since: int, rev: int) -> bool:
     """Is every revision after `since` up to `rev` a save of `writer`? False when unsure."""
     if writer is None or rev <= since or rev - since > _WRITES_KEPT:

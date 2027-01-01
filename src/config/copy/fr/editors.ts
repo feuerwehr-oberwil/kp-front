@@ -234,6 +234,7 @@ export const editorsCopy: Localizable<Pick<Copy, Keys>> = {
     connectedLines: 'Lignes connectées ({n})',
     line: 'Ligne',
     lineLabelNo: 'Conduite {n}',
+    followDetails: 'Détails',
     route: 'Suivre',
     routeDirect: 'Direct',
     routeTrace: 'Trace',

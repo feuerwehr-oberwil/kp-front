@@ -52,7 +52,12 @@ export function useTacticalSelection() {
   const placement = usePlacement<MapTool>('select')
   // map Team tool: the tapped coord awaiting the «Welcher Trupp?» choice (mirrors the plan)
   const [teamPick, setTeamPick] = useState<LngLat | null>(null)
-  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null)
+  const [selectedDrawingId, setSelectedDrawing] = useState<string | null>(null)
+  // the Leitung a tap lit (lib/followLine). Following is NOT a selection – no handles, no bar, no
+  // Delete – and every write of the selection ends it, so «Bearbeiten», a tap on the empty map, Esc
+  // and another object all go through the one setter they used already.
+  const [followedLineId, setFollowedLineId] = useState<string | null>(null)
+  const setSelectedDrawingId = useCallback((next: SetStateAction<string | null>) => { setFollowedLineId(null); setSelectedDrawing(next) }, [])
   // marquee group selection — mutually exclusive with single-edit selection. The lasso boxes
   // drawings AND placed entities (symbols/shapes/notes), so the group spans both sets.
   const [selectedDrawIds, setSelectedDrawIds] = useState<string[]>([])
@@ -62,6 +67,7 @@ export function useTacticalSelection() {
     selectedId, setSelectedId,
     teamPick, setTeamPick,
     selectedDrawingId, setSelectedDrawingId,
+    followedLineId, setFollowedLineId,
     selectedDrawIds, setSelectedDrawIds,
     selectedEntityIds, setSelectedEntityIds,
   }

@@ -241,6 +241,18 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   (`.sym-pill.done` – neutral plate, dim ink, the value still legible) on the Karte, every plan,
   the Gebäude list and the chip; the printed Kroki greys the glyph the same way (`kroki · _greyed`).
 
+- **Follow one hose** (`lib/followLine`). The first tap on a Leitung lights that one line – light edge, arrows, one
+  short pulse from its start to its end (none with reduced motion) – and a card at the foot names it: Leitung,
+  device, storey, Trupp. «Bearbeiten» on the card opens the editor («Details» where the surface is read-only).
+  A followed line is NOT selected: no grips, no ✥ ⟳ bar, Delete does nothing, the other lines stay as they are. A tap
+  on empty ground, Esc, another object or a tool ends it. It is view state of this device, never stored or synced.
+  The arrows show the direction the line was DRAWN, never the water's flow. An alarm tone of its Trupp takes the
+  edge's dark rim, so the due Trupp stays visible. What counts as a Leitung: a line with a number, a device, a storey,
+  a name, a hose, a Teilstück or an end on something (`isHose`); a bare stroke, a Wand and a Fläche open their editor at once,
+  and so do a line just drawn, a 🔒 chip and a pump of a Leitung. **Parity**: Karte (`FollowLineLayer`, state in
+  `useTacticalSelection`) and every Plan (`WbFollowLine`, state in `Whiteboard`) read the same rules and the same
+  `FollowCard`. On the Gebäude the pulse runs storey after storey and the card names the storey the line ends on. There a
+  press and hold still picks the line up to move it, and a mouse drags it.
 - **A Leitung's Wassertransport and the pumps it draws** (04./05.11.2026). One section
   (`components/WaterRelay`) in two hosts: Messen › Strecke and a drawn Leitung's «Messung»
   (`DrawEditor`), both driving `lib/useRelay` over the pure engine `lib/hydraulics`; the

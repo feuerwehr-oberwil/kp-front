@@ -156,6 +156,40 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
     lies above the create tools' drawing layer, so it opens with any tool armed – the Wand stays
     armed, and under it a click on the label used to start a wall (`e2e/gebaeude-storey-menu.mjs`).
 
+## The house (3D)
+
+«Blätter | 3D» are the two faces of the Gebäude. 3D shows all storeys over each other as one house and
+only shows and opens: a tap opens a storey (it gets room over it, the storeys above turn to glass), a
+drag turns the house, the list on the left opens a storey and carries a dot per Trupp and symbol.
+Everything is drawn on «Blätter»; any tool, «zeigen» from the Verlauf, the Präsentationsmodus and the
+Trupp form's Ziel bring the sheets back.
+
+- **Who gets it** (`lib/house · houseOf`): a plan-pack stack of two or more storeys, each with a plan,
+  and every drawing tied to the reference by a join or a whole page of the shared frame
+  (`FloorPackView.joined`). A drawing without a join stands at its corner by guess (`joinShifts`): on a
+  sheet that is a shifted picture, in a house it is a wrong wall over the next storey. Such a
+  building, and one drawn from an outline, keeps the sheets and shows no switch. Setting the missing
+  join in the admin gives it the switch.
+- **The marks are the sheet's own** (`PlanAnno`), on every storey, whichever is open. Lines, areas,
+  circles and trails are cut to the storey like on the sheet; a line that climbs gets a dotted riser.
+  A mark that points somewhere (a door, a fan) lies in the floor and turns with it; the others stand
+  upright. Every recorded position of a Trupp, and of a removed one, has its dot; the times stay on the
+  sheets.
+- **Coordinates:** tile widths (`onPlane`). One camera for everything: seen from above (`tilt` 1) it is
+  the Karte's view, so the house rises from the building's place there (`cameraFromAbove` with
+  `stackGroundFit`).
+- **Bounded for old tablets.** One small picture per drawing, all together at most 6 megapixels
+  (`pictureSide`: 24 MB, however many storeys), loaded one after the other, the open storey first; closing
+  the house drops the one it is at. The sheets are not mounted meanwhile, and the pictures go when the house does. Nothing is painted while
+  nothing moves. ⚠️ No sharper picture here: to read a plan is the sheet's job.
+- **Offline** it uses the plan tiles the device keeps (`lib/planTilePrefetch`), softer ones where the
+  sharp ones are not all there, else the PDF, rendered at this small size only; a storey it has
+  neither of is blank paper and named under the house («Plan fehlt: …»).
+- **This device only:** the face and the open storey are remembered per Einsatz (`lib/houseFace`) and
+  never synced. «Blätter» is the default.
+- On a phone the list is a narrow column with the dots under the word, and the switch stands over the
+  house; the line that explains tap and drag is left out.
+
 ## The Grundriss on the storey stack
 
 The Einsatz sketch of a building (owner picks 27.10.2026; peace time has the PDF plans). Rules in

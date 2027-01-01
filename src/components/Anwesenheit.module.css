@@ -154,6 +154,9 @@
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   border: none; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit;
 }
+/* the face fills the row's start, edge to edge: as large as it gets without a taller row */
+.photo { flex: none; align-self: stretch; width: 44px; height: auto; min-height: 44px; object-fit: cover;
+  margin: calc(-1 * var(--sp-2)) 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)); }
 .personMain:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .personMain:disabled { cursor: default; }
 .personMain svg { width: 15px; height: 15px; flex: none; color: var(--ink-dim); margin-left: auto; }

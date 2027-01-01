@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia } from '../test/dom.test-utils'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AnwesenheitView } from './AnwesenheitView'
 import { appConfig } from '../config/appConfig'
+import { setWorkspaceCacheOwner } from '../lib/api/workspaceCacheOwner'
 import { applyLocale } from '../config/copy'
 import { fillTemplate, hhmm } from '../lib/format'
 import type { AttendanceState, Person } from '../types'
@@ -623,5 +624,19 @@ describe('a closed Einsatz says so before the first tap', () => {
     cleanup()
     mount()
     expect(screen.queryByText(C.rapportClosedHint)).toBeNull()
+  })
+})
+
+describe('a crew photo in the row', () => {
+  it('stands before the name, and a row without one is as it was', async () => {
+    const two = [...people, { id: 'p2', displayName: 'Muster Beat', active: true, updatedAt: 't' }]
+    vi.stubGlobal('fetch', async () => new Response('{"photos":{"p2":"QQ=="}}'))
+    setWorkspaceCacheOwner('me')
+    try {
+      mount({ people: two })
+      const row = (id: string) => document.querySelector(`[data-person="${id}"]`)
+      await waitFor(() => expect(row('p2')?.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,QQ=='))
+      expect(row('p1')?.querySelector('img')).toBeNull()
+    } finally { act(() => setWorkspaceCacheOwner(null)); vi.unstubAllGlobals() }
   })
 })

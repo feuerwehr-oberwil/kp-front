@@ -7,7 +7,7 @@ import { NotSaved } from '../lib/download'
 import { confirmDialog, toast } from '../lib/ui'
 import { enqueuePrint, fetchJobStatus, fetchPrintStatus, PrintUnclear } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
-import { downloadDirectReportPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { downloadDirectReportPdf, downloadHandoverSheetPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { serverRoundTrip } from '../lib/jsonb.test-utils'
 import { noteAnswered, noteUnreached } from '../lib/connectivity'
 import { noteServerTime, resetServerClock, serverNow } from '../lib/serverClock'
@@ -30,6 +30,7 @@ vi.mock('../lib/reportPdfDirect', async (orig) => ({
   ...(await orig<typeof import('../lib/reportPdfDirect')>()),
   readyDirectReportPayload: vi.fn(async () => ({})),
   downloadDirectReportPdf: vi.fn(async () => [] as string[]),
+  downloadHandoverSheetPdf: vi.fn(async () => [] as string[]),
 }))
 
 const R = appConfig.copy.printRelay
@@ -64,6 +65,7 @@ beforeEach(() => vi.clearAllMocks())
 // a hook left mounted asks for the printer after its first frame – in the middle of the next test
 afterEach(cleanup)
 afterEach(() => vi.useRealTimers())
+afterEach(() => { window.dispatchEvent(new Event('online')) })
 
 describe('useReportOutput · the PDF', () => {
   it.each(['saved', 'cancelled', 'failed'] as const)('records native PDF outcome %s correctly', async (outcome) => {
@@ -76,6 +78,27 @@ describe('useReportOutput · the PDF', () => {
       expect(onSaveMeta).not.toHaveBeenCalled()
       expect(toast).toHaveBeenCalledWith(appConfig.copy.report.pdfNotSaved, expect.anything())
     }
+  })
+
+  it('starts no PDF without a connection, and only one at a time – every door to it', async () => {
+    const { result } = setup()
+    const { downloadPdf, downloadHandover } = result.current // a door keeps the render it was drawn in
+    window.dispatchEvent(new Event('offline'))
+    await act(async () => { await downloadPdf(); await downloadHandover() })
+    expect(downloadDirectReportPdf).not.toHaveBeenCalled()
+    expect(downloadHandoverSheetPdf).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(appConfig.copy.preflight.pdfOffline, expect.anything())
+
+    window.dispatchEvent(new Event('online'))
+    let done = (_leftOff: string[]) => {}
+    vi.mocked(downloadDirectReportPdf).mockReturnValueOnce(new Promise((r) => { done = r }))
+    let first = Promise.resolve()
+    await act(async () => { first = downloadPdf(); await downloadPdf(); await downloadHandover() })
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+    expect(downloadHandoverSheetPdf).not.toHaveBeenCalled()
+    await act(async () => { done([]); await first })
+    await act(() => downloadPdf())
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(2)
   })
 
   it('says a draft that cannot be built and frees «PDF» for the next press', async () => {

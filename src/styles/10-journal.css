@@ -812,7 +812,7 @@
 /* An address is not one of the Einsatz's own words, so it gets the underline on top of a lighter
    wash. The backdrop's text is transparent, so the underline has
    to be coloured on its own; it lands under the real characters in the field above. Written here
-   for both backdrops (18-audio.css paints the Wiedergabe's washes), because it is one rule. */
+   for both backdrops (18a-audio-player.css paints the Wiedergabe's washes), because it is one rule. */
 .jc-text-marks mark.jc-mark-url,
 .ap-add-marks mark.jc-mark-url {
   background: var(--blue-12);

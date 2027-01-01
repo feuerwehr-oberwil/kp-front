@@ -29,6 +29,8 @@ import { setMapSuppressedCaptions } from '../lib/mapCaptions'
 import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../lib/liveGeometry'
 import { magnetLayerPoints } from '../lib/layerPoints'
 import { layerDataSnapshot } from '../lib/layerData'
+import { isHose } from '../lib/followLine'
+import { usePruneSelection } from '../lib/pruneSelection'
 import { answerZielPick, nearestZielPoint, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
@@ -42,6 +44,10 @@ import type { useTruppActions } from '../lib/useTruppActions'
 import type { VehiclePosition } from '../lib/useVehicleLayer'
 import type { Entity, LayerDef, Incident, LngLat, MapCamera, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
 import type { LiveValue } from '../lib/liveValue'
+
+/** the follow has no group */
+const NONE: string[] = []
+const NOOP = () => {}
 
 type MapViewProps = ComponentProps<typeof MapView>
 /** MapView's function props that it calls WHILE RENDERING – they keep their identity (lib/steadyProps) */
@@ -164,7 +170,7 @@ export function MapStage({
   trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mapShown, planTwins,
 }: MapStageProps) {
   const {
-    tool, pendingShape, selectedId, setSelectedId, selectedDrawingId, setSelectedDrawingId,
+    tool, pendingShape, selectedId, setSelectedId, selectedDrawingId, setSelectedDrawingId, followedLineId, setFollowedLineId,
     selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds,
   } = selection
   const { doc, commit, setDocRaw, beginDrag, endDrag } = store
@@ -182,6 +188,13 @@ export function MapStage({
     }
     const drawing = drawingId && drawings.find((d) => d.id === drawingId)
     if (drawing && drawing.label?.trim()) answerZielPick(drawing)
+  }
+  // an undo or another device removed the lit Leitung: the follow goes with it
+  usePruneSelection({ objects: drawings, one: followedLineId, setOne: setFollowedLineId, many: NONE, setMany: NOOP })
+  /** select this drawing alone, which opens its editor; null = nothing selected */
+  const editDrawing = (id: string | null) => {
+    if (id && zielPicking()) { pickCanvasZiel(undefined, id); return }
+    setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null)
   }
   // seen on its own surface, and over the Plan while «Karte verknüpfen» splits the screen or
   // «Deckung prüfen» lays the plan on it (09-whiteboard.css) – both run with a georef plan set;
@@ -358,13 +371,18 @@ export function MapStage({
           drawDashed={drawDashed}
           selectedDrawingId={selectedDrawingId}
           flashDrawingId={flashDrawingId}
+          followedLineId={tool === 'select' ? followedLineId : null}
+          onEditDrawing={editDrawing}
           onSelectDrawing={(id, at) => {
             if (zielPicking()) { pickCanvasZiel(at, id); return }
             // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for
             // a drawing too big for its bounds to mean anything. Any other way into the selection
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
             setDrawTap(at ? { id, x: at.x, y: at.y } : null)
-            setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null)
+            const line = drawings.find((d) => d.id === id)
+            // Koordinaten owns the bottom of the screen while it is open: no card beside it
+            if (!line || id === selectedDrawingId || !isHose(line) || coord.mode !== 'off') { editDrawing(id); return }
+            editDrawing(null); setFollowedLineId(id)
           }}
           onUnlockDrawing={tacticalLocked ? undefined : (id) => { patchDrawingById(id, { locked: undefined }); setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null) }}
           onUnlockShape={tacticalLocked ? undefined : (id) => { commit((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, locked: undefined } : e)) })); setSelectedId(id); setSelectedDrawingId(null); setSelectedDrawIds([]); setSelectedEntityIds([]) }}

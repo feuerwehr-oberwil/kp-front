@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
-import type { StyleSpecification } from 'maplibre-gl'
+import type { LineLayerSpecification, StyleSpecification } from 'maplibre-gl'
 import { Source, Layer, useMap } from 'react-map-gl/maplibre'
-import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
+import type { LayerDef, LayerId, LngLat, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
@@ -16,6 +16,7 @@ import { prefersReducedMotion } from '../lib/reducedMotion'
 import { loadLayerData, useLayerData } from '../lib/layerData'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
 import { vectorBaseLayers } from '../lib/swissMap'
+import { IncidentBuilding } from './IncidentBuilding'
 
 /** One prepared overlay as GeoJSON — the same object for the same overlay, so a re-render hands
  *  react-map-gl the data it already has and MapLibre is not made to re-tile it. That matters for
@@ -108,11 +109,24 @@ function FilledOverlay({ overlay, visible }: { overlay: Extract<PreparedMapOverl
   )
 }
 
+/** The roofs at night: dark on a dark ground, with a thin edge. CARTO's raster has no edge and draws its
+ *  roofs 2px beside their place, so both come from the vector tiles that bring the names – nothing
+ *  more to download, and there offline too. The raster's roofs lie above its roads as well. */
+const ROOF = { 'fill-color': '#242b30' }
+const ROOF_EDGE = {
+  'line-color': '#46505a',
+  'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.5, 19, 1.4],
+} satisfies LineLayerSpecification['paint']
+/** from here on the raster's own roofs stand fully */
+const ROOF_MIN_ZOOM = 15
+
 interface Props {
   layers: LayerDef[]
   preparedOverlays: PreparedMapOverlay[]
   isVisible: (id: LayerId) => boolean
   mapReady: boolean
+  /** the Einsatzort, when it has one: at night its building stands out (IncidentBuilding) */
+  einsatzAt?: LngLat | null
   /** the style the map was constructed with, when it holds a base already – lib/useOpeningTiles */
   bornStyle?: StyleSpecification
 }
@@ -122,7 +136,7 @@ interface Props {
  * overlays, local Leitungskataster GeoJSON (point/line), and the prepared incident
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
-export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornStyle }: Props) {
+export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, einsatzAt, bornStyle }: Props) {
   const map = useMap().current?.getMap()
   const online = useNetworkLink()
   const night = useNightTheme()
@@ -176,6 +190,10 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornS
                 stable-source rule as above; the `l-base…` ids keep them in keepBaseBelowDrawings. */}
             {b.labels && (
               <Source id={`s-${b.id}-labels`} type="vector" tiles={LABEL_TILES} maxzoom={LABEL_MAXZOOM} attribution={LABEL_ATTRIBUTION}>
+                <Layer id={`l-${b.id}-labels-roofs`} type="fill" source-layer="building" minzoom={ROOF_MIN_ZOOM} layout={vis(visible && night)}
+                  paint={{ ...ROOF, 'fill-opacity': (b.opacity ?? 100) / 100 }} />
+                <Layer id={`l-${b.id}-labels-roof-edge`} type="line" source-layer="building" minzoom={ROOF_MIN_ZOOM} layout={vis(visible && night)}
+                  paint={{ ...ROOF_EDGE, 'line-opacity': (b.opacity ?? 100) / 100 }} />
                 {labelLayers(`s-${b.id}-labels`, `l-${b.id}-labels`, night).map((l) => (
                   <Layer key={l.id} {...l} layout={{ ...l.layout, ...vis(visible) }}
                     paint={{ ...l.paint, 'text-opacity': (b.opacity ?? 100) / 100 }} />
@@ -185,6 +203,13 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady, bornS
           </Fragment>
         )
       })}
+
+      {/* the building of the Einsatz, on a street base: a photo and a plain raster bring no outlines */}
+      {night && einsatzAt && mapReady && base && (base.vector || base.labels) && (
+        <IncidentBuilding key={base.id} at={einsatzAt} opacity={(base.opacity ?? 100) / 100}
+          source={base.vector ? `s-${base.id}` : `s-${base.id}-labels`}
+          below={(base.vector ? vectorBaseLayers(`s-${base.id}`, `l-${base.id}`, night) : labelLayers('', `l-${base.id}-labels`, night)).find((l) => l.type === 'symbol')?.id} />
+      )}
 
       {/* overlay raster layers (e.g. canton WMS) — above base, below zones/markers */}
       {layers.filter((l) => !l.base && l.tiles).map((o) => (

@@ -94,25 +94,30 @@ The paper prints the Alarmmeldung as the last line of its Einsatzdaten box, and 
 the message prints; the signature covers the whole alarm text, as before (`META_NOT_SIGNED`). The crew
 poster's own Rapport leaves the line out.
 
-## The strip under the head – the guide and the band (28.10.2026), the close in the head (11.11.2026)
+## The guide under the head, the next step in the head
 
-Owner picks 14 «top strip» and 15B (`ReportPreflight · RpStrip`, one size for both, outside the
-scrolling body so it stays visible with the keyboard up):
+The guide is a strip (`ReportPreflight · RpStrip`, outside the scrolling body so it stays visible
+with the keyboard up); the PDF and the close are buttons of the head:
 
 - **The open points are in page order** (`lib/abschluss · ABSCHLUSS_STEPS`): Kurzbericht ·
   Einsatzleiter · Kontaktperson · Einsatzende · Rückmeldung ELZ, then Anwesenheit · Material ·
   Abweichungen – the «n offen» list, the confirms and the guide all read that order. The step
   `zeiten` is labelled «Einsatzende», the field that is actually missing.
+- **A person without a number is amber, not an open point** (owner pick, 01.01.2027): Kontaktperson
+  and Verursacher show «Telefon fehlt» in amber while a name stands without a number. «Keine Nummer»
+  answers it in one tap: the words are stored in the number's own field, so the paper, the Verlauf
+  and an older app show them. No new synced key.
 - **The guide**: a jump from the «n offen» list (or the «Angaben fehlen noch» confirm) leaves a
   strip «Nächster offener Punkt · noch N offen / <Punkt>»; a tap is the same jump to it
   (`nextOpenStep`: the next open one down the page, wrapping, never the current one). «Letzter
   offener Punkt» when only that one is left; at the last open point the strip is gone. ✕ puts it
   away until the next jump from the list. It never becomes the PDF button.
 - Offline, the operator can edit the form and attach photos. The PDF requires a server connection.
-  Its header button says so, and the PDF band returns when the connection does.
-- **The band, one step earlier**: as soon as nothing is open and no PDF exists, the green strip
-  says «Alles erfasst · Nächster Schritt / Einsatzrapport (PDF) erstellen» (no «Später» – it goes
-  away by itself).
+  Its header button says so, and is the filled next step again when the connection returns.
+- **One button for the PDF** (owner pick, 01.01.2027): as soon as nothing is open and no PDF exists,
+  the head's own PDF button is filled and says «PDF erstellen» (`pdfNext`). No second control under
+  the head offers the same PDF. While something is missing, and once the PDF exists, it is the quiet
+  tile «Einsatzrapport (PDF)».
 - **The close is the head's** (owner picks H1 A + H2 C, 11.11.2026): the head row is «Ausdrucken ·
   PDF ▾» (folded on a phone: «Drucken · PDF ▾», both with a word). Once nothing is open AND a
   rapport exists – a PDF, or a print the relay reported done (both stamp `reportMadeAt`) – the head
@@ -128,7 +133,7 @@ scrolling body so it stays visible with the keyboard up):
   counts exactly like a PDF. A change by hand of what the paper prints DROPS `reportMadeAt`
   (`lib/reportUndo · withoutOldPaper`: the form, ↶ ↷, the QR-Bogen, the Einsatzleiter a signature
   names; the app's bookkeeping does not count): the row comes back and the head falls back to the
-  band «… PDF erstellen» instead of the green close. An edit BETWEEN the press and the answer (a PDF
+  filled «PDF erstellen» instead of the green close. An edit BETWEEN the press and the answer (a PDF
   takes seconds, a print up to hours) keeps the stamp away: the press remembers what its paper says
   (`lib/reportUndo · reportKey`, on a queued job `printJob.of`), and `useReportOutput` stamps only
   while the Rapport still says the same. Two devices follow the same rule: the merge keeps a new
@@ -149,8 +154,8 @@ scrolling body so it stays visible with the keyboard up):
   after both the reopen and the paper (the Anwesenheit and the Mittel write their own) counts
   (`lib/reportNachtrag`, derived from the Verlauf, `reportMadeAt` is not dropped). The close lists
   «Rapport von 14:30 – vor dem Nachtrag» in the place of «Rapport noch nicht erstellt» (a tap opens
-  the Rapport, «Trotzdem abschliessen» goes on), and the head shows the PDF band, not the green
-  close. The server's Verlauf row says «Rapport erneut abgeschlossen (ersetzt frühere Version)» only
+  the Rapport, «Trotzdem abschliessen» goes on), and the head shows the filled «PDF erstellen», not
+  the green close. The server's Verlauf row says «Rapport erneut abgeschlossen (ersetzt frühere Version)» only
   when a paper was made after the close before (`incidents · _paper_since`), else «Rapport erneut
   abgeschlossen».
 - **Closed: one strip, the state** (owner, 12.11.2026: «either closed or the next step»). A closed

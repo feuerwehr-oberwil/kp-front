@@ -24,6 +24,10 @@ export const anwesenheitCopy = {
     logOrtStation: '{name} im Magazin',
     // header line: how many are here first, then where they are
     summaryOrt: '{scene} vor Ort · {station} Magazin',
+    // the Karte's «Magazin» chip and its list of names (MagazinChip)
+    magazinTitle: 'Im Magazin',
+    magazinSource: 'aus der Anwesenheit',
+    magazinChipLabel: 'Im Magazin: {n} – Namen zeigen',
     // Somebody who isn't on the roster at all (guest, neighbouring Wehr, not synced yet).
     // Deliberately NOT a roster entry: they were here tonight – that is a statement about this
     // Einsatz, not about the Wehr.

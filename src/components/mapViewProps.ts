@@ -198,6 +198,10 @@ export interface MapTacticalProps {
   /** `at` = where on the map container the tap landed, so the panel nudge can anchor on the spot
    *  that was aimed at instead of on a screen-spanning line's far edge (lib/panelNudge). */
   onSelectDrawing: (id: string, at?: { x: number; y: number }) => void
+  /** the line a tap lit (lib/followLine) – never the selected one */
+  followedLineId?: string | null
+  /** open a drawing's editor at once: «Bearbeiten» on the follow card, a 🔒 chip, a pump of a Leitung */
+  onEditDrawing?: (id: string) => void
   /** unlock a locked drawing (tap its centre lock chip) → unlocks + selects it */
   onUnlockDrawing?: (id: string) => void
   /** …and the same door on a locked SHAPE entity (its chip lives in MapMarkers) */

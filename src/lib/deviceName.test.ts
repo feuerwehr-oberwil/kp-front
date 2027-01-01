@@ -27,6 +27,11 @@ describe('deviceName', () => {
     expect(deviceName()).toBeUndefined()
   })
 
+  it('a cookie with something else in it is no name, and throws nothing', () => {
+    savePrefs({ deviceName: 7 as unknown as string })
+    expect(deviceName()).toBeUndefined()
+  })
+
   it('is no display pref: «Gerät auf Standard zurücksetzen» keeps it', () => {
     setDeviceName('Tablet 2')
     expect(withoutDevicePrefs(loadPrefs()).deviceName).toBe('Tablet 2')

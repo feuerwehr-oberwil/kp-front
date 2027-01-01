@@ -211,11 +211,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'The tactical map over the real map background (operational area and surroundings).' },
           { kind: 'list', items: [
             '**Base map** (top of the layers panel) switches the background: Carto, OpenStreetMap or satellite.',
-            '**Views** – the compass (bottom right, on a phone in the tool bar next to Layers) – holds **Face north** (only while the map is turned), **Fit**, **My location**, **Pick coordinates** and the saved views; on a phone **My location** is also a round button on the map; with a mouse **−** and **+** stand beside it. When picking, tap the map to fix a point (LV95 + WGS84).',
+            '**Views** – the compass (bottom right, on a phone in the tool bar next to Layers) – holds **Face north** (only while the map is turned), **Fit**, **My location**, **Pick coordinates** and the saved views; on a phone **My location** is also a round button on the map; with a mouse **−** and **+** stand beside it. When picking, tap the map to fix a point (LV95 + WGS84). **Share point** sends it to a partner as a link – no incident data, no login.',
             '**Weather** stands in the incident bar all the time: temperature, an arrow in the direction the wind is blowing, and its strength – the spread direction at a glance. A tap shows gusts and the direction in degrees.',
             '**Vehicles** appear live via GPS (name + heading), your own position as a calm blue dot.',
             '**Building info** at the bottom left names the hazards of the building at the incident location (⚠ gas · PV) – the number beside it counts the immediate measures – and opens its card: hazards, **Immediate measures** and **Remarks** at the top, the register facts below. The first time this device opens the incident, the card opens by itself so it gets read – the map stays usable. ✕ closes it; after that the chip opens it. A different location or object with content shows it once more.',
             '**People** – the chip appears as soon as a **Rescue** symbol or a collection point is placed, on the map and on every plan. A tap opens the **People overview**: who is missing, trapped or rescued, and how many are at each collection point. A tap on a row shows the symbol.',
+            '**Station** – the chip appears as soon as Attendance has somebody at the station. It counts them; a tap shows the names.',
           ] },
         ],
       },
@@ -267,7 +268,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calculates a relay line: how much pressure arrives where, and where the pumps have to stand. A **planning aid** – the sources of the numbers are behind the **ⓘ** in the header (AGV, FKS).' },
           { kind: 'sub', text: 'Drawing the line' },
           { kind: 'list', items: [
-            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay** (needs a network; a saved calculation opens without one too – where the elevation profile is missing, the numbers are estimates).',
+            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line (if its name then shows at the bottom: **Edit**), open **Dimensions** and tap **Calculate water relay** (needs a network; a saved calculation opens without one too – where the elevation profile is missing, the numbers are estimates).',
             'Or try it first: **Measure › Distance**, then **Calculate water relay** below the elevation profile. **Put on the map as a line** keeps the distance with the whole calculation.',
             'Wrong direction? **⇄** in the header reverses it; the drawing stays. The letter at the start of the line (**H**, **W**, **P**) shows where the source is.',
           ] },
@@ -466,7 +467,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Under the title stands what has been captured – and a **Checks** chip that counts what is **still open** («4 open · 1 note»). A tap opens the list of what is still open of: summary, incident commander, contact person, incident end, report back to ELZ, attendance, material, divergences. None of it ever blocks printing.',
             'The **sketch section** sits as a field next to the form: pan, zoom, **Portrait/Landscape** and the **sketch time** – which moment the picture shows, with marks where something happened. What prints is exactly what is on screen; there is no confirmation step.',
-            '**Incident report (PDF)** produces the finished report – rendered server-side, one button. The **▾** beside it, **More print options**, chooses the sections – what goes on paper (sketch, plans, building, SCBA, attendance, material, incident log, tasks / open items, photos …) – and downloads the attachments as a ZIP. The menu stays open while you tick.',
+            '**Incident report (PDF)** (**Create PDF** once everything is recorded) produces the finished report – rendered server-side, one button. The **▾** beside it, **More print options**, chooses the sections – what goes on paper (sketch, plans, building, SCBA, attendance, material, incident log, tasks / open items, photos …) – and downloads the attachments as a ZIP. The menu stays open while you tick.',
             'Where a brigade runs a **station printer**: **Print** puts the report in its queue. Queued is not printed – while the job is outstanding, **Print job outstanding** stands under the report head, with **Check** and **Cancel**. Only when the printer reports «printed» does the report count as produced.',
             'If the brigade has stored its own forms (Administration › Report), **Forms & links** appears at the end, below the sketch section – a list to tick off. **Open** calls the form up with keyword, location, date and incident commander already filled in, as far as the link allows. The tick is set by hand: the app cannot see whether a form was submitted.',
             'If something about the record is off – a broken audit chain, a voice memo without a transcript, a photo still queued – **Checks** counts it as a **note**; when everything is in order the chip does not appear at all.',

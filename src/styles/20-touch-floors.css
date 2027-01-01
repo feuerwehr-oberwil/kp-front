@@ -118,8 +118,9 @@
    owner kept the lock and asked for the fields. So every text field set below 16px is 16px
    (`--fs-3`) under a finger; a mouse keeps the denser size. The element rule is the floor for a
    field no class sizes (the UA's 13.33px). A layer that MIRRORS a field's text (the composer's
-   and the Audio sheet's name marks) grows with it, or the marks slide off their words.
-   CSS-module fields carry the same rule in their own file (WheelPicker · daySel, MapViewsMenu ·
+   name marks) grows with it, or the marks slide off their words.
+   The Audio sheet's fields carry it in 18a-audio-player, which loads after this file, and
+   CSS-module fields in their own file (WheelPicker · daySel, MapViewsMenu ·
    input, TafelFormPage · cell), the admin's in admin.css, and the map note's textarea takes
    `max(16px, …)` of its own size (08-toasts · .note-pill-input). The Plan's text box does not:
    its size is the plan's (it zooms and prints 1:1). Find a new one:
@@ -128,5 +129,5 @@
   input, textarea, select { font-size: var(--fs-3); }
   .ctx-note-input, .ctx-notes-input, .draw-editor .de-input, .wb-resource-input,
   .jc-text, .jc-text-marks,
-  .ap-add-row input, .ap-add-marks, .ap-draft-tx, .ap-row-input, .jr-transcript textarea { font-size: var(--fs-3); }
+  .jr-transcript textarea { font-size: var(--fs-3); }
 }

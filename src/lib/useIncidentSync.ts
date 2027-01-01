@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { pollWorkspaceSince, type WorkspaceSync, type Workspace, type SyncStatus } from './incidents'
 import { appConfig } from '../config/appConfig'
 import { ApiError, isRefusedStatus } from './api'
-import { onWorkspaceServerTime } from './api/workspace'
+import { onWorkspaceServerTime, savedBy } from './api/workspace'
 import { onReachable } from './connectivity'
 import { QUICK_EMPTY_ANSWER_MS } from './pollBackoff'
 import { attendanceConflictRows, conflictRows } from './attendanceConflict'
@@ -60,8 +60,10 @@ interface IncidentSyncDeps {
   /** Build the workspace blob from the current document/state slices. A useCallback whose
    *  identity changes exactly when a persisted slice changes — that's what re-fires the save. */
   buildPayload: () => Saved
-  /** Write an authoritative workspace (a pull or a merge) into App's state. */
-  applyWorkspace: (ws: Workspace) => void
+  /** Write an authoritative workspace (a pull or a merge) into App's state. `remote`: it
+   *  brings other devices' saves, and the name of the one that made them, when that is known – a
+   *  word for the screen. */
+  applyWorkspace: (ws: Workspace, remote?: { by: string | undefined }) => void
   /** THE ECHO GUARD: whether a payload `buildPayload` just built comes from nothing but what
    *  `applyWorkspace` handed in. That save is skipped — pushed back, the other device would pull
    *  its own state, and the two would save each other's pulls for ever. A payload with anything
@@ -372,7 +374,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
         liveRev.current = res.workspace_rev
         const ws = (res.workspace ?? {}) as Workspace
         if (!readOnly) sync.adoptServer(ws, res.workspace_rev)
-        applyWorkspace(ws)
+        applyWorkspace(ws, { by: savedBy(res.devices) })
       }
       noteRead('answered')
       // ⚠️ …and a held poll that came back at once with NOTHING new did not hold (N1): whatever
@@ -397,7 +399,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   // let the sync engine apply an auto-merged conflict result IN PLACE (no remount), so the
   // resolver smoothly gains the other device's edits instead of having the screen rebuilt.
   useEffect(() => {
-    const onApplyMerged = (ws: Workspace, rev: number) => { liveRev.current = rev; applyWorkspace(ws) }
+    const onApplyMerged = (ws: Workspace, rev: number, devices?: readonly string[] | null) => { liveRev.current = rev; applyWorkspace(ws, devices === undefined ? undefined : { by: savedBy(devices) }) }
     sync.onApplyMerged = onApplyMerged
     return () => { if (sync.onApplyMerged === onApplyMerged) sync.onApplyMerged = undefined }
     // eslint-disable-next-line react-hooks/exhaustive-deps

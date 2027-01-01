@@ -3,6 +3,7 @@
 // debounced merge-on-save engine live alongside in ./workspaceSync.
 import { parsePresentationHeader, presentationMarker, setPresentationMarker } from '../presentationMarker'
 import { ApiError, apiBeacon, apiGet, apiGetRaw, apiPut, LONG_POLL_TIMEOUT_MS } from '../api'
+import { deviceName } from '../deviceName'
 import type { Trupp } from '../../types'
 import type { CachedWithout, Out } from './wire'
 import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
@@ -15,7 +16,7 @@ export type Workspace = Record<string, unknown>
 type WorkspaceOut = Out<'WorkspaceOut'>
 /** What the plain read answers. `next_save` is there only when `after` was sent, and an older
  *  backend never sends it. */
-type WorkspaceRead = Omit<CachedWithout<Out<'WorkspaceRead'>, 'next_save'>, 'changes' | 'check'>
+type WorkspaceRead = Omit<CachedWithout<Out<'WorkspaceRead'>, 'next_save' | 'devices'>, 'changes' | 'check'>
 
 // --- the difference instead of the blob ------------------------------------------------------
 // One edit changes a few hundred bytes of a blob of ~38 KB gzipped, and every follower would
@@ -72,7 +73,10 @@ export async function getWorkspace(id: string, after?: number, cached?: ServerCo
   const held = copyOf(id) ?? cached ?? null
   const read = (...query: string[]) => apiGet<ReadAnswer>(`/api/incidents/${id}/workspace${query.length ? `?${query.join('&')}` : ''}`)
   const named = after != null ? [`after=${after}`] : []
-  return wholeOf(id, await read(...named, `have=${held?.rev ?? -1}`), held) ?? keep(id, await read(...named))
+  const whole = wholeOf(id, await read(...named, `have=${held?.rev ?? -1}`), held) ?? keep(id, await read(...named))
+  // `devices` counts from the copy held here. The caller may stand further back (a follow it did
+  // not take in, with edits of its own): then who did the rest is not known.
+  return held?.rev === cached?.rev ? whole : { ...whole, devices: undefined }
 }
 // `slim=1`: only the revision comes back (workspace null). The engine reads nothing but the
 // rev off a push (workspaceSync · pushCurrent), and the full echo doubled the wire cost of
@@ -81,9 +85,11 @@ export async function getWorkspace(id: string, after?: number, cached?: ServerCo
 // `edited_at` (review of #235): when the newest edit in this save was made — a closed Einsatz
 // takes a save made before its close (backend · happened_after_close). Omitted when unknown.
 // `save` (also on the slices and their beacons): the id of this save, see getWorkspace.
+// `device`: this device's name, for the devices that follow the save (`savedBy`). Never stored.
 export async function putWorkspace(id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string, mayAskAgain: () => boolean = () => true): Promise<WorkspaceOut> {
   const path = `/api/incidents/${id}/workspace`
-  const stamps = { base_rev, ...(edited_at ? { edited_at } : {}), ...(save ? { save } : {}) }
+  const device = deviceName()
+  const stamps = { base_rev, ...(edited_at ? { edited_at } : {}), ...(save ? { save } : {}), ...(device ? { device } : {}) }
   const difference = changesSince(id, base_rev, workspace)
   let answer: WorkspaceOut | null = null
   if (difference) {
@@ -180,7 +186,14 @@ export function onWorkspaceServerTime(fn: ((iso: string) => void) | null): void 
 /** What one round of the live follow brought: the blob (another device saved), only this
  *  engine's own saves (`ownRev` — the revision the server is at, held here already), or null
  *  (unchanged). */
-export type WorkspaceFollow = { workspace: Workspace | null; workspace_rev: number } | { ownRev: number } | null
+export type WorkspaceFollow = { workspace: Workspace | null; workspace_rev: number; devices?: string[] | null } | { ownRev: number } | null
+
+/** The ONE other device that saved what a read brought, by its name. Undefined when there were
+ *  several, when it has no name, when the server cannot say, or when this device's own name is
+ *  among them – it may be another device's too: a name is never guessed. */
+export function savedBy(devices: readonly string[] | null | undefined): string | undefined {
+  return devices?.length === 1 && devices[0] !== deviceName() ? devices[0] : undefined
+}
 
 /**
  * Live-follow poll: 304 → null (unchanged); 200 → the current workspace + rev.

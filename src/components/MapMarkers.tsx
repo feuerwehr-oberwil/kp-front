@@ -1,12 +1,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Marker } from 'react-map-gl/maplibre'
-import type { CaptionMode, Entity, LngLat, Trupp } from '../types'
+import type { CaptionMode, Drawing, Entity, LngLat, Trupp } from '../types'
 import { useLayer } from '../lib/overlays/layer'
 import { buzz } from '../lib/haptics'
 import { appConfig } from '../config/appConfig'
 import { shownTeamColor } from '../lib/teamColors'
 import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
 import { useHeldMarker } from '../lib/useHeldMarker'
+import { dropRemoteChange } from '../lib/remoteChanges'
+import { useRemoteGlide } from '../lib/useRemoteGlide'
 import { TAP_GAP_MS, TAP_MAX_DIST_PX, TAP_MAX_MS } from '../lib/tapDragZoom'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { Icon } from '../lib/icons'
@@ -55,6 +57,8 @@ function autoGrow(el: HTMLTextAreaElement | null) {
 
 export interface MapMarkersProps {
   entities: Entity[]
+  /** the Leitungen: a symbol one is docked to does not glide (lib/useRemoteGlide) */
+  lines?: readonly Drawing[]
   byName: Record<string, string>
   isVisible: (id: Entity['layer']) => boolean
   selectedId: string | null
@@ -171,7 +175,7 @@ export interface MapMarkersProps {
  * vehicle) plus its selection affordances — delete, rotor (live vehicles), and the
  * shape/symbol transform handles. Owns the rotor/transform pointer-drag refs.
  */
-export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelectedIds = [], networkEntityIds = [], zoom, bearing = 0, symMul = 1, captionMode = 'off', suppressedLabels, draggable, project, unproject, setDragPan, onSelect, onDeselect, onMarkerDragStart, onMarkerMove, onMarkerDragEnd, onDelete, onRotate, onShapeTransform, onUnlockShape, readOnly = false, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink, onTeamUndock, ghostTrails, onGhostTrail, truppSeverities }: MapMarkersProps) {
+export function MapMarkers({ entities, lines, byName, isVisible, selectedId, groupSelectedIds = [], networkEntityIds = [], zoom, bearing = 0, symMul = 1, captionMode = 'off', suppressedLabels, draggable, project, unproject, setDragPan, onSelect, onDeselect, onMarkerDragStart, onMarkerMove, onMarkerDragEnd, onDelete, onRotate, onShapeTransform, onUnlockShape, readOnly = false, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink, onTeamUndock, ghostTrails, onGhostTrail, truppSeverities }: MapMarkersProps) {
   const ghostLabel = (g: TruppTrail) => ghostTrailLabel(g, appConfig.copy.whiteboard.team, trupps ?? [])
   // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
   // numbered Tafel is drawn, and they repaint when it lands — see lib/useHazardData.
@@ -255,6 +259,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // writer decides whether the store follows live (workspace/useMapActions · writesLive): a plain
   // symbol is written once, on release.
   const heldMarker = useHeldMarker()
+  useRemoteGlide(heldMarker, entities, lines)
   // one ref callback per marker for its life – a fresh one per render would re-attach it and render
   // the memo'd marker (EntityMarker) every time
   const [markerRefs] = useState(() => new globalThis.Map<string, ReturnType<typeof heldMarker.refOf>>())
@@ -316,7 +321,8 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
     return pileAt(tap, [
       ...entities.flatMap((x) => {
         if (!PILE_KINDS.includes(x.kind) || !Array.isArray(x.coord) || !isVisible(effectiveLayer(x))) return []
-        const p = project(x.coord as LngLat)
+        // where it is drawn: a symbol another device moved may still be on its way (useRemoteGlide)
+        const p = project(heldMarker.seatedAt(x.id) ?? x.coord)
         // pad diameter mirrors .marker::before in 03-map.css — the hit test has to measure the
         // same slop the operator can see the effect of
         return p ? [{ id: x.id, x: p.x, y: p.y, pad: pad(x.kind, x.coord as LngLat) }] : []
@@ -623,7 +629,18 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         if (namedDoubleTap(near, cx, cy)) return
         // more than one candidate under the finger → fan them out instead of
         // guessing. One candidate → select it straight away, exactly as before.
-        if (pile.length > 1) { openFan(fanOffsets(pile)); return }
+        if (pile.length > 1) {
+          // it opens around what the finger saw, and each spoke leads to where its symbol really
+          // stands – so none of them is under way any more
+          const offsets = fanOffsets(pile)
+          for (const { id, x, y } of pile) {
+            const own = project(entities.find((m) => m.id === id)?.coord ?? [0, 0])
+            if (own) offsets[id] = { dx: offsets[id].dx + Math.round(x - own.x), dy: offsets[id].dy + Math.round(y - own.y) }
+            dropRemoteChange(id)
+          }
+          openFan(offsets)
+          return
+        }
         selectEntity(near)
       },
       onHoldStart: () => {
@@ -647,7 +664,8 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         // through the new transform then teleports the symbol, which is what «bugs out
         // when the map resizes» looked like. Incrementally, a changed transform costs
         // nothing: the symbol simply keeps its screen offset to the finger.
-        const base = project((st.last ?? grab.coord) as LngLat)
+        // …and a symbol that still glides (another device moved it) is taken where it is seen
+        const base = project((heldMarker.seatedAt(grab.id) ?? st.last ?? grab.coord) as LngLat)
         if (!base) return
         const nc = unproject({ x: base.x + (mx - st.lx), y: base.y + (my - st.ly) })
         if (!nc) return
@@ -657,6 +675,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         if (!st.moved) { st.moved = true; onMarkerDragStart(grab.id); setDraggingId(grab.id); beginSheetPeek() }
         st.last = nc
         heldMarker.hold(grab.id, nc)
+        dropRemoteChange(grab.id)
         onMarkerMove(grab.id, nc)
       },
       onDragEnd: () => {

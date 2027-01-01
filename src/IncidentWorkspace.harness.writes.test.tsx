@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
-import { useState } from 'react'
-import type { Entity, MittelEntry, ReportAttachment } from './types'
+import { useLayoutEffect, useState } from 'react'
+import type { Entity, LngLat, MittelEntry, ReportAttachment } from './types'
 import type { ReportSignature } from './lib/reportSignature'
 import type { MittelDraft } from './components/MittelView'
 import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, fakeSettleWindow, mount, lastBtn, key, openPlan, type BoardProps, type WsProps } from './IncidentWorkspace.harness.setup'
@@ -16,6 +16,8 @@ import type { IncidentPlanBinding } from './lib/incidentPlanBindings'
 import { appConfig } from './config/appConfig'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import { fillTemplate } from './lib/format'
+import { useHeldMarker } from './lib/useHeldMarker'
+import { useRemoteGlide } from './lib/useRemoteGlide'
 import { noteServerTime, resetServerClock } from './lib/serverClock'
 
 /*
@@ -50,8 +52,17 @@ vi.mock('./lib/useVehiclePositions', async (importOriginal) => {
   return { ...mod, useVehiclePositions: (enabled?: boolean) => { const r = mod.useVehiclePositions(enabled); return gps.vehicles.length ? { ...r, vehicles: gps.vehicles } : r } }
 })
 vi.mock('./lib/useSymbols', async (importOriginal) => ({ ...(await importOriginal<typeof import('./lib/useSymbols')>()), useSymbols: () => SYM }))
+// …and a Karte that draws another device's moves through the real hook: where it seats a marker
+// other than on the symbol's own coordinate
+const seated: Record<string, LngLat> = {}
 vi.mock('./components/MapView', () => ({
-  MapView: (p: Record<string, unknown>) => { rec.map.push(p); return <div data-testid="mapview" /> },
+  MapView: function FakeMap(p: Record<string, unknown> & { entities: Entity[] }) {
+    rec.map.push(p)
+    const markers = useHeldMarker()
+    useLayoutEffect(() => { for (const { id } of p.entities) markers.refOf(id)({ setLngLat: (at) => { seated[id] = at as LngLat; return undefined as never } }) })
+    useRemoteGlide(markers, p.entities)
+    return <div data-testid="mapview" />
+  },
 }))
 vi.mock('./components/Whiteboard', async () => {
   const { useBoardDoc } = await vi.importActual<typeof import('./components/useBoardDoc')>('./components/useBoardDoc')
@@ -119,6 +130,9 @@ vi.mock('./lib/useObjectPlans', async (importOriginal) => {
     },
   }
 })
+/** the Objekt the Gebäude card is asked for, per render */
+const cardAsked = vi.hoisted(() => [] as (string | null | undefined)[])
+vi.mock('./lib/useBuildingInfo', () => ({ useBuildingInfo: (_: unknown, objectId: string | null | undefined) => { cardAsked.push(objectId); return null } }))
 const binding: IncidentPlanBinding = {
   id: 'obj1:modul2', objectId: 'obj1', planId: 'modul2', datasetId: 'ds1', planVersion: 1, page: 0, title: 'EG', georef: { pairs: [] }, source: 'none',
 }
@@ -156,6 +170,38 @@ describe('(f) a merge reaches the screen', () => {
   const row = (id: string, label: string): MittelEntry => ({ id, label, unit: 'Stk', menge: 1, at: '2026-09-25T08:00:00Z' })
   const lastMittel = () => rec.mittel[rec.mittel.length - 1] as { entries: MittelEntry[]; onSave: (d: MittelDraft) => void }
   const shown = () => Array.from(screen.getByTestId('mittel').querySelectorAll('li')).map((li) => li.textContent)
+
+  // the merge, the open composer and the Karte together (lib/remoteChanges, lib/useRemoteGlide)
+  it('while an Eintrag is written, a Trupp marker moved elsewhere stands at its merged place, a vehicle waits', async () => {
+    const m = meta()
+    const sync = new WorkspaceSync(m.id)
+    const from: LngLat = [7.6, 47.5]
+    const to: LngLat = [7.61, 47.51]
+    const blob = (coord: LngLat) => ({ entities: [{ ...truck, coord }, { id: 'tm', kind: 'team', label: 'Tst Ida', coord }] }) as unknown as Parameters<NonNullable<typeof sync.onApplyMerged>>[0]
+    render(workspaceTree(m, { sync, workspace: blob(from) as unknown as Saved }).tree)
+    await settle(60); await settle(60)
+    fireEvent.click(screen.getAllByRole('button', { name: /Eintrag/ })[0])
+    await settle()
+    act(() => sync.onApplyMerged!(blob(to), 1, ['Telefon EL']))
+    await settle(60)
+    expect(lastMap().entities.map((e) => e.coord)).toEqual([to, to])
+    expect(seated).toEqual({ p1: from })
+  })
+
+  it('a move that came while another surface stood in front is not shown late', async () => {
+    const m = meta()
+    const sync = new WorkspaceSync(m.id)
+    const blob = (coord: LngLat) => ({ entities: [{ ...truck, id: 'p9', coord }] }) as unknown as Parameters<NonNullable<typeof sync.onApplyMerged>>[0]
+    const tree = (covered: boolean) => workspaceTree(m, { sync, covered, workspace: blob([7.6, 47.5]) as unknown as Saved }).tree
+    const { rerender } = render(tree(false))
+    await settle(60); await settle(60)
+    rerender(tree(true))
+    act(() => sync.onApplyMerged!(blob([7.61, 47.51]), 1, ['Telefon EL']))
+    await settle(60)
+    rerender(tree(false))
+    await settle(60)
+    expect(seated.p9).toBeUndefined()
+  })
 
   it('another device’s Mittel line shows after the merge, and the next save keeps it', async () => {
     const m = meta()
@@ -337,6 +383,13 @@ describe('(f) a pull moves only what it changed', () => {
     const saved = save.mock.lastCall![0] as Saved
     expect(saved.pickedObjectId).toBeUndefined()
     expect(saved.trupps?.map((t) => t.entryPressureBar)).toEqual([300, 280])
+  })
+
+  // the card of the object held until then would show that one's earlier Einsatz
+  it('another device\'s object pick is the Gebäude card\'s at once, before its plans are here', async () => {
+    const { sync, held } = await device()
+    act(() => { sync.onApplyMerged!({ ...held, pickedObjectId: 'obj2' } as unknown as Blob, 1) })
+    expect(cardAsked[cardAsked.length - 1]).toBe('obj2')
   })
 
   it('a plan binding that lands in the pull\'s render is saved, the pulled Trupp with it', async () => {

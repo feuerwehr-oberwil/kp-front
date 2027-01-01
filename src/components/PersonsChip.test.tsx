@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PersonsChip } from './PersonsChip'
+import s from './PersonsChip.module.css'
+import { savePrefs } from '../lib/prefs'
 import { personsOverview } from '../lib/personsOverview'
 import type { Entity } from '../types'
 
@@ -28,7 +30,7 @@ const head = (status: string) => screen.getByRole('button', { name: new RegExp(`
 const rows = () => within(screen.getByRole('dialog')).getAllByRole('button').filter((b) => b.classList.contains('list-row')).map((b) => b.textContent)
 
 describe('PersonsChip', () => {
-  it('says what the number is, and falls back to the number where its row has no room', () => {
+  it('says what the number is, and drops its name where its row has no room', () => {
     const at = (left: number, right: number) => ({ left, right, top: 700, bottom: 750 }) as DOMRect
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: Element) { return this.className === 'view-bar' ? at(bar, bar + 200) : this.className === 'wb-floor-add-down' ? at(storey, storey + 60) : at(100, 320) })
@@ -49,9 +51,23 @@ describe('PersonsChip', () => {
       render(row)
       expect(short()).toBe(true)
     } finally { rect.mockRestore() }
+    // the name is what goes, never what the number counts
+    const gone = [...chip().children].filter((c) => c.className === s.name).map((c) => c.textContent)
+    expect(gone).toEqual(['Personen', '·'])
     cleanup()
     render(<PersonsChip overview={scene} compact onGo={() => {}} />)
     expect(chip().textContent).toBe('4Personen')
+  })
+
+  it('with the words of the bars off it still says what the number counts', () => {
+    savePrefs({ railLabels: 'off', railLabelsChosen: true })
+    try {
+      render(<PersonsChip overview={scene} onGo={() => {}} />)
+      expect(chip().textContent).toBe('4nicht gerettet')
+      cleanup()
+      render(<PersonsChip overview={personsOverview([sym('c', { fields: { Status: 'gerettet' } })], names)} onGo={() => {}} />)
+      expect(chip().textContent).toBe('0nicht gerettet')
+    } finally { savePrefs({}) }
   })
 
   describe('beside other tiles of its row', () => {

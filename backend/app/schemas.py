@@ -392,6 +392,9 @@ class WorkspaceRead(WorkspaceOut):
     changes: list[list[list[Any]]] | None = None
     #: With `changes`: the check of the whole blob they lead to (workspace_changes · check_of).
     check: str | None = None
+    #: The names of the devices that saved since the caller's revision (WorkspacePut.device), for
+    #: «Telefon EL» beside a symbol they moved. Left out when one of them is not known. Never stored.
+    devices: list[str] | None = None
 
 
 #: Colours a saved drawing may carry.
@@ -530,6 +533,9 @@ class WorkspacePut(BaseModel):
     #: the audit event of the save, so a device that got no answer can ask whether the save landed
     #: (get_workspace · `after`). Absent (an older client, capture) → no id is kept.
     save: str | None = None
+    #: The name of the saving device («Tablet 2», src/lib/deviceName). It goes to the devices that
+    #: follow this save and is never stored (live_wait · record_device_after_commit).
+    device: str | None = None
 
     @model_validator(mode="after")
     def _validate_workspace(self) -> "WorkspacePut":
@@ -551,6 +557,8 @@ class WorkspaceChangesPut(BaseModel):
     edited_at: datetime | None = None
     #: see WorkspacePut.save
     save: str | None = None
+    #: see WorkspacePut.device
+    device: str | None = None
 
 
 #: A wide-open workspace holds hundreds of objects; the Atemschutz roster of one Einsatz is a
@@ -1404,6 +1412,19 @@ class BuildingVisitOut(BaseModel):
     findings: int = 0
 
 
+class BuildingEarlierOut(BaseModel):
+    """«Hier schon im Einsatz»: the latest earlier Einsatz at this building (app/earlier_incident)."""
+
+    started_at: datetime
+    title: str
+    address: str | None = None
+    #: ``object``: the same Einsatzobjekt, picked by hand in both; ``address``: the same street,
+    #: number and place
+    match: Literal["object", "address"]
+    #: the Kurzbericht of its Rapport; None when nobody wrote one
+    summary: str | None = None
+
+
 class BuildingOut(BaseModel):
     """``GET /api/incidents/{id}/building`` — the Gebäude card (app/building_facts).
 
@@ -1424,6 +1445,8 @@ class BuildingOut(BaseModel):
     registers_fetched_at: datetime | None = None
     object: BuildingObjectOut | None = None
     visit: BuildingVisitOut | None = None
+    #: only for an ``editor`` or ``el`` login: None for a viewer and for every link session
+    earlier: BuildingEarlierOut | None = None
 
 
 class ReferencePlanOut(BaseModel):
@@ -1538,6 +1561,12 @@ class PersonnelExternalIdentityOut(BaseModel):
     provider: str
     external_id: str
     synced_at: datetime
+
+
+class CrewPhotosOut(BaseModel):
+    """The photos of the active crew (api/personnel_photos): base64 JPEG by person id."""
+
+    photos: dict[str, str]
 
 
 class PersonnelOut(BaseModel):
@@ -2586,6 +2615,11 @@ class ReportLinkConfig(BaseModel):
     #: when this has to be filled in ("nur bei Gebäudeschaden, innert 48 h")
     note: Annotated[str, LengthCap(200)] | None = Field(
         default=None, description="When the form is needed (nur bei Gebäudeschaden)."
+    )
+    #: where the link stands: «Formulare & Links» on the Rapport, or the sheet of a used material
+    place: Literal["rapport", "material"] = Field(
+        default="rapport",
+        description="Where the link is shown: on the Rapport, or in the sheet of a used material on the Material page.",
     )
 
     @field_validator("id", "title", "url")

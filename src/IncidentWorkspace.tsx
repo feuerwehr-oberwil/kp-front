@@ -48,6 +48,7 @@ import { addSignature, shortChecksum, type ReportSignature } from './lib/reportS
 import { drawingExtent } from './lib/geo'
 import { relabel } from './lib/gpsTwin'
 import { isPresent } from './lib/attendanceIntervals'
+import { magazinCrew } from './lib/attendanceOrt'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
@@ -109,6 +110,7 @@ import { RemindersHost } from './lib/useReminders'
 import { deriveReminders } from './lib/reminders'
 import type { CloseKnown } from './lib/useAbschluss'
 import { reportBeforeNachtrag } from './lib/reportNachtrag'
+import { linkFactsOf } from './lib/reportLinks'
 import { useRenderStorm } from './lib/useRenderStorm'
 import { OverdueTruppsContext } from './lib/dueTrupps'
 import { AtemschutzAlarmHost } from './lib/useAtemschutzAlarm'
@@ -120,6 +122,7 @@ import { endZielPick, useZielPick } from './lib/zielPick'
 import { ZielPickBar } from './components/ZielPickBar'
 import { FabEntry } from './components/FabEntry'
 import { FabLocate } from './components/FabLocate'
+import { useRemoteChangeMode } from './lib/remoteChanges'
 import { useFloatRowPlacement } from './lib/floatRow'
 import { prefetchOutlines } from './components/OsmOutline'
 import {
@@ -717,7 +720,7 @@ function IncidentWorkspaceView({
   // useTacticalSelection. Declared before enterReplay (which clears it) so its setters are in
   // scope for that callback; threaded into useMapDrawing below just as before.
   const selection = useTacticalSelection()
-  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
+  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, followedLineId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
   /** Where the currently selected drawing was TAPPED (map-container px), paired with its id so a
    *  selection that arrived some other way can't borrow a stale point. Only the panel nudge reads
    *  it (lib/panelNudge · panelNudgeSelection). */
@@ -1162,10 +1165,11 @@ function IncidentWorkspaceView({
   const nextRapport = useNextRapport(replayActive ? replayBoard?.[TAFEL_ID] : running ? board[TAFEL_ID] : undefined, replayAt)
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
-  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
-  // one the server ranks the objects exactly as the plan rail does. Refetched when the address or
+  // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the MANUAL pick is passed, as the shared
+  // workspace has it: another device's pick counts before its plans are here. Without one the
+  // server ranks the objects exactly as the plan rail does. Refetched when the address or
   // point changes. A Rapport view link may not ask, and the Atemschutz-Link's Tafel never shows it.
-  const buildingInfo = useBuildingInfo(incidentMeta, manualObject?.id ?? null, liveFeeds)
+  const buildingInfo = useBuildingInfo(incidentMeta, pickedObjectId ?? null, liveFeeds, isEditor || isEl)
 
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
   // (workspace/useOfflinePrefetch) – its plans are the sheets as THIS Einsatz opens them, and the
@@ -1414,7 +1418,7 @@ function IncidentWorkspaceView({
   const coordPicker = useCoordPicker(false)
   const coord: CoordPicker = {
     ...coordPicker,
-    cycle: () => { if (coordPicker.mode === 'off') disarmMapTool(); coordPicker.cycle() },
+    cycle: () => { if (coordPicker.mode === 'off') { disarmMapTool(); selection.setFollowedLineId(null) } coordPicker.cycle() },
   }
 
   // --- audit capture (substrate A): batch client tactical events, flush debounced (see useAuditEvents) ---
@@ -1532,6 +1536,8 @@ function IncidentWorkspaceView({
   // App — that repainted the whole tree every second a Trupp was in the field (battery drain).
   // Declared up here (not with the Atemschutz block) because the sync loop below reads it.
   const [azAlarm, setAzAlarm] = useState<AtemschutzAlarmState>({ peak: 0, urgent: null, severities: {} })
+  // what another device moved glides into view; while an Eintrag is written it waits
+  useRemoteChangeMode(covered || !mapShown || replayActive ? 'off' : composerOpen ? 'hold' : 'show')
   // which Trupps the Meldeleiste names right now (AtemschutzAlarmMeldungen · onShown) — the TopBar
   // chip steps aside while a row or the board's own badge already says its alarm (T1, 29.09.2026)
   const [azRowsShown, setAzRowsShown] = useState<string[]>([])
@@ -1867,10 +1873,12 @@ function IncidentWorkspaceView({
   // the views popover, and any armed tool / placement dock (back to Auswahl). Edge-triggered on a
   // changing key so merely *opening* one of those while something is already selected doesn't
   // insta-close it. (Separate effect below handles modal sheets opening.)
-  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
+  // (a followed Leitung counts: its card needs the same free surface – with a key of its own, so
+  // «Bearbeiten» is a change too and frees the surface for the editor)
+  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? ''}|${followedLineId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
   const prevSelKey = useRef(selKey)
   useEffect(() => {
-    const changedToSelection = prevSelKey.current !== selKey && (!!selectedId || !!selectedDrawingId || selectedDrawIds.length > 0 || selectedEntityIds.length > 0)
+    const changedToSelection = prevSelKey.current !== selKey && (!!selectedId || !!selectedDrawingId || !!followedLineId || selectedDrawIds.length > 0 || selectedEntityIds.length > 0)
     prevSelKey.current = selKey
     // settleDraft, not setDraft([]): a selection landing mid-draft used to throw the tapped-out
     // points away silently — a committable draft now asks «Speichern · Verwerfen ·
@@ -2573,7 +2581,7 @@ function IncidentWorkspaceView({
     revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
     incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
-    viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
+    viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId, followedLineId,
     planDocs, setMode, setPage, mapShown, keyMode: keyMode(mode, split.layout, split.side), leaveMapFor, setActivePlanId,
     hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
     shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
@@ -2663,6 +2671,10 @@ function IncidentWorkspaceView({
    *  Einsatzleiter picker, so the Nachbarwehr driver who was standing right there could not be
    *  written down anywhere it mattered. */
   const pickablePersonnel = useMemo(() => rosterWithGuests(personnel, attendance), [personnel, attendance])
+  // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz.
+  // Nor under a Verlauf on the split's Karte: a fourth chip lifts the others to a second line, which it covers
+  const noMagazin = replayActive || !running || split.verlaufOnMap
+  const magazin = useMemo(() => (noMagazin ? [] : magazinCrew(attendance, personnel)), [noMagazin, attendance, personnel])
   /** ⚠️ …and every index below is built from THAT list, guests included. Offering a Gast in the
    *  dropdown while resolving names against the bare Mannschaftsliste is the worst of both: the
    *  picker let you choose the Nachbarwehr's Fahrer and then nothing recorded it, because the
@@ -3445,6 +3457,7 @@ function IncidentWorkspaceView({
         captureUsage={captureUsage}
         placedSymbols={placedSymbols}
         trupps={effTrupps}
+        linkFacts={linkFactsOf(incidentMeta, reportMeta)}
       />
   )
 
@@ -3560,14 +3573,15 @@ function IncidentWorkspaceView({
       <PageWidth.Provider value={split.px}><BesideMap.Provider value={split.beside}>
       <div className="page-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes[mode] } : null)}>
       <PlansSurface {...{
-        mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
+        mode, mapRef, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, onPlanUnfolded, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
-        readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,
+        readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
+        personsChip: replayActive ? null : <PersonsChip overview={persons} compact={isPhone} onGo={goToReading} />,
         presentation: presentation.board,
       }} />
 
@@ -3658,6 +3672,7 @@ function IncidentWorkspaceView({
         weather, incidentType: incidentMeta.type,
         readings: replayActive ? null : { points: readingPoints, go: goToReading },
         persons: replayActive ? null : { overview: persons, go: goToReading },
+        magazin,
       }} />
 
       <MapDetailPanels {...{

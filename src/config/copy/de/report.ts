@@ -239,6 +239,10 @@ export const reportCopy = {
     kontaktpersonTelefonClear: 'Telefon leeren',
     kontaktpersonTelefonPlaceholder: 'Telefonnummer',
     kontaktpersonCall: 'Kontaktperson anrufen',
+    // a name without a number: the amber field, and the one tap that says there is none – stored and
+    // printed as the number, so it has to read as an answer on paper
+    telMissing: 'Telefon fehlt',
+    telNone: 'Keine Nummer',
     // Die dritte Antwort auf Kontaktperson und Rückmeldung ELZ. «Nicht ausgefüllt» und «gibt es
     // nicht» sind zwei verschiedene Aussagen: ein Fehlalarm im leeren Altersheim hat niemanden zu
     // nennen, und ohne diesen Ausweg blieb der Schritt für immer offen – vor jedem Druck stand
@@ -260,14 +264,13 @@ export const reportCopy = {
     // sonst bleibt er für immer offen stehen. Deshalb sagt es die Oberfläche an genau dieser
     // Stelle einmal selbst – als grüne Kachel «Einsatz abschliessen» im Kopf (H2 C, 11.11.2026),
     // nicht als Dialog und nicht als Toast daneben (#31, 30.10.2026): es blockiert nichts.
-    // the guide strip under the head after a jump from «n offen» (#14, 28.10.2026), and the
-    // Abschluss band that now stands as soon as everything is recorded (#15)
+    // the guide strip under the head after a jump from «n offen», and the head's
+    // PDF button while the PDF is the next step (everything recorded, none made yet)
     guideNext: 'Nächster offener Punkt',
     guideLast: 'Letzter offener Punkt',
     guideLeft: 'noch {n} offen',
     guideHide: 'Hinweis ausblenden',
-    bandReady: 'Alles erfasst · Nächster Schritt',
-    bandPdf: 'Einsatzrapport (PDF) erstellen',
+    pdfNext: 'PDF erstellen',
     exportIncompleteTitle: 'Angaben fehlen noch',
     exportIncompleteLead: 'Noch offen:',
     exportIncompleteMsg: 'Der Rapport lässt sich trotzdem erstellen – die offenen Felder bleiben leer und können von Hand ergänzt werden.',

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { Icon } from '../lib/icons'
-import { useOnlyOpenCard } from '../lib/floatCards'
+import { cardCell, useOnlyOpenCard, useOtherCells } from '../lib/floatCards'
 import { useLayer } from '../lib/overlays/layer'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import { useMinuteClock } from '../lib/minuteClock'
@@ -39,7 +39,8 @@ export function ReadingsChip({ points, compact = false, onGo }: {
   // closes it, Esc closes it alone, the native back closes it, focus goes back to the chip
   const anchor = useRef<HTMLSpanElement>(null)
   const chip = useRef<HTMLButtonElement>(null)
-  useLayer({ open, onClose: () => setOpen(false), inside: [anchor], returnFocus: chip })
+  const others = useOtherCells(anchor)
+  useLayer({ open, onClose: () => setOpen(false), inside: [anchor, ...others], returnFocus: chip })
   // re-sorted on the minute clock the pills age by, so the chip's pill stays the list's first row
   // when a reading turns stale (measuredPoints sorted them when the Einsatz last changed)
   const now = useMinuteClock()
@@ -48,7 +49,7 @@ export function ReadingsChip({ points, compact = false, onGo }: {
   if (!worst) return null
   const C = appConfig.copy.building
   return (
-    <span className={s.anchor} ref={anchor}>
+    <span className={s.anchor} ref={anchor} {...cardCell}>
       <button ref={chip} type="button" className={cx('wb-scale-chip wb-tile', open && 'arm', !worded && 'wb-chip-bare')} aria-expanded={open}
         // bare, a hold names it and opens nothing (lib/holdTooltip · data-holdname)
         data-holdname={!worded || undefined}

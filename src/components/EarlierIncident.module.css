@@ -1,0 +1,11 @@
+/* «Hier schon im Einsatz» (EarlierIncident): THE list row on a soft plate at the Gebäude card's foot,
+   and the sheet it opens. */
+.row { margin-top: var(--sp-2); padding-inline: var(--sp-3); border-radius: var(--r-sm); background-color: var(--fill-soft); }
+/* never cut: with a long Stichwort the end of the line still says «Objekt prüfen» */
+.row :global(.list-row-sub) { display: block; }
+.name { font: var(--fw-bold) var(--fs-3)/var(--lh-3) var(--body); color: var(--ink); overflow-wrap: anywhere; }
+.sub { margin-top: 2px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); overflow-wrap: anywhere; }
+.head { font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.text, .none { margin: var(--sp-1) 0 0; font: var(--fw-medium) var(--fs-3)/1.45 var(--body); overflow-wrap: anywhere; }
+.text { white-space: pre-line; color: var(--ink); }
+.none { color: var(--ink-dim); }

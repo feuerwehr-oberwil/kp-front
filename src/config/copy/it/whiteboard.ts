@@ -224,6 +224,12 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     floorHideShort: 'Nascondi',
     floorMenu: '{name}: nascondi o rimuovi',
     floorShow: 'mostra',
+    // the Gebäude's two faces, and the house (components/BuildingHouse)
+    house: {
+      faces: 'Vista dell’edificio', sheets: 'Fogli', house: '3D', label: 'Edificio in 3D', storeys: 'Piani',
+      hint: 'Tocca un piano: si apre · Trascina: la casa gira',
+      missing: 'Pianta mancante: {storeys}',
+    },
     floorHidden: 'nascosto',
     removeFloor: 'Rimuovi piano',
     floorRemovedLog: 'Piano {floor} rimosso',

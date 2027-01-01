@@ -66,6 +66,8 @@
 .wb-botleft { position: absolute; z-index: 8; left: calc(var(--rail-w) + 28px); bottom: var(--edge-bottom); --float-h: var(--line-h);
   max-width: calc(100% - var(--rail-w) - 44px);
   display: flex; align-items: center; gap: var(--float-gap); flex-wrap: wrap; }
+/* the Karte's row ends before the view bar on its line: a tile with no room there takes a second line */
+@media (--not-phone) { .wb-botleft.wx-row { --row-end: calc(var(--view-bar-w, 0px) + var(--float-gap)); max-width: calc(100% - var(--rail-w) - 44px - var(--row-end)); } }
 /* ⚠️ The row is a FRAME, not a surface: a tap beside or between its tiles goes on to the map or
    the plan under it. On a phone it spans the screen up to the FAB (`right` below), so the strip
    between the Gebäude chip and the Eintrag FAB swallowed every tap – at 320×640 with an alert and
@@ -624,6 +626,11 @@
 .wb-tafel-page { background: var(--canvas-bg); }
 
 .wb-ink-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* the followed Leitung's one pulse (WbFollowLine): a short dash runs the line once, from its first
+   point to its last, and is off the line before and after */
+.wb-follow-pulse { stroke-dasharray: .12 2; stroke-dashoffset: .12; animation: wb-follow-pulse linear both; }
+@keyframes wb-follow-pulse { to { stroke-dashoffset: -1; } }
+@media (prefers-reduced-motion: reduce) { .wb-follow-pulse { animation: none; } }
 .wb-ink { position: absolute; inset: 0; z-index: 5; touch-action: none; }
 /* the Durchgang a click would place (usePlanCreate · doorGhost): above the capture layer, never in its way */
 .wb-door-ghost { position: absolute; left: 0; top: 0; z-index: 6; opacity: .55; pointer-events: none; }
@@ -1335,7 +1342,8 @@ span.wb-ghost-label { cursor: default; }
 .wb-scale-chip:disabled { cursor: default; opacity: 1; }
 .wb-scale-chip:is(.wb-chip-ro, .wb-scale-status) { cursor: default; font-weight: var(--fw-regular); color: var(--ink-dim); }
 /* R1 (owner, 27.10.2026): chips that say one thing together share ONE glass – the Objekt with its
-   Gebäude-Info (Whiteboard · .wb-join). The group wears the family's
+   Gebäude-Info, and the persons with them (Whiteboard, MapControls · .wb-join: one card for the
+   building). The group wears the family's
    glass; its chips give theirs up and are split by a hairline, each still its own tap. Colour only
    (not the `background` shorthand), so the hover wash and the armed fill below still paint. */
 .wb-join { display: inline-flex; align-items: stretch; flex: 0 1 auto; min-width: 0; max-width: 100%; border-radius: var(--r-bar);
@@ -1352,6 +1360,16 @@ span.wb-ghost-label { cursor: default; }
 .wb-join > :where(:not(:first-child)) { border-left: 1px solid var(--border); }
 .wb-join > :first-child, .wb-join > :first-child > .wb-scale-chip { border-top-left-radius: var(--r-bar); border-bottom-left-radius: var(--r-bar); }
 .wb-join > :last-child, .wb-join > :last-child > .wb-scale-chip { border-top-right-radius: var(--r-bar); border-bottom-right-radius: var(--r-bar); }
+/* …and on a tablet an open card (BuildingFloat, PersonsChip) stands ON the cells without a gap: the
+   glass turns into the card's own opaque plate, square at the joint and wide enough for its text, but never
+   past its row's end: min-width beats the row's max-width (100vw is enough – the split keeps its Karte 640px) */
+@media (--not-phone) {
+  .wb-join { position: relative; }
+  .wb-join:has([role="dialog"]) { min-width: min(380px, calc(100vw - var(--rail-w, 0px) - 44px - var(--row-end, 0px))); backdrop-filter: none;
+    background: linear-gradient(var(--float-bg), var(--float-bg)), var(--surface); box-shadow: var(--e4);
+    border-top-left-radius: 0; border-top-right-radius: 0; }
+  .wb-join:has([role="dialog"]) .wb-scale-chip { border-top-left-radius: 0; border-top-right-radius: 0; }
+}
 /* ⚠️ On a PHONE the floating row is TILES (button round 17.11.2026, owner pick 12C + follow-up: «the
    whole phone floating row = tiles»): the building / Objekt chip, the Gebäude-Info, «Messungen» –
    whatever they say, joined or alone – are the Eintrag FAB's anatomy (15-mobile · .fab-entry): a
@@ -1373,6 +1391,12 @@ span.wb-ghost-label { cursor: default; }
   .wb-scale-chip.wb-tile > span { max-width: 100%; font-size: var(--fs-micro); line-height: 1.3; }
   .wb-tile > :is(.wb-lamp, .wb-chip-chev) { position: absolute; top: 7px; right: 7px; margin: 0; translate: none; }
   .wb-scale-chip.wb-tile:is(.wb-object, .wb-building) { --float-tile-max: none; }
+}
+/* the narrowest phones: four tiles fit beside «Eintrag», each still over the tap floor */
+@media (max-width: 355px) {
+  .wb-botleft { gap: 4px; }
+  .wb-botleft > *, .wb-botleft .wb-scale-chip.wb-tile { min-width: 48px; }
+  .wb-botleft .wb-scale-chip.wb-tile { padding: 0 2px; }
 }
 /* ⚠️ NO state ring (26.09.2026, owner: the calibrated Massstab wore a blue outline beside a green
    dot, and read as «selected»). A state is the chip's LAMP — the one glyph that carries a state

@@ -1261,6 +1261,12 @@ export const adminCopy = {
       rankNoneOption: 'Kein Grad',
       providerRankHint: '{provider} kann den Grad beim nächsten Abgleich überschreiben',
       providerStatusHint: '{provider} aktiviert die Person beim nächsten Abgleich wieder',
+      photo: 'Foto',
+      photoHint: 'Nur mit Einverständnis der Person. Erscheint in der Anwesenheit auf angemeldeten Geräten – nicht auf Links, Erfassungs-Poster, Wandmonitor oder im PDF. Wird beim Deaktivieren gelöscht.',
+      photoAdd: 'Foto wählen',
+      photoReplace: 'Foto ersetzen',
+      photoRemove: 'Foto entfernen',
+      photoRemoveAsk: 'Foto löschen? Es verschwindet auch auf den Geräten.',
       // Name format — one order for the whole Wehr. It sits here because the effect is visible
       // directly below it in the list.
       nameOrderTitle: 'Namensformat',

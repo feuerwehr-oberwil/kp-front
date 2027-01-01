@@ -2370,6 +2370,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/personnel/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Crew Photos
+         * @description Every photo of the active crew in one answer; 304 while nothing changed since ``If-None-Match``.
+         */
+        get: operations["crew_photos_api_personnel_photos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/personnel/{person_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Photo
+         * @description Set or replace a person's photo. The original is not kept.
+         */
+        put: operations["set_photo_api_personnel__person_id__photo_put"];
+        post?: never;
+        /**
+         * Remove Photo
+         * @description Remove a person's photo; none there is the same answer.
+         */
+        delete: operations["remove_photo_api_personnel__person_id__photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station-workbook/export": {
         parameters: {
             query?: never;
@@ -5522,6 +5566,14 @@ export interface components {
             /** Payload */
             payload: string;
         };
+        /** Body_set_photo_api_personnel__person_id__photo_put */
+        Body_set_photo_api_personnel__person_id__photo_put: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_tafel_pdf_api_incidents__incident_id__tafel_pdf_post */
         Body_tafel_pdf_api_incidents__incident_id__tafel_pdf_post: {
             /** Payload */
@@ -5597,6 +5649,28 @@ export interface components {
              * @default false
              */
             standalone?: boolean;
+        };
+        /**
+         * BuildingEarlierOut
+         * @description «Hier schon im Einsatz»: the latest earlier Einsatz at this building (app/earlier_incident).
+         */
+        BuildingEarlierOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Title */
+            title: string;
+            /** Address */
+            address?: string | null;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "object" | "address";
+            /** Summary */
+            summary?: string | null;
         };
         /**
          * BuildingFloorFlatsOut
@@ -5717,6 +5791,7 @@ export interface components {
             registers_fetched_at?: string | null;
             object?: components["schemas"]["BuildingObjectOut"] | null;
             visit?: components["schemas"]["BuildingVisitOut"] | null;
+            earlier?: components["schemas"]["BuildingEarlierOut"] | null;
         };
         /**
          * BuildingPlantOut
@@ -6018,6 +6093,16 @@ export interface components {
             updatedAt?: string | null;
             /** Updatedbyname */
             updatedByName?: string | null;
+        };
+        /**
+         * CrewPhotosOut
+         * @description The photos of the active crew (api/personnel_photos): base64 JPEG by person id.
+         */
+        CrewPhotosOut: {
+            /** Photos */
+            photos: {
+                [key: string]: string;
+            };
         };
         /**
          * DeploymentConfigIn
@@ -9879,6 +9964,13 @@ export interface components {
              * @description When the form is needed (nur bei Gebäudeschaden).
              */
             note?: string | null;
+            /**
+             * Place
+             * @description Where the link is shown: on the Rapport, or in the sheet of a used material on the Material page.
+             * @default rapport
+             * @enum {string}
+             */
+            place?: "rapport" | "material";
         };
         /** RetryIn */
         RetryIn: {
@@ -10722,6 +10814,8 @@ export interface components {
             edited_at?: string | null;
             /** Save */
             save?: string | null;
+            /** Device */
+            device?: string | null;
         };
         /** WorkspaceOut */
         WorkspaceOut: {
@@ -10744,6 +10838,8 @@ export interface components {
             edited_at?: string | null;
             /** Save */
             save?: string | null;
+            /** Device */
+            device?: string | null;
         };
         /**
          * WorkspaceRead
@@ -10767,6 +10863,8 @@ export interface components {
             changes?: unknown[][][] | null;
             /** Check */
             check?: string | null;
+            /** Devices */
+            devices?: string[] | null;
         };
         /**
          * LngLat
@@ -15003,6 +15101,104 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    crew_photos_api_personnel_photos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrewPhotosOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_photo_api_personnel__person_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_photo_api_personnel__person_id__photo_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_photo_api_personnel__person_id__photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

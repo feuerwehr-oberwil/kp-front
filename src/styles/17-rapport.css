@@ -155,6 +155,13 @@
 @container rz-kontakt (max-width: 519px) { .rz-kontakt > .ci { flex-basis: 100%; } }
 .rz-kontakt-tel { display: flex; align-items: center; gap: 8px; flex: 2 1 170px; min-width: 0; }
 .rz-kontakt-tel > .ci { flex: 1 1 auto; min-width: 0; }
+/* a name without its number: the head chip's amber on the field, and the one tap beside it in the
+   same box, so the two never part. The empty field's text may use the room of the ✕ (there is none
+   while it is empty). The basis keeps «Telefon fehlt», and then the answer, whole on the shared line. */
+.rz-tel-words { flex-basis: 300px; }
+.rz-tel-missing .ci .ci-input { padding-right: var(--sp-2); }
+.rz-tel-missing .ci-input:not(:focus) { border-color: var(--amber-45); background: color-mix(in srgb, var(--amber) 10%, var(--surface)); }
+.rz-tel-missing .ci-input::placeholder { color: var(--amber-strong); opacity: 1; }
 /* the dial affordance is a link wearing button clothes — same height rule as «Entfällt» */
 .rz-kontakt-tel > .ip-btn, .rz-none > .rz-call { flex: none; display: inline-flex; align-items: center;
   justify-content: center; min-height: var(--tap); min-width: var(--tap);

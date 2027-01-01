@@ -23,6 +23,7 @@ vi.mock('../lib/deploymentConfig', async () => {
 const tools: { current: VehicleInventory[] } = { current: [] }
 vi.mock('../lib/inventory', async () => ({ ...(await vi.importActual<typeof import('../lib/inventory')>('../lib/inventory')), useInventory: () => tools.current }))
 const { MittelView } = await import('./MittelView')
+const { loadDeploymentConfig, reportLinks } = await import('../lib/deploymentConfig')
 
 afterEach(cleanup)
 beforeEach(() => { cfg.current = {}; tools.current = [] })
@@ -531,5 +532,30 @@ describe('the groups on a wide screen', () => {
     expect(columns()).toEqual([['A', 'B'], ['C'], ['D']])
     fireEvent.click(screen.getByRole('button', { name: /^Ölbinder/, expanded: false }))
     expect(columns()).toEqual([['A', 'B'], ['C'], ['D']])
+  })
+})
+
+// The station's own links for material (config report.links, `place: 'material'`): the damage report
+// («Schadensmeldung») opens from the sheet of the material it is about.
+describe('the station’s link in the sheet of a used material', () => {
+  const used: MittelEntry = { id: 'e1', materialId: 'tp', label: 'Tauchpumpe', unit: 'Stk', sourceId: 'tlf', sourceLabel: 'TLF Oberwil', menge: 1, at: '2027-01-01T10:00:00Z' }
+  const openSheet = async (links: unknown[]) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ report: { links } }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    await loadDeploymentConfig()
+    vi.unstubAllGlobals()
+    cfg.current = { mittel: { catalogue: [tauchpumpe], sources } } as unknown as DeploymentConfig
+    mount({ entries: [used], linkFacts: { stichwort: 'Brand & Rauch' } })
+    fireEvent.click(screen.getByRole('button', { name: `Tauchpumpe – ${M.noteLabel}` }))
+  }
+
+  it('opens the form with the Einsatz filled in', async () => {
+    await openSheet([{ id: 'schaden', title: 'Schadensmeldung', place: 'material', url: 'https://forms.example.ch/f?e={stichwort}' }])
+    expect(screen.getByRole('link', { name: 'Schadensmeldung' }).getAttribute('href')).toBe('https://forms.example.ch/f?e=Brand%20%26%20Rauch')
+    expect(reportLinks()).toEqual([]) // …and it is no form of the Rapport
+  })
+
+  it('shows none while the station has set none', async () => {
+    await openSheet([{ id: 'getraenke', title: 'Getränke', url: 'https://forms.example.ch/g' }])
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })
