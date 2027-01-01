@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from conftest import TEST_PIN
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -207,8 +206,50 @@ async def test_it_is_off_unless_configured_and_on_staging(signed_in, db_session,
 
 
 @pytest.mark.parametrize(
-    ("url", "secret"), [(URL, ""), ("", "x"), ("http://rueck.example.org/api/alarms", "x"), ("rueck.example.org", "x")]
+    ("url", "secret", "named"),
+    [
+        (URL, "", "KP_RUECK_ALARM_SECRET is missing"),
+        ("", "x", "KP_RUECK_ALARM_URL is missing"),
+        ("http://rueck.example.org/api/alarms", "x", "KP_RUECK_ALARM_URL is no https"),
+        ("rueck.example.org", "x", "KP_RUECK_ALARM_URL is no https"),
+    ],
 )
-def test_half_a_pair_or_an_open_address_stops_the_start(url, secret):
-    with pytest.raises(ValidationError, match="KP_RUECK_ALARM_URL"):
-        Settings(kp_rueck_alarm_url=url, kp_rueck_alarm_secret=secret)
+def test_half_a_pair_or_an_open_address_starts_and_sends_nothing(caplog, url, secret, named):
+    half = Settings(kp_rueck_alarm_url=url, kp_rueck_alarm_secret=secret)
+    assert (half.kp_rueck_alarm_url, half.kp_rueck_alarm_secret) == ("", "")
+    assert named in caplog.text
+
+
+async def test_a_hand_over_between_two_tries_stops_the_next_one(client, signed_in, db_session, rueck, monkeypatch):
+    monkeypatch.setattr(settings, "alarm_webhook_secret", "front-secret")
+    inc = await _open(signed_in)
+    rueck.status = 0
+    await rueck.tick()
+    handover = {"source": "kp-rueck", "source_id": str(uuid.uuid4()), "title": "Wasser", "number": "14"}
+    handover |= {"upstream_source": "kp-front", "upstream_id": inc}
+    assert (await client.post("/api/alarms?secret=front-secret", json=handover)).status_code == 200
+    rueck.status = 200
+    await rueck.tick(after=600)
+    assert rueck.got == []
+    assert (await db_session.scalars(select(KpRueckDelivery.state))).one() == "known"
+
+
+@pytest.mark.parametrize("change", [{"is_archived": True}, {"is_exercise": True}, None])
+async def test_a_change_after_the_query_still_stops_it(signed_in, db_session, rueck, monkeypatch, change):
+    inc = await _open(signed_in)
+    query = kp_rueck_send._next
+
+    async def then_change(db, now):
+        found = await query(db, now)
+        await db.commit()
+        row = await db_session.get(Incident, uuid.UUID(inc))
+        if change is None:
+            await db_session.delete(row)
+        for key, value in (change or {}).items():
+            setattr(row, key, value)
+        await db_session.commit()
+        return found
+
+    monkeypatch.setattr(kp_rueck_send, "_next", then_change)
+    await rueck.tick()
+    assert rueck.got == []

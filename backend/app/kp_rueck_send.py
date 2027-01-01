@@ -159,6 +159,10 @@ async def _next(db: AsyncSession, now: datetime) -> tuple[KpRueckDelivery, Incid
     return (row[0], row[1]) if row else None
 
 
+async def _lock(db: AsyncSession, incident_id: uuid.UUID) -> Incident | None:
+    return await db.get(Incident, incident_id, with_for_update=True, populate_existing=True)
+
+
 async def _handed_over(db: AsyncSession, incident_id: uuid.UUID) -> bool:
     return (
         await db.scalar(
@@ -190,8 +194,13 @@ async def tick(
         if found is None:
             return
         delivery, inc = found
+        # The Einsatz first, then its outbox row: the order a delete takes them in. Read again under
+        # the lock, so one closed, marked Übung or deleted since the query stays here.
+        locked = await _lock(db, inc.id)
+        if locked is None or locked.is_exercise or not locked.is_open:
+            return
         first = delivery.state == "pending"
-        if first and delivery.attempts == 0 and await _handed_over(db, inc.id):
+        if first and await _handed_over(db, inc.id):
             delivery.state = "known"
             await db.commit()
             return
@@ -219,6 +228,7 @@ async def tick(
         logger.warning("KP Rück did not take Einsatz %s: %s", incident_id, reason)
 
     async with factory() as db:
+        await _lock(db, incident_id)
         row = await db.get(KpRueckDelivery, incident_id, with_for_update=True)
         if row is None:  # deleted meanwhile
             return

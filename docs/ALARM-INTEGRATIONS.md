@@ -377,7 +377,8 @@ async def incident_created(req: Request):
 
 With `KP_RUECK_ALARM_URL` (KP Rück's `https://…/api/alarms`) and `KP_RUECK_ALARM_SECRET` (KP Rück's
 alarm webhook secret) set, an Einsatz that somebody opens by hand arrives in KP Rück like any other
-alarm. `backend/app/kp_rueck_send.py` is the one sender.
+alarm. `backend/app/kp_rueck_send.py` is the one sender. With only one of the two set, nothing is sent and
+the log names the missing one.
 
 - **What goes:** the portable payload above with `source` `kp-front` and `source_id` = the Einsatz id:
   `title`, `text` (the Alarmmeldung), `address`, `lat`/`lng`, `type` (the shared category key; a station's
@@ -391,7 +392,8 @@ alarm. `backend/app/kp_rueck_send.py` is the one sender.
   (`kp_rueck_deliveries`), which survives a restart. While KP Rück does not take it, the next try comes
   after 10 s, 30 s, 1, 2 and then every 5 min, for 24 h. `400`, `413` and `422` are final.
 - **Another address** within 24 h goes again under the same id. KP Rück offers it on the card («Neue
-  Adresse»). Title, text and pin alone are not sent again.
+  Adresse»). Title, text and pin alone are not sent again. Limit: if KP Rück answered with the Divera
+  alarm attached here, a later address is not offered there – tell it by radio.
 - **The Verlauf says it:** «An KP Rück gesendet», «Neue Adresse an KP Rück gesendet», or that it did not
   get there.
 
