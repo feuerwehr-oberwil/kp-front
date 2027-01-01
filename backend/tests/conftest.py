@@ -423,7 +423,7 @@ def _roomy_disk(monkeypatch):
     on every test's list."""
     from app import attention, storage
 
-    monkeypatch.setattr(attention, "_disk_low", False)
+    monkeypatch.setattr(attention, "_disk_low", None)
     monkeypatch.setattr(storage, "disk_space", lambda: (100, 50))
 
 

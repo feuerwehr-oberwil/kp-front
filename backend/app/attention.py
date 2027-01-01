@@ -69,8 +69,9 @@ BACKUP_OVERDUE = timedelta(days=2)
 #: Free share of the storage volume that puts it on the list, and the share that takes it off again.
 DISK_LOW = 0.10
 DISK_GOOD = 0.12
-#: Is the volume on the list now? A restart forgets it, which only matters between the two levels.
-_disk_low = False
+#: The free percent while the volume is on the list. A restart forgets it, which only matters between the
+#: two levels.
+_disk_low: int | None = None
 
 Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed", "backup", "disk", "client_errors"]
 
@@ -213,15 +214,16 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
 
 
 def _low_disk() -> int | None:
-    """The free percent of the storage volume while it is low (module docstring), else None. A volume
-    that cannot be read is not called low: /ready and the heartbeat report that one."""
+    """The free percent of the storage volume while it is low (module docstring), else None. A
+    volume that cannot be read keeps its last answer: a failed read is no all-clear."""
     global _disk_low
     space = storage.disk_space()
     if space is None or not space[0]:
-        return None
+        return _disk_low
     total, free = space
-    _disk_low = free / total < (DISK_GOOD if _disk_low else DISK_LOW)
-    return free * 100 // total if _disk_low else None
+    limit = DISK_LOW if _disk_low is None else DISK_GOOD
+    _disk_low = free * 100 // total if free / total < limit else None
+    return _disk_low
 
 
 def heartbeat_items(items: list[Item]) -> list[Item]:

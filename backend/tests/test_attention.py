@@ -244,9 +244,12 @@ async def test_a_disk_running_full_is_one_notice_and_one_all_clear(monkeypatch, 
     assert sent[2][2] == "Speicher für Fotos und Pläne: nur noch 9 % frei".encode()
 
 
-async def test_a_disk_that_cannot_be_read_is_not_called_full(db_session, monkeypatch):
-    monkeypatch.setattr(attention.storage, "disk_space", lambda: None)
-    assert await attention.attention_items(db_session, connectors=[]) == []
+async def test_a_disk_that_cannot_be_read_is_neither_full_nor_an_all_clear(db_session, monkeypatch):
+    listed = []
+    for space in (None, (100, 8), None, (100, 50), None):
+        monkeypatch.setattr(attention.storage, "disk_space", lambda space=space: space)
+        listed.append([item.detail for item in await attention.attention_items(db_session, connectors=[])])
+    assert listed == [[], ["8"], ["8"], [], []]
 
 
 def test_the_monitor_line_never_carries_an_error_text():
