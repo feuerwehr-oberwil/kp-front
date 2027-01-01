@@ -141,6 +141,9 @@ export const karteCopy = {
     // Ebenen
     layersOwn: 'Was hier ein- und ausgeschaltet wird, gilt nur für Karte & Objekte – nicht für einen Einsatz.',
     layerGroupStation: 'Station',
+    // Die Pille unter der Leiste bei einem langsamen Start: was gerade noch fehlt
+    loadingMap: 'Karte lädt',
+    loadingLayer: '{name} laden',
     layerObjects: 'Objekte',
     layerObjectsSub: 'Gebäude und Gebäudegruppen der Station',
     // «Unterirdische Bauten» (backend app/underground): on by default, part of «Standard» — also the

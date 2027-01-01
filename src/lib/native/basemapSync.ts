@@ -9,6 +9,7 @@ import { idbRead, idbSet } from '../idb'
 import { fillTileTemplate } from '../offlineTiles'
 import { areaSnapshot, publishArea, type AreaStatus } from '../stationRasterStatus'
 import { estimateStorage } from '../storageBudget'
+import { tileUrls } from '../tileStore'
 import { canDownloadArea } from './areaNetwork'
 import { pruneStationTiles, stationTile, storeStationTile } from './stationTileStore'
 
@@ -27,14 +28,34 @@ const freeFloor = () => Capacitor.getPlatform() === 'android' ? 2_500_000_000 : 
 const linkOffline = () => navigator.onLine === false
 
 /** The maps of this station and the address of their tiles; none outside swisstopo's area. */
-function maps(): { id: string; template: string; type: string }[] {
+function maps(): { id: string; layer: string; template: string; type: string }[] {
   const bases = builtinLayers()
-  const street = bases.find((l) => l.base && l.vector)?.tiles?.[0]
-  const photo = bases.find((l) => l.id === 'base-air')?.tiles?.[0]
-  return street && photo ? [
-    { id: 'map:base', template: street, type: 'application/x-protobuf' },
-    { id: 'map:photo', template: photo, type: 'image/jpeg' },
+  const street = bases.find((l) => l.base && l.vector)
+  const photo = bases.find((l) => l.id === 'base-air')
+  return street?.tiles?.[0] && photo?.tiles?.[0] ? [
+    { id: 'map:base', layer: street.id, template: street.tiles[0], type: 'application/x-protobuf' },
+    { id: 'map:photo', layer: photo.id, template: photo.tiles[0], type: 'image/jpeg' },
   ] : []
+}
+
+/** Per base layer whether its whole map is on this device – a full phone can have dropped tiles of it since the
+ *  download. Empty when the record cannot be read. A map the station's server does not offer, or one that `known`
+ *  has already, is left out. */
+export async function heldMaps(known: ReadonlyMap<string, unknown> = new Map()): Promise<Map<string, 'held' | 'missing'>> {
+  const out = new Map<string, 'held' | 'missing'>()
+  const wanted = maps().filter(({ layer }) => !known.has(layer))
+  const kept = wanted.length ? await idbRead<Held>(HELD_KEY) : null
+  if (!kept?.ok) return out
+  // an Einsatz saved for offline can take a tile over as its own (lib/tileStore): it still is on the device
+  const [own, map] = kept.value ? await Promise.all([tileUrls('station'), tileUrls('map')]) : [[], []]
+  if (!own || !map) return out
+  const tiles = new Set([...own, ...map])
+  for (const { id, layer } of wanted) {
+    const urls = kept.value?.[id]?.urls
+    if (urls) out.set(layer, urls.every((url) => tiles.has(url)) ? 'held' : 'missing')
+    else if (areaSnapshot().phase !== 'unavailable') out.set(layer, 'missing')
+  }
+  return out
 }
 
 /** One downloaded map as its tiles (the format is in backend app/offline_map). */

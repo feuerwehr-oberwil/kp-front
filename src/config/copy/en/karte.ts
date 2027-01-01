@@ -110,6 +110,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     ergCenterFirst: 'Tap the map for the centre.',
     layersOwn: 'What is switched on and off here applies only to Map & objects – not to an incident.',
     layerGroupStation: 'Station',
+    loadingMap: 'Map loading',
+    loadingLayer: 'Loading {name}',
     layerObjects: 'Objects',
     layerObjectsSub: 'The station’s buildings and building groups',
     layerUnderground: 'Underground structures',

@@ -91,6 +91,7 @@ import { RailKey, ToolRail } from '../ToolRail'
 import { MapViewsButton } from '../MapViewsMenu'
 import { WeatherBadge } from '../TopBar'
 import { WeatherRadarControls } from '../weatherLazy'
+import { LoadingStatus } from '../ShellLoader'
 import { SearchField } from '../SearchField'
 import { ChecklistLibrary } from '../ChecklistLibrary'
 import { KartePanel, type PanelLevel, type PanelSel } from './KartePanel'
@@ -108,7 +109,9 @@ import { karteStart, useKarteCatalogue } from './useKarteCatalogue'
 import { useArrival } from './useKarteArrival'
 import { useGeorefPlan, useKarteEbenen, useObjectCategories, useViewerLayers } from './useKarteLayers'
 import { useObjectOutlines } from './useKarteOutlines'
+import { rowStates, useStartPill } from './useKarteLoading'
 import { useKarteTools, type Tool } from './useKarteTools'
+import { useHeldLayers } from '../../lib/useHeldLayers'
 import { useOnResume } from '../../lib/useOnResume'
 import { useKarteAddress, useKarteBack, useKeepKarteView, useReturnToasts } from './useKarteSession'
 import { useKarteMenu } from './useKarteMenu'
@@ -197,6 +200,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   }, [start, C.floorsRow])
   const { cat, objects, byId, flyPending } = useKarteCatalogue(start, mapRef, phone, restore)
   const { mapUp, setMapUp, arriveRef } = useArrival(objects, view, rootRef)
+  const [mapWhole, setMapWhole] = useState(false)
   const categories = useObjectCategories(objects, lang)
   const { cats, catOff } = categories
   const selObj = sel?.kind === 'object' ? byId.get(sel.id) ?? null : null
@@ -212,7 +216,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const { layers, updateLayers, objectsOn, underOn } = viewer
   const weather = useKarteWeather(true, karteRadarStore)
   const liveWeather = useWeather(view.center)
-  const { liveVehicles } = useVehicleLayer({})
+  const { liveVehicles, gpsAnswered } = useVehicleLayer({})
   const { deviceOpen, setDeviceOpen, coverage, uncached, noBasemap, setNoBasemap, onBasemapUnavailable } = useBasemapOffline({ online, mapRef, view, layers })
   const { loadOutlines, ringsNear, outlines } = useObjectOutlines(mapRef, objects)
 
@@ -453,6 +457,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const coordsCopied = coordsCopy.done && copiedText === pinCoordsText
 
   const ebenen = useKarteEbenen({ viewer, categories, georef, selObj, weather })
+  // ── what the map still waits for (./useKarteLoading) ──────────────────────────────────────
+  const vehiclesAsked = online && !gpsAnswered
+  const heldLayers = useHeldLayers(tool === 'layers', layers)
+  const startPill = useStartPill({ mapDrawn: mapWhole, objects: objectsOn && !cat, underground: underOn && viewer.under?.state === 'loading', vehicles: vehiclesAsked && viewer.isVisible(appConfig.gps.layerId), layers })
   const viewsApi = useCompassViews(mapRef, objects, view, camera, C.compassHoldHint)
 
   // ── chrome ────────────────────────────────────────────────────────────────────────────────
@@ -658,7 +666,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
           onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
-          onSettled={() => { setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
+          onSettled={() => { setMapWhole(true); setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
           measurePoints={tool === 'measure' ? measure.path : []}
           measureKind={tool === 'measure' ? measure.mode : null}
           measureLabels={measure.labels}
@@ -837,6 +845,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             on the map only, and never under the menu, the search or an open sheet */}
         {phoneWx && (
           <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={liveWeather.stale} camera={camera} floating />}</div>
+        )}
+        {startPill && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (
+          <button type="button" className={s.loadPill} ref={readsStrip} aria-label={`${startPill} – ${appConfig.copy.panels.layers}`} onClick={() => setToolState('layers')}><LoadingStatus>{startPill}</LoadingStatus></button>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
@@ -1021,6 +1032,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             // «Station» first (owner, review round 4: «it's the most relevant one in this case»)
             leadTwinGroups={[C.layerGroupStation]}
             weather={weather.row}
+            states={rowStates({ held: heldLayers, objects: cat?.data ? 'ok' : cat ? 'none' : 'loading', under: viewer.under?.state, vehicles: vehiclesAsked })}
             onShowAll={() => ebenen.quickTap('all')}
             onHideAll={() => ebenen.quickTap('none')}
             onReset={() => ebenen.quickTap('standard')}

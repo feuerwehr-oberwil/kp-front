@@ -2,12 +2,12 @@
 // only when they changed or a tile is gone, and honest about every other end.
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { clearTiles, tileUrls } from '../tileStore'
+import { clearTiles, tileTransaction, tileUrls } from '../tileStore'
 import { idbDel } from '../idb'
 import { areaSnapshot, publishArea } from '../stationRasterStatus'
 import { adoptSessionConfig } from '../deploymentConfig'
 import { stationTile, storeStationTile } from './stationTileStore'
-import { syncBasemap } from './basemapSync'
+import { heldMaps, syncBasemap } from './basemapSync'
 
 // the app build's twin (scripts/native-build)
 vi.mock('../swissMap', () => import('../../native/swissMap'))
@@ -113,4 +113,16 @@ it('nothing is loaded into a nearly full device, and a station abroad has no suc
   await sync()
   expect(asked).toEqual([])
   expect(areaSnapshot().phase).toBe('unavailable')
+})
+
+it('tells per base layer whether its map was downloaded, and leaves out one the server does not offer', async () => {
+  const words = async () => [...(await heldMaps()).values()]
+  expect(await words()).toEqual(['missing', 'missing'])
+  files['map:photo'] = undefined
+  await sync()
+  expect(await words()).toEqual(['held'])
+  await tileTransaction('readwrite', (store) => { store.put({ kind: 'map', at: 1, body: new Blob(['streets']) }, BASE) }) // an Einsatz saved for offline took the tile over
+  expect(await words()).toEqual(['held'])
+  await clearTiles() // a full phone drops tiles, the record of the download stays
+  expect(await words()).toEqual(['missing'])
 })

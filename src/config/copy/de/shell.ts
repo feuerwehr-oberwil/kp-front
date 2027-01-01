@@ -46,6 +46,8 @@ export const shellCopy = {
   panels: { layers: 'Ebenen', history: 'Verlauf' },
   // LayerPanel: the toggle aria-label appends one of these state words after the layer name
   layerPanel: {
+    // Das Wort vor dem Auge: was mit dieser Ebene auf diesem Gerät ist
+    rowState: { held: 'vom Gerät', loading: 'wird geladen', missing: 'fehlt' },
     stateVisible: 'sichtbar, ausblenden',
     stateHidden: 'ausgeblendet, einblenden',
     // Der Regler unter einer eingeblendeten Ebene – im Screenreader hinter dem Ebenennamen,

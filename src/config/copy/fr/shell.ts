@@ -24,6 +24,7 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   },
   panels: { layers: 'Couches', history: 'Journal' },
   layerPanel: {
+    rowState: { held: 'sur l’appareil', loading: 'chargement', missing: 'manque' },
     stateVisible: 'visible, masquer',
     stateHidden: 'masqué, afficher',
     opacity: 'Opacité',

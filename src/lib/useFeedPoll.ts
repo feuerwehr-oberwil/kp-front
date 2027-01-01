@@ -27,6 +27,8 @@ export interface FeedPollOpts<T> {
   /** A round that failed (network, timeout, non-2xx that isn't dead). Omit to fail silently —
    *  a decorative feed whose absence is already surfaced elsewhere should not shout twice. */
   onError?: (err: unknown) => void
+  /** Any round ended, whatever it brought – a dead status too. */
+  onRound?: () => void
 }
 
 /**
@@ -44,13 +46,14 @@ export interface FeedPollOpts<T> {
  * Paused while the page is hidden, with a round at once on the way back (lib/visibleInterval):
  * every consumer of these feeds is the screen.
  */
-export function useFeedPoll<T>({ path, pollMs, enabled = true, deadStatuses, skipRound, onData, onError }: FeedPollOpts<T>): void {
+export function useFeedPoll<T>({ path, pollMs, enabled = true, deadStatuses, skipRound, onData, onError, onRound }: FeedPollOpts<T>): void {
   // The callbacks are rebuilt on every render of the calling hook. Reading them through refs is
   // what keeps that from tearing the poll down and re-issuing a round on each of those renders.
   const onDataRef = useRef(onData)
   const onErrorRef = useRef(onError)
+  const onRoundRef = useRef(onRound)
   const skipRoundRef = useRef(skipRound)
-  useEffect(() => { onDataRef.current = onData; onErrorRef.current = onError; skipRoundRef.current = skipRound })
+  useEffect(() => { onDataRef.current = onData; onErrorRef.current = onError; onRoundRef.current = onRound; skipRoundRef.current = skipRound })
 
   useEffect(() => {
     if (!enabled) return
@@ -82,6 +85,7 @@ export function useFeedPoll<T>({ path, pollMs, enabled = true, deadStatuses, ski
         onErrorRef.current?.(e)
       } finally {
         busy = false
+        if (alive) onRoundRef.current?.()
       }
     }
 

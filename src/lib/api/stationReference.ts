@@ -50,6 +50,9 @@ export const isStationObjects = (v: unknown): v is StationObjects =>
   !!v && typeof v === 'object' && Array.isArray((v as StationObjects).objects)
 
 const OBJECTS_CACHE = 'kp-front-station-objects'
+const UNDERGROUND_CACHE = 'kp-front-station-underground'
+/** The stored copies of the two registers Ebenen has a row for (lib/native/heldLayers). */
+export const HELD_REGISTERS = { objects: OBJECTS_CACHE, underground: UNDERGROUND_CACHE }
 
 /** The outlines, which are most of the catalogue, come in columns (lib/compactReference). */
 function withPlainOutlines(c: StationObjects): StationObjects {
@@ -213,7 +216,7 @@ async function loadOutlineSet(path: string, cacheKey: string, onHeld?: (held: Ou
 }
 
 /** The underground buildings to draw («Unterirdische Bauten», `UNDERGROUND_WFS=` = off). */
-export const loadUnderground = (onHeld?: (held: OutlineSet) => void) => loadOutlineSet('/api/reference/underground', 'kp-front-station-underground', onHeld)
+export const loadUnderground = (onHeld?: (held: OutlineSet) => void) => loadOutlineSet('/api/reference/underground', UNDERGROUND_CACHE, onHeld)
 
 /** The region's houses, one cadastral footprint each — what a building tap in the Karte selects
  *  (lib/karte/outlines · useHouses; `HOUSES_WFS=` = off, the Karte then taps OSM outlines). */

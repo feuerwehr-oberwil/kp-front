@@ -57,6 +57,7 @@ const READERS: Record<string, string[]> = {
   '.as-link-shell': ['IncidentWorkspace.tsx'],
   '.toaster': ['lib/ui.tsx'],
   ':is(.ml, .toaster, .wb-nearby-banner)': ['components/Meldeleiste.tsx', 'lib/ui.tsx', 'components/Whiteboard.tsx'],
+  '.loadPill': ['components/karte/KarteApp.tsx'],
   ':is(.tb-share, .tb-gps, .phone-wx)': ['components/TopBar.tsx', 'workspace/MapControls.tsx'],
   '.wb-nearby-banner': ['components/Whiteboard.tsx'],
   '.measure-panel': ['components/MeasurePanel.tsx'],

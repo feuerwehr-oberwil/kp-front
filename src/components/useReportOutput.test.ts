@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { NotSaved } from '../lib/download'
@@ -61,6 +61,8 @@ function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = a
 const flush = () => act(async () => {})
 
 beforeEach(() => vi.clearAllMocks())
+// a hook left mounted asks for the printer after its first frame – in the middle of the next test
+afterEach(cleanup)
 afterEach(() => vi.useRealTimers())
 
 describe('useReportOutput · the PDF', () => {

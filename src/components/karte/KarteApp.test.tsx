@@ -98,7 +98,7 @@ vi.mock('../../lib/installPrompt', async (importOriginal) => ({ ...(await import
 // landed before the click.
 const shell = vi.hoisted(() => ({ native: false }))
 vi.mock('../../lib/nativePlatform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/nativePlatform')>()), isNativeApp: () => shell.native }))
-vi.mock('../../lib/useVehicleLayer', () => ({ useVehicleLayer: () => ({ liveVehicles: [] }) }))
+vi.mock('../../lib/useVehicleLayer', () => ({ useVehicleLayer: () => ({ liveVehicles: [], gpsAnswered: true }) }))
 // the Einsatz's plan reader (Whiteboard, lazy) as a prop recorder: what the Karte hands it IS the
 // proof that it can write nothing
 vi.mock('../../workspace/lazySurfaces', () => ({
