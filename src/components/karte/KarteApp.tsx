@@ -847,7 +847,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} stale={liveWeather.stale} camera={camera} floating />}</div>
         )}
         {startPill && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (
-          <button type="button" className={s.loadPill} onClick={() => setToolState('layers')}><LoadingStatus>{startPill}</LoadingStatus></button>
+          <button type="button" className={s.loadPill} ref={readsStrip} onClick={() => setToolState('layers')}><LoadingStatus>{startPill}</LoadingStatus></button>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
