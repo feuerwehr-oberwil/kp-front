@@ -125,7 +125,11 @@ export function useKarteViews(mapRef: RefObject<MapRef | null>, objects: readonl
     onFit: fitAll,
     onLocate: () => {
       const me = ownPosition.get()
-      if (performance.now() - shownAt.current < ON_ME_MS && mapIsOnMe(me, camera.get())) { fitAll(); return }
+      if (performance.now() - shownAt.current < ON_ME_MS && mapIsOnMe(me, camera.get())) {
+        shownAt.current = -Infinity // the area's middle may be the dot too: the next tap is «to me»
+        fitAll()
+        return
+      }
       const failed = (err: GeolocationPositionError | null) => {
         // never nothing: blocked names where to allow it (lib/permissionPath)
         toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })

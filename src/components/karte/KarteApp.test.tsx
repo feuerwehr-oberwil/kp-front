@@ -161,9 +161,11 @@ const PLAIN = { normalizer: (t: string) => t.replace(/\u2060/g, '') }
 
 /** a PointerEvent jsdom will not build itself — `pointerType` is the whole question for the
  *  surface's hold, which only a finger (or a pen) ever starts */
-const touchEvent = (type: string, clientX: number, clientY: number, pointerType = 'touch') => {
+const touchEvent = (type: string, clientX: number, clientY: number, pointerType = 'touch', later = 0) => {
   const e = new MouseEvent(type, { bubbles: true, clientX, clientY })
   Object.defineProperty(e, 'pointerType', { value: pointerType })
+  // the fake timers move no event clock: the release of a hold says how much later it came
+  if (later) Object.defineProperty(e, 'timeStamp', { value: e.timeStamp + later })
   return e
 }
 /** a real canvas inside a real container, the way maplibre hands them out: the surface's pointer
@@ -470,7 +472,7 @@ describe('KarteApp', () => {
     expect(lit()).toBe(false)
     const pinAt = (lng: number) => document.querySelector(`[data-marker][data-lng="${lng}"]`)
     expect(pinAt(7.5701)).toBeTruthy()
-    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.5701, 47.5237]) })
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)); lastMap().onMapClick([7.5701, 47.5237]) })
     expect(pinAt(7.5701)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
 
@@ -478,8 +480,8 @@ describe('KarteApp', () => {
     const mark = document.querySelector('[data-object="schloss"]')!
     const twin = box.appendChild(mark.cloneNode()) // React keeps the real one; the listeners sit on `box`
     await runOutHold(() => { twin.dispatchEvent(touchEvent('pointerdown', 40, 40)) })
-    act(() => { twin.dispatchEvent(touchEvent('pointerup', 40, 40)) })
-    fireEvent.click(mark, { detail: 0 })
+    act(() => { twin.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)) })
+    fireEvent.click(mark, { detail: 1 })
     expect(pinAt(7.5701)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
 
@@ -494,8 +496,23 @@ describe('KarteApp', () => {
     under = { lng: 7.57175, lat: 47.52015 }
     await hold(canvas, 40, 40)
     expect(await screen.findByText('bei Starenstrasse 19')).toBeTruthy()
-    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.57175, 47.52015]) })
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40, 'touch', LONG_PRESS_MS)); lastMap().onMapClick([7.57175, 47.52015]) })
     expect(screen.getByText('bei Starenstrasse 19')).toBeTruthy()
+
+    // a busy device: the timer ran before the release of a SHORT press – its click opens the building
+    under = { lng: 7.5701, lat: 47.5237 }
+    await hold(canvas, 40, 40)
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.5701, 47.5237]) })
+    expect(pinAt(7.5701)).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+
+    // two fingers at rest are a pinch that paused, not a hold
+    under = { lng: 7.5709, lat: 47.5201 }
+    await runOutHold(() => {
+      canvas.dispatchEvent(touchEvent('pointerdown', 40, 40))
+      canvas.dispatchEvent(Object.assign(touchEvent('pointerdown', 120, 120), { isPrimary: false }))
+    })
+    expect(pinAt(7.5709)).toBeNull()
 
     // a mouse never holds: it has the hover (which answers a MOVE), so its press lights nothing
     under = { lng: 7.5701, lat: 47.5237 }
@@ -1518,6 +1535,9 @@ describe('KarteApp', () => {
       look([7.571, 47.524])
       tap()
       expect(fitBounds).toHaveBeenCalledTimes(1)
+      // the area may be centred on the dot: the next tap is «to me» all the same
+      tap()
+      expect(fitBounds).toHaveBeenCalledTimes(1)
       // the map moved away: to me again; and much later the dot may be old, so the tap asks again
       look([7.56, 47.52])
       tap()
@@ -1525,7 +1545,7 @@ describe('KarteApp', () => {
       now.mockReturnValue(performance.now() + 60_000)
       tap()
       expect(fitBounds).toHaveBeenCalledTimes(1)
-      expect(easeTo).toHaveBeenCalledTimes(3)
+      expect(easeTo).toHaveBeenCalledTimes(4)
       // a blocked position still gives the whole area
       look([7.56, 47.52])
       granted = false

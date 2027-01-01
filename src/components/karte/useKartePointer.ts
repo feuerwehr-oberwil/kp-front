@@ -141,10 +141,10 @@ export function useMapPress(p: {
   const [pressed, setPressed] = useState<Hover | null>(null)
   /** set while the hold has already answered this press */
   const heldClick = useRef(false)
-  const { down: tapDown, up: tapUp, tap: singleTap } = useSingleTap(openTap, () => mapRef.current?.getMap?.()?.getCanvasContainer?.())
-  const taps = useRef({ tapDown, tapUp })
+  const { down: tapDown, up: tapUp, tap: singleTap, drop: dropTap } = useSingleTap(openTap, () => mapRef.current?.getMap?.()?.getCanvasContainer?.())
+  const taps = useRef({ tapDown, tapUp, dropTap })
   /** What this press means, decided the moment the finger lands: what its hold does, or `null` =
-   *  not ours (a mouse, another marker, an armed tool) */
+   *  not ours (a mouse, an armed tool) */
   const onPressDown = (e: PointerEvent): (() => void) | null => {
     const map = mapRef.current
     const canvas = map && typeof map.getCanvas === 'function' ? map.getCanvas() : null
@@ -153,12 +153,11 @@ export function useMapPress(p: {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return null
     // an object's dot or tag lights that object; it stays lit while the tap waits
     const objectId = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-object]')?.dataset.object : undefined
-    // else only the canvas itself (another marker, a handle and the measure nodes own their press)
-    if (!objectId && e.target !== canvas) return null
     const r = canvas.getBoundingClientRect()
     const ll = map.unproject([e.clientX - r.left, e.clientY - r.top])
     const c: LngLat = [ll.lng, ll.lat]
-    const hit: Hover | null = objectId ? { kind: 'object', id: objectId, ring: null } : buildingAt(c)
+    // under another marker (a vehicle) nothing is lit: its short press is its own
+    const hit: Hover | null = objectId ? { kind: 'object', id: objectId, ring: null } : e.target === canvas ? buildingAt(c) : null
     if (hit) setPressed(hit)
     // the release that follows the hold is not a tap any more
     return () => { heldClick.current = true; setPressed(null); dropPin(c); buzz() }
@@ -175,7 +174,7 @@ export function useMapPress(p: {
     watchingPress.current = true
     const box = map.getCanvasContainer()
     /** the press under way; `ours`: it lit a building or may set a pin */
-    let live: { x: number; y: number; timer: number; held: boolean; ours: boolean } | null = null
+    let live: { x: number; y: number; at: number; timer: number; held: boolean; ours: boolean } | null = null
     const unlight = () => setPressed((v) => (v ? null : v))
     let mouse = false
     const end = () => {
@@ -186,9 +185,10 @@ export function useMapPress(p: {
       end()
       mouse = e.pointerType === 'mouse'
       heldClick.current = false // a hold whose click never came swallows no later tap
+      if (e.isPrimary === false) return // a second finger: the pair zooms or turns the map, and holds nothing
       if (e.button) return // a right click is no half of a double tap
       const press = taps.current.tapDown(e) ? null : pressDown.current(e)
-      const down = { x: e.clientX, y: e.clientY, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.() }, LONG_PRESS_MS) }
+      const down = { x: e.clientX, y: e.clientY, at: e.timeStamp, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.() }, LONG_PRESS_MS) }
       live = down
     })
     // past the tolerance the finger is panning, not pressing: the pin disarms and the lit
@@ -197,6 +197,9 @@ export function useMapPress(p: {
       if (live && Math.hypot(e.clientX - live.x, e.clientY - live.y) > LONG_PRESS_MOVE_TOL_PX) end()
     })
     box.addEventListener('pointerup', (e) => {
+      // ⚠️ the finger's own times decide: on a busy device the release of a short press waits behind
+      // the timer. Its click then goes through and opens what was tapped, in place of the pin
+      if (live?.held && e.timeStamp - live.at < LONG_PRESS_MS) heldClick.current = false
       if (!live || live.held) { end(); return }
       clearTimeout(live.timer)
       live = null
@@ -211,6 +214,7 @@ export function useMapPress(p: {
     map.on('contextmenu', (e) => {
       if (!mouse) return
       e.preventDefault()
+      taps.current.dropTap() // a left click just before it
       rightClick.current([e.lngLat.lng, e.lngLat.lat])
     })
   }, [mapRef])

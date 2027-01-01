@@ -446,7 +446,7 @@ The rules that are easy to break:
   on a building, its dot or its tag alike, with the short buzz and Android's context menu suppressed. No
   button sets a point, so a roof or an entrance has only this way; the point's card keeps the row that
   opens the building. The release that follows is not a tap. Any movement past the drag tolerance is a
-  pan and cancels both. A mouse sets the point with its right click (a right-drag turns the map).
+  pan and cancels both, and so does a second finger. A mouse sets the point with its right click (a right-drag turns the map).
   - **⚠️ The hold never arms under a tool** (owner, review round 3, 17.10.2026: «I can't delete
     nodes when measuring because it wants to create a point»). The first long-press-to-pin fired
     everywhere, including under a held measure node — the hold that removes the node

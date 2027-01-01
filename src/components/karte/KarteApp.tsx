@@ -677,7 +677,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             // a tap tool armed: the marker lets taps through (`.through`); one that reaches it anyway
             // (a keyboard) is the tool's, at the object's point — never a selection. A key press
             // (`detail` 0) has no second tap to wait for
-            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (swallowClick()) return; if (takesTaps) onMapClick(at); else if (e.detail === 0) openTap({ objectId: o.id }); else singleTap({ objectId: o.id }) }
+            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (e.detail > 0 && swallowClick()) return; if (takesTaps) onMapClick(at); else if (e.detail === 0) openTap({ objectId: o.id }); else singleTap({ objectId: o.id }) }
             const isSel = selObj?.id === o.id
             if (catOff(o.id) && !isSel) return null
             // the category's colour (lib/karte/categories); none = the default `--obj-plans`, untouched,
