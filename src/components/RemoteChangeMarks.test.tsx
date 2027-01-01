@@ -4,7 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Entity } from '../types'
 import type { RemoteChanges } from '../lib/remoteChanges'
-import { RemoteChangeMarks, tagPlace } from './RemoteChangeMarks'
+import { RemoteChangeMarks } from './RemoteChangeMarks'
+import { tagPlace } from '../lib/remoteTagPlace'
 
 // a map of 100 × 100 px where a coordinate IS its pixel
 const map = {
