@@ -22,8 +22,7 @@ it('without room for all, the open storey’s get the rows and the others stand 
   expect(rows[3]).toBe(60)
 })
 
-it('too many on the open storey move together and stay inside', () => {
-  const rows = sideRows(Array.from({ length: 20 }, (_, i) => item(i)), 100, 400)
-  expect(rows[0]).toBeCloseTo(116)
-  expect(rows[19]).toBeCloseTo(384)
+it('more on the open storey than there is room for: as many rows as fit, none over another', () => {
+  const rows = sideRows(Array.from({ length: 20 }, (_, i) => item(i)), 100, 400).filter((y) => y != null)
+  expect(rows).toEqual([116, 156, 196, 236, 276, 316, 356])
 })

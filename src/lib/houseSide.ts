@@ -9,25 +9,23 @@ const GAP = 8
 
 /**
  * The middle of each item's row, as near to its spot as the others let it, in the order of `items`; null
- * = no room, it stands on its spot. Where not all fit, the open storey's come first; where even those do
- * not, they move together.
+ * = no room, it stands on its spot. Where not all fit, the open storey's get the rows, as many as there is
+ * room for.
  */
 export function sideRows(items: readonly SideItem[], top: number, bottom: number): (number | null)[] {
   const rows = items.map((): number | null => null), room = Math.max(0, bottom - top)
   const tall = (list: readonly number[]) => list.reduce((sum, i) => sum + items[i].h + GAP, -GAP)
   const all = items.map((_, i) => i).sort((a, b) => items[a].y - items[b].y || a - b)
   const taken = tall(all) <= room ? all : all.filter((i) => items[i].open)
-  if (!taken.length) return rows
-  const over = tall(taken) - room
-  const step = over > 0 && taken.length > 1 ? GAP - over / (taken.length - 1) : GAP
+  while (taken.length && tall(taken) > room) taken.pop()
   // down the column, each no higher than the one before lets it, and no lower than those after it need
-  let free = top, rest = taken.reduce((sum, i) => sum + items[i].h + step, -step)
+  let free = top, rest = tall(taken)
   for (const i of taken) {
     const { y, h } = items[i]
     const at = Math.max(free, Math.min(y - h / 2, bottom - rest))
     rows[i] = at + h / 2
-    free = at + h + step
-    rest -= h + step
+    free = at + h + GAP
+    rest -= h + GAP
   }
   return rows
 }
