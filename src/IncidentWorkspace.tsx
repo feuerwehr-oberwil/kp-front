@@ -2679,8 +2679,10 @@ function IncidentWorkspaceView({
    *  Einsatzleiter picker, so the Nachbarwehr driver who was standing right there could not be
    *  written down anywhere it mattered. */
   const pickablePersonnel = useMemo(() => rosterWithGuests(personnel, attendance), [personnel, attendance])
-  // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz
-  const magazin = useMemo(() => (replayActive || !running ? [] : magazinCrew(attendance, personnel)), [replayActive, running, attendance, personnel])
+  // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz.
+  // Nor under a Verlauf on the split's Karte: a fourth chip lifts the others to a second line, which it covers
+  const noMagazin = replayActive || !running || split.verlaufOnMap
+  const magazin = useMemo(() => (noMagazin ? [] : magazinCrew(attendance, personnel)), [noMagazin, attendance, personnel])
   /** ⚠️ …and every index below is built from THAT list, guests included. Offering a Gast in the
    *  dropdown while resolving names against the bare Mannschaftsliste is the worst of both: the
    *  picker let you choose the Nachbarwehr's Fahrer and then nothing recorded it, because the
