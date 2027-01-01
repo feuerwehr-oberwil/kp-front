@@ -1503,7 +1503,7 @@
   :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock { gap: 2px; }
   :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock-gap { display: none; }
   :is(.app.phone-tools:is(.maptool-line, .maptool-area), .app.phone-tools .wb-drawing) .wb-dock.wb-dock-worded
-    :is(.wb-dock-x, .wb-dock-tog, .wb-dock-go, .wb-dock-ibtn-worded, .wb-dock-name) { min-width: var(--tap); margin: 0; padding: 0 3px; }
+    :is(.wb-dock-x, .wb-dock-tog, .wb-dock-go, .wb-dock-ibtn-worded, .wb-dock-name) { min-width: var(--tap); margin: 0; padding: 0 2px; }
   .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
   .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 0 auto; }
   /* «Fertig» joins the row once there is something to keep, beside «Abbrechen» at its end */
