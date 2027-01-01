@@ -160,9 +160,12 @@ export const noteKpRueckDerived = (id: string, derived: In<'KpRueckLinkDerived'>
  *  (lib/useKpRueckDetails). Refused for a link and a viewer. */
 export type KpRueckDetails = Out<'KpRueckDetails'>
 export const getKpRueckDetails = (id: string) => apiGet<KpRueckDetails | null>(`/api/incidents/${id}/kp-rueck-link`)
-/** «Übernehmen» or «behalten» for the value that was shown; 409 when KP Rück has another one by now. */
+/** «Übernehmen» or «behalten» for the question that was shown (`rev`); 409 when it is another one by now, or
+ *  was answered. A taken contact is in the Rapport with it: the workspace poll brings it. */
 export const answerKpRueck = (id: string, answer: In<'KpRueckAnswer'>) =>
   apiPost<void>(`/api/incidents/${id}/kp-rueck-link/answer`, answer)
+/** A photo of KP Rück into the Verlauf; 409 when it is gone there. */
+export const takeKpRueckPhoto = (id: string, photo: string) => apiPost<void>(`/api/incidents/${id}/kp-rueck-link/photos/${photo}`, {})
 export const archiveIncident = (id: string) => patchIncident(id, { is_archived: true })
 /** Every Verlauf row of an Einsatz as the server has it now – the last look before a fresh take
  *  is undone (App · undoTake): a row another tablet saved may not have reached this one yet. */

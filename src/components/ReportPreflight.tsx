@@ -272,7 +272,7 @@ function RpStrip({ lead, count, title, onGo, onHide, hideLabel }: {
 }
 
 export function ReportPreflight({
-  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry, kpRueck, onTakeKpRueckPhoto,
+  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry, kpRueck, kpRueckSilent = false,
   closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, refreshCutCrew, handoverSignatures, onSignHandover,
 }: {
   incident: IncidentMeta
@@ -379,7 +379,8 @@ export function ReportPreflight({
   onShowEntry?: (rowId: string) => void
   /** what KP Rück says about this Einsatz: a contact to take over, its address, its photos */
   kpRueck?: ReturnType<typeof useKpRueckDetails>
-  onTakeKpRueckPhoto?: (id: string) => void
+  /** KP Rück is not reachable: what it said turns pale */
+  kpRueckSilent?: boolean
   /** the Einsatz is closed: the form is read-only (owner, 12.11.2026). Signing does not care
    *  (owner, 14.11.2026): a signature holds, open or closed, while the signed part is unchanged */
   closed?: boolean
@@ -756,8 +757,7 @@ export function ReportPreflight({
   const K = appConfig.copy.kpRueck
   const rueckContact = kpRueck?.details?.contact
   const verlaufPhotos = useMemo(() => journalPhotos(events), [events])
-  // one tap puts a photo into the Verlauf: it leaves this list before the server says so
-  const rueckPhotos = kpRueck?.details?.photos.filter(({ id }) => !verlaufPhotos.some(({ url }) => url.endsWith(id))) ?? []
+  const rueckPhotos = kpRueck?.details?.photos ?? []
   const photoCount = attachments.length + verlaufPhotos.length
   // the paper predates the Nachtrag of this reopened Einsatz (lib/reportNachtrag, UX pick B3·18)
   const paperOld = useMemo(() => reportBeforeNachtrag(reportMeta.reportMadeAt, events), [reportMeta.reportMadeAt, events])
@@ -1781,14 +1781,9 @@ export function ReportPreflight({
               />}
               </div>
               <ContactRow step="kontaktperson" offer={rueckContact && canEdit && (
-                <KpRueckContactOffer contact={rueckContact} filled={!!(kontaktperson.trim() || kontaktTel.trim())}
-                  onAnswer={async (take) => {
-                    await kpRueck?.answer('contact', `${rueckContact.name}|${rueckContact.phone}`, take)
-                    if (!take) return
-                    setKontaktperson(rueckContact.name)
-                    setKontaktTel(rueckContact.phone)
-                    persist({ kontaktperson: rueckContact.name || undefined, kontaktpersonTelefon: rueckContact.phone || undefined, kontaktpersonNone: undefined })
-                  }} />
+                <KpRueckContactOffer contact={rueckContact} silent={kpRueckSilent}
+                  filled={!!(kontaktperson.trim() || kontaktTel.trim() || meta.kontaktpersonNone)}
+                  onAnswer={async (take) => { await kpRueck?.answer('contact', take) }} />
               )} syncName="kontaktperson" syncTel="kontaktTel"
                 name={kontaktperson} tel={kontaktTel} none={meta.kontaktpersonNone} canEdit={canEdit}
                 copy={{ label: P.kontaktpersonLabel, placeholder: P.kontaktpersonPlaceholder, clear: P.kontaktpersonClear,
@@ -2487,9 +2482,9 @@ export function ReportPreflight({
                         key={photo.id}
                         lead={<img className="report-att-journal-thumb" src={thumbUrl(`/api/media/${photo.id}`)} alt="" loading="lazy" decoding="async" />}
                         title={K.photoRow}
-                        sub={onTakeKpRueckPhoto && K.photoTake}
+                        sub={[fillTemplate(K.photoAt, { t: formatTime(new Date(photo.at)) }), canEdit && K.photoTake].filter(Boolean).join(' · ')}
                         chevron={false}
-                        onClick={onTakeKpRueckPhoto && (() => onTakeKpRueckPhoto(photo.id))}
+                        onClick={canEdit ? () => void kpRueck?.takePhoto(photo.id).catch(() => toast(K.photoGone, { icon: 'warn', tone: 'fail' })) : undefined}
                       />
                     ))}
                   </ListCard>

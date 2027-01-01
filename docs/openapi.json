@@ -3400,7 +3400,7 @@
           "incidents"
         ],
         "summary": "Answer Kp Rueck",
-        "description": "One tap on KP Rück's address or contact; 409 when KP Rück says something else by now.",
+        "description": "One tap on KP Rück's address or contact; 409 when the question is another one by now, or was answered.",
         "operationId": "answer_kp_rueck_api_incidents__incident_id__kp_rueck_link_answer_post",
         "parameters": [
           {
@@ -3440,6 +3440,69 @@
             }
           }
         },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/kp-rueck-link/photos/{photo_id}": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Take Kp Rueck Photo",
+        "description": "Put a photo of KP Rück into the Verlauf; 409 when KP Rück took it back. Tapped twice, it is one row.",
+        "operationId": "take_kp_rueck_photo_api_incidents__incident_id__kp_rueck_link_photos__photo_id__post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -5760,7 +5823,7 @@
           "alarms"
         ],
         "summary": "Follow Kp Rueck",
-        "description": "The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a\nlate envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the\nlink, so KP Rück asks again much later.",
+        "description": "The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a\nlate envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the\nlink, so KP Rück asks again much later. Its secret is the link's own, in the header only.",
         "operationId": "follow_kp_rueck_api_alarms_link_post",
         "parameters": [
           {
@@ -18006,13 +18069,17 @@
               }
             ],
             "title": "Lng"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/Mark"
           }
         },
         "type": "object",
         "required": [
           "address"
         ],
-        "title": "Address"
+        "title": "Address",
+        "description": "The text and the position. \"\" without a position: there is none."
       },
       "AdminLogin": {
         "properties": {
@@ -18877,8 +18944,7 @@
               "unknown",
               "waiting",
               "paused",
-              "apart",
-              "exercise"
+              "apart"
             ],
             "title": "Status"
           },
@@ -18910,15 +18976,25 @@
             "title": "Have",
             "default": 0
           },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
+          "digest": {
+            "type": "string",
+            "title": "Digest",
+            "default": ""
           },
           "turn": {
             "type": "integer",
             "title": "Turn",
             "default": 0
+          },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn",
+            "default": false
           }
         },
         "type": "object",
@@ -20574,6 +20650,14 @@
             "maxLength": 200,
             "title": "Phone",
             "default": ""
+          },
+          "none": {
+            "type": "boolean",
+            "title": "None",
+            "default": false
+          },
+          "mark": {
+            "$ref": "#/components/schemas/Mark"
           }
         },
         "type": "object",
@@ -21588,27 +21672,33 @@
             ],
             "title": "Peer"
           },
-          "exercise": {
-            "type": "boolean",
-            "title": "Exercise",
-            "default": false
-          },
-          "released": {
-            "type": "boolean",
-            "title": "Released",
-            "default": false
-          },
           "turn": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Turn",
             "default": 0
           },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn",
+            "default": false
+          },
           "version": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Version",
             "default": 0
+          },
+          "digest": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Digest",
+            "default": ""
           },
           "state": {
             "anyOf": [
@@ -24030,12 +24120,28 @@
               }
             ],
             "title": "At"
+          },
+          "moved_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved M"
+          },
+          "rev": {
+            "type": "string",
+            "title": "Rev"
           }
         },
         "type": "object",
         "required": [
           "address",
-          "ask"
+          "ask",
+          "rev"
         ],
         "title": "KpRueckAddress"
       },
@@ -24049,10 +24155,10 @@
             ],
             "title": "Field"
           },
-          "value": {
+          "rev": {
             "type": "string",
-            "maxLength": 1000,
-            "title": "Value"
+            "maxLength": 64,
+            "title": "Rev"
           },
           "take": {
             "type": "boolean",
@@ -24062,7 +24168,7 @@
         "type": "object",
         "required": [
           "field",
-          "value",
+          "rev",
           "take"
         ],
         "title": "KpRueckAnswer",
@@ -24092,7 +24198,7 @@
           "name"
         ],
         "title": "KpRueckAssigned",
-        "description": "Somebody KP Rück assigned. `personnel_id` when one person of the Mannschaftsliste fits."
+        "description": "Somebody KP Rück assigned. `personnel_id` when both apps have an id of this member; a name alone is none."
       },
       "KpRueckContact": {
         "properties": {
@@ -24110,9 +24216,28 @@
             "type": "boolean",
             "title": "Conflict",
             "default": false
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "rev": {
+            "type": "string",
+            "title": "Rev"
           }
         },
         "type": "object",
+        "required": [
+          "rev"
+        ],
         "title": "KpRueckContact"
       },
       "KpRueckDetails": {
@@ -24208,22 +24333,6 @@
               }
             ],
             "title": "Leader"
-          },
-          "photos": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "type": "array",
-                "maxItems": 500
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photos"
           }
         },
         "type": "object",
@@ -24615,6 +24724,47 @@
         "type": "object",
         "title": "MapServiceArea",
         "description": "The brigade's Einsatzgebiet as its municipalities (BFS numbers), for what the backend reads\nover the station's area (app/underground). Empty = the municipality at ``defaultView``."
+      },
+      "Mark": {
+        "properties": {
+          "at": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At",
+            "default": 0
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "After",
+            "default": 0
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
+          },
+          "lost": {
+            "type": "boolean",
+            "title": "Lost",
+            "default": false
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
+          }
+        },
+        "type": "object",
+        "title": "Mark",
+        "description": "How an app came to its value of something both may write. It counts in versions of the two\nstates, so the clocks are never compared."
       },
       "MilestoneGroup": {
         "properties": {
@@ -28681,6 +28831,12 @@
               }
             ],
             "title": "Since"
+          },
+          "stay": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stay",
+            "default": 1
           }
         },
         "type": "object",
@@ -28688,7 +28844,7 @@
           "name"
         ],
         "title": "Person",
-        "description": "A person, by the ids external systems gave them («divera:123») and by name."
+        "description": "A person, by the ids external systems gave them («divera:123»), and the name to show."
       },
       "PersonnelCreate": {
         "properties": {
@@ -32272,19 +32428,6 @@
               }
             ]
           },
-          "refused": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "enum": [
-                "address",
-                "contact"
-              ]
-            },
-            "type": "object",
-            "title": "Refused"
-          },
           "people": {
             "anyOf": [
               {
@@ -32321,8 +32464,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Photo"
                 },
-                "type": "array",
-                "maxItems": 500
+                "type": "array"
               },
               {
                 "type": "null"

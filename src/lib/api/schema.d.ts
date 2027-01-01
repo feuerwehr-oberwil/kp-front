@@ -1074,9 +1074,29 @@ export interface paths {
         put?: never;
         /**
          * Answer Kp Rueck
-         * @description One tap on KP Rück's address or contact; 409 when KP Rück says something else by now.
+         * @description One tap on KP Rück's address or contact; 409 when the question is another one by now, or was answered.
          */
         post: operations["answer_kp_rueck_api_incidents__incident_id__kp_rueck_link_answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/kp-rueck-link/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Kp Rueck Photo
+         * @description Put a photo of KP Rück into the Verlauf; 409 when KP Rück took it back. Tapped twice, it is one row.
+         */
+        post: operations["take_kp_rueck_photo_api_incidents__incident_id__kp_rueck_link_photos__photo_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1757,7 +1777,7 @@ export interface paths {
          * Follow Kp Rueck
          * @description The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
          *     late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
-         *     link, so KP Rück asks again much later.
+         *     link, so KP Rück asks again much later. Its secret is the link's own, in the header only.
          */
         post: operations["follow_kp_rueck_api_alarms_link_post"];
         delete?: never;
@@ -5127,7 +5147,10 @@ export interface components {
              */
             viewerHistoryDays?: number;
         };
-        /** Address */
+        /**
+         * Address
+         * @description The text and the position. "" without a position: there is none.
+         */
         Address: {
             /** Address */
             address: string;
@@ -5135,6 +5158,7 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            mark?: components["schemas"]["Mark"];
         };
         /** AdminLogin */
         AdminLogin: {
@@ -5557,7 +5581,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "linked" | "unknown" | "waiting" | "paused" | "apart" | "exercise";
+            status: "linked" | "unknown" | "waiting" | "paused" | "apart";
             /** Incident */
             incident?: string | null;
             /** Number */
@@ -5568,15 +5592,25 @@ export interface components {
              */
             have?: number;
             /**
-             * Released
-             * @default false
+             * Digest
+             * @default
              */
-            released?: boolean;
+            digest?: string;
             /**
              * Turn
              * @default 0
              */
             turn?: number;
+            /**
+             * Released
+             * @default false
+             */
+            released?: boolean;
+            /**
+             * Withdrawn
+             * @default false
+             */
+            withdrawn?: boolean;
         };
         /** Assignment */
         Assignment: {
@@ -6214,6 +6248,12 @@ export interface components {
              * @default
              */
             phone?: string;
+            /**
+             * None
+             * @default false
+             */
+            none?: boolean;
+            mark?: components["schemas"]["Mark"];
         };
         /** CredentialAuditEntry */
         CredentialAuditEntry: {
@@ -6598,25 +6638,30 @@ export interface components {
             /** Peer */
             peer?: string | null;
             /**
-             * Exercise
-             * @default false
+             * Turn
+             * @default 0
              */
-            exercise?: boolean;
+            turn?: number;
             /**
              * Released
              * @default false
              */
             released?: boolean;
             /**
-             * Turn
-             * @default 0
+             * Withdrawn
+             * @default false
              */
-            turn?: number;
+            withdrawn?: boolean;
             /**
              * Version
              * @default 0
              */
             version?: number;
+            /**
+             * Digest
+             * @default
+             */
+            digest?: string;
             state?: components["schemas"]["State"] | null;
             place?: components["schemas"]["Place"] | null;
             /** Alarms */
@@ -7518,6 +7563,10 @@ export interface components {
             ask: boolean;
             /** At */
             at?: string | null;
+            /** Moved M */
+            moved_m?: number | null;
+            /** Rev */
+            rev: string;
         };
         /**
          * KpRueckAnswer
@@ -7529,14 +7578,14 @@ export interface components {
              * @enum {string}
              */
             field: "address" | "contact";
-            /** Value */
-            value: string;
+            /** Rev */
+            rev: string;
             /** Take */
             take: boolean;
         };
         /**
          * KpRueckAssigned
-         * @description Somebody KP Rück assigned. `personnel_id` when one person of the Mannschaftsliste fits.
+         * @description Somebody KP Rück assigned. `personnel_id` when both apps have an id of this member; a name alone is none.
          */
         KpRueckAssigned: {
             /** Name */
@@ -7561,6 +7610,10 @@ export interface components {
              * @default false
              */
             conflict?: boolean;
+            /** At */
+            at?: string | null;
+            /** Rev */
+            rev: string;
         };
         /**
          * KpRueckDetails
@@ -7595,8 +7648,6 @@ export interface components {
             report_open: number;
             /** Leader */
             leader?: string | null;
-            /** Photos */
-            photos?: string[] | null;
         };
         /**
          * KpRueckLinkOut
@@ -7765,6 +7816,35 @@ export interface components {
              * @description BFS numbers of the municipalities whose underground buildings the map draws.
              */
             municipalities?: number[];
+        };
+        /**
+         * Mark
+         * @description How an app came to its value of something both may write. It counts in versions of the two
+         *     states, so the clocks are never compared.
+         */
+        Mark: {
+            /**
+             * At
+             * @default 0
+             */
+            at?: number;
+            /**
+             * After
+             * @default 0
+             */
+            after?: number;
+            /**
+             * Kept
+             * @default false
+             */
+            kept?: boolean;
+            /**
+             * Lost
+             * @default false
+             */
+            lost?: boolean;
+            /** When */
+            when?: string | null;
         };
         /**
          * MilestoneGroup
@@ -9266,7 +9346,7 @@ export interface components {
         };
         /**
          * Person
-         * @description A person, by the ids external systems gave them («divera:123») and by name.
+         * @description A person, by the ids external systems gave them («divera:123»), and the name to show.
          */
         Person: {
             /** Name */
@@ -9275,6 +9355,11 @@ export interface components {
             ids?: string[];
             /** Since */
             since?: string | null;
+            /**
+             * Stay
+             * @default 1
+             */
+            stay?: number;
         };
         /**
          * PersonnelCreate
@@ -10782,10 +10867,6 @@ export interface components {
             report?: components["schemas"]["Report"] | null;
             address?: components["schemas"]["Address"] | null;
             contact?: components["schemas"]["Contact"] | null;
-            /** Refused */
-            refused?: {
-                [key: string]: string;
-            };
             /** People */
             people?: components["schemas"]["Person"][] | null;
             /** Vehicles */
@@ -13050,6 +13131,38 @@ export interface operations {
                 "application/json": components["schemas"]["KpRueckAnswer"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_kp_rueck_photo_api_incidents__incident_id__kp_rueck_link_photos__photo_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+                photo_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

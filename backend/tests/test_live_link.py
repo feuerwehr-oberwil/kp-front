@@ -1,20 +1,34 @@
 """The rules both apps share for their live link (app/live_link)."""
 
+import random
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app import live_link
-from app.live_link import Contact, Envelope, Person, Report, State
+from app.live_link import Address, Answer, Contact, Decision, Envelope, Mark, Person, Report, State
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=UTC)
 
 
-def test_only_a_newer_version_is_news():
-    assert live_link.news(3, 2)
-    assert not live_link.news(2, 2)
-    assert not live_link.news(1, 2)
+def _envelope(version: int, digest: str = "a") -> Envelope:
+    return Envelope(sender="kp-front", incident=uuid4(), version=version, digest=digest, state=State())
+
+
+def test_a_state_is_new_a_sign_of_life_or_old():
+    assert live_link.news(_envelope(3), 2, "x") == "new"
+    assert live_link.news(_envelope(2), 2, "a") == "same"
+    assert live_link.news(_envelope(1), 2, "a") == "old"
+
+
+def test_the_same_version_with_another_content_is_not_taken_and_not_confirmed():
+    restored = _envelope(5, "mine")
+    assert live_link.news(restored, 5, "theirs") == "old"
+    assert not live_link.held(restored, Answer(status="linked", have=5, digest="theirs"))
+    assert not live_link.held(restored, Answer(status="linked", have=4, digest="mine"))
+    assert live_link.held(restored, Answer(status="linked", have=5, digest="mine"))
 
 
 def test_a_sender_restored_from_a_backup_counts_on_above_the_receiver():
@@ -23,10 +37,23 @@ def test_a_sender_restored_from_a_backup_counts_on_above_the_receiver():
 
 
 def test_the_later_decision_about_the_connection_wins_and_a_tie_keeps_them_apart():
-    assert live_link.newer_turn(2, False, 1, True)
-    assert not live_link.newer_turn(1, False, 2, True)
-    assert live_link.newer_turn(1, True, 1, False)
-    assert not live_link.newer_turn(1, False, 1, True)
+    released, back = Decision(1, released=True), Decision(2)
+    assert live_link.later(released, back) == live_link.later(back, released) == back
+    deleted = Decision(1, withdrawn=True)
+    assert live_link.later(released, deleted) == live_link.later(deleted, released) == Decision(1, True, True)
+
+
+def test_the_links_secret_is_its_own():
+    key, alarm = "k" * 32, "a" * 32
+    assert live_link.key_problem(key, alarm) is None
+    assert live_link.key_problem("", alarm) is None and live_link.key_problem("false", alarm) is None
+    assert live_link.key_problem(alarm, alarm) and live_link.key_problem("true", alarm)
+
+
+def test_an_error_about_an_envelope_shows_no_text_of_it():
+    with pytest.raises(ValidationError) as error:
+        State.model_validate({"report": {"summary": ["Keller, Muster Anna"]}})
+    assert "Muster" not in str(error.value)
 
 
 def test_silence_counts_later_for_a_closed_einsatz():
@@ -62,50 +89,11 @@ def test_the_backoff_grows_and_stays_at_its_last_step():
     assert live_link.wait(50) == live_link.BACKOFF[-1]
 
 
-def test_people_are_compared_by_id_first_and_by_name_without_one():
+def test_people_are_compared_by_an_id_and_never_by_name():
     anna = Person(name="Muster Anna", ids=["divera:7"])
-    assert live_link.same_person(anna, Person(name="A. Muster", ids=["divera:7"]))
-    assert live_link.same_person(anna, Person(name="Anna  MUSTER"))
+    assert live_link.same_person(anna, Person(name="A. Muster", ids=["divera:7", "x:1"]))
+    assert not live_link.same_person(anna, Person(name="Muster Anna"))
     assert not live_link.same_person(anna, Person(name="Muster Anna", ids=["divera:8"]))
-
-
-def _judge(mine: str, theirs: str, refused: str | None = None, **track) -> str:
-    return live_link.judge("contact", live_link.Track(**track), mine, theirs, refused)
-
-
-def test_a_change_in_one_app_counts_and_two_changes_are_a_question():
-    assert _judge("a", "a") == "same"
-    assert _judge("a", "b", base="a") == "theirs"
-    assert _judge("b", "a", base="a") == "mine"
-    assert _judge("b", "c", base="a") == "both"
-
-
-def test_without_a_common_value_the_empty_side_follows_and_empty_never_wins():
-    assert _judge("", "b") == "theirs"
-    assert _judge("a", "") == "mine"
-    assert _judge("a", "b") == "both"
-    assert _judge("a", "", base="a") == "mine"
-
-
-def test_an_own_earlier_value_that_comes_back_is_an_echo():
-    track = live_link.Track(base="a")
-    for mine in ("b", "c"):
-        track = live_link.follow("contact", track, mine, "a")
-    assert live_link.judge("contact", track, "c", "b", None) == "mine"
-    assert live_link.judge("contact", track, "c", "d", None) == "both"
-
-
-def test_a_kept_value_is_not_asked_again_until_the_other_app_has_a_new_one():
-    track = live_link.refuse(live_link.Track(base="a"), "c")
-    assert live_link.judge("contact", track, "b", "c", None) == "mine"
-    assert live_link.judge("contact", track, "b", "d", None) != "mine"
-    # and the other app, which has "c", hears that it was decided
-    assert _judge("c", "b", "c", base="a") == "refused"
-
-
-def test_a_common_value_starts_afresh():
-    track = live_link.follow("contact", live_link.Track(base="a", said=["b"], refused="x"), "c", "c")
-    assert (track.base, track.said, track.refused) == ("c", [], None)
 
 
 @pytest.mark.parametrize(
@@ -120,14 +108,209 @@ def test_a_common_value_starts_afresh():
     ],
 )
 def test_an_address_may_say_more_of_the_same_place(a: str, b: str, same: bool):
-    keys = [live_link.value_key(live_link.Address(address=text)) for text in (a, b)]
-    assert live_link.same_value("address", *keys) is same
+    assert live_link.same_value(Address(address=a), Address(address=b)) is same
+
+
+def test_an_address_is_its_text_and_its_position():
+    at = Address(address="Musterweg 28", lat=47.5, lng=7.5)
+    near = at.model_copy(update={"lat": 47.5001})  # 11 m
+    far = at.model_copy(update={"lng": 7.5003})  # 23 m
+    assert live_link.same_value(at, near) and not live_link.same_value(at, far)
+    assert live_link.same_value(at, Address(address="Musterweg 28")), "one without a position says nothing of it"
 
 
 def test_a_contact_is_one_value_of_name_and_number():
-    key = live_link.value_key
-    assert key(Contact(name="Muster  Anna", phone="061 111 11 11")) == key(
-        Contact(name="muster anna", phone="0611111111")
-    )
-    assert key(Contact(name="Muster Anna")) != key(Contact(name="Muster Anna", phone="1"))
-    assert key(Contact(name=" ", phone="")) == key(None) == ""
+    anna = Contact(name="Muster  Anna", phone="061 111 11 11")
+    assert live_link.same_value(anna, Contact(name="muster anna", phone="0611111111"))
+    assert not live_link.same_value(anna, Contact(name="Muster Anna"))
+    assert live_link.same_value(Contact(name=" "), Contact())
+    assert not live_link.same_value(Contact(), Contact(none=True)), "«Entfällt» is a value"
+
+
+class Side:
+    """One app with one shared value. It takes by itself what may be taken, and remembers what every
+    author knew, so the tests can tell a lost value from a replaced one."""
+
+    def __init__(self, name: str) -> None:
+        self.name, self.value, self.track = name, Contact(), None
+        self.out = self.have = 0
+        self.theirs: Contact | None = None
+        self.sent = ""
+        self.knows: set[str] = {""}
+        self.author_knew: dict[str, set[str]] = {}
+
+    def look(self) -> None:
+        self.track = live_link.look(self.track, self.value, self.theirs, version=self.out + 1, have=self.have, now=NOW)
+
+    def type(self, name: str) -> None:
+        self.value = Contact(name=name)
+        self.knows.add(name)
+        self.author_knew[name] = set(self.knows)
+
+    def say(self) -> tuple[int, Contact]:
+        self.look()
+        assert self.track
+        said = self.track.value
+        if (now := said.model_dump_json()) != self.sent:
+            self.out, self.sent = self.out + 1, now
+        return self.out, said
+
+    def hear(self, message: tuple[int, Contact]) -> None:
+        version, theirs = message
+        if version <= self.have:
+            return
+        self.look()
+        self.have, self.theirs = version, theirs
+        self.judge()
+
+    def judge(self) -> str:
+        self.look()
+        assert self.track
+        verdict = live_link.judge(self.track, self.theirs)
+        if verdict == "theirs" and self.theirs:
+            # Whoever wrote the new value knew the one it replaces.
+            by = self.author_knew.get(self.theirs.name)
+            assert by is None or self.value.name in by, f"{self.value.name} was lost"
+            self.accept()
+        else:
+            self.track = live_link.settle(self.track, verdict, self.have)
+            if self.theirs and verdict != "both":
+                self.knows.add(self.theirs.name)
+        return verdict
+
+    def accept(self) -> None:
+        assert self.theirs
+        self.value = self.theirs.model_copy(update={"mark": Mark()})
+        self.track = live_link.take(self.theirs, self.have, NOW)
+        self.knows.add(self.theirs.name)
+
+    def keep(self) -> None:
+        assert self.track and self.theirs
+        self.track = live_link.keep(self.track, version=self.out + 1, have=self.have)
+        self.knows.add(self.theirs.name)
+
+
+def _exchange(a: Side, b: Side, times: int = 3) -> tuple[str, str]:
+    for _ in range(times):
+        b.hear(a.say())
+        a.hear(b.say())
+    return a.judge(), b.judge()
+
+
+def _agreed(name: str = "Anna") -> tuple[Side, Side]:
+    a, b = Side("front"), Side("rueck")
+    a.type(name)
+    b.author_knew = a.author_knew
+    _exchange(a, b)
+    assert b.value.name == name
+    return a, b
+
+
+def test_a_change_in_one_app_counts_and_two_changes_are_a_question_in_both():
+    a, b = _agreed()
+    b.type("Beat")
+    assert _exchange(a, b) == ("same", "same") and a.value.name == "Beat"
+    a.type("Carla")
+    b.type("Dora")
+    assert _exchange(a, b) == ("both", "both")
+    assert (a.value.name, b.value.name) == ("Carla", "Dora")
+
+
+def test_cleared_on_one_side_is_cleared_and_against_a_change_it_is_a_question():
+    a, b = _agreed()
+    a.type("")
+    assert _exchange(a, b) == ("same", "same") and b.value.name == ""
+    a, b = _agreed()
+    a.type("")
+    b.type("Beat")
+    assert _exchange(a, b) == ("both", "both")
+
+
+def test_an_app_that_never_had_a_value_takes_it_and_clears_nothing():
+    a, b = Side("front"), Side("rueck")
+    b.type("Beat")
+    assert _exchange(a, b) == ("same", "same") and a.value.name == b.value.name == "Beat"
+
+
+def test_an_echo_of_an_earlier_value_changes_nothing():
+    a, b = _agreed()
+    a.type("Beat")
+    b.hear(a.say())
+    echo = b.say()  # «Beat», taken from a
+    a.type("Carla")
+    a.say()
+    a.hear(echo)
+    assert a.judge() == "mine" and _exchange(a, b) == ("same", "same") and b.value.name == "Carla"
+
+
+def test_typed_back_to_the_agreed_value_leaves_only_the_others_change():
+    a, b = _agreed()
+    a.type("Beat")
+    message = a.say()
+    b.type("Carla")
+    a.type("Anna")
+    b.hear(message)
+    assert _exchange(a, b) == ("same", "same") and a.value.name == "Carla"
+
+
+def test_an_answer_counts_in_both_and_a_new_value_asks_again():
+    a, b = _agreed()
+    a.type("Carla")
+    b.type("Dora")
+    _exchange(a, b)
+    a.keep()
+    assert _exchange(a, b) == ("apart", "apart")
+    b.type("Emil")
+    assert _exchange(a, b) == ("both", "mine")
+    a.accept()
+    assert _exchange(a, b) == ("same", "same") and a.value.name == "Emil"
+
+
+def test_typed_over_an_open_question_it_stays_one():
+    a, b = _agreed()
+    a.type("Carla")
+    b.type("Dora")
+    _exchange(a, b)
+    a.type("Emil")
+    assert _exchange(a, b) == ("both", "both") and b.value.name == "Dora"
+
+
+def test_after_a_restored_backup_a_value_that_differs_is_a_question():
+    a, b = _agreed()
+    a.look()
+    backup = (a.value, a.track, a.out, a.have, a.theirs)
+    a.type("Beat")
+    _exchange(a, b)
+    a.value, a.track, _out, a.have, a.theirs = backup
+    a.track = live_link.lose(a.track, a.out + 1)
+    assert _exchange(a, b) == ("both", "both") and b.value.name == "Beat"
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_whatever_the_order_no_typed_value_is_lost_and_both_end_alike(seed: int):
+    chance = random.Random(seed)
+    a, b = Side("front"), Side("rueck")
+    b.author_knew = a.author_knew
+    on_the_way: list[tuple[Side, tuple[int, Contact]]] = []
+    for step in range(40):
+        me, other = chance.choice([(a, b), (b, a)])
+        match chance.randrange(6):
+            case 0:
+                me.type(chance.choice(["", f"{me.name} {step}"]))
+            case 1 | 2:
+                on_the_way.append((other, me.say()))
+            case 3 | 4 if on_the_way:
+                to, message = on_the_way.pop(chance.randrange(len(on_the_way)))
+                if chance.random() < 0.8:
+                    to.hear(message)
+            case 5 if me.theirs and me.judge() == "both":
+                chance.choice([me.accept, me.keep])()
+    assert _exchange(a, b, 4) in {
+        ("same", "same"),
+        ("both", "both"),
+        ("apart", "apart"),
+        ("both", "mine"),
+        ("mine", "both"),
+    }
+    if a.judge() == "same":
+        assert a.value.name == b.value.name

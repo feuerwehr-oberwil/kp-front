@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { answerKpRueck, getKpRueckDetails, type KpRueckDetails, type KpRueckLink } from './incidents'
+import { answerKpRueck, getKpRueckDetails, takeKpRueckPhoto, type KpRueckDetails, type KpRueckLink } from './incidents'
 import type { AttendanceState, Person } from '../types'
 
-/** What KP Rück says about this Einsatz (backend app/kp_rueck_link · details): read when the list
+/** What KP Rück says about this Einsatz (backend app/kp_rueck_link_fields · details): read when the list
  *  poll brings a new state of the link, and after an answer. Offline the last one stays. null without a
  *  connection, and for a session that does not write the record: names and a number are in it. */
 export function useKpRueckDetails({ id, link, enabled }: {
@@ -18,27 +18,48 @@ export function useKpRueckDetails({ id, link, enabled }: {
     getKpRueckDetails(id).then((details) => { if (current) setRead({ id, details }) }, () => undefined)
     return () => { current = false }
   }, [on, link, id])
-  /** One tap on a value of KP Rück. Throws when it was not saved, or KP Rück says another one by now. */
-  const answer = useCallback(async (field: 'address' | 'contact', value: string, take: boolean) => {
+  const details = on && read?.id === id ? read.details : null
+  /** Does it, then reads again what holds now. Throws when it was refused. */
+  const tap = useCallback(async (action: Promise<void>) => {
     try {
-      await answerKpRueck(id, { field, value, take })
+      await action
     } finally {
-      const details = await getKpRueckDetails(id).catch(() => undefined)
-      if (details !== undefined) setRead({ id, details })
+      const now = await getKpRueckDetails(id).catch(() => undefined)
+      if (now !== undefined) setRead({ id, details: now })
     }
   }, [id])
-  return { details: on && read?.id === id ? read.details : null, answer }
+  return {
+    details,
+    /** One tap on a question as it is shown. The first answer counts, in both apps. */
+    answer: (field: 'address' | 'contact', take: boolean) => tap(answerKpRueck(id, { field, rev: details?.[field]?.rev ?? '', take })),
+    /** Puts a photo of KP Rück into the Verlauf, and so into the Rapport. */
+    takePhoto: (photo: string) => tap(takeKpRueckPhoto(id, photo)),
+  }
 }
 
-/** The names KP Rück assigned that are not recorded here, neither present nor left: a check-in
- *  takes one off the list. `person` is absent for a name the Mannschaftsliste does not have. */
+export interface AssignedNotHere {
+  name: string
+  /** The member this is, by an id both apps have. */
+  person?: Person
+  /** Only the name is known, and a member has it too: whoever it is, the list below records them. */
+  nameOfMember: boolean
+}
+
+/** Who KP Rück assigned and nobody recorded here, neither present nor left: a check-in takes one off the
+ *  list. A name alone stands for a Gast only, one Gast for one name. */
 export function assignedNotHere(
   assigned: KpRueckDetails['people'], people: Person[], attendance: AttendanceState,
-): { name: string; person?: Person }[] {
-  const recorded = new Set(Object.values(attendance).map((a) => a.displayNameSnapshot))
+): AssignedNotHere[] {
+  const members = new Map(people.map((p) => [p.id, p]))
+  const guests = Object.entries(attendance).filter(([id]) => !members.has(id)).map(([, a]) => a.displayNameSnapshot)
   return assigned.flatMap(({ name, personnel_id }) => {
-    const person = people.find((p) => p.id === personnel_id)
-    const here = person ? attendance[person.id] : recorded.has(name)
-    return here ? [] : [{ name: person?.displayName ?? name, person }]
+    const person = personnel_id ? members.get(personnel_id) : undefined
+    if (person) return attendance[person.id] ? [] : [{ name: person.displayName, person, nameOfMember: false }]
+    const guest = guests.indexOf(name)
+    if (guest >= 0) {
+      guests.splice(guest, 1)
+      return []
+    }
+    return [{ name, nameOfMember: people.some((p) => p.displayName === name) }]
   })
 }

@@ -887,23 +887,26 @@ class KpRueckLink(Base):
 
     __tablename__ = "kp_rueck_links"
 
-    incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    #: No foreign key: the row outlives a deleted Einsatz until KP Rück has heard of it.
+    incident_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     #: KP Rück's card, None until the two are connected. No key: it lives in the other app.
     card_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     card_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: KP Rück's last answer (live_link.Answer.status)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown", server_default="unknown")
+    #: the decision about the connection (live_link.Decision)
     released: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    withdrawn: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     turn: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     #: what only a device can derive (kp_rueck_link.note_derived)
     report_open: Mapped[int | None] = mapped_column(Integer, nullable=True)
     shown_leader: Mapped[str | None] = mapped_column(Text, nullable=True)
-    photo_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
-    #: what is known of the address and the contact both apps may write (live_link.Track by field)
+    #: the address and the contact both apps may write, with their marks (live_link.Track by field)
     tracks: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     in_state: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     in_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    in_digest: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
     in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     out_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

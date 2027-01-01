@@ -94,8 +94,8 @@ export interface RapportSurfaceProps {
   refreshCutCrew?: () => void
   /** what KP Rück says about the Einsatz (lib/useKpRueckDetails) */
   kpRueck: ReturnType<typeof useKpRueckDetails>
-  /** put a photo of KP Rück into the Verlauf, and so into the Rapport */
-  onTakeKpRueckPhoto: (id: string) => void
+  /** KP Rück is not reachable: what it said turns pale */
+  kpRueckSilent: boolean
 }
 
 export function RapportSurface({
@@ -106,7 +106,7 @@ export function RapportSurface({
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
   confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, handoverSignatures, signHandover, saveNow, loginName, refreshCutCrew,
-  kpRueck, onTakeKpRueckPhoto,
+  kpRueck, kpRueckSilent,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -119,7 +119,7 @@ export function RapportSurface({
           incident={incidentMeta}
           reportMeta={reportMeta}
           kpRueck={canEditRapport ? kpRueck : undefined}
-          onTakeKpRueckPhoto={canEditRapport && canWriteRecord ? onTakeKpRueckPhoto : undefined}
+          kpRueckSilent={kpRueckSilent}
           personnel={pickablePersonnel}
           presentIds={presentIds}
           events={timeline}

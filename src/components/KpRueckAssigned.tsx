@@ -11,7 +11,7 @@ import s from './Anwesenheit.module.css'
 
 /** «Von KP Rück zugeteilt» above the crew list: the names KP Rück put on its card, dashed like
  *  «Anrückend», because assigned is not present. «da» is the ordinary check-in, and for a name the
- *  Mannschaftsliste does not have the ordinary Gast. Without a connection the list stays with its time.
+ *  Mannschaftsliste does not have the ordinary Gast. A name that only looks like a member's gets no «da». Without a connection the list stays with its time.
  *  Nothing assigned → nothing rendered. */
 export function KpRueckAssigned({ details, link, people, attendance, canEdit, onMarkPresent, onAddGuest }: {
   details: KpRueckDetails
@@ -43,14 +43,15 @@ export function KpRueckAssigned({ details, link, people, attendance, canEdit, on
       <div className={s.anrBody}>
         {waiting.length > 0 && (
           <ul className={cx(s.anrList, link.silent && s.kprPale)}>
-            {waiting.map(({ name, person }) => {
+            {waiting.map(({ name, person, nameOfMember }, index) => {
               const label = fillTemplate(appConfig.copy.anrueckend.checkInLabel, { name })
-              const checkIn = person ? () => onMarkPresent(person) : onAddGuest && (() => onAddGuest(name))
+              const checkIn = person ? () => onMarkPresent(person) : !nameOfMember && onAddGuest ? () => onAddGuest(name) : undefined
               return (
-                <li key={person?.id ?? name} className={s.anrRow}>
+                <li key={person?.id ?? `${name}:${index}`} className={s.anrRow}>
                   <div className={s.anrWho}>
                     {person && <RankBadge rank={person.rank} />}
                     <span className={s.name}>{name}</span>
+                    {nameOfMember && <small className="ip-hint">{K.nameOnly}</small>}
                   </div>
                   {canEdit && checkIn && (
                     <Button className={s.anrDa} icon={<Icon id="check" />} onClick={checkIn} aria-label={label} title={label}>

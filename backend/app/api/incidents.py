@@ -26,6 +26,7 @@ from .. import (
     audit,
     incident_archive,
     kp_rueck_link,
+    kp_rueck_link_fields,
     kp_rueck_send,
     live_wait,
     storage,
@@ -1222,9 +1223,7 @@ async def note_kp_rueck_derived(
     """What a device derives for KP Rück: the Rapport's missing details and the Einsatzleiter on the Lage."""
     await get_incident_or_404(db, incident_id)
     if kp_rueck_link.enabled():
-        await kp_rueck_link.note_derived(
-            db, incident_id, report_open=body.report_open, leader=body.leader, photos=body.photos
-        )
+        await kp_rueck_link.note_derived(db, incident_id, report_open=body.report_open, leader=body.leader)
 
 
 @router.get("/{incident_id}/kp-rueck-link", response_model=KpRueckDetails | None)
@@ -1232,17 +1231,29 @@ async def read_kp_rueck_details(
     incident_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
 ) -> KpRueckDetails | None:
     """What KP Rück says about the Einsatz. Names and a number: only for who writes the record."""
-    return await kp_rueck_link.details(db, await get_incident_or_404(db, incident_id))
+    return await kp_rueck_link_fields.details(db, await get_incident_or_404(db, incident_id))
 
 
 @router.post("/{incident_id}/kp-rueck-link/answer", status_code=status.HTTP_204_NO_CONTENT)
 async def answer_kp_rueck(
     incident_id: uuid.UUID, body: KpRueckAnswer, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
 ) -> None:
-    """One tap on KP Rück's address or contact; 409 when KP Rück says something else by now."""
-    inc = await get_incident_or_404(db, incident_id)
-    if not await kp_rueck_link.answer_shared(db, inc, body.field, value=body.value, take=body.take, user_id=user.id):
-        raise HTTPException(status_code=409, detail="KP Rück hat das inzwischen geändert – bitte neu prüfen")
+    """One tap on KP Rück's address or contact; 409 when the question is another one by now, or was answered."""
+    inc = await get_incident_or_404(db, incident_id, lock=True)
+    source = "el" if user.role == "el" else "client"
+    if not await kp_rueck_link_fields.answer(
+        db, inc, body.field, rev=body.rev, take=body.take, user_id=user.id, source=source
+    ):
+        raise HTTPException(status_code=409, detail="Das wurde inzwischen geändert – bitte neu prüfen")
+
+
+@router.post("/{incident_id}/kp-rueck-link/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def take_kp_rueck_photo(
+    incident_id: uuid.UUID, photo_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> None:
+    """Put a photo of KP Rück into the Verlauf; 409 when KP Rück took it back. Tapped twice, it is one row."""
+    if not await kp_rueck_link_fields.take_photo(db, await get_incident_or_404(db, incident_id, lock=True), photo_id):
+        raise HTTPException(status_code=409, detail="Das Foto ist in KP Rück nicht mehr da")
 
 
 # The one accepted maintenance exception is whole-incident hard deletion through `/admin`:
@@ -1366,5 +1377,6 @@ async def delete_incident(
     # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
     if inc.is_exercise:
         await _release_attached_alarms(db, inc)
+    await kp_rueck_link.gone(db, inc.id)
     await db.delete(inc)
     await db.flush()

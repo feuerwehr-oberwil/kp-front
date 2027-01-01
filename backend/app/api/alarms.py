@@ -19,7 +19,16 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_update, audit, kp_rueck_link, kp_rueck_send, live_link, storage, workspace_changes
+from .. import (
+    alarm_update,
+    audit,
+    kp_rueck_link,
+    kp_rueck_link_fields,
+    kp_rueck_send,
+    live_link,
+    storage,
+    workspace_changes,
+)
 from ..alarms import (
     HANDOVER_ROW_PREFIX,
     create_incident_from_alarm,
@@ -52,6 +61,9 @@ ALARM_INTAKE = SecretGate(
     disabled_detail="Alarm-Intake deaktiviert (ALARM_WEBHOOK_SECRET nicht gesetzt)",
     invalid_detail="Ungültiges Webhook-Secret",
 )
+
+#: The live link's own gate: the alarm secret makes alarms and never changes an Einsatz.
+LINK_GATE = SecretGate(disabled_detail="Verbindung zu KP Rück deaktiviert", invalid_detail="Ungültiges Secret")
 
 
 def _check_secret(request: Request, header_token: str | None) -> None:
@@ -187,17 +199,16 @@ async def intake(
 @router.post("/link", response_model=live_link.Answer)
 async def follow_kp_rueck(
     envelope: live_link.Envelope,
-    request: Request,
     x_webhook_secret: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> live_link.Answer:
     """The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
     late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
-    link, so KP Rück asks again much later."""
-    await load_credentials(db)
-    _check_secret(request, x_webhook_secret)
+    link, so KP Rück asks again much later. Its secret is the link's own, in the header only."""
     if envelope.sender != live_link.RUECK or not kp_rueck_link.enabled() or await is_demo_deployment(db):
         raise HTTPException(status_code=404, detail="Nicht verbunden")
+    await load_credentials(db)
+    LINK_GATE.check(kp_rueck_link_fields.key(), x_webhook_secret)
     return await kp_rueck_link.receive(db, envelope)
 
 
@@ -211,9 +222,11 @@ async def read_link_photo(
 ) -> FileResponse:
     """One photo a connected Einsatz names in its state, for KP Rück: upright, as a JPEG of the
     Tafel page's size. Any other one is a 404."""
+    if not kp_rueck_link.enabled() or await is_demo_deployment(db):
+        raise HTTPException(status_code=404, detail="Nicht verbunden")
     await load_credentials(db)
-    _check_secret(request, x_webhook_secret)
-    photo = await kp_rueck_link.photo_for_rueck(db, incident_id, photo_id)
+    LINK_GATE.check(kp_rueck_link_fields.key(), x_webhook_secret)
+    photo = await kp_rueck_link_fields.photo_for_rueck(db, incident_id, photo_id)
     if photo is None:
         raise HTTPException(status_code=404, detail="Nicht verbunden")
     from .media import ensure_page_rendition  # lazy: api.media imports half the app

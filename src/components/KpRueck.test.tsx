@@ -45,12 +45,22 @@ it('keeps the list without a connection, with its time, and «da» still works',
 
 it('offers the contact, and «Eigene behalten» only where there is one to keep', () => {
   const onAnswer = vi.fn(async () => undefined)
-  const contact = { name: 'Probe Carla', phone: '000 000 00 00', conflict: false }
-  const { rerender } = render(<KpRueckContactOffer contact={contact} filled={false} onAnswer={onAnswer} />)
+  const contact = { name: 'Probe Carla', phone: '000 000 00 00', conflict: false, at: '2026-12-01T19:05:00', rev: 'r' }
+  const { rerender } = render(<KpRueckContactOffer contact={contact} filled={false} silent={false} onAnswer={onAnswer} />)
   expect(screen.queryByText('Eigene behalten')).toBeNull()
   fireEvent.click(screen.getByText('Übernehmen'))
   expect(onAnswer).toHaveBeenCalledWith(true)
-  rerender(<KpRueckContactOffer contact={{ ...contact, conflict: true }} filled onAnswer={onAnswer} />)
+  rerender(<KpRueckContactOffer contact={{ ...contact, conflict: true }} filled silent={false} onAnswer={onAnswer} />)
   expect(screen.getByText('Eigene behalten')).toBeTruthy()
-  expect(screen.getByText(/hier steht etwas anderes/)).toBeTruthy()
+  expect(screen.getByText(/hier steht etwas anderes · 19:05/)).toBeTruthy()
+  rerender(<KpRueckContactOffer contact={{ ...contact, name: '', phone: '' }} filled silent onAnswer={onAnswer} />)
+  expect(screen.getByText('In KP Rück gelöscht')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Hier auch löschen' })).toBeTruthy()
+  expect(screen.getByRole('group').className).toContain('is-silent')
+})
+
+it('gives a name that only looks like a member no «da»', () => {
+  list({ details: { ...details, people: [{ name: 'Muster Anna', personnel_id: null }] } })
+  expect(screen.getByText(/nur der Name bekannt/)).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
 })

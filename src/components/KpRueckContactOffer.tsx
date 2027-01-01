@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
+import { formatTime } from '../lib/format'
 import type { KpRueckDetails } from '../lib/incidents'
 import { toast } from '../lib/ui'
 import { Button } from './Button'
 
 /** The contact KP Rück has, above the Kontaktperson of the Rapport: it enters the record only with
- *  «Übernehmen». Amber with both answers when both apps changed it. */
-export function KpRueckContactOffer({ contact, filled, onAnswer }: {
+ *  «Übernehmen». Amber with both answers when both apps changed it. Empty: it was cleared there. It says when
+ *  it was set, and is pale while KP Rück is not reachable. */
+export function KpRueckContactOffer({ contact, filled, silent, onAnswer }: {
   contact: NonNullable<KpRueckDetails['contact']>
   /** the Rapport has a Kontaktperson of its own: it can be kept */
   filled: boolean
+  silent: boolean
   onAnswer: (take: boolean) => Promise<void>
 }) {
   const K = appConfig.copy.kpRueck
@@ -25,14 +28,16 @@ export function KpRueckContactOffer({ contact, filled, onAnswer }: {
       setBusy(false)
     }
   }
+  const cleared = !contact.name && !contact.phone
+  const at = contact.at && formatTime(new Date(contact.at))
   return (
-    <div className={cx('rz-kprueck', contact.conflict && 'is-conflict')} role="group" aria-label={K.contactFrom}>
+    <div className={cx('rz-kprueck', contact.conflict && 'is-conflict', silent && 'is-silent')} role="group" aria-label={K.contactFrom}>
       <span className="rz-kprueck-text">
-        <b>{contact.name || contact.phone}</b>
-        <small>{[contact.name && contact.phone, contact.conflict ? K.contactConflict : K.from].filter(Boolean).join(' · ')}</small>
+        <b>{cleared ? K.contactCleared : contact.name || contact.phone}</b>
+        <small>{[contact.name && contact.phone, contact.conflict ? K.contactConflict : K.from, at].filter(Boolean).join(' · ')}</small>
       </span>
       {filled && <Button disabled={busy} onClick={() => void answer(false)}>{K.keepOwn}</Button>}
-      <Button disabled={busy} onClick={() => void answer(true)}>{K.take}</Button>
+      <Button disabled={busy} onClick={() => void answer(true)}>{cleared ? K.takeCleared : K.take}</Button>
     </div>
   )
 }

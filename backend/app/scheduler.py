@@ -450,6 +450,15 @@ async def _kp_rueck_link_tick() -> None:
         logger.exception("The live link to KP Rück failed")
 
 
+async def _kp_rueck_photo_tick() -> None:
+    from .kp_rueck_link_fields import photo_tick
+
+    try:
+        await photo_tick()
+    except Exception:
+        logger.exception("Reading photos of KP Rück failed")
+
+
 PRINT_JOB_RETENTION_DAYS = 7  # the paper is the artefact — the queue is transient
 PRINT_JOB_SWEEP_SECONDS = 300
 
@@ -1064,6 +1073,15 @@ def _start_scheduler_jobs() -> None:
             max_instances=1,
             coalesce=True,
             misfire_grace_time=None,  # late on a busy machine is better than skipped
+        )
+        _scheduler.add_job(
+            _kp_rueck_photo_tick,
+            "interval",
+            seconds=KP_RUECK_LINK_TICK_SECONDS,
+            id="kp_rueck_link_photos",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=None,
         )
         jobs.append(f"KP Rück live link ({KP_RUECK_LINK_TICK_SECONDS}s tick)")
     jobs.append(f"KP Rück ({KP_RUECK_SEND_TICK_SECONDS}s tick, idle without KP_RUECK_ALARM_URL)")

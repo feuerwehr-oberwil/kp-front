@@ -333,12 +333,10 @@ class KpRueckLinkDerived(BaseModel):
     report_open: int = Field(ge=0, le=50)
     #: the Einsatzleiter drawn on the Lage, while the Rapport names none
     leader: str | None = Field(default=None, max_length=200)
-    #: the photos that stand in the Verlauf; absent from a build that does not count them
-    photos: list[uuid.UUID] | None = Field(default=None, max_length=500)
 
 
 class KpRueckAssigned(BaseModel):
-    """Somebody KP Rück assigned. `personnel_id` when one person of the Mannschaftsliste fits."""
+    """Somebody KP Rück assigned. `personnel_id` when both apps have an id of this member; a name alone is none."""
 
     name: str
     personnel_id: uuid.UUID | None = None
@@ -349,19 +347,29 @@ class KpRueckContact(BaseModel):
     phone: str = ""
     #: both apps changed it: the two values are a question
     conflict: bool = False
+    #: when it was set there
+    at: datetime | None = None
+    #: names this question in the answer
+    rev: str
 
 
 class KpRueckAddress(BaseModel):
     address: str
     #: False: it was decided, and the two apps go on with different addresses
     ask: bool
+    #: when it was set there
     at: datetime | None = None
+    #: the text is the same and the pin is so many metres away
+    moved_m: int | None = None
+    #: names this question in the answer
+    rev: str
 
 
 class KpRueckPhoto(BaseModel):
     """A photo from KP Rück that is in no Verlauf row yet (`/api/media/{id}`)."""
 
     id: uuid.UUID
+    #: when it was taken
     at: datetime
 
 
@@ -371,7 +379,7 @@ class KpRueckDetails(BaseModel):
     people: list[KpRueckAssigned] = Field(default_factory=list)
     vehicles: list[str] = Field(default_factory=list)
     photos: list[KpRueckPhoto] = Field(default_factory=list)
-    #: an offer: nothing of it is in the Rapport before «Übernehmen»
+    #: an offer: nothing of it is in the Rapport before «Übernehmen». Empty: it was cleared there
     contact: KpRueckContact | None = None
     contact_from_rueck_at: datetime | None = None
     address: KpRueckAddress | None = None
@@ -381,8 +389,8 @@ class KpRueckAnswer(BaseModel):
     """«Übernehmen» or «behalten» for a value of KP Rück."""
 
     field: Literal["address", "contact"]
-    #: what was shown: the address, or «name|phone»
-    value: str = Field(max_length=1000)
+    #: the question that was shown
+    rev: str = Field(max_length=64)
     take: bool
 
 
