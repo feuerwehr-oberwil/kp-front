@@ -3283,17 +3283,17 @@ describe('a drag on the plan writes the sheet once', () => {
   // review of #904 (29.11.2026): the drag held a whole copy of each member, so the release put the
   // old name back over the one another device had given it meanwhile
   it('the selection bar ✥: a field another device changed during the drag survives the release', () => {
-    const named: BoardAnno = { ...line, label: 'Leitung 1' }
-    const { container, onChange, remoteWrite } = renderPlan([named])
+    const blue: BoardAnno = { ...line, color: '#1f6feb' }
+    const { container, onChange, remoteWrite } = renderPlan([blue])
     const grip = barMoveOf(container)
     onChange.mockClear()
     drag(grip, 100, 100)
-    remoteWrite([{ ...named, label: 'Leitung 2' }])
+    remoteWrite([{ ...blue, color: '#e8392b' }])
     for (let k = 1; k <= 5; k++) fireEvent.pointerMove(grip, { clientX: 100 + MOVES + k, clientY: 100, pointerId: 1 })
     release(grip, 100 + 5, 100)
     expect(onChange).toHaveBeenCalledTimes(1)
     const written = lastWrite(onChange, 'l1')
-    expect(written?.label).toBe('Leitung 2')
+    expect(written?.color).toBe('#e8392b')
     expect(written?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 6) / 400)
   })
 

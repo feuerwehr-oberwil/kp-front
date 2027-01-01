@@ -234,6 +234,9 @@ it('a tap on a Leitung lights it without selecting it; «Bearbeiten» selects it
   act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
   expect(state()).toEqual([null, null])
   act(() => map().onSelectDrawing('hose'))
+  act(() => { fireEvent.keyDown(window, { key: 'x' }) }) // Koordinaten is a tool: it ends the follow
+  expect(state()).toEqual([null, null])
+  act(() => map().onSelectDrawing('hose'))
   act(() => map().onEditDrawing('hose'))
   expect(state()).toEqual([null, 'hose'])
 })

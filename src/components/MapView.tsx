@@ -2350,7 +2350,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         )
       })()}
 
-      {followed && !georefOn && !barShown && (
+      {followed && drawingsVisible && !georefOn && !barShown && (
         <FollowCard {...followFacts(followed.d, trupps ?? [])} color={followed.color} readOnly={readOnly} onEdit={() => onEditDrawing(followed.d.id)} />
       )}
       {/* ONE bar for every selection this surface has — see components/SelectionBar */}

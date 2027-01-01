@@ -702,7 +702,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const followFor = (id: string) => {
     const a = id === selId ? undefined : annosAll.find((x) => x.id === id)
     if (!a || !isHose(a) || zielPicking()) return undefined
-    return () => { setSelId(null); setSelIds([]); setFollowedLineId(id) }
+    return () => { setSelId(null); setSelIds([]); setLiveOpen(null); setFollowedLineId(id) }
   }
   // marquee (Mehrfach/lasso) group selection — parity with the Lage map. A separate
   // set from the single selId (which still drives the symbol editor / team actions).

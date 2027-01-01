@@ -23,7 +23,16 @@ export function WbFollowLine({ runs, color, width, dashed, edge }: {
   const { pulse, pulseMs, arrowGapPx } = appConfig.drawing.follow
   return (
     <g className="wb-follow" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: 'none' }}>
-      {runs.filter((r) => r.px.length > 1).map(({ px, clip }, i) => {
+      {runs.map(({ px, clip }, i) => {
+        // a storey the line has just reached is one dot (WbInkLayer): lit, with no direction yet
+        if (px.length === 1) {
+          const [cx, cy] = px[0], r = width / 2 + 1.5
+          return (
+            <g key={i} clipPath={clip} stroke="none">
+              <circle cx={cx} cy={cy} r={r + 4} fill={edge} /><circle cx={cx} cy={cy} r={r + 2.5} fill="#ffffff" /><circle cx={cx} cy={cy} r={r} fill={color} />
+            </g>
+          )
+        }
         const points = px.map((p) => p.join(',')).join(' ')
         const along = markerParamsAlong(px, arrowGapPx)
         // a run shorter than half the gap still says its direction, once, in its middle

@@ -12,12 +12,12 @@ import type { BoardAnno, Drawing, Trupp } from '../types'
 
 type Line = Drawing | BoardAnno
 
-/** A line that says it is a Leitung: a number, a device, a crew, its hose, or an end on something.
+/** A line that says it is a Leitung: a name, a number, a device, a crew, its hose, or an end on something.
  *  A bare stroke, a Wand or a Fläche has nothing to name, so its tap opens the editor at once. */
 export function isHose(l: Line): boolean {
   if (l.kind !== 'line' && l.kind !== 'draw') return false
   if (l.role === 'wand') return false
-  return l.lineNo != null || !!l.content || l.floorTag != null || !!l.truppId || !!l.person?.trim()
+  return !!l.label?.trim() || l.lineNo != null || !!l.content || l.floorTag != null || !!l.truppId || !!l.person?.trim()
     || !!l.teilstueck || !!l.hose || !!l.relay || !!l.startAttachment || !!l.endAttachment
 }
 
@@ -26,10 +26,10 @@ export function followFacts(l: Line, trupps: Trupp[], floor = l.floorTag): { tit
   const trupp = truppForLine(l, trupps)
   const title = l.lineNo != null ? appConfig.copy.drawingEditor.lineLabelNo.replace('{n}', String(l.lineNo)) : lineLabel(l)
   const facts = [
-    l.label?.trim(),
     l.content && CONTENT_LABELS[l.content],
     floor != null ? floorLabel(floor) : undefined,
     trupp ? truppTagText(trupp) : endTagPerson(l), // abbreviated like the line's end tag
+    l.label?.trim(), // last: where the row is short, the free text ends in «…», never the Trupp
   ].filter((f): f is string => !!f && f !== title)
   return { title, facts }
 }

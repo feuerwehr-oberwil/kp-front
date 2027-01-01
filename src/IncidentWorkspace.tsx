@@ -1414,7 +1414,7 @@ function IncidentWorkspaceView({
   const coordPicker = useCoordPicker(false)
   const coord: CoordPicker = {
     ...coordPicker,
-    cycle: () => { if (coordPicker.mode === 'off') disarmMapTool(); coordPicker.cycle() },
+    cycle: () => { if (coordPicker.mode === 'off') { disarmMapTool(); selection.setFollowedLineId(null) } coordPicker.cycle() },
   }
 
   // --- audit capture (substrate A): batch client tactical events, flush debounced (see useAuditEvents) ---

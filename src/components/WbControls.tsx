@@ -247,7 +247,8 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
               onPointerDown={(e) => onPickDraw(a.id, e)} />
           )}
           </g>
-          <EdgeMarks marks={marks} color={inkOf(a)} width={a.width || 5} id={a.id} onPick={onPickDraw} />
+          {/* the lit line covers its marks, so it draws them itself (below) */}
+          {followId !== a.id && <EdgeMarks marks={marks} color={inkOf(a)} width={a.width || 5} id={a.id} onPick={onPickDraw} />}
         </g>
         )
       }))}
@@ -256,7 +257,6 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
         <WbFollowLine color={inkOf(a)} width={a.width || 5} dashed={a.dashed}
           edge={truppTones[a.id] === 'crit' ? 'var(--red)' : truppTones[a.id] === 'warn' ? 'var(--amber)' : appConfig.drawing.follow.edge}
           runs={runs.map(({ px, floor }) => ({ px, clip: clipOf(floor) }))} />
-        {/* the edge marks of a cut line stand on the lit one too */}
         {runs.map(({ px, floor }, i) => <EdgeMarks key={i} marks={px.length > 1 ? strokeCut(px, sectionOf(floor)).marks : []} color={inkOf(a)} width={a.width || 5} id={a.id} onPick={onPickDraw} />)}
         </g>
       ) })}

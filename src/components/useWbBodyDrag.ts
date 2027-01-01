@@ -10,8 +10,8 @@
 // ⚠️ The press is the Lage's (duck sweep GESTURES.1, owner 17.11.2026 – the same rule as
 // useWbChipDrag): on a body that is NOT selected a finger pans the board, a tap selects on release, and only a still hold (HOLD_DRAG_MS) lifts it; a selected body, and any
 // mouse press, drags at once. A Leitung that is not selected is the exception (`followFor`):
-// its tap lights it (lib/followLine), and a mouse holds to lift it, as a finger does. A hose under the finger that pans the Gebäude no longer moves. Lifted out of the Whiteboard (sweep A.1, 25.10.2026),
-// beside its siblings useWbChipDrag / useWbVertexEdit / useWbRotor; the drag refs are handed back
+// its tap lights it (lib/followLine), and a mouse holds to lift it, as a finger does.
+// Beside its siblings useWbChipDrag / useWbVertexEdit / useWbRotor; the drag refs are handed back
 // for the stage dispatcher (Whiteboard · manipMove).
 
 import { useRef } from 'react'
