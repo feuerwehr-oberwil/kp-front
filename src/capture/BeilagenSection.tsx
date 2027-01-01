@@ -32,7 +32,7 @@ type Props = {
 }
 
 /** A photo's caption, written when it is left – also when it goes without a blur, when the page
- *  is left (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+ *  is left (lib/useFieldDraft). */
 function CaptionField({ saved, write, label, disabled }: { saved: string; write: (v: string) => void; label: string; disabled: boolean }) {
   const draft = useFieldDraft(saved, write)
   return (

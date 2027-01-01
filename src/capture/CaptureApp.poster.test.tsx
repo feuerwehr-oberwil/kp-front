@@ -734,6 +734,25 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
   })
 
+  it('«Entfällt» answers the Kontaktperson and the Rückmeldung, and «Ändern» opens them again', async () => {
+    const P = appConfig.copy.preflight
+    const put = vi.mocked(captureApi.putWorkspace)
+    const saved = () => (put.mock.calls[put.mock.calls.length - 1]?.[2] as Workspace | undefined)?.reportMeta
+    render(<CaptureApp />)
+    const tab = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) })
+    await screen.findByText(C.abschlussHead)
+    fireEvent.click(tab(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByRole('button', { name: P.entfaellt }))
+    fireEvent.click(await screen.findByRole('button', { name: P.entfaelltUndo }))
+    expect(await screen.findByLabelText(C.kontaktperson)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: P.entfaellt }))
+    await waitFor(() => expect(saved()).toMatchObject({ kontaktpersonNone: true }))
+    fireEvent.click(tab(C.abschlussHead))
+    fireEvent.click(await screen.findByRole('button', { name: P.entfaellt }))
+    await waitFor(() => expect(saved()).toMatchObject({ kontaktpersonNone: true, rueckmeldungNone: true }))
+    await waitFor(() => expect(tab(C.abschlussHead).getAttribute('aria-label')).toMatch(/, 1 offen$/)) // the Einsatzende
+  })
+
   it('each destination says what it still misses, and every part of the Rapport stands open', async () => {
     vi.mocked(captureApi.workspace).mockResolvedValue({
       workspace: { attendance: {}, reportMeta: { einsatzleiter: 'Muster Petra', summary: 'Gelöscht.' } } as Workspace, workspace_rev: 1,

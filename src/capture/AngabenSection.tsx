@@ -10,7 +10,7 @@ import type { ReportMeta } from '../lib/workspace'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import type { CaptureAction, CapturePerson } from '../lib/captureClient'
 import type { AbschlussStep } from '../lib/abschluss'
-import { FieldLabel, RapportPart } from './RapportPart'
+import { FieldLabel, NoneAnswer, RapportPart } from './RapportPart'
 import { DraftField } from './DraftField'
 
 /** the fields whose text is saved while it is typed */
@@ -39,6 +39,9 @@ export function AngabenSection({
   setGerettete, run, saveText,
 }: Props) {
   const C = appConfig.copy.capture
+  const P = appConfig.copy.preflight
+  const noContact = !kontaktperson && !kontaktTel
+  const noneRescued = savedPersonen == null && savedTiere == null
   return (
     <RapportPart label={C.sectionAngaben}>
       <div className="cv-row" data-step="einsatzleiter">
@@ -59,6 +62,9 @@ export function AngabenSection({
       </div>
       <div className="cv-row" data-step="kontaktperson">
         <FieldLabel open={missing.includes('kontaktperson')}>{C.kontaktperson}</FieldLabel>
+        {rm?.kontaktpersonNone && noContact ? (
+          <NoneAnswer none label={P.entfaellt} onChange={() => { void run({ kind: 'setMeta', patch: { kontaktpersonNone: undefined } }) }} />
+        ) : (
         <div className="cv-row-controls cv-kontakt">
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
             saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
@@ -75,13 +81,22 @@ export function AngabenSection({
               <Icon id="phone" />
             </a>
           )}
+          {noContact && (
+            <NoneAnswer none={false} label={P.entfaellt}
+              onChange={() => { void run({ kind: 'setMeta', patch: { kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true } }) }} />
+          )}
         </div>
+        )}
       </div>
       <div className="cv-row">
         <span>{C.gerettete}</span>
         {/* «–» while unanswered and the ✕ always standing, disabled while empty — the Rapport's
             Gerettete pair, one look for one question (29.09.2026; the ✕ came and went here until
             the UX pattern sweep, 29.11.2026, and the row shifted with it) */}
+        {rm?.geretteteNone && noneRescued ? (
+          <NoneAnswer none label={P.geretteteNone} answer={P.geretteteNoneHint}
+            onChange={() => { void run({ kind: 'setMeta', patch: { geretteteNone: undefined } }) }} />
+        ) : (
         <div className="cv-row-controls cv-counts">
           <label className="cv-count-row"><span>{C.gerettetePersonen}</span>
             <Stepper value={savedPersonen} min={0} max={999} seed={1} ariaLabel={C.gerettetePersonen}
@@ -93,7 +108,12 @@ export function AngabenSection({
               onChange={(v) => setGerettete(savedPersonen, v)}
               onClear={() => setGerettete(savedPersonen, null)} canClear={savedTiere != null} />
           </label>
+          {noneRescued && (
+            <NoneAnswer none={false} label={P.geretteteNone}
+              onChange={() => { void run({ kind: 'setMeta', patch: { gerettete: undefined, geretteteNone: true } }) }} />
+          )}
         </div>
+        )}
       </div>
       {/* Kurzbericht lives HERE (moved from its own Bericht section 2026-07-18 —
           one section fewer; Bemerkungen dropped: it only duplicated confusion) */}

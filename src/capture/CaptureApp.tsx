@@ -59,7 +59,7 @@ import { AngabenSection, type TextField } from './AngabenSection'
 import { GoneNotice, LostEntries } from './GoneNotice'
 import { captureOpenDays, draftLine } from './goneEntries'
 import { PartnerSection } from './PartnerSection'
-import { FieldLabel } from './RapportPart'
+import { FieldLabel, NoneAnswer } from './RapportPart'
 import { BeilagenSection } from './BeilagenSection'
 import { lostPhotoLine, useWaitingPhotos } from '../lib/useWaitingPhotos'
 
@@ -219,11 +219,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       const head = document.querySelector<HTMLElement>('.cv-head')
       el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`
       el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+      if (!STEP_FOCUS.has(step)) return // a whole page: its title says «here», a ring would frame the list
       el.classList.remove('cv-flash')
       void el.offsetWidth // restart the animation when the same chip is tapped twice
       el.classList.add('cv-flash')
       window.setTimeout(() => el.classList.remove('cv-flash'), 2000)
-      if (STEP_FOCUS.has(step)) el.querySelector<HTMLElement>('textarea, input, button')?.focus({ preventScroll: true })
+      el.querySelector<HTMLElement>('textarea, input, button')?.focus({ preventScroll: true })
     }))
   }
 
@@ -912,6 +913,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
               </div>
               <div className="cv-row" data-step="rueckmeldung">
                 <FieldLabel open={shownMissing.includes('rueckmeldung')}>{C.rueckmeldung}</FieldLabel>
+                {rm?.rueckmeldungNone ? (
+                  <NoneAnswer none label={appConfig.copy.preflight.entfaellt} busy={busy}
+                    onChange={() => { void run({ kind: 'setMeta', patch: { rueckmeldungNone: undefined } }) }} />
+                ) : (
                 <div className="cv-row-controls">
                   <div className="cv-rueck-name">
                     <Combo
@@ -932,7 +937,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
                   <DateTimeField ariaLabel={C.rueckZeit} value={rm?.rueckmeldungElz?.at} disabled={busy} nowLabel={C.jetzt}
                     days={zeitDays}
                     onCommit={(iso) => { void saveRueck({ at: iso ?? undefined }) }} />
+                  {!rm?.rueckmeldungElz?.name && !rm?.rueckmeldungElz?.at && (
+                    <NoneAnswer none={false} label={appConfig.copy.preflight.entfaellt} busy={busy}
+                      onChange={() => { void run({ kind: 'setMeta', patch: { rueckmeldungElz: undefined, rueckmeldungNone: true } }) }} />
+                  )}
                 </div>
+                )}
               </div>
               {!wide && output}
             </section>
@@ -989,9 +999,10 @@ export default function CaptureApp() {
   const C = appConfig.copy.capture
   // the shared stylesheet locks body scroll for the map app; this page is a plain
   // scrolling document (long roster/material lists) — unlock for the capture route and
-  // pin the bg gradient to the viewport (scrolling past 100vh showed a color seam)
+  // pin the bg gradient to the viewport (scrolling past 100vh showed a color seam).
+  // `scroll`, not `auto`: the bar always stands, so a short page does not shift the column
   useEffect(() => {
-    document.body.style.overflowY = 'auto'
+    document.body.style.overflowY = 'scroll'
     document.body.style.backgroundAttachment = 'fixed'
     document.documentElement.style.backgroundAttachment = 'fixed'
   }, [])
