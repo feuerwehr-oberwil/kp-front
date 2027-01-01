@@ -85,7 +85,7 @@ async def _as_person(db: AsyncSession, name: str) -> Person:
     ids = await db.scalars(
         select(PersonnelExternalIdentity).where(PersonnelExternalIdentity.personnel_id == people[0].id)
     )
-    return Person(name=name[:200], ids=sorted(f"{i.provider}:{i.external_id}" for i in ids))
+    return Person(name=name[:200], ids=sorted(f"{i.provider}:{i.external_id}" for i in ids)[: live_link.IDS_MAX])
 
 
 async def out_state(
@@ -98,13 +98,14 @@ async def out_state(
     state = State()
     if not inc.is_open and (used or inc.editor_opened_at is not None):
         state.closed_at = _aware(inc.last_closed_at or inc.closed_at or inc.updated_at)
-    if not used:
-        return state
-    state.leader = await _as_person(db, leader) if leader else None
+    # The vehicles' positions record it without anybody here, so it does not wait for «used».
     arrivals = [
         at for v in meta.get("fahrzeuge") or [] if isinstance(v, dict) and (at := _time(v.get("vorOrt"))) is not None
     ]
     state.on_site_since = min(arrivals) if arrivals else None
+    if not used:
+        return state
+    state.leader = await _as_person(db, leader) if leader else None
     state.report = Report(
         summary=summary[: live_link.TEXT_MAX], open=link.report_open, done=inc.report_done_at is not None
     )
@@ -291,7 +292,7 @@ async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTP
             link.card_id = link.card_number = None
         link.next_attempt_at = now + live_link.HEARTBEAT
         return
-    await _connect(db, link, result.incident, result.number)
+    await _connect(db, link, result.incident, result.number, now)
     if result.have > link.out_version:
         # It holds a version from before a restored backup here: ours goes above it.
         link.out_version, link.sent_digest = result.have, None
@@ -299,13 +300,17 @@ async def _settle(db: AsyncSession, sent: _Outgoing, result: Answer | httpx.HTTP
         link.sent_digest = sent.digest
 
 
-async def _connect(db: AsyncSession, link: KpRueckLink, card_id: uuid.UUID | None, number: int | None) -> None:
+async def _connect(
+    db: AsyncSession, link: KpRueckLink, card_id: uuid.UUID | None, number: int | None, now: datetime
+) -> None:
     from .api.journal import append_system_row  # lazy: app.api imports this module
 
     if card_id is None:
         return
     first = link.card_id is None
     link.card_id, link.card_number, link.status = card_id, number, "linked"
+    # Its yes counts as heard once: when no state ever follows, the silence shows.
+    link.in_at = link.in_at or now
     if first:
         # The state goes at once, not with the next sign of life.
         link.sent_digest = link.sent_at = None
@@ -383,7 +388,7 @@ async def receive(db: AsyncSession, envelope: Envelope, *, now: datetime | None 
         link.sent_turn = envelope.turn  # KP Rück knows its own decision
     if link.released or envelope.released:
         return Answer(status="apart", released=link.released, turn=link.turn)
-    await _connect(db, link, envelope.incident, envelope.state.number if envelope.state else link.card_number)
+    await _connect(db, link, envelope.incident, envelope.state.number if envelope.state else link.card_number, now)
     if envelope.state is not None:
         if live_link.news(envelope.version, link.in_version):
             link.in_state, link.in_version = envelope.state.model_dump(mode="json"), envelope.version

@@ -39,6 +39,8 @@ KEEP_CLOSED = timedelta(days=30)
 TIMEOUT_SECONDS = 10.0
 
 TEXT_MAX = 10_000
+#: More ids than this of one person are left out by the sender.
+IDS_MAX = 20
 
 
 class AlarmRef(BaseModel):
@@ -62,7 +64,7 @@ class Person(BaseModel):
     """A person, by the ids external systems gave them («divera:123») and by name."""
 
     name: str = Field(max_length=200)
-    ids: list[str] = Field(default_factory=list, max_length=20)
+    ids: list[str] = Field(default_factory=list, max_length=IDS_MAX)
 
 
 class Report(BaseModel):

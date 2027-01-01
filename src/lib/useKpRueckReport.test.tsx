@@ -28,13 +28,26 @@ it('says its values once, and again only when its own values change', async () =
   expect(note).toHaveBeenLastCalledWith('i1', { report_open: 2, leader: 'Muster Anna' })
 })
 
-it('tries again with the next poll', async () => {
+it('tries again on its own', async () => {
   note.mockRejectedValueOnce(new Error('offline'))
+  start()
+  await settle()
+  expect(note).toHaveBeenCalledTimes(1)
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(note).toHaveBeenCalledTimes(2)
+})
+
+it('says a value it returned to while the one between was still on its way', async () => {
   const { next } = start()
   await settle()
-  next({})
+  let arrive = () => {}
+  note.mockImplementationOnce(() => new Promise((done) => { arrive = () => done(undefined) }))
+  next({ open: 2 })
   await settle()
-  expect(note).toHaveBeenCalledTimes(2)
+  next({ open: 3 })
+  arrive()
+  await settle()
+  expect(note).toHaveBeenLastCalledWith('i1', { report_open: 3, leader: null })
 })
 
 it.each([{ link: null }, { enabled: false }, { link: { ...link(), status: 'released' as const } }])(

@@ -12,7 +12,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import kp_rueck_link, live_link
 from app.config import settings
-from app.models import Incident, JournalEntry, KpRueckDelivery, KpRueckLink
+from app.models import (
+    Incident,
+    JournalEntry,
+    KpRueckDelivery,
+    KpRueckLink,
+    Personnel,
+    PersonnelExternalIdentity,
+)
 
 CARD = "00000000-0000-4000-8000-0000000000c1"
 SECRET = "k" * 32
@@ -124,6 +131,37 @@ async def test_an_einsatz_nobody_used_here_says_nothing_of_a_rapport(signed_in, 
     await rueck.tick()
     await rueck.tick(3)
     assert rueck.got[1].state == live_link.State()
+
+
+async def test_an_arrival_the_vehicles_recorded_goes_without_anybody_here(signed_in, db_session, rueck):
+    inc = await _open(signed_in, db_session)
+    await _write(db_session, inc, reportMeta={"fahrzeuge": [{"id": "v1", "vorOrt": "2026-07-08T12:10:00Z"}]})
+    await rueck.tick()
+    await rueck.tick(3)
+    assert rueck.got[1].state == live_link.State(on_site_since=datetime(2026, 7, 8, 12, 10, tzinfo=UTC))
+
+
+async def test_a_leader_with_more_ids_than_the_link_takes_stops_nothing(signed_in, db_session, rueck):
+    leader = Personnel(id=uuid.uuid4(), display_name="Muster Anna")
+    db_session.add(leader)
+    await db_session.flush()
+    db_session.add_all(
+        PersonnelExternalIdentity(personnel_id=leader.id, provider=f"liste{n:02}", external_id="1") for n in range(21)
+    )
+    inc = await _open(signed_in, db_session)
+    await _write(db_session, inc, reportMeta={"einsatzleiter": "Muster Anna"})
+    await rueck.tick()
+    await rueck.tick(3)
+    state = rueck.got[1].state
+    assert state and state.leader and len(state.leader.ids) == live_link.IDS_MAX
+
+
+async def test_a_card_that_never_speaks_turns_silent(signed_in, db_session, rueck):
+    rueck.start = datetime.now(UTC) - timedelta(minutes=5)
+    await _open(signed_in, db_session)
+    await rueck.tick()
+    seen = await _seen(signed_in)
+    assert seen and (seen["status"], seen["silent"]) == ("linked", True)
 
 
 async def test_an_exercise_staging_and_the_switch_off_send_nothing(signed_in, db_session, rueck, monkeypatch):
