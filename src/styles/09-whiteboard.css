@@ -1374,6 +1374,12 @@ span.wb-ghost-label { cursor: default; }
   .wb-tile > :is(.wb-lamp, .wb-chip-chev) { position: absolute; top: 7px; right: 7px; margin: 0; translate: none; }
   .wb-scale-chip.wb-tile:is(.wb-object, .wb-building) { --float-tile-max: none; }
 }
+/* the narrowest phones: four tiles fit beside «Eintrag», each still over the tap floor */
+@media (max-width: 355px) {
+  .wb-botleft { gap: 4px; }
+  .wb-botleft > *, .wb-botleft .wb-scale-chip.wb-tile { min-width: 48px; }
+  .wb-botleft .wb-scale-chip.wb-tile { padding: 0 2px; }
+}
 /* ⚠️ NO state ring (26.09.2026, owner: the calibrated Massstab wore a blue outline beside a green
    dot, and read as «selected»). A state is the chip's LAMP — the one glyph that carries a state
    in this row, the same dot on a phone and a tablet. */

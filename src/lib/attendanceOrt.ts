@@ -46,12 +46,12 @@ export function ortCounts(attendance: AttendanceState): OrtCounts {
 
 export type MagazinPerson = Pick<Person, 'id' | 'displayName' | 'rank'>
 
-/** Who is still at the Magazin, by rank then name – the Karte's «Magazin» chip. `people` is the
- *  roster with the guests (lib/guests); somebody it lacks keeps the name of their entry. */
-export function magazinCrew(attendance: AttendanceState, people: Person[]): MagazinPerson[] {
-  const roster = new Map<string, MagazinPerson>(people.map((p) => [p.id, p]))
+/** Who is still at the Magazin, by rank then name – the Karte's «Magazin» chip. Somebody
+ *  the `roster` lacks (a Gast) keeps the name of their entry. */
+export function magazinCrew(attendance: AttendanceState, roster: Person[]): MagazinPerson[] {
+  const byId = new Map<string, MagazinPerson>(roster.map((p) => [p.id, p]))
   return Object.entries(attendance)
     .filter(([, e]) => isPresent(e) && ortOf(e) === 'station')
-    .map(([id, e]) => roster.get(id) ?? { id, displayName: e.displayNameSnapshot })
+    .map(([id, e]) => byId.get(id) ?? { id, displayName: e.displayNameSnapshot || id })
     .sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || a.displayName.localeCompare(b.displayName, 'de'))
 }

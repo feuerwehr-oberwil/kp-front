@@ -2665,7 +2665,7 @@ function IncidentWorkspaceView({
    *  written down anywhere it mattered. */
   const pickablePersonnel = useMemo(() => rosterWithGuests(personnel, attendance), [personnel, attendance])
   // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz
-  const magazin = useMemo(() => (replayActive || !running ? [] : magazinCrew(attendance, pickablePersonnel)), [replayActive, running, attendance, pickablePersonnel])
+  const magazin = useMemo(() => (replayActive || !running ? [] : magazinCrew(attendance, personnel)), [replayActive, running, attendance, personnel])
   /** ⚠️ …and every index below is built from THAT list, guests included. Offering a Gast in the
    *  dropdown while resolving names against the bare Mannschaftsliste is the worst of both: the
    *  picker let you choose the Nachbarwehr's Fahrer and then nothing recorded it, because the

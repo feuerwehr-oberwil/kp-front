@@ -21,7 +21,8 @@ import s from './PersonsChip.module.css'
  */
 export function MagazinChip({ people, compact = false }: {
   people: MagazinPerson[]
-  /** a phone: the tile – the number over the word (09-whiteboard · .wb-tile) */
+  /** a phone: the tile – the number over the word, or under the glyph where the words are off: a
+   *  bare number would read as the «Personen» tile beside it (09-whiteboard · .wb-tile) */
   compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -38,7 +39,7 @@ export function MagazinChip({ people, compact = false }: {
     <span className={cx(r.anchor, s.anchor)} ref={anchor}>
       <button ref={chip} type="button" className={cx('wb-scale-chip wb-tile', open && 'arm', !worded && 'wb-chip-bare')} aria-expanded={open}
         data-holdname={!worded || undefined} title={label} aria-label={label} onClick={() => setOpen(!open)}>
-        {compact ? <>{badge}{word}</> : <><Icon id="station" />{word}{badge}</>}
+        {compact ? <>{!worded && <Icon id="station" />}{badge}{word}</> : <><Icon id="station" />{word}{badge}</>}
         {open && worded && <Icon id="chevron-down" className="wb-chip-chev" />}
       </button>
       {open && <MagazinCard people={people} />}
