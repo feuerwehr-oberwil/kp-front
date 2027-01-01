@@ -506,8 +506,13 @@ describe('KarteApp', () => {
     expect(pinAt(7.5701)).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
 
-    // two fingers at rest are a pinch that paused, not a hold
+    // …and on free map it takes the pin away again
     under = { lng: 7.5709, lat: 47.5201 }
+    await hold(canvas, 40, 40)
+    act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)); lastMap().onMapClick([7.5709, 47.5201]) })
+    expect(pinAt(7.5709)).toBeNull()
+
+    // two fingers at rest are a pinch that paused, not a hold
     await runOutHold(() => {
       canvas.dispatchEvent(touchEvent('pointerdown', 40, 40))
       canvas.dispatchEvent(Object.assign(touchEvent('pointerdown', 120, 120), { isPrimary: false }))
