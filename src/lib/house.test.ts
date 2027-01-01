@@ -4,7 +4,7 @@ import type { FloorPackView } from './floorPackBinding'
 import { packBuildingDoc } from './floorPackBinding'
 import {
   busiestStorey, cameraFromAbove, houseCamera, houseInk, houseMarks, houseTrail, houseOf, onPlane, pictureSide, PICTURE_PIXELS, PICTURE_SIDE,
-  project, storeyAt, storeyDots, type HouseStorey,
+  HOUSE_VIEW, NEAREST, pointUnder, project, SHARP_PIXELS, SHARP_SIDE, storeyAt, storeyDots, viewCamera, viewHolding, type HouseStorey,
 } from './house'
 
 const FLOORS = [-1, 0, 1, 2]
@@ -65,6 +65,32 @@ const marks: BoardAnno[] = [
   { id: 's', kind: 'symbol', symbol: 'Feuer', x: 0.2, y: 0.5, floor: 0 },
   { id: 't', kind: 'resource', text: 'Trupp 1', truppId: 'a', x: 0.5, y: 0.5, floor: 2, color: '#1f6feb' },
 ]
+
+describe('coming near', () => {
+  const at: [number, number] = [420, 300]
+  it('what the finger took stays under it, however near and turned', () => {
+    const point = pointUnder(house, viewCamera(house, lane, HOUSE_VIEW, 1), 1, [500, 340])
+    for (const turn of [-0.6, 0.4, 2]) for (const k of [1, 2, 5]) {
+      const view = viewHolding(house, lane, { ...HOUSE_VIEW, turn }, 1, point, [500, 340], k)
+      const [x, y] = pointUnder(house, viewCamera(house, lane, view, 1), 1, [500, 340])
+      expect([x, y]).toEqual([expect.closeTo(point[0], 5), expect.closeTo(point[1], 5)])
+    }
+  })
+  it('never goes nearer than it may, nor further away than the whole house, nor off the house', () => {
+    const point = pointUnder(house, viewCamera(house, lane, HOUSE_VIEW, 1), 1, at)
+    expect(viewHolding(house, lane, HOUSE_VIEW, 1, point, at, 99).k).toBe(NEAREST)
+    expect(viewHolding(house, lane, HOUSE_VIEW, 1, point, at, 0.1).k).toBe(1)
+    const { focus } = viewHolding(house, lane, HOUSE_VIEW, 1, point, [9000, 9000], 3)
+    expect(Math.abs(focus![0] - house.pivot[0])).toBeLessThanOrEqual(house.w / 2)
+    expect(Math.abs(focus![1] - house.pivot[1])).toBeLessThanOrEqual(house.h / 2)
+  })
+  it('the sharp pictures of a storey keep their own budget', () => {
+    for (const shape of [0.3, 1, 2.5]) for (const n of [1, 2, 5]) {
+      const side = pictureSide(n, shape, SHARP_PIXELS, SHARP_SIDE)
+      expect(side * side * Math.min(shape, 1 / shape) * n).toBeLessThanOrEqual(SHARP_PIXELS)
+    }
+  })
+})
 
 describe('what stands in the house', () => {
   const standing = houseMarks(house, marks)

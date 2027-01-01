@@ -90,6 +90,16 @@ it('a tool brings the sheets back, and putting it down does not open the house a
   expect(canvas()).toBeTruthy()
 })
 
+it('«Symbol» only visits the sheet: put down, the house is back on its storey', async () => {
+  render(board())
+  await open3D()
+  fireEvent.click(screen.getByRole('button', { name: 'EG' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Symbol' }))
+  expect(screen.queryByTestId('house')).toBeNull()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect((await screen.findByRole('button', { name: 'EG', hidden: true })).getAttribute('aria-pressed')).toBe('true')
+})
+
 it('«zeigen» leaves a house that this device came back to, one time', async () => {
   // the sheets go to the spot once they have a size
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
