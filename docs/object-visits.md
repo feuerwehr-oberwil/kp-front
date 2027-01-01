@@ -293,7 +293,8 @@ the same transaction**. `visit.ready` = latest revision ready.
 Auth: `Authorization: Bearer <key>`; key = credential `object_visits_integration_key` (group
 `object_visits`, secret, set from `/admin`, ≥ 24 characters). Constant-time compare. Unset key ⇒
 403, missing/wrong key ⇒ 401 (a browser session is not the key). Works even when the module is
-off? **No** — with a valid key, module off ⇒ 404 like the field API.
+off? **No** — with a valid key, module off ⇒ 404 like the field API. The two
+`/map-layers` routes are the exception: they need the key only.
 
 ⚠️ `{externalId}` and `{ref}` are matched as PATHS (`{external_id:path}`, `{ref:path}`): a list
 ref like `fwo-admin:fu-2026/B4` contains «/», and the server decodes `%2F` before routing, so

@@ -19261,7 +19261,10 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/geo+json": string;
+                    "application/octet-stream": string;
+                };
             };
             /** @description Validation Error */
             422: {

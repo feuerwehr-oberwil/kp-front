@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import uuid
 from typing import Annotated, Any
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
@@ -87,14 +88,30 @@ async def require_organizer(_key: Annotated[None, Depends(require_key)], db: Asy
 Organizer = Annotated[None, Depends(require_organizer)]
 KeyHolder = Annotated[None, Depends(require_key)]
 
-_LAYER_DATASET = re.compile(r"^/api/reference/(geo:[A-Za-z0-9_.-]+)")
+_LAYER_DATASET = re.compile(r"^/api/reference/(geo:[^/?#]+)")
 
 
-async def _layer_datasets(db: AsyncSession) -> list[tuple[ReferenceLayerConfig, str | None]]:
-    """The configured map layers, each with its dataset in the store (None for a map service)."""
-    layers = (await read_config(db)).referenceLayers
-    found = [(layer, _LAYER_DATASET.match(layer.geojson or "")) for layer in layers]
-    return [(layer, match.group(1) if match else None) for layer, match in found]
+async def _map_data(
+    db: AsyncSession,
+) -> tuple[list[tuple[ReferenceLayerConfig, str | None]], dict[str, OrganizerMapFileOut]]:
+    """The map layers an organizer may copy, each with its dataset (None for a map service), and
+    every file it may read: theirs and the offline map's. A file that is not in the store is absent."""
+    found = [
+        (layer, _LAYER_DATASET.match(layer.geojson or ""))
+        for layer in (await read_config(db)).referenceLayers
+        if layer.id
+    ]
+    layers = [(layer, unquote(match.group(1)) if match else None) for layer, match in found]
+    wanted = {dataset for _, dataset in layers if dataset} | {offline_map.BASE, offline_map.PHOTO}
+    rows = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id.in_(wanted)))).scalars()
+    files = {
+        row.id: OrganizerMapFileOut(
+            dataset_id=row.id, version=row.current_version, updated_at=row.updated_at, size=row.size_bytes
+        )
+        for row in rows
+        if row.storage_key and storage.exists(row.storage_key)
+    }
+    return layers, files
 
 
 @router.get("/map-layers", response_model=OrganizerMapLayersOut)
@@ -103,29 +120,27 @@ async def organizer_map_layers(_key: KeyHolder, db: AsyncSession = Depends(get_d
 
     A layer with points and lines names its file (``file``, read from ``/map-layers/files/{dataset_id}``).
     One whose file is not in the store is left out, and so is one that reads another server's file."""
-    layers = await _layer_datasets(db)
-    wanted = {dataset for _, dataset in layers if dataset} | {offline_map.BASE, offline_map.PHOTO}
-    rows = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id.in_(wanted)))).scalars()
-    files = {
-        row.id: OrganizerMapFileOut(
-            dataset_id=row.id, version=row.current_version, updated_at=row.updated_at, size=row.size_bytes
-        )
-        for row in rows
-        if row.storage_key
-    }
+    layers, files = await _map_data(db)
     return OrganizerMapLayersOut(
         layers=[
             OrganizerMapLayerOut.model_validate(
                 {**layer.model_dump(exclude={"geojson"}), "file": files.get(dataset) if dataset else None}
             )
             for layer, dataset in layers
-            if layer.id and (dataset in files or layer.tiles)
+            if dataset in files or layer.tiles
         ],
         maps=[files[dataset] for dataset in (offline_map.BASE, offline_map.PHOTO) if dataset in files],
     )
 
 
-@router.get("/map-layers/files/{dataset_id}", response_class=Response)
+_BINARY = {"schema": {"type": "string", "format": "binary"}}
+
+
+@router.get(
+    "/map-layers/files/{dataset_id}",
+    response_class=Response,
+    responses={200: {"content": {"application/geo+json": _BINARY, "application/octet-stream": _BINARY}}},
+)
 async def organizer_map_file(
     dataset_id: str,
     request: Request,
@@ -134,8 +149,8 @@ async def organizer_map_file(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """The file of one listed layer or offline map: what the app's own ``/api/reference`` sends."""
-    listed = {dataset for _, dataset in await _layer_datasets(db)} | {offline_map.BASE, offline_map.PHOTO}
-    if dataset_id not in listed:
+    _, files = await _map_data(db)
+    if dataset_id not in files:
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
     return await download_reference(dataset_id, request, None, bbox=None, form=None, v=v, db=db)
 
