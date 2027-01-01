@@ -5,7 +5,7 @@ No test here calls Divera: the HTTP layer is a MockTransport.
 
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -25,29 +25,84 @@ NOW = int(datetime.now(UTC).timestamp())
 
 @pytest.fixture
 def divera_answers(monkeypatch):
-    """Make Divera's /alarms answer with these alarms."""
+    """Make Divera's /alarms answer with these alarms, from the next poll on."""
     monkeypatch.setattr(settings, "divera_access_key", "unit-key")
     monkeypatch.setattr(settings, "divera_api_url", "https://divera.example/api/v2")
     divera_responses.reset_catalogue_cache()
+    divera_mod._failed_at.clear()
+    body = ""
+    orig = httpx.AsyncClient.__init__
 
-    def _install(*alarms: dict) -> None:
+    def patched(self, *args, **kwargs):
+        if not kwargs.get("base_url"):  # the test client itself keeps its ASGI transport
+            kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, text=body))
+        orig(self, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", patched)
+
+    def _answer(*alarms: dict) -> None:
+        nonlocal body
         body = json.dumps({"success": True, "data": {"items": {str(a["id"]): a for a in alarms}}})
-        orig = httpx.AsyncClient.__init__
 
-        def patched(self, *args, **kwargs):
-            if not kwargs.get("base_url"):  # the test client itself keeps its ASGI transport
-                kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, text=body))
-            orig(self, *args, **kwargs)
+    return _answer
 
-        monkeypatch.setattr(httpx.AsyncClient, "__init__", patched)
 
-    return _install
+@pytest.fixture
+def pushed(monkeypatch) -> list[str]:
+    """The tags of the pushes the Divera intake asked for."""
+    tags: list[str] = []
+
+    async def capture(_db, *, tag, **_kw):
+        tags.append(tag)
+
+    monkeypatch.setattr(divera_mod, "notify_new_alarm", capture)
+    return tags
+
+
+@pytest.fixture
+def deliver(client, session_factory, divera_answers, monkeypatch):
+    """Bring one alarm in by the webhook or by a poll that lists it: `await deliver("poll", alarm)`."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+
+    async def _deliver(way: str, alarm: dict) -> None:
+        if way == "webhook":
+            r = await client.post("/api/divera/webhook", json=alarm, headers={"X-Webhook-Secret": "hook-secret-123"})
+            assert r.status_code == 200
+            return
+        divera_answers(alarm)
+        async with session_factory() as db:
+            await divera_mod.fetch_and_upsert(db)
+
+    return _deliver
+
+
+async def _opened(session_factory) -> list[int]:
+    """The Divera alarms that have an Einsatz."""
+    async with session_factory() as db:
+        return sorted((await db.execute(select(Incident.divera_id))).scalars())
+
+
+async def _pooled(session_factory) -> list[int]:
+    async with session_factory() as db:
+        return sorted((await db.execute(select(DiveraEmergency.divera_id))).scalars())
+
+
+def _fail_for(monkeypatch, *divera_ids: int) -> None:
+    """These alarms cannot be stored, at every try."""
+    upsert = divera_mod.upsert_emergency
+
+    async def faulty(db, payload):
+        if payload.id in divera_ids:
+            raise ValueError("cannot be stored")
+        return await upsert(db, payload)
+
+    monkeypatch.setattr(divera_mod, "upsert_emergency", faulty)
 
 
 async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera_answers, monkeypatch):
     divera_answers(
         {"id": 1, "title": "Brand", "ts_create": NOW},
-        {"id": 2, "title": "faulty", "ts_create": NOW - 1},
+        {"id": 2, "title": "faulty", "ts_create": NOW - 3},
         {"id": 3, "title": "Ölspur", "ts_create": NOW - 2},
     )
     pushed: list[tuple[str, str | None, str, str]] = []
@@ -60,10 +115,10 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
     monkeypatch.setattr(push, "_broadcast_committed", capture)
     open_it = divera_mod.maybe_auto_open
 
-    async def faulty(db, em):
+    async def faulty(db, em, *args, **kwargs):
         if em.title == "faulty":
             raise ValueError("cannot be opened")
-        return await open_it(db, em)
+        return await open_it(db, em, *args, **kwargs)
 
     monkeypatch.setattr(divera_mod, "maybe_auto_open", faulty)
 
@@ -290,35 +345,180 @@ async def test_an_alarm_older_than_a_day_waits_for_an_editor(
     assert (await client.post("/api/divera/pool/1/take")).status_code == (200 if opens else 201)
 
 
+async def _listed(client, editor, query: str = "?closed=true") -> list[tuple[int, bool]]:
+    """What a tablet's pool read shows: (Divera id, closed)."""
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    return [(a["divera_id"], a["closed"]) for a in (await client.get(f"/api/divera/pool{query}")).json()]
+
+
+@pytest.mark.parametrize("way", ["webhook", "poll"])
+@pytest.mark.parametrize("again", ["webhook", "poll"])
 async def test_an_alarm_closed_before_the_board_heard_of_it_is_only_listed(
+    client, editor, session_factory, deliver, pushed, way, again
+):
+    """In the list, marked; no Einsatz, no push, nothing on the wall, and a tapped link opens nothing –
+    whichever way it came first and came again. A client that does not ask for it does not see it."""
+    over = {"id": 1, "title": "Brand", "ts_create": NOW - 300, "ts_update": NOW, "closed": True}
+    await deliver(way, over)
+    await deliver(again, over)
+    async with session_factory() as db:
+        assert await open_pooled_alarm(db, source="divera", ref="1") is None
+        await db.rollback()  # lets go of its lock
+        assert await DIVERA.waiting(db, datetime.now(UTC)) == []
+    assert (await _opened(session_factory), pushed) == ([], [])
+    assert await _listed(client, editor) == [(1, True)]
+    assert await _listed(client, editor, "") == []
+
+
+@pytest.mark.parametrize("way", ["webhook", "poll"])
+async def test_closing_a_known_alarm_marks_nothing(client, editor, session_factory, deliver, pushed, way):
+    """Its last version is read like any other; the alarm that waited on the board still waits."""
+    await deliver("webhook", {"id": 1, "title": "Brand", "ts_create": NOW - 60, "ts_update": NOW - 60})
+    await deliver("webhook", {"id": 2, "title": "Wasser", "ts_create": NOW - 30, "ts_update": NOW - 30})
+    await deliver(way, {"id": 2, "title": "Wasser gross", "ts_create": NOW - 30, "ts_update": NOW, "closed": True})
+    assert (await _opened(session_factory), pushed) == ([1], ["divera-1", "divera-2"])
+    assert await _listed(client, editor, "") == [(2, False)]
+    async with session_factory() as db:
+        title = await db.scalar(select(DiveraEmergency.title).where(DiveraEmergency.divera_id == 2))
+    assert title == "Wasser gross"
+
+
+@pytest.mark.parametrize("value", [None, "", "vielleicht", [], 0, "false"])
+async def test_an_unreadable_closed_flag_never_silences_an_alarm(session_factory, deliver, pushed, value):
+    await deliver("webhook", {"id": 1, "title": "Brand", "ts_create": NOW, "closed": value})
+    assert (await _opened(session_factory), pushed) == ([1], ["divera-1"])
+
+
+@pytest.mark.parametrize("closed_by", ["webhook", "poll"])
+@pytest.mark.parametrize("opened_by", ["webhook", "poll"])
+async def test_a_closed_alarm_that_opens_again_is_a_new_alarm(
+    client, editor, session_factory, deliver, pushed, closed_by, opened_by
+):
+    """One Einsatz and one push, however often its new version is delivered."""
+    alarm = {"id": 1, "title": "Brand", "ts_create": NOW - 300, "ts_update": NOW - 200}
+    await deliver(closed_by, {**alarm, "closed": True})
+    # no newer version: the first delivery, arriving late, reads the same as an alarm opened again
+    for stamp in (NOW - 200, NOW - 250):
+        await deliver(opened_by, {**alarm, "ts_update": stamp})
+    assert (await _opened(session_factory), pushed) == ([], [])
+    assert await _listed(client, editor) == [(1, True)]
+
+    for way in (opened_by, "webhook", "poll"):
+        await deliver(way, {**alarm, "ts_update": NOW})
+    assert (await _opened(session_factory), pushed) == ([1], ["divera-1"])
+
+
+async def test_a_closed_alarm_that_opens_again_beside_an_einsatz_waits_like_any_other(
+    client, editor, session_factory, deliver, pushed
+):
+    """Its row counts from now, so the banner's window does not hide an alarm that came hours ago."""
+    alarm = {"id": 1, "title": "Brand", "ts_create": NOW - 300, "ts_update": NOW - 200}
+    await deliver("poll", {**alarm, "closed": True})
+    async with session_factory() as db:
+        row = (await db.execute(select(DiveraEmergency))).scalar_one()
+        row.received_at = datetime.now(UTC) - timedelta(hours=5)
+        await db.commit()
+    await deliver("webhook", {"id": 2, "title": "Wasser", "ts_create": NOW - 60})
+    for way in ("poll", "webhook"):
+        await deliver(way, {**alarm, "ts_update": NOW})
+    assert (await _opened(session_factory), pushed) == ([2], ["divera-2", "divera-1"])
+    assert await _listed(client, editor) == [(1, False)]
+    async with session_factory() as db:
+        assert len(await DIVERA.waiting(db, datetime.now(UTC))) == 1
+
+
+async def test_closed_alarms_are_listed_for_a_day_from_their_alarm_time(
     client, editor, session_factory, divera_answers, monkeypatch
 ):
-    """In the list, marked; no Einsatz, no push, nothing on the wall, and a tapped link opens nothing.
-    One that is known, or closed for longer than a day, changes nothing."""
-    pushed: list[str] = []
-
-    async def capture(_db, *, tag, **_kw):
-        pushed.append(tag)
-
-    monkeypatch.setattr(divera_mod, "notify_new_alarm", capture)
-    known = DiveraWebhookPayload(id=2, title="Wasser", address="Hauptstrasse 1", ts_create=NOW - 60, ts_update=NOW - 60)
-    async with session_factory() as db:
-        await divera_mod.upsert_emergency(db, known)
-        await db.commit()
+    """Not from the moment they reached the board, and a full backlog does not keep them out."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 1)
+    hour = 3600
     divera_answers(
-        {"id": 1, "title": "Brand", "ts_create": NOW - 300, "ts_update": NOW, "closed": True},
-        {"id": 2, "title": "Wasser gross", "ts_create": NOW - 60, "ts_update": NOW, "closed": True},
-        {"id": 3, "title": "Ölspur", "ts_create": NOW - 25 * 3600, "closed": True},
-        {"id": 4, "title": "Baum", "ts_create": NOW - 300, "closed": True, "archived": True},
+        {"id": 1, "title": "Wasser", "ts_create": NOW - 60},
+        {"id": 2, "title": "Wasser", "ts_create": NOW - 120},
+        {"id": 3, "title": "Brand", "ts_create": NOW - 23 * hour, "closed": True},
+        {"id": 4, "title": "Ölspur", "ts_create": NOW - 25 * hour, "closed": True},
+        {"id": 5, "title": "Baum", "ts_create": NOW - 300, "closed": True, "archived": True},
     )
     async with session_factory() as db:
-        assert await divera_mod.fetch_and_upsert(db) == 1
-        assert await divera_mod.fetch_and_upsert(db) == 0
-        assert await open_pooled_alarm(db, source="divera", ref="1") is None
-        assert [w.title for w in await DIVERA.waiting(db, datetime.now(UTC))] == ["Wasser"]
-        assert (await db.execute(select(Incident))).scalars().all() == []
-    assert pushed == []
+        await divera_mod.fetch_and_upsert(db)
+    assert await _pooled(session_factory) == [2, 3]
+    assert (3, True) in await _listed(client, editor)
 
-    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
-    listed = {a["divera_id"]: (a["title"], a["closed"]) for a in (await client.get("/api/divera/pool")).json()}
-    assert listed == {1: ("Brand", True), 2: ("Wasser", False)}
+    async with session_factory() as db:
+        row = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == 3))).scalar_one()
+        row.ts_create = NOW - 25 * hour
+        await db.commit()
+    assert await _listed(client, editor) == []
+
+
+async def test_the_pool_lists_the_latest_alarm_first(client, editor, session_factory, deliver):
+    """By the time it went out; the time it reached the board only for an alarm without one."""
+    await deliver("webhook", {"id": 9, "title": "Brand", "ts_create": NOW - 90})
+    for divera_id, at in ((1, NOW - 60), (2, 10**17), (3, NOW - 5 * 3600), (4, NOW - 20 * 60)):
+        await deliver("webhook", {"id": divera_id, "title": "Wasser", "ts_create": at})
+    assert [i for i, _ in await _listed(client, editor, "")] == [2, 1, 4, 3]
+
+
+async def test_the_oldest_missed_alarm_opens_also_beyond_the_cap(session_factory, divera_answers, pushed, monkeypatch):
+    """More missed alarms than one poll takes in: the one the crew got first opens, the places left
+    go to the newest."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 2)
+    divera_answers(*({"id": i, "title": "Wasser", "ts_create": NOW - 60 * i} for i in (1, 2, 3, 4)))
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 2
+    assert (await _opened(session_factory), await _pooled(session_factory)) == ([4], [1, 4])
+
+
+async def test_when_the_oldest_missed_alarm_fails_the_next_one_opens(session_factory, divera_answers, monkeypatch):
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 2)
+    divera_answers(*({"id": i, "title": "Wasser", "ts_create": NOW - 60 * i} for i in (1, 2, 3, 4)))
+    _fail_for(monkeypatch, 4)
+    async with session_factory() as db:
+        with pytest.raises(ValueError, match="cannot be stored"):
+            await divera_mod.fetch_and_upsert(db)
+    assert await _opened(session_factory) == [3]
+
+
+@pytest.mark.parametrize("faulty", [(1, 2), (2, 3)])
+async def test_alarms_that_fail_at_every_poll_hold_no_place(session_factory, divera_answers, monkeypatch, faulty):
+    """As many of them as the cap, newest or oldest: the good one is in after two polls."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 2)
+    divera_answers(*({"id": i, "title": "Wasser", "ts_create": NOW - 60 * i} for i in (1, 2, 3)))
+    _fail_for(monkeypatch, *faulty)
+    for _ in range(2):
+        async with session_factory() as db:
+            with pytest.raises(ValueError, match="cannot be stored"):
+                await divera_mod.fetch_and_upsert(db)
+    [good] = {1, 2, 3} - set(faulty)
+    assert await _pooled(session_factory) == [good]
+
+
+async def test_an_id_no_row_can_hold_is_skipped_alone(session_factory, divera_answers, caplog):
+    """Logged, and the alarm beside it opens – also when the odd one has Rückmeldungen."""
+    answered = {"ucr_answered": {"11": {"101": {"ts": NOW, "note": ""}}}}
+    odd = [{"id": i, "title": "Brand", "ts_create": NOW, **answered} for i in (2**31, 10**30, -5)]
+    divera_answers(*odd, {"id": 7, "title": "Brand", "ts_create": NOW - 60})
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 1
+    assert await _opened(session_factory) == [7]
+    assert caplog.text.count("Failed to parse alarm") == len(odd)
+    assert "Rückmeldungen failed" not in caplog.text
+
+
+async def test_more_listed_alarms_than_a_query_takes_parameters(session_factory, divera_answers, monkeypatch):
+    """The driver refuses a statement with more than 32,767 of them."""
+    monkeypatch.setattr(settings, "divera_poll_max_alarms", 1)
+    divera_answers(*({"id": i, "title": "Wasser", "ts_create": NOW - i} for i in range(1, 33_001)))
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 1
+
+
+async def test_one_poll_opens_at_most_one_einsatz(session_factory, divera_answers, pushed):
+    """Missed alarms of 5 and 6 hours: an Einsatz that old holds no other, so nothing else would
+    keep the second one from opening beside it. Both are announced."""
+    divera_answers(*({"id": h, "title": "Wasser", "ts_create": NOW - h * 3600} for h in (5, 6)))
+    for _ in range(2):
+        async with session_factory() as db:
+            await divera_mod.fetch_and_upsert(db)
+    assert (await _opened(session_factory), sorted(pushed)) == ([6], ["divera-5", "divera-6"])

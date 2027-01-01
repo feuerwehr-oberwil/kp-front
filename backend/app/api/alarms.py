@@ -36,7 +36,7 @@ from ..deployment_config import read_config
 from ..live_wait import notify_after_commit, workspace_topic
 from ..models import DiveraEmergency, Incident, JournalEntry
 from ..push import notify_new_alarm
-from ..schemas import RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
+from ..schemas import MAX_DIVERA_ID, RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
 
 router = APIRouter(prefix="/alarms", tags=["alarms"])
 
@@ -194,7 +194,7 @@ async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Inc
 def _divera_id(source: str, ref: str) -> int | None:
     """The Divera alarm id an upstream pair names, or None. An id outside the column's range (a
     32-bit integer) is no alarm here; leading zeros are no other alarm (CodeRabbit on #986)."""
-    if source == "divera" and ref.isascii() and ref.isdigit() and int(ref) <= _MAX_DIVERA_ID:
+    if source == "divera" and ref.isascii() and ref.isdigit() and int(ref) <= MAX_DIVERA_ID:
         return int(ref)
     return None
 
@@ -227,9 +227,6 @@ async def _claim_divera_alarm(
     )
     return await free_pool_row_or_holder(db, divera_id)
 
-
-#: `divera_id` is an Integer column.
-_MAX_DIVERA_ID = 2**31 - 1
 
 #: The apps that hand over an alarm, as the hand-over row names them; any other sender by its slug.
 _SENDER_NAMES = {"kp-rueck": "KP Rück"}

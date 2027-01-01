@@ -43,6 +43,8 @@ import time
 import unicodedata
 from typing import Any, Literal, NamedTuple
 
+from .schemas import MAX_DIVERA_ID
+
 logger = logging.getLogger(__name__)
 
 Kind = Literal["coming", "not_coming", "other"]
@@ -204,7 +206,7 @@ def parse_responses_by_alarm(data: dict) -> dict[int, dict[str, str]]:
         except (TypeError, ValueError, OverflowError):
             continue
         answers = parse_alarm_answers(item)
-        if alarm_id > 0 and answers:
+        if 0 < alarm_id <= MAX_DIVERA_ID and answers:
             out[alarm_id] = answers
     return out
 

@@ -266,17 +266,32 @@ async def record(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload)
     )
 
 
+def stamp(inc: Incident | None) -> int:
+    """The `ts_update` of the newest version of its alarm that this Einsatz was offered; 0 for none."""
+    rec = inc.alarm_update_json if inc is not None else None
+    return (rec.get("ts_update") or 0) if isinstance(rec, dict) else 0
+
+
 async def fill_position(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload) -> None:
     """A position that reaches an open Einsatz after its alarm did: filled in without asking, with its
     own Verlauf row, when the Einsatz has no point or only this app's guess from the address (models ·
-    Incident.address_pin). Called with the Einsatz locked, on every delivery: it does nothing twice.
+    Incident.address_pin). Called with the Einsatz locked, on every delivery that is not older than
+    one seen before: it does nothing twice.
 
     ⚠️ Never over a person: not when they set or removed the point or wrote the address
     (`hand_edited`), and not over a guess they confirmed with «Einsatzdaten geprüft». Only for the
-    address the Einsatz holds; another address brings its point with «Übernehmen» (`accept`)."""
+    address the Einsatz holds. The point of an address that waits for the crew goes into that
+    offer, and onto the Karte with «Übernehmen» (`accept`)."""
     coord = _coord(payload.lat, payload.lng)
     guess = inc.address_pin == "guess"
-    if coord is None or _norm(payload.address) != _norm(inc.address):
+    if coord is None:
+        return
+    if _norm(payload.address) != _norm(inc.address):
+        rec = inc.alarm_update_json
+        if isinstance(rec, dict) and rec.get("state") in ("pending", "hidden"):
+            alarm = rec["alarm"]
+            if _norm(alarm.get("address")) == _norm(payload.address) and not _coord(alarm.get("lat"), alarm.get("lng")):
+                inc.alarm_update_json = {**rec, "alarm": {**alarm, "lat": coord[0], "lng": coord[1]}}
         return
     if inc.lat is not None and inc.lng is not None and not guess:
         return

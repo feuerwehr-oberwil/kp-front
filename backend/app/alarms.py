@@ -178,7 +178,7 @@ async def open_pooled_alarm(
         return holder
     if em is None or em.is_archived:
         return None
-    if em.is_taken or not may_open_by_itself(em) or await is_demo_deployment(db):
+    if em.is_taken or not may_open_by_itself(em, datetime.now(UTC)) or await is_demo_deployment(db):
         return None
 
     # The alarm is still pooled, and there are two reasons for that: nobody has got to it

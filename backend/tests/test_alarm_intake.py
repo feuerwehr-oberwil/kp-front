@@ -330,7 +330,7 @@ async def test_a_handover_before_the_divera_alarm_keeps_one_einsatz(client, alar
         pushed.append(tag)
 
     monkeypatch.setattr("app.api.alarms.notify_new_alarm", fake_push)
-    monkeypatch.setattr("app.api.divera.notify_new_alarm", fake_push)
+    monkeypatch.setattr("app.divera.notify_new_alarm", fake_push)
     attached: list[tuple[str, str]] = []
 
     async def fake_attached(db, inc, source, source_ref):

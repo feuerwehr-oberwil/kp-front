@@ -382,8 +382,8 @@ class DiveraEmergency(Base):
 
     @property
     def closed(self) -> bool:
-        """It was closed at Divera before this app heard of it (divera · _take_in_closed). A newer
-        version of an alarm that was opened again replaces the payload, and the mark with it."""
+        """It was closed at Divera before this app heard of it, and nothing newer says it is open
+        again (divera · upsert_emergency keeps the mark). Listed, never announced."""
         return bool((self.raw_payload_json or {}).get("closed"))
 
 

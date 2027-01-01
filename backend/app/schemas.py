@@ -858,14 +858,26 @@ class AlarmPayload(BaseModel):
 
 
 # --- Divera ------------------------------------------------------------------------
+#: The pool's `divera_id` is a 32-bit Integer column.
+MAX_DIVERA_ID = 2**31 - 1
+
+
 class DiveraWebhookPayload(AlarmPayload):
-    id: int
+    id: int = Field(ge=0, le=MAX_DIVERA_ID)
     number: str | None = None
     title: str = ""
     text: str | None = None
     address: str | None = None
     ts_create: int | None = None
     ts_update: int | None = None
+    #: the alarm is over (divera · take_in)
+    closed: bool = False
+
+    @field_validator("closed", mode="before")
+    @classmethod
+    def _closed_only_when_it_says_so(cls, v: Any) -> bool:
+        """Anything but a clear yes is an open alarm: a strange value must never silence one."""
+        return str(v).strip().lower() in {"true", "1"}
 
     @field_validator("lat", "lng")
     @classmethod

@@ -18,7 +18,6 @@ from ..credentials import load as load_credentials
 from ..database import get_db
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Incident
-from ..push import notify_new_alarm
 from ..schemas import DiveraEmergencyOut, DiveraTakeBody, DiveraWebhookPayload, IncidentFull
 
 router = APIRouter(prefix="/divera", tags=["divera"])
@@ -53,21 +52,17 @@ async def webhook(
     duplicate or not. The webhook is the primary intake and the 120 s poll is the fallback, so
     the health of the link is «Divera reached us», not «our key still works» — a station running
     on the webhook alone would otherwise read as a dead connector on the System card. The
-    recording sits AFTER the upsert on purpose: that call takes the per-alarm lock
+    recording sits AFTER `take_in` on purpose: that call takes the per-alarm lock
     (`alarms.lock_alarm_identity`), so two simultaneous deliveries of the same alarm reach the
     status row one after the other rather than both trying to create it.
     """
     await load_credentials(db)
     _check_secret(request, x_webhook_secret)
-    em = await divera_svc.upsert_emergency(db, payload)
+    is_new, inc = await divera_svc.take_in(db, payload, datetime.now(UTC))
     await connector_state.record(
         db, connector_state.DIVERA_ALARMS, ok=True, detail={"trigger": "webhook", "alarm": payload.id}
     )
-    inc = None
-    if em is not None:
-        inc = await divera_svc.maybe_auto_open(db, em)
-        await notify_new_alarm(db, tag=f"divera-{payload.id}", target=None if inc else "divera")
-    return {"ok": True, "new": em is not None, "incident_id": str(inc.id) if inc else None}
+    return {"ok": True, "new": is_new, "incident_id": str(inc.id) if inc else None}
 
 
 @router.get("/responses/{incident_id}")
@@ -93,7 +88,11 @@ async def responses(incident_id: uuid.UUID, _user: CurrentRecordWriter, db: Asyn
 
 
 @router.get("/pool", response_model=list[DiveraEmergencyOut])
-async def pool(_user: CurrentEditor, db: AsyncSession = Depends(get_db)):
+async def pool(_user: CurrentEditor, closed: bool = False, db: AsyncSession = Depends(get_db)):
+    """The untaken alarms, the latest dispatch first.
+
+    `closed=true` adds those that were over before this app heard of them, for a day from their
+    alarm time. Only on request: a client that does not know the mark would announce them as new."""
     rows = (
         await db.execute(
             select(DiveraEmergency)
@@ -101,7 +100,9 @@ async def pool(_user: CurrentEditor, db: AsyncSession = Depends(get_db)):
             .order_by(DiveraEmergency.received_at.desc())
         )
     ).scalars()
-    return list(rows)
+    oldest_closed = datetime.now(UTC) - divera_svc.AUTO_OPEN_MAX_AGE
+    shown = [em for em in rows if not em.closed or (closed and divera_svc.alarmed_at(em) > oldest_closed)]
+    return sorted(shown, key=divera_svc.alarmed_at, reverse=True)
 
 
 @router.post("/pool/refresh")

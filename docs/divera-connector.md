@@ -207,12 +207,18 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   pool with its own alarm time, and only an editor opens it – not the webhook, the poll or an
   Einsatz-Link.
 - **An alarm that was closed at Divera before KP Front heard of it is only listed.** It stands in the
-  «Einsätze» list as «Bereits geschlossen» if it is less than 24 hours old: no Einsatz, no push, no
-  row in the Meldeleiste, nothing on the wall monitor. An editor can still open it.
+  «Einsätze» list as «Bereits geschlossen» until 24 hours after its alarm time: no Einsatz, no push, no
+  row in the Meldeleiste, nothing on the wall monitor. An editor can still open it. The poll and the
+  webhook decide this alike, the webhook from the field `closed`; a payload without it is an open
+  alarm. Closing an alarm that KP Front knows changes nothing here.
+- **If it opens again at Divera, it is a new alarm** with the rules above and one push – as soon as a
+  version with a newer `ts_update` says so. Under the same `ts_update` it stays «Bereits geschlossen»:
+  the alarm's first webhook, arriving late, looks exactly the same.
 - **A poll brings every alarm the webhook missed.** It takes up to 50 alarms it does not know yet
-  (`DIVERA_POLL_MAX_ALARMS`, newest first), the rest with the next polls; known ones do not count. Of
-  several missed alarms the **oldest one of the last 4 hours opens** and the others wait, as they
-  would have on time. An older one opens by itself only when none of these is there.
+  (`DIVERA_POLL_MAX_ALARMS`), the rest with the next polls; known ones do not count. Of several missed
+  alarms the **oldest one of the last 4 hours opens** and the others wait, as they would have on time,
+  the newest taken in first. An older one opens by itself only when none of these is there. One poll
+  never opens more than one Einsatz.
 - **Push goes out** to every subscribed editor browser, so a killed app still says «Neuer Einsatz»
   (needs the VAPID pair – [`SETUP.md`](SETUP.md)). ⚠️ The notification says those two words and no
   text of the alarm (owner, 21.12.2026). A lock screen shows a notification to whoever holds the

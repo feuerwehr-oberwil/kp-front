@@ -4973,7 +4973,7 @@
           "divera"
         ],
         "summary": "Webhook",
-        "description": "Receive an alarm. Secret via ?secret= or X-Webhook-Secret. 200 even on duplicate.\n\n⚠️ A delivery that got past the secret is recorded as the alarm connector's last SUCCESS,\nduplicate or not. The webhook is the primary intake and the 120 s poll is the fallback, so\nthe health of the link is «Divera reached us», not «our key still works» — a station running\non the webhook alone would otherwise read as a dead connector on the System card. The\nrecording sits AFTER the upsert on purpose: that call takes the per-alarm lock\n(`alarms.lock_alarm_identity`), so two simultaneous deliveries of the same alarm reach the\nstatus row one after the other rather than both trying to create it.",
+        "description": "Receive an alarm. Secret via ?secret= or X-Webhook-Secret. 200 even on duplicate.\n\n⚠️ A delivery that got past the secret is recorded as the alarm connector's last SUCCESS,\nduplicate or not. The webhook is the primary intake and the 120 s poll is the fallback, so\nthe health of the link is «Divera reached us», not «our key still works» — a station running\non the webhook alone would otherwise read as a dead connector on the System card. The\nrecording sits AFTER `take_in` on purpose: that call takes the per-alarm lock\n(`alarms.lock_alarm_identity`), so two simultaneous deliveries of the same alarm reach the\nstatus row one after the other rather than both trying to create it.",
         "operationId": "webhook_api_divera_webhook_post",
         "parameters": [
           {
@@ -5097,8 +5097,19 @@
           "divera"
         ],
         "summary": "Pool",
+        "description": "The untaken alarms, the latest dispatch first.\n\n`closed=true` adds those that were over before this app heard of them, for a day from their\nalarm time. Only on request: a client that does not know the mark would announce them as new.",
         "operationId": "pool_api_divera_pool_get",
         "parameters": [
+          {
+            "name": "closed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Closed"
+            }
+          },
           {
             "name": "access_token",
             "in": "cookie",
@@ -20416,6 +20427,8 @@
           },
           "id": {
             "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Id"
           },
           "number": {
@@ -20477,6 +20490,11 @@
               }
             ],
             "title": "Ts Update"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed",
+            "default": false
           }
         },
         "type": "object",
