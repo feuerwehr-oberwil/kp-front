@@ -103,11 +103,12 @@ export function MapControls({
   const showBuilding = rowAllowed && hasBuildingContent(buildingInfo)
   const showReadings = rowAllowed && !!readings?.points.length
   const showPersons = rowAllowed && !!persons && persons.overview.groups.length + persons.overview.points.length > 0
-  const showMagazin = rowAllowed && magazin.length > 0
   // …and it opens by itself the first time (lib/buildingFirstOpen) — not over a panel, the Verlauf
   // or the composer the operator went to: it waits until they come back to the bare Karte
   const buildingAutoOpen = buildingFirst.autoOpen && panel === null && !viewsOpen && !composerOpen && !journalOpen && !offlineReadyOpen
   const wxRadarInRow = rowAllowed && weather.on && !!weather.layer && weather.radarOn
+  // a phone's one line has no room for it beside the radar's scrubber
+  const showMagazin = rowAllowed && magazin.length > 0 && !(isPhone && wxRadarInRow)
   return (
     <>
       {mapUI && (
