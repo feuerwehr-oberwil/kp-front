@@ -21,7 +21,7 @@ vi.mock('./deploymentConfig', () => ({
 import {
   annotatedPlans,
   changedReportMetaFields,
-  changedReportMetaLines,
+  changedReportMetaLines, partnersForPdf,
   einsatzleiterFromScene,
   einsatzleiterSuccession,
   EINSATZLEITER_WORDS,
@@ -1239,6 +1239,23 @@ describe('Partnerorganisationen in the Verlauf', () => {
   it('says nothing when nothing about the remark changed', () => {
     const same = [{ org: 'Polizei', note: 'Strasse gesperrt' }]
     expect(lines(same, [{ ...same[0] }])).toEqual([])
+  })
+})
+
+describe('the times of a partner organisation', () => {
+  const at = (hhmm: string) => new Date(`2027-01-01T${hhmm}:00`).toISOString()
+  const called = { org: 'Polizei', calledAt: at('22:51') }
+
+  it('writes each time as its own statement in the Verlauf', () => {
+    const lines = (before: object[], after: object[]) => changedReportMetaLines({ partnerContacts: before } as never, { partnerContacts: after } as never).statements
+    expect(lines([], [called])).toEqual(['Partnerorganisation Polizei ergänzt', 'Partnerorganisation Polizei – Aufgeboten 01.01.2027 22:51'])
+    expect(lines([called], [{ ...called, onSiteAt: at('23:06') }])).toEqual(['Partnerorganisation Polizei – Vor Ort 01.01.2027 23:06'])
+    expect(lines([called], [{ org: 'Polizei' }])).toEqual(['Partnerorganisation Polizei – Zeit «Aufgeboten» entfernt'])
+  })
+
+  it('puts called and on site on the paper, never the reported arrival, and leaves a row without times as it was', () => {
+    const meta = { partnerContacts: [{ ...called, expectedAt: at('23:20'), onSiteAt: at('23:06'), call: at('22:51') }, { org: 'Sanität', note: 'RTW' }] }
+    expect(partnersForPdf(meta)).toEqual([{ org: 'Polizei', times: 'Aufgeboten 22:51 · Vor Ort 23:06' }, { org: 'Sanität', note: 'RTW' }])
   })
 })
 

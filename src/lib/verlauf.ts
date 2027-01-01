@@ -168,6 +168,17 @@ export function otherDay(at: Date, now: Date): string | null {
   return formatDate(at, DAY_MONTH)
 }
 
+/** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
+export function rowClock(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '–' : formatTime(d)
+}
+
+/** …and the day it fell on, when that is not today (`otherDay`): an Einsatz that
+ *  crossed midnight raised half its Pendenzen «yesterday», and a bare «23:43» above «00:40»
+ *  read as the newer one (staging review 06.11.2026, S5). */
+export const rowDay = (iso: string, nowMs: number) => otherDay(new Date(iso), new Date(nowMs))
+
 /** Every picture on a row, old shape and new: rows written before 2026-08-06 carry a single
  *  `photoUrl`, newer ones a `photoUrls` list. Readers use THIS, never the fields. */
 export function rowPhotos(e: { photoUrl?: string; photoUrls?: string[] }): string[] {

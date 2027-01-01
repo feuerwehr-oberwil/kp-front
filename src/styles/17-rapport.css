@@ -493,7 +493,14 @@
    is ticked: an empty field beside an unticked organisation reads as something still to fill in.
    A ticked box is the choice fill, the row stays quiet (no wash, no ring), so a column of ticks
    that says «everything normal» does not out-shout an amber warning. This class only PLACES it. */
-.report-partner { display: flex; align-items: center; gap: 8px; min-height: var(--tap); }
+.report-partner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: var(--tap); }
+/* «Aufgeboten» and «Vor Ort» on a line of their own, from where the organisation's name starts */
+.report-partner-times { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1) var(--sp-2); padding-left: calc(var(--sp-6) + var(--sp-1)); }
+.report-partner-time { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.report-partner-time > span:first-child, .report-partner-state { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.report-partner-state { grid-column: 1 / -1; margin: 0; }
+.report-partner-time .timefield { width: 100%; }
+.report-partner-time .timefield-trigger { flex: 1 1 auto; min-width: 0; }
 .report-partner-tick { flex: none; min-width: 170px; }
 .report-partner-org { font: var(--fw-medium) var(--fs-2) var(--body); }
 /* the shared .ip-input, at its shared size. Shrunk to 38px/13.5px here it was a different control
@@ -504,7 +511,7 @@
 .report-partner-name { flex: 1 1 140px; }
 @media (max-width: 640px) {
   /* the free line drops under its own tick rather than squeezing both onto one line */
-  .report-partner { flex-wrap: wrap; }
+  .report-partner-times { padding-left: 0; }
   .report-partner-tick { min-width: 0; flex: 1 1 100%; }
   /* …but a FREE row has no tick, so nothing may claim the full width and push the two fields
      onto a cramped second line — the organisation takes the row and the remark follows it. */

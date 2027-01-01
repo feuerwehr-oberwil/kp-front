@@ -3,7 +3,8 @@ import { MERGE_POLICY, mergeById, mergeRecord, mergeWorkspace, splitDuplicateTru
 import { conflictWhat } from './attendanceConflict'
 import { truppRenumberings } from './truppNumbers'
 import { nextTruppNo } from './placedTrupps'
-import type { Saved } from './workspace'
+import { patchPartnerTimes } from './partnerOrgs'
+import type { PartnerContact, Saved } from './workspace'
 import type { Trupp } from '../types'
 import { deriveTruppLive } from './atemschutz'
 import { serverRoundTrip } from './jsonb.test-utils'
@@ -1569,6 +1570,58 @@ describe.each(['jsonb', 'alphabetical'] as const)('mergeWorkspace — a server r
     const mine = { ...sh, to: '2026-09-25T20:00:00Z' }
     expect(mergeWorkspace(server({ shifts: [sh] }), { shifts: [mine] }, server({ shifts: [sh] })).shifts).toEqual([mine])
   })
+})
+
+it('keeps a «Vor Ort» tapped on one device and the remark typed on the other', () => {
+  const base = { partnerContacts: [{ org: 'Polizei', calledAt: 'a' }, { org: 'Sanität' }] }
+  const mine = { partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }, { org: 'Sanität' }] }
+  const theirs = { partnerContacts: [{ org: 'Polizei', calledAt: 'a', note: 'Kreisel' }, { org: 'Sanität', note: 'RTW' }] }
+  expect(mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }).reportMeta)
+    .toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b', note: 'Kreisel' }, { org: 'Sanität', note: 'RTW' }] })
+})
+
+it('a new call takes nothing said about the one it follows, whichever device merges', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }
+  const again = ws(patchPartnerTimes(patchPartnerTimes(first, { calledOffAt: '10:04' }), { calledAt: '10:05' }))
+  // the other device still sees the first call, and is later than the new one
+  for (const said of [{ expectedAt: '10:20', reportedAt: '10:06' }, { calledOffAt: '10:06' }, { calledAt: '10:01' }]) {
+    const old = ws(patchPartnerTimes(first, said))
+    expect(mergeWorkspace(ws(first), again, old).reportMeta).toEqual(again.reportMeta)
+    expect(mergeWorkspace(ws(first), old, again).reportMeta).toEqual(again.reportMeta)
+  }
+})
+
+it('a corrected call keeps the arrival reported meanwhile', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }, said = { expectedAt: '10:20', reportedAt: '10:04' }
+  expect(mergeWorkspace(ws(first), ws(patchPartnerTimes(first, { calledAt: '10:05' })), ws(patchPartnerTimes(first, said))).reportMeta)
+    .toEqual(ws({ ...first, calledAt: '10:05', ...said }).reportMeta)
+})
+
+it('a call taken back and made again is another call: the arrival reported for the first stays with it', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const off: PartnerContact = { org: 'Polizei', calledAt: '10:00', calledOffAt: '10:04' }
+  const again = patchPartnerTimes(off, { calledAt: '10:05' }), third = ws(patchPartnerTimes(off, { calledAt: '10:08' }))
+  const said = ws(patchPartnerTimes(again, { expectedAt: '10:20', reportedAt: '10:06' }))
+  expect(mergeWorkspace(ws(again), third, said).reportMeta).toEqual(third.reportMeta)
+  expect(mergeWorkspace(ws(again), said, third).reportMeta).toEqual(third.reportMeta)
+})
+
+it('a new call taken back on one device goes with what the other said about it', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const off: PartnerContact = { org: 'Polizei', calledAt: '10:00', calledOffAt: '10:04' }
+  const again = patchPartnerTimes(off, { calledAt: '10:05' }), said = ws(patchPartnerTimes(again, { expectedAt: '10:20', reportedAt: '10:06' }))
+  expect(mergeWorkspace(ws(again), ws(off), said).reportMeta).toEqual(ws(off).reportMeta)
+  expect(mergeWorkspace(ws(again), said, ws(off)).reportMeta).toEqual(ws(off).reportMeta)
+})
+
+it('keeps both times of an organisation two devices added, and «Vor Ort» over «Abbestellt»', () => {
+  const merged = (mine: object, theirs: object) => mergeWorkspace({ reportMeta: {} },
+    { reportMeta: { partnerContacts: [{ org: 'Polizei', ...mine }] } }, { reportMeta: { partnerContacts: [{ org: 'Polizei', ...theirs }] } }).reportMeta
+  expect(merged({ expectedAt: 'x', reportedAt: '1' }, { expectedAt: 'y', reportedAt: '2' })).toEqual({ partnerContacts: [{ org: 'Polizei', expectedAt: 'y', reportedAt: '2' }] })
+  expect(merged({ calledAt: 'a' }, { onSiteAt: 'b' })).toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }] })
+  expect(merged({ calledAt: 'a', calledOffAt: 'c' }, { calledAt: 'a', onSiteAt: 'b' })).toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }] })
 })
 
 // 05.11.2026: a live vehicle's Fahrer and Herkunft live in ONE override row, so as a whole row

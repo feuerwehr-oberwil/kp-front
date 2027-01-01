@@ -239,6 +239,64 @@ describe('ReportPreflight · the Einsatzdaten card', () => {
   })
 })
 
+describe('ReportPreflight · a called partner organisation', () => {
+  const called = { org: 'Werkhof', calledAt: '2027-01-01T21:51:00.000Z', expectedAt: '2027-01-01T22:20:00.000Z' }
+  const sheet = (canEdit: boolean, onSaveMeta = vi.fn()) => {
+    render(
+      <ReportPreflight incident={incident} reportMeta={{ partnerContacts: [called] }} events={[]} canEdit={canEdit}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={onSaveMeta} />,
+    )
+    return onSaveMeta
+  }
+  const row = () => screen.getByRole('button', { name: `Werkhof – ${P.partnerTimes.onSiteAt}` }).closest<HTMLElement>('.report-partner')!
+
+  it('shows the reported arrival without taking it for «Vor Ort», which one tap fills', async () => {
+    const save = sheet(true)
+    await act(async () => {})
+    expect(row().textContent).toContain(P.partnerTimes.expectedAt)
+    fireEvent.click(within(row()).getByRole('button', { name: P.now }))
+    const write = save.mock.lastCall![0]
+    const next = typeof write === 'function' ? write({ partnerContacts: [called] }) : write
+    expect(next.partnerContacts).toEqual([{ ...called, onSiteAt: expect.any(String) }])
+  })
+
+  it('keeps a «Vor Ort» that came from elsewhere while a remark is typed', async () => {
+    const save = vi.fn()
+    const at = (partner: object) => (
+      <ReportPreflight incident={incident} reportMeta={{ partnerContacts: [{ ...called, ...partner }] }} events={[]} canEdit
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save} />
+    )
+    const { rerender } = render(at({}))
+    await act(async () => {})
+    const note = within(row()).getByRole('textbox', { name: `Werkhof – ${P.partnerNoteShort}` })
+    act(() => note.focus())
+    rerender(at({ onSiteAt: '2027-01-01T22:06:00.000Z' }))
+    fireEvent.change(note, { target: { value: 'Salz' } })
+    expect(save.mock.lastCall![0].partnerContacts).toEqual([{ ...called, onSiteAt: '2027-01-01T22:06:00.000Z', note: 'Salz' }])
+  })
+
+  it('does not add an organisation twice that another device added while the caret is in the block', async () => {
+    const save = vi.fn()
+    const at = (partnerContacts: { org: string }[]) => (
+      <ReportPreflight incident={incident} reportMeta={{ partnerContacts }} events={[]} canEdit
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save} />
+    )
+    const { rerender } = render(at([called]))
+    await act(async () => {})
+    const add = screen.getByRole('textbox', { name: P.partnerAdd })
+    act(() => add.focus())
+    rerender(at([called, { org: 'Polizei' }]))
+    fireEvent.change(add, { target: { value: 'Polizei' } })
+    fireEvent.keyDown(add, { key: 'Enter' })
+    for (const [write] of save.mock.calls) expect(write.partnerContacts).toHaveLength(2)
+    // …and one removed there does not come back with the next one added here
+    rerender(at([{ org: 'Polizei' }]))
+    fireEvent.change(add, { target: { value: 'Sanität' } })
+    fireEvent.keyDown(add, { key: 'Enter' })
+    expect(save.mock.lastCall![0].partnerContacts).toEqual([{ org: 'Polizei' }, { org: 'Sanität' }])
+  })
+})
+
 // Astra hunt kp-front-6 (12.12.2026): a failed read of the Einsatz's dispatch text used to show
 // «Nicht erfasst» — the honest answer only to a read that worked — and a remount during a short
 // outage lost the message the sheet had already shown.

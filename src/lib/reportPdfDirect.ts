@@ -18,7 +18,7 @@ import type { IncidentMeta } from './incidents'
 import { closeTimeOf } from './api/incidents'
 import type { ReportDraft } from './report'
 import {
-  annotatedPlans, einsatzleiterSuccession, formatDateTime, hasVisiblePlanAnnotation, journalRows, metaExtrasForPdf, mittelFormForPdf, pendenzRows, personalForPdf, readingBarShown, readingKindLabel, spanAwareClock, truppAuftragLabel, truppCrewHistory, truppEquipmentLabels, truppRunTimes, truppStatusLabel,
+  annotatedPlans, einsatzleiterSuccession, formatDateTime, hasVisiblePlanAnnotation, journalRows, metaExtrasForPdf, partnersForPdf, mittelFormForPdf, pendenzRows, personalForPdf, readingBarShown, readingKindLabel, spanAwareClock, truppAuftragLabel, truppCrewHistory, truppEquipmentLabels, truppRunTimes, truppStatusLabel,
 } from './report'
 import { isStandDownExit } from './atemschutz'
 import { DEFAULT_HOURS_ROUNDING, fmtHours, hoursRows, hoursSummary } from './attendanceHours'
@@ -700,7 +700,7 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
       alarmiertAt: formatDateTime(meta.alarmiertAt ?? incident.started_at),
       ausgeruecktAt: meta.ausgeruecktAt ? formatDateTime(meta.ausgeruecktAt) : undefined,
       endedAt: meta.endedAt ? formatDateTime(meta.endedAt) : undefined,
-      partnerContacts: meta.partnerContacts,
+      partnerContacts: partnersForPdf(meta, { alarmedAt: meta.alarmiertAt ?? incident.started_at, endedAt: meta.endedAt ?? closeTimeOf(incident) }),
     },
     // `tafel`: the server's switch for the board pages – they travel already picked (lib/tafelPicks;
     // `draft.options.tafel` is the Skizze's tick since 09.11.2026), so it says only whether any do
