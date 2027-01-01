@@ -236,8 +236,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
       through = () => done({ workspace, workspace_rev: 0, receipt: 'missing' })
     }))
     fireEvent.click(tap)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.modes.rapport })) })
-    fireEvent.click(screen.getByText(C.sectionAngaben))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${appConfig.copy.modes.rapport}, `) })) })
     fireEvent.click(screen.getByText(C.rueckName))
     fireEvent.click(await screen.findByText(name, { selector: '.combo-menu *' }))
     through()
@@ -246,8 +245,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   })
 
   const photosOpen = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.modes.rapport }))
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${C.beilagenHead}`) }))
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${appConfig.copy.modes.rapport}, `) }))
     return document.querySelector<HTMLInputElement>('.cv-beilagen input[type=file]')!
   }
 
@@ -355,7 +353,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   it('a typed text that is refused stays readable', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
-    fireEvent.click(screen.getByText(C.sectionAngaben))
     vi.mocked(captureApi.workspace).mockRejectedValue(beyond())
     const field = screen.getByLabelText(C.kurzberichtHead)
     fireEvent.change(field, { target: { value: 'Keller ausgepumpt' } })
@@ -369,7 +366,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   it('an Organisation typed but not added is kept too, with its Einsatz', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
-    fireEvent.click(screen.getByText(C.partnersHead))
     fireEvent.change(screen.getByLabelText(C.partnerAdd, { selector: 'input' }), { target: { value: 'Elektra' } })
     cleanup()
     vi.mocked(captureApi.incidents).mockResolvedValue([])
@@ -476,7 +472,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
 
   async function pickAndAwaitRetry() {
     fireEvent.click(screen.getByText(appConfig.copy.modes.rapport))
-    fireEvent.click(screen.getByText(C.sectionAngaben))
     fireEvent.click(screen.getByText(C.rueckName))
     fireEvent.click(await screen.findByText('Graf Simon'))
     return screen.findByText(C.retry)
@@ -547,7 +542,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     const openRapport = async (title: string) => {
       fireEvent.click(await screen.findByText(title))
       fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
-      fireEvent.click(screen.getByText(C.partnersHead))
     }
     render(<CaptureApp />)
     await openRapport('Wasser im Keller')
@@ -614,7 +608,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   it('keeps «nicht gespeichert» for a Kurzbericht while other saves succeed, and one tap sends it', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
-    fireEvent.click(screen.getByText(C.sectionAngaben))
     const text = screen.getByLabelText(C.kurzberichtHead)
     fireEvent.change(text, { target: { value: 'Keller ausgepumpt' } })
     vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
@@ -669,7 +662,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   const openAngaben = async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
-    fireEvent.click(screen.getByText(C.sectionAngaben))
     const type = (label: string, value: string) => {
       const field = screen.getByLabelText(label)
       fireEvent.change(field, { target: { value } })
@@ -740,5 +732,23 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(await screen.findByText(C.abschlussHead))
     fireEvent.click(screen.getByText(C.kurzberichtHead))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
+  })
+
+  it('each destination says what it still misses, and every part of the Rapport stands open', async () => {
+    vi.mocked(captureApi.workspace).mockResolvedValue({
+      workspace: { attendance: {}, reportMeta: { einsatzleiter: 'Muster Petra', summary: 'Gelöscht.' } } as Workspace, workspace_rev: 1,
+    })
+    render(<CaptureApp />)
+    const tab = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) })
+    await screen.findByText(C.abschlussHead)
+    const state = (name: string) => tab(name).getAttribute('aria-label')
+    expect(state(C.sectionPersonen)).toBe(`${C.sectionPersonen}, ${C.stateNothing}`)
+    expect(state(appConfig.copy.modes.rapport)).toMatch(/, 1 offen$/) // the Kontaktperson
+    expect(state(C.abschlussHead)).toMatch(/, 2 offen$/) // Einsatzende and Rückmeldung
+    fireEvent.click(tab(appConfig.copy.modes.rapport))
+    expect(screen.getByRole('textbox', { name: C.kurzberichtHead })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: C.partnerAdd })).toBeTruthy()
+    expect(screen.getByText(C.beilagenAdd)).toBeTruthy()
+    expect(screen.getAllByText(C.open).map((tag) => tag.parentElement?.textContent)).toEqual([`${C.kontaktperson}${C.open}`])
   })
 })

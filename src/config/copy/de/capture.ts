@@ -65,9 +65,6 @@ export const captureCopy = {
     // «hinzufügen» rows lose the word; partnerAdd stays the name of the button and the field)
     partnerPlaceholder: 'Organisation …',
     partnerRemove: 'Organisation entfernen',
-    // header of the collapsible sections — says while collapsed whether anything is in there yet
-    partnerCount: '{n} erfasst',
-    partnerNone: 'keine',
     beilagenHead: 'Fotos',
     beilagenAdd: 'Foto hinzufügen',
     beilagenBusy: 'Wird synchronisiert …',
@@ -76,8 +73,6 @@ export const captureCopy = {
     beilagenFailed: 'Foto konnte nicht synchronisiert werden.',
     photoWaiting: 'Noch nicht synchronisiert',
     photoUnkept: 'Nicht auf dem Gerät gespeichert – Seite offen lassen',
-    beilagenCount: '{n} Foto(s)',
-    beilagenNone: 'keine',
     kurzberichtPlaceholder: 'Was ist passiert, was wurde gemacht?',
     gruppenHead: 'Alarmierung Gruppen',
     fahrzeugeHead: 'Ausrückzeiten der Fahrzeuge',
@@ -86,13 +81,20 @@ export const captureCopy = {
     pdfFailed: 'PDF nicht erstellt – erneut versuchen',
     sectionZeiten: 'Alarmierung und Ausrücken',
     sectionAngaben: 'Einsatzangaben',
-    zeitenFilled: '{n} Zeiten erfasst',
     abschlussHead: 'Abschluss',
     // Was vor dem Ausdrucken noch fehlt – dieselben Mindestangaben wie auf dem KP-Tablet
     // (lib/abschluss). Jeder Punkt ist ein Chip, der seinen Abschnitt öffnet und das Feld zeigt.
     missingHead: '{n} offen',
     missingGo: '{step} öffnen',
     missingNote: 'Offene Felder bleiben auf dem Ausdruck leer.',
+    missingCount: (n: number) => (n === 1 ? '1 Angabe fehlt noch.' : `${n} Angaben fehlen noch.`),
+    // was eine Seite in der Navigation über sich sagt, solange ihr nichts fehlt («{n} offen» sonst)
+    stateNothing: 'nichts erfasst',
+    stateRecorded: '{n} erfasst',
+    stateComplete: 'vollständig',
+    // am Feld selbst, und am Titel eines Teils, der leer bleiben darf
+    open: 'offen',
+    optional: 'falls nötig',
     ausgerueckt: 'Ausgerückt',
     kontaktperson: 'Kontaktperson',
     kontaktpersonPlaceholder: 'Eigentümer / Melder',

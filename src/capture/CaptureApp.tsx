@@ -1,6 +1,6 @@
 // Station capture (/e/<token>). Pick an incident, or open the single current one.
 // The four destinations share one workspace and the tablet's completion rules. The
-// sidebar and phone dock share navigation. Only Rapport has collapsible groups.
+// sidebar and phone dock share navigation, and each destination says what it still misses.
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -59,6 +59,7 @@ import { AngabenSection, type TextField } from './AngabenSection'
 import { GoneNotice, LostEntries } from './GoneNotice'
 import { captureOpenDays, draftLine } from './goneEntries'
 import { PartnerSection } from './PartnerSection'
+import { FieldLabel } from './RapportPart'
 import { BeilagenSection } from './BeilagenSection'
 import { lostPhotoLine, useWaitingPhotos } from '../lib/useWaitingPhotos'
 
@@ -71,7 +72,6 @@ const tokenFromPath = (): string | null => {
 // latched for good), and skips hidden tabs — the common case needs zero polls (initial list)
 const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
-type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
 const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
 /** the draft of an Organisation that was typed but not added yet */
 const PARTNER_FIELD = 'partner'
@@ -81,9 +81,9 @@ const STEP_TARGET = {
   zeiten: 'abschluss',
   anwesenheit: 'personen',
   mittel: 'material',
-  einsatzleiter: 'angaben',
-  kontaktperson: 'angaben',
-  kurzbericht: 'angaben',
+  einsatzleiter: 'rapport',
+  kontaktperson: 'rapport',
+  kurzbericht: 'rapport',
   rueckmeldung: 'abschluss',
   // ⚠️ The poster cannot settle a divergence and must not pretend to (04.09.). The two values
   // and the choice between them live on the Rapport, where the person closing the Einsatz is
@@ -91,7 +91,7 @@ const STEP_TARGET = {
   // list the divergence is ABOUT, which is the honest floor — and `openConflicts` is never
   // handed to this page's facts, so the chip does not appear here at all.
   abweichungen: 'personen',
-} as const satisfies Record<AbschlussStep, Page | Section>
+} as const satisfies Record<AbschlussStep, Page>
 /** …and the steps that land on a FIELD, which is where the cursor belongs. Anwesenheit and
  *  Material land on a list instead, and focusing their search box would raise the keyboard
  *  over the rows the chip just scrolled to. */
@@ -154,7 +154,6 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   // and printed empty (22.12.2026).
   const [textFailed, setTextFailed] = useState<FailedSave['reason'] | null>(null)
   const [page, setPage] = useState<Page>('personen')
-  const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
   const [metaWrites, setMetaWrites] = useState(0)
   /** the server no longer reaches this Einsatz from the poster: the form gives way to a notice with
@@ -188,7 +187,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     if (text) saveDraft(sessionStorage, incident.id, PARTNER_FIELD, text)
     else clearDraft(sessionStorage, incident.id, PARTNER_FIELD)
   }
-  // Pin the search or expanded section just below the variable-height incident header.
+  // Pin the search just below the variable-height incident header.
   useEffect(() => {
     const head = document.querySelector<HTMLElement>('.cv-head')
     if (!head) return
@@ -202,27 +201,6 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   // full rapport (incl. Lageskizze) will come from there, so printing here is optional
   // (seeded from the list row – the common case, KP already on it, needs zero polls)
   const [kpActive, setKpActive] = useState(incident.editor_opened_at != null)
-  // opening a section while another (taller) one collapses above can land the new content
-  // offscreen — after the layout settles, bring the opened card's top into view
-  const sectionRefs = useRef<Partial<Record<Section, HTMLElement | null>>>({})
-  const toggleSection = (s: Section) => {
-    setOpen((o) => {
-      const next = o === s ? null : s
-      if (next) {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const el = sectionRefs.current[s]
-          if (!el) return
-          // the sticky header covers the top of the scroll viewport — without a matching
-          // scroll margin the opened card's title lands hidden underneath it
-          const head = document.querySelector<HTMLElement>('.cv-head')
-          el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`
-          el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-        }))
-      }
-      return next
-    })
-  }
-
   const showPage = (next: Page) => {
     setPage(next)
     window.scrollTo(0, 0)
@@ -231,17 +209,15 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   /** Each missing step opens its page, then points to the actual field. */
   const jumpToStep = (step: AbschlussStep) => {
     const target = STEP_TARGET[step]
-    if (target === 'angaben') setOpen(target)
     if (target === 'personen') { setSearch(''); setOnlyRecorded(false) }
     if (target === 'material') setMatSearch('')
-    showPage(target === 'angaben' ? 'rapport' : target)
-    // Wait for the selected page and any accordion content to mount.
+    showPage(target)
+    // Wait for the selected page to mount.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-step="${step}"]`)
       if (!el) return
       const head = document.querySelector<HTMLElement>('.cv-head')
-      const sectionHead = el.closest('.cv-acc-card')?.querySelector<HTMLElement>('.cv-acc-head')
-      el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + (sectionHead?.offsetHeight ?? 0) + 8}px`
+      el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`
       el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
       el.classList.remove('cv-flash')
       void el.offsetWidth // restart the animation when the same chip is tapped twice
@@ -776,10 +752,15 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     { id: 'abschluss', label: C.abschlussHead, icon: 'flag' })
   const active = pages.some((p) => p.id === page) ? page : pages[0].id
   // Only offer steps this station's poster can answer. The tablet still checks all of them.
-  const shownMissing = missing.filter((step) => {
-    const target = STEP_TARGET[step]
-    return target === 'angaben' || pages.some((p) => p.id === target)
-  })
+  const shownMissing = missing.filter((step) => pages.some((p) => p.id === STEP_TARGET[step]))
+  /** What a destination says about itself: what it still misses, else what it holds. */
+  const pageState = (id: Page): { open: number; text: string } => {
+    const open = shownMissing.filter((step) => STEP_TARGET[step] === id).length
+    if (id === 'rapport' || id === 'abschluss') return { open, text: open ? fillTemplate(C.missingHead, { n: open }) : C.stateComplete }
+    if (open) return { open, text: C.stateNothing }
+    if (id === 'material') return { open, text: lines.length ? C.mittelCount(lines.length) : AB.mittelNone }
+    return { open, text: presentCount ? fillTemplate(C.presentCount, { n: presentCount }) : fillTemplate(C.stateRecorded, { n: recordedCount }) }
+  }
 
   // --- screen 2: the capture sections – one component each (./PersonenSection … ./BeilagenSection) ---
   // The Einsatz' own days, for the clocks that may legitimately fall on another one. On an
@@ -805,7 +786,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     <div className={cx('cv-missing', shownMissing.length > 0 && 'pending')}>
       <h3>{countLabel}</h3>
       {shownMissing.map((step) => (
-        <Button key={step} variant={wide ? 'quiet' : 'secondary'}
+        <Button key={step}
           aria-label={fillTemplate(C.missingGo, { step: AB.steps[step] })}
           onClick={() => jumpToStep(step)}>
           {AB.steps[step]}<Icon id="chevron" />
@@ -815,12 +796,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
   )
   const output = (
     <div className="cv-output">
-      <h3>{C.outputTitle}</h3>
-      {shownMissing.length > 0 && <p className="cv-hint">{C.missingNote}</p>}
+      {!wide && <h3>{C.outputTitle}</h3>}
+      {!wide && shownMissing.length > 0 && <p className="cv-hint">{C.missingNote}</p>}
       <div className="cv-pdfbar">
         {/* KP active → the buttons step back to quiet secondary styling (never hidden or
             disabled — a phone print must stay possible, it's just no longer the main path) */}
-        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
+        <Button variant={kpActive || (wide && shownMissing.length > 0) ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
           disabled={saving || pdfBusy} onClick={() => setConfirmOut('pdf')}
           icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
           {pdfBusy ? R.sending : C.rapportPdf}
@@ -838,6 +819,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
           </Button>
         )}
       </div>
+      {wide && shownMissing.length > 0 && <p className="cv-hint">{C.missingCount(shownMissing.length)}</p>}
     </div>
   )
   if (gone) {
@@ -873,17 +855,20 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
       <div className="cv-layout">
         <aside className="cv-sidebar">
           <nav className="cv-nav" aria-label={C.navLabel}>
-            {pages.map(({ id, label, icon }) => (
-              <button type="button" key={id} className="cv-tab" data-page={id}
-                aria-current={active === id ? 'page' : undefined} onClick={() => showPage(id)}>
-                <Icon id={icon} />
-                {label}
-                {id === 'abschluss' && shownMissing.length > 0 &&
-                  <span className="cv-count" aria-label={countLabel}>{shownMissing.length}</span>}
-              </button>
-            ))}
+            {pages.map(({ id, label, icon }) => {
+              const state = pageState(id)
+              return (
+                <button type="button" key={id} className={cx('cv-tab', !state.open && 'done')} data-page={id} aria-label={`${label}, ${state.text}`}
+                  aria-current={active === id ? 'page' : undefined} onClick={() => showPage(id)}>
+                  <Icon id={icon} />
+                  <span className="cv-tab-text">{label}<small>{state.text}</small></span>
+                  {/* the phone has no room for the words: the number, or the tick */}
+                  {(!wide || !state.open) && <span className="cv-count" aria-hidden>{state.open || <Icon id="check" />}</span>}
+                </button>
+              )
+            })}
           </nav>
-          {wide && <>{checklist}{output}</>}
+          {wide && output}
         </aside>
         <main className="cv-main">
           {active === 'personen' && (
@@ -897,30 +882,27 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
               matSearch={matSearch} setMatSearch={setMatSearch} matPending={matPending} stepMittel={stepMittel} run={run} />
           )}
           {active === 'rapport' && (
-            <section className="cv-page cv-acc">
+            <section className="cv-page">
               <h2>{appConfig.copy.modes.rapport}</h2>
-              <AngabenSection open={open === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
+              <AngabenSection missing={shownMissing}
                 incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
                 savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
                 run={run} saveText={saveText} />
               {hasZeiten && (
-                <ZeitenSection open={open === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
-                  busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
+                <ZeitenSection busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
                   onGruppeZeit={onGruppeZeit} onFahrzeugZeit={onFahrzeugZeit} />
               )}
-              <PartnerSection open={open === 'partner'} onToggle={() => toggleSection('partner')} sectionRef={(el) => { sectionRefs.current.partner = el }}
-                busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
+              <PartnerSection busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
                 commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
-              <BeilagenSection open={open === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
-                busy={busy} attachments={attachments} uploading={uploading} waiting={photos.waiting} unkept={photos.unkept} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
+              <BeilagenSection busy={busy} attachments={attachments} uploading={uploading} waiting={photos.waiting} unkept={photos.unkept} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
             </section>
           )}
           {active === 'abschluss' && (
             <section className="cv-page cv-abschluss">
               <h2>{C.abschlussHead}</h2>
-              {!wide && checklist}
+              {checklist}
               <div className="cv-row" data-step="zeiten">
-                <span>{C.ende}</span>
+                <FieldLabel open={shownMissing.includes('zeiten')}>{C.ende}</FieldLabel>
                 {/* the tablet's control and rule: date + time, «Leeren» clears it (12.11.2026 — a
                     cleared field used to be ignored here, so a wrong Einsatzende stuck) */}
                 <DateTimeField ariaLabel={C.ende} value={endedAt} disabled={busy} nowLabel={C.jetzt} days={zeitDays}
@@ -929,7 +911,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
                   }} />
               </div>
               <div className="cv-row" data-step="rueckmeldung">
-                <span>{C.rueckmeldung}</span>
+                <FieldLabel open={shownMissing.includes('rueckmeldung')}>{C.rueckmeldung}</FieldLabel>
                 <div className="cv-row-controls">
                   <div className="cv-rueck-name">
                     <Combo

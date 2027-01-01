@@ -8,7 +8,6 @@
 // `reportMeta`, which the poster already reads and writes — nothing new is exposed.
 
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { IconButton } from '../components/Button'
 import type { PartnerContact } from '../lib/workspace'
@@ -17,13 +16,10 @@ import type { CaptureAction } from '../lib/captureClient'
 import { TickRow } from '../components/TickRow'
 import { ClearableInput } from '../components/ClearableInput'
 import { useFieldDraft } from '../lib/useFieldDraft'
-import { AccSection } from './AccSection'
+import { RapportPart } from './RapportPart'
 
 
-/** the shell's wiring for one section (CaptureApp owns which one is open) */
-type Shell = { open: boolean; onToggle: () => void; sectionRef: (el: HTMLElement | null) => void }
-
-type Props = Shell & {
+type Props = {
   busy: boolean
   partners: PartnerContact[]
   /** the station's list, ticked or not, then anything recorded that is not on it (`i` = index in partners, −1 = unticked) */
@@ -38,7 +34,7 @@ type Props = Shell & {
 
 /** A ticked row's organisation name or free line: THE one-line field with its ✕ (ClearableInput,
  *  as on the Rapport's twin of this list), written when it is left – also when it goes without a
- *  blur, the page left or the section closed under it (lib/useFieldDraft, UX pattern sweep
+ *  blur, when the page is left (lib/useFieldDraft, UX pattern sweep
  *  29.11.2026). The ✕ on an unfocused field writes the empty line at once. */
 function PartnerField({ saved, write, placeholder, label, disabled }: {
   saved: string
@@ -56,14 +52,12 @@ function PartnerField({ saved, write, placeholder, label, disabled }: {
 
 /** The Partnerorganisationen section: one tick row per organisation, then the type-to-add field. */
 export function PartnerSection({
-  open, onToggle, sectionRef, busy, partners, partnerRows, partnerDraft, setPartnerDraft, commitPartner, savePartner,
+  busy, partners, partnerRows, partnerDraft, setPartnerDraft, commitPartner, savePartner,
   removePartner, run,
 }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.partnersHead}
-      sub={partners.length ? fillTemplate(C.partnerCount, { n: partners.length }) : C.partnerNone}
-      onToggle={onToggle} sectionRef={sectionRef}>
+    <RapportPart label={C.partnersHead} optional>
       <div className="cv-partners">
         {partnerRows.map((r) => {
           const on = r.i >= 0
@@ -117,6 +111,6 @@ export function PartnerSection({
           </IconButton>
         </fieldset>
       </div>
-    </AccSection>
+    </RapportPart>
   )
 }

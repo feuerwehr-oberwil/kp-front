@@ -9,16 +9,16 @@ import { Stepper } from '../components/Stepper'
 import type { ReportMeta } from '../lib/workspace'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import type { CaptureAction, CapturePerson } from '../lib/captureClient'
-import { AccSection } from './AccSection'
+import type { AbschlussStep } from '../lib/abschluss'
+import { FieldLabel, RapportPart } from './RapportPart'
 import { DraftField } from './DraftField'
 
 /** the fields whose text is saved while it is typed */
 export type TextField = 'kontaktperson' | 'kontaktpersonTelefon' | 'summary'
 
-/** the shell's wiring for one section (CaptureApp owns which one is open) */
-type Shell = { open: boolean; onToggle: () => void; sectionRef: (el: HTMLElement | null) => void }
-
-type Props = Shell & {
+type Props = {
+  /** the steps the Rapport still misses – their fields say «offen» */
+  missing: readonly AbschlussStep[]
   incident: IncidentMeta
   rm: ReportMeta | undefined
   roster: CapturePerson[]
@@ -35,15 +35,14 @@ type Props = Shell & {
 
 /** The Angaben section. */
 export function AngabenSection({
-  open, onToggle, sectionRef, incident, rm, roster, rankOf, kontaktperson, kontaktTel, savedPersonen, savedTiere,
+  missing, incident, rm, roster, rankOf, kontaktperson, kontaktTel, savedPersonen, savedTiere,
   setGerettete, run, saveText,
 }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.sectionAngaben} onToggle={onToggle} sectionRef={sectionRef}
-      sub={[C.einsatzleiter, C.kontaktperson, C.gerettete, C.kurzberichtHead].join(' · ')}>
+    <RapportPart label={C.sectionAngaben}>
       <div className="cv-row" data-step="einsatzleiter">
-        <span>{C.einsatzleiter}</span>
+        <FieldLabel open={missing.includes('einsatzleiter')}>{C.einsatzleiter}</FieldLabel>
         <div className="cv-rueck-name">
           <Combo
             value={rm?.einsatzleiter ?? ''}
@@ -59,7 +58,7 @@ export function AngabenSection({
         </div>
       </div>
       <div className="cv-row" data-step="kontaktperson">
-        <span>{C.kontaktperson}</span>
+        <FieldLabel open={missing.includes('kontaktperson')}>{C.kontaktperson}</FieldLabel>
         <div className="cv-row-controls cv-kontakt">
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
             saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
@@ -99,12 +98,12 @@ export function AngabenSection({
       {/* Kurzbericht lives HERE (moved from its own Bericht section 2026-07-18 —
           one section fewer; Bemerkungen dropped: it only duplicated confusion) */}
       <div className="cv-row top" data-step="kurzbericht">
-        <span>{C.kurzberichtHead}</span>
+        <FieldLabel open={missing.includes('kurzbericht')}>{C.kurzberichtHead}</FieldLabel>
         <DraftField key={`${incident.id}:summary`} incidentId={incident.id} field="summary"
           textarea saved={rm?.summary ?? ''} className="cv-input cv-textarea" placeholder={C.kurzberichtPlaceholder}
           ariaLabel={C.kurzberichtHead} autoCapitalize="sentences"
           commit={(raw) => saveText('summary', raw.trim() || undefined)} />
       </div>
-    </AccSection>
+    </RapportPart>
   )
 }

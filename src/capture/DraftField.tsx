@@ -41,7 +41,7 @@ export function DraftField({ incidentId, field, saved, commit, textarea, number,
   }))
   useEffect(() => {
     if (text !== saved) flusher.push(text) // restored draft → persist it
-    return () => { void flusher.flushNow() } // unmount (accordion collapse) must not drop text
+    return () => { void flusher.flushNow() } // unmount (the page left) must not drop text
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const onChange = (raw: string) => {
