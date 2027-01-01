@@ -862,6 +862,16 @@ class AlarmPayload(BaseModel):
 MAX_DIVERA_ID = 2**31 - 1
 
 
+def divera_id(raw: Any) -> int | None:
+    """The alarm id Divera sent, a whole number or its digits; None for anything else. Never rounded:
+    71.5 as 71 would take the place of the real alarm 71. Every way in reads the id here."""
+    if (isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 10) or (
+        isinstance(raw, float) and raw.is_integer()
+    ):
+        raw = int(raw)
+    return raw if type(raw) is int and 0 <= raw <= MAX_DIVERA_ID else None
+
+
 class DiveraWebhookPayload(AlarmPayload):
     id: int = Field(ge=0, le=MAX_DIVERA_ID)
     number: str | None = None
@@ -872,6 +882,14 @@ class DiveraWebhookPayload(AlarmPayload):
     ts_update: int | None = None
     #: the alarm is over (divera · take_in)
     closed: bool = False
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _whole_id(cls, v: Any) -> int:
+        alarm_id = divera_id(v)
+        if alarm_id is None:
+            raise ValueError("no id an alarm can have")
+        return alarm_id
 
     @field_validator("closed", mode="before")
     @classmethod

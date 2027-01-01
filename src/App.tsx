@@ -62,7 +62,7 @@ import { actFailedText } from './lib/actFailed'
 import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from './lib/diveraDismiss'
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
-import { useArrivalTone } from './lib/useArrivalTone'
+import { useArrival } from './lib/useArrivalTone'
 import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
 import { useKept } from './lib/useKept'
 import { useSteadyFns } from './lib/useSteadyFns'
@@ -847,12 +847,10 @@ function IncidentApp() {
   })
   useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, openFromPhone)
   useSharedWaiting(noEinsatz)
-  // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
-  // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken
-  // dispatch (IncomingAlarmBanner, editors) before an Einsatz that opened by itself
-  // (NewIncidentBanner, which steps aside while a dispatch row shows).
-  const topAlarm = isEditor ? shownAlarms(poolAlarms, dismissedAlarms)[0] : undefined
-  useArrivalTone(topAlarm ? `alarm:${topAlarm.divera_id}` : freshIncident ? `incident:${freshIncident.id}` : null, screen === 'karte')
+  // A new alarm row sounds once on the Karte home, not inside an Einsatz (lib/useArrivalTone).
+  // `arrival` is the one row the strip shows for it, whichever went out last: the untaken dispatch
+  // (IncomingAlarmBanner, editors) or the Einsatz that opened by itself (NewIncidentBanner).
+  const arrival = useArrival(isEditor ? shownAlarms(poolAlarms, dismissedAlarms)[0] : null, freshIncident, screen === 'karte')
 
   // The alarms waiting to be opened, as both «Einsätze» lists carry them: the banner's ✕ puts only
   // the banner away (lib/diveraDismiss · waitingAlarms – owner, 17.11.2026, «no hidden state»).
@@ -1152,7 +1150,7 @@ function IncidentApp() {
       {/* …and over the Objektbesuche the same: an alarm reaches a member on a visit too — this is
           a fire brigade's app. Taking it leaves the surface (the visit is saved on the device and
           sent at its save point) and opens the Einsatz exactly as home would. */}
-      {isEditor && (screen === 'karte' || screen === 'visits') && (
+      {arrival === 'alarm' && (screen === 'karte' || screen === 'visits') && (
         <IncomingAlarmBanner
           alarms={poolAlarms}
           dismissed={dismissedAlarms}
@@ -1164,7 +1162,7 @@ function IncidentApp() {
           }}
         />
       )}
-      {isEditor && screen === 'einsatz' && activeMeta != null && (
+      {arrival === 'alarm' && screen === 'einsatz' && activeMeta != null && (
         <IncomingAlarmBanner
           alarms={poolAlarms}
           dismissed={dismissedAlarms}
@@ -1192,9 +1190,6 @@ function IncidentApp() {
         />
       )}
 
-      {/* auto-opened / colleague-taken incident announced, never forced. Suppressed while an
-          alarm row SHOWS (diveraDismiss · shownAlarms) — the take banner owns that spot and the take
-          flow. Never on the raw pool: a stale or ×-ed alarm shows no row and hid this one too. */}
       {closedMedia.map((p) => (
         <MediaPendingMeldung key={p.id} pending={p} onDismiss={() => setClosedMedia((cur) => cur.filter((q) => q.id !== p.id))} />
       ))}
@@ -1231,7 +1226,9 @@ function IncidentApp() {
           }}
         />
       )}
-      {freshIncident && shownAlarms(poolAlarms, dismissedAlarms).length === 0 && (
+      {/* auto-opened / colleague-taken incident announced, never forced; not beside the row of an
+          alarm that went out later (useArrival) */}
+      {freshIncident && arrival === 'incident' && (
         <NewIncidentBanner
           inc={freshIncident}
           active={!!activeId}

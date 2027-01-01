@@ -240,7 +240,7 @@ def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
         try:
             out.append(
                 DiveraWebhookPayload(
-                    id=int(item.get("id", 0)),
+                    id=item.get("id", 0),
                     number=item.get("foreign_id") or item.get("number") or None,
                     title=item.get("title", ""),
                     text=item.get("text", ""),
@@ -252,7 +252,7 @@ def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
                     closed=item.get("closed", False),
                 )
             )
-        except (ValueError, TypeError, OverflowError) as e:  # an id of 1e309 is «infinity» in JSON
+        except ValueError as e:
             logger.warning("Failed to parse alarm: %s", e)
     out.sort(key=lambda a: a.ts_create or 0, reverse=True)
     return out
@@ -713,11 +713,10 @@ async def _poll_once(db: AsyncSession) -> int:
     failed: Exception | None = None
 
     async def store(alarm: DiveraWebhookPayload) -> bool:
-        """One alarm in its own transaction; whether it is new to the board. The first new one is the
-        only one that may open an Einsatz."""
+        """One alarm in its own transaction; whether it is new to the board."""
         nonlocal new, failed
         try:
-            is_new, _ = await take_in(db, alarm, now, may_open=new == 0)
+            is_new, _ = await take_in(db, alarm, now)
             await db.commit()
             new += is_new
             _failed_at.pop(alarm.id, None)
@@ -732,7 +731,7 @@ async def _poll_once(db: AsyncSession) -> int:
             # another request may change the rows from here on, and the next alarm may meet them again
             db.expire_all()
 
-    # Until one of them is in, the next that should open; then the newest, which only wait.
+    # Until one of them is in, the next that should open; then the newest: its Einsatz holds them.
     queue = poll.new
     for _ in range(min(len(queue), settings.divera_poll_max_alarms)):
         if await store(queue.pop(0)) and new == 1:
@@ -769,13 +768,14 @@ def _sort_poll(alarms: list[DiveraWebhookPayload], pooled: dict[int, DiveraEmerg
     The cap (`divera_poll_max_alarms`) counts only alarms that are new here: after an outage one poll
     does not take a whole storm at once, and a storm of known ones must not keep a missed one out. A
     known one is read whatever its age when it has news; the one query that finds them saves a
-    transaction per known alarm. Closed ones have places of their own, and only those of the last day
-    count: Divera lists a closed alarm until somebody archives it, which may be never.
+    transaction per known alarm. Closed ones have places of their own, and every one is taken in,
+    however old: a webhook that arrives late is measured against its version (`_opens_again`). Its age
+    counts only for the list (api/divera · pool).
 
     The order of `new` is the order of the missed alarms: the OLDER of two opens its Einsatz, as it
     would have on time, and the later one waits as its possible Nachalarm. After these come the alarms
-    past `SPLIT_DISPATCH_WINDOW` or without a time, whose Einsatz would hold no other, and last the
-    ones too old to open. When not all fit in, those that failed before come after the rest, so that
+    past `SPLIT_DISPATCH_WINDOW` or without a time: an Einsatz that old holds no other, so each of them
+    opens when none of the last hours is there. Last the ones too old to open. When not all fit in, those that failed before come after the rest, so that
     some that always fail do not hold every place."""
     opens_after, recent_after = now - AUTO_OPEN_MAX_AGE, now - SPLIT_DISPATCH_WINDOW
     new: list[DiveraWebhookPayload] = []
@@ -784,8 +784,8 @@ def _sort_poll(alarms: list[DiveraWebhookPayload], pooled: dict[int, DiveraEmerg
     for a in alarms:
         at = alarm_time(a.ts_create)
         row = pooled.get(a.id)
-        if a.closed and (at is None or at <= opens_after):
-            continue
+        if a.closed and row is not None and row.is_taken and (at is None or at <= opens_after):
+            continue  # its Einsatz has what it needs; a worked one would be read again at every poll
         if row is not None and not _opens_again(row, a):
             if _brings_news(row, a):
                 corrected.append(a)
@@ -823,20 +823,17 @@ async def _pool_rows(db: AsyncSession, divera_ids: Iterable[int]) -> dict[int, D
     return rows
 
 
-async def take_in(
-    db: AsyncSession, alarm: DiveraWebhookPayload, now: datetime, *, may_open: bool = True
-) -> tuple[bool, Incident | None]:
+async def take_in(db: AsyncSession, alarm: DiveraWebhookPayload, now: datetime) -> tuple[bool, Incident | None]:
     """One delivery of an alarm, by the webhook or a poll: into the pool, opened as an Einsatz and
     announced when it is new. Returns whether it is, and its Einsatz. The caller commits.
 
-    One that is over already is only listed: no Einsatz and no phone rings. `may_open=False`: it is
-    announced and waits for an editor, because an earlier alarm of the same poll is in."""
+    One that is over already is only listed: no Einsatz and no phone rings."""
     em = await upsert_emergency(db, alarm)
     if em is None:
         return False, None
     if em.closed:
         return True, None
-    inc = await maybe_auto_open(db, em, now) if may_open else None
+    inc = await maybe_auto_open(db, em, now)
     await notify_new_alarm(db, tag=f"divera-{alarm.id}", target=None if inc else "divera")
     return True, inc
 

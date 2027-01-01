@@ -430,7 +430,8 @@ async def test_a_closed_alarm_that_opens_again_beside_an_einsatz_waits_like_any_
 async def test_closed_alarms_are_listed_for_a_day_from_their_alarm_time(
     client, editor, session_factory, divera_answers, monkeypatch
 ):
-    """Not from the moment they reached the board, and a full backlog does not keep them out."""
+    """Not from the moment they reached the board, and a full backlog does not keep them out. An older
+    one is only remembered."""
     monkeypatch.setattr(settings, "divera_poll_max_alarms", 1)
     hour = 3600
     divera_answers(
@@ -442,14 +443,18 @@ async def test_closed_alarms_are_listed_for_a_day_from_their_alarm_time(
     )
     async with session_factory() as db:
         await divera_mod.fetch_and_upsert(db)
-    assert await _pooled(session_factory) == [2, 3]
+    assert {2, 3} <= set(await _pooled(session_factory))
     assert (3, True) in await _listed(client, editor)
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+    assert await _pooled(session_factory) == [1, 2, 3, 4]
+    assert 4 not in [i for i, _ in await _listed(client, editor)]
 
     async with session_factory() as db:
         row = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == 3))).scalar_one()
         row.ts_create = NOW - 25 * hour
         await db.commit()
-    assert await _listed(client, editor) == []
+    assert 3 not in [i for i, _ in await _listed(client, editor)]
 
 
 async def test_the_pool_lists_the_latest_alarm_first(client, editor, session_factory, deliver):
@@ -514,11 +519,46 @@ async def test_more_listed_alarms_than_a_query_takes_parameters(session_factory,
         assert await divera_mod.fetch_and_upsert(db) == 1
 
 
-async def test_one_poll_opens_at_most_one_einsatz(session_factory, divera_answers, pushed):
-    """Missed alarms of 5 and 6 hours: an Einsatz that old holds no other, so nothing else would
-    keep the second one from opening beside it. Both are announced."""
+async def test_missed_alarms_too_old_to_hold_each_other_each_open(session_factory, divera_answers, pushed):
+    """An Einsatz of 6 hours ago holds no other alarm, so the one of 5 hours ago opens too: waiting, it
+    would leave the lists before anybody had seen it."""
     divera_answers(*({"id": h, "title": "Wasser", "ts_create": NOW - h * 3600} for h in (5, 6)))
-    for _ in range(2):
-        async with session_factory() as db:
-            await divera_mod.fetch_and_upsert(db)
-    assert (await _opened(session_factory), sorted(pushed)) == ([6], ["divera-5", "divera-6"])
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+    assert (await _opened(session_factory), pushed) == ([5, 6], ["divera-6", "divera-5"])
+
+
+@pytest.mark.parametrize("age", [None, 25 * 3600, 300])
+async def test_a_late_webhook_of_a_closed_alarm_rings_nobody(session_factory, deliver, pushed, age):
+    """The poll remembers every closed alarm and its version, however old: the list alone asks for its
+    age. The same version or an older one is no new alarm, also after it closed a second time."""
+    alarm = {"id": 1, "title": "Brand", "ts_create": age and NOW - age}
+    for closed_at in (NOW - 200, NOW - 100):
+        await deliver("poll", {**alarm, "ts_update": closed_at, "closed": True})
+        await deliver("webhook", {**alarm, "ts_update": closed_at})
+        await deliver("webhook", {**alarm, "ts_update": closed_at - 50})
+    assert (await _opened(session_factory), pushed) == ([], [])
+
+
+async def test_a_closed_alarm_without_a_time_is_listed_for_a_day_from_its_arrival(
+    client, editor, session_factory, deliver
+):
+    await deliver("poll", {"id": 1, "title": "Brand", "closed": True})
+    assert await _listed(client, editor) == [(1, True)]
+    async with session_factory() as db:
+        row = (await db.execute(select(DiveraEmergency))).scalar_one()
+        row.received_at = datetime.now(UTC) - timedelta(hours=25)
+        await db.commit()
+    assert await _listed(client, editor) == []
+
+
+def test_an_id_that_only_resembles_another_takes_nothing_from_it():
+    """71.5 is not alarm 71, in the poll, in its Rückmeldungen and by the webhook."""
+    answered = {"ucr_answered": {"11": {"101": {"ts": NOW, "note": ""}}}}
+    odd = [{"id": i, "title": "Übung", "ts_create": NOW - 60, **answered} for i in (71.5, True, "71.5", "7_1")]
+    data = {"success": True, "data": {"items": [*odd, {"id": "71", "title": "Brand", "ts_create": NOW}]}}
+    assert [(a.id, a.title) for a in divera_mod.parse_alarms_response(data)] == [(71, "Brand")]
+    assert divera_responses.parse_responses_by_alarm(data) == {}
+    for alarm in odd:
+        with pytest.raises(ValueError, match="id"):
+            DiveraWebhookPayload(**alarm)

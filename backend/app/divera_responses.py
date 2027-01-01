@@ -43,7 +43,7 @@ import time
 import unicodedata
 from typing import Any, Literal, NamedTuple
 
-from .schemas import MAX_DIVERA_ID
+from .schemas import divera_id
 
 logger = logging.getLogger(__name__)
 
@@ -201,12 +201,9 @@ def parse_responses_by_alarm(data: dict) -> dict[int, dict[str, str]]:
     for item in items:
         if not isinstance(item, dict):
             continue
-        try:
-            alarm_id = int(item.get("id", 0))
-        except (TypeError, ValueError, OverflowError):
-            continue
+        alarm_id = divera_id(item.get("id"))
         answers = parse_alarm_answers(item)
-        if 0 < alarm_id <= MAX_DIVERA_ID and answers:
+        if alarm_id and answers:
             out[alarm_id] = answers
     return out
 

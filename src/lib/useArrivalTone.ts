@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { arrivalTone } from './alarm'
+import { alarmedAt } from './diveraDismiss'
+import { newsAt } from './incidentAlerts'
+import type { DiveraAlarm, IncidentMeta } from './incidents'
 
 /**
  * Ring the «Neuer Alarm» tone once when a new alarm row arrives (owner pick UX journeys B3·7,
@@ -19,4 +22,17 @@ export function useArrivalTone(key: string | null, ring: boolean): void {
     seen.current.add(key)
     if (ring) arrivalTone()
   }, [key, ring])
+}
+
+/**
+ * The one arrival this device announces, rung for and named in the Meldeleiste alike: of the
+ * untaken dispatch and the Einsatz that opened by itself, the one that went out last. An older
+ * alarm that reached the board late must not hide the Einsatz of a minute ago; it stays in the
+ * lists and comes forward when that row is gone. At the same time the dispatch: it waits for a
+ * decision. App shows the row of the kind this returns.
+ */
+export function useArrival(alarm: DiveraAlarm | null | undefined, incident: IncidentMeta | null, ring: boolean): 'alarm' | 'incident' | null {
+  const kind = alarm && !(incident && newsAt(incident) > Date.parse(alarmedAt(alarm))) ? 'alarm' : incident ? 'incident' : null
+  useArrivalTone(kind === 'alarm' ? `alarm:${alarm?.divera_id}` : kind === 'incident' ? `incident:${incident?.id}` : null, ring)
+  return kind
 }
