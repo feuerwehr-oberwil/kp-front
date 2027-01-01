@@ -783,9 +783,12 @@ export function RosterView() {
   useEffect(() => { void load() }, [load])
 
   const [photos, setPhotos] = useState<Out<'CrewPhotosOut'>['photos']>({})
+  const photoRead = useRef(0)
   const loadPhotos = useCallback(async () => {
+    const read = ++photoRead.current
     const next = await apiGet<Out<'CrewPhotosOut'>>('/api/personnel/photos').catch(() => null) // the list stands without them
-    if (next) setPhotos(next.photos)
+    // only the newest read counts: an older answer may still hold a photo that was just removed
+    if (next && read === photoRead.current) setPhotos(next.photos)
   }, [])
   useReadOnMount(loadPhotos)
 

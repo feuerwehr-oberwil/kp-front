@@ -29,6 +29,7 @@ from sqlalchemy import (
     delete,
     event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -432,8 +433,9 @@ class PersonnelPhoto(Base):
 @event.listens_for(Personnel, "after_update")
 def _leaver_keeps_no_photo(_mapper: Mapper, connection: Connection, person: Personnel) -> None:
     """Whoever leaves keeps no photo, whichever way the flag is set: by hand, or by the Divera,
-    snapshot or workbook run. After the update, which waits for an upload that holds the row."""
-    if not person.is_active:
+    snapshot or workbook run. After the update, which waits for an upload that holds the row.
+    Only when THIS update sets it: another edit may still read «inactive» of a person who is back."""
+    if not person.is_active and inspect(person).attrs.is_active.history.has_changes():
         connection.execute(delete(PersonnelPhoto).where(PersonnelPhoto.personnel_id == person.id))
 
 

@@ -578,4 +578,18 @@ describe('daily personnel list', () => {
     const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
     expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['data:image/jpeg;base64,QQ=='])
   })
+
+  it('a slow read from before a removal does not bring the photo back', async () => {
+    listRoster.mockResolvedValue([person('p1', 'Müller Anna')])
+    updatePerson.mockResolvedValue({})
+    const reads: ((_: unknown) => void)[] = []
+    apiGet.mockImplementation((path: string) => path === '/api/personnel/photos' ? new Promise((done) => { reads.push(done) }) : Promise.resolve({ integrations: {} }))
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Müller Anna` }))
+    await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: C.deactivate })))
+    await waitFor(() => expect(reads).toHaveLength(2))
+    await act(async () => reads[1]({ photos: {} }))
+    await act(async () => reads[0]({ photos: { p1: 'QQ==' } }))
+    expect(container.querySelector('img')).toBeNull()
+  })
 })

@@ -145,6 +145,20 @@ async def test_it_goes_when_the_person_leaves_and_does_not_come_back(client, edi
     assert (await client.get(PHOTOS, headers=APP)).json() == {"photos": {}}
 
 
+async def test_an_edit_that_still_reads_inactive_keeps_the_new_photo(client, editor, admin_login, person, db_session):
+    person.is_active = False
+    await db_session.commit()
+    await db_session.refresh(person)
+    await db_session.commit()
+    await _login(client, editor)
+    assert (await client.patch(f"/api/personnel/{person.id}", json={"is_active": True})).status_code == 200
+    await admin_login(client)
+    assert (await _put(client, person.id)).status_code == 204
+    person.display_name = "Muster Moritz"  # a run that read the row before all that
+    await db_session.commit()
+    assert await _count(db_session) == 1
+
+
 # --- who sees one -------------------------------------------------------------------------
 
 
