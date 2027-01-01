@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SplitEdge } from '../components/SplitEdge'
@@ -60,6 +60,18 @@ test('a drag moves the panes at once and renders nothing until it is let go, the
   expect([splitX(), state()]).toEqual(['1500px', 'atemschutz 1500 page'])
   expect(loadPrefs()).toMatchObject({ splitWidth: 1500, splitFull: false })
   expect(document.documentElement.dataset.splitLive).toBeUndefined()
+})
+
+test('the Verlauf lies on the Karte only beside a page, and not where it has a column of its own', () => {
+  const on = (screen: number, mode: WorkspaceMode, verlauf: boolean) => {
+    vi.stubGlobal('innerWidth', width = screen)
+    const { result, unmount } = renderHook(() => useSplit(mode, false, verlauf, () => {}))
+    unmount()
+    return result.current.verlaufOnMap
+  }
+  expect([on(2200, 'anwesenheit', true), on(2560, 'anwesenheit', true)]).toEqual([true, true])
+  // shut, the Karte alone, a third column, a tablet
+  expect([on(2200, 'anwesenheit', false), on(2200, 'map', true), on(3000, 'anwesenheit', true), on(1180, 'anwesenheit', true)]).toEqual([false, false, false, false])
 })
 
 test('a page’s own breakpoint follows the edge while it moves', () => {

@@ -79,7 +79,8 @@ export function useSplit(mode: WorkspaceMode, alone: boolean, verlauf: boolean, 
   }
   const layout = splitLayout({ wide: screen > 0, mode, alone, full, planFull: plan.full })
   const beside = layout === 'beside'
-  const max = splitMax(screen, verlauf, screen > 0 && window.matchMedia(THIRD_COLUMN_QUERY).matches)
+  const third = screen > 0 && window.matchMedia(THIRD_COLUMN_QUERY).matches
+  const max = splitMax(screen, verlauf, third)
   const place = splitPx(mode === 'plans' ? plan.width : width, screen, max)
   const px = layout === 'full' ? screen - FULL_GAP : layout ? place : null
 
@@ -170,6 +171,8 @@ export function useSplit(mode: WorkspaceMode, alone: boolean, verlauf: boolean, 
     layout, beside, side, setSide, go, move, max, screen,
     /** where the page ends beside the Karte, now or when it comes back from full */
     place,
+    /** the Verlauf lies on the Karte beside the page, down to its lowest line of chips */
+    verlaufOnMap: beside && verlauf && !third,
     /** the screen is wide enough for a split at all */
     wide: screen > 0,
     /** does the Karte stay in sight when `next` opens? */
