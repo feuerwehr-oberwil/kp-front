@@ -47,8 +47,9 @@ AUTH = frozenset(
         object_visits.get_reader,
         station_reference.get_station_reader,
         # the organizer integration's bearer key
-        integrations.require_key,
         integrations.require_organizer,
+        # KP Rück's read key for the map layers
+        integrations.require_map_reader,
     }
 )
 

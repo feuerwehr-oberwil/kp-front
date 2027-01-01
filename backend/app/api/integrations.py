@@ -8,8 +8,9 @@ does not stand in for the key — and the key opens nothing on the field routes.
 It may: read the catalogue, upsert objects by its own ids, push read-only work lists, poll the
 change feed, and read a visit, its report and its photos. It never writes a visit.
 
-KP Rück copies the station's map layers and the offline map over the same key (``/map-layers``,
-read only). Those two routes work with the Objektbesuche switched off.
+KP Rück copies the station's map layers and the offline map over a key of its own
+(``map_layers_read_key``), which opens ``/map-layers`` and nothing else. The organizer's key does
+not open them, and they work with the Objektbesuche switched off.
 
 Every JSON answer has a response model (``app/organizer_schemas.py``, exclude-unset like the field
 API), so ``docs/openapi.json`` types it. The object and list PUT bodies stay hand-validated in
@@ -68,17 +69,30 @@ _GATE = SecretGate(
 )
 
 
-async def require_key(
+_MAP_GATE = SecretGate(
+    disabled_detail="Der Lesezugang zu den Kartenebenen ist nicht eingerichtet (kein Schlüssel gesetzt)",
+    invalid_detail="Kartenebenen-Leseschlüssel fehlt oder ist falsch",
+)
+
+
+def _bearer(authorization: str | None) -> str | None:
+    if authorization and authorization[:7].lower() == "bearer ":
+        return authorization[7:].strip()
+    return None
+
+
+async def require_map_reader(
     authorization: Annotated[str | None, Header()] = None, db: AsyncSession = Depends(get_db)
 ) -> None:
     await load_credentials(db)
-    token = None
-    if authorization and authorization[:7].lower() == "bearer ":
-        token = authorization[7:].strip()
-    _GATE.check(credential("object_visits_integration_key") or None, token)
+    _MAP_GATE.check(credential("map_layers_read_key") or None, _bearer(authorization))
 
 
-async def require_organizer(_key: Annotated[None, Depends(require_key)], db: AsyncSession = Depends(get_db)) -> None:
+async def require_organizer(
+    authorization: Annotated[str | None, Header()] = None, db: AsyncSession = Depends(get_db)
+) -> None:
+    await load_credentials(db)
+    _GATE.check(credential("object_visits_integration_key") or None, _bearer(authorization))
     if not (await ov.ov_config(db)).enabled:
         raise ov.ObjectVisitError(
             404, "object_visits_disabled", "Objektbesuche sind auf dieser Station nicht eingeschaltet"
@@ -86,7 +100,7 @@ async def require_organizer(_key: Annotated[None, Depends(require_key)], db: Asy
 
 
 Organizer = Annotated[None, Depends(require_organizer)]
-KeyHolder = Annotated[None, Depends(require_key)]
+MapReader = Annotated[None, Depends(require_map_reader)]
 
 _LAYER_DATASET = re.compile(r"^/api/reference/(geo:[^/?#]+)")
 
@@ -115,7 +129,7 @@ async def _map_data(
 
 
 @router.get("/map-layers", response_model=OrganizerMapLayersOut)
-async def organizer_map_layers(_key: KeyHolder, db: AsyncSession = Depends(get_db)) -> OrganizerMapLayersOut:
+async def organizer_map_layers(_reader: MapReader, db: AsyncSession = Depends(get_db)) -> OrganizerMapLayersOut:
     """The station's map layers as «Kartenebenen» holds them, and the slices of the offline map.
 
     A layer with points and lines names its file (``file``, read from ``/map-layers/files/{dataset_id}``).
@@ -144,7 +158,7 @@ _BINARY = {"schema": {"type": "string", "format": "binary"}}
 async def organizer_map_file(
     dataset_id: str,
     request: Request,
-    _key: KeyHolder,
+    _reader: MapReader,
     v: int | None = Query(default=None, ge=1, description="The version from the list, as a cache key"),
     db: AsyncSession = Depends(get_db),
 ) -> Response:

@@ -293,8 +293,7 @@ the same transaction**. `visit.ready` = latest revision ready.
 Auth: `Authorization: Bearer <key>`; key = credential `object_visits_integration_key` (group
 `object_visits`, secret, set from `/admin`, ≥ 24 characters). Constant-time compare. Unset key ⇒
 403, missing/wrong key ⇒ 401 (a browser session is not the key). Works even when the module is
-off? **No** — with a valid key, module off ⇒ 404 like the field API. The two
-`/map-layers` routes are the exception: they need the key only.
+off? **No** — with a valid key, module off ⇒ 404 like the field API.
 
 ⚠️ `{externalId}` and `{ref}` are matched as PATHS (`{external_id:path}`, `{ref:path}`): a list
 ref like `fwo-admin:fu-2026/B4` contains «/», and the server decodes `%2F` before routing, so
@@ -315,8 +314,18 @@ instead of copying the shapes from this table.
 | `PUT /visit-lists/{ref}` | body `{title, note?, closesAt?, scheduledOn?, objects:[{source, id, done?}]}` (ordered, ≤ 500). `closesAt` = ISO 8601 instant; `scheduledOn` = the round's calendar day `YYYY-MM-DD` (else 422); a PUT replaces the list, so a field left out is cleared. `done` = a completion the ORGANIZER already holds for that stop (e.g. last round in SchlüHü): `{at: "YYYY-MM-DD", by?: ≤120, source?: ≤60 (e.g. "SchlüHü"), note?: ≤500}`; unknown keys, a non-date `at` or NUL/surrogates ⇒ 422. Stored as sent and shown — KP Front never turns it into a visit. Unresolved refs (and their `done`) are kept and reported. `200 {ref, objectIds, unresolved, done: {"<objectId>": {…}}}` (resolved stops only; first entry wins if two refs name one object) · `DELETE /visit-lists/{ref}` → `200 {ref, deleted}` (idempotent) |
 | `GET /object-visits/changes?after=<seq>&limit=<≤500>` | `{items:[FeedItem], nextAfter}`; `FeedItem = {seq, id, objectId, objectRefs, objectName, workRef, revision, lifecycle, ready, visitedAt, updatedAt, by, with, findings, proposals:[…], deliveries:[…], url, target_kind, location}` — one item per visit at its latest state, ordered by `seq`. `objectRefs` is read LIVE from `object_refs`, so a ref attached later (an object upsert matching by folder) appears on the next poll. `nextAfter` = the last item's `seq`, or `after` when empty. **Downstream contract (C2, 16.10.2026):** `target_kind` is `"object"` or `"location"`; for `"location"` the object fields are null (`objectId`, `objectName`, `objectRefs: []`); `location` = `{label, address, lat, lng}` — the place as captured, or for an object visit the object's name, address and position. A reader tolerates both an item without them (an older server) and one with them |
 | `GET /object-visits/{id}` · `/report.pdf` · `/attachments/{attId}` | read-only copies for review |
-| `GET /map-layers` | the station's map layers and offline map slices, for KP Rück's map: `{layers:[{id, group, label, kind, tiles \| file, …}], maps:[file]}` with `file = {dataset_id, version, updated_at, size}`. Needs the key, not the Objektbesuche module |
-| `GET /map-layers/files/{dataset_id}` | the file of a listed layer (`geo:…`, GeoJSON) or map slice (`map:base`, `map:photo`) · `404` anything else. ⚠️ Utility cadastre can be under a data agreement: give the key only to a system that the agreement covers |
+
+### Map layers – `/api/integrations/map-layers` (a read key of its own)
+
+For KP Rück, which shows the same map. Auth: `Authorization: Bearer <key>`; key = credential
+`map_layers_read_key` (group `map_layers`, secret, ≥ 24 characters, set under `/admin` →
+Verbindungen). Unset ⇒ 403, wrong ⇒ 401. It opens these two routes and nothing else, the
+organizer's key does not open them, and they do not need the Objektbesuche module.
+
+| Route | Answer |
+| --- | --- |
+| `GET /map-layers` | the station's map layers and offline map slices, for KP Rück's map: `{layers:[{id, group, label, kind, tiles \| file, …}], maps:[file]}` with `file = {dataset_id, version, updated_at, size}`. |
+| `GET /map-layers/files/{dataset_id}` | the file of a listed layer (`geo:…`, GeoJSON) or map slice (`map:base`, `map:photo`) · `404` anything else. ⚠️ Utility cadastre can be under a data agreement: set the key only when the agreement covers KP Rück |
 
 ### Visit programmes — reusable routes and scheduled rounds
 

@@ -1,19 +1,32 @@
-"""KP Rück's copy of the map layers and the offline map over the integration key."""
+"""KP Rück's copy of the map layers and the offline map over a read key of its own."""
 
 import json
 
 import pytest
 
-from app import storage
+from app import credentials, storage
 from app.models import ReferenceDataset
-from tests.ov_support import INTEGRATION_KEY, bearer, set_config, set_key
+from tests.ov_support import bearer as organizer
+from tests.ov_support import set_config
+from tests.ov_support import set_key as set_organizer_key
 
 LIST = "/api/integrations/map-layers"
 PIPES = json.dumps(
     {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": None}]}
 ).encode()
 
+READ_KEY = "map-read-key-0123456789abcdef"
+
 pytestmark = pytest.mark.asyncio
+
+
+def bearer() -> dict[str, str]:
+    return {"Authorization": f"Bearer {READ_KEY}"}
+
+
+async def set_key(db) -> None:
+    await credentials.set_value(db, "map_layers_read_key", READ_KEY, actor_id=None)
+    await db.commit()
 
 
 @pytest.fixture
@@ -55,7 +68,16 @@ async def test_needs_the_key(client, layers, db_session):
     await set_key(db_session)
     assert (await client.get(LIST)).status_code == 401
     assert (await client.get(f"{LIST}/files/geo:pipes")).status_code == 401
-    assert INTEGRATION_KEY not in (await client.get(LIST, headers=bearer())).text
+    assert READ_KEY not in (await client.get(LIST, headers=bearer())).text
+
+
+async def test_the_read_key_and_the_organizer_key_open_only_their_own_routes(client, layers, db_session):
+    await set_organizer_key(db_session)
+    assert (await client.get(LIST, headers=organizer())).status_code == 403
+    await set_key(db_session)
+    assert (await client.get(LIST, headers=organizer())).status_code == 401
+    assert (await client.get("/api/integrations/object-visits/catalogue", headers=bearer())).status_code == 401
+    assert (await client.put("/api/integrations/visit-lists/x", headers=bearer(), json={})).status_code == 401
 
 
 async def test_lists_what_can_be_copied_without_the_objektbesuche(client, layers, db_session):

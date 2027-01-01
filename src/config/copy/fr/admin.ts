@@ -275,6 +275,7 @@ export const adminCopy: Localizable<AdminCopy> = {
         speech: { title: 'Notes vocales', on: 'Reconnaissance vocale', off: 'Son seulement', onDetail: 'Les notes vocales deviennent du texte.', offDetail: 'Les notes vocales restent des enregistrements.' },
         basemap: { title: 'Carte de base', on: 'CARTO avec clé', off: 'CARTO sans clé', onDetail: 'La carte passe par votre propre compte.', offDetail: 'La carte passe par l’accès libre.' },
         visits: { title: 'Visites d’objets', on: 'Organisateur connecté', off: 'Pas d’organisateur', onDetail: 'Un autre système lit les visites et écrit des listes.', offDetail: 'Les visites sont planifiées ici seulement.' },
+        mapLayers: { title: 'Couches de carte pour KP Rück', on: 'KP Rück lit les couches', off: 'Non partagé', onDetail: 'KP Rück copie les couches de carte de cette station.', offDetail: 'Les couches de carte restent ici.' },
       },
       agents: {
         title: 'Agents',
@@ -609,6 +610,10 @@ export const adminCopy: Localizable<AdminCopy> = {
         object_visits: {
           title: 'Visites d’objets (organisateur)',
           caption: 'Clé avec laquelle un organisateur (p. ex. fwo-admin) lit le catalogue et les modifications et écrit des listes. Elle se génère sous « Visites d’objets › Intégration ».',
+        },
+        map_layers: {
+          title: 'Couches de carte pour KP Rück',
+          caption: 'Clé avec laquelle KP Rück lit les couches de carte et la carte hors ligne – lecture seule, rien d’autre. Au moins 24 caractères ; KP Rück garde la même valeur sous KP_FRONT_LAYERS_KEY. Les données de conduites peuvent relever d’une convention : ne la définir que si elle couvre KP Rück.',
         },
         microsoft_login: {
           title: 'Se connecter avec Microsoft',
