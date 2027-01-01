@@ -48,6 +48,7 @@ import { addSignature, shortChecksum, type ReportSignature } from './lib/reportS
 import { drawingExtent } from './lib/geo'
 import { relabel } from './lib/gpsTwin'
 import { isPresent } from './lib/attendanceIntervals'
+import { magazinCrew } from './lib/attendanceOrt'
 import { registerMeldeleisteHost } from './lib/meldeleisteHost'
 import { editorPrintTransport, fetchPrintStatus, type PrintRelayStatus } from './lib/printRelay'
 import { conflictResolvedRow, openConflicts, type OpenConflict } from './lib/attendanceConflict'
@@ -2663,6 +2664,8 @@ function IncidentWorkspaceView({
    *  Einsatzleiter picker, so the Nachbarwehr driver who was standing right there could not be
    *  written down anywhere it mattered. */
   const pickablePersonnel = useMemo(() => rosterWithGuests(personnel, attendance), [personnel, attendance])
+  // the Karte's «Magazin» chip: a statement about now, so none in a Wiedergabe or on a closed Einsatz
+  const magazin = useMemo(() => (replayActive || !running ? [] : magazinCrew(attendance, pickablePersonnel)), [replayActive, running, attendance, pickablePersonnel])
   /** ⚠️ …and every index below is built from THAT list, guests included. Offering a Gast in the
    *  dropdown while resolving names against the bare Mannschaftsliste is the worst of both: the
    *  picker let you choose the Nachbarwehr's Fahrer and then nothing recorded it, because the
@@ -3658,6 +3661,7 @@ function IncidentWorkspaceView({
         weather, incidentType: incidentMeta.type,
         readings: replayActive ? null : { points: readingPoints, go: goToReading },
         persons: replayActive ? null : { overview: persons, go: goToReading },
+        magazin,
       }} />
 
       <MapDetailPanels {...{

@@ -234,6 +234,7 @@ export const helpCopy = {
             '**Fahrzeuge** erscheinen live per GPS (Name + Ausrichtung), die eigene Position als ruhiger blauer Punkt.',
             '**Gebäude-Info** unten links nennt, was das Gebäude am Einsatzort an Gefahren hat (⚠ Gas · PV) – die Zahl daneben zählt die Sofortmassnahmen – und öffnet den Steckbrief: Gefahren, **Sofortmassnahmen** und Bemerkungen zuoberst, darunter die Register-Angaben. Beim ersten Öffnen des Einsatzes auf diesem Gerät geht er von selbst auf, damit er gelesen wird – die Karte bleibt bedienbar. ✕ schliesst ihn; danach öffnet ihn der Chip. Bei einem anderen Einsatzort oder Objekt mit Inhalt erscheint er nochmals.',
             '**Personen** – der Chip erscheint, sobald ein Zeichen **Rettung** oder eine Sammelstelle gesetzt ist, auf der Karte und auf jedem Plan. Ein Tipp öffnet die **Personenübersicht**: wer vermisst, eingesperrt oder gerettet ist und wie viele an jeder Sammelstelle sind. Ein Tipp auf eine Zeile zeigt das Zeichen.',
+            '**Magazin** – der Chip erscheint, sobald laut Anwesenheit jemand im Magazin ist. Er zählt sie; ein Tipp zeigt die Namen.',
           ] },
         ],
       },

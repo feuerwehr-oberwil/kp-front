@@ -213,6 +213,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Véhicules** apparaissent en direct par GPS (nom + orientation), sa propre position sous forme de point bleu discret.',
             '**Info bâtiment** en bas à gauche indique les dangers du bâtiment sur le lieu d’intervention (⚠ gaz · PV) – le chiffre à côté compte les mesures immédiates – et ouvre sa fiche : dangers, **Mesures immédiates** et remarques en haut, les données des registres en dessous. À la première ouverture de l’intervention sur cet appareil, la fiche s’ouvre d’elle-même pour être lue – la carte reste utilisable. ✕ la ferme ; ensuite, la puce la rouvre. Un autre lieu ou objet avec du contenu l’affiche une nouvelle fois.',
             '**Personnes** – la puce apparaît dès qu’un symbole **Sauvetage** ou un poste de rassemblement est posé, sur la carte et sur chaque plan. Un toucher ouvre l’**Aperçu des personnes** : qui est disparu, enfermé ou sauvé, et combien se trouvent à chaque poste. Toucher une ligne montre le symbole.',
+            '**Caserne** – la puce apparaît dès que la présence indique quelqu’un à la caserne. Elle les compte; un toucher montre les noms.',
           ] },
         ],
       },

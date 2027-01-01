@@ -1,5 +1,6 @@
-import type { AttendanceEntry, AttendanceOrt, AttendanceState } from '../types'
+import type { AttendanceEntry, AttendanceOrt, AttendanceState, Person } from '../types'
 import { isPresent } from './attendanceIntervals'
+import { rankOrder } from './rank'
 
 /**
  * At the Einsatzort or still at the Magazin — «wen könnte ich noch nachziehen?»
@@ -41,4 +42,16 @@ export function ortCounts(attendance: AttendanceState): OrtCounts {
     else scene++
   }
   return { scene, station }
+}
+
+export type MagazinPerson = Pick<Person, 'id' | 'displayName' | 'rank'>
+
+/** Who is still at the Magazin, by rank then name – the Karte's «Magazin» chip. `people` is the
+ *  roster with the guests (lib/guests); somebody it lacks keeps the name of their entry. */
+export function magazinCrew(attendance: AttendanceState, people: Person[]): MagazinPerson[] {
+  const roster = new Map<string, MagazinPerson>(people.map((p) => [p.id, p]))
+  return Object.entries(attendance)
+    .filter(([, e]) => isPresent(e) && ortOf(e) === 'station')
+    .map(([id, e]) => roster.get(id) ?? { id, displayName: e.displayNameSnapshot })
+    .sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || a.displayName.localeCompare(b.displayName, 'de'))
 }
