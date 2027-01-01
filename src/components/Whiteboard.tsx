@@ -185,8 +185,8 @@ const COLORS = appConfig.drawing.colors
 const loadHouse = () => import('./BuildingHouse')
 const BuildingHouse = lazy(() => loadHouse().then((m) => ({ default: m.BuildingHouse })))
 /** the last `focus` a board has gone to: it stays set, and a board mounted anew must not take it for a
- *  new one and leave the house for it */
-let lastFocus = 0
+ *  new one and leave the house for it. The request itself, as each workspace counts its nonces anew */
+let lastFocus: Props['focus'] = null
 /** no storey has this number: the house picks the one with the most marks (BuildingHouse · open) */
 const HOUSE_ANY = 999
 /** what «Blätter | 3D» takes of the right side where the house stands beside it (a phone held sideways) */
@@ -2000,10 +2000,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     setHouseStorey(null)
     if (storey == null || !allFloorsTTB.includes(storey)) return
     if (hiddenFloors.includes(storey)) revealFloor(storey)
+    requestAnimationFrame(() => storeyToFront.current(storey))
+  }
+  /** through the layout that stands once the sheets are back: under the house nothing measures them */
+  const storeyToFront = useLatest((storey: number) => {
     // its label stands left of it, clear of the rail
     const at = fitScale({ w: 1, h: 1 / N }, { w: isPhone ? vp.w - side.l : vp.w - 2 * side.l - 24, h: vp.h - laneTop - botRes }, fit)
-    centerOnceLaidOut(0.5, 0.5, storey, at == null ? undefined : clampScale(at))
-  }
+    centerOnPoint(0.5, 0.5, storey, at == null ? undefined : clampScale(at))
+  })
   const sheetsToHouse = () => {
     setTool('pan')
     endSelection()
@@ -2024,13 +2028,16 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the hose is, not to edit it, and a selected line puts draggable nodes under their finger.
   const [flashId, setFlashId] = useState<string | null>(null)
   useEffect(() => {
-    if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h || storeysComing) return
+    if (!focus || storeysComing) return
+    if (focus.nonce === appliedFocus.current) { lastFocus = focus; return }
+    // before the sizes: no sheet has been measured on a board that came up with the house
     if (houseOn) {
       // one this device has gone to before the house was opened: nothing new to show
-      if (focus.nonce === lastFocus) appliedFocus.current = focus.nonce
+      if (focus === lastFocus) appliedFocus.current = focus.nonce
       else setHouseStorey(null) // …and this runs again on the sheets
       return
     }
+    if (!fit.w || !fit.h) return
     // its storey is folded away: unfolded first, this runs again on the board as it then stands
     if (focus.unfold && stack && hiddenFloors.includes(focus.floor)) { revealFloor(focus.floor); return }
     setTool('pan')
@@ -2057,7 +2064,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       }
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))
     })
-    appliedFocus.current = lastFocus = focus.nonce
+    appliedFocus.current = focus.nonce
+    lastFocus = focus
     if (focus.unfold) onUnfolded?.()
   }, [focus, fit.w, fit.h, storeysComing, hiddenFloors, houseOn]) // eslint-disable-line react-hooks/exhaustive-deps
   // the outline fades out on its own — it is a pointing gesture, not a state

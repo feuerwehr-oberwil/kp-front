@@ -172,6 +172,8 @@ Trupp form's Ziel bring the sheets back.
   join in the admin gives it the switch.
 - **The marks are the sheet's own** (`PlanAnno`), on every storey, whichever is open. Lines, areas,
   circles and trails are cut to the storey like on the sheet; a line that climbs gets a dotted riser.
+  A mark that points somewhere (a door, a fan) lies in the floor and turns with it; the others stand
+  upright.
 - **Coordinates:** tile widths (`onPlane`). One camera for everything: seen from above (`tilt` 1) it is
   the Karte's view, so the house rises from the building's place there (`cameraFromAbove` with
   `stackGroundFit`).
@@ -179,8 +181,9 @@ Trupp form's Ziel bring the sheets back.
   (`pictureSide`: 24 MB, however many storeys), loaded one after the other, the open storey first. The
   sheets are not mounted meanwhile, and the pictures go when the house does. Nothing is painted while
   nothing moves. ⚠️ No sharper picture here: to read a plan is the sheet's job.
-- **Offline** it uses the plan tiles the device keeps (`lib/planTilePrefetch`), else the PDF's raster;
-  a storey it has neither of is blank paper and named under the house («Plan fehlt: …»).
+- **Offline** it uses the plan tiles the device keeps (`lib/planTilePrefetch`), softer ones where the
+  sharp ones are not all there, else the PDF, rendered at this small size only; a storey it has
+  neither of is blank paper and named under the house («Plan fehlt: …»).
 - **This device only:** the face and the open storey are remembered per Einsatz (`lib/houseFace`) and
   never synced. «Blätter» is the default.
 - On a phone the list is a narrow column with the dots under the word, and the switch stands over the

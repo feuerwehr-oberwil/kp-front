@@ -4,11 +4,12 @@ import { keepOutline } from './housePaint'
 import { freeCanvas, housePicture, type HousePicture } from './housePicture'
 import { useLatest } from './useLatest'
 
+interface Loaded { source: string; pictures: ReadonlyMap<string, HousePicture>; missing: number[] }
+const NONE: Omit<Loaded, 'source'> = { pictures: new Map(), missing: [] }
+
 /** The pictures of the storeys, one after the other and the open storey's first: a tablet never decodes
  *  two at once. `missing` = storeys this device has no plan of; they come when it is online again. */
 export function useHousePictures(house: House, open: number): { pictures: ReadonlyMap<string, HousePicture>; missing: number[] } {
-  const [pictures, setPictures] = useState<ReadonlyMap<string, HousePicture>>(new Map())
-  const [missing, setMissing] = useState<number[]>([])
   const [online, setOnline] = useState(0)
   useEffect(() => {
     const again = () => setOnline((n) => n + 1)
@@ -19,12 +20,17 @@ export function useHousePictures(house: House, open: number): { pictures: Readon
   // the same drawings again (a mark was placed, a storey renamed) load nothing
   const source = JSON.stringify(house.storeys.map((st) => st.drawings.map((d) => [d.key, d.url, d.clip])))
   const todo = useLatest(house)
+  // kept with the drawings they belong to: another building never shows, or draws, these
+  const [loaded, setLoaded] = useState<Loaded>({ source, ...NONE })
+  const { pictures, missing } = loaded.source === source ? loaded : NONE
   const held = useRef(new Map<string, HousePicture>())
   useEffect(() => {
     let gone = false
     const have = held.current
     const all = todo.current.storeys.flatMap((st) => st.drawings.map((d) => ({ ...d, floor: st.floor })))
     const failed = new Set<number>()
+    // what is missing is known at the end; until then a second try keeps the line of the first
+    const show = (without?: number[]) => setLoaded((was) => ({ source, pictures: new Map(have), missing: without ?? (was.source === source ? was.missing : []) }))
     void (async () => {
       for (const d of [...all].sort((a, b) => Number(b.floor === first.current) - Number(a.floor === first.current))) {
         if (gone) return
@@ -32,9 +38,9 @@ export function useHousePictures(house: House, open: number): { pictures: Readon
         const picture = await housePicture(d, pictureSide(all.length, d.shape)).catch(() => null)
         if (gone) { if (picture) freeCanvas(picture.canvas); return }
         if (picture?.outline) keepOutline(d, picture.outline)
-        if (picture) { have.set(d.key, picture); setPictures(new Map(have)) } else failed.add(d.floor)
+        if (picture) { have.set(d.key, picture); show() } else failed.add(d.floor)
       }
-      setMissing([...failed])
+      if (!gone) show([...failed])
     })()
     return () => { gone = true }
   }, [source, online, first, todo])

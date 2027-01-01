@@ -16,7 +16,7 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
   window.matchMedia = (media: string) => ({ matches: false, media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })
 })
-afterEach(() => { cleanup(); localStorage.clear() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
 
 const gebaeude: PlanDocument = { id: 'gebaeude', code: 'Gebäude', title: 'Gebäude', subtitle: '', imageUrl: '', orientation: 'portrait', icon: 'floors', floorStack: true }
 const pack = (joined: boolean): FloorPackView => ({
@@ -59,5 +59,22 @@ it('a tool brings the sheets back, and putting it down does not open the house a
   expect(screen.queryByTestId('house')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Linie' }))
   expect(screen.queryByTestId('house')).toBeNull()
+  expect(canvas()).toBeTruthy()
+})
+
+it('«zeigen» leaves a house that this device came back to, one time', async () => {
+  // the sheets go to the spot once they have a size
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+  const focus = { x: 0.5, y: 0.5, floor: 1, annoId: 't', nonce: 1 }
+  render(board())
+  await open3D()
+  cleanup()
+  render(board({ focus }))
+  expect(canvas()).toBeTruthy()
+  // another workspace counts from 1 again
+  await open3D()
+  cleanup()
+  render(board({ focus: { ...focus } }))
   expect(canvas()).toBeTruthy()
 })

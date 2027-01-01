@@ -5,6 +5,7 @@ import type { Pt } from './footprint'
 import { project, type Camera, type House, type HouseDrawing, type HouseInk, type HouseMark, type HouseRiser, type HouseStorey } from './house'
 import type { HousePicture } from './housePicture'
 import { DPR } from './pdfRaster'
+import { directionalGlyph, directionalGlyph2 } from './planProjection'
 import { rectPoly } from './storeyClip'
 
 /** a storey's thickness, px */
@@ -166,15 +167,17 @@ function arrowHead(ctx: CanvasRenderingContext2D, from: Pt, tip: Pt, size: numbe
   ctx.fill()
 }
 
-/** Each mark at its spot on its storey: upright, except a shape, which lies in the storey's plane. */
+/** Each mark at its spot on its storey: upright, except what points somewhere (a door, a shape): it lies in
+ *  the storey's plane, so it keeps its wall when the house turns. A shape is as big as it is on the plan. */
 export function placeMarks(layer: HTMLElement | null, marks: readonly HouseMark[], house: House, cam: Camera, open: number, sheet: number) {
   const index = new Map(house.storeys.map((st, i) => [st.floor, i]))
   marks.forEach((m, i) => {
     const el = layer?.children[i]
     if (!(el instanceof HTMLElement)) return
     const [x, y] = project(cam, house, m.at, cam.z[index.get(m.floor) ?? 0])
-    if (m.anno.kind !== 'shape') { el.style.transform = `translate(${x}px, ${y}px)${m.floor === open ? '' : ' scale(.8)'}`; return }
-    const c = Math.cos(cam.turn) * cam.s / sheet, q = Math.sin(cam.turn) * cam.s / sheet
+    const size = m.anno.kind === 'shape' ? cam.s / sheet : m.floor === open ? 1 : 0.8
+    if (!directionalGlyph(m.anno) && !directionalGlyph2(m.anno)) { el.style.transform = `translate(${x}px, ${y}px) scale(${size})`; return }
+    const c = Math.cos(cam.turn) * size, q = Math.sin(cam.turn) * size
     el.style.transform = `matrix(${c}, ${q * cam.tilt}, ${-q}, ${c * cam.tilt}, ${x}, ${y})`
   })
 }
