@@ -37,14 +37,14 @@ it('one request per snapshot interval, however many frames ask', async () => {
   const bundle = await loadReplay('i', t('09:00'), t('11:00'))
   // a second of playback at 4 frames a second, all inside the 10:00 interval – asked at once
   const frames = await Promise.all([0, 1, 2, 3, 4].map((s) => bundle.loadSnapshotAt(t('10:05') + s * 250)))
-  expect(frames.every((f) => f.occurredMs === t('10:00'))).toBe(true)
+  expect(frames.every((f) => f?.occurredMs === t('10:00'))).toBe(true)
   expect(calls.snapshot).toHaveLength(1)
   // still inside the interval later: no request
   await bundle.loadSnapshotAt(t('10:29'))
   expect(calls.snapshot).toHaveLength(1)
   // the next interval, and before the first snapshot: one request each, then cached
-  expect((await bundle.loadSnapshotAt(t('10:45'))).occurredMs).toBe(t('10:30'))
-  expect((await bundle.loadSnapshotAt(t('09:30'))).occurredMs).toBeNull()
+  expect((await bundle.loadSnapshotAt(t('10:45')))?.occurredMs).toBe(t('10:30'))
+  expect((await bundle.loadSnapshotAt(t('09:30')))?.occurredMs).toBeNull()
   await bundle.loadSnapshotAt(t('10:50'))
   await bundle.loadSnapshotAt(t('09:40'))
   expect(calls.snapshot).toHaveLength(3)
@@ -71,8 +71,8 @@ it('an ask a newer one overtook while it waited starts no request', async () => 
   const dropped = bundle.loadSnapshotAt(t('09:30')) // waits – then overtaken
   const shown = bundle.loadSnapshotAt(t('10:10')) // covered by the first answer
   await Promise.all([first, dropped, shown])
-  expect((await shown).occurredMs).toBe(t('10:00'))
-  expect((await dropped).workspace).toBeNull()
+  expect((await shown)?.occurredMs).toBe(t('10:00'))
+  expect(await dropped).toBeNull() // no answer – not «nothing was recorded yet»
   expect(calls.snapshot).toHaveLength(1)
 })
 

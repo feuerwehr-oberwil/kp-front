@@ -6,7 +6,7 @@ import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-libra
 // what renders below the banner; the banner + "Zurück zu Live" exit render regardless.
 const { loadReplay, stateAt, vehiclesAt } = vi.hoisted(() => ({
   loadReplay: vi.fn(),
-  stateAt: vi.fn(async (): Promise<ReplayState | null> => null),
+  stateAt: vi.fn(async (): Promise<ReplayState | null | undefined> => null),
   vehiclesAt: vi.fn(() => []),
 }))
 // Only the IO-shaped exports are stubbed. The gap/step helpers are pure, so the real ones are
@@ -271,6 +271,9 @@ describe('ReplayBar', () => {
       fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
       await act(async () => vi.advanceTimersByTime(250))
       expect(Number(screen.getByRole('slider').getAttribute('aria-valuenow'))).toBeGreaterThan(95)
+      // …and a hand that goes to the end in that silence stands at the end, not in the break
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.skipFwd }))
+      expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('100')
     })
 
     it('draws the pictures of a slow link too, each one later than the last', async () => {
@@ -282,6 +285,21 @@ describe('ReplayBar', () => {
       const drawn = onState.mock.calls.map(([, at]) => at)
       expect(drawn.length).toBeGreaterThan(10)
       expect(drawn).toEqual([...drawn].sort((a, b) => a - b))
+    })
+
+    it('draws nothing for a picture that was overtaken, and none after the exit', async () => {
+      vi.useFakeTimers()
+      let answer = (_: null) => {}
+      const late = new Promise<null>((ok) => { answer = ok })
+      stateAt.mockResolvedValueOnce(undefined).mockReturnValueOnce(late)
+      const onState = await open(false)
+      expect(onState).not.toHaveBeenCalled()
+      await act(async () => film())
+      await act(async () => vi.advanceTimersByTime(250))
+      onState.mockClear()
+      cleanup()
+      await act(async () => answer(null))
+      expect(onState).not.toHaveBeenCalled()
     })
 
     it('shows the last picture at once on a device with reduced movement', async () => {

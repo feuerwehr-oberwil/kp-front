@@ -114,8 +114,9 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const [tMs, setTMs] = useState<number>(() => (running ? Date.now() : startMsOf(startedAt)))
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<Pace>(4)
-  /** where the film stands on the track. Inside a break's slice the instant alone cannot say that. */
-  const [filmFrac, setFilmFrac] = useState(0)
+  /** where the film stands on the track: inside a break's slice the instant alone cannot say that.
+   *  null = a hand set the playhead, and its instant says it; 1 = the end, also behind a break */
+  const [filmFrac, setFilmFrac] = useState<number | null>(null)
   /** one more each time it starts over, so a second tap on «40 s» restarts a running film */
   const [filmRun, setFilmRun] = useState(0)
   /** «übersprungen 2 h 14» — set when playback jumps a gap, cleared on a timer. */
@@ -133,6 +134,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // ⚠️ Read once: a close while the bar is open does not move the playhead.
   const runningAtOpen = useRef(running)
   const opened = useRef(false)
+  /** the pictures asked for, in order, and the latest one that was drawn */
+  const frames = useRef({ asked: 0, drawn: 0 })
   useEffect(() => {
     let alive = true
     loadReplay(incidentId, startMsOf(startedAt), Date.now())
@@ -144,7 +147,12 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
         opened.current = true
       })
       .catch(() => { if (alive) { setLoadError(true); setRetryFrom(null) } })
-    return () => { alive = false }
+    return () => {
+      alive = false
+      // what this bundle still asks for is drawn no more: after the exit it would stand on the next replay
+      frames.current.drawn = Infinity
+      frames.current = { asked: 0, drawn: 0 }
+    }
   }, [incidentId, startedAt, attempt])
 
 
@@ -169,7 +177,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // the Plan's fit/history already use
   useEffect(() => {
     if (!seekRef) return
-    seekRef.current = (ms: number) => { setPlaying(false); setTMs(ms) }
+    seekRef.current = (ms: number) => { setPlaying(false); setFilmFrac(null); setTMs(ms) }
     return () => { seekRef.current = null }
   }, [seekRef])
   // No recorded activity → no claims about where the silence is. That happens while the Verlauf
@@ -225,14 +233,13 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // no per-frame server call: an anchor snapshot serves its whole interval (lib/replay ·
   // loadSnapshotAt). A late answer is drawn unless a later frame's picture stands already: the film
   // passes a snapshot per frame, and on a slow link dropping each superseded one drew none of them.
-  const frames = useRef({ asked: 0, drawn: 0 })
   useEffect(() => {
     if (!bundle) return
     let alive = true
     const order = frames.current
     const frame = ++order.asked
     void stateAt(bundle, tMs).then((ws) => {
-      if (frame < order.drawn) return
+      if (ws === undefined || frame < order.drawn) return
       order.drawn = frame
       setStateFailed(false); onState(ws, tMs)
     }, () => { if (alive) setStateFailed(true) })
@@ -241,7 +248,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
 
-  const filmHere = speed === FILM && !!bundle
+  const filmHere = speed === FILM && !!bundle && filmFrac !== null
     && tMs === (filmFrac >= 1 ? bundle.endMs : timeAtFraction(pieces, filmFrac))
   const frac = !bundle ? 1 : filmHere ? filmFrac : fractionAtTime(pieces, tMs)
   /** the break whose slice the film is in: what it skipped stands for as long */
@@ -302,7 +309,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const seekToFraction = useCallback((f: number) => {
     if (!bundle) return
     const t = timeAtFraction(pieces, f)
-    if (t != null) setTMs(t)
+    if (t != null) { setFilmFrac(t >= bundle.endMs ? 1 : null); setTMs(t) }
   }, [bundle, pieces])
 
   // Step to the next/previous thing that HAPPENED, rather than by a fixed number of seconds.
@@ -335,8 +342,10 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const stepEvent = useCallback((dir: 1 | -1) => {
     if (!bundle) return
     setPlaying(false)
-    setTMs((t) => stepMoment(moments, t, dir) ?? (dir === 1 ? bundle.endMs : bundle.startMs))
-  }, [bundle, moments])
+    const t = stepMoment(moments, tMs, dir) ?? (dir === 1 ? bundle.endMs : bundle.startMs)
+    setFilmFrac(t >= bundle.endMs ? 1 : null)
+    setTMs(t)
+  }, [bundle, moments, tMs])
 
   const onTrackPointer = (e: React.PointerEvent) => {
     const el = trackRef.current
