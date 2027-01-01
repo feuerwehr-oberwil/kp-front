@@ -34,7 +34,7 @@
     "@base-ui/react": "^1.10.0",
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
-    "@capacitor/core": "8.6.3",
+    "@capacitor/core": "8.7.2",
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/ios": "8.6.3",
     "@capacitor/push-notifications": "^8.1.3",
