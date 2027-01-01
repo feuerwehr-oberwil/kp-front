@@ -28,6 +28,9 @@ import { MapImages } from './MapImages'
 import { markerParamsAlong, markerSpacing, lerpPoint, vertexHandleIndices, evenIndices, endMarkIndices, isShortLine, DEFAULT_INK, EXTEND_STEP_PX } from '../lib/lineStyle'
 import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { SelectionBar } from './SelectionBar'
+import { FollowCard } from './FollowCard'
+import { FollowLineLayer } from './FollowLineLayer'
+import { followFacts } from '../lib/followLine'
 import { SelectionTurn } from './SelectionTurn'
 import { useArmedTransform } from '../lib/useArmedTransform'
 import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, FIT_OPTIONS, firstViewState, fitContainer, fitFrame, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
@@ -351,7 +354,7 @@ function MapOpening(props: Parameters<typeof useMapOpening>[0]) { useMapOpening(
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
     readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft: writtenDraft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
-    onView, onBasemapUnavailable, onDrawn, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
+    onView, onBasemapUnavailable, onDrawn, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, followedLineId = null, onEditDrawing = onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false, hydrantEdge = false, underCover } = props
@@ -1020,6 +1023,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       const tone = trupp ? truppLineTone(trupp, truppSeverities?.[trupp.id] ?? 0) : 'idle'
       return { d, ...geo, color: d.color || DEFAULT_INK, width: d.width || 4, trupp, tone }
     })
+  // the Leitung a tap lit (lib/followLine), with its resolved points and its Trupp's alarm tone
+  const followedDrawing = followedLineId ? drawings.find((d) => d.id === followedLineId) : undefined
+  const followedTrupp = followedDrawing && truppForLine(followedDrawing, trupps ?? [])
+  const followed = followedDrawing && { d: followedDrawing, color: followedDrawing.color || DEFAULT_INK, tone: followedTrupp ? truppLineTone(followedTrupp, truppSeverities?.[followedTrupp.id] ?? 0) : 'idle' as const }
   /** The ground point a tag drag starts from: the stored one, or the point the drag's held offset
    *  (END_TAG_HELD_OFFSET) puts exactly where the tag stands now – so the first move does not jump. */
   const heldTagAnchor = (ld: (typeof lineDecor)[number]): LngLat => {
@@ -1678,6 +1685,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             — a MapLibre text-field symbol would require a `glyphs` font source this
             offline-first style intentionally omits (it would also break offline). */}
       </Source>
+      {followed && drawingsVisible && !georefOn && (
+        <FollowLineLayer key={followed.d.id} map={mapInst} coords={followed.d.coords} color={followed.color}
+          width={followed.d.width || 4} dashed={followed.d.dashed}
+          edge={followed.tone === 'warn' || followed.tone === 'crit' ? appConfig.drawing.atemschutzTone[followed.tone] : appConfig.drawing.follow.edge} />
+      )}
       {/* «Angekuppelt»: the joint dot (joinFC) — over the strokes it joins, under the arrowheads */}
       <Source id="s-draw-join" type="geojson" data={joinFC}>
         <Layer id="l-draw-join" type="circle" layout={vis(drawingsVisible && !georefOn)}
@@ -1887,7 +1899,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           part of the drawings, so they hide with them */}
       {!georefOn && drawingsVisible && (
         <LinePumpMarkers drawings={storedDrawings} byName={byName} zoom={zoom} symMul={symMul}
-          onPin={readOnly ? undefined : onLinePumpPin} onSelectLine={(id) => onSelectDrawing(id)} />
+          onPin={readOnly ? undefined : onLinePumpPin} onSelectLine={onEditDrawing} />
       )}
       {!georefOn && <ChartCursorMarker />}
 
@@ -1954,11 +1966,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           unlocking, so it stays away when editing is locked anyway. */}
       {nativeDrawingChrome && !readOnly && onUnlockDrawing && lockChips.map((c) => c.ring ? (
         <CircleEdgeMarker key={`lk${c.id}`} settled={bearing} center={c.ring.center} radiusM={c.ring.radiusM} screenDeg={180} anchor="center">
-          <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onSelectDrawing(c.id)} />
+          <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onEditDrawing(c.id)} />
         </CircleEdgeMarker>
       ) : (
         <Marker key={`lk${c.id}`} longitude={c.coord[0]} latitude={c.coord[1]} anchor="center">
-          <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onSelectDrawing(c.id)} />
+          <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onEditDrawing(c.id)} />
         </Marker>
       ))}
 
@@ -2338,6 +2350,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         )
       })()}
 
+      {followed && drawingsVisible && !georefOn && !barShown && (
+        <FollowCard {...followFacts(followed.d, trupps ?? [])} color={followed.color} readOnly={readOnly} onEdit={() => onEditDrawing(followed.d.id)} />
+      )}
       {/* ONE bar for every selection this surface has — see components/SelectionBar */}
       {barShown && (
         <SelectionBar onMove={barMove} onRotate={barCanRotate ? barRotate : undefined} onClose={groupActive ? barDone : undefined}

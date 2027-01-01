@@ -720,7 +720,7 @@ function IncidentWorkspaceView({
   // useTacticalSelection. Declared before enterReplay (which clears it) so its setters are in
   // scope for that callback; threaded into useMapDrawing below just as before.
   const selection = useTacticalSelection()
-  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
+  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, followedLineId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
   /** Where the currently selected drawing was TAPPED (map-container px), paired with its id so a
    *  selection that arrived some other way can't borrow a stale point. Only the panel nudge reads
    *  it (lib/panelNudge · panelNudgeSelection). */
@@ -1417,7 +1417,7 @@ function IncidentWorkspaceView({
   const coordPicker = useCoordPicker(false)
   const coord: CoordPicker = {
     ...coordPicker,
-    cycle: () => { if (coordPicker.mode === 'off') disarmMapTool(); coordPicker.cycle() },
+    cycle: () => { if (coordPicker.mode === 'off') { disarmMapTool(); selection.setFollowedLineId(null) } coordPicker.cycle() },
   }
 
   // --- audit capture (substrate A): batch client tactical events, flush debounced (see useAuditEvents) ---
@@ -1876,10 +1876,12 @@ function IncidentWorkspaceView({
   // the views popover, and any armed tool / placement dock (back to Auswahl). Edge-triggered on a
   // changing key so merely *opening* one of those while something is already selected doesn't
   // insta-close it. (Separate effect below handles modal sheets opening.)
-  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
+  // (a followed Leitung counts: its card needs the same free surface – with a key of its own, so
+  // «Bearbeiten» is a change too and frees the surface for the editor)
+  const selKey = `${selectedId ?? ''}|${selectedDrawingId ?? ''}|${followedLineId ?? ''}|${selectedDrawIds.join(',')}|${selectedEntityIds.join(',')}`
   const prevSelKey = useRef(selKey)
   useEffect(() => {
-    const changedToSelection = prevSelKey.current !== selKey && (!!selectedId || !!selectedDrawingId || selectedDrawIds.length > 0 || selectedEntityIds.length > 0)
+    const changedToSelection = prevSelKey.current !== selKey && (!!selectedId || !!selectedDrawingId || !!followedLineId || selectedDrawIds.length > 0 || selectedEntityIds.length > 0)
     prevSelKey.current = selKey
     // settleDraft, not setDraft([]): a selection landing mid-draft used to throw the tapped-out
     // points away silently — a committable draft now asks «Speichern · Verwerfen ·
@@ -2582,7 +2584,7 @@ function IncidentWorkspaceView({
     revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
     incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
-    viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
+    viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId, followedLineId,
     planDocs, setMode, setPage, mapShown, keyMode: keyMode(mode, split.layout, split.side), leaveMapFor, setActivePlanId,
     hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
     shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,

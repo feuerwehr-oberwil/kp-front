@@ -296,6 +296,43 @@ const chip: BoardAnno = { id: 'c1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, 
 const line: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.8, 0.8, 0]], floor: 0 }
 // the fat transparent hit surface WbInkLayer lays over each stroke — the only way to tap ink
 const hitShape = (c: HTMLElement) => c.querySelector('.wb-ink-svg polyline[style], .wb-ink-svg polygon[style]')!
+/** …and a Leitung's way to its editor: the tap lights it, «Bearbeiten» opens it (lib/followLine) */
+const openHose = (c: HTMLElement) => { tapOn(hitShape(c)); fireEvent.click(screen.getByRole('button', { name: appConfig.copy.edit })) }
+
+// «Follow one hose» (lib/followLine): the Plan's half – the Karte's is in IncidentWorkspace.harness.surfaces
+describe('a tap on a Leitung of the plan', () => {
+  const hose: BoardAnno = { ...line, lineNo: 1 }
+  const editor = () => screen.queryAllByText(appConfig.copy.drawingEditor.lineNo)
+
+  it('lights it and names it; «Bearbeiten» opens its editor', () => {
+    const { container, onChange } = renderPlan([hose])
+    tapOn(hitShape(container))
+    expect(container.querySelector('.wb-follow')).not.toBeNull()
+    expect(screen.getByText('Leitung 1')).toBeTruthy()
+    expect(editor()).toHaveLength(0)
+    fireEvent.keyDown(window, { key: 'Delete' }) // followed is not selected
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.edit }))
+    expect(editor().length).toBeGreaterThan(0)
+    expect(container.querySelector('.wb-follow')).toBeNull()
+  })
+
+  it('a Leitung that went takes its light with it: back again, it is plain', () => {
+    const { container, remoteWrite } = renderPlan([hose])
+    tapOn(hitShape(container))
+    remoteWrite([])
+    remoteWrite([hose])
+    expect(hitShape(container)).not.toBeNull()
+    expect(container.querySelector('.wb-follow')).toBeNull()
+  })
+
+  it('a bare stroke opens its editor at once', () => {
+    const { container } = renderPlan([line])
+    tapOn(hitShape(container))
+    expect(container.querySelector('.wb-follow')).toBeNull()
+    expect(editor().length).toBeGreaterThan(0)
+  })
+})
 
 /* ── the chip's ONE trash (18.09.2026) ──────────────────────────────────────────────────────
  * A marker carrying a Spur asks which of the two goes; the rows that destroy the record confirm
@@ -2985,7 +3022,7 @@ describe('the Abschluss «Keiner» on a Teilstück (changePlanEnding)', () => {
     const emit = vi.fn()
     ui.answer = true
     const { container } = renderPlan([teil, loop], { emit })
-    mouseDown(hitShape(container))
+    openHose(container)
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.endingNoneWhat })[0]) })
     const edits = emit.mock.calls.filter(([op, p]) => op === 'board.edit' && p?.id === 'h1')
     expect(edits).toHaveLength(1)
@@ -3004,7 +3041,7 @@ describe('Plan line ends in replay', () => {
     const coupled: BoardAnno = { ...line, endAttachment: onChip }
     const emit = vi.fn()
     const { container } = renderPlan([coupled], { emit })
-    mouseDown(hitShape(container))
+    openHose(container)
     fireEvent.click(screen.getAllByRole('button', { name: new RegExp(appConfig.copy.drawingEditor.reverse) })[0])
     const { board } = await replayEmits({ board: { tafel: [coupled] } }, emit.mock.calls)
     expect(board.tafel[0].startAttachment?.target).toEqual(onChip.target)
@@ -3017,7 +3054,7 @@ describe('Plan line ends in replay', () => {
     const coupled: BoardAnno = { ...line, endAttachment: onChip }
     const emit = vi.fn()
     const { container } = renderPlan([chip, coupled], { emit })
-    mouseDown(hitShape(container))
+    openHose(container)
     fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.detachConnection })[0])
     const wire = JSON.parse(JSON.stringify(emit.mock.calls)) as typeof emit.mock.calls
     const { board } = await replayEmits({ board: { tafel: [chip, coupled] } }, wire)
@@ -3166,6 +3203,25 @@ describe('a drag on the plan writes the sheet once', () => {
   }
   const release = (el: Element, x: number, y: number) => fireEvent.pointerUp(el, { clientX: x + MOVES + 1, clientY: y, pointerId: 1 })
 
+  it('a mouse drags a Leitung that is not selected, by the whole way from the press', () => {
+    const { container, onChange } = renderPlan([{ ...line, lineNo: 1 }])
+    const hit = hitShape(container)
+    drag(hit, 200, 200)
+    release(hit, 200, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
+    expect(container.querySelector('.wb-follow')).toBeNull()
+  })
+
+  it('a flicked label of a Leitung that is not selected moves, though the mouse left it with the first move', () => {
+    const { container, onChange } = renderPlan([{ ...line, lineNo: 1, label: 'Nordseite' }])
+    const label = screen.getByText('Nordseite')
+    mouseDown(label, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerMove(container.querySelector('.wb-canvas')!, { clientX: 300, clientY: 200, pointerId: 1 })
+    release(label, 300, 200)
+    expect(lastWrite(onChange, 'l1')?.labelDx).toBeCloseTo(100 / 400)
+  })
+
   it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
     const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
     const emit = vi.fn()
@@ -3255,17 +3311,17 @@ describe('a drag on the plan writes the sheet once', () => {
   // review of #904 (29.11.2026): the drag held a whole copy of each member, so the release put the
   // old name back over the one another device had given it meanwhile
   it('the selection bar ✥: a field another device changed during the drag survives the release', () => {
-    const named: BoardAnno = { ...line, label: 'Leitung 1' }
-    const { container, onChange, remoteWrite } = renderPlan([named])
+    const blue: BoardAnno = { ...line, color: '#1f6feb' }
+    const { container, onChange, remoteWrite } = renderPlan([blue])
     const grip = barMoveOf(container)
     onChange.mockClear()
     drag(grip, 100, 100)
-    remoteWrite([{ ...named, label: 'Leitung 2' }])
+    remoteWrite([{ ...blue, color: '#e8392b' }])
     for (let k = 1; k <= 5; k++) fireEvent.pointerMove(grip, { clientX: 100 + MOVES + k, clientY: 100, pointerId: 1 })
     release(grip, 100 + 5, 100)
     expect(onChange).toHaveBeenCalledTimes(1)
     const written = lastWrite(onChange, 'l1')
-    expect(written?.label).toBe('Leitung 2')
+    expect(written?.color).toBe('#e8392b')
     expect(written?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 6) / 400)
   })
 

@@ -47,6 +47,8 @@ import { useWbSelectionBar } from './useWbSelectionBar'
 import { usePlanRemoval } from './usePlanRemoval'
 import { CIRCLE_MAX_N, useWbRotor } from './useWbRotor'
 import { SelectionBar } from './SelectionBar'
+import { FollowCard } from './FollowCard'
+import { followFacts, isHose } from '../lib/followLine'
 import { PlanAnno, type PlanAnnoBoard } from './PlanAnno'
 import { TacticalSymbol } from '../lib/symbolRender'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
@@ -182,6 +184,9 @@ const FOLDED_GAP = 8
 const NO_TRUPPS: Trupp[] = []
 /** `tafelPhotos.sheet` when there is none – one identity, for the pages' memo */
 const NO_ANNOS: readonly BoardAnno[] = []
+/** the followed Leitung has no group (usePruneSelection) */
+const NO_IDS: string[] = []
+const NOOP = () => {}
 
 
 interface Props {
@@ -677,7 +682,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const tool: BoardTool = selectOnly ? 'pan' : armedTool
   // a plan tool takes the taps: the toasts give way to the top lane meanwhile (lib/toastLane)
   usePlacementLane(tool !== 'pan' && !readOnlyProp)
-  const [selId, setSelIdRaw] = useState<string | null>(null)
+  const [selId, setSelected] = useState<string | null>(null)
+  // the Leitung a tap lit (lib/followLine) – no selection, and every write of the selection ends it
+  // (the Karte's rule: useTacticalSelection)
+  const [followedLineId, setFollowedLineId] = useState<string | null>(null)
+  const setSelIdRaw = (id: string | null) => { setFollowedLineId(null); setSelected(id) }
   // the live vehicle whose read-only sheet is open (ENT.6) – one sheet at a time: selecting
   // anything closes it, and so does the stationary tap on empty paper (useBoardGestures, below)
   const [liveOpen, setLiveOpen] = useState<string | null>(null)
@@ -691,6 +700,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       return
     }
     if (id) setLiveOpen(null); setSelIdRaw(id)
+  }
+  /** the tap of a Leitung that is not selected lights it – a Ziel being picked still answers */
+  const followFor = (id: string) => {
+    const a = id === selId ? undefined : annosAll.find((x) => x.id === id)
+    if (!a || !isHose(a) || zielPicking()) return undefined
+    return () => { setSelId(null); setSelIds([]); setLiveOpen(null); setFollowedLineId(id) }
   }
   // marquee (Mehrfach/lasso) group selection — parity with the Lage map. A separate
   // set from the single selId (which still drives the symbol editor / team actions).
@@ -706,6 +721,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // palette, Messen's dock alike. Until then the Plan only hid the panel, brought it back after
   // ✕, and the Delete key still reached for the hidden object (usePlanRemoval).
   usePruneSelection({ objects: annos, one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
+  usePruneSelection({ objects: annos, one: followedLineId, setOne: setFollowedLineId, many: NO_IDS, setMany: NOOP }) // …and the lit Leitung
   // «Nothing selected» – a live vehicle's open sheet is a selection too. Arming a tool and the
   // «Leitung zeigen» flash (the focus effect below) both end here.
   const endSelection = () => {
@@ -1491,7 +1507,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         draft: !!(rotStart || pending || pendingShape || draft || circleDraft),
         toolArmed: tool !== 'pan',
         panelOpen: !!notePanelId,
-        selected: !!selId || selIds.length > 0,
+        selected: !!selId || !!followedLineId || selIds.length > 0,
       })
       if (step !== 'none') markEscapeUsed(e)
       switch (step) {
@@ -1517,7 +1533,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // and Escape skipped a half-laid Rotation (review sweep 23.09.2026). `clearRotMagnet` is
     // left out on purpose: it is declared further down (useWbRotor), and every render's copy
     // touches the same refs and setter, so an older one does the same.
-  }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool, armTool])
+  }, [rotStart, draft, circleDraft, qualityFor, selId, followedLineId, selIds, notePanelId, pending, pendingShape, tool, setTool, armTool])
 
   // The release of an open drawing for the two leaves nobody can answer for: the document goes, or
   // the Georeferenz takes the sheet. (A change of the tool asks: usePlanDraft.) A ref, re-pointed by
@@ -1600,7 +1616,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the storey tile a move would drop its selection onto – lit while the drag is over it
   const [dropFloor, setDropFloor] = useState<number | null>(null)
   const { drawDrag, drawDown, drawMove, drawUp, circleDrag, circleDown, circleMove, circleUp, labelDown, labelMove, labelUp, labelEnd } = useWbBodyDrag({
-    tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, boardUnit, toNorm, sW, sH, geo, stack, floorsTTB, setDropFloor, pushPast, patch, show: showDragOf, land: landDrag, emit, activeId, snapMove: snapMoveOf,
+    tool, readOnly, annos, selId, setAnnoTap, setSelId, followFor, setSelIds, boardRef, boardUnit, toNorm, sW, sH, geo, stack, floorsTTB, setDropFloor, pushPast, patch, show: showDragOf, land: landDrag, emit, activeId, snapMove: snapMoveOf,
     // lazy: the board's pan lives in useBoardGestures, further down
     panFrom: (e) => panFrom(e), stopPan: () => stopPan(),
   })
@@ -2081,6 +2097,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       onLineDetached?.(selDraw.id, a)
     } finally { endStep() }
   }
+  const followed = tool === 'pan' && followedLineId ? annos.find((a) => a.id === followedLineId) : undefined
   // a selected generic shape — colour via the same ShapeEditor sheet as the Lage map
   const selShape = annos.find((a) => a.id === selId && a.kind === 'shape')
 
@@ -2971,7 +2988,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
             {/* committed drawings */}
             <WbInkLayer annos={drawnAnnos} draft={draft} draftFloor={draftFloorRef.current} draftClosed={tool === 'area'} draftOpen={noding} color={INK_DEFAULTS.color} width={INK_DEFAULTS.width} dashed={INK_DEFAULTS.dashed} hiddenTrails={hiddenTrails} outTrails={outTrails} mapX={mapX} mapY={mapY} apart={apart}
-              selId={selId} flashId={flashId} networkIds={[...relationship.lineIds]} onPickDraw={tool === 'pan' ? drawDown : undefined}
+              selId={selId} followId={tool === 'pan' ? followedLineId : null} flashId={flashId} networkIds={[...relationship.lineIds]} onPickDraw={tool === 'pan' ? drawDown : undefined}
               truppTones={truppTones} sW={sW} sH={sH} boardW={boardW} boardH={boardH} sections={sections ?? undefined} />
             {/* «Ring lädt, dann schnappt es» — the identical pair the Lage map draws: a blue chip
                 BESIDE the target whose ring is the remaining dwell (only a full one attaches), and
@@ -3376,6 +3393,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             <PlanCompass variant="float" deg={northDeg ?? shownAngle} northUnknown={northDeg == null} onFit={fitView} />
           )}
 
+          {followed && !barActive && (
+            <FollowCard {...followFacts(followed, trupps, stack ? followed.pts?.[followed.pts.length - 1]?.[2] ?? followed.floor ?? 0 : undefined)}
+              color={followed.color || COLORS[0]} readOnly={readOnly} onEdit={() => setSelId(followed.id)} />
+          )}
           {/* ONE bar for every selection this sheet has — the same component, in the same corner
               of the viewport, as on the Karte (components/SelectionBar). It lives OUTSIDE the
               board's pan/zoom transform on purpose: the control that moves the paper's contents

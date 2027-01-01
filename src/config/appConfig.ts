@@ -617,6 +617,9 @@ const base = {
      *  can't read CSS custom properties, so these mirror the --amber / --red tokens as literals
      *  (same values app.css defines); the DOM-side tag uses the tokens themselves. */
     atemschutzTone: { warn: '#e2920a', crit: '#e8392b' },
+    /** the followed Leitung (lib/followLine): its dark outer edge, the pulse that runs along it once
+     *  and for how long, and the gap between two direction arrows in screen px */
+    follow: { edge: '#1b2330', pulse: '#9cc4ff', pulseMs: 700, arrowGapPx: 64 },
     /** distinct, well-separated accent colours assigned to teams (cycled by creation
      *  order). Kept apart from the draw `colors` so adding team hues never changes the
      *  ink palette. ⚠️ No state hue (M4, owner's pick A, 13.11.2026): no red, green or amber –

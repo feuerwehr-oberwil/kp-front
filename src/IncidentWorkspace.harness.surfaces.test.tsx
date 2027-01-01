@@ -224,6 +224,61 @@ it('fills Ziel with the hydrant tapped inside a drawn area', async () => {
   }
 })
 
+it('a tap on a Leitung lights it without selecting it; «Bearbeiten» selects it, Esc lets go', async () => {
+  const hose = { id: 'hose', kind: 'line', lineNo: 1, coords: [[7.5, 47.5], [7.6, 47.6]] }
+  await mount({ workspace: { entities: [], drawings: [hose] } as unknown as WsProps['workspace'] })
+  const map = () => lastMap() as unknown as { followedLineId: string | null; selectedDrawingId: string | null; onSelectDrawing: (id: string) => void; onEditDrawing: (id: string) => void }
+  const state = () => [map().followedLineId, map().selectedDrawingId]
+  act(() => map().onSelectDrawing('hose'))
+  expect(state()).toEqual(['hose', null])
+  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+  expect(state()).toEqual([null, null])
+  act(() => map().onSelectDrawing('hose'))
+  act(() => { fireEvent.keyDown(window, { key: 'x' }) }) // Koordinaten is a tool: it ends the follow
+  expect(state()).toEqual([null, null])
+  act(() => map().onSelectDrawing('hose')) // …and none starts beside it: the tap selects, as without the follow
+  expect(state()).toEqual([null, 'hose'])
+  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+  expect(state()).toEqual([null, null])
+  act(() => map().onSelectDrawing('hose'))
+  act(() => map().onEditDrawing('hose'))
+  expect(state()).toEqual([null, 'hose'])
+})
+
+it('«Bearbeiten» on a lit Leitung closes an open Ebenen, which would cover the editor', async () => {
+  const hose = { id: 'hose', kind: 'line', lineNo: 1, coords: [[7.5, 47.5], [7.6, 47.6]] }
+  await mount({ workspace: { entities: [], drawings: [hose] } as unknown as WsProps['workspace'] })
+  const map = () => lastMap() as unknown as { followedLineId: string | null; onSelectDrawing: (id: string) => void; onEditDrawing: (id: string) => void }
+  const layers = () => screen.queryByRole('button', { name: 'Alle ein' })
+  act(() => map().onSelectDrawing('hose'))
+  fireEvent.click(screen.getAllByRole('button', { name: /^Ebenen/ })[0])
+  await settle()
+  expect([map().followedLineId, !!layers()]).toEqual(['hose', true])
+  act(() => map().onEditDrawing('hose'))
+  await settle()
+  expect(layers()).toBeNull()
+})
+
+it('a lit Leitung another device removed comes back plain', async () => {
+  const m = meta()
+  const sync = new WorkspaceSync(m.id)
+  const hose = { id: 'hose', kind: 'line', lineNo: 1, coords: [[7.5, 47.5], [7.6, 47.6]] }
+  type Blob = Parameters<NonNullable<typeof sync.onApplyMerged>>[0]
+  render(workspaceTree(m, { sync, workspace: { entities: [], drawings: [hose] } as unknown as Saved }).tree)
+  await settle(60)
+  const map = () => lastMap() as unknown as { followedLineId: string | null; drawings: unknown[]; onSelectDrawing: (id: string) => void }
+  act(() => map().onSelectDrawing('hose'))
+  expect(map().followedLineId).toBe('hose')
+  act(() => sync.onApplyMerged?.({ entities: [], drawings: [] } as unknown as Blob, 1))
+  await settle(60)
+  expect(map().drawings).toHaveLength(0)
+  act(() => sync.onApplyMerged?.({ entities: [], drawings: [hose] } as unknown as Blob, 2))
+  await settle(60)
+  expect(map().drawings).toHaveLength(1)
+  expect(map().followedLineId).toBeNull()
+})
+
 it('a row of «Personen» switches the layer of its symbol back on', async () => {
   const m = meta()
   const rescue = { id: 'r1', kind: 'symbol', symbol: appConfig.symbols.rescueName, layer: appConfig.defaults.operationalLayerId, coord: [7.6, 47.5], label: 'Kind 2. OG' }

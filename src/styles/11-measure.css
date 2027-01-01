@@ -378,6 +378,17 @@
 .sel-bar > button { position: relative; order: 0; margin: 0; flex: none;
   display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: none; border-radius: var(--r-sm); }
 .sel-bar > button .i { width: 22px; height: 22px; }
+/* the followed Leitung's card (components/FollowCard) in the same bar: its ink, its name over its
+   facts, and «Bearbeiten» as a worded button. A long name ends in «…» before the button does. */
+.follow-card { gap: var(--sp-3); padding-left: var(--sp-3); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
+.follow-card-ink { flex: none; align-self: stretch; width: 6px; margin: var(--sp-2) 0; border-radius: 3px; }
+.follow-card-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; color: var(--ink); font: var(--fw-medium) var(--fs-2)/1.2 var(--body); }
+.follow-card-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.follow-card-text > span { color: var(--ink-dim); }
+.follow-card > .follow-card-edit { display: flex; align-items: center; gap: var(--sp-2); width: auto; padding: 0 var(--sp-3);
+  background: var(--dock-control-bg); color: var(--ink); font: var(--fw-bold) var(--fs-2)/1.2 var(--body); cursor: pointer; }
+.follow-card > .follow-card-edit:active { background-image: linear-gradient(var(--press), var(--press)); }
+@media (hover: hover) { .follow-card > .follow-card-edit:hover { background: var(--dock-control-hover); } }
 .sel-bar.worded > button { grid-template-rows: 24px auto; align-content: center; gap: 2px;
   width: auto; min-width: 76px; height: var(--vrail-tile); padding: 0 8px; }
 .sel-bar.worded .wb-dock-word { max-width: none; overflow: visible; }

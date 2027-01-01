@@ -20,6 +20,8 @@
  *     is there. The tile patches its atlas; nothing is re-laid, nothing flashes a warning.
  */
 
+import { appConfig } from '../config/appConfig'
+
 /** The slice of a MapLibre map this module uses — typed structurally so the tests need no GL. */
 export interface MapImageHost {
   hasImage(id: string): boolean
@@ -30,7 +32,9 @@ export interface MapImageHost {
 
 export interface ImageDataLike { width: number; height: number; data: Uint8Array | Uint8ClampedArray }
 
-export const ARROW_IDS = ['draw-arrow', 'draw-arrow-stop'] as const
+/** the direction arrow on the followed Leitung (components/FollowLineLayer) */
+export const FOLLOW_ARROW_ID = 'follow-arrow'
+export const ARROW_IDS = ['draw-arrow', 'draw-arrow-stop', FOLLOW_ARROW_ID] as const
 
 /** The point icons are rasterised at this size, pixelRatio 2 (MapLayers' layout scales them). */
 export const POINT_ICON_PX = 64
@@ -146,13 +150,29 @@ export function arrowImage(stop: boolean): ImageDataLike | null {
   return { width: S, height: S, data: d.data }
 }
 
+/** The direction arrow on the followed Leitung: the same head in its own two colours (white with a
+ *  dark rim), so it reads on any ink – hence no SDF. */
+function followArrowImage(): ImageDataLike | null {
+  const S = ARROW_BOX
+  const cv = document.createElement('canvas'); cv.width = S; cv.height = S
+  const ctx = cv.getContext('2d'); if (!ctx) return null
+  ctx.beginPath()
+  arrowHeadPoints(false).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+  ctx.closePath()
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = appConfig.drawing.follow.edge; ctx.lineWidth = 5; ctx.lineJoin = 'round'
+  ctx.fill(); ctx.stroke()
+  const d = ctx.getImageData(0, 0, S, S)
+  return { width: S, height: S, data: d.data }
+}
+
 /** Register whichever arrowhead is missing. Synchronous — safe inside the missing-image resolver. */
 export function ensureArrowImages(map: MapImageHost): boolean {
   let added = false
   for (const id of ARROW_IDS) {
     if (map.hasImage(id)) continue
-    const data = arrowImage(id === 'draw-arrow-stop')
-    if (data) { map.addImage(id, data, { sdf: true, pixelRatio: 2 }); added = true }
+    const own = id === FOLLOW_ARROW_ID
+    const data = own ? followArrowImage() : arrowImage(id === 'draw-arrow-stop')
+    if (data) { map.addImage(id, data, { sdf: !own, pixelRatio: own ? 3 : 2 }); added = true }
   }
   return added
 }

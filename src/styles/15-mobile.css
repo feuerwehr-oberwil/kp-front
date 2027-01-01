@@ -280,6 +280,8 @@
   /* …the row of tiles itself (11-measure · .sel-bar), the dock row's measures */
   .sel-bar { height: var(--rail-h); padding: 4px 8px; gap: 4px; }
   .sel-bar.worded > button { min-width: 50px; height: 46px; }
+  /* the followed Leitung's card is as wide as the tool bar whose place it takes */
+  .phone-tools .follow-card { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: none; transform: none; }
   /* ONE phone tile (button round 17.11.2026, integration): the worded dock row (its armed name tile
      too) and the ✥ ⟳ bar wear the tool bar's measured inside – the 22px glyph band flush on its 11/700
      word (the tool bar's `.labelled .vrail-glyph`, the floating tiles' `.fab-entry` / `.wb-tile` /
