@@ -442,7 +442,7 @@ The rules that are easy to break:
 - **The finger's hold lights, then sets a point** (`useKartePointer · useMapPress`). A touch has no
   hover, so the building or object under the finger lights up in the mouse's own outline
   (`KarteApp · outlined`) the moment it lands, and a short press opens it on the release. Past
-  `lib/useLongPress · LONG_PRESS_MS` (500 ms) the hold sets a point where the finger is, on free map and
+  `lib/useLongPress · LONG_PRESS_MS` (350 ms) the hold sets a point where the finger is, on free map and
   on a building, its dot or its tag alike, with the short buzz and Android's context menu suppressed. No
   button sets a point, so a roof or an entrance has only this way; the point's card keeps the row that
   opens the building. The release that follows is not a tap. Any movement past the drag tolerance is a
