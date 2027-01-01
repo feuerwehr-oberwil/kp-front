@@ -926,9 +926,11 @@ def _start_scheduler_jobs() -> None:
         coalesce=True,
         # late rather than skipped — see the vehicle sweep below
         misfire_grace_time=divera_tick_seconds() // 2,
+        # at once: an alarm whose webhook call met a restarting server waits only for this
+        next_run_time=datetime.now(UTC),
     )
     jobs.append(
-        f"divera poll ({DIVERA_IDLE_POLL_SECONDS}s idle / {settings.divera_poll_interval_seconds}s "
+        f"divera poll (at the start, then {DIVERA_IDLE_POLL_SECONDS}s idle / {settings.divera_poll_interval_seconds}s "
         "while an Einsatz runs, idle without a key)"
     )
     _scheduler.add_job(

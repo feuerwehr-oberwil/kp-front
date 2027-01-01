@@ -39,6 +39,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Changed
 
+- **An update stops KP Front for a shorter time.** The old version no longer waits for requests that are held open,
+  and the new one does less before it answers. It asks Divera for missed alarms at once, not after 30 seconds. What a
+  device was sending is sent again.
 - **A tapped alarm of a Trupp or a reminder opens its own Einsatz.** Before, it opened the Trupps or the Verlauf of
   whatever Einsatz was on screen, or nothing.
 - **On a phone, Back closes the search, Gefahrgut, Messen, Ebenen and «Punkt setzen»** on «Karte & Objekte» before it

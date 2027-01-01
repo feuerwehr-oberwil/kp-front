@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Apply migrations (with a pre-migration safety dump), then start the API (which also
-# serves the SPA in prod). Backup retention keeps paths NUL-delimited: storage directories
+# serves the SPA in prod). A database that is already at this image's head gets no upgrade
+# command. Backup retention keeps paths NUL-delimited: storage directories
 # may contain whitespace or quotes.
 set -euo pipefail
 
@@ -105,8 +106,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
         fi
       fi
     fi
+    uv run alembic upgrade head
   fi
+else
+  uv run alembic upgrade head
 fi
 
-uv run alembic upgrade head
-exec uv run uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+# On SIGTERM the server waits this many seconds for open requests, then cuts them. Without a limit
+# it waits for the held ones (print agent, live follow: 20-25 s), and a host with one volume starts
+# the new version only after the old one is gone. Without an answer yet, a cut one gets 502 (app/cut_requests).
+exec uv run uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --timeout-graceful-shutdown 3
