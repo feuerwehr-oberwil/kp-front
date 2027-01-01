@@ -258,6 +258,32 @@ describe('ReplayBar', () => {
       expect(onState).toHaveBeenLastCalledWith(null, endMs)
     })
 
+    it('goes on in a silence at the very end, and does not start over', async () => {
+      vi.useFakeTimers()
+      loadReplay.mockResolvedValue({ ...bundle, startMs, endMs })
+      const p = setup({ journal: journal.filter((r) => Date.parse(r.at) < startMs + 20 * MIN), startedAt: new Date(startMs).toISOString() })
+      await act(async () => {})
+      await act(async () => film())
+      await act(async () => vi.advanceTimersByTime(38_500)) // in the break that ends the record
+      expect(vi.mocked(p.onState)).toHaveBeenLastCalledWith(null, endMs)
+      expect(screen.getByText(/^übersprungen/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.pause }))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
+      await act(async () => vi.advanceTimersByTime(250))
+      expect(Number(screen.getByRole('slider').getAttribute('aria-valuenow'))).toBeGreaterThan(95)
+    })
+
+    it('draws the pictures of a slow link too, each one later than the last', async () => {
+      vi.useFakeTimers()
+      stateAt.mockImplementation(() => new Promise((ok) => { setTimeout(() => ok(null), 900) }))
+      const onState = await open(false)
+      await act(async () => film())
+      for (let i = 0; i < 20; i++) await act(async () => vi.advanceTimersByTimeAsync(250))
+      const drawn = onState.mock.calls.map(([, at]) => at)
+      expect(drawn.length).toBeGreaterThan(10)
+      expect(drawn).toEqual([...drawn].sort((a, b) => a - b))
+    })
+
     it('shows the last picture at once on a device with reduced movement', async () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       const onState = await open(false)

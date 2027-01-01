@@ -223,27 +223,37 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
 
   // Reconstruct + push state whenever the playhead (or bundle) changes. Folds locally —
   // no per-frame server call: an anchor snapshot serves its whole interval (lib/replay ·
-  // loadSnapshotAt), and a superseded frame's answer is dropped (`alive`).
+  // loadSnapshotAt). A late answer is drawn unless a later frame's picture stands already: the film
+  // passes a snapshot per frame, and on a slow link dropping each superseded one drew none of them.
+  const frames = useRef({ asked: 0, drawn: 0 })
   useEffect(() => {
     if (!bundle) return
     let alive = true
-    void stateAt(bundle, tMs).then((ws) => { if (alive) { setStateFailed(false); onState(ws, tMs) } }, () => { if (alive) setStateFailed(true) })
+    const order = frames.current
+    const frame = ++order.asked
+    void stateAt(bundle, tMs).then((ws) => {
+      if (frame < order.drawn) return
+      order.drawn = frame
+      setStateFailed(false); onState(ws, tMs)
+    }, () => { if (alive) setStateFailed(true) })
       .finally(() => { if (alive) setRetryFrom((r) => r?.bundle === bundle ? r : null) }) // a retry ends with the picture of ITS bundle
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
 
-  const frac = !bundle ? 1
-    : speed === FILM && timeAtFraction(pieces, filmFrac) === tMs ? filmFrac
-      : fractionAtTime(pieces, tMs)
+  const filmHere = speed === FILM && !!bundle
+    && tMs === (filmFrac >= 1 ? bundle.endMs : timeAtFraction(pieces, filmFrac))
+  const frac = !bundle ? 1 : filmHere ? filmFrac : fractionAtTime(pieces, tMs)
+  /** the break whose slice the film is in: what it skipped stands for as long */
+  const filmBreak = filmHere && playing
+    ? pieces.find((p) => p.kind === 'gap' && frac > p.leftFrac && frac < p.leftFrac + p.widthFrac) : undefined
+  const skipped = filmBreak ? fmtSpanShort(filmBreak.toMs - filmBreak.fromMs) : skipNotice
 
   useFilmClock(playing && speed === FILM && bundle ? filmRun : null, FILM_MS, frac, (f) => {
     if (!bundle) return
     setFilmFrac(f)
     if (f >= 1) { setTMs(bundle.endMs); setPlaying(false); return }
     setTMs(timeAtFraction(pieces, f) ?? bundle.endMs)
-    const gap = pieces.find((p) => p.kind === 'gap' && f > p.leftFrac && f < p.leftFrac + p.widthFrac)
-    if (gap) setSkipNotice(fmtSpanShort(gap.toMs - gap.fromMs))
   })
 
   // Playback clock: advance the playhead in wall-clock-scaled steps, but jump the stretches
@@ -302,7 +312,9 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // button that only stops again at once is a button that does nothing
   const togglePlay = () => {
     if (speed === FILM && prefersReducedMotion()) { playFilm(); return }
-    if (!playing && bundle && tMs >= bundle.endMs) setTMs(bundle.startMs)
+    // a film paused in a break at the very end stands on the last instant too, and goes on
+    const filmGoesOn = filmHere && filmFrac < 1
+    if (!playing && bundle && tMs >= bundle.endMs && !filmGoesOn) setTMs(bundle.startMs)
     setPlaying(!playing)
   }
 
@@ -499,8 +511,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
                 gap always sits. Here it is fixed, centred, and cannot collide with anything. */}
             <div className={s['replay-range']}>
               <span>{fmtClock(bundle.startMs)}</span>
-              {skipNotice ? (
-                <span className={s['replay-skipnote']}>{fillTemplate(rp.skipped, { span: skipNotice })}</span>
+              {skipped ? (
+                <span className={s['replay-skipnote']}>{fillTemplate(rp.skipped, { span: skipped })}</span>
               ) : Number.isFinite(alarmMs) && alarmMs > 0 && tMs >= alarmMs ? (
                 // «how far in», the number that gets said out loud in a debrief — the absolute
                 // times on either side answer «when».
