@@ -350,7 +350,7 @@ export const whiteboardCopy = {
     // the Gebäude's two faces, and the house (components/BuildingHouse)
     house: {
       faces: 'Ansicht des Gebäudes', sheets: 'Blätter', house: '3D', label: 'Gebäude in 3D', storeys: 'Geschosse',
-      hint: 'Geschoss antippen: öffnet es · Ziehen: Haus drehen',
+      hint: 'Geschoss antippen: öffnet es · Ziehen: drehen · Zwei Finger: zoomen',
       missing: 'Plan fehlt: {storeys}',
     },
     floorHidden: 'ausgeblendet',

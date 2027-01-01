@@ -3,14 +3,21 @@
 
 import type { BoardAnno } from '../types'
 import type { Pt } from './footprint'
+import { TEAM_DOT_PX } from './mapView'
 import { project, type Camera, type House, type HouseDrawing, type HouseInk, type HouseRiser, type HouseStorey } from './house'
 import type { HousePicture } from './housePicture'
+import { sideRows } from './houseSide'
 import { DPR } from './pdfRaster'
 import { directionalGlyph, directionalGlyph2 } from './planProjection'
 import { rectPoly } from './storeyClip'
 
 /** a storey's thickness, px */
 const SLAB = 7
+/** the mark of a spot on its storey, px, and the edge of it and of its line */
+const FOOT = 6, LEADER_EDGE = 'black'
+/** how wide the side list is with names and without, how wide its symbols, and how far apart two names stand */
+export const SIDE_NAMES = 168, SIDE_GLYPHS = 48
+const SIDE_GLYPH = 34, NAME_ROW = 24
 /** the glass walls have a post where the outline turns by more than 25° (its cosine) */
 const POST = 0.9
 const WHOLE: Pt[] = rectPoly(0, 0, 1, 1)
@@ -28,6 +35,11 @@ export const outlineOf = (d: HouseDrawing): Pt[] => {
   return (outlines.get(outlineKey(d)) ?? WHOLE).map(([u, v]) => [o[0] + u * (x[0] - o[0]) + v * (y[0] - o[0]), o[1] + u * (x[1] - o[1]) + v * (y[1] - o[1])])
 }
 
+/** the line from a row beside the house to the spot its mark stands on */
+export interface Leader { spot: Pt; bend: Pt; end: Pt; color: string; open: boolean }
+/** the line from a storey to its name */
+export type NameLine = [Pt, Pt]
+
 interface Scene extends Look {
   house: House
   pictures: ReadonlyMap<string, HousePicture>
@@ -35,6 +47,12 @@ interface Scene extends Look {
   risers: readonly HouseRiser[]
   open: number
   night: boolean
+  /** someone is near: the storeys over the open one give way all but for their edge */
+  near: boolean
+  /** the open storey's sharp pictures, in place of its small ones */
+  sharp: ReadonlyMap<string, HousePicture>
+  leaders: readonly Leader[]
+  names: readonly NameLine[]
 }
 
 const trace = (ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolean) => {
@@ -43,13 +61,14 @@ const trace = (ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolea
 }
 
 /** The whole house on the canvas, the lowest storey first. */
-export function paintHouse(el: HTMLCanvasElement, { w, h }: { w: number; h: number }, { house, pictures, ink, risers, open, night, cam, ghost }: Scene) {
+export function paintHouse(el: HTMLCanvasElement, { w, h }: { w: number; h: number }, { house, pictures, ink, risers, open, night, near, sharp, leaders, names, cam, ghost }: Scene) {
   const ctx = el.getContext('2d'), ratio = DPR()
   if (!ctx) return
   const W = Math.round(w * ratio), H = Math.round(h * ratio)
   if (el.width !== W || el.height !== H) { el.width = W; el.height = H }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   ctx.clearRect(0, 0, w, h)
+  ctx.imageSmoothingQuality = 'high'
   const theme = getComputedStyle(el), token = (name: string) => theme.getPropertyValue(name).trim()
   const edge = token('--ink-dim'), strong = token('--ink'), paper = token('--house-paper'), shade = token('--house-shade')
   ctx.lineJoin = 'round'
@@ -82,7 +101,7 @@ export function paintHouse(el: HTMLCanvasElement, { w, h }: { w: number; h: numb
   house.storeys.forEach((st, i) => {
     const z = cam.z[i], give = ghost[i], isOpen = st.floor === open
     for (const d of st.drawings) {
-      const picture = pictures.get(d.key)
+      const picture = sharp.get(d.key) ?? pictures.get(d.key)
       const ring = outlineOf(d).map(on(z))
       // the sides that face the viewer; on a screen y grows downwards
       const middle = ring.reduce((sum, p) => [sum[0] + p[0] / ring.length, sum[1] + p[1] / ring.length], [0, 0])
@@ -102,13 +121,13 @@ export function paintHouse(el: HTMLCanvasElement, { w, h }: { w: number; h: numb
       ctx.beginPath()
       trace(ctx, ring, true)
       // white paper over a dark ground would outshine the open storey under it
-      ctx.globalAlpha = 1 - (night ? 0.9 : 0.5) * give
+      ctx.globalAlpha = 1 - (night || near ? 0.9 : 0.5) * give
       ctx.fillStyle = paper; ctx.fill()
       if (picture) {
         ctx.save()
         ctx.clip()
         const [o, x, y] = d.corners.map(on(z)), pw = picture.canvas.width, ph = picture.canvas.height
-        ctx.globalAlpha = 1 - 0.86 * give
+        ctx.globalAlpha = 1 - (near ? 0.95 : 0.86) * give
         ctx.transform((x[0] - o[0]) / pw, (x[1] - o[1]) / pw, (y[0] - o[0]) / ph, (y[1] - o[1]) / ph, o[0], o[1])
         ctx.drawImage(picture.canvas, 0, 0)
         ctx.restore()
@@ -157,7 +176,26 @@ export function paintHouse(el: HTMLCanvasElement, { w, h }: { w: number; h: numb
     ctx.strokeStyle = r.color
     ctx.stroke()
   }
+  ctx.setLineDash([2, 3])
+  ctx.lineCap = 'butt'
+  ctx.lineWidth = 1
+  ctx.strokeStyle = edge
+  for (const line of names) { ctx.beginPath(); trace(ctx, line, false); ctx.stroke() }
   ctx.setLineDash([])
+  ctx.lineCap = 'round'
+  for (const { spot: [x, y], bend, end, color, open: here } of leaders) {
+    const own = color.startsWith('var(') ? token(color.slice(4, -1)) : color
+    ctx.globalAlpha = here ? 1 : 0.7
+    // dark under the colour: a yellow line on white paper is none
+    for (const [width, stroke] of [[4, LEADER_EDGE], [2, own]] as const) {
+      ctx.beginPath(); trace(ctx, [[x, y], bend, end], false)
+      ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke()
+    }
+    ctx.beginPath(); ctx.ellipse(x, y, FOOT, FOOT * Math.max(0.45, cam.tilt), 0, 0, 7)
+    ctx.fillStyle = own; ctx.fill()
+    ctx.lineWidth = 1.5; ctx.strokeStyle = LEADER_EDGE; ctx.stroke()
+  }
+  ctx.globalAlpha = 1
 }
 
 function arrowHead(ctx: CanvasRenderingContext2D, from: Pt, tip: Pt, size: number) {
@@ -169,19 +207,82 @@ function arrowHead(ctx: CanvasRenderingContext2D, from: Pt, tip: Pt, size: numbe
 }
 
 /** what stands on a storey: a mark, or a recorded position of a Trupp, which is always upright */
-export interface Placed { floor: number; at: Pt; anno?: BoardAnno }
+export interface Placed {
+  floor: number
+  at: Pt
+  anno?: BoardAnno
+  /** of the line to its spot: a colour or a token */
+  color?: string
+}
 
-/** Each mark at its spot on its storey: upright, except what points somewhere (a door, a shape): it lies in
- *  the storey's plane, so it keeps its wall when the house turns. A shape is as big as it is on the plan. */
-export function placeMarks(layer: HTMLElement | null, marks: readonly Placed[], house: House, cam: Camera, open: number, sheet: number) {
+/** the column beside the house: where its rows begin and end, and where a row's symbol stands. `names`: its
+ *  rows say a name, so they all begin at one line; else they end at the right edge */
+export interface SideLane { left: number; right: number; top: number; bottom: number; names: boolean }
+
+/** what gets a row beside the house: a symbol and a Trupp. Words, a shape, and what lies in the floor
+ *  because it points somewhere, stand on the plan */
+export const besideHouse = (a: BoardAnno) => (a.kind === 'symbol' || a.kind === 'resource') && !directionalGlyph(a) && !directionalGlyph2(a)
+
+/** Puts each mark in its place: a symbol or a Trupp in its row beside the house, where `side` has room for
+ *  it and its spot is in sight, and everything else on its spot – upright, except what points somewhere (a
+ *  door, a shape): it lies in the storey's plane, so it keeps its wall when the house turns. A shape is as
+ *  big as it is on the plan. Returns the lines from the rows to the spots. */
+export function placeMarks(layer: HTMLElement | null, marks: readonly Placed[], house: House, cam: Camera, open: number, sheet: number, side: SideLane): Leader[] {
   const index = new Map(house.storeys.map((st, i) => [st.floor, i]))
-  marks.forEach((m, i) => {
+  const placed = marks.flatMap(({ floor, at, anno, color = 'var(--ink-dim)' }, i) => {
     const el = layer?.children[i]
-    if (!(el instanceof HTMLElement)) return
-    const [x, y] = project(cam, house, m.at, cam.z[index.get(m.floor) ?? 0])
-    const size = m.anno?.kind === 'shape' ? cam.s / sheet : m.floor === open ? 1 : 0.8
-    if (!m.anno || (!directionalGlyph(m.anno) && !directionalGlyph2(m.anno))) { el.style.transform = `translate(${x}px, ${y}px) scale(${size})`; return }
+    if (!(el instanceof HTMLElement)) return []
+    const spot = project(cam, house, at, cam.z[index.get(floor) ?? 0])
+    return [{ el, spot, anno, color, open: floor === open, size: anno?.kind === 'shape' ? cam.s / sheet : floor === open ? 1 : 0.8 }]
+  })
+  const inSight = ([x, y]: Pt) => x > side.left && x < side.right && y > side.top && y < side.bottom
+  // read all sizes before the first write
+  const rows = placed.flatMap((m) => {
+    if (!m.anno || !besideHouse(m.anno) || !inSight(m.spot)) return []
+    const box = m.el.firstElementChild, trupp = m.anno.kind === 'resource'
+    const [w, h] = box instanceof HTMLElement ? [box.offsetWidth * m.size, box.offsetHeight * m.size] : [0, 0]
+    return [{ m, trupp, w, h, y: m.spot[1], open: m.open, color: m.color }]
+  })
+  const at = sideRows(rows, side.top, side.bottom)
+  const leaders: Leader[] = [], inRow = new Set<HTMLElement>()
+  rows.forEach(({ m, trupp, w, color }, i) => {
+    const y = at[i]
+    if (y == null) return
+    // a Trupp's chip begins with its dot, a symbol stands on its middle
+    const before = trupp ? TEAM_DOT_PX / 2 : w / 2
+    const x = Math.min(side.right - w + before, side.names ? side.right - SIDE_NAMES + SIDE_GLYPH / 2 : Infinity)
+    const end: Pt = [x - before - 3, y]
+    m.el.style.transform = `translate(${x}px, ${y}px) scale(${m.size})`
+    inRow.add(m.el)
+    leaders.push({ spot: m.spot, bend: [Math.min(end[0] - 14, Math.max(m.spot[0], end[0] - 40)), y], end, color, open: m.open })
+  })
+  for (const { el, spot: [x, y], anno, size } of placed) {
+    el.toggleAttribute('data-row', inRow.has(el))
+    if (inRow.has(el)) continue
+    if (!anno || (!directionalGlyph(anno) && !directionalGlyph2(anno))) { el.style.transform = `translate(${x}px, ${y}px) scale(${size})`; continue }
     const c = Math.cos(cam.turn) * size, q = Math.sin(cam.turn) * size
     el.style.transform = `matrix(${c}, ${q * cam.tilt}, ${-q}, ${c * cam.tilt}, ${x}, ${y})`
+  }
+  return leaders
+}
+
+/** Each storey's name left of the house, level with the storey's left corner, in the order of
+ *  `House.storeys`. None covers another. One whose corner is out of the lane, as when someone is near, is hidden. Returns the
+ *  lines to the storeys. */
+export function placeNames(layer: HTMLElement | null, house: House, cam: Camera, { left, top, bottom }: { left: number; top: number; bottom: number }): NameLine[] {
+  const corners = house.storeys.map((st, i) => st.drawings.flatMap((d) => outlineOf(d)).map((p) => project(cam, house, p, cam.z[i])).reduce((a, p) => (p[0] < a[0] ? p : a), [Infinity, 0] satisfies Pt))
+  const edge = Math.min(...corners.map(([x]) => x))
+  const names = [...(layer?.children ?? [])].filter((el) => el instanceof HTMLElement)
+  const widths = names.map((el) => el.offsetWidth)
+  let free = Infinity
+  return names.flatMap((el, i): NameLine[] => {
+    const corner = corners[i]
+    const x = Math.max(edge - 14, left + widths[i]), y = corner ? Math.min(corner[1], free) : NaN
+    const shown = y > top && y < bottom && corner[0] > left
+    el.style.visibility = shown ? '' : 'hidden'
+    if (!shown) return []
+    free = y - NAME_ROW
+    el.style.transform = `translate(${x}px, ${y}px) translate(-100%, -50%)`
+    return [[[x, y], corner]]
   })
 }

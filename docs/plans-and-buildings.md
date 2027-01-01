@@ -159,10 +159,17 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
 ## The house (3D)
 
 «Blätter | 3D» are the two faces of the Gebäude. 3D shows all storeys over each other as one house and
-only shows and opens: a tap opens a storey (it gets room over it, the storeys above turn to glass), a
-drag turns the house, the list on the left opens a storey and carries a dot per Trupp and symbol.
-Everything is drawn on «Blätter»; any tool, «zeigen» from the Verlauf, the Präsentationsmodus and the
-Trupp form's Ziel bring the sheets back.
+only shows and opens: a tap opens a storey (it gets room over it, the storeys above turn to glass), the
+list on the left opens a storey and carries a dot per Trupp and symbol. Everything is drawn on
+«Blätter»; any tool, «zeigen» from the Verlauf, the Präsentationsmodus and the Trupp form's Ziel bring
+the sheets back. «Symbol» is only a visit: once it is placed and its details are closed, or it is put
+down, the house comes back as it was left (`lib/houseFace · useHouseSwitch`).
+
+- **Hands** (`lib/useHousePress`): two fingers zoom, move and turn at once. One finger turns and tilts the
+  whole house, and moves the plan when near, as on the Karte. The wheel zooms, the right mouse button
+  always turns. What a finger took stays under it (`lib/house · viewHolding`); «Einpassen» shows the whole
+  house from where it opened.
+- **Near** (1.6×), the open storey gets a sharp picture and the storeys over it turn clear.
 
 - **Who gets it** (`lib/house · houseOf`): a plan-pack stack of two or more storeys, each with a plan,
   and every drawing tied to the reference by a join or a whole page of the shared frame
@@ -170,10 +177,13 @@ Trupp form's Ziel bring the sheets back.
   sheet that is a shifted picture, in a house it is a wrong wall over the next storey. Such a
   building, and one drawn from an outline, keeps the sheets and shows no switch. Setting the missing
   join in the admin gives it the switch.
+- **A symbol or a Trupp stands in a row beside the house**, with a line to its spot, so that none covers
+  another (`lib/houseSide`). Without room for all rows the open storey's get them and the others stand on
+  their spot; a spot out of sight has no row. Where there is room, the rows and the storeys carry names.
 - **The marks are the sheet's own** (`PlanAnno`), on every storey, whichever is open. Lines, areas,
   circles and trails are cut to the storey like on the sheet; a line that climbs gets a dotted riser.
-  A mark that points somewhere (a door, a fan) lies in the floor and turns with it; the others stand
-  upright. Every recorded position of a Trupp, and of a removed one, has its dot; the times stay on the
+  A mark that points somewhere (a door, a fan) lies in the floor and turns with it; words and
+  Trupp positions stand upright on their spot. Every recorded position of a Trupp, and of a removed one, has its dot; the times stay on the
   sheets.
 - **Coordinates:** tile widths (`onPlane`). One camera for everything: seen from above (`tilt` 1) it is
   the Karte's view, so the house rises from the building's place there (`cameraFromAbove` with
@@ -181,14 +191,15 @@ Trupp form's Ziel bring the sheets back.
 - **Bounded for old tablets.** One small picture per drawing, all together at most 6 megapixels
   (`pictureSide`: 24 MB, however many storeys), loaded one after the other, the open storey first; closing
   the house drops the one it is at. The sheets are not mounted meanwhile, and the pictures go when the house does. Nothing is painted while
-  nothing moves. ⚠️ No sharper picture here: to read a plan is the sheet's job.
+  nothing moves. ⚠️ One sharper picture at a time: the open storey's while someone is near, at most 4
+  megapixels (`SHARP_PIXELS`, 16 MB), dropped with the nearness.
 - **Offline** it uses the plan tiles the device keeps (`lib/planTilePrefetch`), softer ones where the
   sharp ones are not all there, else the PDF, rendered at this small size only; a storey it has
   neither of is blank paper and named under the house («Plan fehlt: …»).
 - **This device only:** the face and the open storey are remembered per Einsatz (`lib/houseFace`) and
   never synced. «Blätter» is the default.
 - On a phone the list is a narrow column with the dots under the word, and the switch stands over the
-  house; the line that explains tap and drag is left out.
+  house; the line that explains the hands is left out.
 
 ## The Grundriss on the storey stack
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { pictureSide, type House } from './house'
+import { pictureSide, SHARP_PIXELS, SHARP_SIDE, type House } from './house'
 import { keepOutline } from './housePaint'
 import { freeCanvas, housePicture, type HousePicture } from './housePicture'
 import { useLatest } from './useLatest'
@@ -50,4 +50,26 @@ export function useHousePictures(house: House, open: number): { pictures: Readon
     return () => { for (const p of have.values()) freeCanvas(p.canvas); have.clear() }
   }, [source])
   return { pictures, missing }
+}
+
+/** The open storey once more, sharp enough to read, while someone is `near`; nothing else. It is dropped
+ *  with the nearness, with another storey, and with the house. */
+export function useSharpStorey(house: House, open: number, near: boolean): ReadonlyMap<string, HousePicture> {
+  const drawings = house.storeys.find((st) => st.floor === open)?.drawings ?? []
+  const source = near ? JSON.stringify(drawings.map((d) => [d.key, d.url, d.clip])) : ''
+  const todo = useLatest(drawings)
+  const [loaded, setLoaded] = useState<{ source: string; pictures: ReadonlyMap<string, HousePicture> }>({ source, pictures: NONE.pictures })
+  useEffect(() => {
+    if (!source) return
+    const job = new AbortController(), { signal } = job, have = new Map<string, HousePicture>(), all = todo.current
+    void (async () => {
+      for (const d of all) {
+        const picture = await housePicture(d, pictureSide(all.length, d.shape, SHARP_PIXELS, SHARP_SIDE), signal).catch(() => null)
+        if (signal.aborted) { if (picture) freeCanvas(picture.canvas); return }
+        if (picture) { have.set(d.key, picture); setLoaded({ source, pictures: new Map(have) }) }
+      }
+    })()
+    return () => { job.abort(); for (const p of have.values()) freeCanvas(p.canvas); setLoaded({ source: '', pictures: NONE.pictures }) }
+  }, [source, todo])
+  return loaded.source === source ? loaded.pictures : NONE.pictures
 }

@@ -18,9 +18,9 @@
 
 import { Fragment, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BuildingFloat } from './BuildingFloat'
-import type { MapSpot } from '../lib/useHouseStage'
+import type { HouseControls, MapSpot } from '../lib/useHouseStage'
 import { BuildingFaces } from './BuildingFaces'
-import { busiestStorey, houseMarks, houseOf } from '../lib/house'
+import { busiestStorey, houseMarks, houseOf, type HouseView } from '../lib/house'
 import { useHouseFace, useHouseSwitch } from '../lib/houseFace'
 import type { BuildingInfo } from '../lib/api/building'
 import { useBoardSettled } from '../lib/besideObject'
@@ -923,7 +923,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const houseOn = !!house && houseStorey != null && tool === 'pan' && !presentation && !georefArmed && !zielPicking()
   /** level with the rails on a tablet, which stand 10px under the lane's edge */
   const facesTop = laneTop + (isPhone ? 0 : 10)
-  const houseReset = useRef<(() => void) | null>(null)
+  const houseControlsRef = useRef<HouseControls | null>(null)
+  /** how the house was looked at, and its open storey, when a tool brought the sheets */
+  const houseView = useRef<HouseView | null>(null), houseLeft = useRef<number | null>(null)
   const [houseTurned, setHouseTurned] = useState(false)
   const houseFrom = useMemo(() => {
     const fit = mapSpot && building ? stackGroundFit(building, floorPack?.fit) : null
@@ -1257,7 +1259,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     void tafelPhotos.take(file).then((row) => { if (row) addPhotoPage({ row }) })
   }
   // expose fit-to-view (the phone top bar's Fit button calls it; tablet/desktop use the view bar)
-  const fitNow = houseOn ? () => houseReset.current?.() : fitView
+  const fitNow = houseOn ? () => houseControlsRef.current?.reset() : fitView
   useEffect(() => { if (fitRef) fitRef.current = fitNow; return () => { if (fitRef) fitRef.current = null } })
   /**
    * Cmd/Ctrl+D — duplicate the ONE selected annotation, a small nudge away so the copy is visibly
@@ -1303,7 +1305,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         // follows (see `creating`)
         if (id && (!sheetReadOnly || (slimRail && isPlanReadOnlyTool(id)))) pickTool(id)
       },
-      zoom: (f) => { if (!houseOn) zoom(f) },
+      zoom: (f) => { if (houseOn) houseControlsRef.current?.zoom(f); else zoom(f) },
       duplicate: () => duplicateSelection(),
     }
     return () => { if (keysRef) keysRef.current = null }
@@ -2017,20 +2019,27 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  the sheet is where something is then marked on it. */
   const houseToSheets = () => {
     const storey = houseStorey
+    houseLeft.current = storey
     setHouseStorey(null)
     if (storey == null || !allFloorsTTB.includes(storey)) return
     if (hiddenFloors.includes(storey)) revealFloor(storey)
     centerOnceLaidOut(0.5, 0.5, storey, 'storey')
   }
+  const houseVisit = useHouseSwitch({
+    tool, shown: !!house && houseStorey != null, settled: tool === 'pan' && selId == null && !selIds.length, annos, leave: houseToSheets,
+    // as it was left, on the storey of what was placed
+    comeBack: (placed) => { if (house) setHouseStorey(placed[placed.length - 1]?.floor ?? houseLeft.current) },
+  })
   const sheetsToHouse = () => {
     if (!house) return
     setTool('pan')
     endSelection()
     setHouseTurned(false)
+    houseView.current = null
+    houseVisit.stay()
     // zoomed into one storey: that one; else the house opens where most is
     setHouseStorey(scale > rest.scale * 1.3 ? floorAt(viewCentre()[1]) : busiestStorey(house, houseMarks(house, annos)))
   }
-  useHouseSwitch({ leaving: tool !== 'pan' && !!house && houseStorey != null, leave: houseToSheets })
 
   // a Verlauf row asked to revisit a plan point. Apply once per request (tracked
   // by nonce); if it arrives mid mode-switch before the stage is measured, the
@@ -2045,6 +2054,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   useEffect(() => {
     if (!focus || storeysComing) return
     if (focus.nonce === appliedFocus.current) { lastFocus = focus; return }
+    houseVisit.stay()
     // before the sizes: no sheet has been measured on a board that came up with the house
     if (houseOn) {
       // one this device has gone to before the house was opened: nothing new to show
@@ -2856,7 +2866,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         <Suspense fallback={null}>
           <BuildingHouse house={house} annos={annos} trupps={trupps} hiddenTrails={hiddenTrails} ghostTrails={ghostTrails} board={annoBoard}
             open={houseStorey} onOpen={setHouseStorey} nameOf={storeyName} phone={isPhone} from={houseFrom}
-            inset={{ top: facesTop, ...(lanes.beside ? { bottom: 0, right: FACES_LANE, sideways: lanes.inset.l - STACK_LABEL_LANE } : { bottom: bottomInset(isPhone, safeBottom), right: sideInsets(vp.w, isPhone).r }) }} resetRef={houseReset} onTurned={setHouseTurned} />
+            inset={{ top: facesTop, ...(lanes.beside ? { bottom: 0, right: FACES_LANE, sideways: lanes.inset.l - STACK_LABEL_LANE } : { bottom: bottomInset(isPhone, safeBottom), right: sideInsets(vp.w, isPhone).r }) }} viewRef={houseView} controlsRef={houseControlsRef} onTurned={setHouseTurned} />
         </Suspense>
       )}
       {!houseOn && <div className="wb-stage" ref={stageRef}>

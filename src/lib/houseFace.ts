@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { BoardAnno } from '../types'
+import { useEffect, useRef, useState } from 'react'
+import type { BoardAnno, BoardTool } from '../types'
 import { busiestStorey, houseMarks, type House } from './house'
 import { incidentPrefStore } from './incidentPrefStore'
 import { useLatest } from './useLatest'
@@ -27,8 +27,36 @@ export function useHouseFace(incidentId: string | undefined, house: House | null
   }]
 }
 
-/** An armed tool leaves the house for good – the sheet it works on comes up and stays. */
-export function useHouseSwitch({ leaving, leave }: { leaving: boolean; leave: () => void }): void {
-  const now = useLatest(leave)
-  useEffect(() => { if (leaving) now.current() }, [leaving, now])
+/**
+ * An armed tool leaves the house: the sheet it works on comes up. «Symbol» is only a visit to the sheet –
+ * once it is put down and nothing is selected any more, `comeBack` gets the symbols that were not there
+ * before, and the house shows where they stand. Any other tool stays on the sheet, and so does a visit that
+ * `stay` ended.
+ */
+export function useHouseSwitch({ tool, shown, settled, annos, leave, comeBack }: {
+  tool: BoardTool
+  /** the house is the face that is shown */
+  shown: boolean
+  /** no tool is armed and nothing is selected */
+  settled: boolean
+  annos: readonly BoardAnno[]
+  leave: () => void
+  comeBack: (placed: BoardAnno[]) => void
+}): { stay: () => void } {
+  /** the marks there were when the visit began */
+  const visit = useRef<ReadonlySet<string> | null>(null)
+  const now = useLatest({ annos, leave, comeBack })
+  const armed = tool !== 'pan'
+  useEffect(() => {
+    if (!armed) return
+    if (shown) { visit.current = tool === 'symbol' ? new Set(now.current.annos.map((a) => a.id)) : null; now.current.leave() }
+    else if (tool !== 'symbol') visit.current = null
+  }, [armed, shown, tool, now])
+  useEffect(() => {
+    const before = visit.current
+    if (!settled || !before) return
+    visit.current = null
+    now.current.comeBack(now.current.annos.filter((a) => a.kind === 'symbol' && !before.has(a.id)))
+  }, [settled, now])
+  return { stay: () => { visit.current = null } }
 }
