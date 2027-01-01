@@ -17,7 +17,7 @@ const draw = (mode: 'aim' | 'set') => render(<MapControls {...({
   mapUI: true, mapUtility: false, isPhone: false, displayWeather: null, replayActive: false, panel: null, camera, layers: [],
   coord: { mode, picked: at, aim: liveValue<LngLat | null>(null), setMode: () => {} },
   georefMode: { planId: null }, buildingInfo: null, buildingFirst: { autoOpen: false, markRead: () => {} },
-  weather: { on: false }, readings: null, persons: null,
+  weather: { on: false }, readings: null, persons: null, magazin: [],
 } as unknown as MapControlsProps)} />)
 const POINT = "LV95 2'609'929 / 1'261'876\nhttps://map.geo.admin.ch/#/map?center=2609929,1261876&z=10&crosshair=marker"
 
@@ -47,5 +47,8 @@ describe('«Punkt teilen»', () => {
     fireEvent.click(await screen.findByText(C.pointShareCopy))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(POINT))
     await screen.findByText(appConfig.copy.preflight.shareCopied)
+    // «Kopiert» is about the text that was copied, not about the next one
+    fireEvent.change(screen.getByLabelText(C.pointShareName), { target: { value: 'Treffpunkt' } })
+    expect(screen.queryByText(appConfig.copy.preflight.shareCopied)).toBeNull()
   })
 })

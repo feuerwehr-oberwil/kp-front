@@ -36,6 +36,8 @@ export function useBesideChips(bar: RefObject<HTMLElement | null>, key: unknown 
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
     sized?.observe(el)
     sized?.observe(document.documentElement)
+    // its pane: the split divider moves the bar without a resize of either
+    if (el.offsetParent) sized?.observe(el.offsetParent)
     // the row itself comes with its first chip, also from another device: observing it fits the bar
     let rows: Element[] = []
     const watchRows = () => {

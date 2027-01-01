@@ -59,8 +59,7 @@ const ROW_SEL = `${TILE_SEL}, ${LOCATE_SEL}`
  *  readout tile, ToolDock · armed), the ✥ ⟳ bar (in the tool bar's slot since owner pick 21, so
  *  below the floor – it only counts for the message lane), Messen's results panel (MeasurePanel ·
  *  `data-float-stack`, a hashed module class), and the Präsentationsmodus pill
- *  (components/Presentation – it stands bottom centre, the chips rise past it; owner's iPhone
- *  06.11.2026), and the Koordinaten card (workspace/MapControls · CoordReadout) */
+ *  (components/Presentation – it stands bottom centre, the chips rise past it), and the Koordinaten card (workspace/MapControls · CoordReadout) */
 const OBSTACLES = ['.wb-dock', '.sel-bar', '.coord-read', '[data-float-stack]', '.present-pill', '.present-again']
 const OBSTACLE_SEL = OBSTACLES.map((s) => `.phone-tools ${s}`).join(', ')
 /** the Meldeleiste: the ceiling no piece rises past */
