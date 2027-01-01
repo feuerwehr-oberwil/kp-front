@@ -82,8 +82,10 @@ export function useHousePress(stage: RefObject<HTMLElement | null>, hands: Hands
   const wheel = useLatest((e: WheelEvent) => {
     // else the page scrolls, or the browser zooms all of it
     e.preventDefault()
-    hands.zoomAt(spotOf(e), Math.exp(-e.deltaY * (e.ctrlKey ? PINCH : WHEEL)))
-    hands.rest()
+    const by = Math.exp(-e.deltaY * (e.ctrlKey ? PINCH : WHEEL))
+    hands.zoomAt(spotOf(e), by)
+    // only on the way out: a trackpad comes near in steps so small that each would be taken back
+    if (by < 1) hands.rest()
   })
   useEffect(() => {
     const el = stage.current
