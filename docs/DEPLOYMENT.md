@@ -599,6 +599,8 @@ Einsatz-Ablage could not file, an Einsatz whose newest Rapport it could not keep
 and its mail says why (area, count and since; the error texts stay on the card, as an Ablage
 error can carry an Einsatz's SharePoint path). That is the healthchecks.io convention; a monitor without a `/fail`
 endpoint sees no ping and alerts after its grace time. Client errors stay on the card only.
+The monitor mails when its state changes, not per item: an item that comes while another one is open
+is in the next body and on the card, and the all-clear comes when the whole list is empty.
 While it is unset it is also the «Überwachung» row on the «Einrichtung» card a fresh admin
 lands on, so it is hard to leave undone by accident.
 Configure the check to match: **period 1 min, grace ~3 min**, which alerts about four minutes
