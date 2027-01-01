@@ -5,12 +5,17 @@ import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
 import { orgKey, type partnersOnTheWay, type PartnerTimes } from '../lib/partnerOrgs'
 import { serverNow, serverNowIso } from '../lib/serverClock'
+import type { PartnerContact } from '../lib/workspace'
 import { rowClock, rowDay } from '../lib/verlauf'
 import { dayRange } from '../lib/zeitplanFormat'
 import { Button } from './Button'
 import { WheelPopover } from './WheelPicker'
 
 const DAY_MS = 86_400_000
+
+/** One CALL of an organisation: when another device calls it again, the sheet and the wheel opened for
+ *  the call before close, or a time meant for that one would land on the new one. */
+const callKey = (p: PartnerContact) => `${orgKey(p.org)}|${p.call ?? ''}`
 
 /**
  * The called partner organisations at the end of the Verlauf's «Pendenzen» (Journal): one row each,
@@ -24,14 +29,14 @@ export function PinnedPartners({ partners, now, onTimes }: {
   onTimes?: (org: string, over: PartnerTimes) => void
 }) {
   const P = appConfig.copy.preflight
-  const [openOrg, setOpenOrg] = useState<string | null>(null)
+  const [openCall, setOpenCall] = useState<string | null>(null)
   const [wheel, setWheel] = useState<{ time: 'calledAt' | 'expectedAt'; anchor: DOMRect } | null>(null)
   const wheelBtn = useRef<HTMLButtonElement | null>(null)
   const openWheel = (time: 'calledAt' | 'expectedAt', btn: HTMLButtonElement) => {
     wheelBtn.current = btn
     setWheel({ time, anchor: btn.getBoundingClientRect() })
   }
-  const row = partners.find((p) => orgKey(p.org) === openOrg)
+  const row = partners.find((p) => callKey(p) === openCall)
   return (
     <>
       {partners.map((p) => {
@@ -42,7 +47,7 @@ export function PinnedPartners({ partners, now, onTimes }: {
             <span className="jr-pin-tick"><Icon id="hourglass" /></span>
             <div className="jr-pinned-body">
               {onTimes
-                ? <button type="button" className="jr-pinned-text" onClick={() => setOpenOrg(orgKey(p.org))}>{p.org}</button>
+                ? <button type="button" className="jr-pinned-text" onClick={() => { setWheel(null); setOpenCall(callKey(p)) }}>{p.org}</button>
                 : <span className="jr-pinned-text">{p.org}</span>}
               <span className="jr-partner-state">
                 {P.partnerTimes.calledAt} · {p.expectedAt ? fillTemplate(P.partnerReported, { t: dueClock(p.expectedAt) }) : P.partnerNoReport}
@@ -58,7 +63,7 @@ export function PinnedPartners({ partners, now, onTimes }: {
         )
       })}
       {row && onTimes && (
-        <Sheet open onClose={() => setOpenOrg(null)} fit sheetClassName="jr-detail" title={row.org}>
+        <Sheet open onClose={() => setOpenCall(null)} fit sheetClassName="jr-detail" title={row.org}>
           <p className="jr-detail-meta">
             {P.partnerTimes.calledAt} {dueClock(row.calledAt)} · {row.expectedAt
               ? `${P.partnerTimes.expectedAt} ${dueClock(row.expectedAt)}${row.reportedAt ? ` (${fillTemplate(P.partnerAsOf, { t: dueClock(row.reportedAt) })})` : ''}`
@@ -66,11 +71,11 @@ export function PinnedPartners({ partners, now, onTimes }: {
           </p>
           <div className="jr-detail-acts">
             <Button block variant="primary" icon={<Icon id="pin" />}
-              onClick={() => { setOpenOrg(null); onTimes(row.org, { onSiteAt: serverNowIso() }) }}>{P.partnerThereNow}</Button>
+              onClick={() => { setOpenCall(null); onTimes(row.org, { onSiteAt: serverNowIso() }) }}>{P.partnerThereNow}</Button>
             <Button block icon={<Icon id="entry" />} onClick={(e) => openWheel('expectedAt', e.currentTarget)}>{P.partnerReport}</Button>
             <Button block icon={<Icon id="clock" />} onClick={(e) => openWheel('calledAt', e.currentTarget)}>{appConfig.copy.journal.editTime}</Button>
             <Button block icon={<Icon id="close" />}
-              onClick={() => { setOpenOrg(null); onTimes(row.org, { calledOffAt: serverNowIso() }) }}>{P.partnerTimes.calledOffAt}</Button>
+              onClick={() => { setOpenCall(null); onTimes(row.org, { calledOffAt: serverNowIso() }) }}>{P.partnerTimes.calledOffAt}</Button>
           </div>
         </Sheet>
       )}

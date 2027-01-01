@@ -24,6 +24,17 @@ it('calls an organisation off from its sheet', () => {
   expect(onTimes).toHaveBeenCalledExactlyOnceWith('Polizei', { calledOffAt: expect.any(String) })
 })
 
+it('closes the sheet and the wheel when another device calls the organisation again', () => {
+  const onTimes = vi.fn()
+  const { rerender } = render(<PinnedPartners partners={[polizei]} now={now} onTimes={onTimes} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Polizei' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Meldung erfassen' }))
+  expect(screen.getAllByRole('dialog').length).toBeGreaterThan(1)
+  const calledAt = new Date(2027, 0, 1, 22, 58).toISOString()
+  rerender(<PinnedPartners partners={[{ ...polizei, calledAt, call: calledAt }]} now={now} onTimes={onTimes} />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 it('only informs without the right to write', () => {
   render(<PinnedPartners partners={[polizei]} now={now} />)
   expect(screen.queryByRole('button')).toBeNull()

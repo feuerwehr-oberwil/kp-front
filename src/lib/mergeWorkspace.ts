@@ -785,8 +785,11 @@ function mergeReportMeta(
         const row = { ...mergeRecord({ ...a }, { ...m }, { ...t }) as Partial<PartnerContact>, id: a.id, org: m.org }
         // what was said about a call belongs to that call: a new one takes nothing of the one before
         if (m.call !== t.call) {
-          const { calledAt, expectedAt, reportedAt, calledOffAt } = row.call === m.call ? m : t
-          return { ...row, calledAt, expectedAt, reportedAt, calledOffAt }
+          const won = row.call === m.call ? m : t
+          const { calledAt, expectedAt, reportedAt, calledOffAt } = won
+          // …an arrival too, if it lies before the new call: seen after it, they are there
+          const stale = !!row.onSiteAt && !!calledAt && row.onSiteAt < calledAt
+          return { ...row, calledAt, expectedAt, reportedAt, calledOffAt, onSiteAt: stale ? won.onSiteAt : row.onSiteAt }
         }
         // two reported arrivals: the later report, whole
         if (!m.reportedAt || !t.reportedAt || m.reportedAt === a.reportedAt || t.reportedAt === a.reportedAt) return row

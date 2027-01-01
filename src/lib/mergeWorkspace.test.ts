@@ -1592,6 +1592,17 @@ it('a new call takes nothing said about the one it follows, whichever device mer
   }
 })
 
+it('a «Vor Ort» from before the new call does not answer it, one after it does', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }
+  const call = patchPartnerTimes(patchPartnerTimes(first, { calledOffAt: '10:04' }), { calledAt: '10:05' }), again = ws(call)
+  const before = ws(patchPartnerTimes(first, { onSiteAt: '10:03' })), after = ws(patchPartnerTimes(first, { onSiteAt: '10:07' }))
+  expect(mergeWorkspace(ws(first), again, before).reportMeta).toEqual(again.reportMeta)
+  expect(mergeWorkspace(ws(first), before, again).reportMeta).toEqual(again.reportMeta)
+  expect(mergeWorkspace(ws(first), again, after).reportMeta).toEqual(ws({ ...call, onSiteAt: '10:07' }).reportMeta)
+  expect(mergeWorkspace(ws(first), after, again).reportMeta).toEqual(ws({ ...call, onSiteAt: '10:07' }).reportMeta)
+})
+
 it('a corrected call keeps the arrival reported meanwhile', () => {
   const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
   const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }, said = { expectedAt: '10:20', reportedAt: '10:04' }
