@@ -32005,6 +32005,17 @@
               }
             ],
             "title": "Save"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
           }
         },
         "type": "object",
@@ -32074,6 +32085,17 @@
               }
             ],
             "title": "Save"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
           }
         },
         "type": "object",
@@ -32140,6 +32162,20 @@
               }
             ],
             "title": "Check"
+          },
+          "devices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devices"
           }
         },
         "type": "object",

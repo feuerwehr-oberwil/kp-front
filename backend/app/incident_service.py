@@ -314,6 +314,7 @@ async def apply_workspace_put(
     # so they re-read the blob they are being woken for (see app/live_wait). Whose save it was
     # goes on record first, so the saving device's own poll is not handed back its own blob.
     live_wait.record_write_after_commit(db, incident_id, new_rev, live_wait.writer_id(writer))
+    live_wait.record_device_after_commit(db, incident_id, new_rev, body.device)
     # …and what it changed, so they need not download all of it (app/workspace_changes)
     workspace_changes.record_after_commit(db, incident_id, new_rev, stored, body.workspace)
     live_wait.notify_after_commit(db, live_wait.workspace_topic(incident_id))

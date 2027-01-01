@@ -10704,6 +10704,8 @@ export interface components {
             edited_at?: string | null;
             /** Save */
             save?: string | null;
+            /** Device */
+            device?: string | null;
         };
         /** WorkspaceOut */
         WorkspaceOut: {
@@ -10726,6 +10728,8 @@ export interface components {
             edited_at?: string | null;
             /** Save */
             save?: string | null;
+            /** Device */
+            device?: string | null;
         };
         /**
          * WorkspaceRead
@@ -10749,6 +10753,8 @@ export interface components {
             changes?: unknown[][][] | null;
             /** Check */
             check?: string | null;
+            /** Devices */
+            devices?: string[] | null;
         };
         /**
          * LngLat

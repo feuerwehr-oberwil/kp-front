@@ -645,6 +645,19 @@ at once when wrong), and a start or an end wakes the parked polls – like the l
 the server's memory, and the record gets exactly two server rows, «Präsentation gestartet /
 beendet». The rules: [`presentation.md`](presentation.md).
 
+## Live but never synced: which device moved it
+
+The Karte shows for a few seconds what another device just changed: the symbol glides, a trail and
+the device's name stay. Two things carry that, and neither is synced data:
+
+- **The name** is a label on the save (`device` in the PUT body). The server keeps it per revision
+  in memory (`live_wait` · `record_device_after_commit`), and a read that says which revision it
+  holds gets `devices`, the names in between. One unknown save in the range, and the field is left
+  out. The blob, the snapshots and the events never hold it; an older app or server shows no name.
+- **The glide and the wait** are drawn over a store that holds the merged state already
+  (`lib/remoteChanges`, told by `applyWorkspace` after it has written). While an Eintrag is written,
+  only the marker stands at its old place: a save, an export or a tap in that time uses the new one.
+
 ## Review regression contracts (02.10.2026)
 
 - Journal lifecycle boundaries and the `sys` id namespace belong to the server. Neither a

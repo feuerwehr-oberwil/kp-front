@@ -7,6 +7,7 @@ import { appConfig } from '../config/appConfig'
 import { shownTeamColor } from '../lib/teamColors'
 import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
 import { useHeldMarker } from '../lib/useHeldMarker'
+import { useRemoteGlide } from '../lib/useRemoteGlide'
 import { TAP_GAP_MS, TAP_MAX_DIST_PX, TAP_MAX_MS } from '../lib/tapDragZoom'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { Icon } from '../lib/icons'
@@ -255,6 +256,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // writer decides whether the store follows live (workspace/useMapActions · writesLive): a plain
   // symbol is written once, on release.
   const heldMarker = useHeldMarker()
+  useRemoteGlide(heldMarker, entities)
   // one ref callback per marker for its life – a fresh one per render would re-attach it and render
   // the memo'd marker (EntityMarker) every time
   const [markerRefs] = useState(() => new globalThis.Map<string, ReturnType<typeof heldMarker.refOf>>())
@@ -647,7 +649,8 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         // through the new transform then teleports the symbol, which is what «bugs out
         // when the map resizes» looked like. Incrementally, a changed transform costs
         // nothing: the symbol simply keeps its screen offset to the finger.
-        const base = project((st.last ?? grab.coord) as LngLat)
+        // …and a symbol that still glides (another device moved it) is taken where it is seen
+        const base = project((heldMarker.seatedAt(grab.id) ?? st.last ?? grab.coord) as LngLat)
         if (!base) return
         const nc = unproject({ x: base.x + (mx - st.lx), y: base.y + (my - st.ly) })
         if (!nc) return

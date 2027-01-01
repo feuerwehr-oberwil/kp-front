@@ -603,6 +603,11 @@ async def get_workspace(
         answer = WorkspaceRead(workspace=workspace, workspace_rev=inc.workspace_rev)
         if have is not None:
             answer.changes = None  # set, so it is in the answer: this server knows the question
+    behind = have if since is None else since
+    if behind is not None and not reader:
+        devices = live_wait.devices_between(incident_id, behind, inc.workspace_rev)
+        if devices:
+            answer.devices = devices
     if after is not None:
         answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
     return answer
@@ -676,7 +681,9 @@ async def put_workspace_changes(
             status_code=422,
             detail={"code": WORKSPACE_CHANGES_CODE, "message": "Änderungen passen nicht zum gespeicherten Stand"},
         )
-    whole = WorkspacePut(workspace=workspace, base_rev=body.base_rev, edited_at=body.edited_at, save=body.save)
+    whole = WorkspacePut(
+        workspace=workspace, base_rev=body.base_rev, edited_at=body.edited_at, save=body.save, device=body.device
+    )
     saved = await _save_whole(db, incident_id, whole, state, user_id=user.id, writer=writer, inc=inc)
     return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev)
 

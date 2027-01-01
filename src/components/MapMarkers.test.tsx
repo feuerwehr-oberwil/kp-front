@@ -7,7 +7,7 @@
  * marker's square long-side pad, and the box left for the pad is the shape's own, per axis.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { Entity, LngLat } from '../types'
@@ -28,6 +28,7 @@ const fakes: FakeMarker[] = []
 vi.mock('react-map-gl/maplibre', async () => {
   const { useImperativeHandle, useState } = await import('react')
   return {
+    useMap: () => ({}),
     Marker: ({ children, longitude = 0, latitude = 0, offset, ref }: { children: ReactNode; longitude?: number; latitude?: number; offset?: [number, number]; ref?: React.Ref<FakeMarker> }) => {
       const [mk] = useState(() => new FakeMarker([longitude, latitude]))
       if (mk.at[0] !== longitude || mk.at[1] !== latitude) mk.setLngLat([longitude, latitude])
@@ -38,6 +39,8 @@ vi.mock('react-map-gl/maplibre', async () => {
 })
 
 import { MapMarkers } from './MapMarkers'
+import { noteRemoteChanges, useRemoteChangeMode } from '../lib/remoteChanges'
+import type { TacticalObject } from '../lib/tacticalObjects'
 import { DOCK_SLOT_STEP_PX } from '../lib/docking'
 import { TEAM_DOT_PX } from '../lib/mapView'
 import { useTeamMarkerActions } from '../lib/useTeamMarkerActions'
@@ -437,6 +440,22 @@ describe('a held marker in the hand', () => {
     expect(mk.moves.length).toBe(before)
     expect(mk.at).toEqual([80, 0])
     expect(container.querySelector('[data-testid="marker"]')!.getAttribute('data-at')).toBe('80,0')
+  })
+
+  // it glides because another device moved it (lib/remoteChanges); the finger takes what it sees
+  it('takes a symbol under way from where it is drawn, not from where it is going', () => {
+    const onMarkerDragEnd = vi.fn()
+    const { container } = render(<Store label="Hydrant" onMarkerMove={() => {}} onMarkerDragEnd={onMarkerDragEnd} />)
+    const [mk] = fakes
+    const going = mk.at
+    const from: LngLat = [going[0] - 30, going[1]]
+    const object = (coord: LngLat) => ({ id: 's1', entity: { id: 's1', kind: 'symbol', coord } }) as unknown as TacticalObject
+    renderHook(() => useRemoteChangeMode('hold'))
+    act(() => noteRemoteChanges([object(from)], [object(going)], undefined))
+    expect(mk.at).toEqual(from)
+    press(container, 40)
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 180, clientY: 100 })
+    expect(onMarkerDragEnd).toHaveBeenCalledExactlyOnceWith('s1', [50, 0]) // 80 from its own place, above
   })
 
   it('a second finger ends the drag with its last sample', () => {

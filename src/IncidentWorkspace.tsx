@@ -120,6 +120,7 @@ import { endZielPick, useZielPick } from './lib/zielPick'
 import { ZielPickBar } from './components/ZielPickBar'
 import { FabEntry } from './components/FabEntry'
 import { FabLocate } from './components/FabLocate'
+import { useRemoteChangeMode } from './lib/remoteChanges'
 import { useFloatRowPlacement } from './lib/floatRow'
 import { prefetchOutlines } from './components/OsmOutline'
 import {
@@ -1371,6 +1372,8 @@ function IncidentWorkspaceView({
     || presentation.follow.kind === 'presenting' || isFollower(presentation.follow), journalOpen, closePage)
   /** the Karte is on screen, alone or beside a page – NOT «no page is open», which is `mode` */
   const mapShown = mode === 'map' || split.beside
+  // what another device moved glides into view; while an Eintrag is written it waits (lib/remoteChanges)
+  useRemoteChangeMode(!mapShown || replayActive ? 'off' : composerOpen ? 'hold' : 'show')
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
     if (!flashDrawingId) return

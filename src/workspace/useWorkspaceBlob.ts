@@ -21,6 +21,7 @@ import { useMeldung } from '../lib/useMeldung'
 import { carryUndoThroughMerge, workspaceChanges, planViewChanges } from '../lib/undoKeys'
 import type { UndoEntry, UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
+import { noteRemoteChanges } from '../lib/remoteChanges'
 import { onNewerBuildMissing, requireNewerBuild, updateForNewerData } from '../lib/swUpdate'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type EverySavedKey, type InitialState, type LiveSlices, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
@@ -190,7 +191,8 @@ export function useWorkspaceBlob({
   /** the Ebenen as this device last remembered them (below) */
   const rememberedLayers = useRef(layers)
   /** Write `ws` into the slices, and remember what it handed in (`pulled`). */
-  const applyWorkspace = useCallback((ws: Workspace) => {
+  const applyWorkspace = useCallback((ws: Workspace, remote?: { by: string | undefined }) => {
+    const before = liveObjects()
     const gate = sanitizeWorkspace(ws)
     reportGate(gate)
     syncedLayerState.current = gate.ws?.layerState ?? []
@@ -259,6 +261,8 @@ export function useWorkspaceBlob({
     // what the merge left – a GPS vehicle or responder included – and drops what went.)
     handed.current = { slices: held }
     pulled.current = { slices: held, objects: next.objects, timeline: next.timeline }
+    // ⚠️ last: what the Karte says about it is only ever shown, and the merge is whole without it
+    if (remote) noteRemoteChanges(before, next.objects, remote.by)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incidentMeta.id, incidentMeta.type])
 
