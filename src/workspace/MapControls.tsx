@@ -108,7 +108,9 @@ export function MapControls({
   const buildingAutoOpen = buildingFirst.autoOpen && panel === null && !viewsOpen && !composerOpen && !journalOpen && !offlineReadyOpen
   const wxRadarInRow = rowAllowed && weather.on && !!weather.layer && weather.radarOn
   // a phone's one line has no room for it beside the radar's scrubber
-  const showMagazin = rowAllowed && magazin.length > 0 && !(isPhone && wxRadarInRow)
+  const showMagazin = rowAllowed && magazin.length > 0
+  const magazinYields = isPhone && wxRadarInRow
+  const magazinChip = showMagazin && <MagazinChip people={magazin} compact={isPhone} />
   return (
     <>
       {mapUI && (
@@ -169,9 +171,10 @@ export function MapControls({
               {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}
               {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
               {/* «Magazin» + who waits there: their names (MagazinChip) */}
-              {showMagazin && <MagazinChip people={magazin} compact={isPhone} />}
+              {!magazinYields && magazinChip}
               {wxRadarInRow && (
-                <Suspense fallback={null}>
+                // until the radar's own piece stands there, the chip keeps its place
+                <Suspense fallback={magazinYields ? magazinChip : null}>
                   <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                     playing={weather.playback.playing} onPick={weather.playback.pick}
                     onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />

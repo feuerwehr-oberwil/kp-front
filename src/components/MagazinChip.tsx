@@ -4,6 +4,7 @@ import { cx } from '../lib/cx'
 import { useOnlyOpenCard } from '../lib/floatCards'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { readsStrip } from '../lib/laneVars'
 import { useLayer } from '../lib/overlays/layer'
 import { useScrollEdges } from '../lib/overlays/useScrollEdges'
 import { rankAbbr } from '../lib/rank'
@@ -52,7 +53,7 @@ function MagazinCard({ people }: { people: MagazinPerson[] }) {
   const edges = useScrollEdges(scroll)
   const A = appConfig.copy.anwesenheit
   return (
-    <div className={cx(r.pop, s.card)} role="dialog" aria-label={A.magazinTitle}>
+    <div className={cx(r.pop, s.card)} ref={readsStrip} role="dialog" aria-label={A.magazinTitle}>
       <div className={s.title}><b>{A.magazinTitle}</b><span>{A.magazinSource}</span></div>
       {/* rows with nothing to press: the list itself takes the focus, so the arrow keys scroll it */}
       <div className={cx(s.scroll, edges)} ref={scroll} role="group" aria-label={A.magazinTitle} tabIndex={0}>

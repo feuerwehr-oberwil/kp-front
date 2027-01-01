@@ -66,6 +66,8 @@
 .wb-botleft { position: absolute; z-index: 8; left: calc(var(--rail-w) + 28px); bottom: var(--edge-bottom); --float-h: var(--line-h);
   max-width: calc(100% - var(--rail-w) - 44px);
   display: flex; align-items: center; gap: var(--float-gap); flex-wrap: wrap; }
+/* the Karte's row ends before the view bar on its line: a tile with no room there takes a second line */
+@media (--not-phone) { .wb-botleft.wx-row { max-width: calc(100% - var(--rail-w) - 44px - var(--view-bar-w, 0px) - var(--float-gap)); } }
 /* ⚠️ The row is a FRAME, not a surface: a tap beside or between its tiles goes on to the map or
    the plan under it. On a phone it spans the screen up to the FAB (`right` below), so the strip
    between the Gebäude chip and the Eintrag FAB swallowed every tap – at 320×640 with an alert and

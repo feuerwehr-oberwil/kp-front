@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MapControls, type MapControlsProps } from './MapControls'
 import { personsOverview } from '../lib/personsOverview'
 import { magazinCrew } from '../lib/attendanceOrt'
+import { liveValue } from '../lib/liveValue'
 import type { Person } from '../types'
 
 afterEach(cleanup)
@@ -73,5 +74,13 @@ describe('MapControls · the «Magazin» chip', () => {
     cleanup()
     render(<MapControls {...props({ persons: null, magazin, replayActive: true })} />)
     expect(button()).toBeNull()
+  })
+
+  it('gives its place on a phone to the radar, once that stands there', async () => {
+    const weather = { on: true, radarOn: true, layer: {}, radar: null, playback: { picked: liveValue<string | null>(null) } } as MapControlsProps['weather']
+    render(<MapControls {...props({ persons: null, magazin, isPhone: true, weather })} />)
+    expect(button()).not.toBeNull()
+    await waitFor(() => expect(button()).toBeNull())
+    expect(document.querySelector('.wb-botleft')?.childElementCount).toBe(1)
   })
 })
