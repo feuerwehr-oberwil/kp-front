@@ -19,6 +19,7 @@ import fcntl
 import json
 import logging
 import os
+import shutil
 import tempfile
 import time
 import uuid
@@ -361,6 +362,21 @@ def local_path(key: str) -> str:
 
 def size(key: str) -> int:
     return os.path.getsize(_full(key))
+
+
+def disk_space() -> tuple[int, int] | None:
+    """(total, free) bytes of the volume the storage root is on; None when it cannot be read. A root
+    that does not exist yet answers for its nearest existing parent. Blocking, but only one call to the
+    filesystem."""
+    probe = _ROOT
+    while not os.path.exists(probe) and os.path.dirname(probe) != probe:
+        probe = os.path.dirname(probe)
+    try:
+        usage = shutil.disk_usage(probe)
+    except OSError:
+        log.warning("disk_usage failed for %s", probe, exc_info=True)
+        return None
+    return usage.total, usage.free
 
 
 def probe_writable() -> None:

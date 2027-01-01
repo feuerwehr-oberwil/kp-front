@@ -103,6 +103,14 @@ describe('to do', () => {
     expect(screen.getByText(S.attentionBackupCleanup)).toBeTruthy()
   })
 
+  it('says how much room a full disk has left, and leads to the storage card', async () => {
+    const go = await open({ attention: [{ area: 'disk', count: 1, since: null, error: null, connector: null, detail: '8' }] })
+    expect(heading()).toBe(C.oneOpen)
+    expect(screen.getByText(fillTemplate(appConfig.copy.admin.system.attentionDisk, { percent: '8' }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: C.open }))
+    expect(go).toHaveBeenCalledWith('system')
+  })
+
   it('names an expired SharePoint secret once, not again for every area it stopped', async () => {
     await open({}, { sharepoint: { configured: true, credentials: true, secretExpiresInDays: -1, areas: [
       { area: 'plans', status: 'auth_failed', detail: null, objectsWithoutCoordinates: 3 },

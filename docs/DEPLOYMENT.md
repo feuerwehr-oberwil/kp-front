@@ -594,7 +594,8 @@ A station that runs but needs a person is reported too: while the «Braucht Aufm
 (`backend/app/attention.py`, the first card at `/admin` → System) holds an item – Einsätze the
 Einsatz-Ablage could not file, an Einsatz whose newest Rapport it could not keep, a print job failed in the last
 24 h, a configured connector offline for 30 min, a webhook message that never arrived in the last
-24 h – the job POSTs to `<ping URL>/fail` with the list as the body, so the monitor alerts
+24 h, the storage volume with less than 10 % free (until it has 12 % again) – the job POSTs to
+`<ping URL>/fail` with the list as the body, so the monitor alerts
 and its mail says why (area, count and since; the error texts stay on the card, as an Ablage
 error can carry an Einsatz's SharePoint path). That is the healthchecks.io convention; a monitor without a `/fail`
 endpoint sees no ping and alerts after its grace time. Client errors stay on the card only.
@@ -608,7 +609,8 @@ telling you at 03:00, holding a tablet that shows a spinner.
 
 Worth watching alongside it: **disk**. `/admin` → System reports storage use, and the volume is
 shared by media, the reference blobs and the pre-migration dumps. A full volume flips `/ready`
-to 503, which on compose does not restart anything.
+to 503, which on compose does not restart anything. Under 10 % free the heartbeat above says so
+before that; the disk of the database, when it is a different one, is not watched.
 
 ## 6. Backups & data protection
 

@@ -85,6 +85,8 @@ so this file – not the log – is the record of what shipped up to that point.
   sentences and the button «Ich übernehme», which plays the alarm tone once. On the phone a band under the name
   says what to do now: call by radio, what to do without an answer, or that the Kontakt is saved and who is next.
   «Kontakt» and «Notfall» stay in view on small phones, and the page says how long it was not open.
+- **The app says when its storage runs full.** Under 10 % free it stands in the Verwaltung under what is open, and the
+  external monitor sends one message; a second one says when there is room again.
 
 ### Fixed
 

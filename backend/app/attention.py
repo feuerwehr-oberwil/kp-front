@@ -30,6 +30,8 @@ Each source is one query on state the app already keeps:
 * **Sicherung** – the encrypted off-site backup is switched on and has not succeeded for
   ``BACKUP_OVERDUE``, counted from the switch-on if that is later (never noted: at once), or it
   works but could not delete the old sets.
+* **Speicher** – the volume with the photos and plans has less than ``DISK_LOW`` free, until it has
+  ``DISK_GOOD`` again: two levels, so that a volume at the limit is one notice and not one per photo.
 * **App-Fehler** – the last client error a device reported (``connector_state.CLIENT_ERRORS``),
   for ``CLIENT_ERRORS_WINDOW``. The card shows it; the heartbeat does NOT – the report endpoint
   takes no login, so anybody could turn the monitor red with it, and a render glitch on one
@@ -44,10 +46,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
+import anyio
 from sqlalchemy import Uuid, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import connector_state, offsite_backup
+from . import connector_state, offsite_backup, storage
 from .models import ConnectorState, Incident, IncidentArchiveDelivery, PrintJob
 
 #: A pending delivery that failed this often has failed for more than 6 h: the backoff waits
@@ -63,8 +66,13 @@ PRINT_WINDOW = timedelta(hours=24)
 MISSED_WINDOW = timedelta(hours=24)
 CLIENT_ERRORS_WINDOW = timedelta(hours=24)
 BACKUP_OVERDUE = timedelta(days=2)
+#: Free share of the storage volume that puts it on the list, and the share that takes it off again.
+DISK_LOW = 0.10
+DISK_GOOD = 0.12
+#: Is the volume on the list now? A restart forgets it, which only matters between the two levels.
+_disk_low = False
 
-Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed", "backup", "client_errors"]
+Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed", "backup", "disk", "client_errors"]
 
 
 @dataclass(frozen=True)
@@ -73,7 +81,8 @@ class Item:
     (report_keep), the miss (webhook_missed), the first failed job (print), the last success
     (connector, backup – null if it never worked), the last report (client errors). `connector` is the
     `/api/system` connector id; `detail` a webhook's host, or an unreadable webhook address's
-    1-based position, or «cleanup» for a backup that only failed to delete old sets."""
+    1-based position, «cleanup» for a backup that only failed to delete old sets, or the free percent
+    of the disk."""
 
     area: Area
     count: int
@@ -103,6 +112,7 @@ class Item:
             "webhook_missed": f"Webhook {self.detail}: eine Meldung nicht zugestellt",
             "backup": "Externe Sicherung: "
             + ("alte Sicherungen nicht gelöscht" if self.detail == "cleanup" else "überfällig"),
+            "disk": f"Speicher für Fotos und Pläne: nur noch {self.detail} % frei",
             "client_errors": "App-Fehler auf einem Gerät",
         }[self.area]
         since = f" seit {self.since:%Y-%m-%d %H:%M} UTC" if self.since else ""
@@ -191,11 +201,27 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
         elif counts.get("cleanupError"):
             items.append(Item("backup", 1, None, counts["cleanupError"], detail="cleanup"))
 
+    free = await anyio.to_thread.run_sync(_low_disk)
+    if free is not None:
+        items.append(Item("disk", 1, None, detail=str(free)))
+
     client = (await connector_state.states(db, (connector_state.CLIENT_ERRORS,)))[connector_state.CLIENT_ERRORS]
     reported = _parsed(client["lastAttempt"])
     if client["lastError"] and reported is not None and now - reported < CLIENT_ERRORS_WINDOW:
         items.append(Item("client_errors", 1, reported, client["lastError"]))
     return items
+
+
+def _low_disk() -> int | None:
+    """The free percent of the storage volume while it is low (module docstring), else None. A volume
+    that cannot be read is not called low: /ready and the heartbeat report that one."""
+    global _disk_low
+    space = storage.disk_space()
+    if space is None or not space[0]:
+        return None
+    total, free = space
+    _disk_low = free / total < (DISK_GOOD if _disk_low else DISK_LOW)
+    return free * 100 // total if _disk_low else None
 
 
 def heartbeat_items(items: list[Item]) -> list[Item]:

@@ -5,7 +5,7 @@ import { connectorLabel } from './connectorLabel'
 
 /** One row of `/api/system` · `attention` (backend app/attention.py · Item). */
 export interface AttentionItem {
-  area: 'archive' | 'report_keep' | 'print' | 'connector' | 'webhook_missed' | 'backup' | 'client_errors'
+  area: 'archive' | 'report_keep' | 'print' | 'connector' | 'webhook_missed' | 'backup' | 'disk' | 'client_errors'
   count: number
   /** ISO: the oldest affected Einsatz, the miss (report_keep, webhook_missed), the first failed job, the connector's or backup's last success, the last report */
   since: string | null
@@ -41,6 +41,8 @@ export function attentionText(item: AttentionItem): string {
     case 'backup':
       if (item.detail === 'cleanup') return C.attentionBackupCleanup
       return since ? fillTemplate(C.attentionBackupSince, { since }) : C.attentionBackupNever
+    case 'disk':
+      return fillTemplate(C.attentionDisk, { percent: item.detail ?? '' })
     case 'client_errors':
       return fillTemplate(C.attentionClientErrors, { since })
   }
@@ -50,7 +52,7 @@ export function attentionText(item: AttentionItem): string {
 export function attentionTarget(item: AttentionItem): string {
   if (item.area === 'archive' || item.area === 'report_keep') return 'einsaetze'
   if (item.area === 'print') return 'verbindungen#print'
-  if (item.area === 'client_errors' || item.area === 'backup') return 'system'
+  if (item.area === 'client_errors' || item.area === 'backup' || item.area === 'disk') return 'system'
   if (item.connector === 'traccar') return 'verbindungen#ortung'
   if (item.connector === 'divera_personnel' || item.connector === 'roster_snapshot') return 'verbindungen#personal'
   if (item.connector?.startsWith('divera')) return 'verbindungen#alarme'
