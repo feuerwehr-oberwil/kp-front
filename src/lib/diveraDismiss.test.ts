@@ -16,6 +16,12 @@ describe('shownAlarms', () => {
     expect(shownAlarms(pool, new Set([2]), now).map((a) => a.divera_id)).toEqual([1])
   })
 
+  it('leaves out an alarm that was over before the board heard of it – the list keeps it', () => {
+    const pool = [{ ...at(1, 5), closed: true }, at(2, 10)]
+    expect(shownAlarms(pool, new Set(), now).map((a) => a.divera_id)).toEqual([2])
+    expect(waitingAlarms(pool, now).map((a) => a.divera_id)).toEqual([1, 2])
+  })
+
   it('is empty for a pool of only stale and hidden alarms', () => {
     expect(shownAlarms([at(2, 10), at(3, 600)], new Set([2]), now)).toEqual([])
   })

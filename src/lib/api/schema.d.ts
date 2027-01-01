@@ -6159,6 +6159,11 @@ export interface components {
              * Format: date-time
              */
             received_at: string;
+            /**
+             * Closed
+             * @default false
+             */
+            closed?: boolean;
             /** Is Taken */
             is_taken: boolean;
             /** Taken Incident Id */

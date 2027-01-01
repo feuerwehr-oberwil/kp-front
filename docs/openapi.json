@@ -20274,6 +20274,11 @@
             "format": "date-time",
             "title": "Received At"
           },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed",
+            "default": false
+          },
           "is_taken": {
             "type": "boolean",
             "title": "Is Taken"

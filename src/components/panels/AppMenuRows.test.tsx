@@ -22,7 +22,7 @@ const incident = (id: string, title: string, extra: Partial<IncidentMeta> = {}) 
 }) as unknown as IncidentMeta
 const alarm = (divera_id: number, title: string): DiveraAlarm => ({
   id: `al-${divera_id}`, divera_id, divera_number: null, title, text: null, address: 'Testgasse 3', lat: null, lng: null, taken_incident_id: null,
-  ts_create: null, received_at: minutesAgo(1), is_taken: false,
+  ts_create: null, received_at: minutesAgo(1), closed: false, is_taken: false,
 })
 
 type Props = Parameters<typeof AppMenuRows>[0]
@@ -111,6 +111,12 @@ describe('AppMenuRows · alarms to take', () => {
     expect(screen.queryByRole('button', { name: ci.hide })).toBeNull()
     fireEvent.click(row)
     expect(a.onTake).toHaveBeenCalledWith(a.list[0])
+  })
+
+  it('says of an alarm that was over before the board heard of it that it is closed', () => {
+    renderHome({ alarms: alarms({ list: [{ ...alarm(41, 'B2 Brand Wohnhaus'), closed: true }, alarm(42, 'Ölwehr')] }) })
+    expect(screen.getByRole('button', { name: /B2 Brand/ }).textContent).toContain(ci.alarmClosed)
+    expect(screen.getByRole('button', { name: /Ölwehr/ }).textContent).not.toContain(ci.alarmClosed)
   })
 
   it('locks every take while one runs, and says so on that row', () => {

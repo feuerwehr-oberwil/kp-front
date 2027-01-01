@@ -897,6 +897,8 @@ class DiveraEmergencyOut(BaseModel):
     #: the alarm's own time (unix seconds); `received_at` is when this app heard of it
     ts_create: int | None = None
     received_at: datetime
+    #: it was over before this app heard of it: listed, never announced (models · DiveraEmergency.closed)
+    closed: bool = False
     is_taken: bool
     taken_incident_id: uuid.UUID | None = None
 

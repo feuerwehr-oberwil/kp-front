@@ -16,6 +16,7 @@ from app import divera_responses, push
 from app.alarms import open_pooled_alarm
 from app.api import divera as divera_api
 from app.config import settings
+from app.divera_wall import DIVERA
 from app.models import DiveraEmergency, Incident, JournalEntry
 from app.schemas import ALARM_TEXT_MAX, DiveraWebhookPayload
 
@@ -287,3 +288,37 @@ async def test_an_alarm_older_than_a_day_waits_for_an_editor(
     await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert [a["divera_id"] for a in (await client.get("/api/divera/pool")).json()] == ([] if opens else [1])
     assert (await client.post("/api/divera/pool/1/take")).status_code == (200 if opens else 201)
+
+
+async def test_an_alarm_closed_before_the_board_heard_of_it_is_only_listed(
+    client, editor, session_factory, divera_answers, monkeypatch
+):
+    """In the list, marked; no Einsatz, no push, nothing on the wall, and a tapped link opens nothing.
+    One that is known, or closed for longer than a day, changes nothing."""
+    pushed: list[str] = []
+
+    async def capture(_db, *, tag, **_kw):
+        pushed.append(tag)
+
+    monkeypatch.setattr(divera_mod, "notify_new_alarm", capture)
+    known = DiveraWebhookPayload(id=2, title="Wasser", address="Hauptstrasse 1", ts_create=NOW - 60, ts_update=NOW - 60)
+    async with session_factory() as db:
+        await divera_mod.upsert_emergency(db, known)
+        await db.commit()
+    divera_answers(
+        {"id": 1, "title": "Brand", "ts_create": NOW - 300, "ts_update": NOW, "closed": True},
+        {"id": 2, "title": "Wasser gross", "ts_create": NOW - 60, "ts_update": NOW, "closed": True},
+        {"id": 3, "title": "Ölspur", "ts_create": NOW - 25 * 3600, "closed": True},
+        {"id": 4, "title": "Baum", "ts_create": NOW - 300, "closed": True, "archived": True},
+    )
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 1
+        assert await divera_mod.fetch_and_upsert(db) == 0
+        assert await open_pooled_alarm(db, source="divera", ref="1") is None
+        assert [w.title for w in await DIVERA.waiting(db, datetime.now(UTC))] == ["Wasser"]
+        assert (await db.execute(select(Incident))).scalars().all() == []
+    assert pushed == []
+
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    listed = {a["divera_id"]: (a["title"], a["closed"]) for a in (await client.get("/api/divera/pool")).json()}
+    assert listed == {1: ("Brand", True), 2: ("Wasser", False)}

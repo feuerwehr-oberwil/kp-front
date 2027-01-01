@@ -206,6 +206,9 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
 - **⚠️ And except when the alarm is older than 24 hours** (`divera.AUTO_OPEN_MAX_AGE`). It waits in the
   pool with its own alarm time, and only an editor opens it – not the webhook, the poll or an
   Einsatz-Link.
+- **An alarm that was closed at Divera before KP Front heard of it is only listed.** It stands in the
+  «Einsätze» list as «Bereits geschlossen» if it is less than 24 hours old: no Einsatz, no push, no
+  row in the Meldeleiste, nothing on the wall monitor. An editor can still open it.
 - **A poll brings every alarm the webhook missed.** It takes up to 50 alarms it does not know yet
   (`DIVERA_POLL_MAX_ALARMS`, newest first), the rest with the next polls; known ones do not count. Of
   several missed alarms the **oldest one of the last 4 hours opens** and the others wait, as they

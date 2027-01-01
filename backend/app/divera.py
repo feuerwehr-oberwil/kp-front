@@ -218,8 +218,9 @@ def infer_priority(title: str, text: str | None = None, *, vocab: Vocabulary) ->
     return "LOW"
 
 
-def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
-    """Parse Divera /alarms into payloads (skipping closed/archived)."""
+def parse_alarms_response(data: dict, *, closed: bool = False) -> list[DiveraWebhookPayload]:
+    """Parse Divera /alarms into payloads, newest first: the open alarms, or only the `closed` ones.
+    Archived ones never."""
     out: list[DiveraWebhookPayload] = []
     if not data.get("success"):
         logger.warning("Divera API returned success=false")
@@ -231,7 +232,7 @@ def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
         if not isinstance(item, dict):
             logger.warning("Divera listed something that is no alarm: %s", type(item).__name__)
             continue
-        if item.get("closed") or item.get("archived"):
+        if item.get("archived") or bool(item.get("closed")) != closed:
             continue
         try:
             out.append(
@@ -450,10 +451,11 @@ AUTO_OPEN_MAX_AGE = timedelta(hours=24)
 
 
 def may_open_by_itself(em: DiveraEmergency) -> bool:
-    """Whether a pool alarm may become an Einsatz without an editor: the age limit of both auto-open
-    paths (`maybe_auto_open`, `alarms.open_pooled_alarm`). An alarm without a time counts as new."""
+    """Whether a pool alarm may become an Einsatz without an editor – both auto-open paths ask it
+    (`maybe_auto_open`, `alarms.open_pooled_alarm`): not past the age limit, and not one that was
+    over when it arrived. An alarm without a time counts as new."""
     at = alarm_time(em.ts_create)
-    return at is None or at > datetime.now(UTC) - AUTO_OPEN_MAX_AGE
+    return not em.closed and (at is None or at > datetime.now(UTC) - AUTO_OPEN_MAX_AGE)
 
 
 async def running_real_incident(db: AsyncSession) -> Incident | None:
@@ -673,17 +675,23 @@ async def _poll_once(db: AsyncSession) -> int:
     # no place, else a storm of known ones keeps a missed one out for good. Every known one with news
     # is read, so a correction arrives whatever its age, but after the new ones: no alarm waits for a
     # correction. One query finds the news, not a transaction per known alarm.
-    alarms = parse_alarms_response(data)
-    pooled = await _pooled(db, [a.id for a in alarms])
-    unknown = [a for a in alarms if a.id not in pooled][: settings.divera_poll_max_alarms]
     now = datetime.now(UTC)
+    alarms = parse_alarms_response(data)
+    # An alarm that was closed before this app heard of it still shows in the list. Only recent ones:
+    # Divera lists a closed alarm until somebody archives it, which may be never.
+    closed = parse_alarms_response(data, closed=True)
+    closed = [a for a in closed if (at := alarm_time(a.ts_create)) and at > now - AUTO_OPEN_MAX_AGE]
+    pooled = await _pooled(db, [a.id for a in [*alarms, *closed]])
+    unknown = [a for a in alarms if a.id not in pooled][: settings.divera_poll_max_alarms]
     unknown.sort(key=lambda a: _opening_order(a, now))
+    over = [a for a in closed if a.id not in pooled][: settings.divera_poll_max_alarms - len(unknown)]
     corrected = [a for a in alarms if a.id in pooled and _brings_news(pooled[a.id], a)]
     new = 0
     failed: Exception | None = None
-    for alarm in [*unknown, *corrected]:
+    jobs = [*((a, _take_in) for a in [*unknown, *corrected]), *((a, _take_in_closed) for a in over)]
+    for alarm, take_in in jobs:
         try:
-            new += await _take_in(db, alarm)
+            new += await take_in(db, alarm)
             await db.commit()
         except Exception as e:  # raised below, once the others are in
             await db.rollback()
@@ -720,6 +728,16 @@ async def _take_in(db: AsyncSession, alarm: DiveraWebhookPayload) -> bool:
         return False
     inc = await maybe_auto_open(db, em)
     await notify_new_alarm(db, tag=f"divera-{alarm.id}", target=None if inc else "divera")
+    return True
+
+
+async def _take_in_closed(db: AsyncSession, alarm: DiveraWebhookPayload) -> bool:
+    """An alarm that is over already: into the pool, marked (models · DiveraEmergency.closed), and
+    nothing else. It opens no Einsatz and rings no phone."""
+    em = await upsert_emergency(db, alarm)
+    if em is None:
+        return False
+    em.raw_payload_json = {**(em.raw_payload_json or {}), "closed": True}
     return True
 
 

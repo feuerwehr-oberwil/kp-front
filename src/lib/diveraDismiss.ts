@@ -47,10 +47,11 @@ export function alarmedAt(a: DiveraAlarm): string {
   return a.ts_create && a.ts_create > 0 ? new Date(a.ts_create * 1000).toISOString() : a.received_at
 }
 
-/** The pool alarms the Meldeleiste row can actually show: not dismissed on this device, younger than 3 h.
+/** The pool alarms the Meldeleiste row can actually show: not dismissed on this device, younger than 3 h,
+ *  and not over before the board heard of them (`closed` – those are only listed).
  *  ⚠️ Whoever asks «is the alarm row busy» asks THIS, never the raw pool – the pool endpoint has
  *  no age limit, and one stale or ×-ed alarm used to hide the «Neuer Einsatz» row for good
  *  (sweep 09.11.2026, UX.6). */
 export function shownAlarms(alarms: DiveraAlarm[], dismissed: ReadonlySet<number>, now = Date.now()): DiveraAlarm[] {
-  return waitingAlarms(alarms, now).filter((a) => !dismissed.has(a.divera_id))
+  return waitingAlarms(alarms, now).filter((a) => !a.closed && !dismissed.has(a.divera_id))
 }

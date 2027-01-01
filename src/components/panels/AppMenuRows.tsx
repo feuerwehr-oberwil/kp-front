@@ -224,7 +224,7 @@ export function AppMenuRows({
                 <span className="ip-menu-alarm-mark">{opening ? <ShellLoader /> : <Icon id="bell" />}</span>
                 <span className="ip-menu-rowmain">
                   <span className="ip-menu-titleline"><span className="ip-menu-title" title={a.title}>{a.title}</span></span>
-                  <span className="ip-menu-rowsub">{shortAddress(a.address) ?? ci.addressUnknown}</span>
+                  <span className="ip-menu-rowsub">{a.closed && `${ci.alarmClosed} · `}{shortAddress(a.address) ?? ci.addressUnknown}</span>
                 </span>
                 {/* only while the take runs: the tap's answer («Öffne …»), beside the loader */}
                 {opening && <span className="ip-menu-alarm-go">{ci.alarmOpening}</span>}

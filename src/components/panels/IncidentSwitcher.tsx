@@ -346,7 +346,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // running – never a parallel Übung alone. Red for the first two, a quiet grey for the last.
   // No tone, no Meldeleiste row (lib/foreignAlarm · pillDot). The alarm goes with the mark: the
   // server's list drops a Trupp once it is acknowledged or out.
-  const dot = pillDot(runningOthers(incidents, active?.id ?? null), (alarms?.list.length ?? 0) > 0)
+  const dot = pillDot(runningOthers(incidents, active?.id ?? null), (alarms?.list ?? []).some((a) => !a.closed))
   const dotWord = dot ? { alarm: cp.foreignAlarmDot, waiting: appConfig.copy.intake.newDiveraAlarm, einsatz: cp.otherEinsatzDot }[dot] : ''
   /**
    * «Jetzt synchronisieren» — offered whenever the device has a link, not only on error: it forces a push AND an
