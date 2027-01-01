@@ -273,6 +273,19 @@ def _brings_news(row: DiveraEmergency, payload: DiveraWebhookPayload) -> bool:
         or (payload.ts_update and row.raw_payload_json is None)
         or (payload.number and not row.divera_number)
         or (payload.ts_create and not row.ts_create)
+        or _brings_position(row, payload)
+    )
+
+
+def _brings_position(row: DiveraEmergency, payload: DiveraWebhookPayload) -> bool:
+    """A point for the address the row holds without one. It may come without a new `ts_update`, but
+    never from an older version."""
+    return (
+        (row.lat is None or row.lng is None)
+        and payload.lat is not None
+        and payload.lng is not None
+        and (payload.ts_update or 0) >= (row.ts_update or 0)
+        and " ".join((payload.address or "").split()) == " ".join((row.address or "").split())
     )
 
 
@@ -357,6 +370,8 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # correction was offered (waiting, folded or taken, Sol r5 S3): that one is newer than this
     # alarm. A delivery without a stamp waits.
     first_delivery = existing.raw_payload_json is None and bool(payload.ts_update)
+    if _brings_position(existing, payload):
+        existing.lat, existing.lng = payload.lat, payload.lng
     if advanced and not worked:
         existing.title = payload.title or existing.title
         existing.text = payload.text
@@ -372,15 +387,13 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # Einsatz for the crew's decision – worked or not, never applied by itself (app/alarm_update).
     # Once the mirror above stops, every poll sees the stamp as advanced again; `record` keeps
     # its own stamp and does nothing twice. An attached alarm's update stays a pool matter.
-    if advanced and existing.taken_incident_id is not None:
+    # A position that came late is the one thing filled in without a decision (`fill_position`).
+    if existing.taken_incident_id is not None:
         inc = await db.get(Incident, existing.taken_incident_id)
-        if (
-            inc is not None
-            and inc.is_open
-            and not (first_delivery and alarm_update.handover_answered(inc))
-            and await alarm_update.owns_alarm(db, inc, payload.id)
-        ):
-            await alarm_update.record(db, inc, payload)
+        if inc is not None and inc.is_open and await alarm_update.owns_alarm(db, inc, payload.id):
+            await alarm_update.fill_position(db, inc, payload)
+            if advanced and not (first_delivery and alarm_update.handover_answered(inc)):
+                await alarm_update.record(db, inc, payload)
     return None
 
 

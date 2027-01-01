@@ -256,6 +256,9 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   and a later manual pick takes precedence. Saving another field
   leaves the latest Alarmmeldung on the server unless the operator changed its text.
   The arrival and the decision are Verlauf rows, so they print in the Rapport.
+  **A position that comes late is filled in without asking** (`alarm_update.fill_position`): the
+  Einsatz has no point, or only the one this app guessed from the same address. It never moves a
+  point or an address a person set, nor a guess confirmed with «Einsatzdaten geprüft».
   A later update replaces a pending one; one that says nothing new makes no row. An alarm only
   *attached* to an Einsatz keeps the pool behaviour. The generic intake and FireHub have no such
   path: they drop a repeated delivery and carry no update stamp.

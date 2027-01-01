@@ -196,3 +196,64 @@ async def test_a_field_taken_through_bearbeiten_is_not_a_hand_edit(client, db_se
     # «Übernehmen» takes it like any untouched field
     await _send(client, _update(2, address="Musterweg 33, 9999 Beispielstadt", lat=47.3, lng=8.3))
     assert [(f["field"], f["edited"]) for f in (await _served(client, opened))["fields"]] == [("address", False)]
+
+
+# --- a position that arrives after the alarm ---
+
+NO_POINT = {"lat": 0, "lng": 0}  # Divera's «no location»
+
+
+async def _opened_without_position(client, db_session, monkeypatch, guess: tuple[float, float] | None) -> Incident:
+    """The alarm came without a position; `guess` is what this app's address lookup found."""
+
+    async def lookup(_address):
+        return guess
+
+    monkeypatch.setattr("app.alarms.geocode", lookup)
+    r = await client.post("/api/divera/webhook", json={**FIRST, **NO_POINT}, headers=HOOK)
+    return await db_session.get(Incident, uuid.UUID(r.json()["incident_id"]))
+
+
+async def _pin(db_session, inc: Incident) -> tuple[float, float] | None:
+    await db_session.refresh(inc)
+    return None if inc.lat is None else (float(inc.lat), float(inc.lng))
+
+
+@pytest.mark.parametrize("guess", [None, (47.5, 8.5)])
+@pytest.mark.parametrize("later", [0, 1])  # with and without a new `ts_update`
+async def test_a_late_position_is_filled_in_once(client, db_session, monkeypatch, guess, later):
+    inc = await _opened_without_position(client, db_session, monkeypatch, guess)
+    assert await _pin(db_session, inc) == guess
+    for _ in range(2):
+        await _send(client, _update(later))
+    assert await _pin(db_session, inc) == (47.1, 8.1)
+    assert inc.address_pin is None
+    assert await _verlauf(db_session, inc) == ["Kartenpunkt aus dem Alarm gesetzt"]
+
+
+@pytest.mark.parametrize(
+    "by_hand",
+    [
+        {"lat": 47.3, "lng": 8.3},
+        {"lat": None, "lng": None},
+        {"address": "Musterweg 14, 9999 Beispielstadt", "lat": 47.3, "lng": 8.3, "address_pin": "guess"},
+    ],
+    ids=["set", "removed", "address"],
+)
+async def test_a_late_position_never_moves_what_a_person_set(client, db_session, editor, monkeypatch, by_hand):
+    inc = await _opened_without_position(client, db_session, monkeypatch, (47.5, 8.5))
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert (await client.patch(f"/api/incidents/{inc.id}", json=by_hand)).status_code == 200
+    before = await _pin(db_session, inc)
+    await _send(client, _update(1))
+    assert await _pin(db_session, inc) == before
+
+
+async def test_a_late_position_leaves_a_confirmed_guess_and_another_address_alone(client, db_session, monkeypatch):
+    inc = await _opened_without_position(client, db_session, monkeypatch, (47.5, 8.5))
+    await _send(client, _update(1, **NEW_ADDR))  # an offer: its point comes with «Übernehmen»
+    assert await _pin(db_session, inc) == (47.5, 8.5)
+    inc.map_workspace_json = {"intakeReviewedAt": datetime.now(UTC).isoformat()}
+    await db_session.commit()
+    await _send(client, _update(2))
+    assert await _pin(db_session, inc) == (47.5, 8.5)
