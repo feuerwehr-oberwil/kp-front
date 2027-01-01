@@ -51,6 +51,9 @@ async function oneRow(page: Page, bar: string) {
   await expect(done, 'one point is no line').toBeHidden()
   await tap(page, 220, 420)
   await expect(done).toBeVisible()
+  const x = async (word: string) => (await dock.getByText(word, { exact: true }).boundingBox())!.x
+  expect(await x('Fertig'), '«Fertig» stands after «Info» …').toBeGreaterThan(await x('Info'))
+  expect(await x('Abbrechen'), '… beside «Abbrechen»').toBeGreaterThan(await x('Fertig'))
   // the whole row fits: no tile under the sticky «Abbrechen»
   expect(await dock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   await done.tap()
