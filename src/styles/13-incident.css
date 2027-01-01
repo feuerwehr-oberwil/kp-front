@@ -911,7 +911,8 @@
    measured 700 until r35, 06.11.2026) */
 .ip-btn.primary { background: var(--btn-primary); color: var(--on-btn-primary); border-color: var(--btn-primary); font-weight: var(--fw-heavy); }
 @media (hover: hover) {
-  .ip-btn.primary:hover { background-color: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+  /* an open menu's trigger keeps the open look, ink and ground (:where = the weight stays) */
+  .ip-btn.primary:hover:not(:where([data-popup-open])) { background-color: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
 }
 /* go: a primary whose move KEEPS things safely as they are (MeldungAction · go — «Am Einsatzort
    lassen», D3-a), filled green like the Atemschutz «Eintritt». `--on-fill`, because the night green
