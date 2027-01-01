@@ -1686,7 +1686,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             offline-first style intentionally omits (it would also break offline). */}
       </Source>
       {followed && drawingsVisible && !georefOn && (
-        <FollowLineLayer key={followed.d.id} map={mapInst.current} coords={followed.d.coords} color={followed.color}
+        <FollowLineLayer key={followed.d.id} map={mapInst} coords={followed.d.coords} color={followed.color}
           width={followed.d.width || 4} dashed={followed.d.dashed}
           edge={followed.tone === 'warn' || followed.tone === 'crit' ? appConfig.drawing.atemschutzTone[followed.tone] : appConfig.drawing.follow.edge} />
       )}
