@@ -39,7 +39,7 @@ vi.mock('react-map-gl/maplibre', async () => {
 })
 
 import { MapMarkers } from './MapMarkers'
-import { noteRemoteChanges, useRemoteChangeMode } from '../lib/remoteChanges'
+import { noteRemoteChanges, useRemoteChangeMode, useRemoteChanges } from '../lib/remoteChanges'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import { DOCK_SLOT_STEP_PX } from '../lib/docking'
 import { TEAM_DOT_PX } from '../lib/mapView'
@@ -450,12 +450,31 @@ describe('a held marker in the hand', () => {
     const going = mk.at
     const from: LngLat = [going[0] - 30, going[1]]
     const object = (coord: LngLat) => ({ id: 's1', entity: { id: 's1', kind: 'symbol', coord } }) as unknown as TacticalObject
-    renderHook(() => useRemoteChangeMode('hold', () => false))
+    const said = renderHook(() => { useRemoteChangeMode('hold'); return useRemoteChanges().items })
     act(() => noteRemoteChanges([object(from)], [object(going)], undefined))
     expect(mk.at).toEqual(from)
+    expect(said.result.current).toHaveLength(1)
     press(container, 40)
+    expect(said.result.current).toEqual([]) // from the first move on, not only after the release
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 180, clientY: 100 })
     expect(onMarkerDragEnd).toHaveBeenCalledExactlyOnceWith('s1', [50, 0]) // 80 from its own place, above
+  })
+
+  it('a tap counts a symbol under way where it is drawn, and asks which one is meant', () => {
+    const onSelect = vi.fn()
+    const moved = (coord: LngLat) => ({ id: 's1', kind: 'symbol', layer: 'lage', coord, symbol: 'Feuer' }) as Entity
+    const { container } = render(
+      <MapMarkers entities={[moved([300, 0]), { ...moved([10, 0]), id: 's2' }]} byName={{}} isVisible={() => true} selectedId={null}
+        zoom={18} draggable project={(c) => ({ x: c[0], y: c[1] })} unproject={(p) => [p.x, p.y]} setDragPan={() => {}}
+        onSelect={onSelect} onMarkerDragStart={() => {}} onMarkerMove={() => {}} onMarkerDragEnd={() => {}} onDelete={() => {}} onShapeTransform={() => {}} />,
+      { wrapper: ({ children }) => <div className="maplibregl-map">{children}</div> })
+    renderHook(() => useRemoteChangeMode('hold'))
+    const object = (coord: LngLat) => ({ id: 's1', entity: moved(coord) }) as unknown as TacticalObject
+    act(() => noteRemoteChanges([object([0, 0])], [object([300, 0])], undefined))
+    fireEvent.pointerDown(container.querySelector('.marker')!, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: 0, clientY: 0 })
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 0 })
+    // both lie under the finger as they are drawn: the fan asks which one, nothing is guessed
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('a second finger ends the drag with its last sample', () => {

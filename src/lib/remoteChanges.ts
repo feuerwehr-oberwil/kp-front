@@ -5,9 +5,9 @@
 // marker is DRAWN (lib/useRemoteGlide); it never delays, drops or changes the merged data, and
 // nothing in this file is saved, synced or undone.
 //
-//   noteRemoteChanges(before, after, by, trupps)   the merge, after it has written
-//   useRemoteChangeMode('show' | 'hold' | 'now' | 'off')   the workspace: may the Karte speak now?
-//   useRemoteChanges()                     the readers on the Karte
+//   noteRemoteChanges(before, after, by)           the merge, after it has written
+//   useRemoteChangeMode('show' | 'hold' | 'off')   the workspace: may the Karte speak now?
+//   useRemoteChanges()                             the readers on the Karte
 
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { appConfig } from '../config/appConfig'
@@ -17,7 +17,7 @@ import { jsonEqual } from './jsonEqual'
 import type { TacticalObject } from './tacticalObjects'
 import { toast } from './ui'
 import { objectName, sameBody } from './undoStepWords'
-import type { Drawing, LngLat, Trupp } from '../types'
+import type { Drawing, LngLat } from '../types'
 
 /** From this many changes at once one line says it, and nothing glides. */
 const MANY = 5
@@ -37,11 +37,11 @@ export interface RemoteChange {
   from?: LngLat
   to: LngLat
 }
-/** `held`: somebody is writing, so each moved symbol still stands at its `from`. `still`: nothing
- *  glides, each symbol stands at its own place at once. */
-export interface RemoteChanges { held: boolean; still: boolean; items: readonly RemoteChange[] }
+/** `held`: somebody is writing, so each moved symbol still stands at its `from` (never a Trupp:
+ *  lib/useRemoteGlide). */
+export interface RemoteChanges { held: boolean; items: readonly RemoteChange[] }
 
-const NOTHING = { held: false, items: [] }
+const NOTHING: RemoteChanges = { held: false, items: [] }
 
 export const samePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 
@@ -72,15 +72,13 @@ function remoteChangesOf(before: readonly TacticalObject[], after: readonly Tact
   return { changes, ids }
 }
 
-type Mode = 'show' | 'hold' | 'now' | 'off'
+type Mode = 'show' | 'hold' | 'off'
 let mode: Mode = 'off'
-/** Is one of these Trupps in alarm or in a Notfall? The workspace's rule (useRemoteChangeMode). */
-let inAlarm: (trupps: readonly Trupp[]) => boolean = () => false
-let shown: RemoteChanges = { ...NOTHING, still: false }
-/** everything that changed while somebody writes, by id, and who did it */
-const waiting = { ids: new Set<string>(), by: new Set<string | undefined>() }
+let shown = NOTHING
+/** everything that changed while somebody writes, by id, as it was before, and who did it */
+const waiting = { was: new Map<string, TacticalObject | undefined>(), by: new Set<string | undefined>() }
 const listeners = new Set<() => void>()
-const set = (next: Omit<RemoteChanges, 'still'>) => { shown = { ...next, still: mode === 'now' }; listeners.forEach((l) => l()) }
+const set = (next: RemoteChanges) => { shown = next; listeners.forEach((l) => l()) }
 
 /** Show `items`, and take exactly these away again after their time. */
 function show(items: readonly RemoteChange[]) {
@@ -99,14 +97,10 @@ function sayMany(n: number, by: string | undefined) {
 }
 
 /** The merge wrote `after` over `before`. `by`: the device whose saves it brought, when known. Never
- *  throws: an object it cannot read costs the glide, not the pull. ⚠️ `trupps` are the merged ones: an
- *  alarm that comes with the move counts before the workspace has drawn it. */
-export function noteRemoteChanges(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined, trupps: readonly Trupp[] = []): void {
+ *  throws: an object it cannot read costs the glide, not the pull. */
+export function noteRemoteChanges(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined): void {
   if (mode === 'off') return
-  try {
-    if (inAlarm(trupps)) setMode('now')
-    note(before, after, by)
-  } catch { set(NOTHING) }
+  try { note(before, after, by) } catch { set(NOTHING) }
 }
 
 function note(before: readonly TacticalObject[], after: readonly TacticalObject[], by: string | undefined) {
@@ -121,10 +115,14 @@ function note(before: readonly TacticalObject[], after: readonly TacticalObject[
     } else if (changes.length) show(changes.map((c) => ({ ...c, by, key: newId('rc') })))
     return
   }
-  ids.forEach((id) => waiting.ids.add(id))
+  const old = new Map(before.map((o) => [o.id, o]))
+  const there = new Map(after.map((o) => [o.id, o]))
+  for (const id of ids) {
+    if (!waiting.was.has(id)) waiting.was.set(id, old.get(id))
+    if (jsonEqual(waiting.was.get(id), there.get(id))) waiting.was.delete(id) // taken back: no change
+  }
   waiting.by.add(by)
   const standing = new Map((shown.held ? shown.items : []).map((i) => [i.id, i]))
-  const there = new Set(after.map((o) => o.id))
   for (const c of changes) {
     const first = standing.get(c.id)
     // moved twice while it waits: one way, from where it still stands; new stays new
@@ -134,26 +132,28 @@ function note(before: readonly TacticalObject[], after: readonly TacticalObject[
   set({ held: true, items: [...standing.values()].filter((i) => there.has(i.id) && !(i.from && samePlace(i.from, i.to))) })
 }
 
+/** A hand here took symbol `id`: what another device did with it is not said any more. */
+export function dropRemoteChange(id: string): void {
+  const items = shown.items.filter((i) => i.id !== id)
+  if (items.length < shown.items.length) set({ ...shown, items })
+}
+
 function setMode(next: Mode) {
   if (next === mode) return
   const was = mode
   mode = next
-  if (next === 'off') { waiting.ids.clear(); waiting.by.clear(); set(NOTHING) }
-  if (next === 'now') set(shown) // what glides or waits stands at its own place from here on
+  if (next === 'off') { waiting.was.clear(); waiting.by.clear(); set(NOTHING) }
   if (was !== 'hold' || next === 'off') return
   const { items } = shown
-  const n = waiting.ids.size
+  const n = waiting.was.size
   const by = waiting.by.size === 1 ? [...waiting.by][0] : undefined
-  waiting.ids.clear(); waiting.by.clear()
+  waiting.was.clear(); waiting.by.clear()
   if (n >= MANY) { set(NOTHING); sayMany(n, by) } else if (items.length) show(items)
 }
 
 /** `show` while the Karte is on screen, `hold` while somebody writes an Eintrag over it, `off`
- *  otherwise: a page without the Karte has nothing to say, and says nothing late.
- *  ⚠️ `now` while a Trupp is in alarm or in a Notfall, whoever writes: nothing waits and nothing
- *  glides, so nobody looks for a Trupp at an old place. Before the paint that shows the alarm. */
-export function useRemoteChangeMode(next: Mode, alarmed: typeof inAlarm): void {
-  useLayoutEffect(() => { inAlarm = alarmed }, [alarmed])
+ *  otherwise: a page without the Karte has nothing to say, and says nothing late. */
+export function useRemoteChangeMode(next: Mode): void {
   useLayoutEffect(() => { setMode(next) }, [next])
   useLayoutEffect(() => () => setMode('off'), [])
 }

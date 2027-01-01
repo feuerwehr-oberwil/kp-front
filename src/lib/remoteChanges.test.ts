@@ -2,8 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { Marker } from 'maplibre-gl'
-import type { Entity, LngLat, Trupp } from '../types'
-import { truppInNotfall } from './atemschutz'
+import type { Entity, LngLat } from '../types'
 import type { TacticalObject } from './tacticalObjects'
 import { noteRemoteChanges, useRemoteChangeMode, useRemoteChanges } from './remoteChanges'
 import { useHeldMarker } from './useHeldMarker'
@@ -22,20 +21,19 @@ beforeEach(() => { vi.useFakeTimers(); vi.mocked(toast).mockClear() })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 type Mode = Parameters<typeof useRemoteChangeMode>[0]
-const anyNotfall = (trupps: readonly Trupp[]) => trupps.some(truppInNotfall)
 
 /** the Karte with one Marker per id, as MapMarkers wires it */
 function karte(ids: string[], mode: Mode = 'show') {
   const marker = Object.fromEntries(ids.map((id) => [id, vi.fn()]))
   const hook = renderHook(({ mode, entities }: { mode: Mode; entities: Entity[] }) => {
-    useRemoteChangeMode(mode, anyNotfall)
+    useRemoteChangeMode(mode)
     const markers = useHeldMarker()
     useRemoteGlide(markers, entities)
-    return { markers, shown: useRemoteChanges() }
+    return { markers, entities, shown: useRemoteChanges() }
   }, { initialProps: { mode, entities: [] as Entity[] } })
   act(() => { for (const id of ids) hook.result.current.markers.refOf(id)({ setLngLat: marker[id] } as unknown as Marker) })
   const place = (id: string): unknown => marker[id].mock.lastCall?.[0]
-  return { ...hook, marker, place, set: (m: Mode) => hook.rerender({ mode: m, entities: [] }) }
+  return { ...hook, marker, place, set: (m: Mode) => hook.rerender({ mode: m, entities: hook.result.current.entities }) }
 }
 
 describe('what another device moved', () => {
@@ -74,42 +72,28 @@ describe('what another device moved', () => {
     expect(k.place('s')).toEqual(C)
   })
 
-  it('leaves a docked Trupp at its host', () => {
-    const k = karte(['t'])
-    const t = { id: 't', kind: 'team', coord: B, dockedTo: 'h' } as unknown as Entity
-    k.rerender({ mode: 'show', entities: [t, at('h', C).entity as Entity] })
-    act(() => noteRemoteChanges([at('t', A)], [{ id: 't', entity: t }], undefined))
+  // nobody may look for a Trupp at an old place
+  it.each(['show', 'hold'] as const)('a Trupp marker stands at its merged place at once, also while somebody writes (%s)', (mode) => {
+    const k = karte(['t'], mode)
+    const t = { id: 't', kind: 'team', coord: B } as unknown as Entity
+    k.rerender({ mode, entities: [t] })
+    act(() => noteRemoteChanges([at('t', A)], [{ id: 't', entity: t }], 'Telefon EL'))
+    k.set('show')
     act(() => { vi.advanceTimersByTime(1000) })
-    expect(k.marker.t).not.toHaveBeenCalled()
+    expect(k.marker.t).not.toHaveBeenCalled() // drawn at its own coordinate, never seated elsewhere
+    expect(k.result.current.shown.items).toMatchObject([{ id: 't', by: 'Telefon EL', from: A, to: B }])
   })
 
-  // nobody may look for a Trupp at an old place: an alarm or a Notfall holds nothing back
-  it('an alarm puts what waits at its own place at once, and holds nothing new', () => {
-    const k = karte(['s', 'u'], 'hold')
-    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
-    expect(k.place('s')).toEqual(A)
-    k.set('now')
-    expect(k.place('s')).toEqual(B)
-    act(() => noteRemoteChanges([at('u', A)], [at('u', B)], undefined))
-    expect(k.marker.u).not.toHaveBeenCalled() // drawn at its own place, never seated elsewhere
-    expect(k.result.current.shown.items).toHaveLength(2)
-  })
-
-  // the merge speaks before the workspace has drawn its Trupps: the alarm must count already
-  it.each(['show', 'hold'] as const)('a merge that brings an alarm and a move together never shows the old place (%s)', (mode) => {
-    const k = karte(['s'], mode)
-    const alarmed = [{ id: 't1', notfallAt: '2026-12-31T20:00:00Z' } as Trupp]
-    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined, alarmed))
-    expect(k.marker.s).not.toHaveBeenCalled()
-    expect(k.result.current.shown.held).toBe(false)
-  })
-
-  it('an alarm ends a glide under way', () => {
-    const k = karte(['s'])
-    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
-    act(() => { vi.advanceTimersByTime(200) })
-    k.set('now')
-    expect(k.place('s')).toEqual(B)
+  it.each(['show', 'hold'] as const)('a symbol with a docked Trupp stands at its own place, from the moment the Trupp docks (%s)', (mode) => {
+    const k = karte(['h', 'u'], mode)
+    const host = at('h', B).entity as Entity
+    const other = at('u', B).entity as Entity
+    k.rerender({ mode, entities: [host, other] })
+    act(() => noteRemoteChanges([at('h', A), at('u', A)], [at('h', B), at('u', B)], undefined))
+    expect(k.place('h')).toEqual(A)
+    k.rerender({ mode, entities: [host, other, { id: 't', kind: 'team', coord: B, dockedTo: 'h' } as unknown as Entity] })
+    expect(k.place('h')).toEqual(B)
+    expect(k.place('u')).toEqual(A)
   })
 
   it('a move that was taken back while it waited is none', () => {
@@ -118,6 +102,17 @@ describe('what another device moved', () => {
     act(() => noteRemoteChanges([at('s', B)], [at('s', A)], undefined))
     k.set('show')
     expect(k.result.current.shown.items).toEqual([])
+  })
+
+  it('moves that were taken back while they waited are not counted', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e']
+    const k = karte([...ids, 's'], 'hold')
+    const move = (from: LngLat, to: LngLat) => noteRemoteChanges(ids.map((id) => at(id, from)), ids.map((id) => at(id, to)), undefined)
+    act(() => { move(A, B); move(B, A) })
+    act(() => noteRemoteChanges([at('s', A)], [at('s', B)], undefined))
+    k.set('show')
+    expect(toast).not.toHaveBeenCalled()
+    expect(k.result.current.shown.items).toMatchObject([{ id: 's' }])
   })
 
   it('a hand that takes the symbol ends the glide', () => {

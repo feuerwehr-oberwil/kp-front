@@ -7,6 +7,7 @@ import { appConfig } from '../config/appConfig'
 import { shownTeamColor } from '../lib/teamColors'
 import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
 import { useHeldMarker } from '../lib/useHeldMarker'
+import { dropRemoteChange } from '../lib/remoteChanges'
 import { useRemoteGlide } from '../lib/useRemoteGlide'
 import { TAP_GAP_MS, TAP_MAX_DIST_PX, TAP_MAX_MS } from '../lib/tapDragZoom'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
@@ -318,7 +319,8 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
     return pileAt(tap, [
       ...entities.flatMap((x) => {
         if (!PILE_KINDS.includes(x.kind) || !Array.isArray(x.coord) || !isVisible(effectiveLayer(x))) return []
-        const p = project(x.coord as LngLat)
+        // where it is drawn: a symbol another device moved may still be on its way (useRemoteGlide)
+        const p = project(heldMarker.seatedAt(x.id) ?? x.coord)
         // pad diameter mirrors .marker::before in 03-map.css — the hit test has to measure the
         // same slop the operator can see the effect of
         return p ? [{ id: x.id, x: p.x, y: p.y, pad: pad(x.kind, x.coord as LngLat) }] : []
@@ -660,6 +662,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         if (!st.moved) { st.moved = true; onMarkerDragStart(grab.id); setDraggingId(grab.id); beginSheetPeek() }
         st.last = nc
         heldMarker.hold(grab.id, nc)
+        dropRemoteChange(grab.id)
         onMarkerMove(grab.id, nc)
       },
       onDragEnd: () => {

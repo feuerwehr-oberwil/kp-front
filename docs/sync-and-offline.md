@@ -657,6 +657,7 @@ the device's name stay. Two things carry that, and neither is synced data:
 - **The glide and the wait** are drawn over a store that holds the merged state already
   (`lib/remoteChanges`, told by `applyWorkspace` after it has written). While an Eintrag is written,
   only the marker stands at its old place: a save, an export or a tap in that time uses the new one.
+  A Trupp, and a symbol a Trupp is docked to, never waits and never glides.
 
 ## Review regression contracts (02.10.2026)
 

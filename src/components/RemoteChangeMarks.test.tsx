@@ -15,12 +15,12 @@ vi.mock('react-map-gl/maplibre', () => ({
   useMap: () => ({ current: { getMap: () => map } }), Layer: () => null,
   Source: ({ children }: { children: ReactNode }) => <>{children}</>, Marker: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-let now: RemoteChanges = { held: false, still: false, items: [] }
+let now: RemoteChanges = { held: false, items: [] }
 vi.mock('../lib/remoteChanges', async (real) => ({ ...(await real<typeof import('../lib/remoteChanges')>()), useRemoteChanges: () => now }))
 afterEach(cleanup)
 
 const show = (items: RemoteChanges['items'], visible = true, held = false, stands?: [number, number]) => {
-  now = { held, still: false, items }
+  now = { held, items }
   const entities = items.map(({ id, to }) => ({ id, kind: 'symbol', layer: 'taktisch', coord: stands ?? to }) as unknown as Entity)
   render(<RemoteChangeMarks entities={entities} layers={[]} isVisible={() => visible} />)
 }
