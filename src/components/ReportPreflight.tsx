@@ -8,7 +8,7 @@
 import type { MediaQueueApi } from '../lib/useMediaQueue'
 import { useOnline } from '../lib/useOnline'
 import { ONE_LINE } from '../lib/fieldKeys'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { Button, IconButton } from './Button'
 import { ListCard, ListRow } from './ListRow'
@@ -234,32 +234,24 @@ function ControlOpenList({ missing, onGo, alarm }: {
 }
 
 /**
- * One strip under the Rapport's head (28.10.2026): the guide to the next open point (#14) and the
- * «Alles erfasst → PDF» band (#15) wear it alike, at one size – a
- * tap target with a small lead line over the thing it goes to, and an optional ✕ in front.
+ * The strip under the Rapport's head: the guide to the next open point – a tap target with a small
+ * lead line over the thing it goes to, and a ✕ in front.
  */
-function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, onHide, hideLabel }: {
+function RpStrip({ lead, count, title, onGo, onHide, hideLabel }: {
   lead: string
-  /** the amber «noch n offen» after the lead (the guide) */
-  count?: string
+  /** the amber «noch n offen» after the lead */
+  count: string
   title: string
-  icon?: ReactNode
-  /** green: everything is recorded, this is the next step (the band) */
-  done?: boolean
-  busy?: boolean
   onGo: () => void
-  onHide?: () => void
-  hideLabel?: string
+  onHide: () => void
+  hideLabel: string
 }) {
   return (
-    <div className={cx('rp-strip', done && 'rp-strip-done')}>
-      {onHide && hideLabel && (
-        <IconButton label={hideLabel} className="rp-strip-x" onClick={onHide}><Icon id="close" /></IconButton>
-      )}
-      <button type="button" className="rp-strip-go" onClick={onGo} disabled={busy} aria-busy={busy || undefined}>
-        {icon && <span className="rp-strip-ico">{icon}</span>}
+    <div className="rp-strip">
+      <IconButton label={hideLabel} className="rp-strip-x" onClick={onHide}><Icon id="close" /></IconButton>
+      <button type="button" className="rp-strip-go" onClick={onGo}>
         <span className="rp-strip-txt">
-          <span className="rp-strip-lead">{lead}{count && <> · <b className="rp-strip-n">{count}</b></>}</span>
+          <span className="rp-strip-lead">{lead} · <b className="rp-strip-n">{count}</b></span>
           <span className="rp-strip-t">{title}</span>
         </span>
         <Icon id="chevron" className="rp-strip-chev" />
@@ -955,7 +947,7 @@ export function ReportPreflight({
     attachments.some((a) => a.url.startsWith('/'))
     || events.some((e) => (e.audioUrl ?? '').startsWith('/') || rowPhotos(e).some((u) => u.startsWith('/')))
   ), [attachments, events])
-  const startOutput = async (action: 'pdf' | 'print' = 'pdf') => {
+  const startOutput = async (action: 'pdf' | 'print') => {
     // ⚠️ A rapport that is still missing Mindestangaben may ALWAYS be produced — printing is
     // never blocked by what somebody has not typed yet, and a half-filled sheet taken to the
     // Magazin to be finished by hand is a real way of working. But a PDF that leaves the
@@ -1009,7 +1001,6 @@ export function ReportPreflight({
     else void sendToPrinter(framing)
   }
   const P = appConfig.copy.preflight
-  const pdfLabel = online ? (pdfBusy ? P.pdfBusy : P.pdfFull) : P.pdfOffline
   const A = appConfig.copy.abschluss
   // the Verlauf's own namespace — the divergence rows are written there, so the card that
   // settles them speaks in the same words the row does
@@ -1194,21 +1185,24 @@ export function ReportPreflight({
   // «4 offen», and an EL never learnt that closing was theirs. Before that moment the close is the
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
-  // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
-  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again. Nor is one
+  // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here
+  // (lib/reportNachtrag): the head asks for the PDF again. Nor is one
   // with other Einsatzdaten than the Einsatz has now (lib/reportPaper).
   const paperCurrent = !!paperMadeAt(reportMeta, incident) && !paperOld
   const closeReady = !!onComplete && paperCurrent && openCount === 0
-  // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
-  // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
-  // itself once the PDF exists, and the head's green close takes over (`closeReady`).
-  const showReadyBand = !!onComplete && canEdit && !paperCurrent && openCount === 0
+  // …and ONE step earlier: everything recorded, no PDF yet – the head's own PDF button is the next
+  // step, so it is filled and says «PDF erstellen», also for a session that may not close. It is the
+  // only control for the PDF; once the PDF exists it is the quiet tile again and the green close
+  // takes over (`closeReady`).
+  const pdfNext = canEdit && online && !paperCurrent && openCount === 0
+  const pdfWord = !online ? P.pdfOfflineShort : pdfNext ? P.pdfNext : P.pdfFull
+  const pdfLabel = !online ? P.pdfOffline : pdfBusy ? P.pdfBusy : pdfWord
 
   // The guide strip (owner pick 14 «top strip», 28.10.2026). A jump from the «n offen» list (or
   // from the «Angaben fehlen noch» confirm) remembers WHERE it went; the strip under the head then
   // names the next open point down the page (lib/abschluss · nextOpenStep) and a tap on it is the
   // same jump. At the last open point there is nothing after it, and the strip is gone; with
-  // nothing open the «Alles erfasst» band takes over – the strip never becomes the PDF button.
+  // nothing open the head's PDF button is the next step – the strip never becomes it.
   // ✕ forgets the place until the next jump from the list. Not for a session that cannot edit
   // (the list it walks is not drawn for one either).
   const [guideAt, setGuideAt] = useState<AbschlussStep | null>(null)
@@ -1227,7 +1221,7 @@ export function ReportPreflight({
   const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
-    printBusy, pdfBusy, online,
+    printBusy, pdfBusy, online, pdfNext,
   ].join('|'))
 
   // What the signing sheet shows beside the pad (ReportSignatures): which Einsatz, from when to
@@ -1417,18 +1411,19 @@ export function ReportPreflight({
             (it is one flex item), so at ≤720px it drops onto its own line intact.
             ⚠️ One FRAMED tile, not a filled one (27.09.2026, slim sweep · mockup 2): on the
             phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
-            (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
+            (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before.
+            FILLED only while the PDF is the next step (`pdfNext`). */}
         <span className="rp-split">
-          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy || !online} onClick={() => void startOutput('pdf')}
+          <button className={cx('ip-btn head-tile rp-split-main', pdfNext && 'primary')} data-fold={RP_FOLD.tiles} aria-disabled={pdfBusy || !online || undefined} onClick={() => { if (!pdfBusy && online) void startOutput('pdf') }}
             aria-busy={pdfBusy || undefined} aria-label={pdfLabel} title={pdfLabel}>
             {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
             {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
-            <span className="rp-btn-label fold-long">{online ? P.pdfFull : P.pdfOfflineShort}</span>
+            <span className="rp-btn-label fold-long">{pdfWord}</span>
             <span className="rp-btn-short fold-short">{online ? P.pdfShort : P.pdfOfflineShort}</span>
           </button>
           <Menu
             trigger={
-              <button type="button" className="ip-btn head-tile rp-split-more" aria-label={P.printMenu} title={P.printMenu}>
+              <button type="button" className={cx('ip-btn head-tile rp-split-more', pdfNext && 'primary')} aria-label={P.printMenu} title={P.printMenu}>
                 <Icon id="chevron-down" className="chev" />
               </button>
             }
@@ -1558,11 +1553,6 @@ export function ReportPreflight({
         {guideNext && (
           <RpStrip lead={missing.length === 1 ? P.guideLast : P.guideNext} count={fillTemplate(P.guideLeft, { n: missing.length })}
             title={A.steps[guideNext]} onGo={() => guideTo(guideNext)} onHide={() => setGuideAt(null)} hideLabel={P.guideHide} />
-        )}
-        {showReadyBand && online && (
-          // busy = loader + word (duck sweep FEEDBACK.12), like every busy button in an open sheet
-          <RpStrip done lead={P.bandReady} title={pdfBusy ? P.pdfBusy : P.bandPdf} busy={pdfBusy}
-            icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />} onGo={() => void startOutput()} />
         )}
         {/* …and its counterpart: a print that has been handed over and has not come back. It is
             NOT dismissible — «Später» on the green band hides an offer, this one is an open
