@@ -239,6 +239,10 @@ export const reportCopy = {
     kontaktpersonTelefonClear: 'Telefon leeren',
     kontaktpersonTelefonPlaceholder: 'Telefonnummer',
     kontaktpersonCall: 'Kontaktperson anrufen',
+    // a name without a number: the amber field, and the one tap that says there is none – stored and
+    // printed as the number, so it has to read as an answer on paper
+    telMissing: 'Telefon fehlt',
+    telNone: 'Keine Nummer',
     // Die dritte Antwort auf Kontaktperson und Rückmeldung ELZ. «Nicht ausgefüllt» und «gibt es
     // nicht» sind zwei verschiedene Aussagen: ein Fehlalarm im leeren Altersheim hat niemanden zu
     // nennen, und ohne diesen Ausweg blieb der Schritt für immer offen – vor jedem Druck stand

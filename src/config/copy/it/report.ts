@@ -201,6 +201,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     kontaktpersonTelefonClear: 'Svuota il telefono',
     kontaktpersonTelefonPlaceholder: 'Numero di telefono',
     kontaktpersonCall: 'Chiama la persona di contatto',
+    telMissing: 'Telefono mancante',
+    telNone: 'Nessun numero',
     entfaellt: 'Non applicabile',
     entfaelltUndo: 'Modifica',
     incidentEndLabel: 'Fine intervento',
