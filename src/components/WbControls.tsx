@@ -252,7 +252,7 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
         </g>
         )
       }))}
-      {annos.filter((a) => a.id === followId && a.pts).map((a) => { const runs = floorSections(a.pts!, a.floor).map((run) => ({ px: toPx(run, a.floor), floor: run[0][2] ?? a.floor })); return (
+      {annos.map((a) => { if (a.id !== followId || !a.pts) return null; const runs = floorSections(a.pts, a.floor).map((run) => ({ px: toPx(run, a.floor), floor: run[0][2] ?? a.floor })); return (
         <g key={a.id}>
         <WbFollowLine color={inkOf(a)} width={a.width || 5} dashed={a.dashed}
           edge={truppTones[a.id] === 'crit' ? 'var(--red)' : truppTones[a.id] === 'warn' ? 'var(--amber)' : appConfig.drawing.follow.edge}

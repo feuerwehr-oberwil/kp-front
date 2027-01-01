@@ -7,8 +7,10 @@ import { appConfig } from '../config/appConfig'
 import { truppForLine, truppTagText } from './truppLines'
 import { endTagPerson } from './endTagSpots'
 import { CONTENT_LABELS, lineLabel } from './lineDecor'
+import { lerpPoint, markerParamsAlong } from './lineStyle'
+import { worldPx } from './mapView'
 import { floorLabel } from './whiteboard'
-import type { BoardAnno, Drawing, Trupp } from '../types'
+import type { BoardAnno, Drawing, LngLat, Trupp } from '../types'
 
 type Line = Drawing | BoardAnno
 
@@ -32,4 +34,19 @@ export function followFacts(l: Line, trupps: Trupp[], floor = l.floorTag): { tit
     l.label?.trim(), // last: where the row is short, the free text ends in «…», never the Trupp
   ].filter((f): f is string => !!f && f !== title)
   return { title, facts }
+}
+
+/** The Karte's ONE arrow of a line too short on screen for arrows every `gapPx`: in its middle, `deg`
+ *  clockwise from north. `until` is the zoom from which the row of arrows takes over – a whole one,
+ *  because MapLibre lays a row out per whole zoom level – and a quarter longer than the gap, so a
+ *  line cut by a tile's edge still has room for one. */
+export function shortLineArrow(coords: LngLat[], gapPx: number): { at: LngLat; deg: number; until: number } | null {
+  const px = coords.map((c) => worldPx(c, 23)) // = MapLibre zoom 22: every segment is long enough to have a bearing
+  const length = px.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - px[i - 1][0], p[1] - px[i - 1][1]) : 0), 0)
+  const mid = length > 0 ? markerParamsAlong(px, length)[0] : undefined
+  if (!mid) return null
+  return {
+    at: lerpPoint(coords[mid.seg], coords[mid.seg + 1], mid.t), deg: mid.deg + 90,
+    until: Math.min(24, Math.max(0, 22 + Math.ceil(Math.log2((gapPx * 1.25) / length)))),
+  }
 }

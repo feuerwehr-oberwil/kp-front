@@ -6,6 +6,7 @@ import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import { Layer, Source } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { LINE_DASH_ML } from '../lib/draw'
+import { shortLineArrow } from '../lib/followLine'
 import { FOLLOW_ARROW_ID } from '../lib/mapImages'
 import type { LngLat } from '../types'
 
@@ -16,6 +17,9 @@ const pulseAt = (p: number): ExpressionSpecification => ['step', ['line-progress
 const BELOW = 'l-draw-join'
 /** before and after the run – one constant, so a render never repaints it */
 const NO_PULSE = pulseAt(0)
+
+/** both ways the arrows are laid: turned with the map, and never dropped for a neighbour */
+const ARROW = { 'icon-image': FOLLOW_ARROW_ID, 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } as const
 
 /** Mount it with the line's id as `key`: the pulse runs once per mount. */
 export function FollowLineLayer({ map, coords, color, width, dashed, edge }: {
@@ -28,6 +32,8 @@ export function FollowLineLayer({ map, coords, color, width, dashed, edge }: {
   edge: string
 }) {
   const data = useMemo(() => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords } }), [coords])
+  const short = useMemo(() => shortLineArrow(coords, appConfig.drawing.follow.arrowGapPx), [coords])
+  const mid = useMemo(() => short && { type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: short.at } }, [short])
   useEffect(() => {
     if (!map || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     let frame = 0
@@ -41,16 +47,20 @@ export function FollowLineLayer({ map, coords, color, width, dashed, edge }: {
     return () => cancelAnimationFrame(frame)
   }, [map])
   const round = { 'line-cap': 'round', 'line-join': 'round' } as const
-  return (
+  return (<>
     <Source id="s-follow" type="geojson" lineMetrics data={data}>
       <Layer id="l-follow-edge" beforeId={BELOW} type="line" layout={round} paint={{ 'line-color': edge, 'line-width': width + 8 }} />
       <Layer id="l-follow-light" beforeId={BELOW} type="line" layout={round} paint={{ 'line-color': '#ffffff', 'line-width': width + 5 }} />
       <Layer id="l-follow-line" beforeId={BELOW} type="line" layout={dashed ? { 'line-join': 'round' } : round}
         paint={{ 'line-color': color, 'line-width': width, ...(dashed ? { 'line-dasharray': LINE_DASH_ML } : null) }} />
       <Layer id="l-follow-pulse" beforeId={BELOW} type="line" layout={round} paint={{ 'line-width': width, 'line-gradient': NO_PULSE }} />
-      <Layer id="l-follow-arrows" beforeId={BELOW} type="symbol"
-        layout={{ 'symbol-placement': 'line', 'symbol-spacing': appConfig.drawing.follow.arrowGapPx, 'icon-image': FOLLOW_ARROW_ID, 'icon-rotate': 90,
-          'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }} />
+      <Layer id="l-follow-arrows" beforeId={BELOW} type="symbol" minzoom={short?.until ?? 0}
+        layout={{ ...ARROW, 'symbol-placement': 'line', 'symbol-spacing': appConfig.drawing.follow.arrowGapPx, 'icon-rotate': 90 }} />
     </Source>
-  )
+    {short && mid && (
+      <Source id="s-follow-mid" type="geojson" data={mid}>
+        <Layer id="l-follow-mid" beforeId={BELOW} type="symbol" maxzoom={short.until} layout={{ ...ARROW, 'icon-rotate': short.deg }} />
+      </Source>
+    )}
+  </>)
 }

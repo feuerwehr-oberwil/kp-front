@@ -184,6 +184,9 @@ const FOLDED_GAP = 8
 const NO_TRUPPS: Trupp[] = []
 /** `tafelPhotos.sheet` when there is none – one identity, for the pages' memo */
 const NO_ANNOS: readonly BoardAnno[] = []
+/** the followed Leitung has no group (usePruneSelection) */
+const NO_IDS: string[] = []
+const NOOP = () => {}
 
 
 interface Props {
@@ -718,6 +721,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // palette, Messen's dock alike. Until then the Plan only hid the panel, brought it back after
   // ✕, and the Delete key still reached for the hidden object (usePlanRemoval).
   usePruneSelection({ objects: annos, one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
+  usePruneSelection({ objects: annos, one: followedLineId, setOne: setFollowedLineId, many: NO_IDS, setMany: NOOP }) // …and the lit Leitung
   // «Nothing selected» – a live vehicle's open sheet is a selection too. Arming a tool and the
   // «Leitung zeigen» flash (the focus effect below) both end here.
   const endSelection = () => {

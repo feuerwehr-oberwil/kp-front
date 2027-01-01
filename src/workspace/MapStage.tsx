@@ -30,6 +30,7 @@ import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../
 import { magnetLayerPoints } from '../lib/layerPoints'
 import { layerDataSnapshot } from '../lib/layerData'
 import { isHose } from '../lib/followLine'
+import { usePruneSelection } from '../lib/pruneSelection'
 import { answerZielPick, nearestZielPoint, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
@@ -43,6 +44,10 @@ import type { useTruppActions } from '../lib/useTruppActions'
 import type { VehiclePosition } from '../lib/useVehicleLayer'
 import type { Entity, LayerDef, Incident, LngLat, MapCamera, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
 import type { LiveValue } from '../lib/liveValue'
+
+/** the follow has no group */
+const NONE: string[] = []
+const NOOP = () => {}
 
 type MapViewProps = ComponentProps<typeof MapView>
 /** MapView's function props that it calls WHILE RENDERING – they keep their identity (lib/steadyProps) */
@@ -184,6 +189,8 @@ export function MapStage({
     const drawing = drawingId && drawings.find((d) => d.id === drawingId)
     if (drawing && drawing.label?.trim()) answerZielPick(drawing)
   }
+  // an undo or another device removed the lit Leitung: the follow goes with it
+  usePruneSelection({ objects: drawings, one: followedLineId, setOne: setFollowedLineId, many: NONE, setMany: NOOP })
   /** select this drawing alone, which opens its editor; null = nothing selected */
   const editDrawing = (id: string | null) => {
     if (id && zielPicking()) { pickCanvasZiel(undefined, id); return }
@@ -373,7 +380,8 @@ export function MapStage({
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
             setDrawTap(at ? { id, x: at.x, y: at.y } : null)
             const line = drawings.find((d) => d.id === id)
-            if (!line || id === selectedDrawingId || !isHose(line)) { editDrawing(id); return }
+            // Koordinaten owns the bottom of the screen while it is open: no card beside it
+            if (!line || id === selectedDrawingId || !isHose(line) || coord.mode !== 'off') { editDrawing(id); return }
             editDrawing(null); setFollowedLineId(id)
           }}
           onUnlockDrawing={tacticalLocked ? undefined : (id) => { patchDrawingById(id, { locked: undefined }); setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null) }}

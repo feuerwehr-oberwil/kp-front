@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { followFacts, isHose } from './followLine'
+import { followFacts, isHose, shortLineArrow } from './followLine'
 import type { Drawing, Trupp } from '../types'
 
 const line = (p: Partial<Drawing> = {}): Drawing => ({ id: 'l1', kind: 'line', coords: [[7, 47], [8, 48]], ...p })
@@ -28,4 +28,18 @@ describe('followFacts', () => {
   it('takes the storey a Plan passes, and the plain person where no Trupp works', () => {
     expect(followFacts(line({ lineNo: 3, person: 'Beispiel Beat' }), [], 0)).toEqual({ title: 'Leitung 3', facts: ['EG', 'Beispiel B.'] })
   })
+})
+
+describe('shortLineArrow', () => {
+  it('points the way the line was drawn, from its middle', () => {
+    const east = shortLineArrow([[7, 47], [7.001, 47]], 64)
+    expect(east?.deg).toBeCloseTo(90)
+    expect(east?.at[0]).toBeCloseTo(7.0005, 6)
+    expect(shortLineArrow([[7, 47.001], [7, 47]], 64)?.deg).toBeCloseTo(180)
+  })
+  it('hands over at the first whole zoom where the line is 80 px long', () => {
+    // 0.001° of longitude is 512 · 2^z / 360 000 px: 46.6 px at zoom 15, 93.2 px at 16
+    expect(shortLineArrow([[7, 47], [7.001, 47]], 64)?.until).toBe(16)
+  })
+  it('has nothing to say about a line without length', () => expect(shortLineArrow([[7, 47], [7, 47]], 64)).toBeNull())
 })
