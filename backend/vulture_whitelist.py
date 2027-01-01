@@ -17,7 +17,6 @@ RESERVED_KINDS  # unused variable (app/station_index.py:59)
 NEVER_INCLUDED  # unused variable (app/telemetry/scrub.py:32)
 build_context  # unused function (app/telemetry/scrub.py:226)
 on_site_since  # unused variable (app/live_link.py): KP Rück reads it
-same_person  # unused function (app/live_link.py): KP Rück matches by it
 
 # Unused, and open PR #746 removes them: drop these entries when it merges.
 _presence_zone  # unused function (app/admin_postcheck.py:1374)
@@ -348,3 +347,5 @@ is_day  # unused variable (app/forecast.py)
 low  # unused variable (app/forecast.py)
 added  # unused variable (app/api/changes.py)
 as_of  # unused variable (app/schemas.py) – KpRueckLinkOut
+conflict  # unused variable (app/schemas.py) – KpRueckContact
+contact_from_rueck_at  # unused variable (app/schemas.py) – KpRueckDetails
