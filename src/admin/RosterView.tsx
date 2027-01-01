@@ -2,6 +2,7 @@ import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { caretToEnd } from '../lib/ui'
 import { apiGet } from '../lib/api'
+import type { Out } from '../lib/api/wire'
 import { newId } from '../lib/ids'
 import { apiErrorText } from './apiErrors'
 import { downloadBlob } from '../lib/download'
@@ -29,6 +30,7 @@ import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import { useReadOnMount } from '../lib/firstReads'
+import { CrewPhotoField } from './CrewPhotoField'
 import type { TagFormat } from './tagPrint'
 import { tagsCsv } from '../lib/tagCode'
 import {
@@ -157,8 +159,11 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
 
 // ─── per-row inline edit ──────────────────────────────────────────────────────
 
-function EditRow({ person, onSaved, onCancel }: {
+function EditRow({ person, photo, onPhoto, onSaved, onCancel }: {
   person: RosterPerson
+  photo?: string
+  /** the photo was changed: read the photos again */
+  onPhoto: () => Promise<void>
   onSaved: () => void
   onCancel: () => void
 }) {
@@ -226,6 +231,7 @@ function EditRow({ person, onSaved, onCancel }: {
           {provider && (
             <span className="adm-int-stat adm-int-muted">{`${C.colSource}: ${providerLabel(provider)}`}</span>
           )}
+          {person.is_active && <CrewPhotoField personId={person.id} photo={photo} onChanged={onPhoto} />}
           {err && <div className="adm-state adm-state-err">{err}</div>}
           <div className="adm-members-formbtns">
             <button type="button" className="btn adm-int-btn" onClick={onCancel} disabled={busy}>
@@ -776,6 +782,13 @@ export function RosterView() {
 
   useEffect(() => { void load() }, [load])
 
+  const [photos, setPhotos] = useState<Out<'CrewPhotosOut'>['photos']>({})
+  const loadPhotos = useCallback(async () => {
+    const next = await apiGet<Out<'CrewPhotosOut'>>('/api/personnel/photos').catch(() => null) // the list stands without them
+    if (next) setPhotos(next.photos)
+  }, [])
+  useReadOnMount(loadPhotos)
+
   // Provider capability gates synchronization and CSV import. Manual entry remains available
   // for temporary/external personnel who are not managed by the configured source.
   const readProvider = useCallback(() => apiGet<Pick<DeploymentConfig, 'integrations'>>('/api/config').then((cfg) => {
@@ -789,7 +802,7 @@ export function RosterView() {
     setRowErr(null)
     try {
       await fn()
-      await load()
+      await Promise.all([load(), loadPhotos()])
     } catch (e) {
       setRowErr({ id, detail: apiErrorText(e, undefined, personLabels()) })
     } finally {
@@ -900,14 +913,16 @@ export function RosterView() {
                         <EditRow
                           key={p.id}
                           person={p}
-                          onSaved={() => { setEditing(null); void load() }}
+                          photo={photos[p.id]}
+                          onPhoto={loadPhotos}
+                          onSaved={() => { setEditing(null); void load(); void loadPhotos() }}
                           onCancel={() => setEditing(null)}
                         />
                       )
                     }
                     return (
                       <tr key={p.id} className={p.is_active ? '' : 'adm-members-inactive'}>
-                        <td><span className="adm-members-name">{p.display_name}</span></td>
+                        <td><span className="adm-members-name">{p.is_active && photos[p.id] && <img className="adm-photo-img" src={`data:image/jpeg;base64,${photos[p.id]}`} alt="" />}{p.display_name}</span></td>
                         <td>
                           {/* ⚠️ rankDisplay, never rankLabel alone: a key the station's list
                               does not (yet) cover renders as the raw key, not as an empty cell.
@@ -964,7 +979,7 @@ export function RosterView() {
         <PersonnelSyncDialog
           provider={providerLabel(personnelProvider ?? '')}
           onClose={() => setSyncOpen(false)}
-          onSynced={() => void load()}
+          onSynced={() => { void load(); void loadPhotos() }}
         />
       )}
       {tagsOpen && state.kind === 'ok' && <TagPrintSheet people={state.data} onClose={() => setTagsOpen(false)} />}

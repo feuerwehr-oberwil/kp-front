@@ -752,6 +752,7 @@ def _register_optional_routers() -> None:
         ("app.api.capture", "router"),
         ("app.api.incident_link", "router"),
         ("app.api.personnel", "router"),
+        ("app.api.personnel_photos", "router"),
         ("app.api.station_workbook", "router"),
         ("app.api.traccar", "router"),
         ("app.api.weather", "router"),

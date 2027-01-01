@@ -82,7 +82,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   listRoster.mockResolvedValue([])
   importRosterCsv.mockResolvedValue(RESULT)
-  apiGet.mockResolvedValue({ integrations: {} })
+  apiGet.mockResolvedValue({ integrations: {}, photos: {} })
 })
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -117,7 +117,7 @@ describe('CSV-Import · only where no provider writes the roster', () => {
     const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
     expect(screen.getByText(C.providerNotConfigured)).toBeTruthy()
     expect(container.querySelector('input[type="file"]')).toBeNull()
-    await act(async () => answer({ integrations: { personnel: { configured: true, provider: 'divera' } } }))
+    await act(async () => answer({ integrations: { personnel: { configured: true, provider: 'divera' } }, photos: {} }))
     expect(screen.queryByText(C.providerNotConfigured)).toBeNull()
     expect(container.querySelector('input[type="file"]')).toBeNull()
   })
@@ -458,7 +458,7 @@ describe('«Automatischer Divera-Abgleich»', () => {
   })
 
   it('bleibt weg, wo sie nichts bewirken kann – ohne Divera läuft der Auftrag ohnehin leer', async () => {
-    apiGet.mockResolvedValue({ integrations: {} })
+    apiGet.mockResolvedValue({ integrations: {}, photos: {} })
     await mount()
 
     expect(screen.queryByRole('button', { name: C.autoSyncLabel })).toBeNull()
@@ -570,5 +570,12 @@ describe('daily personnel list', () => {
     await act(async () => fail(new Error('network down')))
     expect(screen.getByText('Müller Anna')).toBeTruthy()
     expect(screen.getByText(appConfig.copy.admin.common2.unknownError)).toBeTruthy()
+  })
+
+  it('shows the photo of an active person only', async () => {
+    listRoster.mockResolvedValue([person('p1', 'Müller Anna'), { ...person('p2', 'Muster Beat'), is_active: false }])
+    apiGet.mockResolvedValue({ integrations: {}, photos: { p1: 'QQ==', p2: 'Qg==' } })
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['data:image/jpeg;base64,QQ=='])
   })
 })

@@ -1506,6 +1506,12 @@ class PersonnelExternalIdentityOut(BaseModel):
     synced_at: datetime
 
 
+class CrewPhotosOut(BaseModel):
+    """The photos of the active crew (api/personnel_photos): base64 JPEG by person id."""
+
+    photos: dict[str, str]
+
+
 class PersonnelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID

@@ -19,6 +19,7 @@ import { incidentSlot, useIncidentSlot } from '../lib/draftKeep'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { fillTemplate, fmtSpanShort, hhmm, stripUnprintable } from '../lib/format'
 import { getDeploymentConfig, personnelProviderName, subscribeDeploymentConfig } from '../lib/deploymentConfig'
+import { useCrewPhotos } from '../lib/crewPhotos'
 import { rankDisplay, rankOrder } from '../lib/rank'
 import { RankBadge } from './RankBadge'
 import { matchesQuery, searchQuery } from '../lib/search'
@@ -373,7 +374,7 @@ type PersonRowActions = {
  */
 const PersonRow = memo(function PersonRow({
   id, name, rank, guest, inactive, state, ort, hasNote, hasBlocks, locked, canEdit,
-  rosterProvider, liveText, liveAtScene, moved, actions, copy: A,
+  rosterProvider, liveText, liveAtScene, moved, photo, actions, copy: A,
 }: {
   id: string
   name: string
@@ -394,6 +395,8 @@ const PersonRow = memo(function PersonRow({
   liveAtScene: boolean
   /** just came into this state's group (wide screens) – the row is ringed for a moment */
   moved: boolean
+  /** the person's photo, a base64 JPEG (lib/crewPhotos); without one the row starts at the Grad */
+  photo?: string
   actions: PersonRowActions
   copy: typeof appConfig.copy.anwesenheit
 }) {
@@ -416,6 +419,7 @@ const PersonRow = memo(function PersonRow({
         {/* no status dot (29.09.2026, owner: the tint alone says «anwesend»); the state
             word rides in the button's name for a screen reader instead */}
         <span className="sr-only">{present ? A.statusPresent : left ? A.statusLeft : A.statusFrei}: </span>
+        {photo && <img className={s.photo} src={`data:image/jpeg;base64,${photo}`} alt="" draggable={false} />}
         {/* the app's one Dienstgrad chip — it renders nothing for a rank the station's
             list has no abbreviation for (an EMPTY badge in front of the name, once) */}
         <RankBadge rank={rank} />
@@ -645,6 +649,7 @@ export function AnwesenheitView({
   // the chips' «vor 2 min»: the list renders once a minute while somebody shares (perf sweep 2,
   // 29.11.2026 – it rode the whole workspace's minute render before; lib/minuteClock)
   const minuteNow = useMinuteTick(!!livePositions?.size)
+  const photos = useCrewPhotos()
   const [q, setQ] = useState('')
   const [rankSel, setRankSel] = useState<ReadonlySet<string>>(() => new Set())
   // Anwesenheit, Zeitplan and Schichten are three readings of the SAME filtered, ordered
@@ -1114,7 +1119,7 @@ export function AnwesenheitView({
         locked={state === 'present' && blockedIds.has(p.id)}
         canEdit={canEdit} rosterProvider={rosterProvider}
         liveText={reading?.text} liveAtScene={!!reading?.atScene}
-        moved={moved === p.id} actions={rowActions} copy={A} />
+        moved={moved === p.id} photo={photos[p.id]} actions={rowActions} copy={A} />
     )
   }
 

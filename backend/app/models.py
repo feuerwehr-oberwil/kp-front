@@ -13,6 +13,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Connection,
     Date,
     DateTime,
     Float,
@@ -25,11 +26,13 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    delete,
+    event,
     func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from .database import Base
 
@@ -412,6 +415,26 @@ Index(
     unique=True,
     postgresql_where=text("divera_id IS NOT NULL"),
 )
+
+
+class PersonnelPhoto(Base):
+    """One person's small photo (api/personnel_photos). In the row, not a stored file: it is a few
+    kB, and the delete is the whole delete."""
+
+    __tablename__ = "personnel_photos"
+
+    personnel_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("personnel.id", ondelete="CASCADE"), primary_key=True)
+    jpeg: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    #: new with every picture, for the ETag of the crew's photos
+    version: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
+@event.listens_for(Personnel, "after_update")
+def _leaver_keeps_no_photo(_mapper: Mapper, connection: Connection, person: Personnel) -> None:
+    """Whoever leaves keeps no photo, whichever way the flag is set: by hand, or by the Divera,
+    snapshot or workbook run. After the update, which waits for an upload that holds the row."""
+    if not person.is_active:
+        connection.execute(delete(PersonnelPhoto).where(PersonnelPhoto.personnel_id == person.id))
 
 
 class PersonnelExternalIdentity(Base):
