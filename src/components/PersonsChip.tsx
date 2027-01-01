@@ -5,6 +5,7 @@ import { cx } from '../lib/cx'
 import { fillTemplate, formatSymbolName } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { cardCell, useOnlyOpenCard, useOtherCells } from '../lib/floatCards'
+import { readsStrip } from '../lib/laneVars'
 import { useLayer } from '../lib/overlays/layer'
 import { useScrollEdges } from '../lib/overlays/useScrollEdges'
 import { useRailLabels } from '../lib/useDevicePrefs'
@@ -91,7 +92,7 @@ function PersonsCard({ overview: { groups, points, open }, onGo }: { overview: P
   }
   const place = (row: PersonsRow) => <span className={r.where}>{row.where}</span>
   return (
-    <div className={cx(r.pop, s.card)} role="dialog" aria-label={C.personsTitle}>
+    <div className={cx(r.pop, s.card)} ref={readsStrip} role="dialog" aria-label={C.personsTitle}>
       <div className={s.title}><b>{C.personsTitle}</b><span>{C.personsSource}</span></div>
       <div className={cx(s.scroll, edges)} ref={scroll}>
         {groups.length > 0 && (

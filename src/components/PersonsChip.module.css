@@ -23,13 +23,8 @@
 :global(.wb-botleft):has(> .anchor > .card, > :global(.wb-join) > .anchor > .card) { z-index: var(--z-map-card); }
 .anchor > .card { --pop-top: calc(92px + env(safe-area-inset-top));
   display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) 0;
-  max-height: calc(100dvh - var(--pop-top) - 16px - 100% - var(--float-gap)); }
+  max-height: calc(100dvh - var(--pop-top) - 16px - 100% - var(--second-line, 0px) - var(--float-gap)); }
 @media (--not-phone) { .anchor > .card { width: min(384px, calc(100vw - var(--rail-w, 0px) - 44px)); } }
-/* an upright tablet: behind other chips the «Magazin» list would end outside the window, so it
-   docks at the ROW's left edge, not at its chip's (on a phone the card is fixed anyway). So it does
-   in the split view, whose Karte may be as narrow (21-split) */
-@media (max-width: 900px) { :global(.wb-botleft) > .anchor { position: static; } }
-:global([data-split-map] .wb-botleft) > .anchor { position: static; }
 /* the persons are a cell of the building's card (BuildingFloat.module.css): their list stands on the
    same cells, in the facts' place */
 @media (--not-phone) {
@@ -39,6 +34,9 @@
   :global(.wb-join) > .anchor > .card { right: 0; bottom: 100%; width: auto; border-bottom: 1px solid var(--border);
     border-radius: var(--r-bar) var(--r-bar) 0 0; box-shadow: var(--e4); clip-path: inset(-32px -32px 0); }
 }
+/* …whose row may take a second line under them where it is narrow: the list keeps that line free */
+@media (max-width: 1023px) { :global(.wb-join) > .anchor > .card { --second-line: calc(var(--line-h) + var(--float-gap)); } }
+:global([data-split-map] .wb-join) > .anchor > .card { --second-line: calc(var(--line-h) + var(--float-gap)); }
 /* the Meldeleiste stands (08-toasts · .ml): the card ends one gap under it */
 :global(:root:has(.ml)) .anchor > .card { --pop-top: calc(92px + var(--ml-h, 0px) + var(--float-gap) + env(safe-area-inset-top)); }
 @media (--phone) {

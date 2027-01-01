@@ -8,6 +8,11 @@
   padding: var(--sp-1) 0; border-radius: var(--r-sm);
   /* opaque like the Gebäude card beside it (BuildingFloat.module.css · ⚠️ OPAQUE) */
   background: linear-gradient(var(--float-bg), var(--float-bg)), var(--surface); box-shadow: var(--float-edge); }
+/* A narrow Karte (an upright tablet, the split view · 21-split): the row takes a second line, and a list
+   over its own chip would cover the line above or end outside the window. So every list of the row
+   («Messungen», «Personen», «Magazin») docks over the whole ROW, at its left edge. */
+@media (max-width: 1023px) { :global(.wb-botleft) > .anchor { position: static; } }
+:global([data-split-map] .wb-botleft) > .anchor { position: static; }
 @media (--phone) {
   /* no room for every tile: the words give way before a tile runs under «Eintrag» */
   .anchor { flex: 0 1 auto; min-width: min(var(--float-h), 48px); }

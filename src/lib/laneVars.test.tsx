@@ -63,11 +63,13 @@ const READERS: Record<string, string[]> = {
   '.measure-panel': ['components/MeasurePanel.tsx'],
   '.library.belowStrip': ['components/karte/KarteApp.tsx'],
   '.pop': ['components/BuildingFloat.tsx'],
+  '.anchor > .card': ['components/PersonsChip.tsx', 'components/MagazinChip.tsx'],
   ':where(.shell)': ['components/AnwesenheitView.tsx', 'components/AtemschutzView.tsx', 'components/MittelView.tsx',
     'components/ChecklistsView.tsx', 'components/ReportPreflight.tsx', 'components/karte/KarteApp.tsx'],
 }
 const SHEETS = ['styles/08-toasts.css', 'styles/09-whiteboard.css', 'styles/15-mobile.css', 'components/MeasurePanel.module.css',
-  'components/karte/Karte.module.css', 'components/BuildingFloat.module.css', 'components/Surface.module.css']
+  'components/karte/Karte.module.css', 'components/BuildingFloat.module.css', 'components/PersonsChip.module.css',
+  'components/Surface.module.css']
 const src = (path: string) => readFileSync(`${process.cwd()}/src/${path}`, 'utf8')
 
 describe('the readers', () => {
