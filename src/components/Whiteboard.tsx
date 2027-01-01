@@ -902,7 +902,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // ── the Gebäude's second face: all storeys as one house (docs/plans-and-buildings.md · The house) ──
   const house = useMemo(() => (stack ? houseOf(building, floorPack) : null), [stack, building, floorPack])
-  const [houseStorey, setHouseStorey] = useHouseFace(incidentId)
+  const [wantedStorey, setHouseStorey] = useHouseFace(incidentId)
+  /** the storey open in the house; one this building does not have = the one with the most marks */
+  const houseStorey = useMemo(() => (!house || wantedStorey == null || house.storeys.some((st) => st.floor === wantedStorey)
+    ? wantedStorey : busiestStorey(house, houseMarks(house, annos))), [house, wantedStorey, annos])
   /** it shows while nothing needs the sheet: a tool, the Präsentationsmodus, a Ziel being picked */
   const houseOn = !!house && houseStorey != null && tool === 'pan' && !presentation && !georefArmed && !zielPicking()
   /** level with the rails on a tablet, which stand 10px under the lane's edge */

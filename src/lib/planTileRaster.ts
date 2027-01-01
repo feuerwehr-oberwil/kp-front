@@ -49,28 +49,33 @@ export async function composeTiles(url: string, clip: Clip = WHOLE, maxSide = 18
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, outW, outH)
   ctx.imageSmoothingQuality = 'high'
-  for (const box of layout.boxes) {
-    // this page's part of the clip, in PAGE fractions
-    const rect: [number, number, number, number] = [
-      Math.max(0, (cx0 - box.left) / box.width), Math.max(0, (cy0 - box.top) / box.height),
-      Math.min(1, (cx1 - box.left) / box.width), Math.min(1, (cy1 - box.top) / box.height),
-    ]
-    if (rect[2] <= rect[0] || rect[3] <= rect[1]) continue
-    // px the WHOLE page would span at the output's resolution — what the level has to cover
-    const level = pickLevel(box.page, (outW / cw) * box.width)
-    for (const t of visibleTiles(level, manifest.tileSize, rect)) {
-      const bitmap = await tileImage(tileUrl(source, box.page.page, level.z, t.x, t.y))
-      try {
-        const sx = box.left + t.left * box.width, sy = box.top + t.top * box.height // sheet fractions
-        ctx.drawImage(
-          bitmap,
-          ((sx - cx0) / cw) * outW, ((sy - cy0) / ch) * outH,
-          ((t.width * box.width) / cw) * outW + 0.5, ((t.height * box.height) / ch) * outH + 0.5,
-        )
-      } finally {
-        bitmap.close?.()
+  try {
+    for (const box of layout.boxes) {
+      // this page's part of the clip, in PAGE fractions
+      const rect: [number, number, number, number] = [
+        Math.max(0, (cx0 - box.left) / box.width), Math.max(0, (cy0 - box.top) / box.height),
+        Math.min(1, (cx1 - box.left) / box.width), Math.min(1, (cy1 - box.top) / box.height),
+      ]
+      if (rect[2] <= rect[0] || rect[3] <= rect[1]) continue
+      // px the WHOLE page would span at the output's resolution — what the level has to cover
+      const level = pickLevel(box.page, (outW / cw) * box.width)
+      for (const t of visibleTiles(level, manifest.tileSize, rect)) {
+        const bitmap = await tileImage(tileUrl(source, box.page.page, level.z, t.x, t.y))
+        try {
+          const sx = box.left + t.left * box.width, sy = box.top + t.top * box.height // sheet fractions
+          ctx.drawImage(
+            bitmap,
+            ((sx - cx0) / cw) * outW, ((sy - cy0) / ch) * outH,
+            ((t.width * box.width) / cw) * outW + 0.5, ((t.height * box.height) / ch) * outH + 0.5,
+          )
+        } finally {
+          bitmap.close?.()
+        }
       }
     }
+  } catch (e) {
+    canvas.width = canvas.height = 0 // Safari keeps the pixels of a dropped canvas for a while
+    throw e
   }
   return canvas
 }

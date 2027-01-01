@@ -11,7 +11,7 @@ import type { BoardAnno, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
-import { busiestStorey, houseInk, houseMarks, storeyDots, type House } from '../lib/house'
+import { houseInk, houseMarks, storeyDots, type House } from '../lib/house'
 import type { TruppTrail } from '../lib/truppTrails'
 import { useHousePictures } from '../lib/useHousePictures'
 import { useHouseStage, type HouseFrom, type HouseInset } from '../lib/useHouseStage'
@@ -28,7 +28,7 @@ interface Props {
   ghostTrails: readonly TruppTrail[]
   /** what the sheet hands its marks (Whiteboard · annoBoard) */
   board: PlanAnnoBoard
-  /** the storey that stands open; one the house does not have = the one with the most marks */
+  /** the storey that stands open */
   open: number
   onOpen: (storey: number) => void
   nameOf: (storey: number) => string
@@ -50,12 +50,11 @@ const DOTS = 3
 const zero = () => 0
 const nothing = () => {}
 
-export function BuildingHouse({ house, annos, trupps, hiddenTrails, ghostTrails, board, open: wanted, onOpen, nameOf, inset, phone, resetRef, onTurned, from }: Props) {
+export function BuildingHouse({ house, annos, trupps, hiddenTrails, ghostTrails, board, open, onOpen, nameOf, inset, phone, resetRef, onTurned, from }: Props) {
   const C = appConfig.copy.whiteboard.house
   const night = useNightTheme()
   const marks = useMemo(() => houseMarks(house, annos), [house, annos])
   const { ink, risers } = useMemo(() => houseInk(house, annos, { hiddenTrails, ghosts: ghostTrails }), [house, annos, hiddenTrails, ghostTrails])
-  const open = house.storeys.some((st) => st.floor === wanted) ? wanted : busiestStorey(house, marks)
   const { pictures, missing } = useHousePictures(house, open)
 
   const { stage, canvas, markLayer, list, room, press } = useHouseStage({

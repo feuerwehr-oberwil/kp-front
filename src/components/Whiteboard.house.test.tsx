@@ -62,6 +62,16 @@ it('«Blätter» unfolds the storey the house opened by itself', async () => {
   expect(loadHiddenFloors('inc')).toEqual([])
 })
 
+it('a storey this building does not have: both views show the one that stands open instead', async () => {
+  localStorage.setItem('kp.house.inc', '7')
+  saveHiddenFloors('inc', [1])
+  render(board())
+  await screen.findByTestId('house')
+  expect(screen.getByRole('button', { name: /^1\. OG/ }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Blätter' }))
+  expect(loadHiddenFloors('inc')).toEqual([])
+})
+
 it('a tool brings the sheets back, and putting it down does not open the house again', async () => {
   render(board())
   await open3D()
