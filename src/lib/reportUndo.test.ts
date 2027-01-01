@@ -93,12 +93,6 @@ describe('reportStep — what one step back on the Rapport is', () => {
     expect(reportStep(two, edited)).toEqual({ key: 'partnerContacts#2', structural: false })
     // unticking one deletes its Bemerkung with it — exactly the press somebody wants back
     expect(reportStep(edited, one)).toEqual({ key: 'partnerContacts#1', structural: true })
-    // a time is a step of its own
-    const there: ReportMeta = { partnerContacts: [{ org: 'Sanität', onSiteAt: 'x' }, { org: 'Polizei' }] }
-    const timed = reportStep(two, there)!
-    expect(timed.structural).toBe(true)
-    const remark = reportStep(there, { partnerContacts: [{ org: 'Sanität', onSiteAt: 'x', note: 'R' }, { org: 'Polizei' }] })!
-    expect(foldsIntoPrevious({ key: timed.key, at: 0 }, remark, 1000)).toBe(false)
   })
 })
 

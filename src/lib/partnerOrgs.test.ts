@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage, unlistedPartnerOrgs, partnersOnTheWay, patchPartnerTimes } from './partnerOrgs'
+  addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage, unlistedPartnerOrgs,
+} from './partnerOrgs'
 import type { PartnerContact } from './workspace'
 
 // The manual add on the Rapport sheet and on the Erfassungs-Poster: what is typed IS the row.
@@ -107,21 +108,5 @@ describe('partnerOrgOffer — angeboten wird nur, was noch fehlt', () => {
 
   it('comes back when the Kroki moves, whatever was ticked before', () => {
     expect(partnerOrgOffer(['Polizei', 'Sanität'], [{ org: 'Sanität' }])).toEqual(['Polizei'])
-  })
-})
-
-describe('the times of a partner organisation', () => {
-  const called = { org: 'Polizei', calledAt: '2027-01-01T21:51:00.000Z' }
-
-  it('keeps an organisation on the way after its reported arrival has passed', () => {
-    const late = { ...called, expectedAt: '2000-01-01T00:00:00.000Z', reportedAt: '2000-01-01T00:00:00.000Z' }
-    expect(partnersOnTheWay([{ org: 'Sanität' }, late]).map((p) => p.org)).toEqual(['Polizei'])
-    expect(partnersOnTheWay([patchPartnerTimes(late, { onSiteAt: '2027-01-01T22:06:00.000Z' })])).toEqual([])
-  })
-
-  it('ends «Abbestellt» when it is called again', () => {
-    const off = patchPartnerTimes({ ...called, expectedAt: '2027-01-01T22:20:00.000Z', reportedAt: '2027-01-01T21:55:00.000Z' }, { calledOffAt: '2027-01-01T22:00:00.000Z' })
-    expect(partnersOnTheWay([off])).toEqual([])
-    expect(patchPartnerTimes(off, { calledAt: '2027-01-01T22:10:00.000Z' })).toEqual({ org: 'Polizei', calledAt: '2027-01-01T22:10:00.000Z', call: '2027-01-01T22:10:00.000Z' })
   })
 })

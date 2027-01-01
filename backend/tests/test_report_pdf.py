@@ -576,18 +576,6 @@ async def test_a_partner_callback_number_is_dialable():
     assert "Wache & Co" in text  # the «&» survived the markup that wrapped the number beside it
 
 
-async def test_a_partner_prints_when_it_was_called_and_on_site():
-    from app.report import ReportPayload
-
-    payload = _minimal_payload("x")
-    payload["meta"] = {
-        "partnerContacts": [{"org": "Polizei", "times": "Aufgeboten 22:51 · Vor Ort 23:06", "note": "Lang " * 40}]
-    }
-    doc = pdfium.PdfDocument(io.BytesIO(compose_report_pdf(ReportPayload.model_validate(payload), {})))
-    text = " ".join("\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc))).split())
-    assert "Aufgeboten 22:51 · Vor Ort 23:06" in text
-
-
 async def test_the_phone_matcher_takes_the_swiss_shapes_and_nothing_else():
     """⚠️ Conservative on purpose. A dead `tel:` hotspot over «250 bar» sits in a signed document
     and cannot be corrected there; a number that simply prints as text loses nothing."""

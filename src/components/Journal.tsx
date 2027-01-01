@@ -19,20 +19,28 @@ import { openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
 import { thumbUrl } from '../lib/mediaUrl'
-import { ART_DISC, deviceRunStarts, groupByDay, isHandWritten, isNachtrag, pendenzenBelow, pendenzenCut, repeatRuns, rowClock, rowDay, rowPhotos, rowTarget, rowText, rowTime, STRIP_INSET, stripRuns, stripScale, type ArtTone, type LiveTargets } from '../lib/verlauf'
+import { ART_DISC, deviceRunStarts, groupByDay, isHandWritten, otherDay, isNachtrag, pendenzenBelow, pendenzenCut, repeatRuns, rowPhotos, rowTarget, rowText, rowTime, STRIP_INSET, stripRuns, stripScale, type ArtTone, type LiveTargets } from '../lib/verlauf'
 import { journalDisc, withoutAreaPrefix } from '../lib/report'
 import { journalQuery, matchesJournalQuery } from '../lib/journalSearch'
 import { journalCategories, journalFacets, matchesJournalCategories, showsPinnedPendenzen, type JournalCategoryKind } from '../lib/journalFilter'
 import { openReRaises, type OpenReminder } from '../lib/reminders'
 import { pinnedWithTicked, type TickedHere } from '../lib/pinnedPendenzen'
 import { TickBox, TickRow } from './TickRow'
-import { PinnedPartners } from './PinnedPartners'
-import { partnersOnTheWay, type PartnerTimes } from '../lib/partnerOrgs'
-import type { PartnerContact } from '../lib/workspace'
 import { cardinalIndex, fmtDistance, takenClock, type PhotoPlacement } from '../lib/photoGeo'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
 import { serverNow } from '../lib/serverClock'
+
+/** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
+function rowClock(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '–' : formatTime(d)
+}
+
+/** …and the day it fell on, when that is not today (lib/verlauf · otherDay): an Einsatz that
+ *  crossed midnight raised half its Pendenzen «yesterday», and a bare «23:43» above «00:40»
+ *  read as the newer one (staging review 06.11.2026, S5). */
+const rowDay = (iso: string, nowMs: number) => otherDay(new Date(iso), new Date(nowMs))
 
 // One <audio> for the whole drawer: play toggles, a second tap pauses, and the row that
 // is sounding shows a pause icon + a "playing" pulse so it's obvious what's playing.
@@ -105,11 +113,6 @@ export type JournalProps = {
   /** still-open reminders (by derived state) — lets a `created` row show its due time
    *  and a checklist-style done toggle. Absent ⇒ reminder rows render as plain log lines. */
   openReminders?: OpenReminder[]
-  /** the Rapport's Partnerorganisationen: who was called and is not there yet stands in the pinned
-   *  block and counts as open. Absent ⇒ none (the Wiedergabe). */
-  partners?: readonly PartnerContact[]
-  /** set one organisation's times from its row. Absent ⇒ the rows only inform. */
-  onPartnerTimes?: (org: string, over: PartnerTimes) => void
   /** tick a Pendenz off (`done`) or take the tick back (`!done`) from the Verlauf – its row or
    *  the pinned block; each appends a row (useReminders · setDone). Absent ⇒ read-out boxes. */
   onReminderTick?: (r: Pick<OpenReminder, 'id' | 'text' | 'dueAt'>, done: boolean) => void
@@ -171,7 +174,7 @@ export type JournalProps = {
 // happens on either surface. Rendered as a slide-over so it can open over the
 // map or the plan; a row jumps back to wherever its event happened. Each row is
 // a <JournalRow>; the row's detail sheet is rendered here, at the bottom.
-export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, partners, onPartnerTimes, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp, beside = false, closeRef }: JournalProps) {
+export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp, beside = false, closeRef }: JournalProps) {
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.journal
   const audio = useAudioPlayer()
@@ -617,7 +620,6 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // showsPinnedPendenzen): the box is part of what the ticks narrow.
   const pinnedOpen = showsPinnedPendenzen(filterSel) ? openReminders ?? [] : []
   const pinnedReminders = pinnedOpen.length || tickedHere.size ? pinnedWithTicked(pinnedOpen, showsPinnedPendenzen(filterSel) ? tickedHere : new Map()) : pinnedOpen
-  const onTheWay = showsPinnedPendenzen(filterSel) ? partnersOnTheWay(partners) : []
   /** the pinned box's tick: off (and the row stays, ticked) or back on */
   const tickPinned = (r: OpenReminder, i: number, done: boolean) => {
     if (!onReminderTick) return
@@ -952,11 +954,11 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
             gap below it as the seam, the finger is in one box or the other.
             ⚠️ No box at all when nothing is open — the log then has the whole drawer, which is
             the state most of an Einsatz is in. See `.jr-pinned` in 06-contextpanel.css. */}
-        {pinnedReminders.length + onTheWay.length > 0 && (
+        {pinnedReminders.length > 0 && (
           <div className="jr-pinned" ref={watchPinned} data-more={pinnedBelow > 0 || undefined}>
             <div className="jr-pinned-head">
               <Icon id="pendenzen" /><span>{C.openRemindersHead}</span>
-              <b>{C.openCount.replace('{n}', String(pinnedOpen.length + onTheWay.length))}</b>
+              <b>{C.openCount.replace('{n}', String(pinnedOpen.length))}</b>
             </div>
             {pinnedReminders.map((r, i) => {
               // ⚠️ The time column says WHEN IT WAS RAISED, for every row, always. It used to
@@ -1035,7 +1037,6 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                 </div>
               )
             })}
-            <PinnedPartners partners={onTheWay} now={now} onTimes={onPartnerTimes} />
             {/* the foot: a band at the box's bottom edge, «3 weitere ⌄», shown while rows are
                 below the fold (`data-more`). Always in the DOM so it never moves the rows it covers. */}
             <span className="jr-pinned-foot" aria-hidden>

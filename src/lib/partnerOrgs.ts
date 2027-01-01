@@ -95,33 +95,3 @@ export function partnerOrgOffer(
   const open = unlistedPartnerOrgs(lage, partners)
   return open.length ? open : null
 }
-
-// ── Aufgeboten · gemeldet · vor Ort ──────────────────────────────────────────────────────────
-
-export type PartnerTimes = Pick<PartnerContact, 'calledAt' | 'onSiteAt' | 'expectedAt' | 'reportedAt' | 'calledOffAt'>
-
-/** What a row carries for the merge and the screens only, never for the paper or its signature. */
-export const withoutOffPaper = ({ expectedAt: _e, reportedAt: _r, call: _c, ...p }: PartnerContact) => p
-
-/** The times that are a statement of their own in the Verlauf and on ↶, in the order they happen. */
-export const PARTNER_TIMES = ['calledAt', 'expectedAt', 'onSiteAt', 'calledOffAt'] as const satisfies readonly (keyof PartnerTimes)[]
-
-/** One organisation's times changed; `undefined` clears one. Called again or on site after all ends
- *  «Abbestellt», and a new call starts without the arrival the cancelled one had reported. */
-export function patchPartnerTimes(p: PartnerContact, over: PartnerTimes): PartnerContact {
-  const next = {
-    ...p,
-    ...(p.calledOffAt && over.calledAt && { expectedAt: undefined, reportedAt: undefined, call: over.calledAt }),
-    ...((over.calledAt || over.onSiteAt) && { calledOffAt: undefined }),
-    ...over,
-  }
-  return Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as unknown as PartnerContact
-}
-
-/** Who was called and is neither there nor called off, the earliest call first: the open rows of the
- *  Verlauf's «Pendenzen» and part of their count. */
-export function partnersOnTheWay(partners: readonly PartnerContact[] | undefined): (PartnerContact & { calledAt: string })[] {
-  return (partners ?? [])
-    .filter((p): p is PartnerContact & { calledAt: string } => !!p.org.trim() && !!p.calledAt && !p.onSiteAt && !p.calledOffAt)
-    .sort((a, b) => a.calledAt.localeCompare(b.calledAt))
-}

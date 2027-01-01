@@ -46,8 +46,6 @@ class PartnerContact(BaseModel):
     name: str | None = None
     phone: str | None = None
     note: str | None = None
-    #: «Aufgeboten 22:44 · Vor Ort 23:06», written by the app in the station's language
-    times: str | None = None
 
 
 #: The printed Alarmmeldung, in characters. Its twelve lines hold about 1200 (styles ·

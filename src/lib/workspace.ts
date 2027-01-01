@@ -36,17 +36,6 @@ export interface PartnerContact {
   name?: string
   phone?: string
   note?: string
-  /** When it was called, and when it was there (ISO). Only a hand sets «Vor Ort»: a reported arrival
-   *  that has passed is no arrival. Read and written by lib/partnerOrgs · patchPartnerTimes. */
-  calledAt?: string
-  onSiteAt?: string
-  /** the arrival it reported last, and when that was reported */
-  expectedAt?: string
-  reportedAt?: string
-  calledOffAt?: string
-  /** the first `calledAt` of a call made after «Abbestellt»: which call the times above belong to.
-   *  A correction of the time leaves it. */
-  call?: string
 }
 
 export interface ReportMeta {

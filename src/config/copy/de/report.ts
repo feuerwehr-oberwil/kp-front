@@ -372,17 +372,6 @@ export const reportCopy = {
     metaPartnerNoteCleared: 'Partnerorganisation {org} – Bemerkung entfernt',
     // an organisation whose name is still being typed: named as such rather than as «‹› ergänzt»
     metaPartnerUnnamed: 'Partnerorganisation erfasst',
-    // the two times of a partner organisation, its reported arrival and «called off»: the Rapport's
-    // labels, the Verlauf's rows and the paper use the same words
-    partnerTimes: { calledAt: 'Aufgeboten', expectedAt: 'Ankunft gemeldet für', onSiteAt: 'Vor Ort', calledOffAt: 'Abbestellt' },
-    metaPartnerTime: 'Partnerorganisation {org} – {label} {t}',
-    metaPartnerTimeCleared: 'Partnerorganisation {org} – Zeit «{label}» entfernt',
-    partnerNoReport: 'noch keine Meldung',
-    partnerReported: 'gemeldet für {t}',
-    partnerAsOf: 'Stand {t}',
-    partnerThereNow: 'Vor Ort – jetzt',
-    partnerReport: 'Meldung erfassen',
-    partnerCalledAt: 'Aufgeboten um',
     metaGruppe: 'Alarmzeit {gruppe}: {t} Uhr',
     metaGruppeCleared: 'Alarmzeit {gruppe} entfernt',
     metaFahrzeugAus: '{fahrzeug} ausgerückt {t} Uhr',

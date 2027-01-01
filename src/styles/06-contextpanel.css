@@ -999,12 +999,6 @@ span.jr-pinned-text::after { display: none; }
    ⚠️ The clock and the ring themselves stay STATIC (C17, 05.11.2026), so their `::before` pads are
    placed against the row (`position: relative`) and span its full height however tall it is. */
 .jr-pinned-row .jr-when { position: static; }
-/* a called partner organisation (PinnedPartners): its name, its state under it, «Vor Ort» at the end */
-.jr-partner { align-items: center; }
-.jr-partner .jr-pin-tick { color: var(--amber-strong); }
-.jr-partner .jr-pinned-text { font-weight: var(--fw-bold); }
-.jr-partner-state { font: var(--fw-regular) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
-.jr-partner-there { flex: none; position: relative; z-index: 1; }
 /* Every Meldung, oldest first — the thread on this item. Hung off a rule so several read as a
    list belonging to the line above rather than as more rows in the block. */
 .jr-pinned-note { overflow-wrap: break-word;

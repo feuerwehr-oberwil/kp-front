@@ -21,7 +21,6 @@ import { mittelReportRows } from './mittel'
 import { isNachtrag, repeatRuns, rowPhotos, rowText } from './verlauf'
 import { linkMarkup, type JournalLink } from './journalLinks'
 import { jsonEqual } from './jsonEqual'
-import { PARTNER_TIMES, withoutOffPaper } from './partnerOrgs'
 import { isReadingRow } from './readingLog'
 import { M_PER_DEG_EQUATOR, M_PER_DEG_LAT } from './metresPerDegree'
 
@@ -1139,18 +1138,6 @@ export function metaExtrasForPdf(meta: ReportMeta, bounds?: IncidentBounds): {
   }
 }
 
-/** The Partnerorganisationen as the paper gets them: the times as one written line. ⚠️ A row without
- *  times goes as it always did – what a signature signed is this payload (lib/reportSignature). */
-export function partnersForPdf(meta: ReportMeta, bounds?: IncidentBounds): (Pick<PartnerContact, 'org' | 'name' | 'phone' | 'note'> & { times?: string })[] | undefined {
-  const clock = spanAwareClock(bounds)
-  const words = appConfig.copy.preflight.partnerTimes
-  return meta.partnerContacts?.map(withoutOffPaper).map(({ calledAt, onSiteAt, calledOffAt, ...p }) => {
-    const times = Object.entries({ calledAt, onSiteAt, calledOffAt })
-      .flatMap(([k, at]) => (at ? `${words[k as keyof typeof words]} ${clock(at)}` : [])).join(' · ')
-    return times ? { ...p, times } : p
-  })
-}
-
 /** The Personal-/Soldblatt rows for the SERVER-rendered PDF: the FULL roster as tick-off
  *  rows (recorded people get a printed tick + their recorded clocks, the rest stays blank
  *  for the pen — the printed rapport is a pre-filled Erfassungsblatt, decided 2026-07-17),
@@ -1485,15 +1472,9 @@ function _partnerLines(before: PartnerContact[], after: PartnerContact[]): strin
     if (!A.has(k)) {
       if (org && note) adds.push(..._partnerAddedWithNote(org, note))
       else adds.push(org ? fillTemplate(P.metaPartnerAdded, { org }) : P.metaPartnerUnnamed)
+      continue
     }
-    for (const t of PARTNER_TIMES) {
-      const at = p[t]
-      if (at === A.get(k)?.[t]) continue
-      changes.push(at
-        ? fillTemplate(P.metaPartnerTime, { org, label: P.partnerTimes[t], t: _clock(at) })
-        : fillTemplate(P.metaPartnerTimeCleared, { org, label: P.partnerTimes[t] }))
-    }
-    if (!A.has(k) || note === was) continue
+    if (note === was) continue
     // …and CLEARING one is a change too. `&& note` skipped it, so deleting a remark was the one
     // edit on this block that left no trace at all.
     changes.push(note

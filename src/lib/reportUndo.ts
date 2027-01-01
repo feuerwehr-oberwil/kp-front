@@ -1,6 +1,5 @@
 import type { FahrzeugZeit, ReportMeta } from './workspace'
 import { canonicalJson, jsonEqual } from './jsonEqual'
-import { PARTNER_TIMES, withoutOffPaper } from './partnerOrgs'
 
 /**
  * What ONE step back on the Einsatzrapport is.
@@ -48,10 +47,7 @@ const printedRows = (rows: FahrzeugZeit[] | undefined) => rows
  * «Rapport erstellt». For an edit after the paper see `withoutOldPaper`.
  */
 export function reportKey(meta: ReportMeta): string {
-  const printed: ReportMeta = { ...meta,
-    // a reported arrival stands on the screens only
-    partnerContacts: meta.partnerContacts?.map(withoutOffPaper),
-    gruppen: printedRows(meta.gruppen), fahrzeuge: printedRows(meta.fahrzeuge) }
+  const printed: ReportMeta = { ...meta, gruppen: printedRows(meta.gruppen), fahrzeuge: printedRows(meta.fahrzeuge) }
   return shortHash(canonicalJson(Object.fromEntries(
     Object.entries(printed).filter(([k, v]) => !OFF_PAPER.includes(k) && !saysNothing(v)),
   )) ?? '')
@@ -115,9 +111,6 @@ export interface ReportStep {
   structural: boolean
 }
 
-const partnerTimesKey = (m: ReportMeta) =>
-  JSON.stringify((m.partnerContacts ?? []).flatMap((p) => PARTNER_TIMES.flatMap((k) => (p[k] ? [[p.org, k, p[k]]] : []))))
-
 const same = (a: unknown, b: unknown) => jsonEqual(a ?? null, b ?? null)
 
 /** The `ReportMeta` fields this write moved — by value, so a re-serialised identical list is
@@ -148,8 +141,6 @@ export function reportStep(prev: ReportMeta, next: ReportMeta): ReportStep | nul
       // The LENGTH rides in the key as well, so the edits either side of it can never merge
       // across the add: «Sanität ergänzt» and «Bemerkung getippt» are two different things.
       if (an !== bn) structural = true
-      // a time is a step of its own: two «Vor Ort» in a row are two, and a remark typed after one is not part of it
-      if (k === 'partnerContacts' && partnerTimesKey(prev) !== partnerTimesKey(next)) { structural = true; return `${k}#${bn}@` }
       return `${k}#${bn}`
     }
     // a value was CLEARED (the ✕ on a Stepper, «Entfällt», the trash on a free row)
