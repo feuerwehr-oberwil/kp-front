@@ -44,6 +44,9 @@ export interface PartnerContact {
   expectedAt?: string
   reportedAt?: string
   calledOffAt?: string
+  /** the first `calledAt` of a call made after «Abbestellt»: which call the times above belong to.
+   *  A correction of the time leaves it. */
+  call?: string
 }
 
 export interface ReportMeta {

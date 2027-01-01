@@ -122,6 +122,6 @@ describe('the times of a partner organisation', () => {
   it('ends «Abbestellt» when it is called again', () => {
     const off = patchPartnerTimes({ ...called, expectedAt: '2027-01-01T22:20:00.000Z', reportedAt: '2027-01-01T21:55:00.000Z' }, { calledOffAt: '2027-01-01T22:00:00.000Z' })
     expect(partnersOnTheWay([off])).toEqual([])
-    expect(patchPartnerTimes(off, { calledAt: '2027-01-01T22:10:00.000Z' })).toEqual({ org: 'Polizei', calledAt: '2027-01-01T22:10:00.000Z' })
+    expect(patchPartnerTimes(off, { calledAt: '2027-01-01T22:10:00.000Z' })).toEqual({ org: 'Polizei', calledAt: '2027-01-01T22:10:00.000Z', call: '2027-01-01T22:10:00.000Z' })
   })
 })

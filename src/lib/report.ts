@@ -21,7 +21,7 @@ import { mittelReportRows } from './mittel'
 import { isNachtrag, repeatRuns, rowPhotos, rowText } from './verlauf'
 import { linkMarkup, type JournalLink } from './journalLinks'
 import { jsonEqual } from './jsonEqual'
-import { PARTNER_TIMES } from './partnerOrgs'
+import { PARTNER_TIMES, withoutOffPaper } from './partnerOrgs'
 import { isReadingRow } from './readingLog'
 import { M_PER_DEG_EQUATOR, M_PER_DEG_LAT } from './metresPerDegree'
 
@@ -1144,7 +1144,7 @@ export function metaExtrasForPdf(meta: ReportMeta, bounds?: IncidentBounds): {
 export function partnersForPdf(meta: ReportMeta, bounds?: IncidentBounds): (Pick<PartnerContact, 'org' | 'name' | 'phone' | 'note'> & { times?: string })[] | undefined {
   const clock = spanAwareClock(bounds)
   const words = appConfig.copy.preflight.partnerTimes
-  return meta.partnerContacts?.map(({ calledAt, onSiteAt, calledOffAt, expectedAt: _e, reportedAt: _r, ...p }) => {
+  return meta.partnerContacts?.map(withoutOffPaper).map(({ calledAt, onSiteAt, calledOffAt, ...p }) => {
     const times = Object.entries({ calledAt, onSiteAt, calledOffAt })
       .flatMap(([k, at]) => (at ? `${words[k as keyof typeof words]} ${clock(at)}` : [])).join(' · ')
     return times ? { ...p, times } : p

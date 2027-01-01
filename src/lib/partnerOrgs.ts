@@ -100,6 +100,9 @@ export function partnerOrgOffer(
 
 export type PartnerTimes = Pick<PartnerContact, 'calledAt' | 'onSiteAt' | 'expectedAt' | 'reportedAt' | 'calledOffAt'>
 
+/** What a row carries for the merge and the screens only, never for the paper or its signature. */
+export const withoutOffPaper = ({ expectedAt: _e, reportedAt: _r, call: _c, ...p }: PartnerContact) => p
+
 /** The times that are a statement of their own in the Verlauf and on ↶, in the order they happen. */
 export const PARTNER_TIMES = ['calledAt', 'expectedAt', 'onSiteAt', 'calledOffAt'] as const satisfies readonly (keyof PartnerTimes)[]
 
@@ -108,7 +111,7 @@ export const PARTNER_TIMES = ['calledAt', 'expectedAt', 'onSiteAt', 'calledOffAt
 export function patchPartnerTimes(p: PartnerContact, over: PartnerTimes): PartnerContact {
   const next = {
     ...p,
-    ...(p.calledOffAt && over.calledAt && { expectedAt: undefined, reportedAt: undefined }),
+    ...(p.calledOffAt && over.calledAt && { expectedAt: undefined, reportedAt: undefined, call: over.calledAt }),
     ...((over.calledAt || over.onSiteAt) && { calledOffAt: undefined }),
     ...over,
   }

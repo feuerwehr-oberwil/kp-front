@@ -782,18 +782,19 @@ function mergeReportMeta(
     const both = partners[1].filter((r) => partners[2].some((t) => t.id === r.id) && !partners[0].some((b) => b.id === r.id))
     const rows = mergeById<PartnerContact & { id: string }>([...partners[0], ...both.map((r) => ({ id: r.id, org: '' }))], partners[1], partners[2],
       (a, m, t) => {
-        const row = { ...mergeRecord({ ...a }, { ...m }, { ...t }), id: a.id, org: m.org }
+        const row = { ...mergeRecord({ ...a }, { ...m }, { ...t }) as Partial<PartnerContact>, id: a.id, org: m.org }
+        // what was said about a call belongs to that call: a new one takes nothing of the one before
+        if (m.call !== t.call) {
+          const { calledAt, expectedAt, reportedAt, calledOffAt } = row.call === m.call ? m : t
+          return { ...row, calledAt, expectedAt, reportedAt, calledOffAt }
+        }
         // two reported arrivals: the later report, whole
         if (!m.reportedAt || !t.reportedAt || m.reportedAt === a.reportedAt || t.reportedAt === a.reportedAt) return row
         const { expectedAt, reportedAt } = m.reportedAt > t.reportedAt ? m : t
         return { ...row, expectedAt, reportedAt }
       })
-      // on site beats «Abbestellt»: it came all the same. A report from before a new call is none of it
-      .map(({ id: _id, calledOffAt, expectedAt, reportedAt, ...p }) => ({
-        ...p,
-        ...(calledOffAt && !p.onSiteAt && { calledOffAt }),
-        ...(expectedAt && !(reportedAt && p.calledAt && reportedAt < p.calledAt) && { expectedAt, reportedAt }),
-      }))
+      // on site beats «Abbestellt»: it came all the same
+      .map(({ id: _id, calledOffAt, ...p }) => ({ ...p, ...(calledOffAt && !p.onSiteAt && { calledOffAt }) }))
     if (rows.length) out.partnerContacts = rows
     else delete out.partnerContacts
   }

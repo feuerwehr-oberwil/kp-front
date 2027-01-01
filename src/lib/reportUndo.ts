@@ -1,6 +1,6 @@
 import type { FahrzeugZeit, ReportMeta } from './workspace'
 import { canonicalJson, jsonEqual } from './jsonEqual'
-import { PARTNER_TIMES } from './partnerOrgs'
+import { PARTNER_TIMES, withoutOffPaper } from './partnerOrgs'
 
 /**
  * What ONE step back on the Einsatzrapport is.
@@ -50,7 +50,7 @@ const printedRows = (rows: FahrzeugZeit[] | undefined) => rows
 export function reportKey(meta: ReportMeta): string {
   const printed: ReportMeta = { ...meta,
     // a reported arrival stands on the screens only
-    partnerContacts: meta.partnerContacts?.map(({ expectedAt: _e, reportedAt: _r, ...p }) => p),
+    partnerContacts: meta.partnerContacts?.map(withoutOffPaper),
     gruppen: printedRows(meta.gruppen), fahrzeuge: printedRows(meta.fahrzeuge) }
   return shortHash(canonicalJson(Object.fromEntries(
     Object.entries(printed).filter(([k, v]) => !OFF_PAPER.includes(k) && !saysNothing(v)),

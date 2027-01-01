@@ -1254,7 +1254,7 @@ describe('the times of a partner organisation', () => {
   })
 
   it('puts called and on site on the paper, never the reported arrival, and leaves a row without times as it was', () => {
-    const meta = { partnerContacts: [{ ...called, expectedAt: at('23:20'), onSiteAt: at('23:06') }, { org: 'Sanität', note: 'RTW' }] }
+    const meta = { partnerContacts: [{ ...called, expectedAt: at('23:20'), onSiteAt: at('23:06'), call: at('22:51') }, { org: 'Sanität', note: 'RTW' }] }
     expect(partnersForPdf(meta)).toEqual([{ org: 'Polizei', times: 'Aufgeboten 22:51 · Vor Ort 23:06' }, { org: 'Sanität', note: 'RTW' }])
   })
 })

@@ -3,7 +3,8 @@ import { MERGE_POLICY, mergeById, mergeRecord, mergeWorkspace, splitDuplicateTru
 import { conflictWhat } from './attendanceConflict'
 import { truppRenumberings } from './truppNumbers'
 import { nextTruppNo } from './placedTrupps'
-import type { Saved } from './workspace'
+import { patchPartnerTimes } from './partnerOrgs'
+import type { PartnerContact, Saved } from './workspace'
 import type { Trupp } from '../types'
 import { deriveTruppLive } from './atemschutz'
 import { serverRoundTrip } from './jsonb.test-utils'
@@ -1579,11 +1580,40 @@ it('keeps a «Vor Ort» tapped on one device and the remark typed on the other',
     .toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b', note: 'Kreisel' }, { org: 'Sanität', note: 'RTW' }] })
 })
 
-it('takes no arrival reported before a new call, whichever device merges', () => {
-  const ws = (row: object) => ({ reportMeta: { partnerContacts: [{ org: 'Polizei', ...row }] } })
-  const base = ws({ calledAt: '1' }), again = ws({ calledAt: '3' }), old = ws({ calledAt: '1', expectedAt: '9', reportedAt: '2' })
-  expect(mergeWorkspace(base, again, old).reportMeta).toEqual(again.reportMeta)
-  expect(mergeWorkspace(base, old, again).reportMeta).toEqual(again.reportMeta)
+it('a new call takes nothing said about the one it follows, whichever device merges', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }
+  const again = ws(patchPartnerTimes(patchPartnerTimes(first, { calledOffAt: '10:04' }), { calledAt: '10:05' }))
+  // the other device still sees the first call, and is later than the new one
+  for (const said of [{ expectedAt: '10:20', reportedAt: '10:06' }, { calledOffAt: '10:06' }, { calledAt: '10:01' }]) {
+    const old = ws(patchPartnerTimes(first, said))
+    expect(mergeWorkspace(ws(first), again, old).reportMeta).toEqual(again.reportMeta)
+    expect(mergeWorkspace(ws(first), old, again).reportMeta).toEqual(again.reportMeta)
+  }
+})
+
+it('a corrected call keeps the arrival reported meanwhile', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const first: PartnerContact = { org: 'Polizei', calledAt: '10:00' }, said = { expectedAt: '10:20', reportedAt: '10:04' }
+  expect(mergeWorkspace(ws(first), ws(patchPartnerTimes(first, { calledAt: '10:05' })), ws(patchPartnerTimes(first, said))).reportMeta)
+    .toEqual(ws({ ...first, calledAt: '10:05', ...said }).reportMeta)
+})
+
+it('a call taken back and made again is another call: the arrival reported for the first stays with it', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const off: PartnerContact = { org: 'Polizei', calledAt: '10:00', calledOffAt: '10:04' }
+  const again = patchPartnerTimes(off, { calledAt: '10:05' }), third = ws(patchPartnerTimes(off, { calledAt: '10:08' }))
+  const said = ws(patchPartnerTimes(again, { expectedAt: '10:20', reportedAt: '10:06' }))
+  expect(mergeWorkspace(ws(again), third, said).reportMeta).toEqual(third.reportMeta)
+  expect(mergeWorkspace(ws(again), said, third).reportMeta).toEqual(third.reportMeta)
+})
+
+it('a new call taken back on one device goes with what the other said about it', () => {
+  const ws = (row: PartnerContact) => ({ reportMeta: { partnerContacts: [row] } })
+  const off: PartnerContact = { org: 'Polizei', calledAt: '10:00', calledOffAt: '10:04' }
+  const again = patchPartnerTimes(off, { calledAt: '10:05' }), said = ws(patchPartnerTimes(again, { expectedAt: '10:20', reportedAt: '10:06' }))
+  expect(mergeWorkspace(ws(again), ws(off), said).reportMeta).toEqual(ws(off).reportMeta)
+  expect(mergeWorkspace(ws(again), said, ws(off)).reportMeta).toEqual(ws(off).reportMeta)
 })
 
 it('keeps both times of an organisation two devices added, and «Vor Ort» over «Abbestellt»', () => {
