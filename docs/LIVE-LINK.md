@@ -59,13 +59,14 @@ Only KP Front asks: every real Einsatz that runs there, or that ended within 24 
 ## How it stays correct
 
 - **No action waits for the other app.** A scheduler job looks every 3 seconds, sends what changed, and repeats
-  an unchanged state every 30 seconds as a sign of life. After a failure it waits 5 s, then up to 60 s.
+  an unchanged state every 30 seconds as a sign of life, or every 10 minutes once the Einsatz is closed in both apps. After a failure it waits 5 s, then up to 60 s.
 - **An envelope carries the whole state** and a version the sender counts for this one Einsatz. The
   receiver keeps the newest version only: a repeated, late or lost message changes nothing, and the clocks of
   the two machines are never compared.
 - **«Verbindung lösen» is counted too** (`turn`). The later decision wins; decided in both apps at the same
   time, they stay apart.
-- **After 100 seconds of silence** the values of the other app turn pale and keep the time they are from.
+- **After 100 seconds of silence** the values of the other app turn pale and keep the time they are from. Closed in both
+  apps, it is 25 minutes, and with a complete Rapport nothing turns pale: nothing more is to come.
 - **Updates in any order:** an unknown field is ignored, and an absent part means «this app does not say»,
   never «empty».
 
