@@ -7956,6 +7956,186 @@
         }
       }
     },
+    "/api/personnel/photos": {
+      "get": {
+        "tags": [
+          "personnel"
+        ],
+        "summary": "Crew Photos",
+        "description": "Every photo of the active crew in one answer; 304 while nothing changed since ``If-None-Match``.",
+        "operationId": "crew_photos_api_personnel_photos_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrewPhotosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personnel/{person_id}/photo": {
+      "put": {
+        "tags": [
+          "personnel"
+        ],
+        "summary": "Set Photo",
+        "description": "Set or replace a person's photo. The original is not kept.",
+        "operationId": "set_photo_api_personnel__person_id__photo_put",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_photo_api_personnel__person_id__photo_put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "personnel"
+        ],
+        "summary": "Remove Photo",
+        "description": "Remove a person's photo; none there is the same answer.",
+        "operationId": "remove_photo_api_personnel__person_id__photo_delete",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/station-workbook/export": {
       "get": {
         "tags": [
@@ -18620,6 +18800,21 @@
         ],
         "title": "Body_report_print_prewarm_api_incidents__incident_id__report_print_prewarm_post"
       },
+      "Body_set_photo_api_personnel__person_id__photo_put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_photo_api_personnel__person_id__photo_put"
+      },
       "Body_tafel_pdf_api_incidents__incident_id__tafel_pdf_post": {
         "properties": {
           "payload": {
@@ -20015,6 +20210,23 @@
         ],
         "title": "CredentialState",
         "description": "One credential's state. ``value`` is present ONLY for the non-secret fields."
+      },
+      "CrewPhotosOut": {
+        "properties": {
+          "photos": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Photos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "CrewPhotosOut",
+        "description": "The photos of the active crew (api/personnel_photos): base64 JPEG by person id."
       },
       "DeploymentConfigIn": {
         "properties": {

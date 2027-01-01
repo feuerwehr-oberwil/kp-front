@@ -1357,6 +1357,10 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 @container adm-table (max-width: 860px) {
   .adm-members-name { overflow-wrap: anywhere; hyphens: auto; }
 }
+/* a crew photo (CrewPhotoField, the list) – as square as in the Anwesenheit */
+.adm-photo-img { flex: none; width: 44px; height: 44px; border-radius: var(--r-xs); object-fit: cover; }
+.adm-photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.adm-members-editbox .adm-photo { max-width: none; }
 .adm-members-rank { font-weight: var(--fw-bold); color: var(--ink-dim); }
 .adm-members-swatch {
   flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%;

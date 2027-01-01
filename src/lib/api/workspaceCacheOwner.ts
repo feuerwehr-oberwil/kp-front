@@ -69,17 +69,22 @@ export let ownerEpoch = 0
 // Only engines with an armed disk write register. Start those writes before the incoming
 // engine reads the shared slot to park its predecessor's work (including the last keystroke).
 export const pendingCacheWrites = new Set<() => Promise<boolean>>()
+/** Told when the signed-in person changes or goes: what a page holds in memory for that account
+ *  alone is dropped there (lib/crewPhotos). */
+export const ownerChanged = new Set<() => void>()
 
 /** The signed-in user settled (boot probe, login, logout). A real user id also LIFTS a denial —
  *  the account is back, and the edits it left behind are its own again; `null` only drops
  *  ownership, so a logout keeps the lock it set. */
 export function setWorkspaceCacheOwner(userId: string | null): void {
-  if (userId !== cacheOwner) {
+  const changed = userId !== cacheOwner
+  if (changed) {
     for (const flush of pendingCacheWrites) void flush()
     ownerEpoch++
   }
   cacheOwner = userId
   if (userId) cacheDenied = false
+  if (changed) for (const tell of ownerChanged) tell()
 }
 
 /** A reachable server explicitly refused this session (401 / logout). Cached workspaces stop

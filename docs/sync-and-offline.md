@@ -102,7 +102,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (`setDraftOwner`): the next person on a shared tablet never sees it, its author finds it again.
 - **What «Abmelden» leaves on the device** (`src/lib/signOutSweep.ts`): only what still waits for the
   server, locked to its author, plus typed drafts and station data (plans, maps, register). An
-  Einsatz with one waiting entry keeps all its copies; the others are deleted. Without a network the
+  Einsatz with one waiting entry keeps all its copies; the others are deleted. Crew photos are never
+  stored at all (`src/lib/crewPhotos.ts`). Without a network the
   sign-out itself is owed (`src/lib/signOutOwed.ts`): the login screen stays, also after a new start,
   and sends it until the server confirms it.
 - **A Leitung's pumps keep their terrain offline** (05.11.2026). The pumps a Leitung draws
