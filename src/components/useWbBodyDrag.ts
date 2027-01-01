@@ -9,7 +9,8 @@
 // tags, grips) and an end pinned to an object follow its points, which a translate cannot preview.
 // ⚠️ The press is the Lage's (duck sweep GESTURES.1, owner 17.11.2026 – the same rule as
 // useWbChipDrag): on a body that is NOT selected a finger pans the board, a tap selects on release, and only a still hold (HOLD_DRAG_MS) lifts it; a selected body, and any
-// mouse press, drags at once. A hose under the finger that pans the Gebäude no longer moves. Lifted out of the Whiteboard (sweep A.1, 25.10.2026),
+// mouse press, drags at once. A Leitung that is not selected is the exception (`followFor`):
+// its tap lights it (lib/followLine), and a mouse holds to lift it, as a finger does. A hose under the finger that pans the Gebäude no longer moves. Lifted out of the Whiteboard (sweep A.1, 25.10.2026),
 // beside its siblings useWbChipDrag / useWbVertexEdit / useWbRotor; the drag refs are handed back
 // for the stage dispatcher (Whiteboard · manipMove).
 
@@ -33,6 +34,8 @@ interface Args {
   /** where the selected anno was tapped — the panel nudge anchors on it (Whiteboard · annoTap) */
   setAnnoTap: (tap: { id: string; x: number; y: number }) => void
   setSelId: (id: string | null) => void
+  /** light a Leitung (lib/followLine) – absent for an anno whose tap selects at once */
+  followFor: (id: string) => (() => void) | undefined
   setSelIds: (ids: string[]) => void
   boardRef: React.RefObject<HTMLDivElement | null>
   /** the board's px size as drawn (the ink's px space) – a moved node is translated in it */
@@ -77,15 +80,16 @@ function shift(n: Element, dx: number, dy: number) {
 }
 
 /** The Plan's ink body drags; see the file header. */
-export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, boardUnit, toNorm, sW, sH, geo, stack, floorsTTB, setDropFloor, pushPast, patch, show, land, emit, activeId, snapMove, panFrom, stopPan }: Args) {
+export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, followFor, setSelIds, boardRef, boardUnit, toNorm, sW, sH, geo, stack, floorsTTB, setDropFloor, pushPast, patch, show, land, emit, activeId, snapMove, panFrom, stopPan }: Args) {
   const { boardPts, moveRigid, localY, stackY, floorAt, step } = geo
   // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
   const hold = useHoldToDrag({ enabled: tool === 'pan' })
   /** The one press rule for every body (see the file header): `select` runs on the tap (or at
-   *  once), `grab` sets up the drag from the press point. */
-  const press = (e: React.PointerEvent, id: string, select: () => void, grab: ((sx: number, sy: number) => void) | null) => {
+   *  once), `grab` sets up the drag from the press point. With `follow` the tap lights the line
+   *  instead of selecting it, and a mouse holds before it drags, as a finger does. */
+  const press = (e: React.PointerEvent, id: string, select: () => void, grab: ((sx: number, sy: number) => void) | null, follow?: () => void) => {
     const el = e.target as Element
-    if (grab && (selId === id || e.pointerType === 'mouse')) {
+    if (grab && (selId === id || (e.pointerType === 'mouse' && !follow))) {
       select(); grab(e.clientX, e.clientY)
       el.setPointerCapture?.(e.pointerId)
       return
@@ -93,7 +97,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     const sx = e.clientX, sy = e.clientY
     panFrom(e)
     hold.begin(e, {
-      onTap: select,
+      onTap: follow ?? select,
       onHoldStart: () => { stopPan(); select(); grab?.(sx, sy) },
     }, { mode: 'touch', canDrag: !!grab })
   }
@@ -124,6 +128,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // a locked board SELECTS (the read-only DrawEditor: Länge, Leitung-Nr., the Trupp on it) but
     // never drags — the Lage's parity (RBAC audit 22.10.2026)
     const a = annos.find((x) => x.id === id)
+    const follow = followFor(id)
     const canDrag = !readOnly && !!a && (a.kind === 'draw' || a.kind === 'area')
     press(e, id, select, canDrag ? (sx, sy) => {
       // snapshot the vertices in board-space (y mapped to the stacked board), so the delta is always
@@ -131,7 +136,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       const from = toNorm(sx, sy) ?? [0, 0]
       const f0 = stack ? floorAt(from[1]) : a.floor ?? 0
       drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, from, f0, crossed: false }
-    } : null)
+    } : null, follow && (() => { setAnnoTap(tap); follow() }))
   }
   const drawMove = (e: React.PointerEvent) => {
     const st = drawDrag.current; if (!st) return
@@ -289,11 +294,12 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       labelDrag.current = { id, sx, sy, dx0, dy0, moved: false, el, last: null }
     }
     // the label belongs to its line: the press rule is the line's (see the file header)
-    if (selId === id || e.pointerType === 'mouse') { setSelId(id); grab(e.clientX, e.clientY); return }
+    const follow = followFor(id)
+    if (selId === id || (e.pointerType === 'mouse' && !follow)) { setSelId(id); grab(e.clientX, e.clientY); return }
     const sx = e.clientX, sy = e.clientY
     panFrom(e)
     hold.begin(e, {
-      onTap: () => setSelId(id),
+      onTap: follow ?? (() => setSelId(id)),
       // the hold lifted it: the label's own element takes the pointer back from the board
       onHoldStart: () => { stopPan(); setSelId(id); grab(sx, sy) },
     }, { mode: 'touch' })

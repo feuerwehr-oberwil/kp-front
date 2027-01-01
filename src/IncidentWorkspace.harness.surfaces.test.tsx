@@ -224,6 +224,20 @@ it('fills Ziel with the hydrant tapped inside a drawn area', async () => {
   }
 })
 
+it('a tap on a Leitung lights it without selecting it; «Bearbeiten» selects it, Esc lets go', async () => {
+  const hose = { id: 'hose', kind: 'line', lineNo: 1, coords: [[7.5, 47.5], [7.6, 47.6]] }
+  await mount({ workspace: { entities: [], drawings: [hose] } as unknown as WsProps['workspace'] })
+  const map = () => lastMap() as unknown as { followedLineId: string | null; selectedDrawingId: string | null; onSelectDrawing: (id: string) => void; onEditDrawing: (id: string) => void }
+  const state = () => [map().followedLineId, map().selectedDrawingId]
+  act(() => map().onSelectDrawing('hose'))
+  expect(state()).toEqual(['hose', null])
+  act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+  expect(state()).toEqual([null, null])
+  act(() => map().onSelectDrawing('hose'))
+  act(() => map().onEditDrawing('hose'))
+  expect(state()).toEqual([null, 'hose'])
+})
+
 it('a row of «Personen» switches the layer of its symbol back on', async () => {
   const m = meta()
   const rescue = { id: 'r1', kind: 'symbol', symbol: appConfig.symbols.rescueName, layer: appConfig.defaults.operationalLayerId, coord: [7.6, 47.5], label: 'Kind 2. OG' }

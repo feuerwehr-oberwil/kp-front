@@ -10,6 +10,7 @@ import type { BoardAnno, BoardPoint, BoardTool } from '../types'
 import type { GrundrissRole, SnapRing } from './usePlanDraft'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
+import { WbFollowLine } from './WbFollowLine'
 import { HatchDefs, LINE_DASH_SVG, hatchPatternId } from '../lib/draw'
 import { ToolDock } from './ToolDock'
 import type { ArmedReadout } from '../lib/armedTool'
@@ -53,6 +54,8 @@ interface InkProps {
   mapY: (floor: number | undefined, ly: number) => number
   /** the storeys stand side by side (lib/floorArrangement): nothing is drawn from one to the next */
   apart?: boolean
+  /** the Leitung a tap lit (lib/followLine), drawn once more above all others */
+  followId?: string | null
   selId?: string | null
   /** «schau hier»: one anno outlined for a few seconds without being SELECTED (no handles, no
    *  editor sheet) — the plan twin of MapView's flashDrawingId. */
@@ -148,7 +151,7 @@ function strokeCut(pts: Pt[], section: Section | undefined, closed = false): { m
  * (Line arrowheads + marker letters still render OUTSIDE this layer — they need their own
  * un-stretched transforms either way.)
  */
-export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, color, width, dashed, hiddenTrails, outTrails, mapX, mapY, apart = false, selId, flashId, networkIds = [], onPickDraw, truppTones = {}, sW, sH, boardW = sW, boardH = sH, sections }: InkProps) {
+export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, color, width, dashed, hiddenTrails, outTrails, mapX, mapY, apart = false, selId, followId = null, flashId, networkIds = [], onPickDraw, truppTones = {}, sW, sH, boardW = sW, boardH = sH, sections }: InkProps) {
   const W = Math.max(1, sW), H = Math.max(1, sH)
   const toPx = (pts: BoardPoint[], floor: number | undefined): Pt[] => pts.map((p) => [mapX(p[2] ?? floor, p[0]) * W, mapY(p[2] ?? floor, p[1]) * H])
   const str = (pts: Pt[]) => pts.map((p) => `${p[0]},${p[1]}`).join(' ')
@@ -248,6 +251,15 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
         </g>
         )
       }))}
+      {annos.filter((a) => a.id === followId && a.pts).map((a) => { const runs = floorSections(a.pts!, a.floor).map((run) => ({ px: toPx(run, a.floor), floor: run[0][2] ?? a.floor })); return (
+        <g key={a.id}>
+        <WbFollowLine color={inkOf(a)} width={a.width || 5} dashed={a.dashed}
+          edge={truppTones[a.id] === 'crit' ? 'var(--red)' : truppTones[a.id] === 'warn' ? 'var(--amber)' : appConfig.drawing.follow.edge}
+          runs={runs.map(({ px, floor }) => ({ px, clip: clipOf(floor) }))} />
+        {/* the edge marks of a cut line stand on the lit one too */}
+        {runs.map(({ px, floor }, i) => <EdgeMarks key={i} marks={px.length > 1 ? strokeCut(px, sectionOf(floor)).marks : []} color={inkOf(a)} width={a.width || 5} id={a.id} onPick={onPickDraw} />)}
+        </g>
+      ) })}
       {/* «Angekuppelt» (11.10.2026): a dot in the hose's ink on every line → line joint — the
           Karte's l-draw-join (MapView · joinFC). `annos` are the RESOLVED annos, so the dot sits
           where the two ends meet; cut to the joint's storey like the stroke it ends. */}

@@ -122,6 +122,7 @@ export interface UseMapActionsInputs {
   doc: Doc
   truppCounterNames: (exceptId?: string) => (string | undefined)[]
   selectedDrawingId: string | null
+  followedLineId: string | null
   planDocs: PlanDocument[]
   /** a jump: a Karte beside the open page keeps that page (IncidentWorkspace · setMode) */
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
@@ -209,7 +210,7 @@ export function useMapActions({
   revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
   incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
   share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
-  viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
+  viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId, followedLineId,
   planDocs, setMode, setPage, mapShown, keyMode, leaveMapFor, setActivePlanId,
   hotkeyRef, settingsOpen, paletteOpen, pickerOpen, helpOpen, installGuideOpen, offlineReadyOpen,
   shareLink, composerOpen, georefActive, georefMode, replayActive, readOnly, linkScoped, goToNav,
@@ -520,7 +521,7 @@ export function useMapActions({
       draft: !!(pending || pendingShape) || coord.mode !== 'off',
       toolArmed: tool !== 'select',
       panelOpen: !!notePanelId,
-      selected: !!(selectedId || selectedDrawingId || selectedDrawIds.length || selectedEntityIds.length),
+      selected: !!(selectedId || selectedDrawingId || followedLineId || selectedDrawIds.length || selectedEntityIds.length),
     })
     if (step !== 'none') markEscapeUsed(e)
     switch (step) {
