@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import type { PlanDocument } from '../types'
 import { packBuildingDoc, type FloorPackView } from '../lib/floorPackBinding'
+import { loadHiddenFloors, saveHiddenFloors } from '../lib/floorPrefs'
 import type { SymbolsApi } from '../lib/useSymbols'
 
 vi.mock('../lib/housePicture', () => ({ housePicture: () => Promise.reject(new Error('offline')), freeCanvas: () => {} }))
@@ -50,6 +51,15 @@ it('opens on the storey with the Trupp, in the sheets’ place, and this device 
   render(board())
   await screen.findByTestId('house')
   expect(screen.getByRole('button', { name: 'EG' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('«Blätter» unfolds the storey the house opened by itself', async () => {
+  saveHiddenFloors('inc', [1])
+  render(board())
+  await open3D()
+  expect(loadHiddenFloors('inc')).toEqual([1])
+  fireEvent.click(screen.getByRole('button', { name: 'Blätter' }))
+  expect(loadHiddenFloors('inc')).toEqual([])
 })
 
 it('a tool brings the sheets back, and putting it down does not open the house again', async () => {

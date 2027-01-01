@@ -27,9 +27,9 @@ it('another building does not show the plans of the one before, even when its ow
 
 it('takes softer tiles before it asks for the PDF', async () => {
   const sides: number[] = []
-  composeTiles.mockImplementation((_url, _clip, side) => { sides.push(side); return sides.length > 1 ? Promise.resolve(document.createElement('canvas')) : Promise.reject(new Error('tile 504')) })
+  composeTiles.mockImplementation((_url, _clip, side) => { sides.push(side); return sides.length > 3 ? Promise.resolve(document.createElement('canvas')) : Promise.reject(new Error('tile 504')) })
   const { result } = renderHook(() => useHousePictures(house('/a'), 0))
   await waitFor(() => expect(result.current.pictures.size).toBe(1))
-  expect(sides[1]).toBe(sides[0] / 2)
+  expect(sides[3]).toBe(sides[0] / 8)
   expect(planRegionUrl).not.toHaveBeenCalled()
 })

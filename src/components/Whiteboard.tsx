@@ -20,7 +20,7 @@ import { Fragment, lazy, Suspense, type ReactNode, useCallback, useEffect, useLa
 import { BuildingFloat } from './BuildingFloat'
 import type { MapSpot } from '../lib/useHouseStage'
 import { BuildingFaces } from './BuildingFaces'
-import { houseOf } from '../lib/house'
+import { busiestStorey, houseMarks, houseOf } from '../lib/house'
 import { useHouseFace, useHouseSwitch } from '../lib/houseFace'
 import type { BuildingInfo } from '../lib/api/building'
 import { useBoardSettled } from '../lib/besideObject'
@@ -187,8 +187,6 @@ const BuildingHouse = lazy(() => loadHouse().then((m) => ({ default: m.BuildingH
 /** the last `focus` a board has gone to: it stays set, and a board mounted anew must not take it for a
  *  new one and leave the house for it. The request itself, as each workspace counts its nonces anew */
 let lastFocus: Props['focus'] = null
-/** no storey has this number: the house picks the one with the most marks (BuildingHouse · open) */
-const HOUSE_ANY = 999
 /** what «Blätter | 3D» takes of the right side where the house stands beside it (a phone held sideways) */
 const FACES_LANE = 140
 /** the air over a folded storey's strip in the grid */
@@ -1870,9 +1868,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** the same for a stored point */
   const centerOnPoint = (x: number, y: number, floor: number, atScale?: number) =>
     centerOnDrawn(mapX(floor, x), mapY(floor, y), atScale)
-  const centerNow = useLatest(centerOnPoint)
-  /** …after a storey was unfolded in the same tap: the next frame, through the layout that then stands */
-  const centerOnceLaidOut = (x: number, y: number, floor: number, atScale?: number) => {
+  /** the zoom at which one storey fills the lane; its label stands left of it, clear of the rail */
+  const storeyScale = () => {
+    const at = fitScale({ w: 1, h: 1 / N }, { w: isPhone ? vp.w - side.l : vp.w - 2 * side.l - 24, h: vp.h - laneTop - botRes }, fit)
+    return at == null ? undefined : clampScale(at)
+  }
+  const centerNow = useLatest((x: number, y: number, floor: number, at?: number | 'storey') => centerOnPoint(x, y, floor, at === 'storey' ? storeyScale() : at))
+  /** …after a storey was unfolded, or the sheets came back from the house, in the same tap: the next
+   *  frame, through the layout that then stands */
+  const centerOnceLaidOut = (x: number, y: number, floor: number, atScale?: number | 'storey') => {
     requestAnimationFrame(() => centerNow.current(x, y, floor, atScale))
   }
 
@@ -2000,20 +2004,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     setHouseStorey(null)
     if (storey == null || !allFloorsTTB.includes(storey)) return
     if (hiddenFloors.includes(storey)) revealFloor(storey)
-    requestAnimationFrame(() => storeyToFront.current(storey))
+    centerOnceLaidOut(0.5, 0.5, storey, 'storey')
   }
-  /** through the layout that stands once the sheets are back: under the house nothing measures them */
-  const storeyToFront = useLatest((storey: number) => {
-    // its label stands left of it, clear of the rail
-    const at = fitScale({ w: 1, h: 1 / N }, { w: isPhone ? vp.w - side.l : vp.w - 2 * side.l - 24, h: vp.h - laneTop - botRes }, fit)
-    centerOnPoint(0.5, 0.5, storey, at == null ? undefined : clampScale(at))
-  })
   const sheetsToHouse = () => {
+    if (!house) return
     setTool('pan')
     endSelection()
     setHouseTurned(false)
     // zoomed into one storey: that one; else the house opens where most is
-    setHouseStorey(scale > rest.scale * 1.3 ? floorAt(viewCentre()[1]) : HOUSE_ANY)
+    setHouseStorey(scale > rest.scale * 1.3 ? floorAt(viewCentre()[1]) : busiestStorey(house, houseMarks(house, annos)))
   }
   useHouseSwitch({ offered: !!house, warm: loadHouse, leaving: tool !== 'pan' && !!house && houseStorey != null, leave: houseToSheets })
 

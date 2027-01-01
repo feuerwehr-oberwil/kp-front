@@ -8,15 +8,17 @@
  * pixels are a handful of small images away, so they are drawn from those instead; `null` means
  * «no pyramid here» and the caller keeps its pdf.js path.
  */
+import { timeoutSignal } from './api'
 import {
-  loadTileManifest, pickLevel, sheetLayout, sourcePages, tileSource, tileUrl, visibleTiles,
+  loadTileManifest, MANIFEST_DEADLINE_MS, pickLevel, sheetLayout, sourcePages, tileSource, tileUrl, visibleTiles,
 } from './planTiles'
 
 type Clip = readonly [number, number, number, number]
 const WHOLE: Clip = [0, 0, 1, 1]
 
+/** A tile that stalls fails like a missing one: callers go through their tiles one after the other. */
 async function tileImage(url: string): Promise<ImageBitmap> {
-  const res = await fetch(url, { credentials: 'same-origin' })
+  const res = await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(MANIFEST_DEADLINE_MS) })
   if (!res.ok) throw new Error(`tile ${res.status}`)
   return createImageBitmap(await res.blob())
 }

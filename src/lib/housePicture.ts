@@ -11,6 +11,9 @@ export interface HousePicture {
   outline: Pt[] | null
 }
 
+/** a picture smaller than this shows no walls */
+const COARSEST = 100
+
 const sized = (w: number, h: number) => {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(w)); canvas.height = Math.max(1, Math.round(h))
@@ -33,12 +36,19 @@ export const freeCanvas = (canvas: HTMLCanvasElement) => { canvas.width = 0; can
  * neither.
  */
 export async function housePicture({ url, clip }: Pick<HouseDrawing, 'url' | 'clip'>, side: number): Promise<HousePicture> {
-  const tiles = (px: number) => composeTiles(planUrl(url), clip, px)
-  const canvas = await tiles(side).catch(() => tiles(side / 2)).catch(() => tiles(side / 4)).catch(() => null) ?? await fromPdf(planUrl(url), clip, side)
+  const canvas = await fromTiles(planUrl(url), clip, side) ?? await fromPdf(planUrl(url), clip, side)
   const small = scaled(canvas, canvas.width, canvas.height, OUTLINE_SIDE, { willReadFrequently: true })
   const outline = small.ctx ? inkOutline(small.ctx.getImageData(0, 0, small.canvas.width, small.canvas.height)) : null
   freeCanvas(small.canvas)
   return { canvas, outline }
+}
+
+/** each half size asks for the next coarser level of the pyramid, down to one that is all here */
+async function fromTiles(url: string, clip: HouseDrawing['clip'], side: number): Promise<HTMLCanvasElement | null> {
+  for (let px = side; px >= COARSEST; px /= 2) {
+    try { return await composeTiles(url, clip, px) } catch { /* a tile of this level is not here */ }
+  }
+  return null
 }
 
 async function fromPdf(url: string, clip: HouseDrawing['clip'], side: number): Promise<HTMLCanvasElement> {
