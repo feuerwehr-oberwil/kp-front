@@ -94,12 +94,13 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       el.setPointerCapture?.(e.pointerId)
       return
     }
-    const sx = e.clientX, sy = e.clientY, pid = e.pointerId
+    const sx = e.clientX, sy = e.clientY
     const mouse = !!grab && e.pointerType === 'mouse'
-    if (!mouse) panFrom(e)
+    panFrom(e) // the board holds the pointer: a lit line's section arrow is gone once it is selected
+    if (mouse) stopPan()
     hold.begin(e, {
       onTap: follow ?? select,
-      onHoldStart: () => { stopPan(); select(); grab?.(sx, sy); if (mouse) el.setPointerCapture?.(pid) },
+      onHoldStart: () => { stopPan(); select(); grab?.(sx, sy) },
     }, { mode: mouse ? 'mouse' : 'touch', canDrag: !!grab })
   }
 
@@ -300,6 +301,8 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     const sx = e.clientX, sy = e.clientY, mouse = e.pointerType === 'mouse'
     if (!mouse) panFrom(e)
     hold.begin(e, {
+      // the move that lifts the label may be past it already, so its own handler never hears it
+      onDragMove: mouse ? moveLabel : undefined,
       onTap: follow ?? (() => setSelId(id)),
       // the hold lifted it: the label's own element takes the pointer back from the board
       onHoldStart: () => { stopPan(); setSelId(id); grab(sx, sy) },
@@ -312,13 +315,17 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // so dragging the label "moved everything". Stop it here (after the ours-check, before the
     // threshold return so sub-threshold frames don't leak to the stage either).
     e.stopPropagation()
+    moveLabel(e.clientX, e.clientY)
+  }
+  const moveLabel = (x: number, y: number) => {
+    const st = labelDrag.current; if (!st) return
     const unit = boardUnit(); if (!unit) return
     if (!st.moved) {
-      if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < 6) return // tap, not a drag
+      if (Math.hypot(x - st.sx, y - st.sy) < 6) return // tap, not a drag
       st.moved = true
     }
-    const ndx = st.dx0 + (e.clientX - st.sx) / unit.w
-    const ndy = st.dy0 + (e.clientY - st.sy) / unit.h
+    const ndx = st.dx0 + (x - st.sx) / unit.w
+    const ndy = st.dy0 + (y - st.sy) / unit.h
     st.last = { labelDx: ndx, labelDy: ndy }
     shift(st.el, (ndx - st.dx0) * sW, (ndy - st.dy0) * sH)
   }

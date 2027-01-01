@@ -3213,6 +3213,15 @@ describe('a drag on the plan writes the sheet once', () => {
     expect(container.querySelector('.wb-follow')).toBeNull()
   })
 
+  it('a flicked label of a Leitung that is not selected moves, though the mouse left it with the first move', () => {
+    const { container, onChange } = renderPlan([{ ...line, lineNo: 1, label: 'Nordseite' }])
+    const label = screen.getByText('Nordseite')
+    mouseDown(label, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerMove(container.querySelector('.wb-canvas')!, { clientX: 300, clientY: 200, pointerId: 1 })
+    release(label, 300, 200)
+    expect(lastWrite(onChange, 'l1')?.labelDx).toBeCloseTo(100 / 400)
+  })
+
   it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
     const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
     const emit = vi.fn()
