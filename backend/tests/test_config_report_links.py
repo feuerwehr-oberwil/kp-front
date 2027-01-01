@@ -64,3 +64,11 @@ def test_the_url_is_stored_trimmed():
         }
     )
     assert cfg.report.links[0].url == "https://x.ch/f"
+
+
+def test_a_link_may_stand_on_the_material_page():
+    """`place` decides where the link is shown; without it a link stays on the Rapport."""
+    link = {"id": "schaden", "title": "Schadensmeldung", "url": "https://x.ch/f"}
+    links = [link, {**link, "place": "material"}]
+    cfg = DeploymentConfigIn.model_validate({"report": {"links": links}})
+    assert [row.place for row in cfg.report.links] == ["rapport", "material"]

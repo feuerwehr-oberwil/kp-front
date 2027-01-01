@@ -1,4 +1,5 @@
 import { formatLocale } from './format'
+import type { ReportMeta } from './workspace'
 
 /**
  * «Formulare & Links» — the station's own paperwork, on the Rapport.
@@ -23,6 +24,9 @@ export interface ReportLink {
   url: string
   /** when this has to be filled in («nur bei Gebäudeschaden, innert 48 h») */
   note?: string | null
+  /** where it stands: «Formulare & Links» on the Rapport (the default), or the sheet of a used
+   *  material on the Material page («Schadensmeldung») – there without a tick */
+  place?: 'rapport' | 'material'
 }
 
 /** The placeholders a station may put in a link URL. Offered as chips in Verwaltung › Rapport,
@@ -48,6 +52,18 @@ export interface ReportLinkFacts {
   /** the Wehr's own name (deploymentConfig · deploymentName) */
   wehr?: string | null
 }
+
+/** The facts of one Einsatz, off the Rapportangaben as they stand now. Without an alarm time of its
+ *  own the Einsatz's start stands for it, as on the Rapport. */
+export const linkFactsOf = (incident: { title: string; address?: string | null; started_at?: string | null }, meta: ReportMeta): ReportLinkFacts => ({
+  stichwort: incident.title,
+  ort: incident.address,
+  alarmiertAt: meta.alarmiertAt ?? incident.started_at,
+  endedAt: meta.endedAt,
+  einsatzleiter: meta.einsatzleiter,
+  kontaktperson: meta.kontaktperson,
+  kurzbericht: meta.summary,
+})
 
 function dateOnly(iso: string | null | undefined): string {
   if (!iso) return ''

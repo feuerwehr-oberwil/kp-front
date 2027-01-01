@@ -51,7 +51,7 @@ import type { ZeitKind } from '../lib/alarmzeiten'
 import type { AssignableRole } from '../lib/roleAssignment'
 import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
 import { addPartnerOrg, orgKey, partnerOrgOffer, partnerOrgsFromLage, patchPartnerTimes, type PartnerTimes } from '../lib/partnerOrgs'
-import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
+import { linkFactsOf, linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
 import type { KrokiView, ReportDraft, ReportOptions } from '../lib/report'
 import {
   defaultReportOptions, formatDateTime, hasVisiblePlanAnnotation, journalPhotos, missingTranscriptCount, pendenzRows, proofLabel,
@@ -1058,16 +1058,7 @@ export function ReportPreflight({
   const openLink = (link: ReportLink) => {
     // Resolved at the moment of the press, not at render: the Kurzbericht and the Einsatzende
     // are typed while the Rapport is open, and the form should carry what stands there NOW.
-    const url = resolveLinkUrl(link.url, linkTokenValues({
-      stichwort: incident.title,
-      ort: incident.address,
-      alarmiertAt: meta.alarmiertAt,
-      endedAt: meta.endedAt,
-      einsatzleiter: meta.einsatzleiter,
-      kontaktperson: meta.kontaktperson,
-      kurzbericht: meta.summary,
-      wehr: deploymentName(),
-    }))
+    const url = resolveLinkUrl(link.url, linkTokenValues({ ...linkFactsOf(incident, meta), wehr: deploymentName() }))
     // ⚠️ Its answer says nothing: with `noopener` it is null for a page that opened too (every form
     // said «liess sich nicht öffnen» while it stood there), and no browser holds back a tap's page.
     window.open(url, '_blank', 'noopener,noreferrer')
