@@ -103,6 +103,10 @@ scrolling body so it stays visible with the keyboard up):
   Einsatzleiter · Kontaktperson · Einsatzende · Rückmeldung ELZ, then Anwesenheit · Material ·
   Abweichungen – the «n offen» list, the confirms and the guide all read that order. The step
   `zeiten` is labelled «Einsatzende», the field that is actually missing.
+- **A person without a number is amber, not an open point** (owner pick, 01.01.2027): Kontaktperson
+  and Verursacher show «Telefon fehlt» in amber while a name stands without a number. «Keine Nummer»
+  answers it in one tap: the words are stored in the number's own field, so the paper, the Verlauf
+  and an older app show them. No new synced key.
 - **The guide**: a jump from the «n offen» list (or the «Angaben fehlen noch» confirm) leaves a
   strip «Nächster offener Punkt · noch N offen / <Punkt>»; a tap is the same jump to it
   (`nextOpenStep`: the next open one down the page, wrapping, never the current one). «Letzter

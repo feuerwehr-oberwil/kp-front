@@ -130,7 +130,10 @@ type ContactCopy = { label: string; placeholder: string; clear: string; tel: str
 
 /** A person on the Rapport — the Kontaktperson, the Verursacher: the name and its number as ONE
  *  fact on one line, the call button once the number dials, and «Entfällt» while both halves are
- *  empty. The parent owns the synced values and writes the blob; this only draws the row.
+ *  empty. A name without a number is amber (the person still stands there), and one tap answers that
+ *  there is none: it writes those words into the number, so the paper, the Verlauf and an older app
+ *  read them like any number. It stays optional: no open point. The parent owns the synced values
+ *  and writes the blob; this only draws the row.
  *  `step` marks it for the Abschluss guide (the Kontaktperson is a Mindestangabe, the Verursacher
  *  is not). `syncName` / `syncTel` are the useSyncedField keys of the two halves. */
 function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, onName, onTel, onNone }: {
@@ -147,6 +150,7 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
   onNone: (on: boolean) => void
 }) {
   const P = appConfig.copy.preflight
+  const telMissing = !!name.trim() && !tel.trim()
   const call = telHref(tel) && (
     <a className="ip-btn rz-call" href={telHref(tel)} aria-label={copy.call} title={copy.call}>
       <Icon id="phone" />
@@ -183,11 +187,13 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
           {/* The number beside the name, because it is ONE fact — and the reason it is recorded at
               all: the callback in the Nachbearbeitung. Its own data-sync marker, or a value
               arriving from the iPad would overwrite mid-typing. */}
-          <div className="rz-kontakt-tel" data-sync={syncTel}>
-            <ClearableInput value={tel} placeholder={copy.telPlaceholder} aria-label={copy.tel} clearLabel={copy.telClear}
+          <div className={cx('rz-kontakt-tel', (telMissing || tel === P.telNone) && 'rz-tel-words', telMissing && 'rz-tel-missing')} data-sync={syncTel}>
+            <ClearableInput value={tel} placeholder={telMissing ? P.telMissing : copy.telPlaceholder} aria-label={copy.tel} clearLabel={copy.telClear}
               inputMode="tel" autoComplete="off"
               onChange={(raw) => onTel(stripUnprintable(raw))} />
             {call}
+            {/* a marker of its own: the focus on the button must not hold back a number from elsewhere */}
+            {telMissing && <button type="button" className="ip-btn" data-sync="telNone" onClick={() => onTel(P.telNone)}>{P.telNone}</button>}
           </div>
           {/* only while BOTH halves are empty (30.08.): «Entfällt» beside a typed name contradicted
               it — the tap would silently wipe real content. Once something is typed, the ✕ is the
