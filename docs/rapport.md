@@ -202,6 +202,24 @@ Owner pick A «Ein Feld» (`components/TimeField · DateTimeField`, header there
   one line at 390px; the von/bis word moved into the field (its accessible name: «von, <Name>»).
   Every other field keeps the one-line read-out.
 
+## Partnerorganisationen – called, reported, on site
+
+A ticked organisation has two optional times, «Aufgeboten» and «Vor Ort». The data is on its row in
+`reportMeta.partnerContacts` (`calledAt`, `onSiteAt`, `expectedAt` + `reportedAt`, `calledOffAt`): optional
+fields inside an existing value, which older apps keep and do not show, so no data version guards them.
+
+- **Who is on the way** (`lib/partnerOrgs · partnersOnTheWay`: called, not there, not called off) also
+  stands in the Verlauf's «Pendenzen» and counts as open there and on the Verlauf button
+  (`components/PinnedPartners`). «Vor Ort» fills the Rapport's time; the row's sheet records a reported
+  arrival, corrects the call and says «Abbestellt». The Wiedergabe shows none of it.
+- ⚠️ **A reported arrival is never an arrival.** Nothing sets «Vor Ort» but a hand, however late it is.
+- Setting «Aufgeboten» or «Vor Ort» ends «Abbestellt» (`patchPartnerTimes`).
+- Each time is a Verlauf row and a ↶ step of its own. Two devices merge per organisation and field
+  (`mergeWorkspace · mergeReportMeta`); «Vor Ort» beats «Abbestellt».
+- **Paper**: called, on site and called off print on a line over the remark (`report · partnersForPdf`),
+  the reported arrival stands only in the Einsatzjournal, as what was said. A row without times travels exactly as before, so a signature on an
+  older Rapport still holds.
+
 ## QR entry and the Einsatzjournal
 
 The QR page opens Anwesenheit first. The four destinations stay at the bottom on phones.

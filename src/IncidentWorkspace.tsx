@@ -180,6 +180,8 @@ import { useGeorefFits } from './lib/useGeorefFits'
 import { useEntityTyping } from './lib/useEntityTyping'
 import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
+import { withoutOldPaper } from './lib/reportUndo'
+import { orgKey, partnersOnTheWay, patchPartnerTimes, type PartnerTimes } from './lib/partnerOrgs'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
@@ -1713,6 +1715,12 @@ function IncidentWorkspaceView({
   const reportMetaRef = useRef(reportMeta)
   useEffect(() => { reportMetaRef.current = reportMeta }, [reportMeta])
   const patchReportMeta = useCallback((over: Partial<ReportMeta>) => saveReportMeta({ ...reportMetaRef.current, ...over }), [saveReportMeta])
+  /** a partner organisation's times from its row in the Verlauf (components/PinnedPartners) */
+  const setPartnerTimes = useCallback((org: string, over: PartnerTimes) => saveReportMeta((cur) => (
+    cur.partnerContacts?.some((p) => orgKey(p.org) === orgKey(org))
+      ? withoutOldPaper(cur, { ...cur, partnerContacts: cur.partnerContacts.map((p) => (orgKey(p.org) === orgKey(org) ? patchPartnerTimes(p, over) : p)) })
+      : cur
+  )), [saveReportMeta])
 
   // the media queue, the one sync status the badge shows, «Jetzt synchronisieren» and the pre-close
   // drain (workspace/useMediaOutbox)
@@ -3493,7 +3501,7 @@ function IncidentWorkspaceView({
         helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
         menuCloseKey, viewOnly, nextRapport,
       }}
-        recording={voice.recording} recStartedAt={voice.recStartedAt} reminderCount={reminders.openCount}
+        recording={voice.recording} recStartedAt={voice.recStartedAt} reminderCount={reminders.openCount + (replayActive ? 0 : partnersOnTheWay(reportMeta.partnerContacts).length)}
         share={sharePill} archiveOpenCount={abschlussMissing.length}
         // the age only while the GPS chip shows it (WorkspaceTopBar · gpsStale): a stale feed
         // elsewhere ticks it once a minute and would render the bar for nothing
@@ -3688,7 +3696,7 @@ function IncidentWorkspaceView({
         journalOpen, journalBeside, journalClose, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
         timeline, incidentMeta, planDocs, journalLive, focusEvent, replayActive, replayAtMs, seekToEvent, journalLandOn,
         setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
-        enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
+        enterReplay, reminders, partners: replayActive ? undefined : reportMeta.partnerContacts, setPartnerTimes: canEditRapport ? setPartnerTimes : undefined, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
         tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen,
         addJournal, sharedIn, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
         showTrupp: linkScoped ? undefined : showTrupp, notfallNames,

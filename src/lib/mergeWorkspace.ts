@@ -42,7 +42,8 @@ import { mergeIncidentPlanBindings, type IncidentPlanBinding } from './incidentP
 import { landedClaims, resolveTruppNumbers, unwindUnlanded, type NumberScope } from './truppNumbers'
 import type { TruppTrail } from './truppTrails'
 import type { BoardAnno, BoardDoc, Drawing, Entity, Reading, Trupp } from '../types'
-import type { InitialState, ReportMeta, Saved } from './workspace'
+import type { InitialState, PartnerContact, ReportMeta, Saved } from './workspace'
+import { orgKey } from './partnerOrgs'
 import { reportKey } from './reportUndo'
 import { canonicalJson, jsonEqual } from './jsonEqual'
 import { unionCrewFiled } from './crewFiling'
@@ -721,6 +722,8 @@ const humanTrupp = (o: HasId): unknown => {
  * while the other one corrects a field, and merged flat the new text stood under the old paper's
  * mark. So a mark that one side brings stays only if that side's Rapport is the merged one.
  *
+ * `partnerContacts` merges per organisation and field (see below).
+ *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
  * flat merge is right for them and stays.
  */
@@ -768,6 +771,31 @@ function mergeReportMeta(
       .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
     if (rows.length) out[k] = rows
     else delete out[k]
+  }
+  // `partnerContacts` by organisation and per field: one device taps «Vor Ort» at the Polizei while
+  // the other types a remark at the Sanität. Two rows of one name have no identity – the flat merge.
+  const byOrg = (s: Record<string, unknown>) =>
+    (Array.isArray(s.partnerContacts) ? s.partnerContacts as PartnerContact[] : []).map((p) => ({ ...p, id: orgKey(p.org) }))
+  const partners = [base, mine, theirs].map(byOrg)
+  if (partners.every((rows) => new Set(rows.map((r) => r.id)).size === rows.length)) {
+    // one organisation added on both sides merges against an empty row, like the Zeiten above
+    const both = partners[1].filter((r) => partners[2].some((t) => t.id === r.id) && !partners[0].some((b) => b.id === r.id))
+    const rows = mergeById<PartnerContact & { id: string }>([...partners[0], ...both.map((r) => ({ id: r.id, org: '' }))], partners[1], partners[2],
+      (a, m, t) => {
+        const row = { ...mergeRecord({ ...a }, { ...m }, { ...t }), id: a.id, org: m.org }
+        // two reported arrivals: the later report, whole
+        if (!m.reportedAt || !t.reportedAt || m.reportedAt === a.reportedAt || t.reportedAt === a.reportedAt) return row
+        const { expectedAt, reportedAt } = m.reportedAt > t.reportedAt ? m : t
+        return { ...row, expectedAt, reportedAt }
+      })
+      // on site beats «Abbestellt»: it came all the same. A report from before a new call is none of it
+      .map(({ id: _id, calledOffAt, expectedAt, reportedAt, ...p }) => ({
+        ...p,
+        ...(calledOffAt && !p.onSiteAt && { calledOffAt }),
+        ...(expectedAt && !(reportedAt && p.calledAt && reportedAt < p.calledAt) && { expectedAt, reportedAt }),
+      }))
+    if (rows.length) out.partnerContacts = rows
+    else delete out.partnerContacts
   }
   const brought = [mine, theirs].filter((s) => s.reportMadeAt && s.reportMadeAt !== base.reportMadeAt)
   if (brought.length) {

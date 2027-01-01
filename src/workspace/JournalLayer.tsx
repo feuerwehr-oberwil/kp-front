@@ -12,6 +12,7 @@ import { appConfig } from '../config/appConfig'
 import { combinedSyncStatus } from '../lib/combinedSyncStatus'
 import { type IncidentMeta, uploadMedia } from '../lib/incidents'
 import type { JournalLink } from '../lib/journalLinks'
+import type { PartnerTimes } from '../lib/partnerOrgs'
 import type { PhotoPlacement } from '../lib/photoGeo'
 import { useShutSave } from '../lib/shutSave'
 import { undoToast } from '../lib/ui'
@@ -21,6 +22,7 @@ import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
 import type { useSharedIn } from '../lib/native/useSharedIn'
 import type { LiveTargets } from '../lib/verlauf'
+import type { PartnerContact } from '../lib/workspace'
 import type { TimelineEvent, PlanDocument } from '../types'
 import type { WrittenRow } from './useJournalWriters'
 import { AudioPlayerSheet } from './lazySurfaces'
@@ -56,6 +58,10 @@ export interface JournalLayerProps {
   readOnly: boolean
   enterReplay: () => void
   reminders: ReturnType<typeof useReminders>
+  /** the Rapport's Partnerorganisationen (Journal · partners), none in the Wiedergabe */
+  partners: readonly PartnerContact[] | undefined
+  /** absent without the right to edit the Rapport, for example on an Atemschutz link */
+  setPartnerTimes?: (org: string, over: PartnerTimes) => void
   setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   reRaisePendenz: (reminderId: string, mins: number) => void
@@ -92,7 +98,7 @@ export function JournalLayer({
   journalOpen, journalBeside, journalClose, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,
   timeline, incidentMeta, planDocs, journalLive, focusEvent, replayActive, replayAtMs, seekToEvent, journalLandOn,
   setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
-  enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
+  enterReplay, reminders, partners, setPartnerTimes, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
   tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen, roleReadOnly,
   addJournal, sharedIn, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
 }: JournalLayerProps) {
@@ -137,6 +143,8 @@ export function JournalLayer({
           onTranscript={!readOnly ? (id, transcript) => journal.appendPatch(id, { transcript: transcript.trim() }) : undefined}
           onReplay={!replayActive ? () => { setJournalOpen(false); enterReplay() } : undefined}
           openReminders={reminders.open}
+          partners={partners}
+          onPartnerTimes={setPartnerTimes}
           onOpenTafel={openTafelPendenzen}
           // the drawer steps aside for the board it sends you to, landing consumed as on close –
           // beside the work it covers nothing and stays

@@ -50,7 +50,7 @@ import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
 import type { AssignableRole } from '../lib/roleAssignment'
 import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
-import { addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage } from '../lib/partnerOrgs'
+import { addPartnerOrg, orgKey, partnerOrgOffer, partnerOrgsFromLage, patchPartnerTimes, type PartnerTimes } from '../lib/partnerOrgs'
 import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
 import type { KrokiView, ReportDraft, ReportOptions } from '../lib/report'
 import {
@@ -486,6 +486,23 @@ export function ReportPreflight({
   // was all the paper ever said. The remark is the point of the block: which patrol, whose
   // number, what they took over.
   const [partners, setPartners, partnersDirty] = useSyncedField('partners', remotePartners, normPartners, blurTick)
+  /** The rows as they are NOW, `at` = their place on screen. While the caret is in this block the
+   *  screen holds back what other devices write; saving that list as it stands would take it back: a
+   *  «Vor Ort» tapped in the Verlauf while somebody types a remark here, a row removed elsewhere. */
+  const liveRows = (): { p: PartnerContact; at: number }[] => {
+    const shown = partners.map((p, at) => ({ p, at }))
+    if (partnersDirty()) return shown
+    const live = new Map((metaRef.current.partnerContacts ?? []).map((p) => [orgKey(p.org), p]))
+    const keys = new Set(partners.map((p) => orgKey(p.org)))
+    return [
+      ...shown.flatMap(({ p, at }) => {
+        const now = live.get(orgKey(p.org)) ?? (partnerFilled(p) ? null : p)
+        return now ? [{ p: now, at }] : []
+      }),
+      ...[...live].flatMap(([k, p]) => (keys.has(k) ? [] : [{ p, at: -1 }])),
+    ]
+  }
+  const livePartners = () => liveRows().map((r) => r.p)
   const savePartners = (next: PartnerContact[]) => {
     // Bail BEFORE the local state: `persist` already refuses to write while read-only, so
     // accepting the edit on screen would show a viewer (or a closed Einsatz) a partner that
@@ -496,8 +513,14 @@ export function ReportPreflight({
     // an all-empty row is nothing to record — dropped on the way to the blob, kept on screen
     persist(partnersMeta(next))
   }
-  const patchPartner = (i: number, over: Partial<PartnerContact>) =>
-    savePartners(partners.map((p, j) => (j === i ? { ...p, ...over } : p)))
+  const changePartner = (i: number, change: (p: PartnerContact) => PartnerContact) =>
+    savePartners(liveRows().map(({ p, at }) => (at === i ? change(p) : p)))
+  const patchPartner = (i: number, over: Partial<PartnerContact>) => changePartner(i, (p) => ({ ...p, ...over }))
+  const removePartner = (i: number) => savePartners(liveRows().flatMap(({ p, at }) => (at === i ? [] : [p])))
+  const setPartnerTime = (i: number, over: PartnerTimes) => changePartner(i, (p) => patchPartnerTimes(p, over))
+  /** the line under a partner's two times: what it reported, until it is there, or that it was called off */
+  const partnerState = (p: PartnerContact) => (p.calledOffAt ? `${P.partnerTimes.calledOffAt} ${whenOf(p.calledOffAt)}`
+    : p.expectedAt && !p.onSiteAt ? `${P.partnerTimes.expectedAt} ${whenOf(p.expectedAt)}` : '')
   // WHEN the printed Kroki shows (useKrokiMoment). It survives the round trip to
   // Anwesenheit/Mittel with the print options (rapportKept): a Stand picked by hand is a choice
   // about the sheet, exactly like the sections are.
@@ -544,7 +567,7 @@ export function ReportPreflight({
    * either from the station's list or from what was typed. The rule (trim, one row per
    * organisation, a listed name ticks its own row) is shared with the poster: lib/partnerOrgs. */
   const addPartner = (typed: string) => {
-    const next = addPartnerOrg(partners, stripUnprintable(typed))
+    const next = addPartnerOrg(livePartners(), stripUnprintable(typed))
     if (next) savePartners(next)
   }
   /* ⚠️ A PLAIN field since 18.09.2026, not a picker. The Combo suggested exactly the station's
@@ -2310,7 +2333,10 @@ export function ReportPreflight({
                 <div className="rp-check-extra">
                   <div className="rp-people">
                     {partners.filter(partnerFilled).map((p, i) => {
-                      const more = [p.name, p.phone, p.note].map((v) => v?.trim()).filter(Boolean).join(' · ')
+                      const more = [p.name, p.phone, p.note,
+                        p.calledAt && `${P.partnerTimes.calledAt} ${whenOf(p.calledAt)}`,
+                        p.onSiteAt && `${P.partnerTimes.onSiteAt} ${whenOf(p.onSiteAt)}`, partnerState(p),
+                      ].map((v) => v?.trim()).filter(Boolean).join(' · ')
                       return (
                         <span key={i} className="rp-person">
                           {/* the organisation is line 1, contact and remark the dim line under
@@ -2353,8 +2379,9 @@ export function ReportPreflight({
                             <TickRow
                               className="report-partner-tick" checked={on} aria-label={r.org || P.partnerOrgShort}
                               onToggle={() => (on
-                                ? savePartners(partners.filter((_, j) => j !== r.i))
-                                : savePartners([...partners, { org: r.org }]))}
+                                ? removePartner(r.i)
+                                // …ticked on another device meanwhile: its row comes onto the screen
+                                : savePartners(addPartnerOrg(livePartners(), r.org) ?? livePartners()))}
                             >
                               <span className="report-partner-org">{r.org}</span>
                             </TickRow>
@@ -2384,8 +2411,25 @@ export function ReportPreflight({
                             <IconButton
                               className="report-att-x" label={appConfig.copy.delete}
                               // the delete rule (lib/removal): the row is its own ↶ step, no toast
-                              onClick={() => savePartners(partners.filter((_, j) => j !== r.i))}
+                              onClick={() => removePartner(r.i)}
                             ><Icon id="trash" /></IconButton>
+                          )}
+                          {/* when it was called and when it was there, both optional; «Jetzt» stands at
+                              the next one that is missing. Who is still on the way stands in the
+                              Verlauf too (PinnedPartners), on the same two times. */}
+                          {on && (
+                            <div className="report-partner-times">
+                              {(['calledAt', 'onSiteAt'] as const).map((t) => (
+                                <div key={t} className="report-partner-time">
+                                  <span aria-hidden="true">{P.partnerTimes[t]}</span>
+                                  <DateTimeField ariaLabel={`${r.org || P.partnerOrgShort} – ${P.partnerTimes[t]}`}
+                                    value={partners[r.i][t]} days={zeitDays}
+                                    nowLabel={t === (partners[r.i].calledAt || partners[r.i].onSiteAt ? 'onSiteAt' : 'calledAt') && !partners[r.i][t] ? P.now : undefined}
+                                    onCommit={(iso) => setPartnerTime(r.i, { [t]: iso ?? undefined })} />
+                                </div>
+                              ))}
+                              {partnerState(partners[r.i]) && <p className="report-partner-state">{partnerState(partners[r.i])}</p>}
+                            </div>
                           )}
                         </div>
                       )
@@ -2402,7 +2446,7 @@ export function ReportPreflight({
                       </span>
                       <Button
                         variant="primary" className="rz-lage-take"
-                        onClick={() => savePartners([...partners, ...partnerHint.map((org) => ({ org }))])}
+                        onClick={() => savePartners(partnerHint.reduce((rows, org) => addPartnerOrg(rows, org) ?? rows, livePartners()))}
                       >
                         {P.partnerLageTake}
                       </Button>

@@ -1571,6 +1571,29 @@ describe.each(['jsonb', 'alphabetical'] as const)('mergeWorkspace — a server r
   })
 })
 
+it('keeps a «Vor Ort» tapped on one device and the remark typed on the other', () => {
+  const base = { partnerContacts: [{ org: 'Polizei', calledAt: 'a' }, { org: 'Sanität' }] }
+  const mine = { partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }, { org: 'Sanität' }] }
+  const theirs = { partnerContacts: [{ org: 'Polizei', calledAt: 'a', note: 'Kreisel' }, { org: 'Sanität', note: 'RTW' }] }
+  expect(mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }).reportMeta)
+    .toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b', note: 'Kreisel' }, { org: 'Sanität', note: 'RTW' }] })
+})
+
+it('takes no arrival reported before a new call, whichever device merges', () => {
+  const ws = (row: object) => ({ reportMeta: { partnerContacts: [{ org: 'Polizei', ...row }] } })
+  const base = ws({ calledAt: '1' }), again = ws({ calledAt: '3' }), old = ws({ calledAt: '1', expectedAt: '9', reportedAt: '2' })
+  expect(mergeWorkspace(base, again, old).reportMeta).toEqual(again.reportMeta)
+  expect(mergeWorkspace(base, old, again).reportMeta).toEqual(again.reportMeta)
+})
+
+it('keeps both times of an organisation two devices added, and «Vor Ort» over «Abbestellt»', () => {
+  const merged = (mine: object, theirs: object) => mergeWorkspace({ reportMeta: {} },
+    { reportMeta: { partnerContacts: [{ org: 'Polizei', ...mine }] } }, { reportMeta: { partnerContacts: [{ org: 'Polizei', ...theirs }] } }).reportMeta
+  expect(merged({ expectedAt: 'x', reportedAt: '1' }, { expectedAt: 'y', reportedAt: '2' })).toEqual({ partnerContacts: [{ org: 'Polizei', expectedAt: 'y', reportedAt: '2' }] })
+  expect(merged({ calledAt: 'a' }, { onSiteAt: 'b' })).toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }] })
+  expect(merged({ calledAt: 'a', calledOffAt: 'c' }, { calledAt: 'a', onSiteAt: 'b' })).toEqual({ partnerContacts: [{ org: 'Polizei', calledAt: 'a', onSiteAt: 'b' }] })
+})
+
 // 05.11.2026: a live vehicle's Fahrer and Herkunft live in ONE override row, so as a whole row
 // the tablet naming the driver and the phone setting the Herkunft in the same second lost one.
 describe('vehicleOverrides — one vehicle, two devices, different fields', () => {

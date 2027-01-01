@@ -1404,8 +1404,18 @@ def _partner_table(
         # ⚠️ Clipped FIRST, then marked up: `_clip_print` counts characters, and letting it cut a
         # string that already carries an `<a href>` would leave a half-open tag on the page. The
         # phone number in that line is the partner's callback — the reason to print it at all.
+        # The times stand on a line of their own, so a long remark never cuts them off.
         notes = [
-            _tel_markup(_clip_print(" · ".join(x for x in (c.name, c.phone, c.note) if x))) if c else ""
+            "<br/>".join(
+                x
+                for x in (
+                    _esc(_clip_print(c.times or "")),
+                    _tel_markup(_clip_print(" · ".join(x for x in (c.name, c.phone, c.note) if x))),
+                )
+                if x
+            )
+            if c
+            else ""
             for _, c in part
         ]
         note_w = col_w - check_w - org_w
