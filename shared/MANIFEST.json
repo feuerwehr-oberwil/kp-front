@@ -68,7 +68,7 @@
         },
         {
           "path": "backend/app/roster_snapshot_ingest.py",
-          "sha256": "0cec68d12ac0ae0094ba67afa53ff63de41b0ba8e59714482d44b5ac1c85b30d"
+          "sha256": "5b291cddb68719575090f4ba46e2888bc9ada4af429c42484b56659a4495b386"
         },
         {
           "path": "scripts/roster_snapshot_from_csv.py",
@@ -80,7 +80,7 @@
         },
         {
           "path": "backend/tests/test_roster_snapshot_ingest.py",
-          "sha256": "2a90fe47e6f2c827abbbc24459c63052b3bc03795140f7235abf9e11b9728f4b"
+          "sha256": "cc8df31b8a410ffd0f25b0e485705a913c9255ac1d4833d5b4a33f778f180b83"
         },
         {
           "path": "backend/tests/test_roster_snapshot_from_csv.py",

@@ -140,6 +140,12 @@ def _file_path(source: str) -> Path:
     return Path(s)
 
 
+def _read_capped(path: Path) -> bytes:
+    """At most one byte more than allowed, so a file that grows meanwhile is not read whole."""
+    with path.open("rb") as file:
+        return file.read(SOURCE_MAX_BYTES + 1)
+
+
 async def read_source(
     source: str,
     token: str | None = None,
@@ -160,11 +166,11 @@ async def read_source(
     if kind == "file":
         path = _file_path(source)
         try:
-            size = path.stat().st_size
-            if size > SOURCE_MAX_BYTES:
-                raise SnapshotSourceError(f"file is too large ({size} bytes, at most {SOURCE_MAX_BYTES})")
             # Off the event loop: a slow network mount must not stall every request meanwhile.
-            return await asyncio.to_thread(path.read_bytes)
+            raw = await asyncio.to_thread(_read_capped, path)
+            if len(raw) > SOURCE_MAX_BYTES:
+                raise SnapshotSourceError(f"file is too large (more than {SOURCE_MAX_BYTES} bytes)")
+            return raw
         except FileNotFoundError:
             raise SnapshotSourceError("file not found") from None
         except PermissionError:

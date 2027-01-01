@@ -146,6 +146,19 @@ async def test_a_token_is_never_sent_over_plain_http():
     assert seen == []
 
 
+async def test_a_file_that_grows_after_its_size_was_read_is_refused(tmp_path, monkeypatch):
+    from app import roster_snapshot_ingest
+
+    monkeypatch.setattr(roster_snapshot_ingest, "SOURCE_MAX_BYTES", 10)
+    file = tmp_path / "roster.json"
+    file.write_bytes(b"x" * 10)
+    size = file.stat()
+    file.write_bytes(b"x" * 11)
+    monkeypatch.setattr(type(file), "stat", lambda self, **_: size)
+    with pytest.raises(SnapshotSourceError, match="too large"):
+        await read_source(str(file))
+
+
 async def test_an_oversized_response_is_refused(monkeypatch):
     from app import roster_snapshot_ingest
 
