@@ -15,10 +15,7 @@ import s from './DockInfo.module.css'
  * viewport (on a phone, in the message lane), fixed to the viewport so no dock's transform can
  * drag it off-screen.
  *
- * Shared on purpose. Until review round 7 the ⓘ help below wore this card while «Punkt setzen»'s
- * own instruction was a thin dim pill of its own — two look-alikes a hand's width apart, and the
- * owner read the quiet one as the lesser message (20.10.2026: «different padding and coloration»).
- * One tool, one voice: whoever explains the map does it in here.
+ * Shared on purpose: whoever explains the map does it in here, tapped open or standing.
  *
  * While it stands, an open Gebäude card hides (not closes) and comes back when it goes: the two
  * share the phone's message lane (owner, sweep 30.10.2026 #7: the Linie tip lay over the card).

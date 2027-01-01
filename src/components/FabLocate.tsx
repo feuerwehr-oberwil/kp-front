@@ -6,7 +6,7 @@ import type { ViewsApi } from './MapViewsMenu'
 
 /** «Mein Standort» on a phone's bare map: one round crosshair above «Eintrag», where every map app has
  *  it (15-mobile · .fab-locate), blue while the map is centred on the device. The row in «Ansichten»
- *  and the key G do the same (MapViewsMenu). */
+ *  and the key G do the same (MapViewsMenu); the Karte home has it without that menu (karte/KarteViewButtons). */
 export function FabLocate({ views: { onLocate, camera } }: { views: Pick<ViewsApi, 'onLocate' | 'camera'> }) {
   const name = appConfig.copy.mapViews.locate
   const onMe = mapIsOnMe(useLiveValue(ownPosition), useLiveValue(camera))

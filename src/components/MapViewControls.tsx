@@ -53,7 +53,7 @@ export function MapViewControls({
       {/* multi-purpose compass: always shown, rotates to the live bearing, and opens the
           saved-views menu (Nach Norden · Einpassen · Standort · Koordinaten · saved
           framings · Ansicht speichern) */}
-      <MapViewsButton api={views} readOnly={readOnly} variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={onViewsOpenChange} coordsOn={coordsOn} onToggleCoords={onToggleCoords} />
+      <MapViewsButton api={views} readOnly={readOnly} btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={onViewsOpenChange} coordsOn={coordsOn} onToggleCoords={onToggleCoords} />
       {/* zoom ±: mouse only (.vrail-zoom is hidden under 1024px and on a coarse
           pointer). Every touch form factor pinches. «+» first, as on every map (owner
           pick C9, 05.11.2026). The pair is its own group, split from the compass by the

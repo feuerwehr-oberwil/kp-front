@@ -5,7 +5,7 @@
 // weather), every station object as its building(s) outlined in ink (`--obj-plans`) with its name tag (owner,
 // review round 3: «just highlight buildings / building groups» — no key-box kind), one panel for whatever is known about the selected place, the object's plans
 // in the NavRail grammar (on a phone: as rows in its slide-up sheet, KartePanel), and the reference
-// tools — Punkt setzen, Messen, Gefahrgut — that need no symbol placed first.
+// tools — Messen, Gefahrgut — that need no symbol placed first.
 //
 // ⚠️ What it never is: an Einsatz. It holds NO workspace, writes no drawing, binds no plan and
 // moves nothing in any incident. Measurements, the Gefahrgut rings and a dropped pin live in this
@@ -35,8 +35,8 @@
 
 import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
-import { FabLocate } from '../FabLocate'
 import { Marker } from 'react-map-gl/maplibre'
+import { FabLocate } from '../FabLocate'
 import { appConfig } from '../../config/appConfig'
 import { getLocaleId } from '../../config/copy'
 import { Icon, IconSprite } from '../../lib/icons'
@@ -88,7 +88,7 @@ import { LayerPanel } from '../LayerPanel'
 import { MeasurePanel } from '../MeasurePanel'
 import { ToolDock } from '../ToolDock'
 import { RailKey, ToolRail } from '../ToolRail'
-import { MapViewsButton } from '../MapViewsMenu'
+import { KarteCompass, KarteLocate } from './KarteViewButtons'
 import { WeatherBadge } from '../TopBar'
 import { WeatherRadarControls } from '../weatherLazy'
 import { LoadingStatus } from '../ShellLoader'
@@ -118,7 +118,7 @@ import { useKarteMenu } from './useKarteMenu'
 import { routeEscape } from '../../lib/hotkeyRoute'
 import { useKarteSearch } from './useKarteSearch'
 import { useKarteKeys } from './useKarteKeys'
-import { useCompassViews, useFrameOnReturn, useKarteCamera } from './useKarteCamera'
+import { useKarteViews, useFrameOnReturn, useKarteCamera } from './useKarteCamera'
 import { useFrameHydrant, useHitStreet, useHydrantShown, useHydrants, useNearby, useObjectVisits, usePinAddress, useRegister } from './useKartePlace'
 import { useMapHover, useMapPress, type MapTap } from './useKartePointer'
 import { useKarteOverlays } from './useKarteOverlays'
@@ -221,7 +221,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const { loadOutlines, ringsNear, outlines } = useObjectOutlines(mapRef, objects)
 
   // ── tools, the way back, the menu, the search ─────────────────────────────────────────────
-  const { tool, setToolState, toggleTool, measure, erg, setErg, viewsOpen, setViewsOpen, ergKeys, keysFor } = useKarteTools(null)
+  const { tool, setToolState, toggleTool, measure, erg, setErg, ergKeys, keysFor } = useKarteTools(null)
   // the phone sheet pushed away / ✕ while its place stays selected (outline, tag, pin): a tap on
   // the place again brings it back (owner R2). Every new selection opens it.
   const [sheetShut, setSheetShut] = useState(false)
@@ -242,7 +242,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   /** a tool tapped: on a phone it goes back to the map (the Checkliste, a plan, the search close) */
   const setTool = (t: Tool) => {
     toggleTool(t, () => selPoint(sel, byId) ?? view.center)
-    if (phone && t && t !== 'pin') { setSurface(null); setSearchOpen(false) }
+    if (phone && t) { setSurface(null); setSearchOpen(false) }
   }
   const openPhoneTool = (t: 'measure' | 'erg' | 'layers') => {
     keysFor(t)
@@ -250,7 +250,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   }
   /** to the Checkliste: the map's tools and lists close (the Karte tab's rule), the selection stays */
   const openLibrary = () => {
-    setSurface(LIBRARY); setToolState(null); setSearchOpen(false); setViewsOpen(false)
+    setSurface(LIBRARY); setToolState(null); setSearchOpen(false)
   }
   // the phone: the bar has a search button («Einsätze ▾»'s twin since round 4), the field lives in a slide-up
   const openPhoneSearch = () => {
@@ -317,7 +317,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     flyTo(at, 18)
     selectBuilding(at, ringAt(ringsNear(at), at), normAddress(hit.label))
   }
-  /** typed coordinates picked in the search: the point of «Punkt setzen» with its panel. The
+  /** typed coordinates picked in the search: a point, as a long press sets it, with its panel. The
    *  tablet's field keeps the typed text, as it keeps the name of any other pick. */
   const pickCoord = (at: LngLat) => {
     noteSelect('search')
@@ -349,11 +349,11 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── taps ──────────────────────────────────────────────────────────────────────────────────
   const tagZoom = view.zoom >= LABEL_MIN_ZOOM
-  // Messen / Punkt setzen / Gefahrgut's centre take every tap, on an object too (owner, review
+  // Messen / Gefahrgut's centre take every tap, on an object too (owner, review
   // round 4 — lib/karte/camera · toolTakesTaps): its dot and tag let the finger through to the map
   const takesTaps = toolTakesTaps(tool, erg.mode)
   // back from the background (C3, 17.11.2026 · lib/useOnResume): a tool that takes the next tap –
-  // Messen, the pin, a Gefahrgut ring waiting for its spot – is put down; the Ebenen stay open
+  // Messen, a Gefahrgut ring waiting for its spot – is put down; the Ebenen stay open
   useOnResume(() => { if (toolTakesTaps(tool, erg.mode)) setToolState(null) })
   const entities = liveVehicles
   /** the building a click would open at `c`: one of a (shown) object's, else a plain one */
@@ -364,8 +364,6 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     return ring ? { kind: 'plain', ring } : null
   }
   const { shownHover, tipRef, watchHover } = useMapHover({ mapRef, rootRef, takesTaps, hydrants: hydrantLayer?.visible ? hydrants : NO_HYDRANTS, buildingAt })
-  // ⚠️ A long press on the map drops a pin again (owner, review round 7, 20.10.2026) — but ONLY
-  // on free map, and only while no tool is armed (useKartePointer · useMapPress).
   /** what a single tap opens (never half of a double tap: useKartePointer · singleTap) */
   const openTap = (tap: MapTap) => {
     if ('objectId' in tap) { selectObject(tap.objectId, false); return }
@@ -388,7 +386,6 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const onMapClick = (c: LngLat) => {
     if (swallowClick()) return
     if (tool === 'measure') { measure.setPath((pts) => [...pts, c]); return }
-    if (tool === 'pin') { dropPin(c); return }
     if (tool === 'erg' && erg.mode !== 'off') { setErg((e) => ({ ...e, center: c, at: new Date() })); return }
     // the phone's search sheet stays until a pick or its ✕ (owner, review round 3): a tap on the
     // map only lets the keyboard go; the tablet's list hung from the bar closes as before
@@ -461,7 +458,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const vehiclesAsked = online && !gpsAnswered
   const heldLayers = useHeldLayers(tool === 'layers', layers)
   const startPill = useStartPill({ mapDrawn: mapWhole, objects: objectsOn && !cat, underground: underOn && viewer.under?.state === 'loading', vehicles: vehiclesAsked && viewer.isVisible(appConfig.gps.layerId), layers })
-  const viewsApi = useCompassViews(mapRef, objects, view, camera, C.compassHoldHint)
+  const views = useKarteViews(mapRef, objects, view, camera)
 
   // ── chrome ────────────────────────────────────────────────────────────────────────────────
   // the running chip (owner's pick 6A, sweep F.2): it names the first REAL Einsatz — an Übung only
@@ -529,14 +526,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     onPick: toLevel,
   } : null
   const onMapSurface = !openDoc && !onLibrary
-  // Punkt setzen / Messen / Gefahrgut's centre take the map's taps: the toasts give way to the top
+  // Messen / Gefahrgut's centre take the map's taps: the toasts give way to the top
   // lane meanwhile (lib/toastLane · usePlacementLane; owner, Karte Haus round 3: «the toasts
   // sometimes block … the point placement thing»)
-  usePlacementLane(onMapSurface && (tool === 'pin' || tool === 'measure' || tool === 'erg'))
-  // Punkt setzen's instruction stands at the foot of the map, where Messen's does (owner
-  // 20.10.2026: at the top of the screen it was «a bit unnatural») — and since review round 7 in
-  // the very card the Messen dock's ⓘ opens, not a quieter look-alike beside it.
-  const pinHint = onMapSurface && tool === 'pin'
+  usePlacementLane(onMapSurface && (tool === 'measure' || tool === 'erg'))
   // The missing catalogue is a STANDING state, not news (toast diet, 17.11.2026): it is said where
   // the objects would be – the search's «Objekte» group – not as a sticky toast on the map.
   const catNote = cat?.failed && !cat.data ? (online ? C.loadFailed : C.noCatalogue) : null
@@ -553,7 +546,6 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // the tablet's left rail is always there (owner, 19.10.2026): Karte · Checkliste, then the plans
   const railShown = !phone
   const tabletTools = [
-    { id: 'pin', icon: 'pin', label: C.tools.pin, short: C.tools.pinShort },
     { id: 'measure', icon: 'measure', label: C.tools.measure },
     { id: 'erg', icon: 'warn', label: C.tools.erg, short: C.tools.ergShort },
   ]
@@ -567,18 +559,18 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // the open plan's reader: Einpassen and zoom, the keys an Einsatz's Plan answers to
   const [reader] = useState<ReaderHandles>(() => ({ fitRef: { current: null }, keysRef: { current: null } }))
   /** a tool by its key: back to the map with it armed (the phone bar's rule), or put away */
-  const keyTool = (t: 'pin' | 'measure' | 'erg' | 'layers') => {
+  const keyTool = (t: 'measure' | 'erg' | 'layers') => {
     setSurface(null)
-    if (phone && t !== 'pin') openPhoneTool(t)
+    if (phone) openPhoneTool(t)
     else setTool(t)
   }
   // one layer per press, back towards the plain map – the Lage's and the Plan's ladder
-  // (lib/hotkeyRoute · routeEscape): the search or the compass menu, the armed tool, the open
-  // plan, then the selection
+  // (lib/hotkeyRoute · routeEscape): the search, the armed tool, the open plan,
+  // then the selection
   const stepBack = () => {
-    switch (routeEscape({ layerOpen: searchOpen || viewsOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
+    switch (routeEscape({ layerOpen: searchOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
       case 'none': return false
-      case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
+      case 'closeLayer': setSearchOpen(false); break
       case 'disarmTool': if (tool) setTool(tool); break
       case 'closePanel': setSurface(null); break
       // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
@@ -608,8 +600,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         if (openDoc) reader.keysRef.current?.zoom(dir === 'in' ? 1.3 : 1 / 1.3)
         else if (onMapSurface) { if (dir === 'in') mapRef.current?.zoomIn({ duration: KEY_ZOOM_MS }); else mapRef.current?.zoomOut({ duration: KEY_ZOOM_MS }) }
       },
-      fit: () => { if (openDoc) reader.fitRef.current?.(); else if (onMapSurface) viewsApi.onFit() },
-      locate: () => { if (onMapSurface) viewsApi.onLocate() },
+      fit: () => { if (openDoc) reader.fitRef.current?.(); else if (onMapSurface) views.onFit() },
+      locate: () => { if (onMapSurface) views.onLocate() },
       settings: () => openDevice(),
       help: onHelp,
     },
@@ -662,8 +654,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           onMapClick={onMapClick}
           readOnly
           placing={tool !== null}
-          // one finger still zooms with a sheet like Ebenen up; Punkt setzen and Gefahrgut's centre
-          // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
+          // one finger still zooms with a sheet like Ebenen up; Gefahrgut's centre places
+          // on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
           onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
           onSettled={() => { setMapWhole(true); setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
@@ -685,7 +677,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             // a tap tool armed: the marker lets taps through (`.through`); one that reaches it anyway
             // (a keyboard) is the tool's, at the object's point — never a selection. A key press
             // (`detail` 0) has no second tap to wait for
-            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (takesTaps) onMapClick(at); else if (e.detail === 0) openTap({ objectId: o.id }); else singleTap({ objectId: o.id }) }
+            const pick = (e: React.MouseEvent) => { e.stopPropagation(); if (swallowClick()) return; if (takesTaps) onMapClick(at); else if (e.detail === 0) openTap({ objectId: o.id }); else singleTap({ objectId: o.id }) }
             const isSel = selObj?.id === o.id
             if (catOff(o.id) && !isSel) return null
             // the category's colour (lib/karte/categories); none = the default `--obj-plans`, untouched,
@@ -698,7 +690,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             if (!isSel && !(tagZoom && tagged?.has(o.id))) {
               return (
                 <Marker key={`dot:${o.id}`} longitude={at[0]} latitude={at[1]} anchor="center" style={{ zIndex: 1, pointerEvents: takesTaps ? 'none' : undefined }}>
-                  <button type="button" data-object={o.id} ref={arriveRef(o.id)} className={cx(s.dotMk, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={catStyle} aria-label={o.name} title={o.name} onClick={pick} />
+                  <button type="button" data-object={o.id} data-holdaction ref={arriveRef(o.id)} className={cx(s.dotMk, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={catStyle} aria-label={o.name} title={o.name} onClick={pick} />
                 </Marker>
               )
             }
@@ -708,7 +700,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             const fit = fits.get(o.name)
             return (
               <Marker key={`tag:${o.id}`} longitude={at[0]} latitude={at[1]} anchor="center" offset={[dx, 0]} style={{ zIndex: isSel ? 3 : 2, pointerEvents: takesTaps ? 'none' : undefined }}>
-                <button type="button" data-object={o.id} ref={arriveRef(o.id)} className={cx(s.tagMk, isSel && s.sel, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={fit ? { ...catStyle, width: fit } : catStyle} onClick={pick}>
+                <button type="button" data-object={o.id} data-holdaction ref={arriveRef(o.id)} className={cx(s.tagMk, isSel && s.sel, hue && s.cat, !cat && bare && s.bare, takesTaps && s.through, !mapUp && s.waiting)} style={fit ? { ...catStyle, width: fit } : catStyle} onClick={pick}>
                   {tagText(o.name)}
                 </button>
               </Marker>
@@ -921,23 +913,23 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           />
         )}
 
-        {/* the tablet's tools: the Einsatz's right rail, with the viewer's three reference tools */}
+        {/* the tablet's tools: the Einsatz's right rail, with the viewer's two reference tools */}
         {!phone && onMapSurface && (
           <ToolRail
             className="tool-rail"
             primary={{ id: '__none', icon: 'plus', label: '' }}
             tools={tabletTools}
             labels={railLabels}
-            toolKey={karteToolKey} // P · D · U – the viewer's own keys (lib/karte/hotkeys)
+            toolKey={karteToolKey} // D · U – the viewer's own keys (lib/karte/hotkeys)
             active={tool === 'layers' ? '' : tool ?? ''}
             onPick={(id) => setTool(id as Tool)}
             controls={(
               <>
+                <KarteCompass views={views} phone={false} />
                 <button className={cx('vrail-nbtn vrail-layers', tool === 'layers' && 'on')} title={C.tools.layers} aria-label={ebenen.layersHidden ? `${C.tools.layers} · ${appConfig.copy.whiteboard.floorHidden}` : C.tools.layers} aria-expanded={tool === 'layers'} onClick={() => setTool('layers')}>
                   <span className="vrail-glyph"><Icon id="layers" />{ebenen.layersHidden && <span className="layers-off-dot" aria-hidden />}</span><span className="vrail-label">{C.tools.layers}</span><RailKey k={PANEL_KEY.layers} />
                 </button>
-                <MapViewsButton api={viewsApi} readOnly variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass"
-                  label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={(o) => { setViewsOpen(o); if (o && tool === 'layers') setToolState(null) }} />
+                <KarteLocate views={views} />
               </>
             )}
           />
@@ -945,7 +937,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
         {/* the phone: Karte · Checkliste · Messen · Gefahrgut · Ebenen at the foot (owner, 19.10.2026 ·
             variant A; no │ between the surfaces and the tools since 24.11.2026, owner's iPhone) — the bar never changes: a tool tapped on the Checkliste goes back to the Karte
-            with it armed, setTool), pin + compass above it on the map. No «Pläne» tab (owner,
+            with it armed, setTool), «Mein Standort» + compass above it on the map. No «Pläne» tab (owner,
             17.10.2026): an object's plans are rows in its sheet, and an open plan goes back with its
             «Zur Karte» chip or the Karte tab */}
         {phone && (
@@ -973,16 +965,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                 ))}
               </div></div>
             </nav>
-            {onMapSurface && !tool && !panelShown && !searchOpen && (
+            {onMapSurface && !tool && !panelShown && !searchOpen && !sheetOpen && (
               <div className={s.phoneUtil}>
-                {!viewsOpen && !sheetOpen && <FabLocate views={viewsApi} />}
-                {/* tiles of the floating row, worded like the Eintrag FAB (CHROME.10, button round
-                    17.11.2026): the glyph over its word — only with «Beschriftung» on, as the FAB
-                    (owner, 01.12.2026: the words showed with it off) */}
-                <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" />{railLabels === 'short' && <span>{C.tools.pinShort}</span>}</button>
-                {/* lit while its menu stands open, like the Einsatz phone's compass (ELEM.6) */}
-                <MapViewsButton api={viewsApi} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
-                  label={railLabels === 'short' ? appConfig.copy.mapViews.title : undefined} open={viewsOpen} onOpenChange={setViewsOpen} />
+                <KarteCompass views={views} phone />
+                <FabLocate views={views} />
               </div>
             )}
           </>
@@ -1006,15 +992,6 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading} relay={measure.relay} className={s.measurePanel} />
           </>
         )}
-        {/* «Punkt setzen»'s dock is every armed tool's (UX sweep 29.11.2026 #24): its name tile leads
-            (ToolDock · armed), the ✕ ends it (GESTURES.14: on a phone its button leaves the bar while
-            a tool is armed, so the hint alone left no visible way out). Its instruction is the dock's
-            ⓘ card, standing (DockInfo · open) – the one MapHelpCard at the foot of the map. */}
-        {pinHint && <ToolDock armed={{ glyph: <Icon id="pin" />, name: C.tools.pin }} groups={[
-          [{ type: 'close', onClick: () => setTool('pin') }],
-          [{ type: 'info', text: C.pinHint, open: true }],
-        ]} />}
-
         {tool === 'erg' && (
           <KarteGefahrgut
             un={erg.un} onUn={(un) => setErg((e) => ({ ...e, un, center: e.center ?? selPoint(sel, byId) ?? view.center, at: new Date() }))}

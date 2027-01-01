@@ -80,7 +80,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'sub', text: 'Tools' },
           { kind: 'list', items: [
-            '**Drop pin** – a point with its address and coordinates (LV95 + WGS84) to copy. A long press on free map drops one too.',
+            '**Pin** – press and hold the map, on a building too (with a mouse: right-click): a point with its address and coordinates (LV95 + WGS84) to copy.',
+            '**My location** – to where you are; tap it again there to see the whole area. While the map is turned, a **compass** stands beside it: a tap faces north.',
             '**Measure** – distance or area.',
             '**Dangerous goods** – enter the UN number: the ADR/ERG facts and the distances as rings around the chosen point.',
             '**Layers** – utilities, hydrants, weather radar and the station data; a setting of its own, independent of any incident.',
@@ -199,8 +200,8 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'sub', text: 'Map & objects (no incident)' },
           { kind: 'list', items: [
             'The same keys where the same thing exists: [[K]] Map · [[C]] Checklist · numbers the modules of the selected object · [[D]] Measure · [[B]] Layers · [[G]] My location · [[0]] Fit · [[+]] / [[−]] Zoom · [[⌘]] [[,]] Settings · [[?]] this help.',
-            'Plus what only exists here: [[P]] Drop pin (P as in Punkt) · [[U]] Dangerous goods (U as in UN number) · [[/]] or [[⌘]] [[K]] the search.',
-            '[[Esc]] steps back towards the map one step at a time: search → Views → tool → open plan → selection.',
+            'Plus what only exists here: [[U]] Dangerous goods (U as in UN number) · [[/]] or [[⌘]] [[K]] the search.',
+            '[[Esc]] steps back towards the map one step at a time: search → tool → open plan → selection.',
           ] },
         ],
       },

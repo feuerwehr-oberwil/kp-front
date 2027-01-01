@@ -39,6 +39,9 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ### Changed
 
+- **Fewer buttons on «Karte & Objekte».** «Punkt setzen» is gone: press and hold the map to set a point, now on a
+  building too (with a mouse: right-click). «Ansichten» is gone: «Mein Standort» goes to your position, and a second
+  tap there shows the whole area. A compass appears while the map is turned and turns it north. The key P is free.
 - **An update stops KP Front for a shorter time.** The old version no longer waits for requests that are held open,
   and the new one does less before it answers. It asks Divera for missed alarms at once, not after 30 seconds. What a
   device was sending is sent again.

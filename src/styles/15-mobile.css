@@ -282,8 +282,7 @@
   .sel-bar.worded > button { min-width: 50px; height: 46px; }
   /* ONE phone tile (button round 17.11.2026, integration): the worded dock row (its armed name tile
      too) and the ✥ ⟳ bar wear the tool bar's measured inside – the 22px glyph band flush on its 11/700
-     word (the tool bar's `.labelled .vrail-glyph`, the floating tiles' `.fab-entry` / `.wb-tile` /
-     Karte · `.utilBtn`), not the tablet column's 24px band + 2px gap (09-whiteboard). Only the
+     word (the tool bar's `.labelled .vrail-glyph`, the floating tiles' `.fab-entry` / `.wb-tile`), not the tablet column's 24px band + 2px gap (09-whiteboard). Only the
      family height differs: 46 in a bar, `--float-h` in the floating row. */
   :is(.phone-tools .wb-dock.wb-dock-worded :is(.wb-dock-x, .wb-dock-tog, .wb-dock-go, .wb-dock-ibtn-worded, .wb-dock-name),
     .sel-bar.worded > button) { grid-template-rows: 22px auto; gap: 0; }

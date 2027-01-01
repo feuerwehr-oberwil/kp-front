@@ -113,19 +113,18 @@ export type MapTap = { at: LngLat } | { objectId: string }
  * finger lifted nothing on screen said WHAT it was about to open («highlight the building outlines
  * on hold so we know what we're pressing before we let go»). Now the press itself answers
  * (`pressed`), with the mouse's own outline:
- *  · on a building or an object (`buildingAt`): it lights up while the finger is down, and the
- *    release opens it exactly as a tap always did. NOT a pin — a hold there is a question, not a place.
- *  · on free map: past the long press (lib/useLongPress · LONG_PRESS_MS, the OFFER window of
- *    lib/holdTimings) a pin drops where the finger is (`dropPin`), as «Punkt setzen» + tap.
- * The owner settled that split himself (grilling, 20.10.2026), so it is not widened here: no pin
- * over a building, no highlight while a tool takes the taps (`takesTaps` — round 3 killed the old
- * hold because it fired everywhere: «I can't delete nodes when measuring because it wants to
- * create a point»; holding a measure node is how Messen removes it, MapView · vertexPress). Any
- * movement past the drag tolerance is a pan and cancels both — the map must stay a map.
+ *  · a building or an object (`buildingAt`, a dot, a tag) lights up while the finger is down, and a
+ *    short press opens it on the release;
+ *  · past the long press (lib/useLongPress · LONG_PRESS_MS, the OFFER window of lib/holdTimings) a
+ *    pin drops where the finger is (`dropPin`), on free map and on a building alike: no button sets
+ *    one, so a roof or an entrance has only this. The pin's card has the row that opens the building.
+ * A mouse has no hold: its right click sets the pin (a right-drag turns the map and sets none).
+ * Nothing of it while a tool takes the taps (`takesTaps`): holding a measure node is how Messen
+ * removes it (MapView · vertexPress). Any movement past the drag tolerance is a pan and cancels
+ * both — the map must stay a map.
  *
- * `swallowClick()` is the map's click handler's first question: maplibre still fires its `click`
- * on the release after a hold that dropped a pin, and that click — a tap on free map — would
- * deselect the pin the hold just set.
+ * `swallowClick()` is the first question of the map's click handler and of a dot's or tag's: the
+ * release after a hold that dropped a pin still clicks, and that click would replace the pin.
  *
  * `singleTap(tap)` hands a tap to `openTap` only when no second press follows (lib/useSingleTap):
  * a double tap and tap-and-drag are the map's zoom and may not open, switch or close anything. Such
@@ -144,9 +143,9 @@ export function useMapPress(p: {
   const heldClick = useRef(false)
   const { down: tapDown, up: tapUp, tap: singleTap } = useSingleTap(openTap, () => mapRef.current?.getMap?.()?.getCanvasContainer?.())
   const taps = useRef({ tapDown, tapUp })
-  /** What this press means, decided the moment the finger lands. `null` = not ours (a mouse, a
-   *  marker, an armed tool); `pin` = free map, so the hold is a gesture and gets the timer. */
-  const onPressDown = (e: PointerEvent): { pin: (() => void) | null } | null => {
+  /** What this press means, decided the moment the finger lands: what its hold does, or `null` =
+   *  not ours (a mouse, another marker, an armed tool) */
+  const onPressDown = (e: PointerEvent): (() => void) | null => {
     const map = mapRef.current
     const canvas = map && typeof map.getCanvas === 'function' ? map.getCanvas() : null
     // touch/pen only (a mouse has the hover), and never under a tool that takes the map's taps
@@ -154,19 +153,21 @@ export function useMapPress(p: {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return null
     // an object's dot or tag lights that object; it stays lit while the tap waits
     const objectId = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-object]')?.dataset.object : undefined
-    if (objectId) { setPressed({ kind: 'object', id: objectId, ring: null }); return { pin: null } }
     // else only the canvas itself (another marker, a handle and the measure nodes own their press)
-    if (e.target !== canvas) return null
+    if (!objectId && e.target !== canvas) return null
     const r = canvas.getBoundingClientRect()
     const ll = map.unproject([e.clientX - r.left, e.clientY - r.top])
     const c: LngLat = [ll.lng, ll.lat]
-    const hit = buildingAt(c)
-    if (hit) { setPressed(hit); return { pin: null } }
-    // free map: the hold is the gesture, and the release that follows it is not a tap any more
-    return { pin: () => { heldClick.current = true; dropPin(c); buzz() } }
+    const hit: Hover | null = objectId ? { kind: 'object', id: objectId, ring: null } : buildingAt(c)
+    if (hit) setPressed(hit)
+    // the release that follows the hold is not a tap any more
+    return () => { heldClick.current = true; setPressed(null); dropPin(c); buzz() }
   }
+  /** the mouse's right click, wherever it lands but under a tool */
+  const onRightClick = (c: LngLat) => { if (!takesTaps) dropPin(c) }
   const pressDown = useRef(onPressDown)
-  useEffect(() => { pressDown.current = onPressDown })
+  const rightClick = useRef(onRightClick)
+  useEffect(() => { pressDown.current = onPressDown; rightClick.current = onRightClick })
   const watchingPress = useRef(false)
   const watchPress = useCallback(() => {
     const map = mapRef.current?.getMap?.()
@@ -176,15 +177,18 @@ export function useMapPress(p: {
     /** the press under way; `ours`: it lit a building or may set a pin */
     let live: { x: number; y: number; timer: number; held: boolean; ours: boolean } | null = null
     const unlight = () => setPressed((v) => (v ? null : v))
+    let mouse = false
     const end = () => {
       if (live) { clearTimeout(live.timer); live = null }
       unlight()
     }
     box.addEventListener('pointerdown', (e) => {
       end()
+      mouse = e.pointerType === 'mouse'
+      heldClick.current = false // a hold whose click never came swallows no later tap
       if (e.button) return // a right click is no half of a double tap
       const press = taps.current.tapDown(e) ? null : pressDown.current(e)
-      const down = { x: e.clientX, y: e.clientY, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.pin?.() }, LONG_PRESS_MS) }
+      const down = { x: e.clientX, y: e.clientY, held: false, ours: !!press, timer: window.setTimeout(() => { down.held = true; press?.() }, LONG_PRESS_MS) }
       live = down
     })
     // past the tolerance the finger is panning, not pressing: the pin disarms and the lit
@@ -203,6 +207,12 @@ export function useMapPress(p: {
     // Android answers a long press with its own context menu — ours is the pin (lib/holdTooltip
     // does the same for the buttons it explains)
     box.addEventListener('contextmenu', (e) => { if (live?.ours || heldClick.current) e.preventDefault() })
+    // maplibre's own event: it stays silent after a right-drag
+    map.on('contextmenu', (e) => {
+      if (!mouse) return
+      e.preventDefault()
+      rightClick.current([e.lngLat.lng, e.lngLat.lat])
+    })
   }, [mapRef])
   const swallowClick = () => {
     if (!heldClick.current) return false

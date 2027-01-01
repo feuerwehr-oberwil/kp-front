@@ -175,8 +175,7 @@ const STATES: State[] = [
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
-  // «Beschriftung» off: every bar and floating square a glyph only (owner, 01.12.2026: «Punkt
-  // setzen» and «Ansichten» kept their words)
+  // «Beschriftung» off: every bar a glyph only
   // the Atemschutz alarm during a replay of the RUNNING Einsatz: its row stays, marked «Jetzt»
   // (full sweep 03.12.2026)
   { name: 'alarm-replay-phone', device: PHONE, surface: 'map', then: async (page) => {

@@ -123,10 +123,10 @@ unchanged.
   whole phone floating row = tiles»): the Plan's building / Objekt chip (street or «Gebäude», the
   facts lamp at the tile's top-right corner), the Gebäude-Info («Info», or ⚠ over the hazard words
   in the hazard tone – the shape never flips with the content), «Messungen» (the worst reading's
-  pill over the word), the Eintrag FAB and the Karte's «Punkt setzen» / «Ansichten» squares are
+  pill over the word), and the Eintrag FAB are
   each a 22px glyph over an 11/700 word, the bars' `--rail-h` tall (`--line-h`, pick 21) in the
   bars' corner `--r-bar` (owner pick 20, 17.11.2026 – r12 read «too angular») (09-whiteboard · `.wb-tile`,
-  15-mobile · `.fab-entry`, Karte.module · `.utilBtn`). As wide as the word up to 136px; a longer
+  15-mobile · `.fab-entry`). As wide as the word up to 136px; a longer
   word ellipsises inside its tile and the button's name stays whole – except the NAME tile (the
   Objekt's or building's street and number), which is uncapped: «the street and number should be
   spelt out almost always» (round 18.11.2026 #2). The Gebäude-Info sharing its glass gives way

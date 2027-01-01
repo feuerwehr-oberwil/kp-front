@@ -204,7 +204,7 @@ What it reuses, so nothing forks:
 |---|---|
 | map, layers, vehicles, measure path, georef raster, weather radar | `MapView` (read-only, no drawings: its base props only, none of the tactical ones — `components/mapViewProps`) + `MapLayers` (a `polygons` overlay kind draws the outlines) |
 | Ebenen | `LayerPanel`, under its OWN device key (`kp.layers.karte`, `lib/karte/session`), without the Einsatz-only layers (taktisch, Skizzen, Personen) and the catalogue's «Unterirdische Bauten» (its own Station row stands in); the radar's choice too (`kp.karte.radar`) |
-| tools | the Einsatz's `ToolRail` (tablet) / the folded `navrail` bar (phone: Karte · Checkliste │ Messen · Gefahrgut · Ebenen — «Checkliste» below), `ToolDock` + `MeasurePanel` WITHOUT «Als Linie/Fläche übernehmen» (and without a line saying it is not saved — nothing here is), stacked on the phone like an Einsatz's: dock 8px above the bar, readout 8px above the dock (sweep 30.10.2026 #7), one bar lower because the Karte has no tool bar, `MapViewsButton` without saved views |
+| tools | the Einsatz's `ToolRail` (tablet) / the folded `navrail` bar (phone: Karte · Checkliste │ Messen · Gefahrgut · Ebenen — «Checkliste» below), `ToolDock` + `MeasurePanel` WITHOUT «Als Linie/Fläche übernehmen» (and without a line saying it is not saved — nothing here is), stacked on the phone like an Einsatz's: dock 8px above the bar, readout 8px above the dock (sweep 30.10.2026 #7), one bar lower because the Karte has no tool bar, `KarteViewButtons` («Mein Standort», the compass while the map is turned) in place of the Einsatz's Ansichten menu |
 | weather | `useWeather` + `WeatherBadge` — in the bar on a tablet; on a phone the Einsatz map's float top right under the bar (`.phone-wx`, owner 01.12.2026), on the bare map only, under a Meldeleiste strip, gone while the alarm card stands |
 | plans | the NavRail classes and `PlanGlyph` (tablet rail), rows in the object's panel; a module opens in the Einsatz's plan reader — the Plan surface's `Whiteboard`, read-only, on the current revision (below); the Gebäude is the same `Whiteboard` on the Einsatz's floor stack (`lib/floorPackBinding · floorPackOf` / `packBuildingDoc`, below) |
 | plan titles | the module catalogue the Einsatz's plan chooser labels its tiles from (`lib/planOrder · moduleCatalogue`), through `lib/karte/plans · planTitle` (below) |
@@ -220,10 +220,10 @@ The rules that are easy to break:
   decodes on top of `lib/hotkeys · resolveHotkey`, so K Karte · C Checkliste · 1–9 the selected
   object's module · D Messen · B Ebenen · G Mein Standort · 0 Einpassen · + − zoom (the map, or the
   open plan through the reader's `fitRef` / `keysRef`) · ⌘ , «Einstellungen» · ? Hilfe mean the same
-  in both. Only what the Einsatz has no surface for is the viewer's own: **P** Punkt setzen, **U**
+  in both. Only what the Einsatz has no surface for is the viewer's own: **U**
   Gefahrgut (UN number), **/** and **⌘ K** the search; every other Einsatz key decodes to nothing
-  here and is never claimed. Escape peels one layer back towards the plain map: search → compass
-  menu → armed tool → open plan → selection (on a phone the sheet first, as its ✕; with the sheet
+  here and is never claimed. Escape peels one layer back towards the plain map: search →
+  armed tool → open plan → selection (on a phone the sheet first, as its ✕; with the sheet
   shut the next Esc deselects) – the Einsatz's one ladder (`lib/hotkeyRoute ·
   routeEscape`, tactical-objects.md). The letters stand on the tiles from the same tables
   (`KARTE_TOOL_KEY` through ToolRail's `toolKey`, `SURFACE_KEY` on Karte · Checkliste,
@@ -317,11 +317,12 @@ The rules that are easy to break:
   mid-gesture, never for the keyboard or a programmatic bearing. MapLibre's own `bearingSnap`
   (7°, a fixed 1 s ease nobody read as a snap) is off, so this is the one rule. Check on a running
   stack: `e2e/karte-north-snap.mjs`.
-- **Holding the compass goes to where I stand** (owner, Karte Haus round 2: «the user's location
-  … is more likely than the entire village»). One GPS fix, then zoom ≥ 17 on it, as the menu's
-  «Mein Standort» row; no position (denied, timed out, no GPS) fits the station's objects as
-  before. The menu's «Einpassen» row stays, and its ⓘ says what the hold does (`ViewsApi.hold`).
-  The Einsatz's compass still holds to «Einpassen».
+- **«Mein Standort» is the one view button** (`KarteViewButtons`, `useKarteCamera · useKarteViews`): a
+  round button on the phone, a tile of the view bar on a tablet. The first tap takes one GPS fix, then
+  zoom ≥ 17 on it. Tapped again with the map still on the dot and the fix under 30 s old it fits the
+  station's objects («Einpassen», key 0); an older fix is asked again. A blocked position says so and
+  fits the objects at once; a fix that only fails says so and leaves the map. The compass stands beside
+  it only while the map is turned (it turns with the finger) and a tap turns the map north.
 - **«In der Nähe» is distance only**, and the panel says so in a sentence (owner, Karte Haus round
   1: «prioritize … based on proximity and not based on their type»). ONE list, nearest first, at
   most five rows: station objects within `NEARBY_RADIUS_M` (160 m) and hydrants mixed
@@ -379,7 +380,7 @@ The rules that are easy to break:
   no peek. It sits over the bar but under the top bar (`--z-chrome-raised`), so the menu button and the
   search still open over it. ✕ or a push down closes the SHEET only: the place stays selected —
   outline, tag, pin, `?objekt=` — and a tap on it again brings the sheet back; a tap on empty map
-  deselects. A dropped point (Punkt setzen) is the exception: it exists only for its panel, so
+  deselects. A dropped point is the exception: it exists only for its panel, so
   closing that takes it off the map (28.10.2026, owner). A place selected on a phone is framed in the strip above the sheet (the deep link's
   first frame too). The tablet keeps the left panel, its rail and ✕ = deselect.
 - **A plan opens in the Einsatz's plan reader, read-only** (owner R2: «the normal pdf viewer we
@@ -438,34 +439,29 @@ The rules that are easy to break:
   tiles a 2× zoom of the SAME area would ask for (at most 48, low priority, each once — never a
   whole plan), so a quick zoom is sharp sooner; the service worker keeps them (its tile store). The
   Einsatz's Plan surface provides no context: no chip, no fetching ahead there.
-- **The finger's hold answers what a mouse answers on hover** (owner, review round 7, 20.10.2026:
-  «also on mobile highlight the building outlines on hold so we know what we're pressing before we
-  let go» + «the point setting option should also occur automatically if you just long press on the
-  map»). A touch has no hover, so the press itself says what it is about to open, in the mouse's
-  own outline (`KarteApp · outlined`): the building or object under the finger lights up the moment
-  it lands, and the release opens it exactly as a tap always did. On FREE map — no building, no
-  object under it — the same hold sets a point instead, after `lib/useLongPress · LONG_PRESS_MS`
-  (500 ms, the one beat every still hold in the app answers on), with the short buzz and Android's
-  context menu suppressed. The release that follows is not a tap: it would deselect the pin the
-  hold just set. Any movement past the drag tolerance is a pan and cancels both.
-  - **The split is the owner's own** (grilling, 20.10.2026): «long press sets a point only on free
-    map. On a building/object: the hold highlights the outline and releasing opens the building —
-    no point there.» It is not widened: no pin over a building, no label beside the finger.
+- **The finger's hold lights, then sets a point** (`useKartePointer · useMapPress`). A touch has no
+  hover, so the building or object under the finger lights up in the mouse's own outline
+  (`KarteApp · outlined`) the moment it lands, and a short press opens it on the release. Past
+  `lib/useLongPress · LONG_PRESS_MS` (500 ms) the hold sets a point where the finger is, on free map and
+  on a building, its dot or its tag alike, with the short buzz and Android's context menu suppressed. No
+  button sets a point, so a roof or an entrance has only this way; the point's card keeps the row that
+  opens the building. The release that follows is not a tap. Any movement past the drag tolerance is a
+  pan and cancels both. A mouse sets the point with its right click (a right-drag turns the map).
   - **⚠️ The hold never arms under a tool** (owner, review round 3, 17.10.2026: «I can't delete
     nodes when measuring because it wants to create a point»). The first long-press-to-pin fired
     everywhere, including under a held measure node — the hold that removes the node
     (`MapView · vertexPress`) — dropping a pin and leaving Messen, and it was removed for that.
-    The gate that brought it back is the one that already existed: while Messen, «Punkt setzen» or
+    The gate that brought it back is the one that already existed: while Messen or
     Gefahrgut's centre takes the map's taps (`lib/karte/camera · toolTakesTaps`) the surface's hold
     does nothing at all, and neither does the outline. `KarteApp.test` holds a node under Messen
     and checks that no pin appears and the node still goes.
 - **A double tap zooms and selects nothing.** A tap on the map, a dot or a name tag opens its place
   300 ms after the finger lifts, and only when no second press follows (`lib/useSingleTap`): the first half of a double tap or of tap-and-drag never opens, switches or closes a
   panel, for the finger and the mouse alike. The pressed outline stands through that wait, for a
-  dot or tag too. A press held past the long press or made by the keyboard opens without it; an armed tool's taps never wait.
+  dot or tag too. One made by the keyboard opens without it; an armed tool's taps never wait.
 - **A tool that waits for a tap takes every tap** (owner, review round 4, 17.10.2026: «while
   measuring we should also be able to measure on top of objects (not have the objects get
-  highlighted)»). While Messen, «Punkt setzen» or Gefahrgut's centre (rings on) is armed, a tap on
+  highlighted)»). While Messen or Gefahrgut's centre (rings on) is armed, a tap on
   an object's outline, dot or name tag is a tap on the map at that spot: the dots and tags let the
   finger through (`pointer-events: none`), nothing is selected or highlighted, no sheet opens; the
   objects stay drawn (`lib/karte/camera · toolTakesTaps`).
@@ -561,7 +557,7 @@ The rules that are easy to break:
   LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
   seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
   distance from the map centre – and nothing else: no «Objekte», no «Adressen», no call to the
-  address service, so the row works offline. A tap sets the point of «Punkt setzen» there with its
+  address service, so the row works offline. A tap sets a point there with its
   panel (owner picks, 24.12.2026). Half a pair or one number stays an address search. The same row
   stands in «Adresse» of the Einsatz form (a tap sets the Einsatzort and writes the LV95 text into
   «Adresse») and in the admin's «Lage korrigieren». **With nothing typed** the search lists
@@ -813,13 +809,9 @@ The rules that are easy to break:
     reproduces the owner's screenshots there. The real keyboard, Safari's focus scroll and its
     AutoFill heuristics are only proven on the iPhone.
 - **One card explains the map** (owner, review round 7: «the info tooltip at the bottom has
-  different padding and coloration from the info button that you get when measuring»). «Auf die
-  Karte tippen, um einen Punkt zu setzen.» and the Messen dock's ⓘ are the SAME surface now, not
-  two look-alikes a hand's width apart: `DockInfo · MapHelpCard`, the message surface at the foot
-  of the map (on a phone in the message lane). «Punkt setzen»'s dock stands it as its own card
-  (`ToolDock` › `info` with `open`, `role="status"` — an instruction that appeared because a tool
-  was armed), led by the tool's name tile like every armed dock (UX sweep 29.11.2026 #24); the ⓘ
-  opens it with `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
+  different padding and coloration from the info button that you get when measuring»). The
+  Messen dock's ⓘ opens `DockInfo · MapHelpCard`, the message surface at the foot of the map (on a
+  phone in the message lane), with `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
   bars' width on a phone.
 - **A measure readout steps off the line, not off the node** (owner, review round 7: «when
   measuring and setting a lot of nodes close together, the distances between the nodes can be
@@ -835,7 +827,7 @@ The rules that are easy to break:
   one corner, its frame) with the bar's 16 px glyph; every ✕ of the viewer — object sheet, search,
   Gefahrgut, Ebenen, phone and tablet — is the global `.ip-x` (36 px, 18 px glyph), 12 px in from
   the sheet's edge — except beside a field: the search's and Gefahrgut's ✕ is the field's height
-  (44 px, owner's pick B: «field and ✕ in one row»); the phone's ⊙ / compass buttons wear the floating family's row height and edge.
+  (44 px, owner's pick B: «field and ✕ in one row»); the phone's ⊙ and compass wear the floating family's row height and edge.
 - **Gefahrgut names the substance** (owner, round 4: «we also need to know the name (show it as
   attribute)»): the readout's first row is «Stoff» — the word of the Gefahrentafel's own field —
   with the ADR Table A name (`lib/unHazard · substanceName`: the curated English name on an English

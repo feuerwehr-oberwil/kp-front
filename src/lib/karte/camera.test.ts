@@ -10,7 +10,6 @@ const other: Camera = { center: [7.5590, 47.5101], zoom: 17.6, padding: { top: 8
 describe('toolTakesTaps · measuring works on top of objects', () => {
   it('Messen, Punkt setzen and Gefahrgut with rings take every tap', () => {
     expect(toolTakesTaps('measure', 'off')).toBe(true)
-    expect(toolTakesTaps('pin', 'off')).toBe(true)
     expect(toolTakesTaps('erg', 'small')).toBe(true)
   })
   it('no tool, Ebenen and Gefahrgut without rings leave a tap on an object to the object', () => {

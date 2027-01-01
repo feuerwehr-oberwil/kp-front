@@ -23,16 +23,15 @@ describe('resolveKarteHotkey — the keys it shares with the Einsatz mean the sa
   })
   // a key the viewer has no surface or tool for must decode to nothing, so it is never claimed
   it('the Einsatz-only keys do nothing here', () => {
-    for (const k of ['a', 'm', 'r', 'v', 'w', 's', 'l', 'f', 'n', 't', 'j', 'e', 'x']) expect(resolve(k)).toBeNull()
+    for (const k of ['a', 'p', 'm', 'r', 'v', 'w', 's', 'l', 'f', 'n', 't', 'j', 'e', 'x']) expect(resolve(k)).toBeNull()
     expect(resolve('z', { metaKey: true })).toBeNull()
     expect(resolve('[', { metaKey: true })).toBeNull()
   })
 })
 
 describe('resolveKarteHotkey — the viewer\'s own keys', () => {
-  it('P Punkt setzen and U Gefahrgut win over the Einsatz\'s P (Anwesenheit) and U (Umkreis)', () => {
-    expect(resolveHotkey(ev('p'))).toEqual({ type: 'surface', surface: 'anwesenheit' })
-    expect(resolve('p')).toEqual({ type: 'tool', tool: 'pin' })
+  it('U Gefahrgut wins over the Einsatz\'s U (Umkreis)', () => {
+    expect(resolveHotkey(ev('u'))).not.toEqual({ type: 'tool', tool: 'erg' })
     expect(resolve('u')).toEqual({ type: 'tool', tool: 'erg' })
     expect(resolve('d')).toEqual({ type: 'tool', tool: 'measure' })
   })

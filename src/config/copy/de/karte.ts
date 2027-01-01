@@ -46,7 +46,6 @@ export const karteCopy = {
     buildingNoObject: 'Kein Objekt erfasst',
     // the switch under the head after a tap on an object's building (Karte Haus round 1 · variant A):
     // the whole object, or only the building that was tapped («Dieses Gebäude» until the register names it)
-    compassHoldHint: 'Kompass lange drücken: zum eigenen Standort (ohne Standort: ganzes Gebiet einpassen).',
     level: 'Objekt oder Gebäude',
     levelObject: 'Objekt',
     levelHouse: 'Dieses Gebäude',
@@ -130,8 +129,7 @@ export const karteCopy = {
     // tools
     // …Short: the rail tile's word (ToolRail · short); the long form stays the tile's title – equal
     // where it fits, shorter where a translation does not
-    tools: { pin: 'Punkt setzen', measure: 'Messen', erg: 'Gefahrgut', layers: 'Ebenen', map: 'Karte', pinShort: 'Punkt setzen', ergShort: 'Gefahrgut' },
-    pinHint: 'Auf die Karte tippen, um einen Punkt zu setzen.',
+    tools: { measure: 'Messen', erg: 'Gefahrgut', layers: 'Ebenen', map: 'Karte', ergShort: 'Gefahrgut', locateShort: 'Standort', northShort: 'Norden' },
     ergUn: 'UN-Nr.',
     ergPlaceholder: 'z. B. 1203',
     ergUnLong: 'UN-Nummer, z. B. 1203',
