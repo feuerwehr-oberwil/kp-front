@@ -44,6 +44,8 @@
 @media (--phone) {
   .anchor > .card { --pop-top: var(--under-bar);
     max-height: calc(100dvh - var(--pop-top) - var(--float-bottom) - var(--line-h) - var(--float-gap)); }
+  :global(.wb-botleft[data-float-placed]) .anchor > .card {
+    max-height: calc(100dvh - var(--pop-top) - var(--float-floor) - var(--row-lift, 0px) - var(--line-h) - var(--float-gap)); }
   :global(:root:has(.ml)) .anchor > .card { --pop-top: calc(var(--msg-top) + var(--ml-h, 0px) + var(--float-gap)); }
 }
 

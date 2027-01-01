@@ -363,8 +363,8 @@
 /* …beside the chip row where that reaches into its place, or above the row where the view bar leaves
    no room for it: «Personen · 2 nicht gerettet» stays in view (lib/useBesideChips measures) */
 @media (--not-phone) {
-  :is(.sel-bar, .wb-pill-dock) { transform: translateX(calc(-50% + var(--beside-x, 0px))); }
-  :is(.sel-bar, .wb-pill-dock)[data-raised] { bottom: var(--beside-y); }
+  :is(.sel-bar, .wb-pill-dock, .coord-read) { transform: translateX(calc(-50% + var(--beside-x, 0px))); }
+  :is(.sel-bar, .wb-pill-dock, .coord-read)[data-raised] { bottom: var(--beside-y); }
 }
 /* ── a ROW of bar tiles ── the ✥ ⟳ bar: the floating glass of every bar, the view
    bar's tile (07-toolrail · .view-bar .vrail-nbtn) – a bare 46px square with its 22px glyph, and
