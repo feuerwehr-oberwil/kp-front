@@ -1,0 +1,134 @@
+/* The audio player sheet alone (components/AudioPlayerSheet imports it): it loads with the player's own
+   lazy chunk, not at the start. Nothing after 18-audio in app.css may set an `.ap-` class. */
+.ap-head { align-items: flex-start; gap: 12px; }
+.ap-title { flex: 1; min-width: 0; }
+.ap-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-range { font-family: var(--mono); font-size: var(--fs-1); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.ap-body { display: flex; flex-direction: column; gap: 12px; padding: var(--sp-2) var(--sp-5) var(--sp-5); }
+/* ⚠️ The shorthand above loads after 15-mobile's `.ip-body` inset and wiped it: the last row ended
+   24px off the foot, inside the home indicator's band (scroll sweep 15.11.2026 #3). The phone's
+   sheet ends on its body, so the body pays the inset; the keyboard covers the indicator. */
+@media (--phone) {
+  .ap-body { padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+  .ap-sheet.is-kb .ap-body { padding-bottom: var(--sp-5); }
+}
+.ap-wave-wrap { flex: none; position: relative; }
+.ap-wave { display: block; width: 100%; height: 96px; border-radius: var(--r-sm); background: var(--fill-soft); cursor: pointer; touch-action: none; }
+/* Peaks are computing; keep the real player's canvas and transport steady. */
+.ap-wave-loading { position: absolute; inset: 0 0 20px 0; display: grid; place-items: center;
+  color: var(--ink-dim); pointer-events: none; }
+.ap-clock { position: relative; display: flex; justify-content: space-between; font-family: var(--mono); font-size: var(--fs-micro);
+  color: var(--ink-faint); padding: var(--sp-1) 2px 0; font-variant-numeric: tabular-nums; min-height: 16px; }
+.ap-clock span[style] { transform: translateX(-50%); }
+.ap-transport { display: flex; align-items: center; gap: var(--sp-3); flex: none; }
+.ap-btn { width: 44px; height: 44px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface);
+  color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.ap-btn-main { width: 54px; height: 54px; background: var(--btn-primary); border-color: var(--btn-primary); color: var(--on-btn-primary); }
+.ap-btn-main .i { width: 18px; height: 18px; }
+@media (hover: hover) {
+  .ap-btn-main:hover { background: var(--btn-primary-hover); }
+}
+.ap-skip { display: grid; place-items: center; line-height: 1; }
+.ap-skip small { font-size: var(--fs-micro); font-weight: var(--fw-heavy); margin-top: 1px; }
+/* the speed («1×»), «Transkribieren», «Alle übernehmen» and the add row's
+   «Erfassen» are THE button (<Button>, design-system stage 2, 08.10.2026): five local copies at
+   five heights (30–44px) and three label sizes before. Placement only below. */
+.ap-time { margin-left: auto; text-align: right; }
+.ap-time strong { display: block; font-family: var(--mono); font-size: var(--fs-4); font-weight: var(--fw-bold); letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums; color: var(--ink); }
+.ap-time span { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.ap-add { flex: none; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2);
+  padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
+.ap-add-label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); font-weight: var(--fw-heavy); color: var(--ink); }
+.ap-add-label .i { width: 13px; height: 13px; }
+.ap-add-label em { font-style: normal; font-family: var(--mono); color: var(--blue-strong); font-variant-numeric: tabular-nums; }
+.ap-add-row { display: flex; gap: 8px; }
+/* the field + the layer that marks known names in it (mirrors .jc-text-wrap in the composer):
+   the fill lives on the WRAPPER so the marks sit between it and the see-through input. Font,
+   padding and border are repeated on both layers — any difference and the colours slide off
+   their words. One line, so the backdrop follows horizontal scroll, not vertical. */
+.ap-add-field { position: relative; flex: 1; min-width: 0; background: var(--surface); border-radius: var(--r-sm); }
+.ap-add-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre;
+  border: 1px solid transparent; border-radius: var(--r-sm); padding: var(--sp-3);
+  font: inherit; font-size: var(--fs-2); line-height: normal; color: transparent; }
+.ap-add-marks mark { color: transparent; border-radius: 3px;
+  background: var(--blue-22); }
+.ap-add-row input { position: relative; display: block; width: 100%; min-width: 0; border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
+  background: transparent; padding: var(--sp-3); font: inherit; font-size: var(--fs-2); line-height: normal; color: var(--ink); }
+.ap-add-row input::placeholder { color: var(--ink-faint); }
+.ap-add-row input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+.ap-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px;
+  border-top: 1px solid var(--border-soft); padding-top: var(--sp-3); }
+.ap-list-head { margin: 0 0 var(--sp-2); }
+.ap-empty { margin: 0; color: var(--ink-faint); font-size: var(--fs-2); }
+.ap-row { display: flex; align-items: center; gap: var(--sp-2); padding: 8px; border: none; border-radius: var(--r-sm); background: none;
+  font: inherit; font-size: var(--fs-2); color: var(--ink); cursor: pointer; text-align: left; }
+@media (hover: hover) {
+  .ap-row:hover { background: var(--fill-soft); }
+}
+/* the row being played is a picked ROW: the selected wash, its time in the blue text tier. It
+   wore the station's --accent, which is alarm red by default – «playing» read as «wrong» (sweep
+   09.11.2026, UI.5; the marker time above with it). */
+.ap-row.current { background: var(--sel-wash); }
+.ap-row.current .ap-row-t { color: var(--blue-strong); font-weight: var(--fw-bold); }
+.ap-row-t { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); width: 38px; flex: none; font-variant-numeric: tabular-nums; }
+.ap-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ap-dot-entry { background: var(--blue); }
+.ap-dot-reminder { background: var(--amber); }
+.ap-dot-system { background: var(--ink-faint); }
+.ap-row-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-row-go { color: var(--ink-faint); width: 13px; height: 13px; flex: none; }
+/* STT: draft review (ghost entries the operator confirms); the trigger is a <Button> */
+.ap-stt-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-dim); font-size: var(--fs-2); font-weight: var(--fw-medium); flex-wrap: wrap; }
+.ap-stt-note .i { width: 14px; height: 14px; flex: none; }
+.ap-stt { flex: none; display: flex; flex-direction: column; gap: 2px; }
+.ap-stt-bar { display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-ctl); padding: var(--sp-2) var(--sp-3);
+  background: color-mix(in srgb, var(--amber) 9%, var(--surface)); border: 1px solid var(--amber-28);
+  font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink); margin-bottom: var(--sp-2); }
+.ap-stt-bar > .i { width: 14px; height: 14px; color: var(--amber-strong); flex: none; }
+.ap-stt-bar span { flex: 1; min-width: 0; }
+.ap-draft { display: flex; align-items: center; gap: 8px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
+/* in-progress = blue, the same answer the Zeitplan already gives for a running state.
+   It is not a warning: nothing is wrong while a transcript is still being written. */
+.ap-draft-t { font-family: var(--mono); font-size: var(--fs-micro); color: var(--blue); width: 38px; flex: none; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.ap-draft-play { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px dashed var(--blue-62);
+  background: none; color: var(--amber-strong); display: grid; place-items: center; cursor: pointer; flex: none; }
+.ap-draft-play .i { width: 11px; height: 11px; }
+/* 28px to the eye, 44 to the finger (29.09.2026 · «nothing under 44» on these rows) */
+.ap-draft-play { position: relative; }
+.ap-draft-play::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.ap-draft-tx { flex: 1; min-width: 0; border: none; background: none; font: inherit; font-size: var(--fs-2); font-style: italic;
+  color: var(--ink-dim); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-xs); }
+.ap-draft-tx:focus { outline: none; background: var(--surface); color: var(--ink); font-style: normal;
+  box-shadow: inset 0 0 0 1px var(--focus-edge), var(--focus-halo); }
+/* the in-place editors' pair (29.09.2026, owner pick: icon pair): ✕ = THE close (`.ip-x`, 36px
+   with its 44px pad, 13-incident / 02-base) and ✓ = the same square in the PRIMARY fill — the
+   save. It was a 32px framed pair with the ✓ in green, the «go» tone, not the primary. */
+.ap-d-no { flex: none; }
+.ap-d-ok { position: relative; flex: none; width: 36px; height: 36px; padding: 0; border: none; border-radius: var(--r-sm);
+  background: var(--btn-primary); color: var(--on-btn-primary); display: grid; place-items: center; cursor: pointer; }
+.ap-d-ok::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+@media (hover: hover) { .ap-d-ok:hover { background: var(--btn-primary-hover); } }
+.ap-d-ok:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+.ap-d-ok .i { width: 18px; height: 18px; }
+/* marker-row in-place edit (mirrors the Verlauf pencil; suggestions themselves vanish
+   once übernommen — the entry lives on here and stays correctable) */
+.ap-row-edit { position: relative; width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface);
+  color: var(--ink-dim); display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+/* the 44px floor under the 36px square (29.09.2026 — they were 28px beside a destructive one) */
+.ap-row-edit::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.ap-row-edit:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+/* the row's remove is THE delete look: a bin, --del-ink in the --del-edge outline */
+.ap-row-del { color: var(--del-ink); border-color: var(--del-edge); }
+/* ⚠️ Hidden-until-hover ONLY where nothing but a mouse can reach the row. `(hover: hover)` alone
+   is true on a touch laptop (its trackpad hovers), where a finger on the screen never does — the
+   pencil was invisible to exactly the hand reaching for it (UI sweep 07.10.2026). Any coarse
+   pointer on the device keeps it shown; a browser that cannot parse the query shows it too. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .ap-row-edit { opacity: 0; }
+  .ap-row:hover .ap-row-edit, .ap-row:focus-within .ap-row-edit { opacity: 1; }
+}
+.ap-row-edit .i { width: 16px; height: 16px; }
+.ap-row-editing { cursor: default; }
+/* a row's rename field is THE typed field (`.ip-input`, 13-incident); this only lets it take the row */
+.ap-row-input { flex: 1; min-width: 0; }

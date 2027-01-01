@@ -32,6 +32,7 @@ import {
   markersInWindow,
   wallClockAt,
 } from '../lib/audioPlayer'
+import '../styles/18a-audio-player.css'
 
 const SPEEDS = [0.5, 1, 1.5, 2]
 const DEFAULT_SPEED_IDX = SPEEDS.indexOf(1) // the sheet always opens at 1×, wherever 1 sits in the list

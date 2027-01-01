@@ -314,7 +314,7 @@ const PLAIN_HUE_PASSES: Record<string, string> = {
   'src/styles/11-measure.css: .node-del.tone-connect .node-del-face · blue': `the 20px paperclip on its chip, ${ON_WHITE}`,
   'src/styles/11-measure.css: .node-del.tone-unlock .node-del-face · blue': `the 20px padlock on its chip, ${ON_WHITE}`,
   'src/styles/14-intake.css: .mp-pin · red': 'the 30px map pin with its drop shadow – a mark on the map, not chrome',
-  'src/styles/18-audio.css: .ap-draft-t · blue': `a draft's 11px time, ${ON_WHITE}`,
+  'src/styles/18a-audio-player.css: .ap-draft-t · blue': `a draft's 11px time, ${ON_WHITE}`,
 }
 
 describe('the plain-hue scan', () => {
