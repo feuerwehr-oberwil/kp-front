@@ -2376,6 +2376,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // surfaces: the landmark you are aiming at is exactly where the symbols sit. The
         // entities themselves are untouched; they are back the moment the mode ends.
         entities={georefOn ? [] : entities}
+        lines={storedDrawings}
         byName={byName}
         isVisible={isVisible}
         selectedId={selectedId}

@@ -331,6 +331,10 @@ export const MARKER_Z = {
   symbol: 6,
   /** a Trupp: people outrank furniture */
   team: 8,
+  /** the word about what another device moved (RemoteChangeMarks): level with a Trupp and mounted
+   *  after it, so over the symbols. ⚠️ No higher: markers share their stacking context with the
+   *  map's own controls, and the chip row (.wb-botleft) starts at 8 */
+  said: 8,
   /** the end tag of the SELECTED Leitung — then it is the handle you are working with */
   tagSelected: 9,
   /** a grip that MAKES a node – the «+» between two pads, «Verlängern» past an end – one step

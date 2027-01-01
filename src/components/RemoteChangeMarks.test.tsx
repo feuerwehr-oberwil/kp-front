@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Entity } from '../types'
 import type { RemoteChanges } from '../lib/remoteChanges'
-import { RemoteChangeMarks } from './RemoteChangeMarks'
+import { RemoteChangeMarks, tagPlace } from './RemoteChangeMarks'
 
 // a map of 100 × 100 px where a coordinate IS its pixel
 const map = {
@@ -39,7 +39,20 @@ it('a vehicle that took its docked Trupp along: one word, on the side without th
   ] }
   render(<RemoteChangeMarks entities={entities} layers={[]} isVisible={() => true} />)
   expect(screen.queryByText('Trupp 1 verschoben')).toBeNull()
-  expect(screen.getByText('TLF 1 verschoben').closest('[data-anchor]')!.getAttribute('data-anchor')).toBe('right')
+  expect(screen.getByText('TLF 1 verschoben').closest('[data-anchor]')!.getAttribute('data-anchor')).not.toBe('left')
+})
+
+it('the name stands beside its symbol where there is room, else above or below it', () => {
+  const at = (x: number, y: number, trupp: boolean, w = 1180, phone = false) => tagPlace({ x, y }, w, trupp, phone)
+  expect(at(600, 400, false).anchor).toBe('left') // to the right of the symbol
+  expect(at(1000, 400, false).anchor).toBe('right')
+  expect(at(600, 400, true).anchor).toBe('right')
+  expect(at(200, 400, true).anchor).toBe('bottom-left') // above: the nav rail is on the left
+  expect(at(200, 150, true).anchor).toBe('top-left')
+  // a Trupp under the nav rail: its name starts beside the rail, not below it
+  expect(40 + at(40, 400, true).offset[0]).toBe(120)
+  // a phone is too narrow for a name on either side
+  expect(at(250, 400, false, 390, true).anchor).toBe('bottom-right')
 })
 
 it('goes when a hand here moved the symbol on', () => {

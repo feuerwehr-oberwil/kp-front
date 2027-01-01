@@ -1,7 +1,8 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { useMap } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
-import type { Entity, LngLat } from '../types'
+import type { Drawing, Entity, LngLat } from '../types'
+import { linesOnObjects } from './lineAttachments'
 import { glide } from './reducedMotion'
 import { GLIDE_MS, samePlace, useRemoteChanges } from './remoteChanges'
 import type { useHeldMarker } from './useHeldMarker'
@@ -13,6 +14,8 @@ export function inPicture(map: Pick<MlMap, 'project' | 'getContainer'>, at: LngL
   return x >= 0 && y >= 0 && x <= clientWidth && y <= clientHeight
 }
 
+const NO_LINES: readonly Drawing[] = []
+
 /** Is `id` a Trupp, or a symbol a Trupp is docked to? */
 export const holdsTrupp = (entities: readonly Entity[], id: string) =>
   entities.some((e) => e.kind === 'team' && (e.id === id || e.dockedTo === id))
@@ -23,10 +26,11 @@ export const holdsTrupp = (entities: readonly Entity[], id: string) =>
  * seated; the symbol's own coordinate (`entities`) is the new one from the first render, it is where
  * every glide ends, and a hand that takes the Marker ends this at once (lib/useHeldMarker · hold).
  * ⚠️ A Trupp never waits and never glides, and neither does a symbol a Trupp is docked to: nobody may
- * look for a Trupp at an old place.
+ * look for a Trupp at an old place. A symbol with a docked Leitung (`lines`) is the same: the Leitung
+ * is drawn to its merged place, and the two stay together.
  * A move from outside the picture to outside it is not drawn.
  */
-export function useRemoteGlide(markers: Pick<ReturnType<typeof useHeldMarker>, 'seat' | 'seatedAt' | 'unseat'>, entities: readonly Entity[]) {
+export function useRemoteGlide(markers: Pick<ReturnType<typeof useHeldMarker>, 'seat' | 'seatedAt' | 'unseat'>, entities: readonly Entity[], lines: readonly Drawing[] = NO_LINES) {
   const { held, items } = useRemoteChanges()
   const map = useMap().current?.getMap()
   /** the changes that wait, travel or arrived, by key, each with what ends it at its own place */
@@ -37,7 +41,8 @@ export function useRemoteGlide(markers: Pick<ReturnType<typeof useHeldMarker>, '
   useLayoutEffect(() => {
     const now = new Set(items.map((i) => i.key))
     // …or it was moved on here meanwhile (a group, a Form by its handles): that hand decides
-    const atOnce = (id: string, to: LngLat) => holdsTrupp(entities, id) || entities.some((e) => e.id === id && e.coord && !samePlace(e.coord, to))
+    const atOnce = (id: string, to: LngLat) => holdsTrupp(entities, id) || linesOnObjects(lines, [id]).length > 0
+      || entities.some((e) => e.id === id && e.coord && !samePlace(e.coord, to))
     for (const [key, { end }] of ends.current) if (!now.has(key)) { end(); ends.current.delete(key) }
     for (const { key, id, from, to } of items) {
       const known = ends.current.get(key)
@@ -51,7 +56,7 @@ export function useRemoteGlide(markers: Pick<ReturnType<typeof useHeldMarker>, '
       }, () => arrive(id, to))
       ends.current.set(key, { travels: true, end: () => { stop(); arrive(id, to) } })
     }
-  }, [held, items, entities, markers])
+  }, [held, items, entities, lines, markers])
   useLayoutEffect(() => {
     const all = ends.current
     return () => { for (const { end } of all.values()) end(); all.clear() }

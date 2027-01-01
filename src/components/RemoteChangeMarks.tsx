@@ -5,17 +5,34 @@ import { appConfig } from '../config/appConfig'
 import { shownBase } from '../lib/baseRasters'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { MARKER_Z } from '../lib/labelPass'
 import { effectiveLayer } from '../lib/mapView'
 import { samePlace, useRemoteChanges, type RemoteChange } from '../lib/remoteChanges'
 import { themeToken } from '../lib/themeToken'
+import { useIsPhone } from '../lib/useIsPhone'
 import { useNetworkLink } from '../lib/useOnline'
 import { holdsTrupp, inPicture } from '../lib/useRemoteGlide'
 import { cx } from '../lib/cx'
 import s from './RemoteChangeMarks.module.css'
 
-/** the room a name beside its symbol needs before it changes to the left side. Beside a Trupp it is
- *  always on the left: the Trupp's own name stands on the right. */
+/** the room a name beside its symbol needs */
 const TAG_ROOM_PX = 280
+/** what the nav rail covers of the map's left edge; a phone has none */
+const RAIL_PX = 120
+
+/** Where the name stands at a symbol drawn at `x`, `y` in a map `w` wide: on the right, else on the
+ *  left, else above it (below it near the top, where the bars are). Beside a Trupp never on the
+ *  right: the Trupp's own name is there. */
+export function tagPlace({ x, y }: { x: number; y: number }, w: number, trupp: boolean, phone: boolean): { anchor: 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; offset: [number, number] } {
+  const edge = phone ? 8 : RAIL_PX
+  if (!trupp && x <= w - TAG_ROOM_PX) return { anchor: 'left', offset: [24, 0] }
+  if (x >= edge + TAG_ROOM_PX) return { anchor: 'right', offset: [-24, 0] }
+  const below = y < 200
+  const dy = below ? 34 : -34
+  return x < w / 2
+    ? { anchor: below ? 'top-left' : 'bottom-left', offset: [Math.max(-12, edge - x), dy] }
+    : { anchor: below ? 'top-right' : 'bottom-right', offset: [12, dy] }
+}
 
 interface Props { entities: readonly Entity[]; layers: readonly LayerDef[]; isVisible: (id: LayerId) => boolean }
 
@@ -33,6 +50,7 @@ export function RemoteChangeMarks(props: Props) {
 function Marks({ entities, layers, isVisible, items }: Props & { items: readonly RemoteChange[] }) {
   const map = useMap().current?.getMap()
   const online = useNetworkLink()
+  const phone = useIsPhone()
   const follow = useCallback((moved: () => void) => {
     map?.on('move', moved)
     map?.on('resize', moved)
@@ -75,7 +93,7 @@ function Marks({ entities, layers, isVisible, items }: Props & { items: readonly
           <Marker longitude={i.from[0]} latitude={i.from[1]} style={{ pointerEvents: 'none' }}>
             <span className={cx(s.ring, photo && s.photo)} />
           </Marker>
-          {inPicture(map, i.to) && <NameTag change={i} title={title(i)} left={holdsTrupp(entities, i.id) || map.project(i.to).x > w - TAG_ROOM_PX} />}
+          {inPicture(map, i.to) && <NameTag change={i} title={title(i)} place={tagPlace(map.project(i.to), w, holdsTrupp(entities, i.id), phone)} />}
         </Fragment>
       ))}
       <div className={s.edges} role="status">
@@ -100,9 +118,9 @@ function Marks({ entities, layers, isVisible, items }: Props & { items: readonly
   )
 }
 
-function NameTag({ change: { to, by }, title, left }: { change: RemoteChange; title: string; left: boolean }) {
+function NameTag({ change: { to, by }, title, place }: { change: RemoteChange; title: string; place: ReturnType<typeof tagPlace> }) {
   return (
-    <Marker longitude={to[0]} latitude={to[1]} anchor={left ? 'right' : 'left'} offset={[left ? -24 : 24, 0]} style={{ pointerEvents: 'none', zIndex: 100 }}>
+    <Marker longitude={to[0]} latitude={to[1]} anchor={place.anchor} offset={place.offset} style={{ pointerEvents: 'none', zIndex: MARKER_Z.said }}>
       <span className={s.tag} role="status"><span className={s.words}><b>{title}</b>{by && <span>{by}</span>}</span></span>
     </Marker>
   )
