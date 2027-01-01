@@ -20,6 +20,7 @@ vi.mock('../lib/replay', async (importOriginal) => ({
 }))
 
 import { appConfig } from '../config/appConfig'
+import { formatTime } from '../lib/format'
 import { ReplayBar } from './ReplayBar'
 import { GeorefDock } from './GeorefMode'
 import { resetLayers } from '../lib/overlays/layer'
@@ -208,6 +209,62 @@ describe('ReplayBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abspielen' }))
     await waitFor(() => expect(stateAt).toHaveBeenCalledWith(bundle, bundle.startMs))
     expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy()
+  })
+
+  describe('«40 s», the whole Einsatz as a film', () => {
+    // ten minutes of work, ten hours of silence, ten minutes of work
+    const MIN = 60_000
+    const startMs = Date.parse('2026-12-31T20:00:00Z')
+    const endMs = startMs + 620 * MIN
+    const journal = [...Array(11).keys()].flatMap((i) => [i, i + 610])
+      .map((m) => ({ id: `r${m}`, at: new Date(startMs + m * MIN).toISOString(), t: '', text: `Minute ${m}`, icon: 'note' }))
+    const open = async (running: boolean) => {
+      loadReplay.mockResolvedValue({ ...bundle, startMs, endMs })
+      const p = setup({ journal, running, startedAt: new Date(startMs).toISOString() })
+      await act(async () => {})
+      return vi.mocked(p.onState)
+    }
+    const film = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.film }))
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+    it('plays from the first picture to the last in 40 seconds, the clock in view', async () => {
+      vi.useFakeTimers()
+      const onState = await open(true)
+      await act(async () => film())
+      expect(onState).toHaveBeenLastCalledWith(null, startMs)
+      await act(async () => vi.advanceTimersByTime(20_000))
+      const middle = onState.mock.lastCall?.[1] ?? 0
+      expect(middle).toBe(startMs + 610 * MIN) // the ten silent hours take a moment, not the film
+      expect(screen.getAllByText(formatTime(new Date(middle), true))).toHaveLength(2) // the clock, and its entry
+      expect(screen.getByRole('button', { name: appConfig.copy.replay.pause })).toBeTruthy()
+      await act(async () => vi.advanceTimersByTime(19_500))
+      expect(onState.mock.lastCall?.[1]).toBeLessThan(endMs)
+      await act(async () => vi.advanceTimersByTime(500))
+      expect(onState).toHaveBeenLastCalledWith(null, endMs)
+      expect(screen.getByRole('button', { name: appConfig.copy.play })).toBeTruthy()
+    })
+
+    it('goes on where it was paused, also inside a break', async () => {
+      vi.useFakeTimers()
+      const onState = await open(false)
+      const slider = () => Number(screen.getByRole('slider').getAttribute('aria-valuenow'))
+      await act(async () => film())
+      await act(async () => vi.advanceTimersByTime(20_000))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.replay.pause }))
+      await act(async () => vi.advanceTimersByTime(60_000))
+      expect(slider()).toBe(50)
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.play }))
+      await act(async () => vi.advanceTimersByTime(20_000))
+      expect(onState).toHaveBeenLastCalledWith(null, endMs)
+    })
+
+    it('shows the last picture at once on a device with reduced movement', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      const onState = await open(false)
+      await act(async () => film())
+      expect(onState).toHaveBeenLastCalledWith(null, endMs)
+      expect(screen.getByRole('button', { name: appConfig.copy.play })).toBeTruthy()
+    })
   })
 
   it('opens a closed Einsatz at the beginning', async () => {

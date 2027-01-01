@@ -10,11 +10,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAttempt } from '../lib/useAttempt'
 import { Icon } from '../lib/icons'
 import { useEscapeMode } from '../lib/overlays/layer'
+import { useFilmClock } from '../lib/useFilmClock'
 import { useScreenBack } from '../lib/useScreenBack'
 import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
 import { Button } from './Button'
+import { prefersReducedMotion } from '../lib/reducedMotion'
 import { NotLoaded } from './NotLoaded'
 import { LoadingStatus } from './ShellLoader'
 import s from './ReplayBar.module.css'
@@ -68,6 +70,12 @@ interface Props {
 
 const SPEEDS = [1, 4, 16, 32] as const
 const TICK_MS = 250 // playback frame cadence
+/** «40 s»: the whole Einsatz in this long, whatever it lasted. The film walks the TRACK at an even
+ *  pace, not the clock: a break gets its fixed slice there too, in which the picture after it
+ *  stands still long enough to read its line. */
+const FILM = 'film'
+const FILM_MS = 40_000
+type Pace = (typeof SPEEDS)[number] | typeof FILM
 /** How long the «übersprungen …» note stays up after a jump — long enough to read at a glance,
  *  short enough that it is gone before the next one is due. */
 const SKIP_NOTICE_MS = 2500
@@ -105,7 +113,11 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // jumps the moment the bundle arrives
   const [tMs, setTMs] = useState<number>(() => (running ? Date.now() : startMsOf(startedAt)))
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(4)
+  const [speed, setSpeed] = useState<Pace>(4)
+  /** where the film stands on the track. Inside a break's slice the instant alone cannot say that. */
+  const [filmFrac, setFilmFrac] = useState(0)
+  /** one more each time it starts over, so a second tap on «40 s» restarts a running film */
+  const [filmRun, setFilmRun] = useState(0)
   /** «übersprungen 2 h 14» — set when playback jumps a gap, cleared on a timer. */
   const [skipNotice, setSkipNotice] = useState<string | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -221,12 +233,25 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])
 
+  const frac = !bundle ? 1
+    : speed === FILM && timeAtFraction(pieces, filmFrac) === tMs ? filmFrac
+      : fractionAtTime(pieces, tMs)
+
+  useFilmClock(playing && speed === FILM && bundle ? filmRun : null, FILM_MS, frac, (f) => {
+    if (!bundle) return
+    setFilmFrac(f)
+    if (f >= 1) { setTMs(bundle.endMs); setPlaying(false); return }
+    setTMs(timeAtFraction(pieces, f) ?? bundle.endMs)
+    const gap = pieces.find((p) => p.kind === 'gap' && f > p.leftFrac && f < p.leftFrac + p.widthFrac)
+    if (gap) setSkipNotice(fmtSpanShort(gap.toMs - gap.fromMs))
+  })
+
   // Playback clock: advance the playhead in wall-clock-scaled steps, but jump the stretches
   // where nothing was recorded. Time stays proportional WHILE things happen — a burst still
   // reads as a burst — and only the silence is cut, which is the part nobody can learn
   // anything from. An incident nobody closed used to mean sitting through hours of it.
   useEffect(() => {
-    if (!playing || !bundle) return
+    if (!playing || speed === FILM || !bundle) return
     const id = window.setInterval(() => {
       setTMs((t) => {
         const next = t + TICK_MS * speed
@@ -276,8 +301,23 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // ▶ at the end plays from the beginning – the running Einsatz opens there (C4), and a play
   // button that only stops again at once is a button that does nothing
   const togglePlay = () => {
+    if (speed === FILM && prefersReducedMotion()) { playFilm(); return }
     if (!playing && bundle && tMs >= bundle.endMs) setTMs(bundle.startMs)
     setPlaying(!playing)
+  }
+
+  /** The film from its first picture – or its last one at once on a device with reduced movement. */
+  const playFilm = () => {
+    if (!bundle) return
+    const still = prefersReducedMotion()
+    setFilmFrac(still ? 1 : 0)
+    setTMs(still ? bundle.endMs : bundle.startMs)
+    setPlaying(!still)
+    setFilmRun((n) => n + 1)
+  }
+  const choosePace = (p: Pace) => {
+    setSpeed(p)
+    if (p === FILM) playFilm()
   }
 
   const stepEvent = useCallback((dir: 1 | -1) => {
@@ -298,7 +338,6 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
     onTrackPointer(e)
   }
 
-  const frac = bundle ? fractionAtTime(pieces, tMs) : 1
   // Deliberately NO "keine Fahrzeugdaten" note. It used to render whenever bundle.samples was
   // empty — which is every replay, on every station, because the Traccar→sample capture job was
   // never wired (see replay.ts). So it announced the absence of something nobody asked for and
@@ -355,8 +394,11 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
             </button>
           </div>
 
-          <Segmented<(typeof SPEEDS)[number]> ariaLabel={rp.speed} value={speed} onChange={setSpeed}
-            options={SPEEDS.map((sp) => ({ value: sp, label: `${sp}×` }))} />
+          <Segmented<Pace> scroll ariaLabel={rp.speed} value={speed} onChange={choosePace}
+            options={[
+              { value: FILM, label: rp.film, title: rp.filmTitle },
+              ...SPEEDS.map((sp) => ({ value: sp, label: `${sp}×` })),
+            ]} />
 
           {/* the track + its end labels share a column; the current time rides ABOVE the
               handle as a bubble so it never crowds the track or the start label */}
