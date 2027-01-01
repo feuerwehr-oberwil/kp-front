@@ -16,8 +16,12 @@ export function sideRows(items: readonly SideItem[], top: number, bottom: number
   const rows = items.map((): number | null => null), room = Math.max(0, bottom - top)
   const tall = (list: readonly number[]) => list.reduce((sum, i) => sum + items[i].h + GAP, -GAP)
   const all = items.map((_, i) => i).sort((a, b) => items[a].y - items[b].y || a - b)
-  const taken = tall(all) <= room ? all : all.filter((i) => items[i].open)
-  while (taken.length && tall(taken) > room) taken.pop()
+  let spare = room + GAP
+  const taken = tall(all) <= room ? all : all.filter((i) => {
+    const fits = items[i].open && items[i].h + GAP <= spare
+    if (fits) spare -= items[i].h + GAP
+    return fits
+  })
   // down the column, each no higher than the one before lets it, and no lower than those after it need
   let free = top, rest = tall(taken)
   for (const i of taken) {

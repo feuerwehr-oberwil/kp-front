@@ -88,7 +88,7 @@ export function useHouseStage({ house, pictures, marks, ink, risers, open, night
   // the rows' room is kept without a row too: the first symbol must not move the house
   const lane = { ...edge, left: edge.left + (roomy ? NAMES : 0), right: edge.right - (roomy ? SIDE_NAMES : SIDE_GLYPHS) }
   // the rows begin under the switch «Blätter | 3D»
-  const side = { ...edge, top: Math.max(edge.top, inset.top + (inset.sideways ? 0 : 64)), names: roomy }
+  const side = { ...edge, sight: edge.top, top: Math.max(edge.top, inset.top + (inset.sideways ? 0 : 64)), names: roomy }
   const aim = (): Look => ({
     cam: viewCamera(house, lane, view(), open),
     ghost: house.storeys.map((st) => (st.floor > open ? 1 : 0)),

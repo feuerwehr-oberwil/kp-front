@@ -44,4 +44,6 @@ it('small steps of a trackpad come near; only the way out goes back to the whole
   expect(hands.rest).not.toHaveBeenCalled()
   el.dispatchEvent(new WheelEvent('wheel', { deltaY: 2, ctrlKey: true, cancelable: true }))
   expect(hands.rest).toHaveBeenCalledOnce()
+  el.dispatchEvent(new WheelEvent('wheel', { deltaX: 9, cancelable: true }))
+  expect(hands.zoomAt).toHaveBeenCalledTimes(2)
 })

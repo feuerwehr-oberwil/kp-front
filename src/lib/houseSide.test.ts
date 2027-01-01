@@ -26,3 +26,9 @@ it('more on the open storey than there is room for: as many rows as fit, none ov
   const rows = sideRows(Array.from({ length: 20 }, (_, i) => item(i)), 100, 400).filter((y) => y != null)
   expect(rows).toEqual([116, 156, 196, 236, 276, 316, 356])
 })
+
+it('one too tall for what is left does not take the row of a shorter one', () => {
+  const rows = sideRows([item(0), { ...item(1), h: 90 }, item(2)], 0, 100)
+  expect(rows[1]).toBeNull()
+  expect(rows[2]).not.toBeNull()
+})

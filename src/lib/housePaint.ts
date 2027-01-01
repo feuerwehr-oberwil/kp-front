@@ -215,9 +215,10 @@ export interface Placed {
   color?: string
 }
 
-/** the column beside the house: where its rows begin and end, and where a row's symbol stands. `names`: its
- *  rows say a name, so they all begin at one line; else they end at the right edge */
-export interface SideLane { left: number; right: number; top: number; bottom: number; names: boolean }
+/** the column beside the house: where its rows begin and end, and where a row's symbol stands. `sight`: from
+ *  which height on a spot is in sight, which can be above the first row. `names`: its rows say a name, so
+ *  they all begin at one line; else they end at the right edge */
+export interface SideLane { left: number; right: number; top: number; bottom: number; sight: number; names: boolean }
 
 /** what gets a row beside the house: a symbol and a Trupp. Words, a shape, and what lies in the floor
  *  because it points somewhere, stand on the plan */
@@ -235,7 +236,7 @@ export function placeMarks(layer: HTMLElement | null, marks: readonly Placed[], 
     const spot = project(cam, house, at, cam.z[index.get(floor) ?? 0])
     return [{ el, spot, anno, color, open: floor === open, size: anno?.kind === 'shape' ? cam.s / sheet : floor === open ? 1 : 0.8 }]
   })
-  const inSight = ([x, y]: Pt) => x > side.left && x < side.right && y > side.top && y < side.bottom
+  const inSight = ([x, y]: Pt) => x > side.left && x < side.right && y > side.sight && y < side.bottom
   // read all sizes before the first write
   const rows = placed.flatMap((m) => {
     if (!m.anno || !besideHouse(m.anno) || !inSight(m.spot)) return []
