@@ -179,7 +179,12 @@
   .replay-sub { order: 3; flex-basis: 100%; white-space: normal; }
   /* transport + speed stay on the top row; the scrub track drops to its own full-width row
      below so it isn't squeezed to a sliver (and the time bubble no longer runs off the edge) */
-  .replay-controls { gap: 8px; padding: 8px; flex-wrap: wrap; row-gap: 4px; }
+  .replay-controls { gap: 4px; padding: 8px; flex-wrap: wrap; }
+  .replay-transport { gap: 4px; }
+  /* the five paces share what the transport leaves, 40px each at the least; on a narrower phone the
+     track takes a row of its own */
+  .replay-controls > :global(.useg) { flex: 1 1 206px; flex-wrap: nowrap; gap: 0; }
+  .replay-controls > :global(.useg) > :global(.useg-btn) { flex: 1 1 0; min-width: 40px; padding-inline: 0; }
   .replay-scrub { flex-basis: 100%; order: 3; }
 }
 

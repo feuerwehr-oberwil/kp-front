@@ -99,7 +99,8 @@ export interface ReplayBundle {
   /** the snapshots we've already fetched, keyed by their occurred_at ms (memo cache) */
   snapshotCache: Map<number, Saved | null>
   /** fetch (and cache) the nearest snapshot <= T; returns its blob + occurredAt */
-  loadSnapshotAt: (tMs: number) => Promise<{ workspace: Saved | null; occurredMs: number | null }>
+  /** null: a newer ask overtook this one, and there is no picture for it */
+  loadSnapshotAt: (tMs: number) => Promise<{ workspace: Saved | null; occurredMs: number | null } | null>
 }
 
 const ms = (iso: string) => new Date(iso).getTime()
@@ -436,7 +437,7 @@ export async function loadReplay(
     while (!hit && inflight) {
       await inflight
       hit = covering(tMs)
-      if (!hit && ask !== latestAsk) return { workspace: null, occurredMs: null } // overtaken, see above
+      if (!hit && ask !== latestAsk) return null // overtaken, see above
     }
     if (hit) return { workspace: hit.workspace, occurredMs: hit.occurredMs }
     const askedAt = serverNow() - LAST_ANCHOR_MARGIN_MS
@@ -650,10 +651,13 @@ export type ReplayState = Saved & { board?: BoardDoc; building?: BuildingDoc | n
  * folded forward. The snapshot blob already carries `board` (plan annotations) and
  * `building` (the floor-stack), so they ride out alongside the map's entities/drawings/
  * layers — the Plan surface replays in sync with the Lage. Returns null only when there's
- * neither a snapshot nor any events before T (i.e. T precedes the first recorded state).
+ * neither a snapshot nor any events before T (i.e. T precedes the first recorded state), and
+ * undefined when a newer ask overtook this one: nothing is known, so there is nothing to draw.
  */
-export async function stateAt(bundle: ReplayBundle, tMs: number): Promise<ReplayState | null> {
-  const { workspace, occurredMs } = await bundle.loadSnapshotAt(tMs)
+export async function stateAt(bundle: ReplayBundle, tMs: number): Promise<ReplayState | null | undefined> {
+  const anchor = await bundle.loadSnapshotAt(tMs)
+  if (!anchor) return undefined
+  const { workspace, occurredMs } = anchor
   // Gate the anchor like the live load (drops a malformed object rather than the whole moment),
   // which also clones it, so the fold never mutates the cached blob.
   const base: Saved | null = workspace ? sanitizeWorkspace(JSON.parse(JSON.stringify(workspace))).ws : null
