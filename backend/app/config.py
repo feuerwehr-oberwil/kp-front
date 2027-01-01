@@ -9,6 +9,7 @@ import secrets
 import sys
 from datetime import timedelta
 
+import httpx
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -308,6 +309,31 @@ class Settings(BaseSettings):
     # --- Generic alarm intake (POST /api/alarms, non-Divera alerting systems) ---
     # Fail-closed: unset → the endpoint answers 403. Setting the secret IS the opt-in.
     alarm_webhook_secret: str = ""
+    # An Einsatz opened by hand goes to KP Rück's alarm intake (app/kp_rueck_send.py). The URL is that
+    # endpoint in full (https://<kp-rueck>/api/alarms), the secret KP Rück's own alarm webhook
+    # secret. Both empty = nothing is sent; one alone stops the start.
+    kp_rueck_alarm_url: str = ""
+    kp_rueck_alarm_secret: str = ""
+
+    @model_validator(mode="after")
+    def _kp_rueck_pair(self) -> "Settings":
+        """Both or neither, and https: the secret and the Einsatz travel to that address. Plain
+        http only to this machine (a test)."""
+        url = self.kp_rueck_alarm_url = self.kp_rueck_alarm_url.strip()
+        self.kp_rueck_alarm_secret = self.kp_rueck_alarm_secret.strip()
+        if bool(url) != bool(self.kp_rueck_alarm_secret):
+            raise ValueError("KP_RUECK_ALARM_URL and KP_RUECK_ALARM_SECRET belong together: set both or neither.")
+        if not url:
+            return self
+        try:
+            parsed = httpx.URL(url)
+        except httpx.InvalidURL as exc:
+            raise ValueError("KP_RUECK_ALARM_URL is no valid address.") from exc
+        local = parsed.host in ("localhost", "127.0.0.1", "::1")
+        if not parsed.host or not (parsed.scheme == "https" or (parsed.scheme == "http" and local)):
+            raise ValueError("KP_RUECK_ALARM_URL must be an https address, e.g. https://rueck.example.org/api/alarms.")
+        return self
+
     # Public origin of this deployment (e.g. https://front.example.org) — used to compose
     # absolute links in outbound webhooks (capture URL on the alarm slip). Empty = links omitted.
     public_url: str = ""

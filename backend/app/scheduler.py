@@ -424,6 +424,19 @@ async def _incident_archive_tick() -> None:
         logger.exception("Einsatz-Ablage tick failed")
 
 
+#: An Einsatz opened by hand goes to KP Rück (app/kp_rueck_send). Idle while that is not configured.
+KP_RUECK_SEND_TICK_SECONDS = 10
+
+
+async def _kp_rueck_send_tick() -> None:
+    from .kp_rueck_send import tick
+
+    try:
+        await tick()
+    except Exception:
+        logger.exception("Sending to KP Rück failed")
+
+
 PRINT_JOB_RETENTION_DAYS = 7  # the paper is the artefact — the queue is transient
 PRINT_JOB_SWEEP_SECONDS = 300
 
@@ -1021,6 +1034,15 @@ def _start_scheduler_jobs() -> None:
         max_instances=1,
         coalesce=True,
     )
+    _scheduler.add_job(
+        _kp_rueck_send_tick,
+        "interval",
+        seconds=KP_RUECK_SEND_TICK_SECONDS,
+        id="kp_rueck_send",
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.append(f"KP Rück ({KP_RUECK_SEND_TICK_SECONDS}s tick, idle without KP_RUECK_ALARM_URL)")
     jobs.append(f"Einsatz-Ablage ({INCIDENT_ARCHIVE_TICK_SECONDS}s tick, idle without an enabled destination)")
     # Nightly, and idle on a station that has not asked for it (`roster.autoSync: "off"`) or has
     # no Divera key — the same unconditional registration as the jobs above, for the same reason.

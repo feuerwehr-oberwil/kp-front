@@ -373,6 +373,36 @@ async def incident_created(req: Request):
     return {"ok": True}
 ```
 
+## 2a. To KP Rück: an Einsatz opened by hand
+
+With `KP_RUECK_ALARM_URL` (KP Rück's `https://…/api/alarms`) and `KP_RUECK_ALARM_SECRET` (KP Rück's
+alarm webhook secret) set, an Einsatz that somebody opens by hand arrives in KP Rück like any other
+alarm. `backend/app/kp_rueck_send.py` is the one sender.
+
+- **What goes:** the portable payload above with `source` `kp-front` and `source_id` = the Einsatz id:
+  `title`, `text` (the Alarmmeldung), `address`, `lat`/`lng`, `type` (the shared category key; a station's
+  own Kategorie is left out), `priority`, `started_at`.
+- **What does not go:** an Übung (it goes once it is marked real), an Einsatz opened by an alarm, one
+  KP Rück handed over to before the first send, one already closed, one whose alarm time is over 24 h
+  old when it is typed in, and everything on staging.
+- **When:** the server looks every 10 s and sends 10 s after the Einsatz was opened. Without an address
+  it waits for one, at most 2 min. One Einsatz per look, because KP Rück takes 10 alarms a minute.
+- **Opening an Einsatz never waits for it.** The create only writes an outbox row
+  (`kp_rueck_deliveries`), which survives a restart. While KP Rück does not take it, the next try comes
+  after 10 s, 30 s, 1, 2 and then every 5 min, for 24 h. `400`, `413` and `422` are final.
+- **Another address** within 24 h goes again under the same id. KP Rück offers it on the card («Neue
+  Adresse»). Title, text and pin alone are not sent again.
+- **The Verlauf says it:** «An KP Rück gesendet», «Neue Adresse an KP Rück gesendet», or that it did not
+  get there.
+
+The same call from Divera:
+
+| Order | What happens in KP Rück |
+|---|---|
+| The Divera alarm is attached to the Einsatz here before it is sent | `upstream_source` + `upstream_id` name it. KP Rück has that alarm: no second card. KP Rück does not have it yet: two cards, as below |
+| Divera before or after, nothing attached | Two cards. The later one carries «mögliches Duplikat» when address or place match (same house, or within 50 m), with «Zusammenführen» |
+| KP Rück hands the card back («An KP Front übergeben») | It names `kp-front` + our id, and the intake answers with this Einsatz (`created: false`) |
+
 ## 3. The Erfassungs-Poster (station capture)
 
 The admin UI (Verbindungen, the «Erfassung» row) prints a **static A4

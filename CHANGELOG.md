@@ -37,6 +37,12 @@ so this file – not the log – is the record of what shipped up to that point.
 - **Three fields are gone from the statistics export** (`GET /api/stats/incidents`): `kontaktperson`,
   `kontaktpersonTelefon` and `eigentuemer`. Check your own dashboard if it reads them. All other fields stay.
 
+### Added
+
+- **An Einsatz opened by hand arrives in KP Rück by itself**, like an alarm, with nothing to type twice. A new address
+  follows it. An Übung stays here. Off until `KP_RUECK_ALARM_URL` and `KP_RUECK_ALARM_SECRET` are set. Additive
+  migration, runs on boot.
+
 ### Changed
 
 - **Fewer buttons on «Karte & Objekte».** «Punkt setzen» is gone: press and hold the map to set a point, now on a
