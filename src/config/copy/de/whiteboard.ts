@@ -347,6 +347,12 @@ export const whiteboardCopy = {
     floorHideShort: 'Ausblenden',
     floorMenu: '{name}: ausblenden oder entfernen',
     floorShow: 'einblenden',
+    // the Gebäude's two faces, and the house (components/BuildingHouse)
+    house: {
+      faces: 'Ansicht des Gebäudes', sheets: 'Blätter', house: '3D', label: 'Gebäude in 3D', storeys: 'Geschosse',
+      hint: 'Geschoss antippen: öffnet es · Ziehen: Haus drehen',
+      missing: 'Plan fehlt: {storeys}',
+    },
     floorHidden: 'ausgeblendet',
     removeFloor: 'Geschoss entfernen',
     /** the Verlauf row for the act itself (25.09.2026) — it used to write only its ↶ row */

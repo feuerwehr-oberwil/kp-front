@@ -11,11 +11,17 @@
 // removal (usePlanRemoval), the storeys drawn and folded (lib/useFoldedStoreys), «Karte verknüpfen»
 // (usePlanGeoref), the Tafel's pages (usePlanTafelPages), and the render pieces PlanAnno /
 // PlanLineDecor / WbControls.
+// A Gebäude whose storeys fit over each other has a second face, «3D» (BuildingHouse, its own chunk):
+// it takes the stage's place, and any tool or «zeigen» goes back to the sheets.
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BuildingFloat } from './BuildingFloat'
+import type { MapSpot } from '../lib/useHouseStage'
+import { BuildingFaces } from './BuildingFaces'
+import { houseOf } from '../lib/house'
+import { useHouseFace, useHouseSwitch } from '../lib/houseFace'
 import type { BuildingInfo } from '../lib/api/building'
 import { useBoardSettled } from '../lib/besideObject'
 import { stackSheet } from '../lib/buildingPackBinding'
@@ -93,7 +99,7 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, restView, FOLDED_H, sheetLanes, laneTopUnder, STACK_READINGS_LANE, STACK_LABEL_LANE, containFit, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, restView, sideInsets, bottomInset, FOLDED_H, sheetLanes, laneTopUnder, STACK_READINGS_LANE, STACK_LABEL_LANE, containFit, clamp01, floorLabel, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { packFrameRing, packPagePlacement, pagePlacement, regionCorners, stackGroundFit } from '../lib/stackFit'
@@ -176,6 +182,15 @@ import { useSafeBottom, useSafeTop } from '../lib/useSafeTop'
 import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
+const loadHouse = () => import('./BuildingHouse')
+const BuildingHouse = lazy(() => loadHouse().then((m) => ({ default: m.BuildingHouse })))
+/** the last `focus` a board has gone to: it stays set, and a board mounted anew must not take it for a
+ *  new one and leave the house for it */
+let lastFocus = 0
+/** no storey has this number: the house picks the one with the most marks (BuildingHouse · open) */
+const HOUSE_ANY = 999
+/** what «Blätter | 3D» takes of the right side where the house stands beside it (a phone held sideways) */
+const FACES_LANE = 140
 /** the air over a folded storey's strip in the grid */
 const FOLDED_GAP = 8
 /** `trupps` when the caller passes none – one identity, so the memo'd annos hold (annoBoard) */
@@ -334,6 +349,8 @@ interface Props {
   /** the Wiedergabe is showing a recorded sheet: chips that come and go with the scrub never
    *  unfold a storey (storeysToReveal), and the object's chips leave the bottom row to the scrubber */
   replay?: boolean
+  /** the Karte this board was opened from, still standing behind it: the house rises from there */
+  mapSpot?: MapSpot
   /** currently monitored Atemschutz Trupps — offered when placing a team chip on the plan. */
   trupps?: Trupp[]
   /** trupp id → the colour it wears (useTruppActions · truppColors) – the «Welcher Trupp?» rows
@@ -526,7 +543,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, storeysComing = false, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, onUnfolded, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, verlaufBeside = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, storeysComing = false, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, onUnfolded, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, verlaufBeside = false, railLabels, tafel, tafelPhotos, presentation, replay = false, mapSpot }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -885,6 +902,20 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const storeyDrawings = !stack && sheetFloors?.length && active?.imageUrl && shownPages?.url === active.imageUrl
     ? sheetDrawings(sheetFloors, shownPages.pages) : []
 
+  // ── the Gebäude's second face: all storeys as one house (docs/plans-and-buildings.md · The house) ──
+  const house = useMemo(() => (stack ? houseOf(building, floorPack) : null), [stack, building, floorPack])
+  const [houseStorey, setHouseStorey] = useHouseFace(incidentId)
+  /** it shows while nothing needs the sheet: a tool, the Präsentationsmodus, a Ziel being picked */
+  const houseOn = !!house && houseStorey != null && tool === 'pan' && !presentation && !georefArmed && !zielPicking()
+  /** level with the rails on a tablet, which stand 10px under the lane's edge */
+  const facesTop = laneTop + (isPhone ? 0 : 10)
+  const houseReset = useRef<(() => void) | null>(null)
+  const [houseTurned, setHouseTurned] = useState(false)
+  const houseFrom = useMemo(() => {
+    const fit = mapSpot && building ? stackGroundFit(building, floorPack?.fit) : null
+    return mapSpot && fit ? { spot: mapSpot, fit } : null
+  }, [mapSpot, building, floorPack])
+
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
   // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
   // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
@@ -1212,7 +1243,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     void tafelPhotos.take(file).then((row) => { if (row) addPhotoPage({ row }) })
   }
   // expose fit-to-view (the phone top bar's Fit button calls it; tablet/desktop use the view bar)
-  useEffect(() => { if (fitRef) fitRef.current = fitView; return () => { if (fitRef) fitRef.current = null } })
+  const fitNow = houseOn ? () => houseReset.current?.() : fitView
+  useEffect(() => { if (fitRef) fitRef.current = fitNow; return () => { if (fitRef) fitRef.current = null } })
   /**
    * Cmd/Ctrl+D — duplicate the ONE selected annotation, a small nudge away so the copy is visibly
    * offset and separately selectable (A22). The Karte's own semantics (useMapActions ·
@@ -1257,7 +1289,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         // follows (see `creating`)
         if (id && (!sheetReadOnly || (slimRail && isPlanReadOnlyTool(id)))) pickTool(id)
       },
-      zoom: (f) => zoom(f),
+      zoom: (f) => { if (!houseOn) zoom(f) },
       duplicate: () => duplicateSelection(),
     }
     return () => { if (keysRef) keysRef.current = null }
@@ -1961,6 +1993,26 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (wantSel.id !== selId) setSelId(wantSel.id && annos.some((a) => a.id === wantSel.id) ? wantSel.id : null)
   }
 
+  /** From the house to the sheets, with its open storey in front: a house is opened to find the place,
+   *  the sheet is where something is then marked on it. */
+  const houseToSheets = () => {
+    const storey = houseStorey
+    setHouseStorey(null)
+    if (storey == null || !allFloorsTTB.includes(storey)) return
+    if (hiddenFloors.includes(storey)) revealFloor(storey)
+    // its label stands left of it, clear of the rail
+    const at = fitScale({ w: 1, h: 1 / N }, { w: isPhone ? vp.w - side.l : vp.w - 2 * side.l - 24, h: vp.h - laneTop - botRes }, fit)
+    centerOnceLaidOut(0.5, 0.5, storey, at == null ? undefined : clampScale(at))
+  }
+  const sheetsToHouse = () => {
+    setTool('pan')
+    endSelection()
+    setHouseTurned(false)
+    // zoomed into one storey: that one; else the house opens where most is
+    setHouseStorey(scale > rest.scale * 1.3 ? floorAt(viewCentre()[1]) : HOUSE_ANY)
+  }
+  useHouseSwitch({ offered: !!house, warm: loadHouse, leaving: tool !== 'pan' && !!house && houseStorey != null, leave: houseToSheets })
+
   // a Verlauf row asked to revisit a plan point. Apply once per request (tracked
   // by nonce); if it arrives mid mode-switch before the stage is measured, the
   // fit deps re-run this once fit lands. Declared after the activeId reset effect
@@ -1973,6 +2025,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const [flashId, setFlashId] = useState<string | null>(null)
   useEffect(() => {
     if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h || storeysComing) return
+    if (houseOn) {
+      // one this device has gone to before the house was opened: nothing new to show
+      if (focus.nonce === lastFocus) appliedFocus.current = focus.nonce
+      else setHouseStorey(null) // …and this runs again on the sheets
+      return
+    }
     // its storey is folded away: unfolded first, this runs again on the board as it then stands
     if (focus.unfold && stack && hiddenFloors.includes(focus.floor)) { revealFloor(focus.floor); return }
     setTool('pan')
@@ -1999,9 +2057,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       }
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))
     })
-    appliedFocus.current = focus.nonce
+    appliedFocus.current = lastFocus = focus.nonce
     if (focus.unfold) onUnfolded?.()
-  }, [focus, fit.w, fit.h, storeysComing, hiddenFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, fit.w, fit.h, storeysComing, hiddenFloors, houseOn]) // eslint-disable-line react-hooks/exhaustive-deps
   // the outline fades out on its own — it is a pointing gesture, not a state
   useEffect(() => {
     if (!flashId) return
@@ -2376,13 +2434,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           be switched. A word that answers a press with nothing is worse than no word. */}
       {/* «Einpassen» — where the map's view bar carries its compass / views button: the
           one control that puts the whole surface back in front of you. */}
-      <button className="vrail-nbtn vrail-fit" title={appConfig.copy.nav.fit} aria-label={appConfig.copy.nav.fit} disabled={atRest} onClick={fitView}><span className="vrail-glyph"><Icon id="cross" /></span><span className="vrail-label">{appConfig.copy.nav.fit}</span><RailKey k={FIT_KEY} /></button>
+      <button className="vrail-nbtn vrail-fit" title={appConfig.copy.nav.fit} aria-label={appConfig.copy.nav.fit} disabled={houseOn ? !houseTurned : atRest} onClick={fitNow}><span className="vrail-glyph"><Icon id="cross" /></span><span className="vrail-label">{appConfig.copy.nav.fit}</span><RailKey k={FIT_KEY} /></button>
       {/* the Gebäude's north dial (PlanCompass) – where the Karte's view bar carries its
           compass, and on a phone in the bottom bar beside «Einpassen» (20.10.2026, UX sweep
           M7; it floated top-right until then). It turns with the view, and where the building
           can be turned it is THE door to «Gebäude drehen» on every device – one door, so the
           rail's old separate compass tile (gone 29.09.2026, sweep K6) does not come back. */}
-      {stack && fpView && (
+      {stack && fpView && !houseOn && (
         <PlanCompass variant="rail" deg={northDeg ?? shownAngle} northUnknown={northDeg == null}
           controls={canOrient && !readOnly ? orientControls : undefined} onFit={fitView} />
       )}
@@ -2392,8 +2450,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           Karte's (owner pick C9, 05.11.2026). In a rail the pair is its own group behind the
           rails' one hairline (owner pick C12): the view bar draws it before the first
           .vrail-zoom (07-toolrail), hidden with them. */}
+      {!houseOn && <>
       <button className={cx('vrail-nbtn', railed && 'vrail-zoom')} title={appConfig.copy.nav.zoomIn} aria-label={appConfig.copy.nav.zoomIn} disabled={scale >= maxScale} onClick={() => zoom(1.3)}><span className="vrail-glyph"><Icon id="plus" /></span><span className="vrail-label">{appConfig.copy.nav.zoomIn}</span></button>
       <button className={cx('vrail-nbtn', railed && 'vrail-zoom')} title={appConfig.copy.nav.zoomOut} aria-label={appConfig.copy.nav.zoomOut} disabled={scale <= MIN_SCALE} onClick={() => zoom(1 / 1.3)}><span className="vrail-glyph"><Icon id="minus" /></span><span className="vrail-label">{appConfig.copy.nav.zoomOut}</span></button>
+      </>}
 
     </>
   )
@@ -2768,7 +2828,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       {/* the plan DOCUMENTS are picked in the global left NavRail (it is pure navigation); the
           object they all belong to is named on the chip in the bottom-left corner */}
       {/* plan canvas + annotation layer */}
-      <div className="wb-stage" ref={stageRef}>
+      {houseOn && house && (
+        <Suspense fallback={null}>
+          <BuildingHouse house={house} annos={annos} trupps={trupps} hiddenTrails={hiddenTrails} ghostTrails={ghostTrails} board={annoBoard}
+            open={houseStorey} onOpen={setHouseStorey} nameOf={storeyName} phone={isPhone} from={houseFrom}
+            inset={{ top: facesTop, ...(lanes.beside ? { bottom: 0, right: FACES_LANE, sideways: lanes.inset.l - STACK_LABEL_LANE } : { bottom: bottomInset(isPhone, safeBottom), right: sideInsets(vp.w, isPhone).r }) }} resetRef={houseReset} onTurned={setHouseTurned} />
+        </Suspense>
+      )}
+      {!houseOn && <div className="wb-stage" ref={stageRef}>
         <div
           ref={setCanvas}
           // the Präsentationsmodus' edge arrows measure what is visible against this
@@ -3424,7 +3491,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           armed={armed}
           photo={!!active.photo}
         />}
-      </div>
+      </div>}
+      {house && !presentation && (
+        <BuildingFaces house={houseOn} onHouse={(on) => (on ? sheetsToHouse : houseToSheets)()} top={facesTop} />
+      )}
 
       {/* in-progress marquee box (client coords → fixed positioning) */}
       {marquee && (

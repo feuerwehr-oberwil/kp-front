@@ -56,6 +56,9 @@ describe('joins chain in both directions', () => {
     expect(pack.tiles[2][0].shift.map((v) => +v.toFixed(3))).toEqual([0.5, 0.5])
     expect(pack.tiles[3][0].shift.map((v) => +v.toFixed(3))).toEqual([0, 0.5]) // through C
     expect(pack.tiles[-1][0].shift.map((v) => +v.toFixed(3))).toEqual([0.3, 0.3]) // corner fallback: ref x0 − island x0
+    expect(pack.joined).toBe(false)
+    const tied = floorPackOf([{ ...inheritPlanBinding(sheetB, approval, null, false, withD.slice(0, 4)), page: 0 }], 'wyss')!
+    expect(tied.joined).toBe(true)
   })
 })
 

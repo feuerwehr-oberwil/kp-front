@@ -3560,7 +3560,7 @@ function IncidentWorkspaceView({
       <PageWidth.Provider value={split.px}><BesideMap.Provider value={split.beside}>
       <div className="page-pane" {...(split.beside ? { role: 'region', 'aria-label': appConfig.copy.modes[mode] } : null)}>
       <PlansSurface {...{
-        mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
+        mode, mapRef, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,

@@ -225,6 +225,12 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     floorHideShort: 'Hide',
     floorMenu: '{name}: hide or remove',
     floorShow: 'show',
+    // the Gebäude's two faces, and the house (components/BuildingHouse)
+    house: {
+      faces: 'Building view', sheets: 'Sheets', house: '3D', label: 'Building in 3D', storeys: 'Storeys',
+      hint: 'Tap a storey: opens it · Drag: turns the house',
+      missing: 'Plan missing: {storeys}',
+    },
     floorHidden: 'hidden',
     removeFloor: 'Remove floor',
     floorRemovedLog: 'Floor {floor} removed',
