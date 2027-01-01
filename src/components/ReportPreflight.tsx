@@ -2407,7 +2407,8 @@ export function ReportPreflight({
                           {on && (
                             <div className="report-partner-times">
                               {(['calledAt', 'onSiteAt'] as const).map((t) => (
-                                <div key={t} className="report-partner-time">
+                                // a picker open for the call before closes when another device calls again
+                                <div key={`${t}|${partners[r.i].call ?? ''}`} className="report-partner-time">
                                   <span aria-hidden="true">{P.partnerTimes[t]}</span>
                                   <DateTimeField ariaLabel={`${r.org || P.partnerOrgShort} – ${P.partnerTimes[t]}`}
                                     value={partners[r.i][t]} days={zeitDays}

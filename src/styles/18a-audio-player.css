@@ -1,5 +1,6 @@
 /* The audio player sheet alone (components/AudioPlayerSheet imports it): it loads with the player's own
-   lazy chunk, not at the start. Nothing after 18-audio in app.css may set an `.ap-` class. */
+   lazy chunk, not at the start. Every other start rule is loaded before it, so an
+   `.ap-` rule that must win over this file stands at its end. */
 .ap-head { align-items: flex-start; gap: 12px; }
 .ap-title { flex: 1; min-width: 0; }
 .ap-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -132,3 +133,7 @@
 .ap-row-editing { cursor: default; }
 /* a row's rename field is THE typed field (`.ip-input`, 13-incident); this only lets it take the row */
 .ap-row-input { flex: 1; min-width: 0; }
+/* No field under 16px on touch (20-touch-floors): here, because this file loads after that one */
+@media (pointer: coarse) {
+  .ap-add-row input, .ap-add-marks, .ap-draft-tx, .ap-row-input { font-size: var(--fs-3); }
+}

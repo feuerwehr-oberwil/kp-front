@@ -275,6 +275,21 @@ describe('ReportPreflight · a called partner organisation', () => {
     expect(save.mock.lastCall![0].partnerContacts).toEqual([{ ...called, onSiteAt: '2027-01-01T22:06:00.000Z', note: 'Salz' }])
   })
 
+  it('closes an open time picker when another device calls the organisation again', async () => {
+    const at = (partner: object) => (
+      <ReportPreflight incident={incident} reportMeta={{ partnerContacts: [{ ...called, ...partner }] }} events={[]} canEdit
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={vi.fn()} />
+    )
+    const { rerender } = render(at({}))
+    await act(async () => {})
+    const field = within(row()).getByRole('button', { name: new RegExp(`^Werkhof – ${P.partnerTimes.calledAt}`) })
+    act(() => field.focus())
+    fireEvent.click(field)
+    expect(screen.queryByRole('dialog')).toBeTruthy()
+    rerender(at({ calledAt: '2027-01-01T22:10:00.000Z', call: '2027-01-01T22:10:00.000Z' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('does not add an organisation twice that another device added while the caret is in the block', async () => {
     const save = vi.fn()
     const at = (partnerContacts: { org: string }[]) => (
