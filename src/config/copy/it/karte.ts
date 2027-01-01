@@ -110,6 +110,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     ergCenterFirst: 'Tocca la mappa per il centro.',
     layersOwn: 'Ciò che si attiva o disattiva qui vale solo per Mappa & oggetti – non per un intervento.',
     layerGroupStation: 'Corpo',
+    loadingMap: 'Caricamento mappa',
+    loadingLayer: 'Caricamento: {name}',
     layerObjects: 'Oggetti',
     layerObjectsSub: 'Edifici e gruppi di edifici del corpo',
     layerUnderground: 'Costruzioni sotterranee',

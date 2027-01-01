@@ -330,3 +330,11 @@ describe('LayerPanel · the radar transparency', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 })
+
+it('says what the device has of a layer, and on a base tile only that it is missing', () => {
+  const W = appConfig.copy.layerPanel.rowState
+  const bases: LayerDef[] = ['base-a', 'base-b'].map((id) => ({ ...plan, id, label: id, base: true, visible: id === 'base-a' }))
+  render(<LayerPanel layers={[...bases, plan]} onToggle={noop} onOpacity={noop} states={new Map([['base-a', 'held'], ['base-b', 'missing'], [plan.id, 'held']])} />)
+  expect(screen.getAllByRole('radio').map((b) => b.textContent)).toEqual(['base-a', `base-b${W.missing}`])
+  expect(screen.getByRole('button', { name: new RegExp(`^${plan.label}.*${W.held}$`) })).toBeTruthy()
+})

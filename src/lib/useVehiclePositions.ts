@@ -132,6 +132,8 @@ export interface VehiclePositionsApi {
   stale: boolean
   /** Age of the last SUCCESSFUL poll in ms; null before the first one lands. */
   ageMs: number | null
+  /** the first round has ended, with vehicles or without */
+  answered: boolean
 }
 
 /**
@@ -181,6 +183,7 @@ export function vehiclesSignature(entities: Entity[]): string {
 export function useVehiclePositions(enabled = true): VehiclePositionsApi {
   const [vehicles, setVehicles] = useState<Entity[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [answered, setAnswered] = useState(false)
   // Timestamp of the last poll that actually returned data. A REF, not state, on purpose:
   // writing it on every successful poll would re-render the whole map overlay tree every
   // 15 s for a parked fleet — precisely what `vehiclesSignature` above exists to prevent.
@@ -234,6 +237,7 @@ export function useVehiclePositions(enabled = true): VehiclePositionsApi {
       lastOkRef.current = Date.now()
     },
     onError: (e) => setError(e instanceof Error ? e.message : appConfig.copy.map.live.feedUnreachable),
+    onRound: () => setAnswered(true),
   })
 
   // Re-evaluate staleness on the poll cadence. A dead feed produces NO state changes on its
@@ -275,6 +279,6 @@ export function useVehiclePositions(enabled = true): VehiclePositionsApi {
         }))
       : vehicles
 
-    return { vehicles: shown, error, stale, ageMs }
-  }, [vehicles, error, gpsAge])
+    return { vehicles: shown, error, stale, ageMs, answered }
+  }, [vehicles, error, gpsAge, answered])
 }

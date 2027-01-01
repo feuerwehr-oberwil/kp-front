@@ -7,7 +7,7 @@ import { idbDel } from '../idb'
 import { areaSnapshot, publishArea } from '../stationRasterStatus'
 import { adoptSessionConfig } from '../deploymentConfig'
 import { stationTile, storeStationTile } from './stationTileStore'
-import { syncBasemap } from './basemapSync'
+import { heldMaps, syncBasemap } from './basemapSync'
 
 // the app build's twin (scripts/native-build)
 vi.mock('../swissMap', () => import('../../native/swissMap'))
@@ -113,4 +113,10 @@ it('nothing is loaded into a nearly full device, and a station abroad has no suc
   await sync()
   expect(asked).toEqual([])
   expect(areaSnapshot().phase).toBe('unavailable')
+})
+
+it('tells per base layer whether its map was downloaded', async () => {
+  files['map:photo'] = undefined
+  await sync()
+  expect([...(await heldMaps()).values()]).toEqual(['held', 'missing'])
 })

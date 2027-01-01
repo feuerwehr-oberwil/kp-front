@@ -1094,6 +1094,18 @@ for that layer:
   The Einsatz's Umriss picker keeps OSM (`/api/overpass/buildings`).
 - **Off:** `HOUSES_WFS=` (empty) — taps use OSM outlines again.
 
+## What is loading
+
+`components/karte/useKarteLoading` decides both signs:
+
+- **The pill.** A start that takes longer than 0.8 s shows one pill in the weather chip's format, with the first
+  thing still on its way: the map, then Objekte, a visible station layer, Fahrzeuge. A tap opens Ebenen. It shows
+  only over the bare map, and once everything was there it stays away until the next start.
+- **The words in Ebenen.** A row says «wird geladen» while its data is asked for. In the phone apps it also says
+  «vom Gerät» or «fehlt» for what the device keeps: the two station maps, the station's own layers, Objekte and
+  Unterirdische Bauten (`lib/native/heldLayers`). A base-map tile says only «fehlt». A layer that exists only online
+  says nothing. Missing data has no sign on the map itself.
+
 ## Offline
 
 Account sign-in and reconnect fetch the station registers, each at most once a day

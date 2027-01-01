@@ -58,6 +58,8 @@ export interface VehicleLayer {
   gpsStale: boolean
   /** Age of the last successful GPS poll in ms; null before the first one. */
   gpsAgeMs: number | null
+  /** The feed's first round has ended, with vehicles or without. */
+  gpsAnswered: boolean
 }
 
 /** The feed's fields plus the operator's Fahrer and Herkunft (a blank one adds nothing). */
@@ -102,5 +104,6 @@ export function useVehicleLayer(initOverrides: VehicleOverrides, live = true): V
     setOverrides,
     gpsStale: gps.stale,
     gpsAgeMs: gps.ageMs,
+    gpsAnswered: gps.answered,
   }
 }

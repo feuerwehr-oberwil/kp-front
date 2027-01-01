@@ -28,14 +28,14 @@ import type { useKarteWeather } from '../../workspace/useKarteWeather'
 import { CAMERA_MS, panelPad } from './useKarteCamera'
 
 /** the Ebenen rows the viewer adds (LayerPanel twins) */
-const OBJECTS_ROW = 'karte:objekte'
+export const OBJECTS_ROW = 'karte:objekte'
 const GEOREF_ROW = 'karte:objektplan'
 /** an Ebenen row per object category (lib/karte/categories) */
 const CAT_ROW = 'karte:kategorie:'
 /** «Unterirdische Bauten» (owner, review rounds 4 + 5): every underground building and tunnel of
  *  the Einsatzgebiet, from street zoom on — ON by default and part of «Standard» (round 5), the
  *  Einsatz map shows the same layer (lib/underground) */
-const UNDERGROUND_ROW = 'karte:unterirdisch'
+export const UNDERGROUND_ROW = 'karte:unterirdisch'
 
 /** The deployment's layers, minus the Einsatz-only ones, with this device's own choices
  *  (lib/karte/session), and the viewer's own two: the station objects, and «Unterirdische

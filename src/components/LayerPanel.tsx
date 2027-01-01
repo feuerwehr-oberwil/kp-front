@@ -17,6 +17,7 @@ import type { LayerPreset } from '../lib/layerPreset'
 import { useLayerData, type LayerData } from '../lib/layerData'
 import { ShellLoader } from './ShellLoader'
 import { fillTemplate, fmtFileSize } from '../lib/format'
+import type { RowState } from './karte/useKarteLoading'
 
 /** The «Niederschlag (Radar)» row (components/WeatherLayer) — a device pref routed by id like a
  *  twin, with the colour key under it while it is on. Absent when the deployment serves no
@@ -84,11 +85,13 @@ interface Props {
   category?: string | null
   /** the weather radar row, last on the panel (its own group, «Wetter») */
   weather?: WeatherLayerRow
+  /** what a row's layer is on this device, by row id: a word before the eye («Karte & Objekte» only) */
+  states?: ReadonlyMap<string, RowState>
   /** one quiet line above the credits — «Karte & Objekte» says there that its Ebenen are its own */
   note?: string
 }
 
-export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfterGroup, leadTwinGroups = NO_GROUPS, groupsAfterTwins = NO_GROUPS, onClose, onShowAll, onHideAll, onReset, preset, category, weather, note }: Props) {
+export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfterGroup, leadTwinGroups = NO_GROUPS, groupsAfterTwins = NO_GROUPS, onClose, onShowAll, onHideAll, onReset, preset, category, weather, note, states }: Props) {
   /* One transparency row, for a real `LayerDef` and for a Georeferenz twin alike — the twin ids
      are not `LayerDef` ids and persist elsewhere (georefTwins · isTwinLayerId → the device's
      `twinLayerOpacity`), but the row is the panel's, so both go through the same control and the
@@ -127,6 +130,8 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
+  const stateWord = (id: string) => { const state = states?.get(id); return state && <span className={`lstate ${state}`}>{L.rowState[state]}</span> }
+  const spoken = (id: string) => { const state = states?.get(id); return state ? ` – ${L.rowState[state]}` : '' }
   const online = useNetworkLink()
   const bases = layers.filter((l) => l.base)
   const shownBase = online ? bases.find(b => b.visible) : offlineBase(bases)
@@ -160,11 +165,11 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
             className={`lrow lrow-twin ${t.visible ? '' : 'off'}`}
             style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
             aria-pressed={t.visible}
-            aria-label={`${t.label} – ${t.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}`}
+            aria-label={`${t.label} – ${t.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${spoken(t.id)}`}
             onClick={() => onToggle(t.id)}
           >
             <span className="ic" style={t.swatch ? { color: t.swatch } : undefined}><Icon id={t.icon} /></span>
-            <span className="name">{t.label}{t.sub && <small>{t.sub}</small>}</span>
+            <span className="name">{stateWord(t.id)}{t.label}{t.sub && <small>{t.sub}</small>}</span>
             <span className="eye"><Icon id={t.visible ? 'eye' : 'eyeoff'} /></span>
           </button>
           {t.opacity !== undefined && t.visible && opacityRow(t.id, t.opacity, t.label)}
@@ -252,6 +257,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                 >
                   <span className="lbase-ic"><Icon id={b.icon} /></span>
                   <span className="lbase-t">{b.shortLabel ?? b.label}</span>
+                  {states?.get(b.id) === 'missing' && stateWord(b.id)}
                   {!online && b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
                 </button>
               ))}
@@ -285,7 +291,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the
                      megabytes out loud over and over. */
-                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
+                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}${note ? '' : spoken(l.id)}`}
                   onClick={() => onToggle(l.id)}
                 >
                   {/* `ShellLoader`, not the boot mascot: in-workspace activity is what it is
@@ -296,6 +302,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                     {loading ? <ShellLoader /> : <Icon id={l.icon} />}
                   </span>
                   <span className="name">
+                    {!note && stateWord(l.id)}
                     {l.label}
                     {sub && <small>{sub}</small>}
                     {note?.pct != null && (

@@ -112,6 +112,7 @@ describe('useVehiclePositions polling', () => {
     const { result, unmount } = renderHook(() => useVehiclePositions())
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(result.current.answered).toBe(true) // nothing is on its way any more
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(fetchMock).toHaveBeenCalledTimes(1) // interval cleared — no 15 s heartbeat
     expect(result.current.vehicles).toHaveLength(0)

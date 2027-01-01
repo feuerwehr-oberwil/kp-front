@@ -1,0 +1,28 @@
+// @vitest-environment jsdom
+import { renderHook, waitFor } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import type { LayerDef } from '../types'
+import { useHeldLayers } from './useHeldLayers'
+
+const phone = vi.hoisted(() => ({ native: true, asked: vi.fn(async (rows: [string, string | null][]) => new Map(rows.map(([id]) => [id, 'held']))) }))
+vi.mock('./nativePlatform', () => ({ isNativeApp: () => phone.native }))
+vi.mock('./native/heldLayers', () => ({ heldLayers: phone.asked }))
+
+const layer = (visible: boolean): LayerDef => ({ id: 'hydranten', group: 'Wasser', label: 'Hydranten', icon: 'drop', visible, geojson: '/api/reference/geo:hydranten' })
+
+it('reads the store when it opens, not again for a toggle', async () => {
+  const { result, rerender } = renderHook(({ open, on }) => useHeldLayers(open, [layer(on)]), { initialProps: { open: false, on: true } })
+  expect(phone.asked).not.toHaveBeenCalled()
+  rerender({ open: true, on: true })
+  await waitFor(() => expect(result.current.get('hydranten')).toBe('held'))
+  rerender({ open: true, on: false })
+  expect(phone.asked).toHaveBeenCalledTimes(1)
+})
+
+it('asks nothing in a browser', () => {
+  phone.native = false
+  phone.asked.mockClear()
+  const { result } = renderHook(() => useHeldLayers(true, [layer(true)]))
+  expect(result.current.size).toBe(0)
+  expect(phone.asked).not.toHaveBeenCalled()
+})

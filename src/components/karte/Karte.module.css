@@ -520,6 +520,17 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .utilGlyph { display: grid; place-items: center; }
 .quick > * { flex: 1 1 0; min-width: max-content; white-space: nowrap; }
 
+/* what a slow start still waits for (useKarteLoading): the weather chip's twin, under the bar's other end */
+.loadPill { position: absolute; top: var(--rail-top); left: calc(var(--rail-w) + 28px); z-index: var(--z-map-util);
+  min-height: var(--float-h); padding: 0 var(--float-pad-x); display: flex; align-items: center; border: none; border-radius: var(--r-sm); cursor: pointer;
+  background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge); color: var(--ink); font: var(--fw-bold) var(--fs-1)/1 var(--body); }
+@media (hover: hover) { .loadPill:hover { background-image: linear-gradient(var(--hover), var(--hover)); } }
+.loadPill:active { background-image: linear-gradient(var(--press), var(--press)); }
+.phone .loadPill { top: var(--under-bar); left: max(8px, env(safe-area-inset-left)); }
+/* …under a Meldung it steps down with the weather (15-mobile), under the alarm's card it goes */
+:global(:root:has(.ml)) .phone .loadPill { margin-top: calc(var(--under-alert) - var(--under-bar)); }
+:global(:root:has([data-alarm-nudge])) .loadPill { display: none; }
+
 /* ── offline: what this device holds (docs/karte-objekte.md · Offline, mockup s-j7-*) ─────────
    ● on this device (green) · ◐ partly (amber, half filled) · ○ only online (an empty ring). The
    lamp never carries the meaning alone: every row says it in words too. */

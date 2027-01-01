@@ -27,14 +27,20 @@ const freeFloor = () => Capacitor.getPlatform() === 'android' ? 2_500_000_000 : 
 const linkOffline = () => navigator.onLine === false
 
 /** The maps of this station and the address of their tiles; none outside swisstopo's area. */
-function maps(): { id: string; template: string; type: string }[] {
+function maps(): { id: string; layer: string; template: string; type: string }[] {
   const bases = builtinLayers()
-  const street = bases.find((l) => l.base && l.vector)?.tiles?.[0]
-  const photo = bases.find((l) => l.id === 'base-air')?.tiles?.[0]
-  return street && photo ? [
-    { id: 'map:base', template: street, type: 'application/x-protobuf' },
-    { id: 'map:photo', template: photo, type: 'image/jpeg' },
+  const street = bases.find((l) => l.base && l.vector)
+  const photo = bases.find((l) => l.id === 'base-air')
+  return street?.tiles?.[0] && photo?.tiles?.[0] ? [
+    { id: 'map:base', layer: street.id, template: street.tiles[0], type: 'application/x-protobuf' },
+    { id: 'map:photo', layer: photo.id, template: photo.tiles[0], type: 'image/jpeg' },
   ] : []
+}
+
+/** Per base layer whether its map was downloaded to this device; empty when the record cannot be read. */
+export async function heldMaps(): Promise<Map<string, 'held' | 'missing'>> {
+  const kept = await idbRead<Held>(HELD_KEY)
+  return new Map(kept.ok ? maps().map(({ id, layer }) => [layer, kept.value?.[id] ? 'held' : 'missing']) : [])
 }
 
 /** One downloaded map as its tiles (the format is in backend app/offline_map). */
