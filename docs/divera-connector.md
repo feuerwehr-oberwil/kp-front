@@ -203,6 +203,10 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   Einsatz is far more often a Nachalarm or a reworded group SMS than a second Einsatz, and
   opening it would split the operational picture in two. The incoming-alarm banner then offers
   both «öffnen» and «zuordnen» – zuordnen is the one that keeps the GPS milestones together.
+- **A poll brings every alarm the webhook missed.** It takes up to 50 alarms it does not know yet
+  (`DIVERA_POLL_MAX_ALARMS`, newest first), the rest with the next polls; known ones do not count. Of
+  several missed alarms the **oldest one of the last 4 hours opens** and the others wait, as they
+  would have on time. An older one opens by itself only when none of these is there.
 - **Push goes out** to every subscribed editor browser, so a killed app still says «Neuer Einsatz»
   (needs the VAPID pair – [`SETUP.md`](SETUP.md)). ⚠️ The notification says those two words and no
   text of the alarm (owner, 21.12.2026). A lock screen shows a notification to whoever holds the

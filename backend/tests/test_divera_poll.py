@@ -73,10 +73,10 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
 
     async with session_factory() as db:
         rows = (await db.execute(select(DiveraEmergency).order_by(DiveraEmergency.divera_id))).scalars().all()
-        assert [(r.divera_id, r.is_taken) for r in rows] == [(1, True), (3, False)]
+        assert [(r.divera_id, r.is_taken) for r in rows] == [(1, False), (3, True)]
     assert sorted(pushed) == [
-        ("divera-1", None, "Neuer Einsatz", ""),
-        ("divera-3", "divera", "Neuer Einsatz", ""),
+        ("divera-1", "divera", "Neuer Einsatz", ""),
+        ("divera-3", None, "Neuer Einsatz", ""),
     ]
 
 
@@ -250,3 +250,21 @@ async def test_a_correction_behind_the_cap_is_read(session_factory, divera_answe
     async with session_factory() as db:
         address = await db.scalar(select(DiveraEmergency.address).where(DiveraEmergency.divera_id == 2))
     assert address == "Hauptstrasse 4"
+
+
+async def test_of_the_missed_alarms_in_one_poll_the_older_recent_one_opens(session_factory, divera_answers):
+    """One Einsatz, from the alarm the crew got first; the others wait – also one so old that its
+    Einsatz would not have held them."""
+    hours_5, minutes_20, minute_1 = NOW - 5 * 3600, NOW - 20 * 60, NOW - 60
+    divera_answers(
+        {"id": 3, "title": "Wasser", "ts_create": minute_1},
+        {"id": 2, "title": "Brand", "ts_create": minutes_20},
+        {"id": 1, "title": "Ölspur", "ts_create": hours_5},
+    )
+    async with session_factory() as db:
+        assert await divera_mod.fetch_and_upsert(db) == 3
+    async with session_factory() as db:
+        taken = dict((await db.execute(select(DiveraEmergency.divera_id, DiveraEmergency.is_taken))).all())
+        opened = (await db.execute(select(Incident.divera_id))).scalars().all()
+    assert opened == [2]
+    assert taken == {1: False, 2: True, 3: False}

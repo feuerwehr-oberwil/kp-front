@@ -646,6 +646,8 @@ async def _poll_once(db: AsyncSession) -> int:
     alarms = parse_alarms_response(data)
     pooled = await _pooled(db, [a.id for a in alarms])
     unknown = [a for a in alarms if a.id not in pooled][: settings.divera_poll_max_alarms]
+    now = datetime.now(UTC)
+    unknown.sort(key=lambda a: _opening_order(a, now))
     corrected = [a for a in alarms if a.id in pooled and _brings_news(pooled[a.id], a)]
     new = 0
     failed: Exception | None = None
@@ -664,6 +666,15 @@ async def _poll_once(db: AsyncSession) -> int:
     if failed is not None:
         raise failed
     return new
+
+
+def _opening_order(alarm: DiveraWebhookPayload, now: datetime) -> tuple[bool, datetime]:
+    """The sort key that lets the OLDER of two missed alarms open its Einsatz, as it would have on
+    time; the later one waits in the pool as its possible Nachalarm. An alarm past
+    `SPLIT_DISPATCH_WINDOW` (or without a time) comes after the recent ones: its Einsatz holds no
+    other, so taken first it would open beside them instead of waiting."""
+    at = alarm_time(alarm.ts_create)
+    return at is None or at <= now - SPLIT_DISPATCH_WINDOW, at or now
 
 
 async def _pooled(db: AsyncSession, divera_ids: list[int]) -> dict[int, DiveraEmergency]:
