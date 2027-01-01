@@ -215,6 +215,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Vehicles** appear live via GPS (name + heading), your own position as a calm blue dot.',
             '**Building info** at the bottom left names the hazards of the building at the incident location (⚠ gas · PV) – the number beside it counts the immediate measures – and opens its card: hazards, **Immediate measures** and **Remarks** at the top, the register facts below. The first time this device opens the incident, the card opens by itself so it gets read – the map stays usable. ✕ closes it; after that the chip opens it. A different location or object with content shows it once more.',
             '**People** – the chip appears as soon as a **Rescue** symbol or a collection point is placed, on the map and on every plan. A tap opens the **People overview**: who is missing, trapped or rescued, and how many are at each collection point. A tap on a row shows the symbol.',
+            '**Station** – the chip appears as soon as Attendance has somebody at the station. It counts them; a tap shows the names.',
           ] },
         ],
       },

@@ -17,13 +17,19 @@
 @media (--phone) { .anchor :global(.wb-tile) > .badge { align-self: center; justify-self: center; font-size: var(--fs-1); line-height: 18px; } }
 
 /* The card: wider than the «Messungen» list (a Beschriftung needs the room), and it grows up to
-   the top bar – a school has 14 rows. Its foot is the row's (16px) + the chip + the gap, counted
-   from the bottom, as the Gebäude card's (BuildingFloat.module.css · .pop). While it is open the
+   the top bar – a school has 14 rows. Its foot is the row's (16px) + what it docks to (100%: the
+   chip, or the whole row) + the gap, counted from the bottom. While it is open the
    ROW stands over the phone's wind chip, as for that card. */
-:global(.wb-botleft):has(> :global(.wb-join) > .anchor > .card) { z-index: var(--z-map-card); }
+:global(.wb-botleft):has(> .anchor > .card, > :global(.wb-join) > .anchor > .card) { z-index: var(--z-map-card); }
 .anchor > .card { --pop-top: calc(92px + env(safe-area-inset-top));
   display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) 0;
-  max-height: calc(100dvh - var(--pop-top) - 16px - var(--line-h) - var(--float-gap)); }
+  max-height: calc(100dvh - var(--pop-top) - 16px - 100% - var(--float-gap)); }
+@media (--not-phone) { .anchor > .card { width: min(384px, calc(100vw - var(--rail-w, 0px) - 44px)); } }
+/* an upright tablet: behind other chips the «Magazin» list would end outside the window, so it
+   docks at the ROW's left edge, not at its chip's (on a phone the card is fixed anyway). So it does
+   in the split view, whose Karte may be as narrow (21-split) */
+@media (max-width: 900px) { :global(.wb-botleft) > .anchor { position: static; } }
+:global([data-split-map] .wb-botleft) > .anchor { position: static; }
 /* the persons are a cell of the building's card (BuildingFloat.module.css): their list stands on the
    same cells, in the facts' place */
 @media (--not-phone) {

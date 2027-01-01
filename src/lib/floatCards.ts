@@ -30,8 +30,8 @@ export function useOnlyOpenCard(open: boolean, close: () => void) {
 /** marks a chip of the floating row (`.wb-botleft`) that opens a card of its own */
 export const cardCell = { 'data-card-cell': '' }
 
-/** the row holds three such chips: the building, «Personen», «Messungen» */
-const OTHERS = [0, 1]
+/** the row holds four such chips: the building, «Personen», «Messungen», «Magazin» */
+const OTHERS = [0, 1, 2]
 
 /**
  * The other card chips of `anchor`'s row, for `useLayer · inside`. A tap on one must not close this

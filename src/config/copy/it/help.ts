@@ -213,6 +213,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Veicoli** appaiono in tempo reale via GPS (nome + orientamento), la propria posizione come punto blu fisso.',
             '**Info edificio** in basso a sinistra indica i pericoli dell’edificio sul luogo d’intervento (⚠ gas · PV) – il numero accanto conta le misure immediate – e apre la sua scheda: pericoli, **Misure immediate** e osservazioni in alto, sotto i dati del registro. La prima volta che questo dispositivo apre l’intervento, la scheda si apre da sola perché venga letta – la carta resta utilizzabile. ✕ la chiude; poi la riapre il chip. Un altro luogo d’intervento o oggetto con contenuto la mostra di nuovo.',
             '**Persone** – il chip appare appena è posato un simbolo **Salvataggio** o un punto di raccolta, sulla mappa e su ogni piano. Un tocco apre il **Riepilogo delle persone**: chi è disperso, intrappolato o salvato, e quanti sono a ogni punto di raccolta. Un tocco su una riga mostra il simbolo.',
+            '**Rimessa** – il chip appare appena la presenza indica qualcuno in rimessa. Li conta; un tocco mostra i nomi.',
           ] },
         ],
       },
