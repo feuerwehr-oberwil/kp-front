@@ -9861,6 +9861,13 @@ export interface components {
              * @description When the form is needed (nur bei Gebäudeschaden).
              */
             note?: string | null;
+            /**
+             * Place
+             * @description Where the link is shown: on the Rapport, or in the sheet of a used material on the Material page.
+             * @default rapport
+             * @enum {string}
+             */
+            place?: "rapport" | "material";
         };
         /** RetryIn */
         RetryIn: {

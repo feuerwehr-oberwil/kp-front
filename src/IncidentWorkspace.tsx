@@ -109,6 +109,7 @@ import { RemindersHost } from './lib/useReminders'
 import { deriveReminders } from './lib/reminders'
 import type { CloseKnown } from './lib/useAbschluss'
 import { reportBeforeNachtrag } from './lib/reportNachtrag'
+import { linkFactsOf } from './lib/reportLinks'
 import { useRenderStorm } from './lib/useRenderStorm'
 import { OverdueTruppsContext } from './lib/dueTrupps'
 import { AtemschutzAlarmHost } from './lib/useAtemschutzAlarm'
@@ -3445,6 +3446,7 @@ function IncidentWorkspaceView({
         captureUsage={captureUsage}
         placedSymbols={placedSymbols}
         trupps={effTrupps}
+        linkFacts={linkFactsOf(incidentMeta, reportMeta)}
       />
   )
 

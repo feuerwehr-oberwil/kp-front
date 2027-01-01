@@ -6,8 +6,9 @@ import { pointAtField } from '../lib/pointAtField'
 import { Icon } from '../lib/icons'
 import { SearchField } from './SearchField'
 import { appConfig } from '../config/appConfig'
-import { getDeploymentConfig, type DeploymentMittelItem, type DeploymentMittelSource } from '../lib/deploymentConfig'
+import { deploymentName, getDeploymentConfig, reportLinks, type DeploymentMittelItem, type DeploymentMittelSource } from '../lib/deploymentConfig'
 import { fillTemplate, stripUnprintable, unitLabel } from '../lib/format'
+import { linkTokenValues, resolveLinkUrl, type ReportLinkFacts } from '../lib/reportLinks'
 import { cx } from '../lib/cx'
 import { caretToEnd } from '../lib/ui'
 import { Menu, Overlay, Sheet, SheetFoot } from '../lib/overlays'
@@ -97,7 +98,7 @@ function GroupColumns({ groups }: { groups: ListGroup[] }) {
 // no ±stepper — a full catalogue is otherwise a screen of zeroes, and on a phone every one of
 // those zeroes costs a second, wrapped line. The «+» books 1 AND opens the full row in the same
 // tap; the row folds back to the «+» the moment its count is 0 again (`touched`).
-export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbols, trupps }: {
+export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbols, trupps, linkFacts }: {
   entries: MittelEntry[]
   canEdit: boolean
   onSave: (d: MittelDraft) => void
@@ -109,6 +110,8 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
   /** the Trupps on the Atemschutz-Tafel — what a `perAtemschutz` / `equipment` catalogue entry
    *  counts (lib/mittel · truppPlacedCount) */
   trupps?: readonly TruppForMittel[]
+  /** the Einsatz, for the placeholders of the station's own links (config `report.links`) */
+  linkFacts?: ReportLinkFacts
 }) {
   const M = appConfig.copy.mittel
   // the head's controls carry their word on a wide screen, the bare glyph on a phone (22.09.2026)
@@ -678,7 +681,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
 
       {noteFor && (
         <MittelLineDialog
-          M={M} target={noteFor} sources={sources} units={units}
+          M={M} target={noteFor} sources={sources} units={units} linkFacts={linkFacts}
           onClose={() => setNoteFor(null)}
           onSave={(next) => { applyEdit(noteFor, next); setNoteFor(null) }}
           onDelete={() => { deleteLine(noteFor.probe, noteFor.menge); setNoteFor(null) }}
@@ -798,12 +801,16 @@ function MittelPickSheet({ M, recommendations, sources, catalogue, entries, onCa
  *  that line can still be corrected: it was typed once in the composer and then frozen, so a
  *  typo, a wrong Einheit or a forgotten Quelle meant recording the whole thing a second time.
  *  Bestand is here too, because a free-typed material has nowhere else to say how many there
- *  were — without it «noch N» can never appear on a «Weitere» row. */
-function MittelLineDialog({ M, target, sources, units, onClose, onSave, onDelete }: {
+ *  were — without it «noch N» can never appear on a «Weitere» row.
+ *
+ *  Under the remark stand the station's own links for material (config `report.links`, `place:
+ *  'material'`) – the «Schadensmeldung» that goes to the Feldweibel. None configured, none drawn. */
+function MittelLineDialog({ M, target, sources, units, linkFacts, onClose, onSave, onDelete }: {
   M: typeof appConfig.copy.mittel
   target: EditTarget
   sources: DeploymentMittelSource[]
   units: string[]
+  linkFacts?: ReportLinkFacts
   onClose: () => void
   onSave: (next: { label: string; unit: string; sourceLabel?: string; stock: number | null; note: string }) => void
   onDelete: () => void
@@ -887,6 +894,15 @@ function MittelLineDialog({ M, target, sources, units, onClose, onSave, onDelete
             onChange={(e) => setNote(stripUnprintable(e.target.value))}
           />
         </label>
+        {reportLinks('material').map((link) => (
+          <div key={link.id} className="ip-field">
+            <a className="ip-btn block" target="_blank" rel="noopener noreferrer"
+              href={resolveLinkUrl(link.url, linkTokenValues({ ...linkFacts, wehr: deploymentName() }))}>
+              <Icon id="external" /> {link.title}
+            </a>
+            {link.note?.trim() && <p className="ip-hint">{link.note.trim()}</p>}
+          </div>
+        ))}
       </div>
       <SheetFoot className="ip-actions">
         {/* destructive action to the left, away from Speichern (the one footer rule, 13-incident ·

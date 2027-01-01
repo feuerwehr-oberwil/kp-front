@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOpenableUrl, linkTokenValues, resolveLinkUrl } from './reportLinks'
+import { isOpenableUrl, linkFactsOf, linkTokenValues, resolveLinkUrl } from './reportLinks'
 
 // The shape a Google Form's prefill link has — its field ids as query parameters. The ids here
 // are made up: a real station's belong in that station's config, never in this repo.
@@ -78,4 +78,10 @@ describe('isOpenableUrl', () => {
     expect(isOpenableUrl('/relativ')).toBe(false)
     expect(isOpenableUrl('')).toBe(false)
   })
+})
+
+it('dates a form by the start of the Einsatz while the Rapport has no alarm time', () => {
+  const einsatz = { title: 'Brand', started_at: '2027-01-01T10:00:00Z' }
+  expect(linkTokenValues(linkFactsOf(einsatz, {})).datum).toBe('01.01.2027')
+  expect(linkTokenValues(linkFactsOf(einsatz, { alarmiertAt: '2026-12-31T10:00:00Z' })).datum).toBe('31.12.2026')
 })

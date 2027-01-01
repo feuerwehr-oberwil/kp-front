@@ -2553,6 +2553,11 @@ class ReportLinkConfig(BaseModel):
     note: Annotated[str, LengthCap(200)] | None = Field(
         default=None, description="When the form is needed (nur bei Gebäudeschaden)."
     )
+    #: where the link stands: «Formulare & Links» on the Rapport, or the sheet of a used material
+    place: Literal["rapport", "material"] = Field(
+        default="rapport",
+        description="Where the link is shown: on the Rapport, or in the sheet of a used material on the Material page.",
+    )
 
     @field_validator("id", "title", "url")
     @classmethod
