@@ -89,7 +89,7 @@ export function AngabenSection({
         )}
       </div>
       <div className="cv-row">
-        <span>{C.gerettete}</span>
+        <FieldLabel>{C.gerettete}</FieldLabel>
         {/* «–» while unanswered and the ✕ always standing, disabled while empty — the Rapport's
             Gerettete pair, one look for one question (29.09.2026; the ✕ came and went here until
             the UX pattern sweep, 29.11.2026, and the row shifted with it) */}
@@ -117,7 +117,7 @@ export function AngabenSection({
       </div>
       {/* Kurzbericht lives HERE (moved from its own Bericht section 2026-07-18 —
           one section fewer; Bemerkungen dropped: it only duplicated confusion) */}
-      <div className="cv-row top" data-step="kurzbericht">
+      <div className="cv-row" data-step="kurzbericht">
         <FieldLabel open={missing.includes('kurzbericht')}>{C.kurzberichtHead}</FieldLabel>
         <DraftField key={`${incident.id}:summary`} incidentId={incident.id} field="summary"
           textarea saved={rm?.summary ?? ''} className="cv-input cv-textarea" placeholder={C.kurzberichtPlaceholder}

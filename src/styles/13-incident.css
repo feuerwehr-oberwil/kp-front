@@ -1697,7 +1697,7 @@ button.cv-row-glyph { color: var(--ink-faint); }
   .cv-page-title { gap: var(--sp-1); }
   .cv-page-title h2 { font-size: var(--fs-3); }
 }
-.cv-mittel { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cv-mittel { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); display: flex; flex-direction: column; gap: 4px; }
 .cv-mittel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
   font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
 .cv-mittel-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1728,7 +1728,7 @@ button.cv-row-glyph { color: var(--ink-faint); }
    lands. Opaque, since it covers rows. */
 .cv-error { flex: none; position: sticky; top: calc(var(--cv-head-h, 64px) + var(--sp-2)); z-index: 5;
   background: color-mix(in srgb, var(--warn-tone) 10%, var(--surface)); box-shadow: var(--e2); }
-.cv-row { display: grid; grid-template-columns: minmax(112px, 148px) 1fr; align-items: center;
+.cv-row { display: grid; grid-template-columns: minmax(112px, 188px) 1fr; align-items: start;
   gap: 8px 12px; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
 .cv-row > span:first-child { min-width: 0; }
 .cv-row-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
@@ -1736,6 +1736,8 @@ button.cv-row-glyph { color: var(--ink-faint); }
    wraps whole below the name on a narrow phone. Mirrors the Rapport row (.rz-kontakt). */
 .cv-kontakt .cv-kontakt-name { flex: 3 1 170px; width: auto; min-width: 0; }
 .cv-kontakt .cv-kontakt-tel { flex: 2 1 168px; width: auto; min-width: 0; }
+/* an empty field has no ✕, so its hint may use that room */
+.cv-kontakt .ci-input:placeholder-shown { padding-right: 12px; }
 /* dial link in button clothes — same 44px height the fields on this card have */
 .cv-call { flex: none; display: inline-flex; align-items: center; justify-content: center;
   min-height: 44px; min-width: 44px; border-radius: var(--r-sm);
@@ -1747,7 +1749,7 @@ button.cv-row-glyph { color: var(--ink-faint); }
    stops iOS' focus auto-zoom. (Feedback 2026-07-18) */
 @container (width < 560px) {
   .cv-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .cv-row > span:first-child { font-size: var(--fs-1); color: var(--ink-dim); }
+  .cv-row > .cv-label { min-height: 0; font-size: var(--fs-1); color: var(--ink-dim); }
   .cv-kontakt .cv-kontakt-name { flex-basis: 100%; }
   .cv-row .cv-input, .cv-part .cv-input { min-height: 48px; font-size: var(--fs-3); }
 }
@@ -1823,8 +1825,6 @@ button.cv-row-glyph { color: var(--ink-faint); }
 .cv-matgroup-head { padding: 8px 0 2px; }
 .cv-mittel li.used .cv-mittel-label { font-weight: var(--fw-bold); }   /* used = the row's ink, bold; red is not «used» (sweep 09.11.2026, UI.5) */
 .cv-textarea { min-height: 64px; resize: vertical; width: 100%; box-sizing: border-box; }
-.cv-row.top { align-items: start; }
-.cv-row.top > span:first-child { padding-top: 12px; }
 .cv-subhead { font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); margin-top: 2px; }
 .cv-zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; width: 100%; min-width: 0; }
 .cv-zrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -1857,24 +1857,24 @@ button.cv-row-glyph { color: var(--ink-faint); }
   border-radius: var(--r-pill); border: 1px solid var(--glass-line); background: var(--surface-veil);
   font-size: var(--fs-1); color: var(--ink-dim); }
 /* Outputs sit after the last field on a phone and stay in the rail on a wide screen. */
-.cv-output, .cv-abschluss .cv-row { display: flex; flex-direction: column; align-items: stretch;
-  gap: var(--sp-3); border-top: 1px solid var(--glass-edge); padding-top: var(--sp-4); }
-.cv-abschluss { gap: var(--sp-4); }
-.cv-abschluss .cv-row > span:first-child { color: var(--ink); font-size: var(--fs-3); font-weight: var(--fw-bold); }
-.cv-abschluss .timefield, .cv-abschluss .cv-rueck-name { flex: 1 1 100%; }
-.cv-abschluss .timefield > :first-child { flex: 1; }
+.cv-output { display: flex; flex-direction: column; gap: var(--sp-3); }
 .cv-pdfbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .cv-pdfbar .ip-btn { flex: 1 1 140px; padding-inline: var(--sp-2); min-height: 48px; }
-.cv-wide .cv-output { padding-inline: var(--sp-1); }
+.cv-wide .cv-output { padding: var(--sp-4) var(--sp-1) 0; border-top: 1px solid var(--glass-edge); }
 .cv-wide .cv-pdfbar .ip-btn { flex-basis: 100%; }
 .cv-rueck-name { flex: 1; min-width: 180px; }
+/* the Rückmeldung: a name whole on its line, its time and «Entfällt» under it */
+.cv-row-controls > .cv-rueck-name { flex-basis: 100%; }
 
 /* The parts of the Rapport page, all open (capture/RapportPart). */
+/* one surface with the side column and the Mannschaft's rows */
+.cv-part, .cv-mittel { background: var(--surface); }
 .cv-part { min-width: 0; }
 .cv-part > * { max-width: 100%; min-width: 0; }
 .cv-part h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
 .cv-part h3 small { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
-.cv-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+/* as tall as one control, so the words stand on the line of the row's first field */
+.cv-label { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--sp-1) var(--sp-2); min-height: var(--tap); }
 .cv-open { padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--amber-16); color: var(--amber-strong);
   font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); }
 /* Confirm modal — fronts Rapport-PDF and Ausdrucken (no accidental paper). It goes through

@@ -35,6 +35,6 @@ export function NoneAnswer({ none, label, answer = label, busy, onChange }: {
 }
 
 /** A field's label, with «offen» while the Rapport still misses the field. */
-export function FieldLabel({ open, children }: { open: boolean; children: ReactNode }) {
+export function FieldLabel({ open, children }: { open?: boolean; children: ReactNode }) {
   return <span className="cv-label">{children}{open && <em className="cv-open">{appConfig.copy.capture.open}</em>}</span>
 }

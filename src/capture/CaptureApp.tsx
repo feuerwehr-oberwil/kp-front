@@ -212,14 +212,16 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
     if (target === 'personen') { setSearch(''); setOnlyRecorded(false) }
     if (target === 'material') setMatSearch('')
     showPage(target)
+    // A list is its whole page, which now stands at its top: nothing to scroll to, and a ring
+    // would frame all of it.
+    if (!STEP_FOCUS.has(step)) return
     // Wait for the selected page to mount.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-step="${step}"]`)
       if (!el) return
       const head = document.querySelector<HTMLElement>('.cv-head')
       el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`
-      el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-      if (!STEP_FOCUS.has(step)) return // a whole page: its title says «here», a ring would frame the list
+      el.scrollIntoView({ behavior: scrollBehavior(), block: wide ? 'nearest' : 'start' }) // beside the form a field in sight stays where it is; on the phone it goes above the keys
       el.classList.remove('cv-flash')
       void el.offsetWidth // restart the animation when the same chip is tapped twice
       el.classList.add('cv-flash')
@@ -884,7 +886,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
           )}
           {active === 'rapport' && (
             <section className="cv-page">
-              <h2>{appConfig.copy.modes.rapport}</h2>
+              <div className="cv-page-title"><h2>{appConfig.copy.modes.rapport}</h2></div>
               <AngabenSection missing={shownMissing}
                 incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
                 savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
@@ -900,8 +902,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
           )}
           {active === 'abschluss' && (
             <section className="cv-page cv-abschluss">
-              <h2>{C.abschlussHead}</h2>
+              <div className="cv-page-title"><h2>{C.abschlussHead}</h2></div>
               {checklist}
+              <div className="cv-card cv-part">
               <div className="cv-row" data-step="zeiten">
                 <FieldLabel open={shownMissing.includes('zeiten')}>{C.ende}</FieldLabel>
                 {/* the tablet's control and rule: date + time, «Leeren» clears it (12.11.2026 — a
@@ -944,7 +947,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, lost, addLo
                 </div>
                 )}
               </div>
-              {!wide && output}
+              </div>
+              {!wide && <div className="cv-card cv-part">{output}</div>}
             </section>
           )}
         </main>

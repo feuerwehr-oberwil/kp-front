@@ -12,6 +12,7 @@ import { loadFailed } from '../lib/captureFailed'
 import { keptDrafts, loadDraft, saveDraft } from '../lib/captureDraft'
 import { __resetIdbForTests } from '../lib/idb'
 import { appConfig } from '../config/appConfig'
+import { fillTemplate } from '../lib/format'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
 import type { MittelEntry } from '../types'
 import { clearToasts } from '../test/clearToasts'
@@ -732,6 +733,23 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(await screen.findByText(C.abschlussHead))
     fireEvent.click(screen.getByText(C.kurzberichtHead))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
+  })
+
+  it('a jump to a list opens its page and scrolls nothing, a jump to a field rings that field', async () => {
+    const scrolled = vi.mocked(HTMLElement.prototype.scrollIntoView)
+    vi.mocked(captureApi.workspace).mockResolvedValue({ workspace: { attendance: {} } as Workspace, workspace_rev: 1 })
+    render(<CaptureApp />)
+    const frames = () => act(async () => { for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done)) })
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByRole('button', { name: fillTemplate(C.missingGo, { step: appConfig.copy.abschluss.steps.anwesenheit }) }))
+    await frames()
+    expect(screen.getByRole('heading', { name: C.sectionPersonen })).toBeTruthy()
+    expect(scrolled).not.toHaveBeenCalled()
+    expect(document.querySelector('.cv-flash')).toBeNull()
+    fireEvent.click(screen.getByText(C.abschlussHead))
+    fireEvent.click(screen.getByText(C.kurzberichtHead))
+    await frames()
+    expect(document.querySelector('.cv-flash')?.getAttribute('data-step')).toBe('kurzbericht')
   })
 
   it('«Entfällt» answers the Kontaktperson and the Rückmeldung, and «Ändern» opens them again', async () => {
