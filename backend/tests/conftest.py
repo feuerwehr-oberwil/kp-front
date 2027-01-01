@@ -418,6 +418,16 @@ def _clean_overpass_caches():
 
 
 @pytest.fixture(autouse=True)
+def _roomy_disk(monkeypatch):
+    """«Braucht Aufmerksamkeit» reads the real disk: a full development machine must not put a line
+    on every test's list."""
+    from app import attention, storage
+
+    monkeypatch.setattr(attention, "_disk_low", None)
+    monkeypatch.setattr(storage, "disk_space", lambda: (100, 50))
+
+
+@pytest.fixture(autouse=True)
 def _clean_credential_cache():
     """The integration-credential store caches its DB rows process-wide (app/credentials).
 

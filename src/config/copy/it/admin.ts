@@ -1782,6 +1782,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       attentionBackupSince: 'Backup esterno: l’ultimo è del {since}',
       attentionBackupNever: 'Backup esterno: non è ancora mai riuscito',
       attentionBackupCleanup: 'Backup esterno: il backup funziona, ma quelli vecchi non sono stati eliminati',
+      attentionDisk: 'Spazio per foto e piani quasi pieno: solo {percent} % libero',
       attentionClientErrors: 'Errore dell\'app su un dispositivo ({since})',
       server: 'Server',
       reachable: 'raggiungibile',

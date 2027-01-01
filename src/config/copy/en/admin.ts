@@ -1778,6 +1778,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       attentionBackupSince: 'Off-site backup: the last one is from {since}',
       attentionBackupNever: 'Off-site backup: has never worked',
       attentionBackupCleanup: 'Off-site backup: the backup works, but old backups could not be deleted',
+      attentionDisk: 'Storage for photos and plans almost full: only {percent} % free',
       attentionClientErrors: 'App error on a device ({since})',
       server: 'Server',
       reachable: 'reachable',

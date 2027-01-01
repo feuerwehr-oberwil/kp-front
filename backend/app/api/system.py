@@ -14,7 +14,6 @@ source of truth for the config document, not this status payload).
 
 import logging
 import os
-import shutil
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -31,6 +30,7 @@ from ..credentials import load as load_credentials
 from ..database import get_db
 from ..models import Incident, Personnel, ReferenceDataset, User
 from ..providers import integrations as provider_integrations
+from ..storage import disk_space
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def _storage() -> dict:
 
     Blocking (the walk covers the tile cache too): call it on a worker thread, never on the
     event loop. Never reads file contents. A missing dir reports zeros for used/count but still
-    tries disk_usage on the nearest existing parent so the disk bar stays meaningful.
+    reads the disk (storage · disk_space) so the disk bar stays meaningful.
     """
     media_dir = os.path.abspath(settings.media_storage_dir)
     used_bytes = 0
@@ -119,22 +119,7 @@ def _storage() -> dict:
                 except OSError:
                     continue  # broken symlink / vanished file — skip
 
-    disk_total_bytes: int | None = None
-    disk_free_bytes: int | None = None
-    # disk_usage needs an existing path; climb to the nearest existing ancestor.
-    probe = media_dir
-    while probe and not os.path.exists(probe):
-        parent = os.path.dirname(probe)
-        if parent == probe:
-            break
-        probe = parent
-    try:
-        usage = shutil.disk_usage(probe or os.sep)
-        disk_total_bytes = usage.total
-        disk_free_bytes = usage.free
-    except OSError:
-        logger.warning("system: disk_usage failed for %s", probe, exc_info=True)
-
+    disk_total_bytes, disk_free_bytes = disk_space() or (None, None)
     return {
         "media_dir": media_dir,
         "used_bytes": used_bytes,

@@ -228,6 +228,30 @@ async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
     assert body is not None and "Drucken: 1" in body.decode() and "Papierstau" not in body.decode()
 
 
+async def test_a_disk_running_full_is_one_notice_and_one_all_clear(monkeypatch, engine, session_factory):
+    """Every ping while it is low goes to /fail, the next good one is the all-clear. Around the limit
+    the list must not flip: each flip is a mail."""
+    sent = _recording_client(monkeypatch)
+    monkeypatch.setattr(scheduler, "engine", engine)
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
+    monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc")
+
+    for free in (110, 100, 99, 105, 119, 120, 110):
+        monkeypatch.setattr(attention.storage, "disk_space", lambda free=free: (1000, free))
+        await scheduler._heartbeat()
+
+    assert [method for method, _, _ in sent] == ["GET", "GET", "POST", "POST", "POST", "GET", "GET"]
+    assert sent[2][2] == "Speicher für Fotos und Pläne: nur noch 9 % frei".encode()
+
+
+async def test_a_disk_that_cannot_be_read_is_neither_full_nor_an_all_clear(db_session, monkeypatch):
+    listed = []
+    for space in (None, (100, 8), None, (100, 50), None):
+        monkeypatch.setattr(attention.storage, "disk_space", lambda space=space: space)
+        listed.append([item.detail for item in await attention.attention_items(db_session, connectors=[])])
+    assert listed == [[], ["8"], ["8"], [], []]
+
+
 def test_the_monitor_line_never_carries_an_error_text():
     item = attention.Item("connector", 1, None, "Snapshot refused: Nr. 4711 unknown", connector="roster_snapshot")
     assert item.line() == "Verbindung roster_snapshot: fehlgeschlagen"

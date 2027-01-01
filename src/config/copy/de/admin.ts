@@ -2077,6 +2077,7 @@ export const adminCopy = {
       attentionBackupSince: 'Externe Sicherung: die letzte ist vom {since}',
       attentionBackupNever: 'Externe Sicherung: noch nie gelungen',
       attentionBackupCleanup: 'Externe Sicherung: Die Sicherung klappt, aber alte Sicherungen konnten nicht gelöscht werden',
+      attentionDisk: 'Speicher für Fotos und Pläne fast voll: nur noch {percent} % frei',
       attentionClientErrors: 'App-Fehler auf einem Gerät ({since})',
       server: 'Server',
       reachable: 'erreichbar',
