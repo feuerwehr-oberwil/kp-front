@@ -54,7 +54,7 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
 }) {
   const ix = appConfig.copy.intake
   const live = shownAlarms(alarms, dismissed)
-  // pool is newest-first; ONE alarm is published — dismissing it (per device) surfaces the
+  // latest dispatch first (shownAlarms); ONE alarm is published — dismissing it (per device) surfaces the
   // next, and the landing launch list always carries the whole pool
   const top = live[0]
   const busy = top != null && taking === top.divera_id

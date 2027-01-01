@@ -218,7 +218,7 @@ export function AlarmProviderView() {
     ? <StatusBadge tone="on" label="" state={C.stateConnected} />
     : <StatusBadge tone="off" label="" state={setup === 'unknown' ? C.stateUnavailable : C.stateNotConfigured} />
 
-  // The pool is ordered received_at desc, so the first row is the most recent alarm.
+  // The pool comes latest alarm first, so the first row is the most recent one.
   const newest = pool.kind === 'ok' ? pool.data[0] : undefined
 
   if (setup === 'loading' || setup === 'unconfigured') return null

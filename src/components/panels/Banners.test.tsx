@@ -87,6 +87,23 @@ describe('IncomingAlarmBanner · time', () => {
   })
 })
 
+describe('IncomingAlarmBanner · several alarms', () => {
+  it('names the one that went out last, also when older ones reached the board with it', () => {
+    const sent = (divera_id: number, title: string, minutesAgo: number) =>
+      ({ ...alarm, divera_id, title, ts_create: Math.floor(Date.now() / 1000) - minutesAgo * 60 })
+    render(
+      <>
+        <IncomingAlarmBanner
+          alarms={[sent(1, 'Ölspur', 300), sent(2, 'Wasser', 20), sent(3, 'Brand', 1)]} dismissed={new Set()}
+          onDismiss={() => {}} taking={null} attachFirst={false} onTake={() => {}}
+        />
+        <Meldeleiste />
+      </>,
+    )
+    expect(document.querySelector('.ml')?.textContent).toContain('Brand')
+  })
+})
+
 // What ✕ put away has no strip in the Meldeleiste (17.11.2026): the alarm stays listed in the
 // «Einsätze» lists, a hidden update has its row in the Einsatz menu (AppMenuRows)
 describe('✕-ed alarms and updates', () => {
