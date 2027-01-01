@@ -3202,6 +3202,132 @@
         }
       }
     },
+    "/api/incidents/{incident_id}/kp-rueck-link": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Decide Kp Rueck Link",
+        "description": "«Verbindung lösen» and «Wieder verbinden», for every device. KP Rück hears it on the next tick.",
+        "operationId": "decide_kp_rueck_link_api_incidents__incident_id__kp_rueck_link_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KpRueckLinkDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/kp-rueck-link/derived": {
+      "put": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Note Kp Rueck Derived",
+        "description": "What a device derives for KP Rück: the Rapport's missing details and the Einsatzleiter on the Lage.",
+        "operationId": "note_kp_rueck_derived_api_incidents__incident_id__kp_rueck_link_derived_put",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KpRueckLinkDerived"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/offline-attachment": {
       "post": {
         "tags": [
@@ -5482,6 +5608,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlarmOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarms/link": {
+      "post": {
+        "tags": [
+          "alarms"
+        ],
+        "summary": "Follow Kp Rueck",
+        "description": "The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a\nlate envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the\nlink, so KP Rück asks again much later.",
+        "operationId": "follow_kp_rueck_api_alarms_link_post",
+        "parameters": [
+          {
+            "name": "x-webhook-secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
                 }
               }
             }
@@ -18109,6 +18295,27 @@
         ],
         "title": "AlarmOut"
       },
+      "AlarmRef": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Source"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id"
+        ],
+        "title": "AlarmRef",
+        "description": "An alarm both apps may know: its sender and the sender's id."
+      },
       "AlarmUpdateAccept": {
         "properties": {
           "fields": {
@@ -18427,6 +18634,65 @@
           "edit_version"
         ],
         "title": "AlignmentMutation"
+      },
+      "Answer": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "linked",
+              "unknown",
+              "waiting",
+              "paused",
+              "apart",
+              "exercise"
+            ],
+            "title": "Status"
+          },
+          "incident": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "have": {
+            "type": "integer",
+            "title": "Have",
+            "default": 0
+          },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "turn": {
+            "type": "integer",
+            "title": "Turn",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Answer"
       },
       "Assignment": {
         "properties": {
@@ -21043,6 +21309,91 @@
         "type": "object",
         "title": "DoctrineConfig"
       },
+      "Envelope": {
+        "properties": {
+          "sender": {
+            "type": "string",
+            "enum": [
+              "kp-front",
+              "kp-rueck"
+            ],
+            "title": "Sender"
+          },
+          "incident": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident"
+          },
+          "peer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peer"
+          },
+          "exercise": {
+            "type": "boolean",
+            "title": "Exercise",
+            "default": false
+          },
+          "released": {
+            "type": "boolean",
+            "title": "Released",
+            "default": false
+          },
+          "turn": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Turn",
+            "default": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version",
+            "default": 0
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/State"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/AlarmRef"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Alarms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender",
+          "incident"
+        ],
+        "title": "Envelope"
+      },
       "EquipmentItem": {
         "properties": {
           "id": {
@@ -22744,6 +23095,16 @@
             ],
             "title": "Address Pin Removed At"
           },
+          "kp_rueck_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpRueckLinkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "anyOf": [
               {
@@ -23078,6 +23439,16 @@
               }
             ],
             "title": "Address Pin Removed At"
+          },
+          "kp_rueck_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpRueckLinkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -23385,6 +23756,106 @@
           "latest_seq"
         ],
         "title": "JournalPage"
+      },
+      "KpRueckLinkDecision": {
+        "properties": {
+          "released": {
+            "type": "boolean",
+            "title": "Released"
+          }
+        },
+        "type": "object",
+        "required": [
+          "released"
+        ],
+        "title": "KpRueckLinkDecision",
+        "description": "«Verbindung lösen» or «Wieder verbinden»."
+      },
+      "KpRueckLinkDerived": {
+        "properties": {
+          "report_open": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Report Open"
+          },
+          "leader": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leader"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_open"
+        ],
+        "title": "KpRueckLinkDerived",
+        "description": "What only a device can derive of the Rapport (lib/abschluss)."
+      },
+      "KpRueckLinkOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "linked",
+              "paused",
+              "released"
+            ],
+            "title": "Status"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "silent": {
+            "type": "boolean",
+            "title": "Silent",
+            "default": false
+          },
+          "report_open": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "KpRueckLinkOut",
+        "description": "The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."
       },
       "LinkTokenIn": {
         "properties": {
@@ -27729,6 +28200,29 @@
         "title": "ParsedVehicle",
         "description": "One sheet of the workbook = one vehicle."
       },
+      "Person": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Person",
+        "description": "A person, by the ids external systems gave them («divera:123») and by name."
+      },
       "PersonnelCreate": {
         "properties": {
           "id": {
@@ -28052,6 +28546,61 @@
           "pin"
         ],
         "title": "PinReset"
+      },
+      "Place": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Title"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "started_at"
+        ],
+        "title": "Place",
+        "description": "What an Einsatz without a certain partner is compared by."
       },
       "PlaceHitOut": {
         "properties": {
@@ -30286,6 +30835,34 @@
         "title": "ReferencePlanOut",
         "description": "One Modul-PDF of a station object, as «Karte & Objekte» lists it (api/station_reference)."
       },
+      "Report": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Summary",
+            "default": ""
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Report"
+      },
       "ReportConfig": {
         "properties": {
           "partnerOrgs": {
@@ -31123,6 +31700,68 @@
         ],
         "title": "SnapshotOut",
         "description": "The nearest workspace snapshot <= a requested instant — the fold anchor."
+      },
+      "State": {
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "leader": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_site_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Site Since"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "State",
+        "description": "The parts one app says about its Einsatz. None: it does not say."
       },
       "SubscriptionIn": {
         "properties": {

@@ -64,6 +64,18 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
       taken: 'Intervention mise à jour',
       failed: 'Non enregistré – connexion nécessaire, réessayer',
     },
+    kpRueckLink: {
+      linked: 'Relié à KP Rück',
+      silent: 'KP Rück ne répond pas',
+      released: 'Séparé de KP Rück',
+      number: 'Intervention {n}',
+      asOf: 'État {t}',
+      release: 'Délier',
+      reconnect: 'Relier à nouveau',
+      releaseTitle: 'Délier de KP Rück ?',
+      releaseMsg: 'Les deux applications ne se suivent plus pour cette intervention. Ce qui a été saisi ou confirmé ici reste.',
+      failed: 'Non enregistré – réessayer',
+    },
     // Libellés d'AFFICHAGE de la liste des catégories — la valeur soumise reste l'allemand.
     kategorienLabels: {
       'Brandbekämpfung': 'Lutte contre l’incendie',

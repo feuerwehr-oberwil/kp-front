@@ -42,6 +42,10 @@ so this file – not the log – is the record of what shipped up to that point.
 - **An Einsatz opened by hand arrives in KP Rück by itself**, like an alarm, with nothing to type twice. A new address
   follows it. An Übung stays here. Off until `KP_RUECK_ALARM_URL` and `KP_RUECK_ALARM_SECRET` are set. Additive
   migration, runs on boot.
+- **An Einsatz and its card in KP Rück follow each other.** KP Rück shows the Einsatzleiter, «Vor Ort», the
+  Kurzbericht and the state of the Rapport, and asks for no second one. It is told when the Einsatz ends here. The
+  Einsatzdaten say «Mit KP Rück verbunden» and can separate the two. Off until `KP_RUECK_LINK` is set here and
+  `KP_FRONT_LINK` in KP Rück. Additive migration, runs on boot.
 
 ### Changed
 

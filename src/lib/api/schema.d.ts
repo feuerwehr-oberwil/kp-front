@@ -1019,6 +1019,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/kp-rueck-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Kp Rueck Link
+         * @description «Verbindung lösen» and «Wieder verbinden», for every device. KP Rück hears it on the next tick.
+         */
+        post: operations["decide_kp_rueck_link_api_incidents__incident_id__kp_rueck_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/kp-rueck-link/derived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Note Kp Rueck Derived
+         * @description What a device derives for KP Rück: the Rapport's missing details and the Einsatzleiter on the Lage.
+         */
+        put: operations["note_kp_rueck_derived_api_incidents__incident_id__kp_rueck_link_derived_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/offline-attachment": {
         parameters: {
             query?: never;
@@ -1674,6 +1714,28 @@ export interface paths {
          *     when the same (source, source_id) was already delivered.
          */
         post: operations["intake_api_alarms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alarms/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow Kp Rueck
+         * @description The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
+         *     late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
+         *     link, so KP Rück asks again much later.
+         */
+        post: operations["follow_kp_rueck_api_alarms_link_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5264,6 +5326,16 @@ export interface components {
             created: boolean;
         };
         /**
+         * AlarmRef
+         * @description An alarm both apps may know: its sender and the sender's id.
+         */
+        AlarmRef: {
+            /** Source */
+            source: string;
+            /** Id */
+            id: string;
+        };
+        /**
          * AlarmUpdateAccept
          * @description Body of POST …/alarm-update/accept. No `fields` = every changed field nobody edited by
          *     hand; a list = exactly those (the crew chose them).
@@ -5424,6 +5496,33 @@ export interface components {
         AlignmentMutation: {
             /** Edit Version */
             edit_version: number;
+        };
+        /** Answer */
+        Answer: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "linked" | "unknown" | "waiting" | "paused" | "apart" | "exercise";
+            /** Incident */
+            incident?: string | null;
+            /** Number */
+            number?: number | null;
+            /**
+             * Have
+             * @default 0
+             */
+            have?: number;
+            /**
+             * Released
+             * @default false
+             */
+            released?: boolean;
+            /**
+             * Turn
+             * @default 0
+             */
+            turn?: number;
         };
         /** Assignment */
         Assignment: {
@@ -6414,6 +6513,45 @@ export interface components {
              */
             defaultRelayHose?: ("55" | "75" | "2x75" | "110") | null;
         };
+        /** Envelope */
+        Envelope: {
+            /**
+             * Sender
+             * @enum {string}
+             */
+            sender: "kp-front" | "kp-rueck";
+            /**
+             * Incident
+             * Format: uuid
+             */
+            incident: string;
+            /** Peer */
+            peer?: string | null;
+            /**
+             * Exercise
+             * @default false
+             */
+            exercise?: boolean;
+            /**
+             * Released
+             * @default false
+             */
+            released?: boolean;
+            /**
+             * Turn
+             * @default 0
+             */
+            turn?: number;
+            /**
+             * Version
+             * @default 0
+             */
+            version?: number;
+            state?: components["schemas"]["State"] | null;
+            place?: components["schemas"]["Place"] | null;
+            /** Alarms */
+            alarms?: components["schemas"]["AlarmRef"][];
+        };
         /**
          * EquipmentItem
          * @description One entry of ``doctrine.equipment`` — the id a Trupp stores, the label people read.
@@ -7101,6 +7239,7 @@ export interface components {
             address_pin?: ("guess" | "no_fit") | null;
             /** Address Pin Removed At */
             address_pin_removed_at?: string | null;
+            kp_rueck_link?: components["schemas"]["KpRueckLinkOut"] | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -7209,6 +7348,7 @@ export interface components {
             address_pin?: ("guess" | "no_fit") | null;
             /** Address Pin Removed At */
             address_pin_removed_at?: string | null;
+            kp_rueck_link?: components["schemas"]["KpRueckLinkOut"] | null;
         };
         /**
          * IncidentPatch
@@ -7299,6 +7439,46 @@ export interface components {
             entries: components["schemas"]["JournalEntryOut"][];
             /** Latest Seq */
             latest_seq: number;
+        };
+        /**
+         * KpRueckLinkDecision
+         * @description «Verbindung lösen» or «Wieder verbinden».
+         */
+        KpRueckLinkDecision: {
+            /** Released */
+            released: boolean;
+        };
+        /**
+         * KpRueckLinkDerived
+         * @description What only a device can derive of the Rapport (lib/abschluss).
+         */
+        KpRueckLinkDerived: {
+            /** Report Open */
+            report_open: number;
+            /** Leader */
+            leader?: string | null;
+        };
+        /**
+         * KpRueckLinkOut
+         * @description The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py).
+         */
+        KpRueckLinkOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "linked" | "paused" | "released";
+            /** Number */
+            number?: number | null;
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Silent
+             * @default false
+             */
+            silent?: boolean;
+            /** Report Open */
+            report_open?: number | null;
         };
         /** LinkTokenIn */
         LinkTokenIn: {
@@ -8929,6 +9109,16 @@ export interface components {
             places: components["schemas"]["ParsedPlace"][];
         };
         /**
+         * Person
+         * @description A person, by the ids external systems gave them («divera:123») and by name.
+         */
+        Person: {
+            /** Name */
+            name: string;
+            /** Ids */
+            ids?: string[];
+        };
+        /**
          * PersonnelCreate
          * @description Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
          *     name is enough. ``id``: chosen by the client, so that a request sent again after a lost
@@ -9060,6 +9250,25 @@ export interface components {
         PinReset: {
             /** Pin */
             pin: string;
+        };
+        /**
+         * Place
+         * @description What an Einsatz without a certain partner is compared by.
+         */
+        Place: {
+            /** Title */
+            title: string;
+            /** Address */
+            address?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /**
          * PlaceHitOut
@@ -9895,6 +10104,21 @@ export interface components {
             /** Updatedat */
             updatedAt?: string | null;
         };
+        /** Report */
+        Report: {
+            /**
+             * Summary
+             * @default
+             */
+            summary?: string;
+            /** Open */
+            open?: number | null;
+            /**
+             * Done
+             * @default false
+             */
+            done?: boolean;
+        };
         /**
          * ReportConfig
          * @description Einsatzrapport form presets. `partnerOrgs` feeds the Partnerorganisationen
@@ -10371,6 +10595,20 @@ export interface components {
             } | null;
             /** Next At */
             next_at?: string | null;
+        };
+        /**
+         * State
+         * @description The parts one app says about its Einsatz. None: it does not say.
+         */
+        State: {
+            /** Number */
+            number?: number | null;
+            /** Closed At */
+            closed_at?: string | null;
+            leader?: components["schemas"]["Person"] | null;
+            /** On Site Since */
+            on_site_since?: string | null;
+            report?: components["schemas"]["Report"] | null;
         };
         /** SubscriptionIn */
         SubscriptionIn: {
@@ -12510,6 +12748,76 @@ export interface operations {
             };
         };
     };
+    decide_kp_rueck_link_api_incidents__incident_id__kp_rueck_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpRueckLinkDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    note_kp_rueck_derived_api_incidents__incident_id__kp_rueck_link_derived_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpRueckLinkDerived"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     attach_offline_original_api_incidents__incident_id__offline_attachment_post: {
         parameters: {
             query?: never;
@@ -13716,6 +14024,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlarmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_kp_rueck_api_alarms_link_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-webhook-secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Envelope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
                 };
             };
             /** @description Validation Error */

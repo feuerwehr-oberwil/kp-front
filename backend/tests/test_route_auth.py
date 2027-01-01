@@ -83,6 +83,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     # --- machines with their own secret
     ("POST", "/api/divera/webhook"): _OWN_SECRET,
     ("POST", "/api/alarms"): _OWN_SECRET,
+    ("POST", "/api/alarms/link"): _OWN_SECRET,
     ("POST", "/api/alarms/milestones"): _OWN_SECRET,
     ("POST", "/api/firehub/webhook"): _OWN_SECRET,
     ("POST", "/api/traccar/fake"): _OWN_SECRET + ", and TRACCAR_FAKE",

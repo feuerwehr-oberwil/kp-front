@@ -578,6 +578,12 @@ not operator actions. Ordered by operational impact.
 | A signature becomes «ungültig» | nothing: validity is computed from the content, never stored ([`rapport.md`](rapport.md)); the edit that caused it has its own row above | – |
 | The sheet «Übergabeprotokoll» is downloaded | nothing: a read-only output, like the Tafel's print | – |
 
+## The live link to KP Rück
+
+Written by the server (`app/kp_rueck_link`), once per change, whichever app decided it: «Mit KP Rück verbunden
+(Einsatz 14)», «Verbindung zu KP Rück gelöst», «Wieder mit KP Rück verbunden». What KP Front sends, and that KP
+Rück does not answer, writes no row: the line in the Einsatzdaten says it.
+
 ## If you add something
 
 - An action that changes the **content of the record** belongs in the Verlauf.

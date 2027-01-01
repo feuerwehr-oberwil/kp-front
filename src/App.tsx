@@ -1248,6 +1248,8 @@ function IncidentApp() {
           // key are fixed at mount
           key={editMeta?.id ?? 'new'}
           edit={editMeta}
+          // from the list: the meta the sheet opened with is a one-time snapshot
+          kpRueckLink={editMeta && incidents?.find((i) => i.id === editMeta.id)?.kp_rueck_link}
           nearCoord={activeMeta?.lng != null && activeMeta?.lat != null ? [activeMeta.lng, activeMeta.lat] : null}
           onClose={() => { setOverlay(null); setEditMeta(null) }}
           // ⚠️ A CORRECTION does not remount. `openCreated` re-keys IncidentWorkspace, which is

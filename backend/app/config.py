@@ -327,6 +327,11 @@ class Settings(BaseSettings):
     kp_rueck_alarm_url: str = ""
     kp_rueck_alarm_secret: str = ""
 
+    # The live link (app/kp_rueck_link.py, docs/LIVE-LINK.md): a connected Einsatz and its card in KP
+    # Rück follow each other. It uses the pair above for what goes out and ALARM_WEBHOOK_SECRET for
+    # what comes in. Off until set: names and the Rapport travel with it.
+    kp_rueck_link: bool = False
+
     @model_validator(mode="after")
     def _kp_rueck_pair(self) -> "Settings":
         """A half or unusable pair switches the sending off with a warning. It never stops the start:

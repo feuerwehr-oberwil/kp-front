@@ -15,6 +15,8 @@ logging.basicConfig(level=logging.INFO)
 # Divera accesskey (passed as ?accesskey=...) into the logs. Silence its per-request line;
 # our own code logs what matters without the secret.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+# Two lines for every run of every job drown the log; a job that fails or is skipped still logs.
+logging.getLogger("apscheduler.executors.default").setLevel(logging.WARNING)
 
 
 def _redact(value: object) -> object:

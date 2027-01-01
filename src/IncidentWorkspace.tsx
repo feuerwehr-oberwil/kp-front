@@ -178,6 +178,7 @@ import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
 import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normalizeReportMeta } from './lib/report'
 import { useAbschluss } from './lib/useAbschluss'
+import { useKpRueckReport } from './lib/useKpRueckReport'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
 import { useEntityTyping } from './lib/useEntityTyping'
@@ -1786,6 +1787,10 @@ function IncidentWorkspaceView({
     patchReportMeta: canEditRapport ? patchReportMeta : undefined,
     shownEinsatzleiter,
     fileEinsatzleiterAtClose: canWriteRecord ? fileEinsatzleiterAtClose : undefined,
+  })
+  useKpRueckReport({
+    id: incidentMeta.id, link: qrMeta.kp_rueck_link, enabled: canWriteRecord && !replayActive,
+    open: abschlussMissing.length, leader: shownEinsatzleiter,
   })
   // «Alle Einsätze» closes THIS Einsatz through the same confirm (prop `abschlussRef`) — offered
   // exactly where the Einsatz-Menü row is (WorkspaceTopBar · onArchive)

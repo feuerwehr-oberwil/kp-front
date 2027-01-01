@@ -138,6 +138,7 @@ services:
       # An Einsatz opened by hand goes to KP Rück's alarm intake. Both empty = nothing is sent.
       KP_RUECK_ALARM_URL: ${KP_RUECK_ALARM_URL:-}
       KP_RUECK_ALARM_SECRET: ${KP_RUECK_ALARM_SECRET:-}
+      KP_RUECK_LINK: ${KP_RUECK_LINK:-false}
       # Public origin (https://front.example.org) for absolute links in outbound webhooks
       # and capture posters. Empty = links omitted.
       PUBLIC_URL: ${PUBLIC_URL:-}

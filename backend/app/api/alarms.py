@@ -18,13 +18,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import alarm_update, audit, kp_rueck_send, workspace_changes
+from .. import alarm_update, audit, kp_rueck_link, kp_rueck_send, live_link, workspace_changes
 from ..alarms import (
     HANDOVER_ROW_PREFIX,
     create_incident_from_alarm,
     find_by_source_ref,
     free_pool_row_or_holder,
     incident_for_divera_alarm,
+    is_demo_deployment,
     lock_alarm_identity,
     lock_alarm_opening,
 )
@@ -180,6 +181,23 @@ async def intake(
         )
     await notify_new_alarm(db, tag=f"alarm-{payload.source}-{payload.source_id}", target=None)
     return AlarmOut(incident_id=inc.id, created=True)
+
+
+@router.post("/link", response_model=live_link.Answer)
+async def follow_kp_rueck(
+    envelope: live_link.Envelope,
+    request: Request,
+    x_webhook_secret: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> live_link.Answer:
+    """The live link (docs/LIVE-LINK.md): KP Rück says what one of its cards holds now. A repeat or a
+    late envelope changes nothing. 404 while ``KP_RUECK_LINK`` is off, as from a version without the
+    link, so KP Rück asks again much later."""
+    await load_credentials(db)
+    _check_secret(request, x_webhook_secret)
+    if envelope.sender != live_link.RUECK or not kp_rueck_link.enabled() or await is_demo_deployment(db):
+        raise HTTPException(status_code=404, detail="Nicht verbunden")
+    return await kp_rueck_link.receive(db, envelope)
 
 
 async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:

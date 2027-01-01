@@ -308,6 +308,33 @@ class AlarmUpdateAccept(BaseModel):
 AddressPin = Literal["guess", "no_fit"]
 
 
+class KpRueckLinkOut(BaseModel):
+    """The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py)."""
+
+    #: paused: KP Rück runs on its box at the moment. released: «Verbindung lösen».
+    status: Literal["linked", "paused", "released"]
+    number: int | None = None
+    #: when KP Rück was heard last, and whether that is too long ago
+    as_of: datetime | None = None
+    silent: bool = False
+    #: the count of missing details KP Rück was told
+    report_open: int | None = None
+
+
+class KpRueckLinkDecision(BaseModel):
+    """«Verbindung lösen» or «Wieder verbinden»."""
+
+    released: bool
+
+
+class KpRueckLinkDerived(BaseModel):
+    """What only a device can derive of the Rapport (lib/abschluss)."""
+
+    report_open: int = Field(ge=0, le=50)
+    #: the Einsatzleiter drawn on the Lage, while the Rapport names none
+    leader: str | None = Field(default=None, max_length=200)
+
+
 class IncidentMeta(BaseModel):
     """List/metadata view — never carries the workspace blob."""
 
@@ -363,6 +390,8 @@ class IncidentMeta(BaseModel):
     #: models · Incident.address_pin_removed_at – a «no_fit» took back the guess at this time;
     #: later than the crew's review, «Einsatzdaten prüfen» stands again
     address_pin_removed_at: datetime | None = None
+    #: the live link to KP Rück – filled by the list route only, for a signed-in account
+    kp_rueck_link: KpRueckLinkOut | None = None
 
 
 class IncidentFull(IncidentMeta):

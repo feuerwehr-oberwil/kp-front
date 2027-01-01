@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
-from . import demo_sleep
+from . import demo_sleep, kp_rueck_link
 from .config import settings
 from .database import async_session_maker, engine, execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES
@@ -435,6 +435,19 @@ async def _kp_rueck_send_tick() -> None:
         await tick()
     except Exception:
         logger.exception("Sending to KP Rück failed")
+
+
+#: The live link to KP Rück (app/kp_rueck_link). No job without KP_RUECK_LINK.
+KP_RUECK_LINK_TICK_SECONDS = 3
+
+
+async def _kp_rueck_link_tick() -> None:
+    from .kp_rueck_link import tick
+
+    try:
+        await tick()
+    except Exception:
+        logger.exception("The live link to KP Rück failed")
 
 
 PRINT_JOB_RETENTION_DAYS = 7  # the paper is the artefact — the queue is transient
@@ -1042,6 +1055,17 @@ def _start_scheduler_jobs() -> None:
         max_instances=1,
         coalesce=True,
     )
+    if kp_rueck_link.enabled():
+        _scheduler.add_job(
+            _kp_rueck_link_tick,
+            "interval",
+            seconds=KP_RUECK_LINK_TICK_SECONDS,
+            id="kp_rueck_link",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=None,  # late on a busy machine is better than skipped
+        )
+        jobs.append(f"KP Rück live link ({KP_RUECK_LINK_TICK_SECONDS}s tick)")
     jobs.append(f"KP Rück ({KP_RUECK_SEND_TICK_SECONDS}s tick, idle without KP_RUECK_ALARM_URL)")
     jobs.append(f"Einsatz-Ablage ({INCIDENT_ARCHIVE_TICK_SECONDS}s tick, idle without an enabled destination)")
     # Nightly, and idle on a station that has not asked for it (`roster.autoSync: "off"`) or has

@@ -28,6 +28,7 @@ import {
   type IncidentFull,
   type AlarmUpdateField,
   type IncidentMeta,
+  type KpRueckLink,
   type ObjectWithPlans,
 } from '../../lib/incidents'
 import { Modal, realCoord } from './_shared'
@@ -39,6 +40,7 @@ import { useOnline } from '../../lib/useOnline'
 import { clearDraft, draftOwner, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
+import { KpRueckLine } from './KpRueckLine'
 import { MeldungSpans } from '../Meldeleiste'
 import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
 import { serverNowIso } from '../../lib/serverClock'
@@ -152,9 +154,11 @@ function AlarmNew({ field, value, onTake }: { field: AlarmUpdateField | undefine
   )
 }
 
-export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
+export function EinsatzWizard({ edit, kpRueckLink, nearCoord, onClose, onCreated }: {
   /** existing incident to correct in place (PATCH) instead of creating; null = manual create */
   edit?: IncidentMeta | null
+  /** the live link of `edit` to its card in KP Rück, as the list has it now */
+  kpRueckLink?: KpRueckLink | null
   /** current incident coord, used to rank the object library by proximity */
   nearCoord?: [number, number] | null
   onClose: () => void
@@ -748,6 +752,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         </div>
       )}
       {textReady && <AlarmNew field={alarmNew('text')} value={text} onTake={(v) => { textTouched.current = true; setText(v) }} />}
+
+      {edit && kpRueckLink && <KpRueckLine id={edit.id} link={kpRueckLink} />}
 
       {demoBlocked && <p ref={demoRef} className="ip-demo-block"><Icon id="info" /> {ix.demoBlocked}</p>}
     </Modal>

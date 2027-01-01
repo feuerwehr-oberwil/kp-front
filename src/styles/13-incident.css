@@ -2557,6 +2557,12 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-alarm-new > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ip-alarm-new ins { text-decoration: none; font-weight: var(--fw-bold); color: var(--ink); }
 
+/* «Mit KP Rück verbunden · Einsatz 14 · Stand …» at the end of the Einsatzdaten (KpRueckLine) */
+.ip-kp-rueck { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); padding-top: var(--sp-3);
+  border-top: 1px solid var(--glass-edge); font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--ink); }
+.ip-kp-rueck > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ip-kp-rueck.is-pale > span { color: var(--ink-dim); }
+
 /* THE typed field (above) as a textarea: only its 12px inset and the drag handle are its own */
 .ip-textarea { padding: 12px; resize: vertical; }
 

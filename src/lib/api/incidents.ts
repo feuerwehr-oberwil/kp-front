@@ -1,7 +1,7 @@
 // Incident CRUD + the offline-resilient active list. Other incident subresources live in sibling
 // modules: workspace blob (./workspace), audit events (./events), media (./media).
 import { createOrKeep, createOwner, flushCreates, localIncident, localIncidentList } from './localIncidents'
-import { apiDelete, apiGet, apiPatch, apiPost } from '../api'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api'
 import { idbGet, idbSet, readThrough } from '../idb'
 import type { CachedWithout, In, Out } from './wire'
 import type { TimelineEvent } from '../../types'
@@ -35,11 +35,12 @@ export function closeTimeOf(i: Pick<IncidentMeta, 'closed_at' | 'last_closed_at'
  *  `alarm_update` the pending «Alarm aktualisiert» (backend app/alarm_update); `report_ended_at`
  *  the Rapport's Einsatzende of a closed one, list route only (lib/historyGroups · historyWhen);
  *  `source_number` the opening sender's number, `kp_rueck_numbers` the cards that joined it (list only).
+ *  `kp_rueck_link` the live link to its card in KP Rück (docs/LIVE-LINK.md), list route only.
  *  `address_pin` / `address_pin_removed_at` tell
  *  why the alarm left no pin and when a guess was taken back (backend Incident.address_pin,
  *  Banners · ReviewBanner, incidentAlerts · pinTakenBackAfterReview). Older cached lists can lack these fields. */
 export type IncidentMeta = CachedWithout<Out<'IncidentMeta'>,
-  'last_closed_at' | 'exercise_since_creation' | 'editor_opened_at' | 'capture_writes' | 'capture_last_at' | 'atemschutz_due' | 'alarm_update' | 'report_ended_at' | 'source_number' | 'kp_rueck_numbers' | 'address_pin' | 'address_pin_removed_at'>
+  'last_closed_at' | 'exercise_since_creation' | 'editor_opened_at' | 'capture_writes' | 'capture_last_at' | 'atemschutz_due' | 'alarm_update' | 'report_ended_at' | 'source_number' | 'kp_rueck_numbers' | 'address_pin' | 'address_pin_removed_at' | 'kp_rueck_link'>
 export type IncidentFull = IncidentMeta & Pick<Out<'IncidentFull'>, 'text' | 'map_workspace_json' | 'details_json'>
 /** `started_at` is the Alarmierungszeit — backdatable so an analog incident can be nachgetragen. */
 export type IncidentCreate = In<'IncidentCreate'>
@@ -148,6 +149,13 @@ export const dismissAlarmUpdate = (id: string) => apiPost<IncidentFull>(`/api/in
 export const showAlarmUpdate = (id: string) => apiPost<IncidentFull>(`/api/incidents/${id}/alarm-update/show`, {})
 /** «Rückgängig» after a take: the old values back, the update pending again */
 export const undoAlarmUpdate = (id: string) => apiPost<IncidentFull>(`/api/incidents/${id}/alarm-update/undo`, {})
+/** The live link of an Einsatz to its card in KP Rück (backend app/kp_rueck_link). */
+export type KpRueckLink = NonNullable<Out<'IncidentMeta'>['kp_rueck_link']>
+/** «Verbindung lösen» / «Wieder verbinden», for every device. */
+export const decideKpRueckLink = (id: string, released: boolean) => apiPost<void>(`/api/incidents/${id}/kp-rueck-link`, { released })
+/** What only a device derives for KP Rück (lib/useKpRueckReport). */
+export const noteKpRueckDerived = (id: string, derived: In<'KpRueckLinkDerived'>) =>
+  apiPut<void>(`/api/incidents/${id}/kp-rueck-link/derived`, derived)
 export const archiveIncident = (id: string) => patchIncident(id, { is_archived: true })
 /** Every Verlauf row of an Einsatz as the server has it now – the last look before a fresh take
  *  is undone (App · undoTake): a row another tablet saved may not have reached this one yet. */

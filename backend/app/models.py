@@ -882,6 +882,37 @@ class KpRueckDelivery(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class KpRueckLink(Base):
+    """The live link of an Einsatz to its card in KP Rück (app/kp_rueck_link.py, docs/LIVE-LINK.md)."""
+
+    __tablename__ = "kp_rueck_links"
+
+    incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    #: KP Rück's card, None until the two are connected. No key: it lives in the other app.
+    card_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    card_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: KP Rück's last answer (live_link.Answer.status)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown", server_default="unknown")
+    released: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    turn: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    #: what only a device can derive (kp_rueck_link.note_derived)
+    report_open: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shown_leader: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    in_state: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    in_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    out_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    #: the state and the decision KP Rück confirmed last (live_link.digest)
+    sent_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sent_turn: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class IncidentArchiveReport(Base):
     """The newest Rapport-PDF KP Front composed for an Einsatz – the copy the Einsatz-Ablage
     files (docs/incident-archive.md). Kept only while the Ablage is switched on; one row per

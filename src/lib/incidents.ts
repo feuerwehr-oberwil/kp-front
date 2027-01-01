@@ -21,8 +21,9 @@ export {
   listAllIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
   getIncident, getIncidentMeta, createIncident, patchIncident, reactivateIncident,
   deleteIncident, getJournalRows, acceptAlarmUpdate, dismissAlarmUpdate, showAlarmUpdate, undoAlarmUpdate,
+  decideKpRueckLink, noteKpRueckDerived,
 } from './api/incidents'
-export type { IncidentCreate, IncidentMeta, IncidentFull, AlarmUpdate, AlarmUpdateField } from './api/incidents'
+export type { IncidentCreate, IncidentMeta, IncidentFull, AlarmUpdate, AlarmUpdateField, KpRueckLink } from './api/incidents'
 export { isIncidentRunning, closeTimeOf } from './api/incidents'
 
 export { pollWorkspaceSince } from './api/workspace'
